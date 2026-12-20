@@ -380,6 +380,34 @@ may need you to select the named card or plan first. Save the draft and
 review the website again. If another editor has changed the page, reopen
 the review to get the current block position.
 
+## Compare desktop and phone layouts
+
+On the release review, choose **Compare screens** to open the saved homepage.
+To check a specific page instead, choose **Preview website** from Builder or
+the release review, open the page and choose **Compare**. You can also enter
+comparison while reviewing a change to a shared header or footer.
+
+- On a wide screen, scroll either view. The other follows the same section,
+  even when a row of cards becomes a column. Turn off **Scroll together** to
+  inspect two places independently. Turn it on again to line up the views
+  where you last scrolled.
+- On a smaller screen, switch between **Desktop** and **Phone**. Builder
+  keeps your place. Choose a width beside the section menu to check how
+  headings wrap, how the menu changes and whether important buttons fit.
+  Desktop sizes are 1024, 1200 and 1440 px. Phone sizes are 320, 375, 390
+  and 430 px. Each view scales to the available space.
+- Use **Jump to section** to move both views together. When you open
+  comparison with the keyboard, the section menu receives focus. Follow a
+  menu item or link in either view to open the next saved page in both.
+  Use **Previous view** to return to the previous page and section.
+- Choose **Exit** on small screens or **Compare** again on wide screens
+  to return to your previous single view. Escape closes the website
+  preview. **Continue review** returns to the saved link checks.
+
+Both views use the same checked version. Forms, external links and support
+widgets stay inactive. Comparing pages never saves, approves or publishes
+them. After an edit, save the draft and reopen the review to see it.
+
 ## Local regression checks
 
 Run the saved-site walkthrough and repair cases with the same local browser

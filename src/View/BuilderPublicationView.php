@@ -292,9 +292,9 @@ final class BuilderPublicationView
                     Preview website
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
-                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=1">
-                <link rel="stylesheet" href="/assets/builder-release-pages.css?v=2">
-                <script type="module" src="/assets/builder-release-pages.js?v=2"></script>
+                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=2">
+                <link rel="stylesheet" href="/assets/builder-release-pages.css?v=3">
+                <script type="module" src="/assets/builder-release-pages.js?v=3"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
@@ -316,6 +316,12 @@ final class BuilderPublicationView
                         </button>
                     <?php endforeach; ?>
                 </div>
+                <button type="button" data-release-compare aria-haspopup="dialog" hidden>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M11 17H3V4h17v4M9 17v3m-3 0h5"/><rect x="14" y="10" width="8" height="12" rx="1.5"/>
+                    </svg>
+                    Compare screens
+                </button>
                 <span class="release-view-count" hidden></span>
                 <?php if (count($savedPages) > 4): ?>
                     <div class="release-page-search" hidden>

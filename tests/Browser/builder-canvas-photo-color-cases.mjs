@@ -180,6 +180,44 @@ export function registerPhotoColorCases({test, fixture, mount, origin, publicOri
         return {name: 'my-private-mark.png', mimeType: 'image/png', buffer: Buffer.from(data.split(',')[1], 'base64')};
     }
 
+    test('Photo colors accept a tap immediately after dragging on the image without trapping dialog scroll', async t => {
+        const {page, open, field, dialog, apply, selected, ready} = await setup(t, 390);
+        await open.press('Enter');
+        await dialog.locator('input[type=file]').setInputFiles(await logo(page));
+        await dialog.locator('[data-tone="#ffc700"]').waitFor();
+        const image = dialog.locator('.pc-photo canvas');
+        const session = await page.context().newCDPSession(page);
+        const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', {type, touchPoints});
+        await image.scrollIntoViewIfNeeded();
+        const box = await image.boundingBox();
+        const y = box.y + box.height / 2;
+        await touch('touchStart', {x: box.x + box.width / 4, y});
+        assert.equal(await selected(), '#19683E');
+        await touch('touchMove', {x: box.x + box.width * .75, y});
+        await touch('touchEnd');
+        assert.equal(await selected(), '#FFC700');
+        const button = await apply.boundingBox();
+        await touch('touchStart', {x: button.x + button.width / 2, y: button.y + button.height / 2});
+        await touch('touchEnd');
+        await dialog.waitFor({state: 'hidden'});
+        await ready();
+        assert.equal((await field.inputValue()).toUpperCase(), '#FFC700');
+
+        await page.setViewportSize({width: 390, height: 480});
+        await open.press('Enter');
+        const body = dialog.locator('.pc-body');
+        await body.waitFor();
+        const bounds = await body.boundingBox();
+        const x = bounds.x + 4;
+        const top = bounds.y + bounds.height * .75;
+        await touch('touchStart', {x, y: top});
+        await touch('touchMove', {x, y: top - 40});
+        await touch('touchMove', {x, y: top - 100});
+        await touch('touchEnd');
+        await page.waitForFunction(() => document.querySelector('.photo-colors[open] .pc-body').scrollTop > 0);
+        await session.detach();
+    });
+
     test('Photo colors sample a local logo without uploading, recording or submitting the file', async t => {
         const {page, open, field, dialog, apply, selected, ready, preview} = await setup(t, 320);
         const original = await field.inputValue();

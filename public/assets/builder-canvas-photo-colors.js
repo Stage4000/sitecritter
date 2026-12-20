@@ -256,6 +256,11 @@ export function openPhotoColors({photo, signal, form, part, previewDocument, for
         const box = canvas.getBoundingClientRect();
         sample((event.clientX - box.left) * canvas.width / box.width, (event.clientY - box.top) * canvas.height / box.height);
     }
+    // A fast drag can start a fling that consumes the next tap, even with
+    // touch-action: none. Claim only one-finger movement on the image itself.
+    canvas.addEventListener('touchmove', event => {
+        if (active && event.touches.length === 1 && event.cancelable) event.preventDefault();
+    }, {passive: false});
     canvas.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
         canvas.setPointerCapture(event.pointerId);
