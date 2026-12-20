@@ -214,6 +214,72 @@
         border-color: var(--dash-edge) !important;
         font-size: .9rem;
     }
+    /* Put a design kept during signup ahead of the empty page list, including
+       on phones. The ordinary first-page actions remain the fallback. */
+    .builder-desk:has(.kept-design:not([hidden])) .site-builder-overview-header > a.btn-primary,
+    .builder-desk:has(.kept-design:not([hidden])) ~ #builder-pages .builder-empty-start > :is(.builder-welcome-scene, p) {
+        display: none;
+    }
+    .builder-desk .kept-design {
+        position: relative;
+        isolation: isolate;
+        margin: 0 clamp(.8rem, 2.5cqi, 1.35rem) 1rem;
+        padding: clamp(.85rem, 2.75cqi, 1.5rem);
+        gap: clamp(1rem, 3cqi, 2rem);
+        background: var(--dash-subtle);
+        color: var(--dash-ink);
+        border-color: var(--dash-edge);
+        border-radius: .9rem;
+        overflow: hidden;
+    }
+    .builder-desk .kept-design::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(color-mix(in srgb, var(--dash-action) 21%, transparent) 1px, transparent 1.3px) 0 0 / .9rem .9rem,
+            var(--dash-next);
+        clip-path: polygon(0 0, 46% 0, 31% 100%, 0 100%);
+        z-index: -1;
+    }
+    .builder-desk .kept-design img {
+        width: min(40%, 24rem);
+        border: 1px solid var(--dash-edge);
+        border-radius: .65rem;
+        box-shadow: 0 .6rem 1.25rem rgb(0 0 0 / .14);
+    }
+    .builder-desk .kept-design > div { flex-basis: 14rem; }
+    .builder-desk .kept-kicker {
+        font-size: .72rem;
+        font-weight: 750;
+        letter-spacing: .09em;
+        text-transform: uppercase;
+        color: var(--dash-action);
+    }
+    .builder-desk .kept-design strong {
+        font-size: clamp(1.4rem, 4cqi, 2rem);
+        line-height: 1.12;
+        letter-spacing: -.035em;
+        margin: .4rem 0 .6rem;
+    }
+    .builder-desk .kept-design strong + span { color: var(--dash-muted); line-height: 1.55; }
+    .builder-desk .kept-actions {
+        margin-top: 1rem;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: .35rem .875rem;
+    }
+    .builder-desk .kept-actions [hidden] { display: none; }
+    .builder-desk .kept-actions button { padding-inline: 0; }
+    .builder-desk .kept-actions [data-compare-kept] { color: var(--dash-action); font-weight: 650; }
+    @container (max-width: 34rem) {
+        .builder-desk:has(.kept-design:not([hidden])) .site-builder-overview-header [data-show-designs] { display: none; }
+        .builder-desk .kept-design::before { clip-path: polygon(0 0, 100% 0, 100% 24%, 0 41%); }
+        .builder-desk .kept-design img { width: min(100%, 22rem); margin-inline: auto; }
+        .builder-desk .kept-design > div { flex-basis: 100%; }
+        .builder-desk .kept-actions { justify-content: space-between; gap: .5rem; }
+        .builder-desk .kept-actions a { width: 100%; justify-content: center; }
+    }
     .builder-empty-start {
         display: flow-root;
         padding: clamp(.9rem, 3.2cqi, 2rem);
@@ -322,6 +388,84 @@
     .page-designs .design-body { padding: 0 1.25rem 1.25rem; }
     .page-designs .design-body > p { color: var(--dash-muted); max-width: 66ch; }
     .page-designs [hidden] { display: none !important; }
+    .page-designs .design-search {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(10rem, 14rem) auto;
+        align-items: center;
+        gap: .65rem;
+        margin-bottom: .8rem;
+    }
+    .design-search label { position: relative; min-width: 0; }
+    .design-search svg {
+        position: absolute;
+        left: .875rem;
+        top: calc(50% - 9.5px);
+        color: var(--dash-muted);
+        pointer-events: none;
+    }
+    .page-designs .design-search input { padding-left: 2.65rem; }
+    .page-designs .design-search :is(input, select) { min-height: 44px; border-radius: .7rem; }
+    .page-designs .design-pair {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .8rem 1rem;
+        align-items: center;
+        margin-bottom: 1rem;
+        padding: .8rem 1rem;
+        background: var(--dash-subtle);
+        border: 1px solid var(--dash-edge);
+        border-radius: .9rem;
+        overflow-wrap: anywhere;
+    }
+    .design-pair.has-picks {
+        background: var(--dash-next);
+        border-color: color-mix(in srgb, var(--dash-action) 34%, var(--dash-edge));
+    }
+    .design-pair-art { display: flex; padding: .15rem .2rem; }
+    .design-pair-art span {
+        width: 4rem;
+        aspect-ratio: 8/5;
+        border: 2px solid var(--dash-surface);
+        border-radius: .45rem;
+        background: white var(--still) center top / cover no-repeat;
+        transform: rotate(-8deg);
+        box-shadow: 0 .15rem .4rem rgb(0 0 0 / .17);
+    }
+    .design-pair-art span + span { transform: rotate(6deg); margin-left: -1.4rem; }
+    .design-pair-info { display: grid; flex: 1 1 11rem; min-width: 0; }
+    .design-pair-info span { color: var(--dash-muted); font-size: .87rem; }
+    .page-designs .design-pair button {
+        display: inline-flex;
+        gap: .5rem;
+        align-items: center;
+        justify-content: center;
+        color: var(--dash-on-action);
+        background: var(--dash-action);
+        border-color: var(--dash-action);
+    }
+    .page-designs .design-pair button:enabled:hover {
+        background: var(--dash-action-hover);
+        color: var(--dash-on-action);
+        border-color: var(--dash-action-hover);
+    }
+    .page-designs .design-no-match {
+        padding: 2rem 1rem;
+        border: 1px dashed var(--dash-edge);
+        border-radius: 1rem;
+        text-align: center;
+    }
+    .design-no-match p { margin: .4rem 0 1rem; color: var(--dash-muted); }
+    @container (max-width: 38rem) {
+        .page-designs .design-search { grid-template-columns: minmax(0, 1fr) auto; }
+        .page-designs .design-search label { grid-column: 1 / -1; }
+        .design-pair-art { display: none; }
+    }
+    @container (max-width: 28rem) {
+        .page-designs .design-search { gap: .45rem; }
+        .page-designs .design-search :is(select, button) { padding-inline-start: .55rem; font-size: .875rem; }
+        .page-designs .design-pair button { width: 100%; }
+        .design-pair-info { flex-basis: 100%; }
+    }
     .page-designs .design-picker {
         display: flex;
         align-items: center;
@@ -447,7 +591,7 @@
     @container (min-width: 49rem) {
         /* In the full gallery lead with two larger examples. Filtered
            results use equal widths for a direct visual comparison. */
-        .page-designs:not([data-show]), .page-designs[data-show="all"] {
+        .page-designs:not([data-show]), .page-designs[data-show="all"]:not([data-searching]) {
             & .design-shelf { grid-template-columns: repeat(6, minmax(0, 1fr)); }
             & article { grid-column: span 2; }
             & article:nth-child(-n+2) { grid-column: span 3; }
@@ -457,11 +601,13 @@
     @container (max-width: 31rem) {
         .page-designs .design-body { padding-inline: .8rem; }
         .page-designs .design-shelf { grid-template-columns: minmax(0, 1fr); }
-        .design-picker [role="group"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); width: 100%; }
-        .design-picker button { padding-inline: .35rem; }
+        .design-picker [role="group"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); width: 100%; }
+        .page-designs .design-picker button { padding-inline: .35rem; }
     }
     /* At enlarged text sizes the preview action needs its own line. */
     @container (max-width: 16rem) {
+        .page-designs .design-search { grid-template-columns: minmax(0, 1fr); }
+        .page-designs .design-pair { padding: .65rem; }
         .page-designs > summary { padding: 14px 10px; font-size: 1rem; }
         .page-designs .design-body { padding-inline: 8px; }
         .page-designs .design-preview { display: flex; flex-direction: column; }

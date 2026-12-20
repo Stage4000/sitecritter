@@ -31,26 +31,18 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
         margin: 0 0 .75rem; padding: 0 0 .25rem; border-top: none;
         border-bottom: 1px solid var(--dash-edge);
     }
-    .builder-empty-start .kept-design {
-        background: none; border: none; padding: 0; margin: 0 0 1rem;
-    }
-    .builder-empty-start .kept-design img {
-        width: min(18rem, 100%); border: 1px solid var(--dash-edge);
-        box-shadow: 0 8px 18px rgb(0 0 0 / .1);
-    }
-    .builder-empty-start .kept-design strong { font-size: 1.5rem; letter-spacing: -.025em; }
-    .builder-empty-start .kept-design div { flex-basis: 13rem; }
-    .builder-empty-start .kept-design .btn { margin-top: .75rem; margin-right: .5rem; }
-    .builder-empty-start .kept-design button { margin-top: .75rem; }
-    .builder-empty-start:has(.kept-design:not([hidden])) > :is(.builder-welcome-scene, p) { display: none; }
 </style>
 <aside class="kept-design" data-design-memory="sitecritter.start-design" aria-label="Design kept in this tab" hidden>
     <div>
+        <?php if (($template ?? '') === 'customer/builder-index'): ?>
+            <span class="kept-kicker">Your pick for this tab</span>
+        <?php endif; ?>
         <strong></strong>
         <?php if (($template ?? '') === 'customer/builder-index'): ?>
-            <span>Your pick for this tab. Edit any section and save a draft before publishing.</span>
-            <div>
+            <span>Customize the layout, photos and text. Your first save creates a draft.</span>
+            <div class="kept-actions">
                 <a class="btn btn-primary" data-use-kept>Start with this design</a>
+                <button type="button" data-compare-kept aria-haspopup="dialog" hidden>Compare with another</button>
                 <button type="button">Forget design</button>
             </div>
         <?php else: ?>
@@ -79,7 +71,7 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
             thumbnail.remove();
             use?.removeAttribute('href');
         }
-        const blank = hint.parentElement.querySelector('[data-start-blank]');
+        const blank = hint.closest('.site-builder-overview')?.querySelector('[data-start-blank]');
         if (blank) {
             blank.classList.toggle('btn-primary', !visible);
             blank.classList.toggle('btn-outline-secondary', visible);
@@ -110,14 +102,14 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
         show(true);
     }
 
-    hint.querySelector('button').addEventListener('click', () => {
+    hint.querySelector('button:not([data-compare-kept])').addEventListener('click', () => {
         try {
             sessionStorage.removeItem(hint.dataset.designMemory);
         } catch {
             // Still dismiss this suggestion if storage permissions have changed.
         }
         show(false);
-        const target = current || document.querySelector('#website-plans, [data-signup-choice], #builder-pages-heading');
+        const target = current || document.querySelector('#website-plans, [data-signup-choice], .site-builder-overview-header a.btn-primary');
         target?.focus({preventScroll: true});
     });
     current?.addEventListener('change', refresh);

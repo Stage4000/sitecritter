@@ -53,6 +53,9 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             <?php endif; ?>
             <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create#design">Create page</a>
         </header>
+        <?php if (!$website['pages'] && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+            <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
+        <?php endif; ?>
         <dl class="site-builder-overview-status" aria-label="Saved Builder status">
             <div><dt>Publish status</dt><dd><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span></dd></div>
             <div><dt>Pages</dt><dd><?= count($website['pages']) ?></dd></div>
@@ -154,9 +157,6 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             </div>
             <?php if (!$website['pages']): ?>
                 <div class="builder-empty-start" data-builder-empty-pages>
-                    <?php if (\App\Services\PlatformSuperAdmin::isDirectSession()): ?>
-                        <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
-                    <?php endif; ?>
                     <img class="builder-welcome-scene" src="/assets/scenes/sitecritter-builder-red-v2-512.webp" width="512" height="341" alt="" decoding="async">
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Start from scratch or customize one of the designs below. Your homepage starts as a draft. Saving does not change the live site.</p>

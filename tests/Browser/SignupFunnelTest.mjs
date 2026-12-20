@@ -41,7 +41,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
-  if(['/assets/public-showcase.css','/assets/public-showcase.js'].includes(url.pathname)
+  if(['/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js'].includes(url.pathname)
     || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
    return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
   }

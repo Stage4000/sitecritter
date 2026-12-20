@@ -89,6 +89,25 @@ the original page still links there. If that page changes while you are
 choosing blocks, save your draft and reopen the editor to get the latest
 version.
 
+## Compare designs before you create a page
+
+Open **One-page designs** on the Builder overview. If you kept a design
+during signup in this tab, look for it at the top of your empty site.
+Choose **Start with this design** to edit it right away or **Compare with
+another** to see how two layouts look with your site name.
+
+1. Search by industry or goal, or choose a section such as **Pricing**.
+   Bookmark a design to shortlist it. You can change or clear filters
+   without losing your picks while you stay on this page.
+2. Choose **Compare designs**. Builder starts with your shortlist. Use
+   either menu to swap in another design. On a phone, switch between
+   **A** and **B**.
+3. Choose **Jump to…** to see the same section in both layouts. For
+   example, compare the rates on a surf school page and a lodge page.
+   If one preview fails, choose **Retry preview** on that side.
+4. Choose **Use design** to edit a new page, or press Escape to return
+   to the overview. Your site stays unchanged until you save a draft.
+
 ## Start a new page
 
 Choose **Browse designs** on an empty canvas or **Pages → New from design**

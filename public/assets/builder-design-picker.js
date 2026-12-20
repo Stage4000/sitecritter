@@ -1,0 +1,136 @@
+// All links originate in the current website's gallery. A tab suggestion can
+// choose an existing card, but never supply a destination or preview URL.
+const gallery = document.querySelector('.page-designs');
+const picker = gallery.querySelector('.design-picker');
+const search = gallery.querySelector('.design-search');
+const terms = search.querySelector('input');
+const section = search.querySelector('select');
+const clear = search.querySelector('button');
+const empty = gallery.querySelector('.design-no-match');
+const filters = picker.querySelectorAll('[data-show]');
+const shortlist = picker.querySelector('[data-show=picks]');
+const status = picker.querySelector('[role=status]');
+const pair = gallery.querySelector('.design-pair');
+const compare = pair.querySelector('button');
+const suggestion = document.querySelector('[data-compare-kept]');
+const dialog = document.querySelector('.gallery-comparison');
+const normalize = value => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+
+const designs = Array.from(gallery.querySelectorAll('[data-page-design]'), card => {
+    const sections = card.dataset.sections.split(' ');
+    const labels = Array.from(section.options).filter(option => sections.includes(option.value));
+    return {
+        card, sections, key: card.dataset.pageDesign,
+        title: card.querySelector('h3').textContent,
+        href: card.querySelector('.design-preview').href,
+        edit: card.querySelector('[data-use-design]').href,
+        keywords: normalize([card.querySelector('.design-heading span').textContent,
+            card.querySelector('h3').textContent, card.querySelector('p').textContent,
+            ...labels.map(option => option.text)].join(' ')),
+        pick: card.querySelector('[data-pick]'),
+    };
+});
+
+// Keep a comparison in memory on this page, separate from the design the
+// customer carried through signup. Filtering never clears those choices.
+const picks = new Set();
+let filter = 'all';
+let openPair;
+
+function choices(first) {
+    const order = new Set(first ? [first] : []);
+    for (const design of picks) order.add(design);
+    for (const design of designs) if (!design.card.hidden) order.add(design);
+    for (const design of designs) order.add(design);
+    return [...order].slice(0, 2);
+}
+
+function updatePair(shown) {
+    pair.hidden = !openPair || !shown;
+    if (pair.hidden) return;
+    const [left, right] = choices();
+    const images = pair.querySelectorAll('.design-pair-art span');
+    for (const [i, design] of [left, right].entries()) {
+        const still = design.card.querySelector('.design-still');
+        images[i].style.setProperty('--still', still.style.getPropertyValue('--still'));
+    }
+    pair.classList.toggle('has-picks', picks.size > 0);
+    pair.querySelector('strong').textContent = picks.size >= 2 ? 'From your shortlist'
+        : picks.size ? 'Compare your pick' : 'See them side by side';
+    pair.querySelector('.design-pair-info span').textContent = left.title + ' and ' + right.title;
+}
+
+function update() {
+    if (filter === 'picks' && !picks.size) filter = 'all';
+    const words = normalize(terms.value).trim().split(/\s+/);
+    shortlist.disabled = !picks.size;
+    shortlist.querySelector('span').textContent = String(picks.size);
+    for (const button of filters) button.setAttribute('aria-pressed', String(button.dataset.show === filter));
+    let shown = 0;
+    for (const design of designs) {
+        const {card, keywords, sections} = design;
+        const match = filter === 'picks' ? picks.has(design) : filter === 'all' || filter === card.dataset.art;
+        card.hidden = !match || (section.value && !sections.includes(section.value)) ||
+            !words.every(word => keywords.includes(word));
+        if (!card.hidden) ++shown;
+    }
+    empty.hidden = shown > 0;
+    clear.disabled = !terms.value && !section.value && filter === 'all';
+    gallery.dataset.show = filter;
+    gallery.toggleAttribute('data-searching', Boolean(terms.value || section.value));
+    status.textContent = shown + ' of ' + designs.length + ' designs' +
+        (picks.size ? ' · ' + picks.size + ' shortlisted on this page' : '');
+    updatePair(shown);
+}
+
+function reset() {
+    terms.value = '';
+    section.value = '';
+    filter = 'all';
+    update();
+    terms.focus();
+}
+
+for (const button of filters) button.addEventListener('click', () => {
+    filter = button.dataset.show;
+    update();
+});
+for (const [position, design] of designs.entries()) {
+    const {pick, card} = design;
+    pick.hidden = false;
+    pick.addEventListener('click', () => {
+        const removing = picks.delete(design);
+        if (!removing) picks.add(design);
+        pick.setAttribute('aria-pressed', String(!removing));
+        pick.title = removing ? 'Shortlist this design' : 'Remove from shortlist';
+        update();
+        if (card.hidden) {
+            const remaining = designs.filter(item => !item.card.hidden);
+            const next = remaining.find(item => designs.indexOf(item) > position) ?? remaining.at(-1);
+            (next?.pick ?? terms).focus();
+        } else if (removing && !picks.size) pick.focus();
+    });
+}
+terms.addEventListener('input', update);
+section.addEventListener('change', update);
+clear.addEventListener('click', reset);
+empty.querySelector('button').addEventListener('click', reset);
+search.hidden = picker.hidden = false;
+update();
+
+if (dialog?.showModal && window.ResizeObserver && designs.length >= 2) {
+    const tools = await import('./design-comparison.js?v=1').catch(() => null);
+    if (tools) {
+        openPair = tools.comparison(dialog, designs);
+        compare.addEventListener('click', () => openPair(...choices()));
+        if (suggestion) {
+            suggestion.hidden = false;
+            suggestion.addEventListener('click', () => {
+                const use = suggestion.parentElement.querySelector('[data-use-kept]');
+                const first = designs.find(design => design.edit === use.href);
+                if (first) openPair(...choices(first));
+            });
+        }
+        update();
+    }
+}
