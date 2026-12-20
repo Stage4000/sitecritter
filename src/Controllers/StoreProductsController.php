@@ -433,8 +433,10 @@ final class StoreProductsController
             try {
                 if ($request->input('list_before') !== null) $return['before'] = $this->number($request->input('list_before'), 1);
             } catch (DomainException) { /* Ignore a malformed optional list hint. */ }
+            /** @var mixed $stock */
             $stock = $request->input('stock');
             if (is_string($stock) && in_array($stock, ['out','low','unavailable'], true)) $return['stock'] = $stock;
+            /** @var mixed $search */
             $search = $request->input('q');
             if (is_string($search) && mb_check_encoding($search, 'UTF-8') && mb_strlen($search, 'UTF-8') <= 80
                 && preg_match('/[\x00-\x1F\x7F]/', $search) !== 1 && trim($search) !== '') $return['q'] = trim($search);
