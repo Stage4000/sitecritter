@@ -49,13 +49,40 @@ return [
         ] as $change) {
             $service = $emptySite;
             $service['website'] = array_replace($service['website'], $change);
+            test_assert_true(!DashboardDesignTarget::canReviewOrderSample($service, 'builder'));
             test_assert_same(null, DashboardDesignTarget::connected([$service], $action));
         }
         foreach (['publish_status', 'published_at', 'pages', 'import_jobs'] as $key) {
             $service = $emptySite;
             unset($service['website'][$key]);
+            test_assert_true(!DashboardDesignTarget::canReviewOrderSample($service, 'builder'));
             test_assert_same(null, DashboardDesignTarget::connected([$service], $action));
         }
+    },
+    'initial order samples are only for new Builder websites at the relevant step' => static function () use ($emptySite): void {
+        $pending = ['website' => null, 'status' => 'awaiting_payment'] + $emptySite;
+        foreach (['payment', 'pending', 'unavailable'] as $stage) {
+            test_assert_true(DashboardDesignTarget::canReviewOrderSample($pending, $stage));
+        }
+        foreach (['queued', 'provisioning'] as $status) {
+            test_assert_true(DashboardDesignTarget::canReviewOrderSample(['status' => $status] + $pending, 'preparing'));
+        }
+        test_assert_true(DashboardDesignTarget::canReviewOrderSample($emptySite, 'builder'));
+        foreach (['queued', 'suspended', null, ['active']] as $invalid) {
+            test_assert_true(!DashboardDesignTarget::canReviewOrderSample(['status' => $invalid] + $emptySite, 'builder'));
+        }
+        foreach (['builder', 'active', 'review', 'hold', 'failed', 'unknown', 'preparing'] as $stage) {
+            test_assert_true(!DashboardDesignTarget::canReviewOrderSample($pending, $stage));
+        }
+        foreach ([
+            ['service_type' => 'email_service'], ['builder_enabled' => 0], ['parent_hold_service_id' => 4],
+            ['id' => '17a'], ['status' => 'suspended'], ['website' => $emptySite['website']],
+        ] as $change) {
+            test_assert_true(!DashboardDesignTarget::canReviewOrderSample($change + $pending, 'payment'));
+        }
+        unset($pending['website']);
+        test_assert_true(!DashboardDesignTarget::canReviewOrderSample($pending, 'payment'));
+        test_assert_true(!DashboardDesignTarget::canReviewOrderSample(null, 'payment'));
     },
     'dashboard design entry respects filters, recovery and support context' => static function () use ($emptySite): void {
         $render = static function (string $case) use ($emptySite): string {

@@ -56,6 +56,85 @@ export function registerOrderProgressCases({ test, environment, origin, fit }) {
         assert.doesNotMatch(await order.innerText(), /site is live|published successfully/i);
     });
 
+    test('Order progress lets a new owner choose a layout during setup without starting a second order', async t => {
+        const {page, fixture, requests} = await environment(t, {width: 390, order: true, theme: 'dark'});
+        const order = page.locator('#invoice-204');
+        const choose = order.locator('[data-mix-design="pick"]');
+        const review = order.locator('[data-mix-design="resume"]');
+        const value = () => page.evaluate(() => sessionStorage.getItem('sitecritter.start-design'));
+        const dialog = page.locator('.design-layout[open]');
+        const frame = dialog.locator('[data-screen][aria-busy=false] iframe:visible');
+        await page.goto(ordered);
+        assert.equal(await choose.count(), 0);
+        assert.ok(await review.isHidden());
+        await fixture({scenario: 'queued'});
+        await page.reload();
+        await choose.press('Enter');
+        await frame.waitFor();
+        assert.equal(await value(), null);
+        await page.keyboard.press('Escape');
+        assert.ok(await choose.evaluate(el => el === document.activeElement));
+        assert.equal(await value(), null);
+        const advertised = Number((await choose.innerText()).match(/\d+/)[0]);
+        await choose.press('Enter');
+        await frame.waitFor();
+        assert.equal(await dialog.locator('[data-design-option]').count(), advertised);
+        await dialog.locator('[data-design-option="stay"]').press('Enter');
+        await frame.waitFor();
+        assert.equal(await frame.getAttribute('src'), origin + '/designs/stay/preview');
+        assert.equal(await frame.contentFrame().locator('a[href], form, script').count(), 0);
+        await dialog.locator('[data-apply]').press('Enter');
+        assert.ok(await dialog.locator('[data-undo]').isDisabled());
+        assert.equal(await value(), null);
+        await dialog.getByRole('button', {name: 'Keep layout'}).press('Enter');
+        assert.ok(await review.evaluate(el => el === document.activeElement));
+        assert.equal(await value(), 'stay');
+        assert.equal(page.url(), ordered);
+        assert.equal(await order.locator('a[href*="/builder"]').count(), 0);
+        await fixture({scenario: 'preparing'});
+        await order.getByRole('button', {name: 'Check for updates'}).press('Enter');
+        await order.getByText('In progress', {exact: true}).waitFor();
+        await review.press('Space');
+        await frame.waitFor();
+        await dialog.getByRole('button', {name: 'Done'}).press('Enter');
+        await fixture({scenario: 'active'});
+        await order.getByRole('button', {name: 'Check for updates'}).press('Enter');
+        await order.locator('[href="/services/15/builder"]').waitFor();
+        assert.equal(await order.locator('.kept-design strong').innerText(), 'Woodland stays');
+        assert.ok(requests.every(r => r.method === 'GET' && !r.path.startsWith('/services/')));
+        assert.equal(await order.locator('form').count(), 0);
+        await fit(page);
+    });
+
+    test('Order progress isolates layout review from payment, existing content and non-Builder services', async t => {
+        const {page, fixture} = await environment(t, {width: 1200, order: true});
+        await page.goto(ordered);
+        await page.evaluate(() => sessionStorage.setItem('sitecritter.start-design', 'flowers'));
+        await page.reload();
+        const order = page.locator('#invoice-204');
+        const pay = order.locator('form[action="/billing/checkout"]');
+        const details = () => pay.evaluate(el => [el.action, el.method, ...new FormData(el)]);
+        const original = await details();
+        await order.getByRole('button', {name: 'Review layout'}).click();
+        const dialog = page.locator('.design-layout[open]');
+        await dialog.locator('[data-switch]').press('Enter');
+        await dialog.locator('[data-design-option="vinyl"]').press('Enter');
+        await dialog.locator('[data-apply]:enabled').press('Enter');
+        await dialog.locator('[data-keep]').press('Enter');
+        assert.equal(await order.locator('.kept-design strong').innerText(), 'The listening room');
+        assert.deepEqual(await details(), original);
+        assert.equal(await order.locator('a[href*="/builder"]').count(), 0);
+        await order.getByRole('button', {name: 'Forget design'}).click();
+        assert.ok(await order.evaluate(el => el === document.activeElement));
+        assert.deepEqual(await details(), original);
+        await page.evaluate(() => sessionStorage.setItem('sitecritter.start-design', 'vinyl'));
+        for (const scenario of ['custom', 'email', 'existing', 'hold', 'failed', 'review', 'evidence']) {
+            await fixture({scenario});
+            await page.reload();
+            assert.equal(await order.locator('[data-design-memory], [data-mix-design]').count(), 0, scenario);
+        }
+    });
+
     test('Order progress tracks an existing order by keyboard and keeps charges on their exact services without script', async t => {
         const { page, fixture } = await environment(t, { width: 320, order: true, javascript: false });
         await fixture({ scenario: 'evidence' });

@@ -2,7 +2,7 @@ import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.j
 
 // Only the current, verified render can enable an action. Keeping the old
 // frame behind the loading indicator avoids a blank flash on a slow link.
-export function layoutPreview({dialog, choices, title, sample, available, select, shortcuts}) {
+export function layoutPreview({dialog, choices, sample, available, select, shortcuts}) {
     const screen = dialog.querySelector('[data-screen]');
     const message = dialog.querySelector('.layout-message');
     const retry = message.querySelector('button');
@@ -56,9 +56,9 @@ export function layoutPreview({dialog, choices, title, sample, available, select
         sections = [];
     }
 
-    function render(url, ids, index) {
+    function render(url, ids, index, title) {
         clear();
-        request = () => render(url, ids, active);
+        request = () => render(url, ids, active, title);
         available(false);
         active = index;
         screen.setAttribute('aria-busy', 'true');

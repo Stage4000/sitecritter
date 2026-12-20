@@ -1,4 +1,4 @@
-import {layoutPreview} from './design-layout-preview.js?v=1';
+import {layoutPreview} from './design-layout-preview.js?v=2';
 
 const labels = {
     hero: 'Opening', content: 'Story', form: 'Contact form', pricing: 'Pricing',
@@ -30,60 +30,79 @@ function control(name, icon, action) {
     return button;
 }
 
-// Each history entry is just an ordered list of built-in section IDs. A
-// candidate lives outside that history until the owner chooses Use section.
-export function openLayout({template, opener, link, url, key, titles, choices, limit}) {
+// History contains only catalog IDs. Previewing a section or an entire
+// design creates a candidate outside history until the owner accepts it.
+export function openLayout({template, opener, link, url, key, titles, industries, choices, limit}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const sample = !link;
-    const title = titles[key];
+    const firstPick = opener.dataset.mixDesign === 'pick';
+    const inPlace = firstPick || opener.dataset.mixDesign === 'resume';
     const catalog = Object.keys(choices);
-    const original = catalog.filter(id => id.startsWith(key + '.'));
-    const initial = url.searchParams.get('design_sections')?.split(',') ?? original;
-    const history = [{ids: initial, index: 0}];
+    const original = design => catalog.filter(id => id.startsWith(design + '.'));
+    const selection = url.searchParams.get('design_sections');
+    const startingIds = selection?.split(',') ?? original(key);
+    const history = [{key, ids: startingIds, index: 0}];
     let position = 0;
     const current = () => history[position];
+    const unchanged = () => !firstPick && key === current().key && same(startingIds, current().ids);
     let browsing = null;
     let drag = null;
     let ready = false;
 
+    const memory = document.querySelector('[data-design-memory]');
     const inspector = find('.layout-inspector');
     const list = inspector.querySelector('ol');
     const add = find('[data-add]');
     const undo = find('[data-undo]');
     const redo = find('[data-redo]');
     const reset = find('[data-reset]');
+    const switcher = find('[data-switch]');
     const browser = find('.layout-browser');
     const filter = find('[data-kind-filter]');
     const place = find('[data-insert-after]');
     const options = find('.layout-options');
+    const search = find('.layout-search input');
+    const results = find('.layout-search [role=status]');
     const note = find('[data-note]');
     const feedback = find('.layout-feedback');
     const edit = find('[data-edit]');
     const keep = find('[data-keep]');
     const apply = find('[data-apply]');
     const host = opener.closest('dialog');
-    const preview = layoutPreview({dialog, choices, title, sample, available, select, shortcuts});
+    const preview = layoutPreview({dialog, choices, sample, available, select, shortcuts});
     const targetChange = new MutationObserver(() => available(ready));
 
-    function path(ids) {
+    function path(ids, design = current().key) {
         const target = new URL(url);
-        if (same(ids, original)) target.searchParams.delete('design_sections');
+        if (inPlace) target.pathname = '/designs/' + design + '/preview';
+        if (same(ids, original(design))) target.searchParams.delete('design_sections');
         else target.searchParams.set('design_sections', ids.join(','));
         return target;
     }
 
     function available(value) {
         ready = value;
+        note.removeAttribute('data-error');
         const active = !browsing && value;
         keep.disabled = !active;
         edit.setAttribute('aria-disabled', String(!active));
         if (!sample && active) edit.href = path(current().ids).href;
         else edit.removeAttribute('href');
-        apply.disabled = !browsing?.choice || !value;
-        if (browsing) {
+        apply.disabled = !browsing?.choice || browsing.filteredOut || !value;
+        if (browsing?.filteredOut) {
+            note.textContent = 'Choose a matching design or clear the search.';
+        } else if (browsing?.initial) {
+            note.textContent = 'Choose a starting point. You can customize every section.';
+        } else if (browsing?.designs) {
+            note.textContent = browsing.choice ? 'This replaces all sections. You can undo the switch.'
+                : 'Preview a complete design before switching.';
+        } else if (browsing) {
             note.textContent = browsing.choice ? choices[browsing.choice].heading
                 : 'Select a section to preview it on this page.';
+        } else if (inPlace) {
+            keep.textContent = firstPick ? 'Keep layout' : unchanged() ? 'Done' : 'Update layout';
+            note.textContent = 'Kept in this tab for Builder. Your plan and order stay the same.';
         } else if (sample) {
             note.textContent = 'Keep this layout in this tab. Edit the text and photos after signup.';
         } else {
@@ -97,11 +116,12 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
         }
     }
 
-    function render(ids = current().ids, index = current().index) {
-        const source = path(ids);
+    function render(ids = current().ids, index = current().index, design = current().key) {
+        const source = path(ids, design);
         source.hash = '';
         if (!sample) source.searchParams.set('design_preview', '1');
-        preview.render(source, ids, index);
+        find('h2').textContent = titles[design];
+        preview.render(source, ids, index, titles[design]);
     }
 
     function tile(id, option) {
@@ -142,7 +162,7 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
         const to = index + delta;
         if (to < 1 || to >= ids.length - 1) return;
         ids.splice(to, 0, ...ids.splice(index, 1));
-        change(ids, to, 'Section moved to position ' + (to + 1) + '.', action);
+        change(ids, to, 'Section moved to position ' + (to + 1) + '.', {action});
     }
 
     function finishDrag() {
@@ -157,7 +177,7 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
         const {ids, index} = current();
         undo.disabled = position === 0;
         redo.disabled = position === history.length - 1;
-        reset.disabled = same(ids, original);
+        reset.disabled = same(ids, original(current().key));
         add.disabled = ids.length >= limit;
         find('[data-help]').textContent = add.disabled ? 'This page has reached its limit of ' + limit + ' sections.'
             : 'The opening button links to the form at the end. You can swap either section.';
@@ -230,9 +250,9 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
         });
     }
 
-    function change(ids, index, text, action, reviewed = false) {
+    function change(ids, index, text, {action, reviewed = false, design = current().key} = {}) {
         history.splice(position + 1);
-        history.push({ids, index});
+        history.push({key: design, ids, index});
         if (history.length > 50) history.shift();
         position = history.length - 1;
         outline();
@@ -259,17 +279,78 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
         render(ids, browsing.index);
     }
 
+    function designTile(id) {
+        const button = element('button');
+        button.type = 'button';
+        button.dataset.designOption = id;
+        const image = new Image(800, 500);
+        image.alt = '';
+        image.loading = 'lazy';
+        image.src = '/assets/builder-demos/start-' + id + '.webp';
+        const name = element('span');
+        name.append(element('strong', titles[id]), element('small', industries[id] + ' · ' + original(id).length + ' sections'));
+        button.append(image, name);
+        return button;
+    }
+
+    // Filter the existing tiles locally. Typing never requests a preview.
+    function filterDesigns() {
+        const fold = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+        const words = fold(search.value).trim().split(/\s+/);
+        let count = 0;
+        browsing.filteredOut = false;
+        for (const item of options.querySelectorAll('[data-design-option]')) {
+            const id = item.dataset.designOption;
+            const roles = original(id).map(section => labels[role(section)]);
+            const terms = fold([titles[id], industries[id], ...roles].join(' '));
+            item.hidden = !words.every(word => terms.includes(word));
+            if (!item.hidden) count++;
+            else if (id === browsing.choice) browsing.filteredOut = true;
+        }
+        results.textContent = count + ' of ' + browsing.ids.length;
+        options.querySelector('.layout-empty').hidden = count > 0;
+        options.scrollTop = 0;
+        available(ready);
+    }
+
+    function clearSearch() {
+        search.value = '';
+        filterDesigns();
+        search.focus();
+    }
+
+    search.addEventListener('input', filterDesigns);
+    search.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape' && !search.value) return;
+        event.stopPropagation();
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            clearSearch();
+        } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            const first = options.querySelector('[data-design-option]:not([hidden])');
+            first?.focus();
+            if (event.key === 'Enter') first?.click();
+        }
+    });
+
     function showOptions() {
         options.replaceChildren();
         options.scrollTop = 0;
         for (const id of browsing.ids) {
-            if (filter.value && role(id) !== filter.value) continue;
-            const item = tile(id, true);
-            item.title = choices[id].heading;
+            if (!browsing.designs && filter.value && role(id) !== filter.value) continue;
+            const item = browsing.designs ? designTile(id) : tile(id, true);
+            if (!browsing.designs) item.title = choices[id].heading;
             item.setAttribute('aria-pressed', String(browsing.choice === id));
             item.addEventListener('click', () => {
                 for (const button of options.children) button.setAttribute('aria-pressed', String(button === item));
-                trySection(id);
+                if (browsing.designs) {
+                    browsing.choice = id;
+                    browsing.filteredOut = false;
+                    browsing.proposal = original(id);
+                    render(browsing.proposal, 0, id);
+                } else trySection(id);
             });
             options.append(item);
         }
@@ -277,9 +358,35 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
 
     function mode() {
         browser.hidden = find('.layout-apply').hidden = !browsing;
+        search.parentElement.hidden = !browsing?.designs;
+        apply.textContent = browsing?.initial ? 'Customize' : browsing?.designs ? 'Use design' : 'Use section';
+        options.setAttribute('aria-label', browsing?.designs ? 'Page designs' : 'Section options');
+        find('[data-cancel]').setAttribute('aria-label', browsing?.initial ? 'Back to order' : 'Back to page sections');
         inspector.hidden = find('.layout-commit').hidden = Boolean(browsing);
         undo.disabled = Boolean(browsing) || position === 0;
         redo.disabled = Boolean(browsing) || position === history.length - 1;
+    }
+
+    function browseDesigns(initial = false) {
+        const ids = Object.keys(titles);
+        browsing = initial
+            ? {designs: true, initial, ids, choice: key, proposal: current().ids}
+            : {designs: true, ids: ids.filter(id => id !== current().key)};
+        mode();
+        available(ready);
+        browser.querySelector('h3').textContent = initial ? 'Choose a design' : 'Switch design';
+        filter.hidden = place.hidden = true;
+        showOptions();
+        const empty = element('div', 'No matching designs.');
+        empty.className = 'layout-empty';
+        const clear = element('button', 'Clear search');
+        clear.type = 'button';
+        clear.addEventListener('click', clearSearch);
+        empty.append(clear);
+        options.append(empty);
+        search.value = '';
+        filterDesigns();
+        find('[data-cancel]').focus();
     }
 
     function browse(index, insert) {
@@ -310,7 +417,11 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
     }
 
     function cancel() {
-        const {choice, insert, index} = browsing;
+        if (browsing.initial) {
+            close();
+            return;
+        }
+        const {choice, insert, index, designs} = browsing;
         browsing = null;
         mode();
         if (choice) render();
@@ -318,7 +429,8 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
             preview.highlight(current().index, true);
             available(ready);
         }
-        if (insert) add.focus();
+        if (designs) switcher.focus();
+        else if (insert) add.focus();
         else list.children[index].querySelector('[data-action=swap]').focus();
     }
 
@@ -327,7 +439,15 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
         preview.close();
         dialog.close();
         dialog.remove();
-        if (opener.isConnected) opener.focus();
+        // Re-read the tab on return, even if the owner cancelled. Storage
+        // might have been cleared or changed while the dialog was open.
+        if (inPlace) memory.dispatchEvent(new Event('change'));
+        if (opener.getClientRects().length) opener.focus();
+        else if (inPlace) {
+            const target = memory.hidden ? document.querySelector('[data-mix-design="pick"]:not([hidden])')
+                : memory.querySelector('[data-mix-design="resume"]');
+            (target || document.querySelector('[data-current-plan], [data-signup-choice], #website-plans, .dashboard-order'))?.focus();
+        }
     }
 
     function back() {
@@ -358,11 +478,27 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
     }
     keep.addEventListener('click', () => {
         if (!ready || browsing) return;
-        const memory = document.querySelector('[data-design-memory]');
-        const selection = path(current().ids).searchParams.get('design_sections');
+        if (inPlace && unchanged()) {
+            close();
+            return;
+        }
+        const storageKey = memory.dataset.designMemory;
+        const sections = path(current().ids).searchParams.get('design_sections');
+        const value = current().key + (sections ? ':' + sections : '');
         try {
-            sessionStorage.setItem(memory.dataset.designMemory, selection ? key + ':' + selection : key);
+            const expected = firstPick ? null : key + (selection ? ':' + selection : '');
+            if (inPlace && sessionStorage.getItem(storageKey) !== expected) {
+                note.setAttribute('data-error', '');
+                note.textContent = feedback.textContent = 'Your pick has changed. Close to refresh.';
+                return;
+            }
+            sessionStorage.setItem(storageKey, value);
         } catch {
+            if (inPlace) {
+                note.setAttribute('data-error', '');
+                note.textContent = feedback.textContent = 'This tab couldn’t keep your changes. Try again.';
+                return;
+            }
             note.textContent = 'This browser can’t keep the layout. You can build it again after signup.';
             const skip = element('button', 'See plans without keeping');
             skip.type = 'button';
@@ -371,8 +507,13 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
             skip.focus();
             return;
         }
-        memory.dispatchEvent(new Event('change'));
-        plans();
+        if (inPlace) {
+            close();
+            if (!firstPick) memory.querySelector('[role=status]').textContent = 'Updated in this tab';
+        } else {
+            memory.dispatchEvent(new Event('change'));
+            plans();
+        }
     });
     place.addEventListener('change', () => {
         browsing.index = Number(place.value);
@@ -389,27 +530,42 @@ export function openLayout({template, opener, link, url, key, titles, choices, l
     add.addEventListener('click', () => browse(Math.min(current().index + 1, current().ids.length - 1), true));
     undo.addEventListener('click', () => travel(-1));
     redo.addEventListener('click', () => travel(1));
-    reset.addEventListener('click', () => change(original, 0, 'Original design restored.'));
+    reset.addEventListener('click', () => change(original(current().key), 0, 'Original design restored.'));
     find('[data-discard]').addEventListener('click', cancel);
     find('[data-cancel]').addEventListener('click', cancel);
     apply.addEventListener('click', () => {
-        if (!ready || !browsing?.proposal) return;
-        const {proposal, index, insert} = browsing;
+        if (!ready || !browsing?.proposal || browsing.filteredOut) return;
+        const {proposal, index, insert, designs, choice, initial} = browsing;
         browsing = null;
         mode();
         // This exact selection is already in the verified preview. Keep
         // the same frame, scroll position and downloaded images on Apply.
-        change(proposal, index, insert ? 'Section added.' : 'Section replaced.', null, true);
+        if (initial) {
+            // Start history at the owner's choice, never at an arbitrary first preview.
+            history[0] = {key: choice, ids: proposal, index: 0};
+            outline();
+            available(true);
+            focusRow();
+        } else if (designs) {
+            change(proposal, 0, titles[choice] + ' selected.', {reviewed: true, design: choice});
+        } else {
+            change(proposal, index, insert ? 'Section added.' : 'Section replaced.', {reviewed: true});
+        }
     });
     find('[data-close]').addEventListener('click', back);
     dialog.addEventListener('keydown', shortcuts);
     dialog.addEventListener('cancel', event => { event.preventDefault(); back(); });
-    find('h2').textContent = title;
+    if (inPlace) {
+        find('[data-section-label]').textContent = 'Sections';
+        switcher.hidden = false;
+        switcher.addEventListener('click', () => browseDesigns());
+    }
     edit.hidden = sample;
     keep.hidden = !sample;
     if (link) targetChange.observe(link, {attributes: true, attributeFilter: ['target']});
     document.body.append(dialog);
     dialog.showModal();
-    outline();
+    if (firstPick) browseDesigns(true);
+    else outline();
     render();
 }

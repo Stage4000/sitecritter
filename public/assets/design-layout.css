@@ -186,7 +186,17 @@ dialog.design-layout[open] {
     vertical-align: middle;
     font-variant-numeric: tabular-nums;
 }
-.layout-label [data-reset] { font-size: .85rem; color: var(--brand); }
+.layout-label :is([data-reset], [data-switch]) { font-size: .85rem; color: var(--brand); }
+.design-layout .layout-label:has([data-switch]:not([hidden])) { flex-wrap: wrap; }
+.design-layout [data-switch] { margin-left: auto; background: var(--soft); padding-inline: .5rem; }
+.design-layout [data-switch] svg { width: 1rem; height: 1rem; }
+.design-layout [data-switch]:enabled:hover { border-color: var(--brand); }
+.layout-browser [data-design-option] img {
+    display: block; width: 39%; max-width: 8.25rem; height: auto; border-radius: .375rem;
+    border: 1px solid var(--edge);
+}
+.layout-browser [data-design-option] span { display: grid; gap: .35rem; }
+.layout-browser [data-design-option] small { color: var(--subtle); font-size: .8rem; font-weight: 500; }
 .layout-inspector .layout-scroll, .layout-browser .layout-options {
     overflow: auto;
     overscroll-behavior: contain;
@@ -269,6 +279,40 @@ dialog.design-layout[open] {
     min-width: 0;
     text-overflow: ellipsis;
 }
+.design-layout .layout-search {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .25rem 1rem .5rem;
+    color: var(--subtle);
+    font-size: .825rem;
+    font-variant-numeric: tabular-nums;
+}
+.layout-search input {
+    flex: 1;
+    min-height: 44px;
+    min-width: 0;
+    width: 0;
+    padding-inline: .7rem;
+    border: 1px solid color-mix(in srgb, var(--subtle) 70%, var(--edge));
+    border-radius: .625rem;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-size: max(16px, 1rem);
+}
+.layout-search input::placeholder { color: var(--subtle); }
+.layout-search span { max-width: 30%; overflow-wrap: anywhere; }
+.layout-browser .layout-empty {
+    display: grid;
+    justify-items: center;
+    color: var(--subtle);
+    padding: .75rem;
+    text-align: center;
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+}
+.layout-browser .layout-empty button { margin-top: .5rem; color: var(--brand); }
 .layout-browser .layout-options button {
     margin-bottom: .5rem;
     border: 1px solid var(--edge);
@@ -281,6 +325,8 @@ dialog.design-layout[open] {
     border-top: 1px solid var(--edge);
 }
 .design-layout footer [data-note] { margin-bottom: .6rem; }
+/* A storage failure must leave the action reachable at large text sizes. */
+.design-layout footer [data-error] { max-block-size: 22dvh; overflow: auto; }
 .design-layout .layout-apply button:first-child { flex: 1; }
 .design-layout footer .layout-primary {
     flex: 2;
@@ -331,7 +377,7 @@ dialog.design-layout[open] {
     .design-layout footer [data-note] { margin-bottom: .375rem; }
 }
 @media (max-height: 700px), (max-width: 360px) {
-    .design-layout footer [data-note]:not(:has(button)) { position: absolute; width: 1px; clip-path: inset(50%); }
+    .design-layout footer [data-note]:not(:has(button), [data-error]) { position: absolute; width: 1px; clip-path: inset(50%); }
 }
 @media (min-width: 640px) and (max-width: 48rem) and (max-height: 540px) {
     dialog.design-layout[open] {
@@ -341,7 +387,15 @@ dialog.design-layout[open] {
     .design-layout .layout-panel { border-top: 0; border-left: 1px solid var(--edge); }
 }
 @media (max-height: 540px) {
+    .design-layout footer { padding: 6px 10px max(6px, env(safe-area-inset-bottom)); }
+    .design-layout footer .layout-primary { padding: 6px; font-size: .9rem; }
     .design-layout .layout-panel :is(.layout-scroll, .layout-options) { overflow: visible; flex: none; }
+}
+@container customizer (max-width: 22rem) {
+    .design-layout .layout-label:has([data-switch]:not([hidden])) { padding-inline: .5rem; gap: .25rem; }
+    .design-layout .layout-label:has([data-switch]:not([hidden])) h3 { font-size: .95rem; }
+    .design-layout [data-switch] svg { display: none; }
+    .design-layout [data-switch], .design-layout [data-reset] { padding-inline: .35rem; }
 }
 @container customizer (max-width: 16em) {
     .design-layout footer { padding: 6px; }
@@ -357,6 +411,8 @@ dialog.design-layout[open] {
     .design-layout .layout-label h3 { font-size: .86rem; }
     .design-layout .layout-label button { padding: 4px; }
     .design-layout .layout-filters { flex-wrap: wrap; padding: 0 10px; }
+    .design-layout .layout-search { padding-inline: 10px; }
+    .layout-search input { min-height: 1.65rem; padding-inline: .3rem; }
     .design-layout .layout-filters select { flex-basis: 100%; }
     .design-layout .layout-options button, .design-layout li > button:first-child {
         padding: 6px;

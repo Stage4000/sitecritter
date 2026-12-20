@@ -30,10 +30,16 @@ while (($line = fgets(STDIN)) !== false) {
     }
     $uri = $input['path'];
     $_SERVER['REQUEST_URI'] = $uri;
-    if (parse_url($uri, PHP_URL_PATH) !== '/dashboard') {
-        throw new RuntimeException('Only the dashboard is available in this fixture.');
-    }
+    $path = (string) parse_url($uri, PHP_URL_PATH);
     parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+    if (preg_match('~^/designs/([a-z-]+)/preview$~D', $path, $match)) {
+        $html = $app->builder()->publicDesignPreview($match[1], $query['design_sections'] ?? null);
+        echo json_encode(['html'=>$html], JSON_THROW_ON_ERROR) . "\n";
+        continue;
+    }
+    if ($path !== '/dashboard') {
+        throw new RuntimeException('Only the dashboard and public samples are available in this fixture.');
+    }
     [$status, $state] = match ($scenario) {
         'due', 'review', 'offline', 'long' => ['unpaid','awaiting_payment'],
         'evidence' => ['overdue','awaiting_payment'],
@@ -42,7 +48,7 @@ while (($line = fgets(STDIN)) !== false) {
         'hold' => ['paid','suspended'],
         'failed' => ['paid','failed'],
         'waived' => ['waived','queued'],
-        'active', 'custom', 'email' => ['paid','active'],
+        'active', 'existing', 'custom', 'email' => ['paid','active'],
     };
     $name = $scenario === 'long' ? 'Studio <img> & ' . str_repeat('Bluebell', 14)
         : ($scenario === 'email' ? 'Team email' : 'Studio web · Studio plan');
@@ -50,7 +56,11 @@ while (($line = fgets(STDIN)) !== false) {
         'id'=>15, 'name'=>$name, 'status'=>$state, 'billing_status'=>$status,
         'service_type'=>$scenario === 'email' ? 'email_service' : 'website_hosting',
         'product_name'=>'Studio web', 'plan_name'=>'Studio plan', 'builder_enabled'=>1,
-        'website'=>$state === 'active' ? ['id'=>21, 'builder_enrolled'=>$scenario === 'active' ? 1 : 0] : null,
+        'website'=>$state === 'active' ? [
+            'id'=>21, 'service_id'=>15, 'builder_enrolled'=>(int) in_array($scenario, ['active', 'existing'], true),
+            'publish_status'=>'draft', 'published_at'=>null, 'import_jobs'=>[],
+            'pages'=>$scenario === 'existing' ? [['id'=>1, 'title'=>'A saved page', 'slug'=>'saved']] : [],
+        ] : null,
     ];
     $invoice = [
         'id'=>204, 'order_type'=>'initial', 'status'=>$status, 'billed_service_id'=>15,

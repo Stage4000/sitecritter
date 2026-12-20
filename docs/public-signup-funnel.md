@@ -24,6 +24,22 @@ explicit POST with its existing CSRF, authorization and server-side price checks
 The existing email website hint and tenant-scoped parent service choices are
 independent and retained.
 
+## Take a layout through signup
+
+Choose **Keep & see plans** on a design. On a Builder plan, **Review layout**
+reopens the same sections on the plans page, during registration or sign-in,
+and at the selected plan in the catalog. You can also select the thumbnail.
+Choose **Switch design** and search by business or section, such as
+“florist” or “pricing”. Press Enter in the search field to preview the first
+match. **Use design** replaces the working layout and **Undo** brings back
+the previous sections. **Update layout**
+keeps the new selection in this tab. Go back to discard unconfirmed changes.
+
+Only a catalog key and optional ordered section IDs go into tab storage.
+The editor loads a public sample on request. It leaves form fields, the
+plan, the price and checkout alone. **Forget design** removes the suggestion.
+If storage is unavailable, continue with signup and choose a layout in Builder.
+
 ## From an order to a working service
 
 After **Create order**, the dashboard opens the saved invoice. For an initial
@@ -36,6 +52,12 @@ the latest saved status without starting another checkout. When a payment
 needs review, keep your confirmation and use **Get a message for support**
 to copy a question with the invoice number. You decide when and where to send
 it. A waived invoice shows that no payment was collected.
+
+During a new Builder website order you can still review the sample in
+this tab. If you skipped the gallery, look for **Plan your homepage** while
+setup is queued or in progress. Preview a design, select **Customize** and
+then **Keep layout**. These actions work with sample content only. Your
+website gets a draft when you save a page in Builder.
 
 Once an enrolled website is active, **Open Builder** opens that website. A
 custom site links to website setup, and active email links to mailbox tools.

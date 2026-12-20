@@ -3,6 +3,7 @@
 $keptSections = array_map(static fn (array $item): array => $item['sections'], \App\Services\BuilderPageDesigns::directory(true));
 $keptInBuilder = ($template ?? '') === 'customer/builder-index';
 $keptInDashboard = isset($dashboardDesignPath);
+$keptSample = !$keptInBuilder && !$keptInDashboard;
 $designTitles = array_map(static fn (array $item): string => $item['title'], \App\Services\BuilderPageDesigns::directory());
 ?>
 <style>
@@ -40,26 +41,101 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
         text-decoration: underline; text-underline-offset: .2em;
     }
     .kept-design :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
-    :is(.site-auth-plan, .site-catalog-plan) .kept-design {
-        margin: .625rem 0 0; padding: .625rem 0 0; gap: .25rem .625rem;
-        border: 0; border-top: 1px solid color-mix(in srgb, currentColor 24%, transparent);
-        border-radius: 0; background: transparent;
+    <?php if ($keptSample): ?>
+    .kept-sample {
+        --pick-accent: var(--auth-accent, var(--dash-action, var(--home-accent, currentColor)));
+        --pick-line: color-mix(in srgb, currentColor 18%, transparent);
+        padding: .875rem 1rem; gap: .25rem 1rem; container: kept-sample / inline-size;
     }
-    :is(.site-auth-plan, .site-catalog-plan) .kept-design img { width: 4.5rem; }
-    :is(.site-auth-plan, .site-catalog-plan) .kept-design > div { flex-basis: 7.5rem; }
-    :is(.site-auth-plan, .site-catalog-plan) .kept-design button { padding-inline: 0; }
-    .site-catalog-plan .catalog-checkout .kept-design {
-        margin: 0 0 .75rem; padding: 0 0 .25rem; border-top: none;
-        border-bottom: 1px solid var(--dash-edge);
+    .kept-sample .kept-intro {
+        position: relative; display: grid; grid-template-columns: clamp(6rem, 23%, 10.5rem) minmax(0, 1fr) auto;
+        align-items: center; gap: .125rem 1rem;
     }
+    .kept-sample .kept-cover {
+        box-sizing: border-box; width: 100%; border-radius: .625rem;
+        box-shadow: 0 3px 10px rgb(25 15 22 / .1); background: #faf9fb;
+        border: 1px solid var(--pick-line); overflow: hidden;
+    }
+    .kept-sample .kept-cover::before {
+        content: ""; display: block; height: .75rem;
+        background: radial-gradient(circle, #a7a0a8 1.5px, transparent 2px) left center / .45rem 100% repeat-x;
+        margin-left: .375rem; width: 1.35rem;
+    }
+    .kept-sample .kept-cover img { display: block; width: 100%; border-radius: 0; }
+    .kept-sample .kept-caption { min-width: 0; }
+    .kept-sample .kept-caption small {
+        display: block; font-size: .79rem; line-height: 1.4; font-weight: 600; margin-bottom: .15rem;
+    }
+    .kept-sample strong { line-height: 1.3; letter-spacing: -.018em; }
+    .kept-sample strong span { display: inline-block; max-width: 100%; font-size: .8125rem; font-weight: 500; }
+    .kept-sample button[data-mix-design] {
+        gap: .4rem; color: var(--pick-accent); font-weight: 650; text-decoration: none;
+    }
+    .kept-sample button[data-mix-design]::after { content: ""; position: absolute; inset: 0; }
+    .kept-sample button[data-mix-design]:focus-visible { border-radius: .375rem; outline-offset: 0; }
+    .kept-sample button[data-mix-design]:is(:hover, :focus-visible) { text-decoration: underline; }
+    .kept-sample button svg { flex: none; }
+    .kept-sample .kept-links {
+        display: flex; gap: 0 1rem; min-width: 0; flex-wrap: wrap; align-items: center;
+    }
+    .kept-sample .kept-links button { font-size: .875rem; padding-inline: 0; }
+    .kept-sample .kept-links :is([data-forget], a) { position: relative; font-size: .8125rem; }
+    .kept-sample [data-mix-design]:not([hidden]) ~ a { display: none; }
+    :is(.site-auth-plan, .site-catalog-plan) .kept-sample {
+        margin: .625rem 0 0; padding: .75rem 0 0;
+        border: 0; border-top: 1px solid var(--pick-line); border-radius: 0; background: transparent;
+    }
+    .site-catalog-plan .catalog-checkout .kept-sample {
+        margin: 0 0 .75rem; padding: 0 0 .875rem; border-top: none;
+        border-bottom: 1px solid var(--pick-line);
+    }
+    @container kept-sample (max-width: 39rem) {
+        .kept-sample .kept-intro { grid-template-columns: 29% minmax(0, 1fr); gap: .125rem .8rem; }
+        .kept-sample .kept-cover { grid-row: span 2; }
+        .kept-sample .kept-caption { align-self: end; }
+        .kept-sample .kept-links { align-self: start; margin-bottom: -.375rem; }
+    }
+    @container kept-sample (max-width: 22rem) {
+        .kept-sample .kept-cover { grid-row: auto; }
+        .kept-sample .kept-caption { align-self: center; }
+        .kept-sample .kept-links { grid-column: 1 / -1; gap: 0 .875rem; justify-content: space-between; }
+    }
+    @container kept-sample (max-width: 15rem) {
+        .kept-sample button svg { display: none; }
+    }
+    @container kept-sample (max-width: 12rem) {
+        .kept-sample .kept-intro { grid-template-columns: minmax(0, 1fr); }
+        .kept-sample .kept-cover { width: min(100%, 10rem); }
+    }
+    @media (forced-colors: active) {
+        .kept-sample .kept-cover { border-color: CanvasText; }
+        .kept-sample button[data-mix-design] { color: ButtonText; text-decoration: underline; }
+    }
+    <?php endif; ?>
 </style>
-<aside class="kept-design" data-design-memory="sitecritter.start-design" aria-label="Design kept in this tab" hidden>
-    <div>
-        <?php if ($keptInBuilder || $keptInDashboard): ?>
+<aside class="kept-design<?= $keptSample ? ' kept-sample' : '' ?>" data-design-memory="sitecritter.start-design" aria-label="Design kept in this tab" hidden>
+    <?php if ($keptSample): ?>
+        <div class="kept-intro">
+            <span class="kept-cover"></span>
+            <div class="kept-caption">
+                <small role="status">Kept in this tab</small>
+                <strong></strong>
+            </div>
+            <div class="kept-links">
+                <button type="button" data-mix-design="resume" aria-haspopup="dialog" hidden>
+                    Review layout
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-6 0v11"/></svg>
+                </button>
+                <?php if (($template ?? '') === 'home'): ?>
+                    <a class="site-home-text-link" href="#page-designs">Change design</a>
+                <?php endif; ?>
+                <button type="button" data-forget>Forget design</button>
+            </div>
+        </div>
+    <?php else: ?>
+        <div>
             <span class="kept-kicker">Your pick for this tab</span>
-        <?php endif; ?>
-        <strong></strong>
-        <?php if ($keptInBuilder || $keptInDashboard): ?>
+            <strong></strong>
             <span>Customize the layout, photos and text. Your first save creates a draft.</span>
             <div class="kept-actions">
                 <a class="btn btn-primary" data-use-kept<?= $keptInDashboard ? ' data-create="' . e($dashboardDesignPath) . '"' : '' ?>>Start with this design</a>
@@ -67,17 +143,9 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
                     <button type="button" data-compare-kept aria-haspopup="dialog" hidden>Compare with another</button>
                 <?php endif; ?>
                 <button type="button" data-mix-design="kept" aria-haspopup="dialog" hidden>Review sections</button>
-                <button type="button">Forget design</button>
+                <button type="button" data-forget>Forget design</button>
             </div>
-        <?php else: ?>
-            Kept in this tab for your first page in Builder.
-        <?php endif; ?>
-    </div>
-    <?php if (($template ?? '') === 'home'): ?>
-        <a class="site-home-text-link" href="#page-designs">Change design</a>
-    <?php endif; ?>
-    <?php if (!$keptInBuilder && !$keptInDashboard): ?>
-        <button type="button">Forget design</button>
+        </div>
     <?php endif; ?>
 </aside>
 <script>
@@ -87,13 +155,18 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
     const sections = <?= json_encode($keptSections, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const current = hint.closest('.site-auth-plan')?.querySelector('[data-current-plan]');
     const use = hint.querySelector('[data-use-kept]');
+    const resume = hint.querySelector('[data-mix-design="resume"]');
+    const pick = hint.closest('.dashboard-order')?.querySelector('[data-mix-design="pick"]');
+    const canReview = window.HTMLDialogElement?.prototype.showModal && window.ResizeObserver;
     const thumbnail = new Image(800, 500);
     thumbnail.alt = '';
 
     function show(visible) {
+        if (pick) pick.hidden = true;
         hint.hidden = !visible;
         if (!visible) {
             thumbnail.remove();
+            if (resume) delete resume.dataset.preview;
             use?.removeAttribute('href');
         }
         const blank = hint.closest('.site-builder-overview')?.querySelector('[data-start-blank]');
@@ -112,6 +185,10 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
             stored = sessionStorage.getItem(hint.dataset.designMemory);
         } catch {
             return;
+        }
+        if (stored === null && pick && canReview) {
+            pick.dataset.preview = new URL('/designs/' + Object.keys(titles)[0] + '/preview', location.origin).href;
+            pick.hidden = false;
         }
         if (!stored || stored.length > 1100) return;
         const [key, selection, extra] = stored.split(':');
@@ -134,23 +211,39 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
             target.hash = 'design';
             if (ids) target.searchParams.set('design_sections', selection);
             use.href = target.href;
-            hint.querySelector('[data-mix-design]').hidden = !ids && !use.dataset.create;
+            hint.querySelector('[data-mix-design]').hidden = !canReview;
         }
-        hint.querySelector('strong').textContent = titles[key] + (ids ? ' · ' + ids.length + ' custom sections' : '');
+        const title = hint.querySelector('strong');
+        title.textContent = titles[key];
+        if (ids) {
+            const count = document.createElement('span');
+            count.textContent = '· ' + ids.length + ' custom sections';
+            title.append(' ', count);
+        }
+        if (resume) {
+            hint.querySelector('[role=status]').textContent = 'Kept in this tab';
+            // Always reopen a catalog sample, even on signed-in checkout pages.
+            const sample = new URL('/designs/' + key + '/preview', location.origin);
+            if (ids) sample.searchParams.set('design_sections', selection);
+            resume.dataset.preview = sample.href;
+            resume.hidden = !canReview;
+        }
         const cover = ids ? ids[0].split('.')[0] : key;
         thumbnail.src = '/assets/builder-demos/start-' + cover + '.webp';
-        hint.prepend(thumbnail);
+        (hint.querySelector('.kept-cover') || hint).prepend(thumbnail);
         show(true);
     }
 
-    hint.querySelector('button:not([data-compare-kept], [data-mix-design])').addEventListener('click', () => {
+    hint.querySelector('[data-forget]').addEventListener('click', () => {
+        show(false);
         try {
             sessionStorage.removeItem(hint.dataset.designMemory);
+            if (pick) refresh();
         } catch {
             // Still dismiss this suggestion if storage permissions have changed.
         }
-        show(false);
-        const target = current || document.querySelector('#website-plans, [data-signup-choice], .site-builder-overview-header a.btn-primary, .dashboard-design-link');
+        const target = (pick && !pick.hidden ? pick : null) || current || hint.closest('.dashboard-order')
+            || document.querySelector('#website-plans, [data-signup-choice], .site-builder-overview-header a.btn-primary, .dashboard-design-link');
         target?.focus({preventScroll: true});
     });
     current?.addEventListener('change', refresh);
@@ -159,3 +252,4 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
     document.addEventListener('DOMContentLoaded', refresh);
 })();
 </script>
+<?php if ($keptSample && ($template ?? '') !== 'home') require __DIR__ . '/design-layout.php'; ?>
