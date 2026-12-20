@@ -34,6 +34,26 @@ to the full page form with your edits intact.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
 
+## Organize blocks on this page
+
+1. Open **Layers → Organize**. Check the blocks you want to work on, in
+   the list or on the preview. Use **Space** to select a focused checkbox.
+   Hold **Shift** when choosing a second block to select a range. The list
+   includes draft-only and incomplete blocks, even when Layers was filtered.
+2. Choose a position and press **Move** to put the selection together
+   in page order. **Duplicate** inserts copies after the last selected
+   block and selects the copies. Existing links still point to the originals.
+3. Choose **Draft only** to leave selected blocks out of the next publish.
+   Select just draft-only blocks and choose **Include** to bring them back.
+   Move the contact form with any group, then deselect it before duplicating
+   or changing visibility. Use the form’s settings to pause it.
+4. Check the result on the preview. On a narrow screen, switch between
+   **Blocks** and **Preview**. **Undo** reverses the last step here.
+   **Escape** cancels the entire proposal.
+5. Choose **Apply changes** to return to the editor. One **Undo** there
+   restores the page as it was before organizing. Save the draft and review
+   the checked release when ready to publish.
+
 ## Copy blocks from another page
 
 1. Open **Pages → Copy blocks**. From **Add block**, choose **Select multiple**

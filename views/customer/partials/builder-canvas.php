@@ -6,6 +6,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
           data-footer-active="<?= !empty($website['theme']['site_footer']) ? 'true' : 'false' ?>">
     <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=1">
@@ -161,9 +162,14 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                 </section>
                 <?php require __DIR__ . '/builder-canvas-pages.php'; ?>
                 <?php require __DIR__ . '/builder-canvas-starters.php'; ?>
+                <?php require __DIR__ . '/builder-canvas-organize.php'; ?>
                 <section id="visual-layers" class="visual-layers" aria-labelledby="visual-layer-title" hidden>
                     <div class="visual-layer-head">
                         <h3 id="visual-layer-title">Page layers</h3>
+                        <button type="button" data-organize-open aria-haspopup="dialog" title="Organize several blocks together" hidden>
+                            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-5m-6 14 2 2 4-5M13 6h8M13 17h8"/></svg>
+                            Organize
+                        </button>
                         <button type="button" data-canvas-close-layers aria-label="Close layers" title="Close layers"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
                     </div>
                     <label class="studio-field">

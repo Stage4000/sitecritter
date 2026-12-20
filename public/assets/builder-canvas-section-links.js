@@ -1,6 +1,11 @@
 // Section addresses belong to blocks, never to their positions. No identifier
 // is written until an owner applies a link or explicitly sets an address.
-function localLinks(blocks, path) {
+export function sectionPath(slug) {
+    return slug === '/' || (/^(\/[a-z0-9_-]+)+\/?$/.test(slug) && slug.replace(/\/$/, '').length <= 255)
+        ? slug.replace(/\/?$/, '/') : '';
+}
+
+export function localLinks(blocks, path) {
     return blocks.flatMap((block, source) => {
         const entries = block.type === 'pricing' ? block.plans : block.type === 'cards' ? block.items : [block];
         return (entries || []).flatMap((item, entry) => {
@@ -47,8 +52,7 @@ export function sectionLinks({form, dialog, signal, payload, read, render, state
         const json = payload.value;
         const original = JSON.parse(json);
         const slug = field('slug')?.trim() || '';
-        const path = slug === '/' || (/^(\/[a-z0-9_-]+)+\/?$/.test(slug) && slug.replace(/\/$/, '').length <= 255)
-            ? slug.replace(/\/?$/, '/') : '';
+        const path = sectionPath(slug);
         const links = localLinks(original, path);
         const names = suggestions(original, links);
 

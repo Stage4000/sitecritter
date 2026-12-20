@@ -1,5 +1,5 @@
 import {findMatches, proposeChanges, textFields} from './builder-canvas-find-text.js?v=1';
-import {findPreview} from './builder-canvas-find-preview.js?v=1';
+import {findPreview} from './builder-canvas-find-preview.js?v=2';
 
 function node(tag, text = '') {
     const element = document.createElement(tag);
