@@ -218,6 +218,17 @@ fields appear. Selecting an item brings its outline into view on the page.
 An incomplete item can still be edited in the panel while it has no public
 output. Duplicate, move or remove it using the controls above its fields.
 
+With two or more items, choose **Arrange** in **Content** to see the whole
+list. Drag an item by its grip or select it and use **First**, **Up**, **Down**
+or **Last**. In the list, use the arrow keys, **Home** and **End** to select
+an item. Hold **Alt** with those keys to move it instead. On small screens,
+switch between **Preview** and **List** to check the result.
+
+**Undo** reverses the last move. **Reset order** returns to the initial list.
+**Escape** cancels an active drag or closes Arrange without changing the page.
+Choose **Apply order** to return to the selected item's fields. The page's
+**Undo** reverses the whole arrangement in one step. Save the draft to keep it.
+
 Under **Browse images**, search **Site images** by name or description, or
 choose **Illustrations**. Check the description for this placement, then
 choose **Use image**. For a gallery, choose several photos in display order.

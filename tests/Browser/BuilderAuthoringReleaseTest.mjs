@@ -105,7 +105,7 @@ async function save(call,title='Design studio',heading='Design with care'){
  assert.equal(response.status,302,response.body);assert.equal(response.headers.Location,base+'/pages/1');return response;
 }
 async function mount(t,call,options){
- const context=await browser.newContext({viewport:{width:options.width,height:950},javaScriptEnabled:options.js,colorScheme:options.dark?'dark':'light',reducedMotion:'reduce'});
+ const context=await browser.newContext({viewport:{width:options.width,height:950},hasTouch:options.touch === true,javaScriptEnabled:options.js,colorScheme:options.dark?'dark':'light',reducedMotion:'reduce'});
  contextsByTest.get(t).push(context);
  const requests=[],unexpected=[];
  await context.route('**/*',async route=>{

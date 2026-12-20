@@ -1,6 +1,6 @@
 import {connectImageChoices} from './builder-canvas-images.js?v=4';
 import {connectPhotoTools} from './builder-canvas-photos.js?v=4';
-import {connectItemPicker} from './builder-canvas-items.js?v=2';
+import {connectItemPicker} from './builder-canvas-items.js?v=3';
 import {connectLinkSettings} from './builder-canvas-links.js?v=2';
 import {connectDesign} from './builder-canvas-design.js?v=2';
 import {mountContact} from './builder-canvas-contact.js?v=1';
@@ -190,5 +190,5 @@ export function createInspector(dialog, signal, form, mediaBindings, sections, d
         photos.sync();
         images.sync();
     }
-    return {display, release, reveal, show, startBlock, syncFields, drop: images.drop, paintSelection: appearance.paintSelection};
+    return {display, release, reveal, show, startBlock, syncFields, focusItem: items.focus, drop: images.drop, paintSelection: appearance.paintSelection};
 }

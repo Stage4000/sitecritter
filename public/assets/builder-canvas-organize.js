@@ -1,4 +1,5 @@
 import {draftPreview} from './builder-canvas-draft-preview.js?v=1';
+import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
 import {organizeStack} from './builder-canvas-organize-stack.js?v=1';
 
 export function connectOrganizer(options, limit) {
@@ -34,21 +35,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
     let current = index;
     let value = original, problem = '';
 
-    function identity() {
-        return JSON.stringify([form.dataset.serviceId, form.dataset.pageId, field('access_revision'),
-            field('access_visibility'), field('slug'), field('title'), field('accent_color'),
-            form.querySelector('#builder-page-hide-navigation')?.checked]);
-    }
-    const initial = identity();
-
-    function blocked() {
-        const {busy, paused} = saving.snapshot();
-        if (busy) return 'Wait for the page to finish saving.';
-        if (paused || payload.value !== original || identity() !== initial) {
-            return 'The page changed. Close and reopen Organize to use the latest draft.';
-        }
-        return '';
-    }
+    const blocked = orderGuard({form, payload, saving}, 'Organize');
 
     function update() {
         const issue = blocked() || problem || preview.issue;
@@ -83,22 +70,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
             const label = list.children[Number(block.dataset.canvasBlock)]?.querySelector('label');
             const photo = block.querySelector('img');
             if (!photo || !label) continue;
-            // Draw only an image already rendered in this sandbox. Never
-            // resolve a URL from block data or make another image request.
-            const thumbnail = () => {
-                if (doc !== find('frame').querySelector('iframe')?.contentDocument || !photo.naturalWidth) return;
-                const canvas = document.createElement('canvas');
-                canvas.width = 112;
-                canvas.height = 80;
-                canvas.setAttribute('aria-hidden', 'true');
-                const scale = Math.max(canvas.width / photo.naturalWidth, canvas.height / photo.naturalHeight);
-                const w = photo.naturalWidth * scale, h = photo.naturalHeight * scale;
-                canvas.getContext('2d')?.drawImage(photo, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
-                label.querySelector('canvas')?.remove();
-                label.append(canvas);
-            };
-            if (photo.complete) thumbnail();
-            else photo.addEventListener('load', thumbnail, {once: true});
+            orderPhoto(find('frame'), label, photo);
         }
         doc.addEventListener('click', event => {
             event.preventDefault();

@@ -761,6 +761,7 @@
         const editor = node('div', className);
         const rows = node('div', 'studio-item-list');
         rows.dataset.itemName = singular;
+        rows.dataset.itemKey = key;
         const footer = node('div', 'studio-item-footer');
         const count = node('span');
         const feedback = node('span', 'visually-hidden');
@@ -1790,7 +1791,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=23'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=24'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

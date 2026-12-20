@@ -1,4 +1,4 @@
-import {canvasItem} from './builder-canvas-selection.js?v=3';
+import {canvasItem} from './builder-canvas-selection.js?v=4';
 
 // Resolve against the actual, sanitized canvas markup. A missing field never
 // matches a neighbouring row or another block with the same words.

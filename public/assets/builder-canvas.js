@@ -1,14 +1,15 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
-import {createInspector} from './builder-canvas-inspector.js?v=11';
+import {createInspector} from './builder-canvas-inspector.js?v=12';
 import {contactControl} from './builder-canvas-contact.js?v=1';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
-import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=1';
-import {connectCanvasSelection} from './builder-canvas-selection.js?v=3';
+import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=2';
+import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=8';
-import {connectOrganizer} from './builder-canvas-organize.js?v=1';
+import {connectOrganizer} from './builder-canvas-organize.js?v=2';
+import {connectItemOrder} from './builder-canvas-item-order.js?v=1';
 import {connectPageFind} from './builder-canvas-find.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
 import {connectSiteDesign} from './builder-canvas-site.js?v=4';
@@ -202,6 +203,7 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     connectPageHistory(draftTools);
     connectPageFind(draftTools);
     connectOrganizer(draftTools, library.blockLimit);
+    connectItemOrder(draftTools, inspector.focusItem);
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
         frame: previewDocument,

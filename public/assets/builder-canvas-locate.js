@@ -1,4 +1,4 @@
-import {locateContent} from './builder-canvas-field-target.js?v=1';
+import {locateContent} from './builder-canvas-field-target.js?v=2';
 
 export const locateStyles = `
     [data-canvas-block] [data-canvas-field] {
