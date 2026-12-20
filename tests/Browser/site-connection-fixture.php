@@ -49,6 +49,7 @@ try {
                 return ['status' => $status, 'headers' => (object) $headers, 'body' => $body];
             })(),
             'state' => ['calls' => $observer->calls],
+            'writes' => (int) $fixture->pdo->query('SELECT total_changes()')->fetchColumn(),
             'advance' => (static function () use ($fixture, $input): bool { $fixture->now = $fixture->now->modify('+' . (int) $input['seconds'] . ' seconds'); return true; })(),
             'observer' => (static function () use ($observer, $input): bool {
                 if (!in_array($input['mode'], ['passed', 'passed-renewed', 'mismatch', 'unavailable', 'redirect', 'missing', 'denied', 'server_error'], true)) { throw new RuntimeException('Unknown synthetic observation.'); }
