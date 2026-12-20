@@ -17,7 +17,7 @@ function button(label, action) {
 // Short screens and large text move scrolling from the fields to the inspector.
 // Keep the drag surface inside that viewport so touch users can reach its edges.
 function reveal(panel) {
-    const fields = panel.closest('.visual-fields');
+    const fields = panel.closest('.visual-fields, [data-images-detail]');
     if (!fields || !panel.open) return;
     const scroller = getComputedStyle(fields).overflowY === 'visible' ? fields.closest('.visual-inspector') : fields;
     if (!scroller.clientHeight) return;
@@ -46,7 +46,7 @@ function linkedImage(path) {
     return /^https?:\/\//i.test(path);
 }
 
-function focusControl(src, focus, change) {
+export function focusControl(src, focus, change) {
     const panel = node('details', 'photo-focus');
     const summary = node('summary', '', 'Image focus');
     const coordinates = node('span');

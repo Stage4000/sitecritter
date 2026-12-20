@@ -1,13 +1,13 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
-import {createInspector} from './builder-canvas-inspector.js?v=14';
+import {createInspector} from './builder-canvas-inspector.js?v=15';
 import {connectFormTest} from './builder-canvas-form-test.js?v=1';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=7';
 import {tryBlock} from './builder-canvas-try.js?v=1';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
-import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=4';
+import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=5';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=9';
 import {connectOrganizer} from './builder-canvas-organize.js?v=2';
@@ -16,7 +16,7 @@ import {connectItemOrder} from './builder-canvas-item-order.js?v=1';
 import {connectPageFind} from './builder-canvas-find.js?v=4';
 import {revealMatch} from './builder-canvas-match.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
-import {connectSiteDesign} from './builder-canvas-site.js?v=7';
+import {connectSiteDesign} from './builder-canvas-site.js?v=8';
 import {connectCanvasSave} from './builder-canvas-save.js?v=4';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
@@ -24,13 +24,13 @@ import {connectPageHistory} from './builder-canvas-history.js?v=2';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
 import {connectReleasePanel} from './builder-canvas-release.js?v=7';
 import {connectStarterText} from './builder-canvas-samples.js?v=1';
-import {connectImageReview} from './builder-canvas-image-review.js?v=1';
+import {connectImageReview} from './builder-canvas-image-review.js?v=2';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=1';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, applyStyle, finish, compareHistory = false, reviewTarget = null}) {
+export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -118,7 +118,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         },
     });
     const selection = connectCanvasSelection({dialog, fields, frame: () => activeFrame, index: () => index, signal});
-    const locator = connectLocator({dialog, fields, preview, picker, signal});
+    const locator = connectLocator({dialog, fields, preview, picker, resize, signal});
     const inline = createCanvasTextEditor({
         save: () => saving.save(),
         onActiveChange(active, dirty) {
@@ -249,7 +249,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         publish: () => publish(),
     });
     const images = connectImageReview(draftTools, {
-        sameOriginImage, publish: () => publish(),
+        sameOriginImage, rememberUpload, hasUploads, publish: () => publish(),
         showPhoto({index, entry, gallery}) {
             inspect(index);
             const group = entry === undefined ? fields : fields.querySelector('[data-editor-entry="' + entry + '"]');

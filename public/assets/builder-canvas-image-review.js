@@ -1,12 +1,18 @@
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
-import {imagePlacements, imageProposal, descriptionError, renderedDescriptions} from './builder-canvas-image-placements.js?v=1';
+import {photoPicker} from './builder-canvas-photo-picker.js?v=1';
+import {previewPhotos} from './builder-canvas-photo-preview.js?v=1';
+import {focusControl} from './builder-canvas-photos.js?v=5';
+import {
+    imagePlacements, imageProposal, imageFocus, galleryCaption, descriptionError, renderedDescriptions,
+} from './builder-canvas-image-placements.js?v=2';
 
 const count = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
 
-export function connectImageReview(tools, {sameOriginImage, showPhoto, publish}) {
+export function connectImageReview(tools, {sameOriginImage, showPhoto, publish, hasUploads, rememberUpload}) {
     const {dialog, form, payload, signal, recovery} = tools;
     const template = dialog.querySelector('[data-image-review]');
+    const stage = dialog.querySelector('[data-images-stage]');
     const settings = dialog.querySelector('[data-images-open]');
     const review = dialog.querySelector('[data-release-images]');
     const shortcut = dialog.querySelector('[data-images-inspector]');
@@ -29,30 +35,56 @@ export function connectImageReview(tools, {sameOriginImage, showPhoto, publish})
             (row.gallery === undefined || String(row.gallery) === tile?.dataset.visualPhoto) &&
             (row.entry === undefined || String(row.entry) === item?.dataset.editorEntry))
             ?? images.find(row => row.index === selected);
-        openImages(tools, {panel, images, initial, opener, sameOriginImage,
+        openImages(tools, {panel, images, initial, opener, sameOriginImage, hasUploads, rememberUpload,
             show(row) {
                 if (opener === review) review.closest('dialog').close();
                 showPhoto(row);
             },
-            apply(blocks, index) {
+            apply(blocks, focus) {
                 if (opener === review) review.closest('dialog').close();
-                tools.apply(blocks, index);
+                tools.apply(blocks, focus.index);
                 if (opener === review) publish();
+                else if (focus.entry !== undefined || focus.gallery !== undefined) showPhoto(focus);
             },
         });
     }
 
+    let snapshot;
     function availability() {
-        settings.hidden = !rows().length;
+        const key = access?.value === 'members' ? null : payload.value;
+        if (snapshot === key) return;
+        snapshot = key;
         if (access?.value === 'members') shortcut.hidden = true;
+        const entries = rows();
+        settings.hidden = stage.hidden = !entries.length;
+        stage.querySelector('[data-photo-total]').textContent = entries.length;
+        stage.setAttribute('aria-label', 'Photos · ' + count(entries.length, 'image') + ' on this page');
+        const paths = [];
+        for (const row of entries) {
+            const path = sameOriginImage(row.path);
+            if (path && !paths.includes(path)) paths.push(path);
+            if (paths.length === 2) break;
+        }
+        const photos = stage.querySelector('.stage-photos');
+        photos.hidden = !paths.length;
+        if (paths.length === photos.childElementCount &&
+            paths.every((path, i) => photos.children[i].getAttribute('src') === path)) return;
+        photos.replaceChildren(...paths.map(path => {
+            const image = new Image();
+            image.alt = '';
+            image.onerror = () => { image.hidden = true; };
+            image.src = path;
+            return image;
+        }));
     }
     const drawer = new MutationObserver(availability);
     drawer.observe(settings.closest('[data-visual-page]'), {attributeFilter: ['hidden']});
     signal.addEventListener('abort', () => drawer.disconnect(), {once: true});
-    for (const trigger of [settings, shortcut, review]) trigger.addEventListener('click', open, {signal});
+    for (const trigger of [settings, shortcut, review, stage]) trigger.addEventListener('click', open, {signal});
     access?.addEventListener('change', availability, {signal});
     return {
         sync(index, block, fields) {
+            availability();
             shortcut.hidden = !block || block.draft || access?.value === 'members' || !fields.querySelector('.studio-photo')
                 || (['cards', 'testimonials'].includes(block.kind) && !rows().some(row => row.index === index));
         },
@@ -64,18 +96,20 @@ export function connectImageReview(tools, {sameOriginImage, showPhoto, publish})
     };
 }
 
-function openImages({form, payload, saving, render, signal, recovery}, options) {
+function openImages({dialog, form, payload, saving, render, signal, recovery}, options) {
     const {panel, images, opener, sameOriginImage, show, apply} = options;
     const find = key => panel.querySelector('[data-images-' + key + ']');
     const search = find('search');
     const filter = find('filter');
     const list = find('list');
     const input = find('text');
+    const caption = find('caption');
     const save = find('apply');
     const viewport = find('frame');
     const blocked = orderGuard({form, payload, saving}, 'Page images');
     const original = payload.value;
     const edits = new Map();
+    const lifetime = new AbortController();
     const tiles = new Map();
     const observer = new MutationObserver(update);
     let matches = [];
@@ -83,9 +117,37 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
     let copied;
     let controller;
     let failure = '';
-    const text = row => edits.get(row) ?? row.original;
+    const replacement = row => edits.get(row)?.photo;
+    const pathOf = row => replacement(row)?.path ?? row.path;
+    const baseline = row => replacement(row)?.description ?? row.original;
+    const text = row => edits.get(row)?.alt ?? baseline(row);
+    const editedText = row => edits.get(row)?.alt !== undefined;
+    const captionError = row => descriptionError(row, edits.get(row)?.caption, 'caption');
+    const invalidRow = () => [...edits.keys()].find(row => captionError(row) || descriptionError(row, text(row)));
+    const available = () => matches.filter(row => !edits.has(row));
+    const ready = () => panel.open && !controller && !blocked();
+
+    // Replace the record on every edit. A pending render can reject a stale
+    // record by identity, and one placement always counts as one change.
+    function setField(row, key, value) {
+        const next = {...edits.get(row)};
+        if (value === undefined) delete next[key];
+        else next[key] = value;
+        if (Object.keys(next).length) edits.set(row, next);
+        else edits.delete(row);
+        failure = '';
+        paint(row);
+    }
+
+    function countUses() {
+        const uses = new Map();
+        for (const row of images) uses.set(pathOf(row), (uses.get(pathOf(row)) || 0) + 1);
+        for (const row of images) row.uses = uses.get(pathOf(row));
+    }
+
     function status(row) {
-        if (edits.has(row)) return edits.get(row) ? 'Edited description' : 'Decorative';
+        if (editedText(row)) return text(row) ? 'Edited description' : 'Decorative';
+        if (replacement(row)) return text(row) ? 'New description' : 'Empty alt text';
         if (!row.original) return 'Empty alt text';
         return row.text === undefined ? 'From library' : 'Described';
     }
@@ -93,6 +155,7 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
     function close() {
         signal.removeEventListener('abort', close);
         observer.disconnect();
+        lifetime.abort();
         controller?.abort();
         panel.close();
         panel.remove();
@@ -102,9 +165,9 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
     // Only the same site and the built-in library can supply thumbnails.
     // In particular, never fetch a pasted external URL to make a contact sheet.
     function photo(node, row) {
-        const src = sameOriginImage(row.path);
+        const src = sameOriginImage(pathOf(row));
         if (!src) {
-            node.textContent = /^https?:/i.test(row.path) ? 'External image hidden' : 'No preview';
+            node.textContent = /^https?:/i.test(pathOf(row)) ? 'External image hidden' : 'No preview';
             return;
         }
         const image = document.createElement('img');
@@ -115,6 +178,17 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
         }, {once: true});
         image.src = src;
         node.replaceChildren(image);
+    }
+
+    function focusDetail() {
+        // On small screens start with the picture in view and the keyboard closed.
+        if (find('back').getClientRects().length) {
+            find('detail').scrollTop = 0;
+            find('replace').focus({preventScroll: true});
+        } else {
+            input.focus({preventScroll: true});
+            input.scrollIntoView({block: 'nearest'});
+        }
     }
 
     function tile(row) {
@@ -133,8 +207,7 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
         button.addEventListener('click', () => {
             choose(row);
             panel.dataset.editing = '';
-            input.focus({preventScroll: true});
-            input.scrollIntoView({block: 'nearest'});
+            focusDetail();
         });
         tiles.set(row, button);
         return button;
@@ -142,10 +215,26 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
 
     function paint(row) {
         const button = tiles.get(row);
+        const focus = imageFocus(row, edits.get(row));
+        const image = button.querySelector('img');
+        if (image) image.style.objectPosition = focus ? focus[0] + '% ' + focus[1] + '%' : '';
         button.toggleAttribute('data-edited', edits.has(row));
-        button.lastElementChild.textContent = edits.has(row) ? 'Edited' : status(row);
+        button.lastElementChild.textContent = replacement(row) ? 'New photo' : edits.has(row) ? 'Edited' : status(row);
         if (text(row)) button.setAttribute('aria-description', text(row));
         else button.removeAttribute('aria-description');
+    }
+
+    function focusSettings(row) {
+        const host = find('focus');
+        const src = sameOriginImage(pathOf(row));
+        host.replaceChildren();
+        if (!src) return;
+        const initial = replacement(row) ? null : row.focus ?? null;
+        host.append(focusControl(src, imageFocus(row, edits.get(row)), point => {
+            if (current !== row || !ready()) return;
+            setField(row, 'focus', String(point) === String(initial) ? undefined : point);
+            update();
+        }));
     }
 
     function choose(row) {
@@ -158,10 +247,18 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
             find('next').disabled = index === matches.length - 1;
             find('source').textContent = row.source;
             find('name').textContent = row.name;
-            find('caption').textContent = row.caption || '';
+            const replaced = Boolean(replacement(row));
+            const gallery = row.gallery !== undefined;
+            find('section').textContent = gallery ? '' : row.caption || '';
+            find('gallery').hidden = !gallery;
+            caption.value = gallery ? galleryCaption(row, edits.get(row)) : '';
+            panel.querySelector('.photo-adjustments').hidden = !replaced;
+            find('note').textContent = gallery
+                ? 'Previous caption and crop cleared.' : 'Check the new description.';
             input.maxLength = row.limit;
             input.value = text(row);
             photo(find('photo'), row);
+            focusSettings(row);
         } else delete panel.dataset.editing;
         for (const item of matches) {
             const button = tiles.get(item);
@@ -174,10 +271,12 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
     function refresh() {
         const term = search.value.toLowerCase().trim();
         matches = images.filter(row => {
+            if (filter.value === 'starter' && !sameOriginImage(pathOf(row)).startsWith('/assets/builder-demos/')) return false;
             if (filter.value === 'empty' && text(row)) return false;
             if (filter.value === 'reused' && row.uses < 2) return false;
             if (filter.value === 'changed' && !edits.has(row)) return false;
-            return [row.source, row.name, row.caption, row.original, text(row)].some(s => s?.toLowerCase().includes(term));
+            const label = row.gallery === undefined ? row.caption : galleryCaption(row, edits.get(row));
+            return [row.source, row.name, label, baseline(row), text(row)].some(s => s?.toLowerCase().includes(term));
         });
         list.replaceChildren(...matches.map(row => tiles.get(row)));
         find('clear').hidden = Boolean(matches.length);
@@ -190,8 +289,8 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
     // Propagation is opt-in and restricted to identical uses. Never override
     // an intentional difference, even if both placements point to one file.
     function matching() {
-        const value = edits.get(current);
-        if (!value || descriptionError(current, value)) return [];
+        const value = edits.get(current)?.alt;
+        if (!value || replacement(current) || descriptionError(current, value)) return [];
         return images.filter(row => row.path === current.path && row.original === current.original &&
             row.text === current.text && !edits.has(row) && !descriptionError(row, value));
     }
@@ -199,13 +298,18 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
     function update() {
         const issue = blocked();
         const changed = edits.size;
-        const invalid = [...edits].find(([row, value]) => descriptionError(row, value));
+        const invalid = invalidRow();
         const checking = Boolean(controller);
-        const problem = issue || (invalid ? 'Check the description in ' + invalid[0].source + '.' : failure);
+        const field = invalid && captionError(invalid) ? 'caption' : 'description';
+        const problem = issue || (invalid ? 'Check the ' + field + ' in ' + invalid.source + '.' : failure);
         find('fix').hidden = !invalid || Boolean(issue);
         const label = changed ? 'Discard image changes' : 'Close image review';
         find('close').title = label;
         find('close').setAttribute('aria-label', label);
+        const locked = checking || Boolean(issue) || !current;
+        find('batch').hidden = tiles.size > 0 && available().length < 2;
+        find('batch').disabled = find('replace').disabled = find('restore').disabled = locked;
+        find('view').disabled = locked || Boolean(invalid);
         save.disabled = !changed || checking || Boolean(problem);
         save.textContent = changed ? 'Apply ' + changed : 'Apply';
         save.setAttribute('aria-label', 'Apply ' + count(changed, 'change'));
@@ -213,18 +317,21 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
         find('undo').hidden = !copied;
         find('notice').textContent = problem || (checking ? 'Checking the preview…' : changed
             ? count(changed, 'change') + ' · Apply to this draft only'
-            : 'Check what screen readers will read in each block.');
+            : 'Choose a photo to replace it or edit its description.');
         if (!current) return;
         const error = descriptionError(current, text(current));
+        const invalidCaption = captionError(current);
+        caption.setAttribute('aria-invalid', String(Boolean(invalidCaption)));
+        find('caption-error').textContent = invalidCaption;
         input.setAttribute('aria-invalid', String(Boolean(error)));
         find('error').textContent = error;
         find('length').textContent = input.value.length + ' / ' + current.limit;
         find('status').textContent = status(current);
-        find('reset').hidden = !edits.has(current);
+        find('reset').hidden = !editedText(current);
         const before = find('before');
-        before.hidden = !edits.has(current);
-        before.querySelector('p').textContent = current.original || 'Empty alt text';
-        find('decorative').hidden = !text(current) && (edits.has(current) || current.text === '');
+        before.hidden = !editedText(current);
+        before.querySelector('p').textContent = baseline(current) || 'Empty alt text';
+        find('decorative').hidden = !text(current) && (editedText(current) || replacement(current) || current.text === '');
         find('content').hidden = Boolean(changed);
         find('content').disabled = Boolean(issue);
         const others = matching().length;
@@ -232,15 +339,15 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
         find('copy').textContent = 'Copy to ' + count(others, 'matching use');
     }
 
+    function keepCopies(keep) {
+        if (!copied) return;
+        copied = copied.filter(keep);
+        if (!copied.length) copied = null;
+    }
+
     function change(value, explicit = false) {
-        failure = '';
-        if (!explicit && value === current.original) edits.delete(current);
-        else edits.set(current, value);
-        if (copied?.includes(current)) {
-            copied = copied.filter(row => row !== current);
-            if (!copied.length) copied = null;
-        }
-        paint(current);
+        setField(current, 'alt', !explicit && value === baseline(current) ? undefined : value);
+        keepCopies(row => row !== current);
         update();
     }
 
@@ -248,7 +355,7 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
     // those checks stay local, including searches, typing and batch copies.
     async function check() {
         if (controller || blocked()) return update();
-        if ([...edits].some(([row, value]) => descriptionError(row, value))) return;
+        if (invalidRow()) return;
         const checking = new Map(edits);
         const blocks = imageProposal(original, checking);
         const applying = Boolean(checking.size);
@@ -276,13 +383,11 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
                 if (failure) return;
                 const focus = edits.has(current) ? current : edits.keys().next().value;
                 close();
-                apply(blocks, focus.index);
+                apply(blocks, focus);
             } else {
-                const uses = new Map();
-                for (const row of images) uses.set(row.path, (uses.get(row.path) || 0) + 1);
+                countUses();
                 for (const row of images) {
                     row.original = result.details.get(row);
-                    row.uses = uses.get(row.path);
                     tile(row);
                     paint(row);
                 }
@@ -302,7 +407,10 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
             find('undo').disabled = false;
             if (panel.open) {
                 update();
-                if (!applying && !failure && !blocked()) (options.initial ? input : search).focus();
+                if (!applying && !failure && !blocked()) {
+                    if (options.initial) focusDetail();
+                    else search.focus();
+                }
                 if (!find('retry').hidden) find('retry').focus();
             }
         }
@@ -316,6 +424,55 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
         const button = find(offset === 1 ? 'next' : 'prev');
         if (button.disabled) find(offset === 1 ? 'prev' : 'next').focus();
     }
+
+    function repaint(changed) {
+        failure = '';
+        countUses();
+        for (const row of changed) {
+            photo(tiles.get(row).firstElementChild, row);
+            paint(row);
+        }
+        current = changed[0];
+        filter.value = 'all';
+        search.value = '';
+        refresh();
+        tiles.get(current).scrollIntoView({block: 'nearest'});
+    }
+
+    const picker = photoPicker({
+        panel, dialog, form, signal: lifetime.signal, images, sameOriginImage, ready, pathOf,
+        current: () => current, hasUploads: options.hasUploads, rememberUpload: options.rememberUpload,
+        apply(changes) {
+            for (const [row, asset] of changes) {
+                const prior = replacement(row) ? replacement(row).prior : edits.get(row);
+                edits.set(row, {photo: {...asset, prior}});
+            }
+            keepCopies(row => !changes.has(row));
+            repaint([...changes.keys()]);
+            if (find('batch').hidden && !panel.hasAttribute('data-editing')) tiles.get(current).focus();
+        },
+    });
+    find('batch').onclick = () => picker.batch(find('batch'), available());
+    find('replace').onclick = () => picker.replace(find('replace'));
+    find('restore').onclick = () => {
+        if (!ready() || !replacement(current)) return;
+        const {prior} = replacement(current);
+        if (prior) edits.set(current, prior);
+        else edits.delete(current);
+        repaint([current]);
+        find('replace').focus();
+    };
+    find('view').onclick = () => {
+        if (!current || !ready() || invalidRow()) return;
+        previewPhotos({
+            panel, signal: lifetime.signal, render, original, images, matches, current, edits, blocked,
+            done(row) {
+                choose(row);
+                tiles.get(row).scrollIntoView({block: 'nearest'});
+                find('view').focus();
+            },
+        });
+    };
 
     search.addEventListener('input', refresh);
     filter.addEventListener('change', refresh);
@@ -341,10 +498,17 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
         event.preventDefault();
         list.children[next]?.focus();
     });
+    caption.addEventListener('input', () => {
+        if (current?.gallery === undefined) return;
+        const value = caption.value.trim();
+        const previous = replacement(current) ? '' : galleryCaption(current);
+        setField(current, 'caption', value === previous ? undefined : value);
+        update();
+    });
     input.addEventListener('input', () => change(input.value.trim()));
     find('reset').addEventListener('click', () => {
-        input.value = current.original;
-        change(current.original);
+        input.value = baseline(current);
+        change(input.value);
         input.focus();
     });
     find('decorative').addEventListener('click', () => {
@@ -354,19 +518,13 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
     });
     find('copy').addEventListener('click', () => {
         copied = matching();
-        for (const row of copied) {
-            edits.set(row, edits.get(current));
-            paint(row);
-        }
+        for (const row of copied) setField(row, 'alt', text(current));
         update();
         find('undo').focus();
     });
     find('undo').addEventListener('click', () => {
         if (!copied) return;
-        for (const row of copied) {
-            edits.delete(row);
-            paint(row);
-        }
+        for (const row of copied) setField(row, 'alt', undefined);
         copied = null;
         failure = '';
         refresh();
@@ -387,16 +545,20 @@ function openImages({form, payload, saving, render, signal, recovery}, options) 
         show(current);
     });
     find('fix').addEventListener('click', () => {
-        const row = [...edits.keys()].find(item => descriptionError(item, text(item)));
+        const row = invalidRow();
         if (!row) return;
         filter.value = 'all';
         search.value = '';
         refresh();
         tiles.get(row).click();
+        (captionError(row) ? caption : input).focus();
     });
     find('close').addEventListener('click', close);
     find('retry').addEventListener('click', check);
     save.addEventListener('click', check);
+    // The Media picker is a sibling dialog. A late save or revision change
+    // while it held focus must also disable operations back on this sheet.
+    panel.addEventListener('focusin', () => { if (blocked()) update(); });
     panel.addEventListener('cancel', event => { event.preventDefault(); close(); });
     panel.addEventListener('keydown', event => {
         event.stopPropagation();

@@ -335,31 +335,42 @@ the final page selection and redirects. Publishing still requires approval.
 
 ## Review page images
 
-Choose **Review page images** in **Content**, **Page settings** or **Before
-you publish**. From a gallery, select a photo first to start there. The
-review uses the current public page draft. Draft-only blocks, site logos
-and members-only pages stay outside the review.
+Choose **Photos** above the canvas to see the pictures on this page in
+order. You can also choose **Review page images** from **Content**, **Page
+settings** or **Before you publish**. To start on a particular card or
+gallery photo, select it in **Content** first. Draft-only blocks, site
+logos and members-only pages stay outside the review. External pictures
+stay offline.
 
-1. Search by block, caption or description. From search, press ↓, use the
-   arrow keys to move between photos and press Enter. On a phone, choose
-   **Back to images** to return to the grid. External images stay offline.
-2. Check **Empty alt text**. Leave purely decorative photos empty. For a
-   photo that adds information, describe the detail that matters in this
-   block. **Original description** shows the text before your edit,
-   including any description supplied by the library.
-3. **Used again** finds photos that appear more than once. You can copy a
-   description to matching uses with the same original text and source.
-   A separate edit, a different description or a shorter field limit can
-   exclude a placement. **Undo copy** leaves your first edit in place.
-4. Choose **Edited here** to check your changes. **Reset text** restores
-   one description. Escape discards the review. **Apply** checks the
-   preview and updates the draft in a single undo step. Save and review
-   the website separately before publishing.
-
-To replace a photo or adjust its crop, choose **Open in Content** before
-staging changes or after applying them. Descriptions belong to individual
-placements. Editing them leaves the uploaded file, captions, crops and
-other pages alone.
+1. Search for a block, caption or description, or filter to **Starter
+   images**. From search, press ↓, use the arrow keys and press Enter to
+   choose a photo. On a phone, **Back to images** returns to the grid.
+2. Choose **Replace photo** for one picture. To change several at once,
+   choose **Replace several**. Pick up to 12 images from **Site images**,
+   **Illustrations** or **Upload**. **Match photos** shows the proposed
+   pairs. Change a destination to swap two pictures. Each destination
+   must be unique. A gallery cannot take a picture it already contains.
+   **Review changes** returns to the grid. This batch uses only the
+   matching positions you haven’t already edited.
+3. Set **Image focus** to keep a detail in view when a layout crops the
+   picture. Click or drag the marker, or use the arrow keys. Hold Shift
+   for small adjustments. Replacing a picture clears its previous crop
+   and gallery caption. Add a new **Gallery caption** for readers to see.
+   **Restore photo** brings back the earlier picture and its settings.
+4. Check **Empty alt text**. Leave purely decorative pictures empty.
+   Describe details that matter in this block. A library description is
+   a starting point. **Reset text** restores it or your original text.
+   **Used again** finds repeated pictures. Copy a description to other
+   matching uses with identical original text. Separate edits stay
+   intact. **Undo copy** leaves your first edit in place.
+5. Choose **Edited here**, then **Preview page**. Check **Desktop** and
+   **Phone** and use **Show original** to compare with your opening draft.
+   The arrow keys move through the filtered pictures. Escape returns to
+   Page images.
+6. **Apply** checks the preview and updates the draft in one undo step.
+   Escape from Page images discards unapplied changes. Confirmed uploads
+   remain in Media either way. Save the draft and review the website
+   separately before publishing.
 
 ## Design a contact form
 
