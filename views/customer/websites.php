@@ -221,27 +221,9 @@ $hasPreview = false;
         <?php endif; ?>
     </section>
     <?php if ($hasPreview): ?>
-        <dialog class="directory-dialog" aria-labelledby="directory-preview-title" aria-describedby="directory-preview-note">
-            <div class="directory-preview-bar">
-                <div>
-                    <h2 id="directory-preview-title"></h2>
-                    <p id="directory-preview-note">Saved homepage · Read-only preview</p>
-                </div>
-                <div class="directory-device" role="group" aria-label="Preview width">
-                    <button type="button" data-width="1200" aria-pressed="true">Desktop</button>
-                    <button type="button" data-width="390" aria-pressed="false">Phone</button>
-                </div>
-                <button type="button" class="btn btn-outline-secondary" data-close autofocus>Close</button>
-            </div>
-            <p role="status"></p>
-            <div class="directory-stage" role="region" aria-label="Scroll saved homepage" tabindex="0"><div></div></div>
-            <footer>
-                <a target="_blank" rel="noopener noreferrer">Open in new tab</a>
-                <a class="btn btn-primary">Edit homepage</a>
-            </footer>
-        </dialog>
+        <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
     <?php if ($source === null || $hasPreview): ?>
-        <script defer src="/assets/website-directory.js?v=20261219"></script>
+        <script type="module" src="/assets/website-directory.js?v=20261220"></script>
     <?php endif; ?>
 </div>

@@ -20,7 +20,7 @@
 .site-directory :focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
 .site-directory :is(#directory-search, #website-results) { scroll-margin-block-start: 3rem; }
 .site-directory :is(.directory-back, .directory-pages) { color: var(--dash-action); }
-.site-directory :is(header, .directory-toolbar, .directory-pager, .directory-preview-bar) {
+.site-directory :is(header, .directory-toolbar, .directory-pager) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -51,13 +51,13 @@
 .site-directory .directory-controls :is(input, select) { min-width: 0; }
 .site-directory h2 { font-size: 1.2rem; margin: 1rem 0 0; font-weight: 700; letter-spacing: -.02em; }
 .site-directory .directory-toolbar { margin-block: 1rem; }
-.site-directory .directory-toolbar nav, .site-directory .directory-device {
+.site-directory .directory-toolbar nav {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: .25rem;
 }
-.site-directory .directory-toolbar a, .site-directory .directory-device button {
+.site-directory .directory-toolbar a {
     border: 1px solid transparent;
     padding: .3rem .8rem;
     color: var(--dash-muted);
@@ -66,15 +66,15 @@
     font-size: .9rem;
     border-radius: .65rem;
 }
-.site-directory .directory-toolbar a:hover, .site-directory .directory-device button:hover { background: var(--dash-subtle); color: var(--dash-ink); }
+.site-directory .directory-toolbar a:hover { background: var(--dash-subtle); color: var(--dash-ink); }
 .site-directory .directory-toolbar #directory-filters [aria-current] {
     color: var(--dash-action);
     background: var(--dash-next);
     border-color: currentColor;
     border-radius: 2rem;
 }
-.site-directory .directory-toolbar nav:last-child, .site-directory .directory-device { background: var(--dash-subtle); padding: .2rem; border-radius: .8rem; }
-.site-directory .directory-toolbar nav:last-child [aria-current], .site-directory .directory-device button[aria-pressed="true"] {
+.site-directory .directory-toolbar nav:last-child { background: var(--dash-subtle); padding: .2rem; border-radius: .8rem; }
+.site-directory .directory-toolbar nav:last-child [aria-current] {
     color: var(--dash-ink);
     border-color: var(--dash-edge);
     background: var(--dash-surface);
@@ -133,7 +133,7 @@
     object-fit: contain;
     filter: drop-shadow(0 8px 10px #3f172318);
 }
-.site-directory .directory-image iframe, .site-directory .directory-stage iframe {
+.site-directory .directory-image iframe {
     position: absolute;
     inset: 0 auto auto 0;
     border: 0;
@@ -203,33 +203,6 @@
 .site-directory .directory-site .directory-pages { font-size: .9rem; }
 .site-directory .directory-links { display: flex; flex-wrap: wrap; gap: .6rem; }
 .site-directory .directory-links a { flex: 1 1 auto; }
-.site-directory .directory-dialog {
-    width: min(82rem, 96vw);
-    height: 94dvh;
-    max-height: 100%;
-    max-width: 100%;
-    padding: var(--directory-space);
-    border: 1px solid var(--dash-edge);
-    border-radius: 1rem;
-    color: var(--dash-ink);
-    background: var(--dash-surface);
-}
-.site-directory .directory-dialog::backdrop { background: #100e16b8; }
-.site-directory .directory-dialog[open] { display: flex; flex-direction: column; }
-.site-directory .directory-preview-bar { margin-block-end: .75rem; }
-.site-directory .directory-preview-bar h2 { margin: 0; font-size: 1.05rem; }
-.site-directory .directory-preview-bar p { font-size: .875rem; }
-.site-directory .directory-stage {
-    flex: 1 0 10rem;
-    background: var(--dash-subtle);
-    border: 1px solid var(--dash-edge);
-    border-radius: .6rem;
-    overflow: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-}
-.site-directory .directory-stage > div { margin-inline: auto; position: relative; overflow: hidden; }
-.site-directory .directory-dialog footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .75rem; }
 @container websites (max-width: 44rem) {
     .site-directory .directory-controls { grid-template-columns: minmax(0, 1fr) auto; }
     .site-directory .directory-controls > div:first-child { grid-column: 1 / -1; }
@@ -249,7 +222,7 @@
     .site-directory .directory-preview { padding: .25rem .5rem; }
 }
 @media (forced-colors: active) {
-    .site-directory .directory-toolbar [aria-current], .site-directory .directory-device [aria-pressed="true"] { outline: 2px solid Highlight; }
+    .site-directory .directory-toolbar [aria-current] { outline: 2px solid Highlight; }
 }
 .site-directory [hidden] { display: none !important; }
 .site-directory .directory-toggle[aria-expanded="true"] { color: var(--dash-action); background: var(--dash-next); border-color: currentColor; }

@@ -47,8 +47,17 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url))});
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url))});
-        if (url.pathname === '/assets/dashboard-recent-pages.css') {
-            return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-recent-pages.css', import.meta.url))});
+        if (['/assets/dashboard-recent-pages.css', '/assets/dashboard-recent-pages.js',
+            '/assets/saved-page-preview.css', '/assets/saved-page-preview.js'].includes(url.pathname)) {
+            return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
+        if (/^\/services\/10\/builder\/pages\/[12]\/preview$/.test(url.pathname)) {
+            assert.equal(req.method(), 'GET');
+            assert.match(url.search, /^\?embedded=1&reviewed_revision=[12]&preview_from=dashboard$/);
+            const preview = await fixture({method: 'GET', path: url.pathname + url.search});
+            assert.equal(preview.status, 200);
+            return route.fulfill({status: preview.status, headers: preview.headers, body: preview.body});
         }
         if (url.pathname === '/assets/dashboard-billing.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url))});
         // Serve the local thumbnails used by both the original and current dashboard starters.

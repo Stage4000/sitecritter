@@ -87,7 +87,26 @@ try {
         $_SERVER['REQUEST_URI'] = $input['path'];
         $path = parse_url($input['path'], PHP_URL_PATH);
         parse_str((string) parse_url($input['path'], PHP_URL_QUERY), $query);
-        $result = $app->router()->dispatch(new App\Http\Request('GET', $path, $query, [], '', []), $app);
+        if ($path === '/dashboard') {
+            $services = $pdo->query('SELECT s.*, p.builder_enabled, p.name AS plan_name, pr.name AS product_name
+                FROM services s JOIN plans p ON p.id = s.plan_id JOIN products pr ON pr.id = p.product_id
+                WHERE s.customer_id = 1')->fetchAll();
+            foreach ($services as &$service) {
+                $detail = $app->services()->forCustomer(1, (int) $service['id']);
+                $service['website'] = $detail['website'];
+                $service['dashboard_domains'] = array_column($detail['domains'], 'domain_name');
+            }
+            unset($service);
+            $search = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
+            $status = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
+            $result = $app->render('customer/dashboard', [
+                'services' => $services, 'invoices' => [], 'subscriptions' => [], 'notifications' => [],
+                'serviceSearch' => $search, 'websiteStatus' => $status,
+                'recentDesigns' => App\Services\DashboardRecentPages::forCustomer($pdo, 1, $services, $search, $status),
+            ]);
+        } else {
+            $result = $app->router()->dispatch(new App\Http\Request('GET', $path, $query, [], '', []), $app);
+        }
         echo json_encode(builder_draft_response($result) + [
             'writes' => $pdo->query('SELECT total_changes()')->fetchColumn() - $changes,
         ], JSON_THROW_ON_ERROR) . "\n";

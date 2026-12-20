@@ -15,6 +15,7 @@ if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope inst
     [$invoicesNeedingPayment, $isNewWorkspace, $keepSearch, $label, $mailbox_metrics] = $scope('invoicesNeedingPayment', 'isNewWorkspace', 'keepSearch', 'label', 'mailbox_metrics');
     [$matchedServiceCount, $matchesService, $name, $nextAction, $nextStep] = $scope('matchedServiceCount', 'matchesService', 'name', 'nextAction', 'nextStep');
     [$notification, $notifications, $otherServices, $page, $params] = $scope('notification', 'notifications', 'otherServices', 'page', 'params');
+    [$recentDesigns] = $scope('recentDesigns');
     [$path, $primaryLinks, $query, $returnState, $savedSetup] = $scope('path', 'primaryLinks', 'query', 'returnState', 'savedSetup');
     [$sectionId, $sectionServices, $sectionTitle, $service, $serviceBase] = $scope('sectionId', 'sectionServices', 'sectionTitle', 'service', 'serviceBase');
     [$serviceGroups, $serviceId, $serviceParams, $serviceSearch, $serviceSearchParams] = $scope('serviceGroups', 'serviceId', 'serviceParams', 'serviceSearch', 'serviceSearchParams');
@@ -76,7 +77,7 @@ $matchesService = static fn (array $service): bool => DashboardServiceSearch::ma
         || DashboardWebsiteFilter::bucket($service['status'] ?? null) === $websiteStatus);
 $visibleWebsites = array_filter($websiteServices, $matchesService);
 $directOwner = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession();
-$recentPages = $directOwner ? \App\Services\DashboardRecentPages::forWebsites($visibleWebsites) : [];
+$recentPages = $directOwner ? ($recentDesigns ?? \App\Services\DashboardRecentPages::forWebsites($visibleWebsites)) : [];
 $matchedServiceCount = count(array_filter($services, $matchesService));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
 $websiteCounts = ['active'=>0, 'setup'=>0, 'attention'=>0];

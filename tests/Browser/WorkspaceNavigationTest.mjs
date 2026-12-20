@@ -71,7 +71,8 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (url.pathname === '/assets/first-homepage.css') {
             return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/first-homepage.css', import.meta.url)) });
         }
-        if (['/assets/website-directory.css', '/assets/website-directory.js'].includes(url.pathname)) {
+        if (['/assets/website-directory.css', '/assets/website-directory.js',
+            '/assets/saved-page-preview.css', '/assets/saved-page-preview.js'].includes(url.pathname)) {
             return route.fulfill({contentType:url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
                 body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }

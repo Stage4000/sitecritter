@@ -463,14 +463,19 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             ]);
         }
         if ($view === 'customer/dashboard') {
+            // Share the saved homepage and its revision with the embedded preview capture.
+            $home = $builder->pageForCustomerService(1, (int) $service['id'], $fixture->homePageId)['page'];
             $data['services'] = [array_replace($service, [
                 'status' => 'active', 'builder_enabled' => 1,
                 'website' => array_replace($context['website'], [
                     'service_id' => $service['id'], 'builder_enrolled' => 1, 'publish_status' => 'draft',
-                    'pages' => [['id' => $fixture->homePageId, 'title' => 'Studio hours',
-                        'is_homepage' => 1, 'updated_at' => '2026-10-26 09:00:00']],
+                    'pages' => [array_intersect_key($home, array_flip(['id', 'title', 'is_homepage', 'updated_at']))],
                 ]),
             ])];
+            $data['recentDesigns'] = App\Services\DashboardRecentPages::forCustomer($pdo, 1, $data['services'], '', '');
+            if (empty($data['recentDesigns'][0]['revision'])) {
+                throw new RuntimeException('The saved dashboard preview must reference the fixture homepage.');
+            }
             $data['subscriptions'] = [[
                 'product_name' => 'Business Email', 'plan_name' => 'Synthetic inbox plan',
                 'status' => 'active', 'service_status' => 'active',
@@ -511,6 +516,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 $metadata['renderer'] = 'actual-templatePreview; view fixture, no controller authorization claim';
             } else {
                 $html = $builder->previewHtml(1, (int) $service['id'], $fixture->homePageId);
+                $metadata['reviewed_revision'] = (int) $builder->pageForCustomerService(1, (int) $service['id'],
+                    $fixture->homePageId)['page']['current_revision_id'];
             }
             $metadata['preview_path'] = strtr($route, ['{key}' => 'flowers', '{id}' => (string) $service['id'], '{pageId}' => (string) $fixture->homePageId]);
         } else {

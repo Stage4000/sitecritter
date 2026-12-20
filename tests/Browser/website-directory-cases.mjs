@@ -81,7 +81,7 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
 async function fits(page) {
     const measurements = await page.evaluate(() => ({
         screen: innerWidth, document: document.documentElement.scrollWidth,
-        overflow: [...document.querySelectorAll('.site-directory article, .directory-controls, dialog[open], .directory-stage')]
+        overflow: [...document.querySelectorAll('.site-directory article, .directory-controls, dialog[open], .directory-stage, .dashboard-recent, .dashboard-recent-board, .dashboard-recent-row')]
             .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
             .map(node => node.className || node.tagName)
     }));
@@ -90,6 +90,183 @@ async function fits(page) {
 }
 
 export function registerDirectoryCases(browser) {
+    for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light'], [1440, 'dark']]) {
+        test('Dashboard recent designs switch sites, inspect three widths and resume the right editor at ' + width, async t => {
+            const {page, dialog, previews, fixture} = await directory(t, browser(), {width, theme});
+            await page.goto(origin + '/dashboard');
+            const recent = page.getByRole('region', {name: 'Recently updated pages'});
+            const inspect = recent.getByRole('button', {name: /Inspect saved page/});
+            const picker = recent.getByRole('combobox', {name: 'Choose a recent page'});
+            const cover = recent.locator('iframe');
+            const active = recent.locator('.dashboard-recent-row:visible');
+            const next = recent.getByRole('button', {name: 'Next recent page'});
+            await recent.scrollIntoViewIfNeeded();
+            await inspect.waitFor();
+            assert.equal(previews.length, 1, 'only the selected page is loaded');
+            assert.equal(await picker.locator('option').count(), 3);
+            assert.equal(await active.locator('h3').innerText(), 'Wedding enquiries');
+            assert.equal(await active.locator('.dashboard-recent-meta span').innerText(), 'Draft only');
+            assert.equal(await cover.getAttribute('sandbox'), 'allow-same-origin');
+            assert.equal(await cover.getAttribute('tabindex'), '-1');
+            assert.equal(await cover.getAttribute('inert'), '');
+            assert.equal(await cover.getAttribute('aria-hidden'), 'true');
+            assert.equal(await active.locator('.btn-primary').getAttribute('href'), '/services/10/builder/pages/2#design');
+            await fits(page);
+            await next.press('Enter');
+            await inspect.waitFor();
+            assert.ok(await next.evaluate(el => el === document.activeElement));
+            assert.equal(await picker.inputValue(), '1');
+            assert.equal(await cover.count(), 1);
+            assert.match(await active.innerText(), /West Pier Surf/);
+            assert.equal(await active.locator('.btn-primary').getAttribute('href'), '/services/9/builder/pages/3#design');
+            assert.equal(await active.getByText('All pages').getAttribute('href'), '/services/9/builder');
+            assert.equal(await active.getByText('Review & publish').getAttribute('href'), '/services/9/builder/releases');
+            await picker.press('End');
+            await inspect.waitFor();
+            assert.equal(await picker.inputValue(), '2');
+            assert.match(await active.innerText(), /Fern & Field/);
+            assert.equal(await active.getByRole('link', {name: /^Preview /}).getAttribute('href'), '/services/10/builder/pages/1/preview');
+            await inspect.press('Space');
+            await dialog.locator('iframe').waitFor({state: 'visible'});
+            const url = origin + '/services/10/builder/pages/1/preview?embedded=1&reviewed_revision=3&preview_from=dashboard';
+            assert.equal(previews.length, 4);
+            assert.equal(previews.at(-1).url, url);
+            assert.equal(await dialog.getByRole('link', {name: 'Open in new tab'}).getAttribute('href'), url);
+            assert.equal(await dialog.getByRole('link', {name: 'Edit page'}).getAttribute('href'), '/services/10/builder/pages/1#design');
+            for (const [name, pixels] of [['Desktop', 1200], ['Tablet', 768], ['Phone', 390]]) {
+                const button = dialog.getByRole('button', {name});
+                await button.press('Space');
+                assert.equal(await button.getAttribute('aria-pressed'), 'true');
+                assert.equal(Number(await dialog.locator('iframe').getAttribute('width')), pixels);
+                await fits(page);
+            }
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({state: 'hidden'});
+            assert.ok(await inspect.evaluate(el => document.activeElement === el));
+            await next.press('Space');
+            await inspect.waitFor();
+            assert.equal(await picker.inputValue(), '0');
+            await recent.getByRole('button', {name: 'Previous recent page'}).press('Space');
+            await inspect.waitFor();
+            assert.equal(await picker.inputValue(), '2');
+            for (const item of previews) {
+                assert.equal(item.status, 200);
+                assert.equal(item.referrer, undefined);
+                assert.match(item.url, /embedded=1&reviewed_revision=[234]&preview_from=dashboard$/);
+                assert.equal(item.headers['Cache-Control'], 'private, no-store');
+                assert.match(item.headers['Content-Security-Policy'], /default-src 'none'.*form-action 'none'.*frame-ancestors 'self'/);
+            }
+            assert.equal((await fixture({path: '/dashboard'})).writes, 0);
+            await fixture({control: 'unusual'});
+            await page.reload();
+            await recent.scrollIntoViewIfNeeded();
+            await inspect.waitFor();
+            assert.equal(await recent.locator('img').count(), 0);
+            assert.match(await active.locator('h3').innerText(), /<img src=/);
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            await page.emulateMedia({forcedColors: 'active'});
+            await fits(page);
+        });
+    }
+
+    for (const script of [false, true]) {
+        test('Dashboard recent designs retain native links without automatic requests with script=' + script, async t => {
+            const {page, previews} = await directory(t, browser(), {width: 320, script, saveData: script});
+            await page.goto(origin + '/dashboard');
+            const recent = page.locator('.dashboard-recent');
+            await recent.locator('summary').press('Space');
+            assert.equal(await recent.getByRole('link').count(), 6);
+            assert.equal(await recent.getByRole('link', {name: /Edit page Home West Pier Surf/}).getAttribute('href'),
+                '/services/9/builder/pages/3#design');
+            assert.deepEqual(previews, []);
+            await fits(page);
+        });
+    }
+
+    test('Dashboard recent designs revoke a slow selection and reject a substituted destination', {timeout: 25000}, async t => {
+        const {page, previews} = await directory(t, browser());
+        const delayed = '**/services/10/builder/pages/2/preview?**';
+        let capture;
+        const waiting = new Promise(resolve => { capture = resolve; });
+        await page.route(delayed, capture, {times: 1});
+        await page.goto(origin + '/dashboard', {waitUntil: 'domcontentloaded'});
+        const recent = page.locator('.dashboard-recent');
+        await recent.scrollIntoViewIfNeeded();
+        const request = await waiting;
+        const next = recent.getByRole('button', {name: 'Next recent page'});
+        await next.press('Enter');
+        const inspect = recent.getByRole('button', {name: /Inspect saved page/});
+        await inspect.waitFor();
+        await request.fulfill({contentType: 'text/html', body: '<main>Superseded</main>'});
+        const frame = recent.locator('iframe');
+        assert.equal(await frame.count(), 1);
+        assert.match(await frame.getAttribute('src'), /services\/9\/builder\/pages\/3\/preview/);
+        assert.equal(await frame.contentFrame().getByText('Superseded').count(), 0);
+        await recent.locator('[data-preview]').last().evaluate(row => row.dataset.preview = 'https://untrusted.invalid/');
+        await next.press('Enter');
+        await recent.getByRole('button', {name: 'Refresh dashboard'}).waitFor();
+        assert.equal(await frame.count(), 0);
+        assert.equal(previews.length, 1);
+        assert.equal(await recent.locator('.btn-primary:visible').getAttribute('href'), '/services/10/builder/pages/1#design');
+    });
+
+    test('Dashboard recent designs respect search, status, visitor access and standalone stale links', async t => {
+        const {page, fixture, previews} = await directory(t, browser());
+        await page.goto(origin + '/dashboard?service_search=westpier.example.test&website_status=active');
+        const recent = page.locator('.dashboard-recent');
+        await recent.scrollIntoViewIfNeeded();
+        await recent.getByRole('button', {name: /Inspect saved page/}).waitFor();
+        assert.equal(await recent.locator('select').count(), 0);
+        assert.match(await recent.innerText(), /West Pier Surf/);
+        assert.doesNotMatch(await recent.innerText(), /Fern & Field/);
+        await page.goto(origin + '/dashboard?website_status=attention');
+        assert.equal(await recent.count(), 0);
+        assert.equal(previews.length, 1);
+        const prefix = '/services/10/builder/pages/1/preview?';
+        const path = prefix + 'embedded=1&reviewed_revision=3&preview_from=dashboard';
+        for (const invalid of [prefix + 'preview_from=dashboard', path + '&access_preview=active',
+            path + '&history_revision=1', path.replace('reviewed_revision=3&', ''), path.replace('embedded=1&', '')]) {
+            const result = await fixture({path: invalid});
+            assert.equal(result.status, 404);
+            assert.equal(result.body, '');
+        }
+        await fixture({control: 'peer'});
+        const stale = await fixture({path});
+        assert.equal(stale.status, 409);
+        assert.match(stale.body, /href="\/dashboard#dashboard-recent-heading"/);
+        assert.doesNotMatch(stale.body, /release review/);
+    });
+
+    for (const [control, status] of [['peer', 409], ['revoke', 404], ['signed-out', 302]]) {
+        test('Dashboard recent designs discard both previews after ' + control, async t => {
+            const {page, fixture, previews, dialog} = await directory(t, browser());
+            await page.goto(origin + '/dashboard?service_search=Fern');
+            const recent = page.locator('.dashboard-recent');
+            await recent.scrollIntoViewIfNeeded();
+            const trigger = recent.getByRole('button', {name: /Inspect saved page/});
+            await trigger.waitFor();
+            await recent.getByRole('button', {name: 'Next recent page'}).press('Enter');
+            await trigger.waitFor();
+            await fixture({control});
+            await trigger.press('Space');
+            await dialog.getByText(/Preview unavailable/).waitFor();
+            assert.equal(previews.at(-1).status, status);
+            assert.equal(await page.locator('iframe').count(), 0);
+            assert.equal(await dialog.getByRole('link').count(), 0);
+            await page.keyboard.press('Escape');
+            const refresh = recent.getByRole('button', {name: 'Refresh dashboard'});
+            await page.locator('.dashboard-recent-state button:focus').waitFor();
+            assert.ok(await refresh.evaluate(el => document.activeElement === el));
+            if (control === 'peer') {
+                await Promise.all([page.waitForNavigation(), refresh.press('Enter')]);
+                assert.equal(page.url(), origin + '/dashboard?service_search=Fern');
+                await recent.scrollIntoViewIfNeeded();
+                await trigger.waitFor();
+                assert.equal(previews.at(-1).status, 200);
+            }
+        });
+    }
+
     for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light'], [1440, 'dark']]) {
         test('Website directory opens saved home and resumes the latest page independently at ' + width, async t => {
             const {page, cards, open, fern, dialog, previews, fixture, shot} = await directory(t, browser(), {width, theme});
@@ -130,7 +307,7 @@ export function registerDirectoryCases(browser) {
             assert.equal(await dialog.getByRole('link', {name: 'Edit homepage'}).getAttribute('href'), '/services/10/builder/pages/1#design');
             assert.equal(await dialog.getByRole('link', {name: 'Open in new tab'}).getAttribute('href'),
                 origin + '/services/10/builder/pages/1/preview?embedded=1&reviewed_revision=3&preview_from=websites');
-            for (const [name, pixels] of [['Desktop', 1200], ['Phone', 390]]) {
+            for (const [name, pixels] of [['Desktop', 1200], ['Tablet', 768], ['Phone', 390]]) {
                 const device = dialog.getByRole('button', {name});
                 await device.press('Space');
                 assert.equal(await device.getAttribute('aria-pressed'), 'true');

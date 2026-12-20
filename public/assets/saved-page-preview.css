@@ -1,0 +1,97 @@
+dialog.directory-dialog {
+    width: min(82rem, 96vw);
+    height: 94dvh;
+    max-height: 100%;
+    max-width: 100%;
+    padding: clamp(.85rem, 2.4vw, 1.35rem);
+    border: 1px solid var(--dash-edge);
+    border-radius: 1rem;
+    color: var(--dash-ink);
+    background: var(--dash-surface);
+}
+dialog.directory-dialog::backdrop { background: #100e16b8; }
+dialog.directory-dialog[open] { display: flex; flex-direction: column; }
+.directory-dialog .directory-preview-bar { margin-block-end: .75rem; }
+.directory-dialog .directory-preview-bar h2 { font-weight: 700; margin: 0; font-size: 1.05rem; }
+.directory-dialog .directory-preview-bar p { margin: 0; color: var(--dash-muted); font-size: .875rem; }
+.directory-dialog .directory-stage {
+    flex: 1 0 10rem;
+    background: var(--dash-subtle);
+    border: 1px solid var(--dash-edge);
+    border-radius: .6rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+.directory-dialog .directory-stage > div { margin-inline: auto; position: relative; overflow: hidden; }
+dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .75rem; }
+
+.directory-dialog :is(a, button) {
+    min-height: 44px;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .925rem;
+    font-weight: 600;
+    text-underline-offset: .2rem;
+    white-space: normal;
+}
+.directory-dialog :focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
+.directory-dialog .directory-preview-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+}
+.directory-dialog .directory-preview-bar > div:first-child {
+    min-width: 0;
+    flex: 1 1 14rem;
+    overflow-wrap: anywhere;
+}
+.directory-dialog .directory-device {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .25rem;
+    padding: .2rem;
+    border-radius: .8rem;
+    background: var(--dash-subtle);
+}
+.directory-dialog .directory-device button {
+    border: 1px solid transparent;
+    padding: .3rem clamp(.4rem, 2vw, .8rem);
+    color: var(--dash-muted);
+    background: transparent;
+    font-size: .9rem;
+    border-radius: .65rem;
+}
+.directory-dialog .directory-device button:hover { color: var(--dash-ink); }
+.directory-dialog .directory-device button[aria-pressed="true"] {
+    color: var(--dash-ink);
+    border-color: var(--dash-edge);
+    background: var(--dash-surface);
+    box-shadow: 0 2px 5px #0000000d;
+}
+.directory-dialog .directory-stage iframe,
+.dashboard-recent-image iframe {
+    position: absolute;
+    inset: 0 auto auto 0;
+    border: 0;
+    transform-origin: top left;
+    pointer-events: none;
+    max-width: none;
+    background: white;
+    color-scheme: light;
+}
+.directory-dialog [hidden] { display: none !important; }
+.directory-dialog [role="status"]:empty { display: none; }
+@media (max-width: 38rem) {
+    .directory-dialog .directory-preview-bar > div:first-child { flex-basis: 8rem; }
+    .directory-dialog .directory-device { order: 1; width: 100%; }
+    .directory-dialog .directory-device button { flex-grow: 1; }
+}
+@media (forced-colors: active) {
+    .directory-dialog .directory-device [aria-pressed="true"] { outline: 2px solid Highlight; }
+}
