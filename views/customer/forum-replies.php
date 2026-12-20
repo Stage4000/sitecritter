@@ -70,7 +70,18 @@ if (($template ?? null) === 'customer/forum-replies' && isset($scope) && $scope 
         <?php endif; ?>
     <?php endif; ?>
     <?php if ($thread['locked'] || $category['archived']): ?>
-        <p>New replies are paused because this thread is locked or its category is archived. Saved messages remain readable.</p>
+        <div class="mb-3" data-reply-pause-guidance>
+            <?php if ($thread['locked'] && $category['archived']): ?>
+                <p class="mb-1">New replies are paused because this thread is locked and its category is archived.</p>
+                <p class="mb-0">Move the thread to an active category or restore its category first. Then unlock the thread.</p>
+            <?php elseif ($thread['locked']): ?>
+                <p class="mb-1">New replies are paused because this thread is locked.</p>
+                <p class="mb-0">Go back to the thread to unlock it before adding a reply.</p>
+            <?php else: ?>
+                <p class="mb-1">New replies are paused because this category is archived.</p>
+                <p class="mb-0">Move the thread to an active category or restore its category before adding a reply.</p>
+            <?php endif; ?>
+        </div>
     <?php endif; ?>
     <?php if (($available && !$thread['locked'] && !$category['archived']) || $posted): ?>
         <form method="post" action="<?= e($repliesPath) ?>" class="card card-body my-4 d-grid gap-3">
