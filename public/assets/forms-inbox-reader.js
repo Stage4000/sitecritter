@@ -107,8 +107,15 @@
             get('[data-phone]').textContent = data.phone;
             get('[data-alert]').textContent = data.alert;
             const reply = get('[data-reply]');
-            if (data.canReply) reply.href = 'mailto:' + encodeURIComponent(data.email).replace('%40', '@');
-            reply.hidden = !data.canReply;
+            const separator = data.email.lastIndexOf('@');
+            const canReply = data.canReply && separator > 0 && separator < data.email.length - 1;
+            if (canReply) {
+                reply.href = 'mailto:' + encodeURIComponent(data.email.slice(0, separator)) + '@'
+                    + encodeURIComponent(data.email.slice(separator + 1));
+            } else {
+                reply.removeAttribute('href');
+            }
+            reply.hidden = !canReply;
             get('[data-detail]').href = entry.url;
             get('article').hidden = false;
             status.classList.add('visually-hidden');

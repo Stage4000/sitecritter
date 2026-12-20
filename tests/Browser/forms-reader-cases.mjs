@@ -74,7 +74,7 @@ export function registerReaderCases({test, environment, startFixture, checkWidth
                 23:'Is there a step-free entrance near the courtyard?',
                 22:'We’d like to visit next Friday. Is there a time that works for you?',
             };
-            await fixture({...list, seedInbox:true, seedInboxNames:names, seedInboxMessages:notes, seedInboxPhones:{27:'+1 (212) 555-0114'}, seedAlertAttention:true});
+            await fixture({...list, seedInbox:true, seedInboxNames:names, seedInboxMessages:notes, seedInboxEmails:{27:'sample-visitor+reply@example.test'}, seedInboxPhones:{27:'+1 (212) 555-0114'}, seedAlertAttention:true});
             const requests = [];
             page.on('request', req => {
                 if (req.headers().accept === type) requests.push(req.url());
@@ -91,7 +91,7 @@ export function registerReaderCases({test, environment, startFixture, checkWidth
             await first.press('Enter');
             await loaded(dialog, names[27]);
             assert.equal(await dialog.locator('[data-body]').textContent(), notes[27]);
-            assert.equal(await dialog.locator('[data-reply]').getAttribute('href'), 'mailto:sample-visitor@example.test');
+            assert.equal(await dialog.locator('[data-reply]').getAttribute('href'), 'mailto:sample-visitor%2Breply@example.test');
             assert.equal(await dialog.locator('[data-detail]').getAttribute('href'), inbox+'/27?organize=1');
             assert.equal(await dialog.getByRole('button', {name:'Previous message'}).isDisabled(), true);
             assert.equal(await dialog.locator('[data-position]').textContent(), '1 of 25');

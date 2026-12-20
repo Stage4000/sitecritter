@@ -153,7 +153,8 @@ try {
             for ($id = 1; $id <= (int)($input['seedExportRows'] ?? 28); $id++) {
                 $submission->execute(['id' => $id, 'page' => $fixture->contactPageId,
                     'name' => (string)($input['seedInboxNames'][$id] ?? ($id === 28 ? 'Archived sample visitor' : 'Sample visitor ' . $id)),
-                    'email' => 'sample-visitor@example.test', 'phone' => (string)($input['seedInboxPhones'][$id] ?? '555-0100'),
+                    'email' => (string)($input['seedInboxEmails'][$id] ?? 'sample-visitor@example.test'),
+                    'phone' => (string)($input['seedInboxPhones'][$id] ?? '555-0100'),
                     'message' => (string)($input['seedInboxMessages'][$id] ?? ("First message line\n" . str_repeat('LongMessageWord', 32)))]);
             }
             if ($input['seedOneReviewed'] ?? false) {
