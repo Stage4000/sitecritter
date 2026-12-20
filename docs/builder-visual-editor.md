@@ -202,6 +202,36 @@ for a recipient or **Phone** for a number. Check the destination and choose
 Escape to leave the original link untouched. The chooser does not open the
 destination. A saved page may still need to be included in your release.
 
+## Review button links before you publish
+
+A sample button might point to `/contact/` while your contact form is on
+the page you're editing. Choose **Review button links** in **Page settings**
+or **Before you publish** to find and fix links in the current draft. This
+shortcut appears on public pages with buttons in heroes, calls to action,
+cards or pricing plans. Draft-only blocks and incomplete items stay out of
+the list.
+
+1. Choose **To check** to see buttons whose page, section or contact form
+   is missing from the available destinations. Search by label, block,
+   item or address. From search, press ↓, use the arrows to move between
+   matches and press Enter to choose one.
+2. Select a button in the list or on the preview. On a phone, switch
+   between **Links** and **Preview**. Choose a destination on this page,
+   a saved public page or a saved section. **Show target** reveals a
+   destination on this page. **Locate button** returns to the source.
+3. For the sample link, choose **Contact form on this page**. If other
+   buttons use the exact same address, you can change them together.
+   A separate choice you've already made for another button takes priority.
+4. Check **Changed**. **Undo change** reverses the last choice. Escape
+   discards the review. **Apply** adds the verified changes to your draft,
+   including any new section addresses. Editor **Undo** reverses the batch
+   in one step.
+
+For a web address, email or phone number, choose **Open in Content** before
+staging changes or after applying them. The preview never follows an
+external address. Save your draft and check the website's link report for
+the final page selection and redirects. Publishing still requires approval.
+
 ## Design a contact form
 
 In **Add a block**, choose **Forms** or search for **Project enquiry studio**, **Private event request** or **Editorial correspondence**. A page can have one contact form. To change its layout without retyping the content, select the form and choose **Design**.
@@ -460,7 +490,16 @@ Run the saved-site walkthrough and repair cases with the same local browser
 setup as the editor suite.
 
 ```sh
-node --test --test-name-pattern='Website preview' tests/Browser/BuilderAuthoringReleaseTest.mjs
+node --test --test-name-pattern='Website preview|Button review' tests/Browser/BuilderAuthoringReleaseTest.mjs
+```
+
+To exercise every authored design with buttons, run the optional catalog
+check at 320, 768 and 1200 pixels. It loads the real picker data, checks
+rendered buttons against the draft and applies sample link repairs in
+batches.
+
+```sh
+BUILDER_VERIFY_ALL_PREVIEWS=1 node --test --test-name-pattern='Button review inventories' tests/Browser/BuilderAuthoringReleaseTest.mjs
 ```
 
 Use the repository’s PHP test environment, a local Chromium executable,

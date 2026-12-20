@@ -92,6 +92,10 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><path d="m13.5 13.5 6 6M3 20h8m-3-3 3 3-3 3"/></svg>
             Find &amp; replace
         </button>
+        <button type="button" data-links-open aria-haspopup="dialog" hidden>
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a4.8 4.8 0 0 0 7 .2l3.3-3.3a4.7 4.7 0 0 0-6.6-6.6L11.8 5M14 11a4.8 4.8 0 0 0-7-.2l-3.3 3.3a4.7 4.7 0 0 0 6.6 6.6l1.9-1.9"/></svg>
+            Review button links
+        </button>
         <button type="button" data-page-advanced>
             Open full page editor
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>

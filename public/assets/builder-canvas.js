@@ -20,7 +20,8 @@ import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=2';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
-import {connectReleasePanel} from './builder-canvas-release.js?v=4';
+import {connectReleasePanel} from './builder-canvas-release.js?v=5';
+import {connectButtonReview} from './builder-canvas-button-links.js?v=1';
 import {browseLayouts} from './builder-canvas-layouts.js?v=3';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
@@ -72,14 +73,15 @@ export function openCanvas({form, list, payload, template, read, select, move, r
         }
         if (!active && deferredRefresh) requestPreview();
     }
+    function showButton(source, entry) {
+        inspect(source);
+        inspector.reveal(fields.querySelectorAll('[data-edit-link]')[entry]);
+        selection.sync(true);
+    }
     const sections = sectionLinks({
         form, dialog, signal, payload, read, render, problem: recovery.problem,
         state: () => saving.snapshot(),
-        showButton(source, entry) {
-            inspect(source);
-            inspector.reveal(fields.querySelectorAll('[data-edit-link]')[entry]);
-            selection.sync(true);
-        },
+        showButton,
         apply(blocks, focus, entry) {
             changeStack(() => recovery.apply(blocks, focus));
             if (entry === undefined) {
@@ -210,9 +212,13 @@ export function openCanvas({form, list, payload, template, read, select, move, r
     connectOrganizer(draftTools, library.blockLimit);
     connectItemOrder(draftTools, inspector.focusItem);
     connectStyleMatch(draftTools, spacingSteps);
+    const summarizeLinks = connectButtonReview(draftTools, {
+        sections, showButton, saved: template.content.querySelector('[data-page-destinations]').content,
+        publish: () => publish(),
+    });
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
-        frame: previewDocument,
+        frame: previewDocument, summarizeLinks,
     });
     connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
     let revealSitePart;
