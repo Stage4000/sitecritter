@@ -4,8 +4,8 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 
 $id = filter_var($argv[1] ?? null, FILTER_VALIDATE_INT);
-if (!in_array($id,[30,31,40,41,42,43,44,45,46,47,48,49,50,51,52],true)) { exit(1); }
-$host = 'custom.example.test';
+if (!in_array($id,[30,31,40,41,42,43,44,45,46,47,48,49,50,51,52,53],true)) { exit(1); }
+$host = $id === 53 ? str_repeat(str_repeat('z', 63) . '.', 3) . str_repeat('a', 56) . '.test' : 'custom.example.test';
 $service = [
     'id'=>$id,'service_type'=>'website_hosting','product_name'=>'Hosting','name'=>'Synthetic connection website',
     'status'=>'active','billing_status'=>'paid','builder_enabled'=>0,'storage_gb'=>8,'email_accounts'=>0,
@@ -29,8 +29,8 @@ $savedConnectionObservation = [
     'id'=>900+$id,'domainId'=>$id === 43 ? 3 : 2,'hostname'=>$id === 41 ? 'former.example.test' : $host,
     'completedAt'=>gmdate('Y-m-d\TH:i:s\Z',time()-(in_array($id,[31,46],true) ? 1200 : 60)), 'stale'=>in_array($id,[31,46],true),
     'dns'=>match($id) { 30,31,52 => 'failed', 49 => 'unavailable', default => 'passed' },
-    'tls'=>match($id) { 30,31,49,52 => 'not_checked', 42,45,46,47,48,51 => 'passed', 50 => 'unavailable', default => 'failed' },
-    'content'=>match($id) { 42 => 'failed', 48 => 'passed', default => 'not_checked' },
+    'tls'=>match($id) { 30,31,49,52 => 'not_checked', 42,45,46,47,48,51,53 => 'passed', 50 => 'unavailable', default => 'failed' },
+    'content'=>match($id) { 42 => 'failed', 48,53 => 'passed', default => 'not_checked' },
     'verificationExpired'=>$id === 44,
     'observedCertificateExpired'=>in_array($id,[45,46],true),
     'tlsExpiryAttention'=>in_array($id,[45,47],true),

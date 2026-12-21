@@ -242,3 +242,4 @@
     panel.querySelector('.health-overview').append(tools);
 })();
 </script>
+<?php require __DIR__ . '/site-health-phone.php'; ?>
