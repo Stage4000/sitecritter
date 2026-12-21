@@ -15,7 +15,7 @@ if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope inst
     [$invoicesNeedingPayment, $isNewWorkspace, $keepSearch, $label, $mailbox_metrics] = $scope('invoicesNeedingPayment', 'isNewWorkspace', 'keepSearch', 'label', 'mailbox_metrics');
     [$matchedServiceCount, $matchesService, $name, $nextAction, $nextStep] = $scope('matchedServiceCount', 'matchesService', 'name', 'nextAction', 'nextStep');
     [$notification, $notifications, $otherServices, $page, $params] = $scope('notification', 'notifications', 'otherServices', 'page', 'params');
-    [$recentDesigns] = $scope('recentDesigns');
+    [$recentDesigns, $workQueues] = $scope('recentDesigns', 'workQueues');
     [$path, $primaryLinks, $query, $returnState, $savedSetup] = $scope('path', 'primaryLinks', 'query', 'returnState', 'savedSetup');
     [$sectionId, $sectionServices, $sectionTitle, $service, $serviceBase] = $scope('sectionId', 'sectionServices', 'sectionTitle', 'service', 'serviceBase');
     [$serviceGroups, $serviceId, $serviceParams, $serviceSearch, $serviceSearchParams] = $scope('serviceGroups', 'serviceId', 'serviceParams', 'serviceSearch', 'serviceSearchParams');
@@ -77,6 +77,7 @@ $matchesService = static fn (array $service): bool => DashboardServiceSearch::ma
         || DashboardWebsiteFilter::bucket($service['status'] ?? null) === $websiteStatus);
 $visibleWebsites = array_filter($websiteServices, $matchesService);
 $directOwner = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession();
+$waitingSites = $directOwner ? ($workQueues['sites'] ?? []) : [];
 $recentPages = $directOwner ? ($recentDesigns ?? \App\Services\DashboardRecentPages::forWebsites($visibleWebsites)) : [];
 $matchedServiceCount = count(array_filter($services, $matchesService));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
@@ -150,6 +151,9 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
     </header>
     <?php if (!$inCustomerSupport): ?>
         <nav class="site-dashboard-tabs" aria-label="Dashboard shortcuts">
+            <?php if ($waitingSites !== []): ?>
+                <a href="#needs-review">Needs review</a>
+            <?php endif; ?>
             <a href="#services">Services</a>
             <a href="#subscriptions">Subscriptions</a>
             <a href="#invoices">Invoices</a>
@@ -191,6 +195,9 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
             <?php endif; ?>
         </div>
         <?php endif; ?>
+    <?php endif; ?>
+    <?php if ($directOwner): ?>
+        <?php require __DIR__ . '/partials/dashboard-work-queues.php'; ?>
     <?php endif; ?>
     <?php if ($recentPages !== []): ?>
         <?php require __DIR__ . '/partials/dashboard-recent-pages.php'; ?>

@@ -312,6 +312,18 @@ while (($line = fgets(STDIN)) !== false) {
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
         if ($websiteStates) $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        if (isset($query['work_fixture'])) {
+            require_once dirname(__DIR__) . '/Support/DashboardWorkQueuesFixture.php';
+            $work = new Tests\Support\DashboardWorkQueuesFixture();
+            unset($work->services[19]);
+            if ($query['work_fixture'] === 'partial') {
+                $work->pdo->exec('DROP TABLE forum_thread_reports');
+            }
+            $data['services'] = $work->services;
+            $data['workQueues'] = $work->queues($data['serviceSearch'], $data['websiteStatus']);
+            $data['inCustomerSupport'] = $query['work_fixture'] === 'support';
+            $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        }
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? ($heldWebsite ?? $website) : $email;

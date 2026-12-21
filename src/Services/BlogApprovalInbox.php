@@ -14,6 +14,21 @@ use RuntimeException;
 final class BlogApprovalInbox
 {
     public const PAGE_SIZE = 50;
+
+    // Share the exact approval state with the dashboard. A scheduled record
+    // can need review after a draft, publication plan or release head changes.
+    public const INBOX_JOINS = ' FROM website_blog_scheduled_releases s INNER JOIN website_articles a ON a.id=s.article_id
+            INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision
+            INNER JOIN websites ow ON ow.id=a.website_id INNER JOIN services os ON os.id=ow.service_id
+            INNER JOIN plans op ON op.id=os.plan_id
+            LEFT JOIN website_blog_publication_plans p ON p.article_id=a.id
+            LEFT JOIN website_blog_release_heads h ON h.website_id=a.website_id';
+    public const INBOX_STATE = "CASE WHEN s.status='selected' THEN 'selected'
+            WHEN p.article_id IS NULL OR p.cancelled=1 THEN 'cancelled'
+            WHEN s.status='needs_review' OR a.revision<>s.article_revision OR p.article_revision<>s.article_revision
+                OR p.plan_version<>s.plan_version OR p.planned_at_utc<>s.planned_at_utc
+                OR COALESCE(h.generation,0)<>s.expected_generation THEN 'needs_review' ELSE 'pending' END";
+
     public function __construct(private readonly Application $app) {}
 
     /** @return array<mixed> */
@@ -26,12 +41,7 @@ final class BlogApprovalInbox
         $titleType = $mysql ? 'JSON_TYPE(' . $title . ')' : "JSON_TYPE(r.content_json, '$.title')";
         $topicType = $mysql ? 'JSON_TYPE(' . $topic . ')' : "JSON_TYPE(r.content_json, '$.category')";
         if ($mysql) { $title = 'JSON_UNQUOTE(' . $title . ')'; $topic = 'JSON_UNQUOTE(' . $topic . ')'; }
-        $join = ' FROM website_blog_scheduled_releases s INNER JOIN website_articles a ON a.id=s.article_id
-            INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision
-            INNER JOIN websites ow ON ow.id=a.website_id INNER JOIN services os ON os.id=ow.service_id
-            INNER JOIN plans op ON op.id=os.plan_id
-            LEFT JOIN website_blog_publication_plans p ON p.article_id=a.id
-            LEFT JOIN website_blog_release_heads h ON h.website_id=a.website_id';
+        $join = self::INBOX_JOINS;
         $where = "a.website_id=:site AND s.website_id=:recordSite AND s.service_id=:service AND s.customer_id=:customer
             AND os.id=:ownerService AND os.customer_id=:ownerCustomer AND os.service_type='website_hosting'
             AND ow.builder_enrolled=1 AND op.builder_enabled<>0";
@@ -44,11 +54,7 @@ final class BlogApprovalInbox
             $where .= " AND HEX($topic)=:topic";
             $parameters['topic'] = strtoupper(bin2hex($query->topic));
         }
-        $state = "CASE WHEN s.status='selected' THEN 'selected'
-            WHEN p.article_id IS NULL OR p.cancelled=1 THEN 'cancelled'
-            WHEN s.status='needs_review' OR a.revision<>s.article_revision OR p.article_revision<>s.article_revision
-                OR p.plan_version<>s.plan_version OR p.planned_at_utc<>s.planned_at_utc
-                OR COALESCE(h.generation,0)<>s.expected_generation THEN 'needs_review' ELSE 'pending' END";
+        $state = self::INBOX_STATE;
         $counts = ['pending'=>0,'needs_review'=>0,'cancelled'=>0,'selected'=>0];
         $dueCount = 0;
         $cutoff = $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
