@@ -212,6 +212,26 @@ return [
             test_assert_same(200, $status);
             test_assert_true(str_contains($body, 'The proposed destination has no matching section.'));
             test_assert_true(str_contains($body, 'Choose an existing section at /contact or link to the whole page.'));
+
+            // Render a Store advisory through the actual Builder overview. The
+            // Store fixture separately proves the real state transition and block index.
+            $viewContext = $app->builder()->websiteForCustomerService(1, 10);
+            $revision = (int) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id=' . $fixture->homePageId)->fetchColumn();
+            test_assert_true($revision > 0);
+            $viewContext['link_review'] = [
+                'errors' => [], 'redirects' => [], 'scanned_pages' => 1, 'complete' => true,
+                'issues' => [[
+                    'page_id' => $fixture->homePageId, 'page_title' => 'Saved draft title', 'path' => '/',
+                    'label' => 'Buy the bowl', 'destination' => 'https://panel.example.invalid/store/' . str_repeat('a', 32) . '/products/100',
+                    'reason' => \App\Services\BuilderStoreLinkReview::REMOVED, 'repair' => 'Choose another Store destination.',
+                    'block' => 1,
+                ]],
+            ];
+            $storeHtml = $app->view()->render('customer/builder-index', $viewContext);
+            test_assert_true(str_contains($storeHtml, 'Store advisory · Does not block publishing.'));
+            test_assert_true(str_contains($storeHtml, 'href="' . $path . '/pages/' . $fixture->homePageId . '#design-1-link-' . $revision
+                . '" aria-label="Edit block 1 Saved draft title"'));
+            test_assert_true(str_contains($storeHtml, 'This product is not in the published Store catalog.'));
             test_assert_same($beforeWrites, $pdo->query('SELECT total_changes()')->fetchColumn());
             test_assert_same($beforePublic, $publicSnapshot(), 'Review must leave the published tree intact.');
         } finally {

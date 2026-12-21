@@ -492,6 +492,10 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     $reviewIssues = $link_review['issues'];
                     $reviewRedirects = $link_review['redirects'];
                     $reviewPages = (int) $link_review['scanned_pages'];
+                    $reviewPageRevisions = [];
+                    foreach (($website['pages'] ?? []) as $reviewPage) {
+                        $reviewPageRevisions[(int) $reviewPage['id']] = (int) ($reviewPage['current_revision_id'] ?? 0);
+                    }
                 ?>
                 <section class="mt-4 pt-3 border-top" aria-labelledby="link-review-results">
                     <h3 class="h6 mb-2" id="link-review-results">Review results</h3>
@@ -532,12 +536,22 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     <?php if ($reviewIssues !== []): ?>
                         <h4 class="h6">Links to fix</h4>
                         <ul class="list-group">
-                            <?php foreach ($reviewIssues as $issue): ?>
+                            <?php foreach ($reviewIssues as $issue):
+                                $isStoreAdvisory = \App\Services\BuilderStoreLinkReview::isAdvisory($issue['reason'] ?? null);
+                                $reviewIssuePage = (int) $issue['page_id'];
+                                $reviewIssueRevision = $reviewPageRevisions[$reviewIssuePage] ?? 0;
+                                $reviewIssueBlock = (int) ($issue['block'] ?? 0);
+                                $reviewIssueFragment = $isStoreAdvisory && $reviewIssueRevision > 0 && $reviewIssueBlock >= 1
+                                    && $reviewIssueBlock <= \App\Services\BuilderBlockStack::MAX_BLOCKS
+                                    ? '#design-' . $reviewIssueBlock . '-link-' . $reviewIssueRevision : '';
+                                $reviewIssueEdit = $reviewIssueFragment === '' ? 'Edit page' : 'Edit block ' . $reviewIssueBlock;
+                            ?>
                                 <li class="list-group-item text-break">
+                                    <?php if ($isStoreAdvisory): ?><p class="mb-1 small text-body-secondary">Store advisory · Does not block publishing.</p><?php endif; ?>
                                     <p class="mb-1"><strong><?= e((string) $issue['page_title']) ?></strong> <code><?= e((string) $issue['path']) ?></code></p>
                                     <p class="mb-1"><?= e((string) $issue['label']) ?> <code><?= e((string) $issue['destination']) ?></code></p>
                                     <p class="mb-2"><?= e((string) $issue['reason']) ?> <?= e((string) $issue['repair']) ?></p>
-                                    <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) (int) $issue['page_id']) ?>" aria-label="Edit page <?= e((string) $issue['page_title']) ?>">Edit page</a>
+                                    <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $reviewIssuePage . $reviewIssueFragment) ?>" aria-label="<?= e($reviewIssueEdit . ' ' . (string) $issue['page_title']) ?>"><?= e($reviewIssueEdit) ?></a>
                                 </li>
                             <?php endforeach; ?>
                         </ul>

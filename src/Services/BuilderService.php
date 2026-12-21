@@ -1376,9 +1376,10 @@ class BuilderService
 
     /**
      * @param array<mixed> $context Owned Builder context from websiteForCustomerService.
+     * @param (callable(string): (true|array{reason:string,repair:string}|null))|null $storeReview
      * @return Report
      */
-    public function reviewSavedLinks(array $context, mixed $redirects): array
+    public function reviewSavedLinks(array $context, mixed $redirects, ?callable $storeReview = null): array
     {
         ['website' => $website, 'service' => $service] = self::checkedRenderingContext($context);
         $pages = $website['pages'];
@@ -1399,7 +1400,8 @@ class BuilderService
             $serviceId, $pages, $hosts, $redirects,
             function (array $page, array $schema, array $navigation) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, true, linkReview: true);
-            }
+            },
+            $storeReview
         );
     }
 
