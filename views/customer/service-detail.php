@@ -306,6 +306,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
 
     <?php if ($service['service_type'] === 'website_hosting'): ?>
         <?php require __DIR__ . '/partials/site-health.php'; ?>
+        <?php require __DIR__ . '/partials/site-health-review.php'; ?>
     <?php else: ?>
     <details class="site-service-guidance mb-4">
         <summary>Review email setup <span class="d-block small text-muted fw-normal"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> required steps complete</span></summary>

@@ -28,6 +28,28 @@ restricted view can still use the saved launch checklist but does not expose
 a connection link or an owner-only observation. The actual connection-route
 permissions and fresh-check requirements are unchanged.
 
+## Reviewing a site after publication
+
+Follow **View launch checklist** from the publish review or open **Launch
+checklist** on the website overview. Check the website name first. The action
+beside the selected pages comes from the existing priority rules. A recorded
+selection alone cannot tell you which pages visitors can reach.
+
+Use **Walk through checks** to review one record at a time, or jump directly to
+any check from the overview. The guide uses the same records, dates, links and
+backup warnings as the page. **Pages** includes **Compare saved pages** when
+the current owner has a matching selection. Privileged links stay out of
+restricted sessions. Custom hosting shows its delivery record instead.
+
+**View summary** opens the next step and the text you can share. **Copy
+summary** writes only that text to the clipboard on request. If the browser
+blocks copying, use the selected text and the device’s Copy command. Without
+JavaScript, open **Copy a launch summary** and select the text manually.
+
+Use **Escape** to return to the control that opened the guide. The guide
+doesn't save progress, contact a provider or sign off any check. The original
+links, status explanations and manual checks remain usable without the guide.
+
 ## Evidence rules
 
 An active delivery hold takes precedence over launch reminders and past
@@ -106,7 +128,11 @@ UTC handling, escaped descriptions, current-role denial and actual tenant-scoped
 SQL denial. Browser tests render the real overview and navigation using synthetic
 records at 390px and 1280px, check keyboard reachability, visible focus, target
 size, anchor destinations, site context and overflow, and intercept every request.
-They are included in the existing hosted browser job.
+The same browser job runs the guided review at 320, 390, 768, 1200 and 1440
+pixels. Tests cover keyboard and touch, both themes, short screens, forced
+colors, doubled text, browser history, disclosure state, clipboard failure
+and the unenhanced checklist. The fixtures exercise actual service-detail
+output, including owners, preview sessions, support sessions and held sites.
 
 These are source and synthetic-fixture checks. Live DNS/HTTPS, accepted public
 delivery, backup-file integrity, a successful restore, human novice walkthroughs,

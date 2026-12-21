@@ -104,12 +104,19 @@ $reviewSummary = $reviewFirst !== null
 <?php endif; ?>
 <section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health" tabindex="-1">
     <div class="card-body">
-        <?php if ($selectionRecord !== null && !empty($isWebsiteService)): ?>
+        <?php if (!empty($isWebsiteService)): ?>
             <h2 class="visually-hidden" id="site-health-heading">Launch checklist</h2>
         <?php else: ?>
             <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <?php endif; ?>
-        <p class="health-intro">This review uses saved records and does not test your live site.</p>
+        <div class="health-overview">
+            <div>
+                <?php if (!empty($isWebsiteService)): ?>
+                    <p class="health-site"><?= e($service['name']) ?></p>
+                <?php endif; ?>
+                <p class="health-intro">This review uses saved records and does not test your live site.</p>
+            </div>
+        </div>
         <?php if ($selectionRecord !== null): ?>
             <div class="health-launch-pair">
                 <section class="health-selection" aria-labelledby="health-selection-heading">
@@ -196,7 +203,7 @@ $reviewSummary = $reviewFirst !== null
                 <a class="health-next" href="<?= e($uncoveredBackup['action_url']) ?>"><?= e($uncoveredBackup['action_label']) ?></a>
             </section>
         <?php endif; ?>
-        <details class="site-health-status-guide border rounded p-3 mb-3">
+        <details class="site-health-status-guide health-resource">
             <summary class="health-manual-summary">What do these statuses mean?</summary>
             <p class="small mt-2 mb-2">Status labels describe saved information. None confirms that your site is ready to launch.</p>
             <dl class="health-status-grid mb-0">
@@ -213,7 +220,7 @@ $reviewSummary = $reviewFirst !== null
             </dl>
         </details>
         <?php if (($service['service_type'] ?? null) === 'website_hosting'): ?>
-            <details class="site-health-share-summary border rounded p-3 mb-3">
+            <details class="site-health-share-summary health-resource">
                 <summary class="health-manual-summary">Copy a launch summary</summary>
                 <?php
                     // Copy reviewed status labels, saved times and fixed coverage guidance. Keep
@@ -269,10 +276,12 @@ $reviewSummary = $reviewFirst !== null
                         };
                     }
                 ?>
-                <label class="form-label mt-2 mb-1" for="site-launch-share-text">Launch summary</label>
-                <p class="small mb-2" id="site-launch-share-help">Select and copy this text to share it. It leaves out website addresses and private links.</p>
-                <textarea class="form-control" id="site-launch-share-text" rows="6" readonly
-                          aria-describedby="site-launch-share-help"><?= e(implode("\n", $shareLines)) ?></textarea>
+                <div class="health-share-content">
+                    <label class="form-label mt-2 mb-1" for="site-launch-share-text">Launch summary</label>
+                    <p class="small mb-2" id="site-launch-share-help">Select and copy this text to share it. It leaves out website addresses and private links.</p>
+                    <textarea class="form-control" id="site-launch-share-text" rows="6" readonly
+                              aria-describedby="site-launch-share-help"><?= e(implode("\n", $shareLines)) ?></textarea>
+                </div>
             </details>
             <?php if ($canCheckConnection): ?>
                 <?php if (!$connectionIsPrimary): ?>
@@ -327,7 +336,7 @@ $reviewSummary = $reviewFirst !== null
         <?php if ($deliveryHeld): ?>
             <p>Wait for this website’s hold to clear before sharing its address. <a class="health-next" href="/services/<?= (int) $service['id'] ?>#website">Review website status</a>.</p>
         <?php else: ?>
-        <details class="border rounded p-3 mb-4">
+        <details class="health-resource">
             <summary class="health-manual-summary">Check your site before sharing it</summary>
             <p class="mt-2" id="site-health-manual-steps" tabindex="-1">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
             <ol class="mb-0">
@@ -372,7 +381,7 @@ $reviewSummary = $reviewFirst !== null
         <?php endif; ?>
         <ul class="health-records list-unstyled mb-0" aria-label="Recorded check details">
             <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
-                <li class="health-record">
+                <li class="health-record"<?= isset($check['draft_differences']) ? ' data-selected-pages' : '' ?>>
                     <h3 class="h6 health-check-target" id="site-health-check-<?= (int) $healthCheckIndex ?>" tabindex="-1"><?= e($check['title']) ?> <span class="badge border" data-health-tone="<?= $healthTone($check['state']) ?>"><?= e(ucfirst((string) $check['state'])) ?></span></h3>
                     <p><?= e($check['description']) ?></p>
                     <p class="small mb-1">Last verification: <?= e($check['verified_at'] ?: 'Not verified here') ?></p>
