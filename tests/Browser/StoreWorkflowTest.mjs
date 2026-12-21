@@ -737,6 +737,44 @@ test('a saved quote returns to the exact filtered product results without JavaSc
     await fits(page);
 });
 
+test('adding a variant starts from and returns to the filtered stock page', {timeout:30000}, async t => {
+    const {page, fixture, responses} = await environment(t, 390, false);
+    const variants = product + '/variants';
+    assert.equal((await fixture({method:'POST', path:base+'/products/new', form:productFields})).status, 302);
+    for (let n = 1; n <= 26; n++) {
+        assert.equal((await fixture({method:'POST', path:variants+'/new', form:{
+            ...variantFields, name:'Glaze option '+n, sku:'GLAZE-'+n, stock_quantity:'0',
+        }})).status, 302);
+    }
+    const initial = await fixture({path:variants});
+    await page.goto(origin+variants+'?stock=out&q=glaze');
+    await keyboard(page, page.getByRole('link', {name:'Older variants', exact:true}));
+    await page.waitForURL(url=>url.pathname===variants && url.searchParams.has('before'));
+    const parameters = Object.fromEntries(new URL(page.url()).searchParams);
+    assert.equal(parameters.stock,'out');
+    assert.equal(parameters.q,'glaze');
+    assert.match(parameters.before,/^[1-9][0-9]*$/);
+    const open = page.getByRole('link', {name:'Add variant', exact:true});
+    const destination = new URL(await open.getAttribute('href'),origin);
+    assert.equal(destination.pathname, variants+'/new');
+    assert.deepEqual(Object.fromEntries(destination.searchParams),parameters);
+    await keyboard(page,open);
+    await page.waitForURL(destination.href);
+    const back = page.getByRole('link', {name:'Back to filtered variants',exact:true});
+    const returnUrl = new URL(await back.getAttribute('href'),origin);
+    assert.equal(returnUrl.pathname,variants);
+    assert.deepEqual(Object.fromEntries(returnUrl.searchParams),parameters);
+    await keyboard(page,back);
+    await page.waitForURL(returnUrl.href);
+    assert.equal(await page.getByRole('link', {name:'Glaze option 1',exact:true}).count(),1);
+    assert.equal(await page.getByRole('link', {name:'Glaze option 26',exact:true}).count(),0);
+    assert.deepEqual(responses.at(-1).state,initial.state);
+    await page.goto(origin+variants+'/new?before=https%3A%2F%2Fexample.invalid&stock=fake&q%5B%5D=glaze');
+    assert.equal(await page.getByRole('link', {name:'Back to variants and stock',exact:true}).getAttribute('href'),variants);
+    assert.deepEqual(responses.at(-1).state,initial.state);
+    await fits(page);
+});
+
 test('older variants stay in context after native validation and a successful stock edit', {timeout:30000}, async t => {
     const {page, fixture, responses} = await environment(t, 390, false);
     const variants = product + '/variants';
