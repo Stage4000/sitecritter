@@ -157,7 +157,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         opener.setAttribute('aria-busy', 'true');
         opener.parentElement.querySelector('.layout-load-error')?.remove();
         try {
-            const [tools] = await Promise.all([import('/assets/design-layout.js?v=3'), stylesheet()]);
+            const [tools] = await Promise.all([import('/assets/design-layout.js?v=4'), stylesheet()]);
             if (opener.isConnected && opener.getClientRects().length && source() === url.href) {
                 tools.openLayout({template, opener, link, url, key, titles, industries, choices, accents, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
             }

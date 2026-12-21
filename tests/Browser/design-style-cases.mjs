@@ -157,8 +157,17 @@ export function registerBuilderStyles({test, open, ready, fits, arranged, editAn
         };
         await checkRestoredPreview();
         assert.equal(await dialog.locator('[data-color][aria-pressed=true]').getAttribute('aria-label'), 'Plum');
+        const reset = dialog.locator('[data-reset-style]');
+        await reset.evaluate(button => {
+            button.addEventListener('blur', () => {
+                button.dataset.disabledAtBlur = String(button.disabled);
+            }, {once: true});
+        });
         await choose(dialog, 'Reset style');
         await ready(dialog, 6);
+        assert.equal(await reset.getAttribute('data-disabled-at-blur'), 'false', 'move focus before disabling Reset');
+        assert.ok(await reset.isDisabled());
+        assert.ok(await dialog.locator('[data-show-styles]').evaluate(el => el === document.activeElement));
         assert.equal(await ids(), arranged);
         assert.equal(await query(dialog, 'design_style'), null);
         await page.keyboard.press('Control+z');
@@ -175,6 +184,34 @@ export function registerBuilderStyles({test, open, ready, fits, arranged, editAn
         await editAndPublish(data, 'A garden in bloom', '#693596', 'flowers');
         await check(page);
         assert.equal(await page.locator('[data-design-style], [data-site-accent]').count(), 0);
+    });
+
+    test('Style history keeps keyboard focus as actions become unavailable', async t => {
+        const {dialog, page} = await open(t, 390);
+        const styles = dialog.locator('[data-show-styles]');
+        const assertStyleFocus = async expected => {
+            await ready(dialog, 5);
+            assert.equal(await query(dialog, 'design_style'), expected);
+            assert.ok(await styles.evaluate(el => el === document.activeElement));
+        };
+        await show(dialog);
+        await choose(dialog, 'Botanical');
+        await ready(dialog, 5);
+        await choose(dialog, 'Undo change');
+        await assertStyleFocus(null);
+        await choose(dialog, 'Redo change');
+        await assertStyleFocus(botanical);
+        await choose(dialog, 'Preview original style');
+        await ready(dialog, 5);
+        await page.keyboard.press('Control+z');
+        await assertStyleFocus(null);
+        await page.keyboard.press('Control+Shift+z');
+        await assertStyleFocus(botanical);
+        await choose(dialog, 'Preview original style');
+        await ready(dialog, 5);
+        await dialog.locator('[data-end-comparison]').focus();
+        await page.keyboard.press('Control+z');
+        await assertStyleFocus(null);
     });
 
     test('Design styles block a matching layout with stale styling, then retry the exact selection', async t => {

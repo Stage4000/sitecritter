@@ -227,6 +227,15 @@ export function openLayout({template, opener, link, url, key, titles, industries
     function outline() {
         finishDrag();
         const {ids, index, key, style} = current();
+        // Disabling a focused button can move focus to the document after this
+        // handler returns. Keep subsequent Undo/Redo keystrokes in the dialog.
+        const focused = document.activeElement;
+        if (!styles.hidden && (focused === endComparison
+            || (!style && (focused === compare || focused === find('[data-reset-style]')))
+            || (focused === undo && position === 0)
+            || (focused === redo && position === history.length - 1))) {
+            stylesButton.focus();
+        }
         comparisonMode(false);
         compare.disabled = !style;
         find('[data-style-dot]').hidden = !style;
@@ -315,7 +324,6 @@ export function openLayout({template, opener, link, url, key, titles, industries
         if (reviewed) available(true);
         else render();
         if (styles.hidden) focusRow(action);
-        else if (!style && document.activeElement === document.body) stylesButton.focus();
         feedback.textContent = text;
     }
 
