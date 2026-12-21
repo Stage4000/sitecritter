@@ -99,7 +99,8 @@ final class WebsitePageLibrary
             $statement = $pdo->prepare($sql);
             $statement->execute($parameters);
             /** @var list<array{service_id:int|string,service:string,site:string,domain_name:?string,id:int|string,
-             *     title:string,slug:string,is_homepage:int|string,created_at:?string,current_revision_id:int|string,...}> $rows */
+             *     title:string,slug:string,is_homepage:int|string,created_at:?string,is_published:int|string,
+             *     current_revision_id:int|string,published_revision_id:int|string|null}> $rows */
             $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException) {
             return null;
