@@ -73,7 +73,7 @@ require __DIR__ . '/partials/store-estimate-start.php';
                     <div class="estimate-list-card__actions">
                         <a class="site-link" href="<?= e($draftUrl) ?>"><?= $itemCount === 0 ? 'Add items to estimate' : 'Open working estimate' ?></a>
                         <?php if ($currentCopyId > 0): ?>
-                            <a class="site-link" href="<?= e($estimatesPath . '/' . (int) $draft['id'] . '/copies/' . $currentCopyId) ?>">View fixed copy</a>
+                            <a class="site-link" href="<?= e($estimatesPath . '/' . (int) $draft['id'] . '/copies/' . $currentCopyId . $listSuffix) ?>">View fixed copy</a>
                         <?php endif; ?>
                     </div>
                 </li>
