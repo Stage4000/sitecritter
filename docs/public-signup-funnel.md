@@ -26,6 +26,19 @@ independent and retained.
 
 ## Take a layout through signup
 
+Under **Artwork**, choose **Photography** and search for a bakery, Pilates
+or landscaping. **The morning bake** includes a priced menu and asks for a
+pickup day. **Mat Pilates**
+pairs the weekly timetable with a class preference. **Gardens to live in**
+asks which service the visitor needs. You can mix these sections with other
+designs or start with the whole page from the Builder page picker.
+
+Replace the sample prices, hours and location details before publishing.
+If you change a class or service name, update the answer choices in the
+contact form too. After publishing, the selected answer travels with the
+message to your site inbox. You still confirm requests yourself. The forms
+do not reserve places, hold inventory or take payment.
+
 Choose **Keep & see plans** on a design. On a Builder plan, **Review layout**
 reopens the same sections on the plans page, during registration or sign-in,
 and at the selected plan in the catalog. You can also select the thumbnail.

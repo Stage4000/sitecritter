@@ -50,7 +50,7 @@ export function registerComparisonCases({ environment, origin, register, noOverf
             assert.ok(await focused(search));
             assert.deepEqual(await shown(), all);
             await section.selectOption('pricing');
-            assert.deepEqual(await shown(), ['surf', 'rooms']);
+            assert.deepEqual(await shown(), ['surf', 'rooms', 'bakery']);
             assert.equal(requests.length, 1, 'filtering is local');
             await noOverflow(page);
 
@@ -273,7 +273,7 @@ function registerAllPairs({ environment, origin, storageKey }) {
                 await dialog.locator('[data-compare-close]').press('Enter');
                 await dialog.waitFor({state: 'hidden'});
             }
-            assert.ok(cards.length >= 13);
+            assert.ok(cards.length >= 16);
             assert.equal(pairs, cards.length * (cards.length - 1) / 2);
             assert.equal(await page.evaluate(key => sessionStorage.getItem(key), storageKey), null);
             for (const response of responses) assert.deepEqual(response.state, responses[0].state);

@@ -39,7 +39,8 @@ async function insertPricing(dialog) {
     await dialog.locator('[data-add]').press('Enter');
     await dialog.getByLabel('Filter by section type').selectOption('pricing');
     const options = dialog.locator('.layout-options button');
-    assert.equal(await options.count(), 2);
+    assert.deepEqual(await options.locator('[data-swatch]').evaluateAll(items => items.map(item => item.dataset.swatch)),
+        ['surf.pricing', 'rooms.pricing', 'bakery.pricing']);
     await options.filter({has: dialog.page().locator('[data-swatch="surf.pricing"]')}).press('Enter');
     await dialog.locator('[data-apply]:enabled').waitFor();
     const page = await ready(dialog, 6);
@@ -114,7 +115,7 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
             const matches = dialog.locator('[data-design-option]:visible');
             const pending = previews.length;
             await search.fill('pricing');
-            assert.deepEqual(await matches.evaluateAll(nodes => nodes.map(el => el.dataset.designOption).sort()), ['rooms', 'surf']);
+            assert.deepEqual(await matches.evaluateAll(nodes => nodes.map(el => el.dataset.designOption).sort()), ['bakery', 'rooms', 'surf']);
             await search.fill('HÔSPITALITY faq');
             assert.equal(await matches.count(), 1);
             assert.equal(previews.length, pending, 'typing is local');
@@ -327,7 +328,7 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
             await page.keyboard.press('Escape');
             await ready(dialog, ids.length);
         }
-        assert.ok(seen.size >= 62);
+        assert.ok(seen.size >= 77);
         assert.deepEqual(requests.filter(r => r.method !== 'GET'), []);
     });
 
@@ -507,11 +508,11 @@ export function registerBuilderLayoutCases({test, fixture, mount, origin, base, 
         try {
             await dialog.locator('[data-add]').click();
             await dialog.locator('[data-kind-filter]').selectOption('pricing');
-            await dialog.locator('.layout-options button').first().click();
+            await dialog.locator('.layout-options button:has([data-swatch="surf.pricing"])').click();
             await entered;
             assert.equal(await edit.getAttribute('href'), null);
             assert.ok(await dialog.locator('[data-apply]').isDisabled());
-            await dialog.locator('.layout-options button').last().click();
+            await dialog.locator('.layout-options button:has([data-swatch="rooms.pricing"])').click();
             await dialog.locator('[data-apply]:enabled').waitFor();
             release();
             const stage = await ready(dialog, 6);

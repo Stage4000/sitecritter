@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\View;
 
+use App\Services\BuilderLibraryMedia;
 use DOMDocument;
 
 /** One bounded, decorative photo from the checked homepage. Never resolve a URL or read an upload. */
 final class BuilderReleaseCover
 {
-    private const MAX_BYTES = 196608;
-
     public static function picture(mixed $files): ?string
     {
         $home = is_array($files) ? ($files['index.html'] ?? null) : null;
@@ -32,8 +31,14 @@ final class BuilderReleaseCover
                 continue;
             }
             $bytes = $files[substr($src, 1)] ?? null;
-            if (!is_string($bytes) || $bytes === '' || strlen($bytes) > self::MAX_BYTES
-                || !hash_equals($match[1], hash('sha256', $bytes))) {
+            if (!is_string($bytes) || $bytes === '') {
+                return null;
+            }
+            if (strlen($bytes) > BuilderLibraryMedia::COVER_LIMIT) {
+                // Never decode an oversized upload or resolve a customer-controlled URL.
+                $bytes = $match[2] === 'webp' ? BuilderLibraryMedia::coverThumbnail($match[1], $bytes) : null;
+                if ($bytes === null) return null;
+            } elseif (!hash_equals($match[1], hash('sha256', $bytes))) {
                 return null;
             }
             $mime = 'image/' . ($match[2] === 'jpg' ? 'jpeg' : $match[2]);

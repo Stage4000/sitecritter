@@ -26,7 +26,8 @@ $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH
 $server = new PDO($dsn, $user, $password, $options);
 $directory = BuilderPageDesigns::directory();
 
-foreach (['flowers', 'vinyl', 'surf'] as $design) {
+$preferences = ['bakery' => 'Sunday', 'pilates' => 'Morning flow', 'gardens' => 'Planting plan'];
+foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
     $database = 'sc_starter_' . bin2hex(random_bytes(8));
     $server->exec("CREATE DATABASE `$database`");
     try {
@@ -159,6 +160,13 @@ foreach (['flowers', 'vinyl', 'surf'] as $design) {
             'name' => 'Example Visitor', 'email' => 'reader@example.invalid', 'message' => 'Could we arrange a visit?',
             'form_attempt' => bin2hex(random_bytes(16)), 'contact_extra' => '',
         ];
+        if (isset($preferences[$design])) {
+            // Submit the version from the delivered page, just as a visitor's browser does.
+            test_assert_same(1, preg_match('/name="choice_version" value="([a-f0-9]{64})"/', $html, $version));
+            test_assert_true(str_contains($html, $preferences[$design]));
+            $request['choice_version'] = $version[1];
+            $request['choice_answer'] = '1';
+        }
         $visit('/forms/submit/1/1', $request);
         $visit('/forms/submit/1/1', $request);
         test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
@@ -167,6 +175,10 @@ foreach (['flowers', 'vinyl', 'surf'] as $design) {
         test_assert_true(str_contains($visit('/services/1/forms')['body'], 'Example Visitor'));
         $message = '/services/1/forms/1';
         $detail = $visit($message)['body'];
+        if (isset($preferences[$design])) {
+            test_assert_true(str_contains($detail, $blocks[4]['choice']['label']));
+            test_assert_true(str_contains($detail, $preferences[$design]));
+        }
         test_assert_same(1, preg_match('/name="revision" value="([0-9]+)"/', $detail, $revision));
         $visit($message . '/review-status', $token + ['action' => 'reviewed', 'revision' => $revision[1]], 302);
         test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions WHERE inbox_reviewed_at IS NOT NULL')->fetchColumn());

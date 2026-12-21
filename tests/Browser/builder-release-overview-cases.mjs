@@ -19,11 +19,12 @@ export function registerReleaseOverviewCases({test, session, fixture, mount, ori
             const {call, page, requests, ready, dialog, control} = await session(t, width);
             const draft = await call({path: review});
             const home = draft.pages.find(page => page.slug === '/');
+            const image = width === 320 ? 'gardens-hero.webp' : 'studio-hero.webp';
             const update = await call({path: base + '/pages/' + home.id, method: 'POST', form: {
                 _csrf: token, title: 'Studio visits', slug: '/', is_homepage: '1',
                 access_revision: String(home.current_revision_id), content_mode: 'blocks',
                 block_stack_json: JSON.stringify([{type: 'gallery', heading: 'Inside the studio',
-                    items: ['/assets/builder-demos/studio-hero.webp']}]),
+                    items: ['/assets/builder-demos/' + image]}]),
             }});
             assert.equal(update.status, 302);
             const extra = await call({path: base + '/pages', method: 'POST', form: {
@@ -39,7 +40,9 @@ export function registerReleaseOverviewCases({test, session, fixture, mount, ori
             const walk = page.locator('[data-review-walk]');
             const photo = page.locator('.release-cover img');
             await photo.evaluate(el => el.decode());
-            const bytes = readFileSync(new URL('../../public/assets/builder-demos/studio-hero.webp', import.meta.url));
+            const cover = width === 320 ? 'cover-' + image : image;
+            const bytes = readFileSync(new URL('../../public/assets/builder-demos/' + cover, import.meta.url));
+            assert.ok(bytes.length <= 192 * 1024);
             assert.equal(await photo.getAttribute('src') === 'data:image/webp;base64,' + bytes.toString('base64'), true);
             assert.equal(await page.locator('iframe').count(), 0);
             const reads = () => requests.filter(r => r.path === endpoint).length;

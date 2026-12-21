@@ -25,6 +25,12 @@ return [
             '/assets/builder-demos/surf-detail.webp',
             '/assets/builder-demos/vinyl-hero.webp',
             '/assets/builder-demos/vinyl-detail.webp',
+            '/assets/builder-demos/bakery-hero.webp',
+            '/assets/builder-demos/bakery-detail.webp',
+            '/assets/builder-demos/pilates-hero.webp',
+            '/assets/builder-demos/pilates-detail.webp',
+            '/assets/builder-demos/gardens-hero.webp',
+            '/assets/builder-demos/gardens-detail.webp',
         ];
         test_assert_same($paths, BuilderLibraryMedia::paths());
         foreach ($paths as $path) {
@@ -74,6 +80,12 @@ return [
             '/assets/builder-demos/surf-detail.webp' => ['56db98a9229a18f7b8c67e16c16dbf59a97d4e58a8b297f035b58ce159c149ca', 1536, 1024],
             '/assets/builder-demos/vinyl-hero.webp' => ['82095e725a0cde896662c5d2b2ba4f7a1286c0c5c887752293b5702c548246c5', 1536, 1024],
             '/assets/builder-demos/vinyl-detail.webp' => ['3a9d001b35748fb434dee7de6ddc73a4133e8d95c789d483ff1aea08d9868e84', 1536, 1024],
+            '/assets/builder-demos/bakery-hero.webp' => ['b218d10777582016780f1f83203809c95e31ac91ae6a853fb19f380aa33b369c', 1536, 1024],
+            '/assets/builder-demos/bakery-detail.webp' => ['5365e1e44989bca2a2b53dee7babb7a0848546bc5a5a2f4f9524bb05c0494747', 1536, 1024],
+            '/assets/builder-demos/pilates-hero.webp' => ['58f1801e61db6baf13841a8a54fec2587cf5e117efb35e148aea20dc0a801bd0', 1536, 1024],
+            '/assets/builder-demos/pilates-detail.webp' => ['2cebf139187ed116f374bc5f7d2229e468fcca3200575037745985b8894bd363', 1536, 1024],
+            '/assets/builder-demos/gardens-hero.webp' => ['a0f57ffd706ea4a7074a539895a2c815baa84c0294fc525caa057dca3a2fab47', 1536, 1024],
+            '/assets/builder-demos/gardens-detail.webp' => ['e68d034cc7041410d2c770e71c6f68899232d449dfc5bdd51881ff43875a9bae', 1536, 1024],
         ];
         $alternatives = [];
         foreach ($expected as $path => [$hash, $width, $height]) {
@@ -86,7 +98,7 @@ return [
             test_assert_true(is_array($image));
             test_assert_same([$width, $height, IMAGETYPE_WEBP, 'image/webp'], [$image[0], $image[1], $image[2], $image['mime']]);
             $alternative = BuilderLibraryMedia::alternative($path);
-            if (preg_match('~/(flowers|surf|vinyl)-(hero|detail)\.webp$~', $path)) {
+            if (preg_match('~/(flowers|surf|vinyl|bakery|pilates|gardens)-(hero|detail)\.webp$~', $path)) {
                 test_assert_true(strlen($alternative) > 20 && !str_starts_with($alternative, 'Illustrated '));
             } else {
                 test_assert_true(str_starts_with($alternative, 'Illustrated '));
@@ -94,7 +106,7 @@ return [
             test_assert_true(strlen($alternative) < 400 && !str_contains($alternative, '/assets/'));
             $alternatives[] = $alternative;
         }
-        test_assert_same(16, count(array_unique($alternatives)));
+        test_assert_same(count($expected), count(array_unique($alternatives)));
     },
     'Library byte checks reject tampering truncation swapping oversize and path aliases without asset writes' => static function (): void {
         $path = '/assets/builder-demos/studio-hero.webp';
