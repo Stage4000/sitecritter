@@ -22,6 +22,9 @@ $productSearch = $productSearch ?? '';
 $productAvailability = $productAvailability ?? '';
 $productOptionStock = $productOptionStock ?? '';
 $hasProductFilters = $productSearch !== '' || $productAvailability !== '' || $productOptionStock !== '';
+$activeFilterCount = (int) ($productSearch !== '' || !empty($productSearchInvalid))
+    + (int) ($productAvailability !== '' || !empty($productAvailabilityInvalid))
+    + (int) ($productOptionStock !== '' || !empty($productOptionStockInvalid));
 $productListUrl = static function (?int $cursor = null, bool $keepSearch = true, bool $keepAvailability = true, ?int $productId = null, bool $keepStock = true) use ($productsPath, $productSearch, $productAvailability, $productOptionStock): string {
     $query = !$keepSearch || $productSearch === '' ? [] : ['q' => $productSearch];
     if ($keepAvailability && $productAvailability !== '') { $query['availability'] = $productAvailability; }
@@ -45,7 +48,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
         <h2 class="h4 mb-0">Product drafts</h2>
         <a class="btn btn-outline-secondary" href="/services/<?= (int) $service['id'] ?>/store/publication">Public catalog</a>
     </div>
-    <form action="<?= e($productsPath) ?>" method="get" role="search" aria-label="Search product drafts" class="site-filter-toolbar mb-4">
+    <form action="<?= e($productsPath) ?>" method="get" role="search" aria-label="Search product drafts" id="product-draft-filters" tabindex="-1" class="site-filter-toolbar mb-4">
         <div class="site-filter-field">
             <label for="product-draft-search" class="form-label fw-semibold">Find a product draft by name or SKU</label>
             <input type="search" id="product-draft-search" class="form-control" style="max-width:100%;min-height:44px" name="q" maxlength="80" value="<?= e($productSearch) ?>">
@@ -73,6 +76,9 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
         </div>
         <?php if ($productOptionStock !== '' || !empty($productOptionStockInvalid)): ?>
             <a class="site-link" href="<?= e($productListUrl(keepStock: false)) ?>">Clear option stock filter</a>
+        <?php endif; ?>
+        <?php if ($activeFilterCount > 1): ?>
+            <a class="site-link" href="<?= e($productsPath) ?>#product-draft-filters">Clear all product filters</a>
         <?php endif; ?>
         <p id="product-option-stock-hint" class="small w-100 mt-2 mb-0">Checks saved, available options only. Low stock uses your Store settings. Drafts without options have no recorded stock here.</p>
         <?php if (!empty($productOptionStockInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Choose Any stock level, Has a sold-out option, or Has a low-stock option.</p><?php endif; ?>
