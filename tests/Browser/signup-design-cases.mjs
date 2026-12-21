@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import {registerSampleLayoutCases} from './design-layout-cases.mjs';
+import { registerShortlistCases } from './signup-design-shortlist-cases.mjs';
 import { registerComparisonCases } from './signup-design-comparison-cases.mjs';
 import assert from 'node:assert/strict';
 
@@ -8,6 +9,7 @@ const card = (page, key) => page.locator('[data-start-design="' + key + '"]');
 const keep = page => page.locator('[data-gallery-keep]:enabled');
 
 export function registerPublicDesignCases({ environment, origin, register, noOverflow }) {
+    registerShortlistCases({ environment, origin, register, noOverflow, storageKey });
     registerComparisonCases({ environment, origin, register, noOverflow, storageKey });
     registerSampleLayoutCases({test, environment, origin, register, storageKey});
 
@@ -158,6 +160,7 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
         const {page, fixture} = await environment(t, {javascript: false, width: 320});
         await page.goto(origin);
         assert.ok(await page.locator('[data-start-design]:visible').count() >= 16);
+        assert.equal(await page.locator('.gallery-shortlist:visible, [data-gallery-pick]:visible').count(), 0);
         const link = card(page, 'flowers');
         assert.equal(await link.getAttribute('target'), '_blank');
         await page.goto(origin + await link.getAttribute('href'));

@@ -24,6 +24,25 @@ explicit POST with its existing CSRF, authorization and server-side price checks
 The existing email website hint and tenant-scoped parent service choices are
 independent and retained.
 
+## Shortlist designs before signup
+
+Choose **Shortlist** on a design card or the bookmark in its preview. Search
+for another business or change the filters to find your next pick.
+**View shortlist** shows all your picks. **Back to list** restores your search
+and filters. Use the bookmark again to remove a design.
+
+**Compare picks** opens the first two designs you bookmarked. Use the
+**Your shortlist** group in either menu to try another pairing. On a phone,
+switch between **A** and **B**. Choose **Keep & see plans** when you have
+decided which design to take into signup. On the plans page, use
+**View shortlist** beside the kept design to compare again. Opening the
+shortlist leaves the current choice in place.
+
+The shortlist remembers public design IDs in this tab. If the browser blocks
+storage, the list lasts only while you stay on the page. Search text stays
+out of storage. Your shortlist stays separate from the design you keep for
+Builder and from the links you share.
+
 ## Take a layout through signup
 
 Under **Artwork**, choose **Photography** and search for a bakery, Pilates
@@ -62,8 +81,8 @@ site settings. A site-wide accent still takes precedence. Starting the page
 puts the choices into the normal page accent and editable block settings.
 It leaves other pages and website settings alone.
 
-Only a catalog key, optional ordered section IDs and optional style keys
-go into tab storage. The editor loads a public sample on request. It leaves
+For the chosen layout, tab storage holds a catalog key, optional ordered
+section IDs and optional style keys. The editor loads a public sample on request. It leaves
 form fields, the plan, the price and checkout alone. **Forget design** removes the suggestion.
 If storage is unavailable, continue with signup and choose a layout in Builder.
 
