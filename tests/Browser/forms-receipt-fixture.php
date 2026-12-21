@@ -201,6 +201,29 @@ try {
                 throw new RuntimeException('The synthetic archive could not be initialized.');
             }
         }
+        if ($input['oneFormDraft'] ?? false) {
+            $app->builder()->unpublishWebsite(1, 10, null);
+            $app->builder()->saveDraft(1, 10, $fixture->homePageId, [
+                'title' => 'Home', 'slug' => '/', 'is_homepage' => '1',
+                'hero_heading' => 'Welcome', 'hero_body' => 'See the latest work from our studio.',
+            ], null);
+        }
+        if ($input['publishFixture'] ?? false) {
+            $app->builder()->publishWebsite(1, 10, null);
+        }
+        if ($input['pausedDraft'] ?? false) {
+            $app->builder()->saveDraft(1, 10, $fixture->contactPageId, [
+                'title' => 'Contact', 'slug' => '/contact', 'content_mode' => 'blocks',
+                'block_stack_json' => json_encode([
+                    ['type' => 'hero', 'heading' => 'Contact our team', 'body' => 'Send questions to the studio.'],
+                    ['type' => 'form', 'enabled' => false, 'heading' => 'Unpublished sample text'],
+                ], JSON_THROW_ON_ERROR),
+            ], 1);
+        }
+        if ($input['removedSource'] ?? false) {
+            $database->exec("UPDATE website_form_submissions SET source_page_id=page_id,
+                source_page_title='Previous page', page_id=NULL WHERE id=27");
+        }
         if (array_key_exists('builderEnrolled', $input)) {
             $enrollment = $database->prepare('UPDATE websites SET builder_enrolled = :enrolled WHERE id = 20');
             $enrollment->execute(['enrolled' => $input['builderEnrolled'] ? 1 : 0]);

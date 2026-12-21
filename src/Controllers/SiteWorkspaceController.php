@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\FormInboxSources;
 use App\Services\FormReviewQueue;
 use App\Services\InvalidFormAlertRecipient;
 use App\Services\FormsSettingsAccessDenied;
@@ -194,7 +195,7 @@ final class SiteWorkspaceController
                     'notice'=>'Choose a valid website page before downloading. No messages were downloaded.'], 422)->withHeaders($private);
             }
             // Return to the previous page on export failure; the CSV still spans all matching pages.
-            $returnBefore = $this->exportReturnCursor($request->bodyInput('return_before'));
+            $returnBefore = $this->optionalCursor($request->bodyInput('return_before'));
             $query = http_build_query(['view'=>$folder !== '' ? $folder : null, 'before'=>$returnBefore,
                 'alerts'=>$alerts !== '' ? $alerts : null, 'q'=>$search !== '' ? $search : null, 'source_page'=>$sourcePage,
                 'received_from'=>$dates->from, 'received_through'=>$dates->through, 'review'=>$review !== '' ? $review : null]);
@@ -532,6 +533,28 @@ final class SiteWorkspaceController
             $context['canExportMessages'] = $directOwner;
             $context['directMessageOwner'] = $directSession;
             $context['canPreviewRetention'] = $context['directMessageOwner'];
+            $context['canBrowseForms'] = $directSession && !empty($context['canEdit'])
+                && array_intersect(['support', 'support_agent', 'admin'], (array) ($user['roles'] ?? [])) === [];
+            if ($context['canBrowseForms']) {
+                $customer = (int) $user['customer_id'];
+                $website = (int) $context['website']['id'];
+                $first = $detail ? null : $this->optionalCursor($request->input('form_pages'));
+                $sourcePage = $context['messageSourcePage'] ?? null;
+                $empty = !$detail && $before === null && $sourcePage === null && empty($context['archiveView'])
+                    && empty($context['alertAttention']) && $messageSearch === '' && $review === '' && !$dates?->active()
+                    && ($context['folderCounts']['inbox'] ?? null) === 0 && ($context['folderCounts']['archive'] ?? null) === 0;
+                if ($first !== null || $empty) {
+                    $context['formPageStart'] = $first;
+                    $context['formSources'] = FormInboxSources::read($this->app->db()->pdo(), $customer, $serviceId,
+                        $website, $first ?? 1, withTotals: $first !== null);
+                } elseif ($detail || $sourcePage !== null) {
+                    $page = $detail ? ($context['message']['recorded_page_id'] ?? null) : $sourcePage;
+                    if ($page !== null && !array_filter(array_column($context['messages'], 'page_removed'))) {
+                        $sources = FormInboxSources::read($this->app->db()->pdo(), $customer, $serviceId, $website, (int) $page, single: true);
+                        $context['sourceForm'] = $sources?->pages[0] ?? null;
+                    }
+                }
+            }
             $context['batchInbox'] = $canChangeInbox && $request->input('organize') === '1';
         } catch (RuntimeException $error) {
             if ($reader) { return FormMessageReader::unavailable(404); }
@@ -578,7 +601,7 @@ final class SiteWorkspaceController
         return $cursor === null || $cursor === '' ? null : $this->positiveId($cursor);
     }
 
-    private function exportReturnCursor(mixed $value): ?int
+    private function optionalCursor(mixed $value): ?int
     {
         if ($value === null || $value === '') {
             return null;
@@ -586,7 +609,7 @@ final class SiteWorkspaceController
         try {
             return $this->positiveId($value);
         } catch (RuntimeException) {
-            // A bad navigation hint is not an invalid export filter.
+            // Navigation hints are independent of inbox filters.
             return null;
         }
     }
