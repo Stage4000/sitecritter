@@ -12,6 +12,8 @@ export function layoutPreview({dialog, choices, sample, available, select, short
     let pending, timer, request;
     let sections = [];
     let active = 0;
+    let styling = false;
+    let readingPlace = null;
 
     function highlight(position, scroll) {
         active = position;
@@ -24,11 +26,34 @@ export function layoutPreview({dialog, choices, sample, available, select, short
         }
     }
 
-    function fit() {
-        fitPreview(screen, width);
-        highlight(active, true);
+    // A style can reflow every section above the one in view. Anchor a
+    // point a quarter down the viewport to the same fraction of that block.
+    function place() {
+        if (!styling || !sections.length) return null;
+        const view = sections[0].ownerDocument.defaultView;
+        if (view.scrollY === 0) return {top: true};
+        const y = view.innerHeight / 4;
+        for (const block of sections) {
+            const rect = block.getBoundingClientRect();
+            if (rect.height && rect.bottom > y) {
+                return {layout: block.dataset.layout, fraction: (y - rect.top) / rect.height};
+            }
+        }
+        return null;
     }
-    const resize = new ResizeObserver(fit);
+
+    function fit(anchor = place()) {
+        fitPreview(screen, width);
+        const block = anchor?.top ? sections[0] : sections.find(el => el.dataset.layout === anchor?.layout);
+        highlight(active, !block);
+        if (block) {
+            const view = block.ownerDocument.defaultView;
+            const rect = block.getBoundingClientRect();
+            const top = anchor.top ? 0 : view.scrollY + rect.top + anchor.fraction * rect.height - view.innerHeight / 4;
+            view.scrollTo({top, behavior: 'instant'});
+        }
+    }
+    const resize = new ResizeObserver(() => fit());
 
     for (const button of sizes) {
         button.addEventListener('click', () => {
@@ -41,7 +66,7 @@ export function layoutPreview({dialog, choices, sample, available, select, short
     function expanded(value) {
         dialog.toggleAttribute('data-expanded', value);
         sections[0]?.ownerDocument.body.toggleAttribute('data-reading', value);
-        const name = value ? 'Show sections' : 'Expand preview';
+        const name = !value ? 'Expand preview' : styling ? 'Show styles' : 'Show sections';
         expand.setAttribute('aria-label', name);
         expand.title = name;
         expand.setAttribute('aria-pressed', String(value));
@@ -57,6 +82,8 @@ export function layoutPreview({dialog, choices, sample, available, select, short
     }
 
     function render(url, ids, index, title) {
+        // Multiple quick choices and a failed request can outlive the old frame.
+        if (sections.length || !styling) readingPlace = place();
         clear();
         request = () => render(url, ids, active, title);
         available(false);
@@ -83,7 +110,8 @@ export function layoutPreview({dialog, choices, sample, available, select, short
             if (frame !== pending || !frame.isConnected) return;
             const doc = frame.contentDocument;
             const blocks = [...(doc?.querySelectorAll('body > main > [data-builder-block]') || [])];
-            if (doc?.URL !== url.href || !doc.querySelector('body > .preview-banner')
+            const banner = doc?.querySelector('body > .preview-banner');
+            if (doc?.URL !== url.href || banner?.dataset.designStyle !== (url.searchParams.get('design_style') ?? '')
                 || (sample && doc.querySelector('.brand')?.textContent !== title)
                 || doc.querySelector('form,script,iframe,object,embed')
                 || blocks.length !== ids.length || blocks.some((block, i) => block.dataset.layout !== choices[ids[i]].layout)) {
@@ -92,21 +120,22 @@ export function layoutPreview({dialog, choices, sample, available, select, short
             }
             clearTimeout(timer);
             pending = null;
-            doc.querySelector('.preview-banner').remove();
+            banner.remove();
             makeReadOnly(doc);
             const style = doc.createElement('style');
             style.textContent = `
-                body:not([data-reading]) [data-builder-block] { cursor: pointer; }
-                body:not([data-reading]) [data-builder-block]:hover { outline: 1px solid #c11b32; outline-offset: -1px; }
-                body:not([data-reading]) [data-current-layout] { outline: 2px solid #c11b32 !important; outline-offset: -2px !important; }
+                body:not([data-reading], [data-styling]) [data-builder-block] { cursor: pointer; }
+                body:not([data-reading], [data-styling]) [data-builder-block]:hover { outline: 1px solid #c11b32; outline-offset: -1px; }
+                body:not([data-reading], [data-styling]) [data-current-layout] { outline: 2px solid #c11b32 !important; outline-offset: -2px !important; }
                 @media (forced-colors: active) { [data-current-layout] { outline-color: Highlight !important; } }
             `;
             doc.head.append(style);
             doc.body.toggleAttribute('data-reading', dialog.hasAttribute('data-expanded'));
+            doc.body.toggleAttribute('data-styling', styling);
             doc.addEventListener('keydown', shortcuts);
             doc.addEventListener('click', event => {
                 const block = event.target.closest('[data-builder-block]');
-                if (block && sections === blocks) select(blocks.indexOf(block));
+                if (block && !styling && sections === blocks) select(blocks.indexOf(block));
             });
             for (const old of [...screen.children]) if (old !== frame) old.remove();
             sections = blocks;
@@ -114,8 +143,9 @@ export function layoutPreview({dialog, choices, sample, available, select, short
             frame.style.visibility = '';
             screen.inert = false;
             screen.setAttribute('aria-busy', 'false');
-            fit();
-            available(true);
+            fit(styling ? readingPlace : null);
+            readingPlace = null;
+            available(true, banner.dataset.siteAccent ?? '');
         }, {once: true});
         timer = setTimeout(fail, 15000);
         frame.src = url.href;
@@ -126,6 +156,10 @@ export function layoutPreview({dialog, choices, sample, available, select, short
     resize.observe(screen);
     return {
         render, highlight, expanded,
+        styling(value) {
+            styling = value;
+            sections[0]?.ownerDocument.body.toggleAttribute('data-styling', value);
+        },
         close() {
             resize.disconnect();
             clear();

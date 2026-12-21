@@ -66,7 +66,8 @@ $layoutChoices = array_map(static fn (array $item): array => [
             </div>
         </div>
         <div class="layout-panel">
-            <div class="layout-inspector">
+            <?php require __DIR__ . '/design-layout-styles.php'; ?>
+            <div id="layout-sections" class="layout-inspector">
                 <div class="layout-label">
                     <h3><span data-section-label>Page sections</span> <span data-total></span></h3>
                     <button type="button" data-switch hidden>
@@ -108,6 +109,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
                     <a class="layout-primary" data-edit rel="noopener" hidden>Start editing</a>
                     <button type="button" class="layout-primary" data-keep hidden>Keep &amp; see plans</button>
                 </div>
+                <button type="button" class="layout-primary" data-end-comparison hidden>Back to my style</button>
                 <div class="layout-apply" hidden>
                     <button type="button" data-discard>Cancel</button>
                     <button type="button" class="layout-primary" data-apply disabled>Use section</button>
@@ -124,13 +126,14 @@ $layoutChoices = array_map(static fn (array $item): array => [
     const titles = <?= json_encode($layoutTitles, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const industries = <?= json_encode($layoutIndustries, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const choices = <?= json_encode($layoutChoices, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const accents = <?= json_encode(array_map(static fn (array $item): string => $item['accent'], $layoutDirectory), JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     let style;
     let loading = false;
     function stylesheet() {
         return style ??= new Promise((resolve, reject) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = '/assets/design-layout.css?v=2';
+            link.href = '/assets/design-layout.css?v=3';
             link.onload = resolve;
             link.onerror = () => { link.remove(); style = null; reject(new Error('Style unavailable')); };
             document.head.append(link);
@@ -154,9 +157,9 @@ $layoutChoices = array_map(static fn (array $item): array => [
         opener.setAttribute('aria-busy', 'true');
         opener.parentElement.querySelector('.layout-load-error')?.remove();
         try {
-            const [tools] = await Promise.all([import('/assets/design-layout.js?v=2'), stylesheet()]);
+            const [tools] = await Promise.all([import('/assets/design-layout.js?v=3'), stylesheet()]);
             if (opener.isConnected && opener.getClientRects().length && source() === url.href) {
-                tools.openLayout({template, opener, link, url, key, titles, industries, choices, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
+                tools.openLayout({template, opener, link, url, key, titles, industries, choices, accents, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
             }
         } catch {
             const error = document.createElement('span');

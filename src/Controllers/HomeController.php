@@ -36,12 +36,12 @@ class HomeController
         $key = $request->route('key');
         $query = $request->all();
         $html = null;
-        if (is_string($key)) {
-            if ($query === []) {
-                $html = $this->app->builder()->publicDesignPreview($key);
-            } elseif (array_keys($query) === ['design_sections'] && is_string($query['design_sections'])) {
-                $html = $this->app->builder()->publicDesignPreview($key, $query['design_sections']);
-            }
+        if (is_string($key) && array_diff_key($query, ['design_sections' => true, 'design_style' => true]) === []
+            && (!array_key_exists('design_sections', $query) || is_string($query['design_sections']))
+            && (!array_key_exists('design_style', $query) || is_string($query['design_style']))) {
+            $html = $this->app->builder()->publicDesignPreview(
+                $key, $query['design_sections'] ?? null, $query['design_style'] ?? null
+            );
         }
 
         return new Response($html ?? 'Design unavailable.', $html === null ? 404 : 200, [

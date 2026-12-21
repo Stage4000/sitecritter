@@ -42,8 +42,8 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   if(['/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js',
-      '/assets/design-layout.js','/assets/design-layout-preview.js','/assets/builder-canvas-preview.js',
-      '/assets/design-layout.css','/assets/design-sections.css','/assets/design-sections.webp'].includes(url.pathname)
+      '/assets/design-layout.js','/assets/design-layout-preview.js','/assets/design-layout-styles.js','/assets/builder-canvas-preview.js',
+      '/assets/design-layout.css','/assets/design-layout-styles.css','/assets/design-sections.css','/assets/design-sections.webp'].includes(url.pathname)
     || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
    return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
   }

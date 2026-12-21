@@ -10,7 +10,7 @@ use RuntimeException;
  * One-page starting points. Only the chosen composition enters the ordinary
  * block editor. No template row, site setting or saved page is changed on GET.
  *
- * @phpstan-type StarterSection array{type:string,heading:string,style:array{layout:string,...},...}
+ * @phpstan-type StarterSection array{type:string,heading:string,style:array{layout:string,...},text_styles?:array<string,string>,...}
  */
 final class BuilderPageDesigns
 {
@@ -181,7 +181,7 @@ final class BuilderPageDesigns
     }
 
     /** @return array{id:int,template_name:string,title:string,slug:string,content:array<mixed>} */
-    public static function page(string $key, ?string $selection = null): array
+    public static function page(string $key, ?string $selection = null, ?string $style = null): array
     {
         $design = self::directory()[$key] ?? null;
         if ($design === null) {
@@ -191,6 +191,10 @@ final class BuilderPageDesigns
         if ($sections === null) {
             throw new RuntimeException('Those design sections are unavailable.');
         }
+        $accent = $design['accent'];
+        if ($style !== null) {
+            ['accent' => $accent, 'sections' => $sections] = BuilderDesignStyle::apply($style, $accent, $sections);
+        }
 
         return [
             'id' => 0,
@@ -199,7 +203,7 @@ final class BuilderPageDesigns
             'slug' => '/' . $key,
             'content' => [
                 'version' => BuilderBlockStack::VERSION,
-                'theme' => ['accent' => $design['accent']],
+                'theme' => ['accent' => $accent],
                 'sections' => BuilderBlockStack::parse(json_encode($sections, JSON_THROW_ON_ERROR), [], ''),
             ],
         ];

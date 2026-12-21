@@ -1,4 +1,5 @@
-import {layoutPreview} from './design-layout-preview.js?v=2';
+import {layoutPreview} from './design-layout-preview.js?v=3';
+import {styleControls} from './design-layout-styles.js?v=1';
 
 const labels = {
     hero: 'Opening', content: 'Story', form: 'Contact form', pricing: 'Pricing',
@@ -7,6 +8,7 @@ const labels = {
 const role = id => id.split('.')[1];
 const middle = id => !['hero', 'form'].includes(role(id));
 const same = (a, b) => a.join(',') === b.join(',');
+const keptValue = (key, ids, style) => key + (ids ? ':' + ids : '') + (style ? '~' + style : '');
 const icons = {
     swap: 'M3 8h17l-4-4m5 12H4l4 4',
     up: 'M12 20V4m-7 7 7-7 7 7',
@@ -32,7 +34,7 @@ function control(name, icon, action) {
 
 // History contains only catalog IDs. Previewing a section or an entire
 // design creates a candidate outside history until the owner accepts it.
-export function openLayout({template, opener, link, url, key, titles, industries, choices, limit}) {
+export function openLayout({template, opener, link, url, key, titles, industries, choices, accents, limit}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const sample = !link;
@@ -42,16 +44,26 @@ export function openLayout({template, opener, link, url, key, titles, industries
     const original = design => catalog.filter(id => id.startsWith(design + '.'));
     const selection = url.searchParams.get('design_sections');
     const startingIds = selection?.split(',') ?? original(key);
-    const history = [{key, ids: startingIds, index: 0}];
+    const startingStyle = url.searchParams.get('design_style');
+    const history = [{key, ids: startingIds, index: 0, style: startingStyle}];
     let position = 0;
     const current = () => history[position];
-    const unchanged = () => !firstPick && key === current().key && same(startingIds, current().ids);
+    const unchanged = () => !firstPick && key === current().key
+        && startingStyle === current().style && same(startingIds, current().ids);
+    let comparing = false;
     let browsing = null;
     let drag = null;
     let ready = false;
 
     const memory = document.querySelector('[data-design-memory]');
     const inspector = find('.layout-inspector');
+    const views = find('.layout-views');
+    const sectionsButton = find('[data-show-sections]');
+    const stylesButton = find('[data-show-styles]');
+    const styles = find('.layout-styles');
+    const compare = find('[data-compare-style]');
+    const endComparison = find('[data-end-comparison]');
+    const controls = styleControls({panel: styles, choose: chooseStyle});
     const list = inspector.querySelector('ol');
     const add = find('[data-add]');
     const undo = find('[data-undo]');
@@ -78,19 +90,24 @@ export function openLayout({template, opener, link, url, key, titles, industries
         if (inPlace) target.pathname = '/designs/' + design + '/preview';
         if (same(ids, original(design))) target.searchParams.delete('design_sections');
         else target.searchParams.set('design_sections', ids.join(','));
+        if (!comparing && current().style) target.searchParams.set('design_style', current().style);
+        else target.searchParams.delete('design_style');
         return target;
     }
 
-    function available(value) {
+    function available(value, siteAccent) {
+        if (siteAccent !== undefined) controls.siteColor(siteAccent);
         ready = value;
         note.removeAttribute('data-error');
-        const active = !browsing && value;
+        const active = !browsing && !comparing && value;
         keep.disabled = !active;
         edit.setAttribute('aria-disabled', String(!active));
         if (!sample && active) edit.href = path(current().ids).href;
         else edit.removeAttribute('href');
         apply.disabled = !browsing?.choice || browsing.filteredOut || !value;
-        if (browsing?.filteredOut) {
+        if (comparing) {
+            note.textContent = 'Original style with your current sections. Your changes are still here.';
+        } else if (browsing?.filteredOut) {
             note.textContent = 'Choose a matching design or clear the search.';
         } else if (browsing?.initial) {
             note.textContent = 'Choose a starting point. You can customize every section.';
@@ -124,6 +141,41 @@ export function openLayout({template, opener, link, url, key, titles, industries
         preview.render(source, ids, index, titles[design]);
     }
 
+    function showStyles(show) {
+        sectionsButton.setAttribute('aria-pressed', String(!show));
+        stylesButton.setAttribute('aria-pressed', String(show));
+        styles.hidden = !show;
+        inspector.hidden = show;
+        preview.styling(show);
+        if (!show && comparing) compareStyle(false);
+        if (!show) list.children[current().index].scrollIntoView({block: 'nearest'});
+    }
+
+    function comparisonMode(value) {
+        comparing = value;
+        compare.setAttribute('aria-pressed', String(value));
+        endComparison.hidden = !value;
+        find('.layout-commit').hidden = value;
+    }
+
+    function compareStyle(value) {
+        const restoreFocus = document.activeElement === endComparison;
+        comparisonMode(value);
+        render();
+        if (restoreFocus) compare.focus();
+        feedback.textContent = value ? 'Previewing original style.' : 'Previewing your style.';
+    }
+
+    function chooseStyle(style, name) {
+        const state = current();
+        if (state.style === style) {
+            if (comparing) compareStyle(false);
+            return;
+        }
+        change(state.ids, state.index, !style ? 'Original style restored.'
+            : name ? name + ' style applied.' : 'Page style updated.', {style});
+    }
+
     function tile(id, option) {
         const button = element('button');
         button.type = 'button';
@@ -154,7 +206,7 @@ export function openLayout({template, opener, link, url, key, titles, industries
             const actions = row.querySelector('.layout-move');
             if (actions) actions.hidden = i !== index;
         }
-        list.children[index].scrollIntoView({block: 'nearest'});
+        if (!inspector.hidden) list.children[index].scrollIntoView({block: 'nearest'});
     }
 
     function move(index, delta, action) {
@@ -174,7 +226,11 @@ export function openLayout({template, opener, link, url, key, titles, industries
 
     function outline() {
         finishDrag();
-        const {ids, index} = current();
+        const {ids, index, key, style} = current();
+        comparisonMode(false);
+        compare.disabled = !style;
+        find('[data-style-dot]').hidden = !style;
+        controls.update(style, accents[key]);
         undo.disabled = position === 0;
         redo.disabled = position === history.length - 1;
         reset.disabled = same(ids, original(current().key));
@@ -250,15 +306,16 @@ export function openLayout({template, opener, link, url, key, titles, industries
         });
     }
 
-    function change(ids, index, text, {action, reviewed = false, design = current().key} = {}) {
+    function change(ids, index, text, {action, reviewed = false, design = current().key, style = current().style} = {}) {
         history.splice(position + 1);
-        history.push({key: design, ids, index});
+        history.push({key: design, ids, index, style});
         if (history.length > 50) history.shift();
         position = history.length - 1;
         outline();
         if (reviewed) available(true);
         else render();
-        focusRow(action);
+        if (styles.hidden) focusRow(action);
+        else if (!style && document.activeElement === document.body) stylesButton.focus();
         feedback.textContent = text;
     }
 
@@ -267,7 +324,8 @@ export function openLayout({template, opener, link, url, key, titles, industries
         position += step;
         outline();
         render();
-        focusRow();
+        if (styles.hidden) focusRow();
+        else if (document.activeElement?.disabled || document.activeElement === document.body) stylesButton.focus();
         feedback.textContent = step < 0 ? 'Change undone.' : 'Change restored.';
     }
 
@@ -357,6 +415,7 @@ export function openLayout({template, opener, link, url, key, titles, industries
     }
 
     function mode() {
+        views.hidden = Boolean(browsing);
         browser.hidden = find('.layout-apply').hidden = !browsing;
         search.parentElement.hidden = !browsing?.designs;
         apply.textContent = browsing?.initial ? 'Customize' : browsing?.designs ? 'Use design' : 'Use section';
@@ -453,6 +512,7 @@ export function openLayout({template, opener, link, url, key, titles, industries
     function back() {
         if (drag) finishDrag();
         else if (dialog.hasAttribute('data-expanded')) preview.expanded(false);
+        else if (comparing) compareStyle(false);
         else if (browsing) cancel();
         else close();
     }
@@ -477,16 +537,16 @@ export function openLayout({template, opener, link, url, key, titles, industries
         document.querySelector('[data-see-builder]').click();
     }
     keep.addEventListener('click', () => {
-        if (!ready || browsing) return;
+        if (!ready || browsing || comparing) return;
         if (inPlace && unchanged()) {
             close();
             return;
         }
         const storageKey = memory.dataset.designMemory;
         const sections = path(current().ids).searchParams.get('design_sections');
-        const value = current().key + (sections ? ':' + sections : '');
+        const value = keptValue(current().key, sections, current().style);
         try {
-            const expected = firstPick ? null : key + (selection ? ':' + selection : '');
+            const expected = firstPick ? null : keptValue(key, selection, startingStyle);
             if (inPlace && sessionStorage.getItem(storageKey) !== expected) {
                 note.setAttribute('data-error', '');
                 note.textContent = feedback.textContent = 'Your pick has changed. Close to refresh.';
@@ -528,9 +588,13 @@ export function openLayout({template, opener, link, url, key, titles, industries
         showOptions();
     });
     add.addEventListener('click', () => browse(Math.min(current().index + 1, current().ids.length - 1), true));
+    sectionsButton.addEventListener('click', () => showStyles(false));
+    stylesButton.addEventListener('click', () => showStyles(true));
+    compare.addEventListener('click', () => compareStyle(!comparing));
+    endComparison.addEventListener('click', () => compareStyle(false));
     undo.addEventListener('click', () => travel(-1));
     redo.addEventListener('click', () => travel(1));
-    reset.addEventListener('click', () => change(original(current().key), 0, 'Original design restored.'));
+    reset.addEventListener('click', () => change(original(current().key), 0, 'Original sections restored.'));
     find('[data-discard]').addEventListener('click', cancel);
     find('[data-cancel]').addEventListener('click', cancel);
     apply.addEventListener('click', () => {
@@ -542,7 +606,7 @@ export function openLayout({template, opener, link, url, key, titles, industries
         // the same frame, scroll position and downloaded images on Apply.
         if (initial) {
             // Start history at the owner's choice, never at an arbitrary first preview.
-            history[0] = {key: choice, ids: proposal, index: 0};
+            history[0] = {key: choice, ids: proposal, index: 0, style: null};
             outline();
             available(true);
             focusRow();

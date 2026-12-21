@@ -35,9 +35,23 @@ match. **Use design** replaces the working layout and **Undo** brings back
 the previous sections. **Update layout**
 keeps the new selection in this tab. Go back to discard unconfirmed changes.
 
-Only a catalog key and optional ordered section IDs go into tab storage.
-The editor loads a public sample on request. It leaves form fields, the
-plan, the price and checkout alone. **Forget design** removes the suggestion.
+In **Customize**, switch between **Sections** and **Styles**. Try one of
+six presets, or choose the accent color, backgrounds, headings and spacing
+individually. Tab into either the presets or the accent colors, browse with
+the arrow keys and press Enter or Space to apply a choice.
+**Preview original style** keeps the current sections in place.
+Choose **Back to my style** to continue. **Reset style** restores the design
+defaults, while **Reset** in Sections restores the original section order and
+content. Undo and redo cover both kinds of edits.
+
+Choose **Review sections & styles** on an active website to check the page with its
+site settings. A site-wide accent still takes precedence. Starting the page
+puts the choices into the normal page accent and editable block settings.
+It leaves other pages and website settings alone.
+
+Only a catalog key, optional ordered section IDs and optional style keys
+go into tab storage. The editor loads a public sample on request. It leaves
+form fields, the plan, the price and checkout alone. **Forget design** removes the suggestion.
 If storage is unavailable, continue with signup and choose a layout in Builder.
 
 ## From an order to a working service

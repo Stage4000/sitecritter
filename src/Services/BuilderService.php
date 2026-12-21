@@ -126,10 +126,12 @@ class BuilderService
         int $serviceId,
         ?int $templatePageId = null,
         ?string $designKey = null,
-        ?string $designSections = null
+        ?string $designSections = null,
+        ?string $designStyle = null
     ): array {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
-        if (($templatePageId !== null && $designKey !== null) || ($designSections !== null && $designKey === null)) {
+        if (($templatePageId !== null && $designKey !== null)
+            || (($designSections !== null || $designStyle !== null) && $designKey === null)) {
             throw new RuntimeException('Choose one starting point for this page.');
         }
         $isFirstPage = count((array) ($context['website']['pages'] ?? [])) === 0;
@@ -151,7 +153,7 @@ class BuilderService
 
         if ($designKey !== null || ($templatePageId !== null && $templatePageId > 0)) {
             $templatePage = $designKey !== null
-                ? BuilderPageDesigns::page($designKey, $designSections)
+                ? BuilderPageDesigns::page($designKey, $designSections, $designStyle)
                 : $this->app->templates()->activeTemplatePage($templatePageId);
 
             if ($templatePage === null) {
@@ -235,14 +237,20 @@ class BuilderService
         );
     }
 
-    public function previewPageDesign(int $customerId, int $serviceId, string $key, ?string $selection = null): string
-    {
+    public function previewPageDesign(
+        int $customerId,
+        int $serviceId,
+        string $key,
+        ?string $selection = null,
+        ?string $style = null
+    ): string {
         $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
-        $page = BuilderPageDesigns::page($key, $selection);
+        $page = BuilderPageDesigns::page($key, $selection, $style);
         $website = $context['website'];
 
         return $this->renderPageHtml(
-            $this->renderSiteName($website, $context['service']), $website, $page, $page['content'], [], true
+            $this->renderSiteName($website, $context['service']), $website, $page, $page['content'], [], true,
+            designStyle: $style ?? ''
         );
     }
 
@@ -1999,16 +2007,16 @@ class BuilderService
     }
 
     /** Public samples use only built-in sections and the default website theme. */
-    public function publicDesignPreview(string $key, ?string $selection = null): ?string
+    public function publicDesignPreview(string $key, ?string $selection = null, ?string $style = null): ?string
     {
-        if (!isset(BuilderPageDesigns::directory()[$key])
+        if (!isset(BuilderPageDesigns::directory()[$key]) || ($style !== null && !BuilderDesignStyle::valid($style))
             || ($selection !== null && BuilderPageDesigns::selectedSections($selection) === null)) {
             return null;
         }
-        $page = BuilderPageDesigns::page($key, $selection);
+        $page = BuilderPageDesigns::page($key, $selection, $style);
 
         return $this->renderPageHtml(
-            $page['title'], ['theme_json' => '{}'], $page, $page['content'], [], true
+            $page['title'], ['theme_json' => '{}'], $page, $page['content'], [], true, designStyle: $style ?? ''
         );
     }
 
@@ -2079,14 +2087,16 @@ class BuilderService
         string $sampleHome = '',
         bool $canvas = false,
         bool $canvasPage = false,
-        bool $linkReview = false
+        bool $linkReview = false,
+        ?string $designStyle = null
     ): string
     {
         $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
         $websiteTheme = $this->siteSettings()->hydrateStored($website['theme_json'] ?? null);
         $contentLanguage = htmlspecialchars(BuilderSiteSettings::documentLanguage($websiteTheme['content_language'] ?? null) ?? 'en', ENT_QUOTES, 'UTF-8');
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
-        $accent = ($websiteTheme['site_styles']['source'] ?? '') === 'site'
+        $siteAccent = ($websiteTheme['site_styles']['source'] ?? '') === 'site';
+        $accent = $siteAccent
             ? BuilderSiteSettings::fullAccent($websiteTheme['accent'])
             : BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
         $accentText = $this->accentTextColor($accent);
@@ -2179,7 +2189,9 @@ HTML;
         $fontPair = BuilderTypography::normalize($websiteTheme['font_pair']);
         $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme);
         $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
-        $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
+        $designAttributes = $designStyle === null ? '' : ' data-design-style="' . HtmlText::escape($designStyle) . '"'
+            . ($siteAccent ? ' data-site-accent="' . HtmlText::escape($accent) . '"' : '');
+        $previewBanner = $preview ? '<div class="preview-banner"' . $designAttributes . '>' . ($accessPreview === '' ? 'Preview mode'
             : 'Preview mode · ' . HtmlText::escape($accessPreview) . ' simulation') . '</div>' : '';
         if ($sampleHome !== '') {
             $previewBanner = '<div class="preview-banner"><strong>Template preview</strong> · Fictional sample content. Nothing is saved, sent, or published.</div>';
