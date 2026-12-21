@@ -184,6 +184,7 @@ dialog.website-preview[open] { display: grid; grid-template-rows: auto minmax(14
     margin: 0 .75rem;
     font-size: .86rem;
 }
+.wpv-address img { flex: none; align-self: center; margin-inline-end: .45rem; }
 .wpv-address span, .wpv-address bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wpv-address bdi { color: var(--view-ink); font-weight: 620; }
 .wpv-navigation [data-website-pick] {

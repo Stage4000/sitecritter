@@ -18,6 +18,12 @@ foreach (['header' => 'Header & menu', 'footer' => 'Site footer', 'styles' => 'S
         </div>
         <div class="site-design-canvas">
             <div class="site-design-caption">
+                <?php if ($sitePart === 'styles'): ?>
+                    <span class="site-icon-pin" aria-hidden="true">
+                        <img width="16" height="16" alt="" hidden>
+                        <b></b>
+                    </span>
+                <?php endif; ?>
                 <div class="design-page-controls" hidden>
                     <button type="button" data-design-page aria-haspopup="dialog" aria-label="Choose a page to preview">
                         <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">

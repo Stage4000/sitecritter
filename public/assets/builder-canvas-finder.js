@@ -1,4 +1,4 @@
-import {finderIndex} from './builder-canvas-finder-results.js?v=1';
+import {finderIndex} from './builder-canvas-finder-results.js?v=2';
 import {layerPreviews} from './builder-canvas-layer-preview.js?v=1';
 
 const symbols = {

@@ -16,7 +16,7 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
  t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await complete)[0],0,stderr);assert.equal(stderr,'');assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);});
  await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
  if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
- if(['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
+ if(['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-site-icon.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
   return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  }
  if(syntheticCatalog&&url.pathname==='/assets/block-studio.js'){
