@@ -306,6 +306,17 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
         // Wait before sending any subsequent keypress to another control.
         await page.locator('#backup-history:focus').waitFor({state:'attached'});
     };
+    await submitReference('#0038','%230038');
+    assert.equal(await status.textContent(),'Showing backup #38 for this service.');
+    const exactBackupJump=page.getByRole('link',{name:'Jump to matching backup',exact:true});
+    assert.equal(await exactBackupJump.count(),1);
+    assert.equal(await exactBackupJump.getAttribute('href'),'#backup-record-38');
+    await exactBackupJump.press('Enter');
+    await page.locator('#backup-record-38:focus').waitFor({state:'visible'});
+    assert.equal(new URL(page.url()).searchParams.get('backup_reference'),'#0038');
+    assert.equal(await page.locator('#backup-record-42').count(),0);
+    await page.goto(origin+'/services/10#backup-history');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     await submitReference('#0042','%230042');
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
     assert.equal(await page.locator('[id^="backup-record-"]').count(),1);
@@ -340,6 +351,7 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.notEqual(await restoreNote.getAttribute('download'),null);
     await submitReference('999','999');
     assert.match(await status.textContent(),/No saved backup with that reference/);
+    assert.equal(await exactBackupJump.count(),0);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
     await submitReference('<script>','%3Cscript%3E');
     assert.match(await status.textContent(),/Enter a backup reference as a number/);
