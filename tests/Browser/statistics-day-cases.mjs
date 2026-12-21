@@ -247,6 +247,9 @@ export function registerStatisticsDayCases(chromium) {
             assert.equal(await back.getAttribute('href'),expected.pathname+expected.search+expected.hash);
             await back.press('Enter');
             await page.waitForURL(expected.href);
+            // Document load can precede native fragment focus on the restored table.
+            // Wait for the actual browser condition without triggering focus in the test.
+            await page.locator('#'+selector+'[open]:focus').waitFor({state:'visible'});
             assert.equal(await table.evaluate(el => el.open && el === document.activeElement),true);
             await table.locator('table').waitFor();
             await fits(page);
