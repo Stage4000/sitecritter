@@ -1,0 +1,167 @@
+/* Text recovery shares the history canvas and trades the block list for a
+   single settings panel. The action area stays within reach on tall screens. */
+.page-history :is(.history-text-head,.history-text-foot > div) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .4rem;
+}
+.page-history .history-block-head { gap: .25rem; }
+@container visual (min-width: 20em) and (min-height: 38em) {
+    .page-history .history-block-head {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--studio-surface);
+    }
+    .page-history [data-history-list] button { scroll-margin-block-start: 3.4rem; }
+}
+.page-history :is([data-history-text],[data-text-back]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    font-size: .85rem;
+    padding: .4rem;
+    color: var(--studio-accent);
+}
+.page-history [data-history-text] svg, .history-text-head svg { flex: none; }
+.page-history [data-history-text] {
+    margin-left: auto;
+    background: var(--canvas-glow);
+    border: 1px solid transparent;
+}
+@container visual (max-width: 25em) {
+    .page-history [data-history-text] svg { display: none; }
+    .page-history :is([data-history-text],[data-history-all]) { font-size: .82rem; padding-inline: .32rem; }
+}
+.page-history[data-recovering-text]:not([data-expanded]) .site-design-controls {
+    display: block;
+    overflow: auto;
+}
+.page-history[data-recovering-text] .site-design-controls > :not(.history-text) { display: none; }
+.history-text {
+    display: grid;
+    height: 100%;
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto minmax(10rem,1fr) auto;
+}
+.history-text-head, .history-text-foot, .history-text-body {
+    padding: .85rem var(--site-design-gap);
+}
+.history-text-head {
+    padding-block: .6rem;
+    border-bottom: var(--canvas-rule);
+    background: linear-gradient(120deg,var(--studio-surface) 40%,var(--canvas-glow));
+}
+.page-history .history-text-head h3 { margin: 0 auto; font-size: 1rem; }
+.page-history [data-text-back] { border: var(--canvas-rule); padding-inline: .5rem .75rem; }
+.history-text-head [data-text-source] {
+    padding: .32rem .65rem;
+    background: var(--canvas-glow);
+    border-radius: .5rem;
+    color: var(--studio-accent);
+    font-size: .8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.history-text-body {
+    overflow: auto;
+    scroll-padding-block: 1.1rem;
+}
+.page-history #history-text-target { margin-block: .5rem; }
+.history-text [data-text-label] { color: var(--studio-muted); font-size: .84rem; }
+.history-text [data-text-fixed] {
+    display: block;
+    margin-block: .3rem;
+    font-size: .92rem;
+    font-weight: 550;
+    line-height: 1.35;
+}
+.history-text [data-text-fields] { margin-top: 1rem; display: grid; grid-template-columns: minmax(0,1fr); gap: .65rem; }
+.page-history [data-text-fields] label {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    gap: .5rem .65rem;
+    margin: 0;
+    padding: .8rem .9rem .9rem;
+    border: var(--canvas-rule);
+    border-radius: .8rem;
+    background: var(--studio-surface);
+    font-weight: 500;
+    font-size: .89rem;
+    cursor: pointer;
+    line-height: 1.45;
+    scroll-margin-block: .5rem;
+}
+.page-history [data-text-fields] :is(label:hover, label:has(:checked)) { border-color: var(--studio-accent); }
+.page-history [data-text-fields] label:has(:checked) {
+    box-shadow: inset 0 0 0 1px var(--studio-accent);
+    background: var(--canvas-glow);
+}
+.page-history [data-text-fields] input {
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    accent-color: var(--studio-accent);
+    cursor: pointer;
+}
+.history-text [data-text-fields] span {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: .2rem;
+    padding-top: .55rem;
+    border-top: var(--canvas-rule);
+}
+.history-text [data-text-fields] small { font-size: .78rem; font-weight: 680; color: var(--studio-muted); }
+.history-text [data-text-fields] small:last-of-type { color: var(--studio-accent); margin-top: .3rem; }
+.history-text [data-text-fields] bdi { white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-text [data-text-fields] bdi:first-of-type { color: var(--studio-muted); }
+.history-text [data-text-fields] mark {
+    padding: 0;
+    border-radius: .18em;
+    background: color-mix(in srgb,var(--studio-accent) 15%,transparent);
+    color: var(--studio-ink);
+    font-weight: 700;
+}
+.page-history [data-text-fields] button { color: var(--studio-accent); }
+.page-history [data-text-fields] button::after { content: ' +'; }
+.page-history [data-text-fields] button[aria-expanded=true]::after { content: ' −'; }
+.history-text-foot {
+    border-top: var(--canvas-rule);
+    background: var(--studio-surface);
+    box-shadow: 0 -4px 15px color-mix(in srgb,var(--studio-shadow) 45%,transparent);
+}
+.page-history .history-text-foot p { margin-bottom: .65rem; }
+.history-text-foot button { flex: 1 1 auto; }
+.page-history [data-text-reset] { border: var(--canvas-rule); }
+.history-text-foot .studio-primary { flex-grow: 3; }
+@container visual (min-width: 21em) {
+    .history-text [data-text-fields] span {
+        grid-template-columns: auto minmax(0,1fr);
+        gap: .4rem .7rem;
+    }
+    .history-text [data-text-fields] small:last-of-type { margin-top: 0; }
+}
+@container visual (max-width: 51.25em) {
+    .history-text-head, .history-text-foot { padding-block: .4rem; }
+    .history-text-body { padding-block: .65rem; }
+    .page-history .history-text-foot p { margin-bottom: .35rem; }
+    .page-history .history-text-body { scroll-padding-block: .35rem; }
+}
+@container visual ((max-width: 51.25em) and (max-height: 46em)) or (max-height: 38em) {
+    .history-text { display: block; height: auto; }
+    .history-text-body { overflow: visible; }
+    .history-text-head { padding-block: .35rem; }
+    .history-text-foot { box-shadow: none; }
+}
+@container visual (min-width: 38em) and (max-width: 51.25em) {
+    .history-text [data-text-fields] span { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .2rem 1.2rem; }
+    .history-text [data-text-fields] small { grid-row: 1; }
+    .history-text [data-text-fields] small:last-of-type { margin-top: 0; }
+}
+@media (forced-colors: active) {
+    .history-text label:has(:checked) { outline: 2px solid Highlight; }
+}
