@@ -129,7 +129,14 @@ class BrowserPlanTest(unittest.TestCase):
         step = lane.split('      - name: Run compatibility SupportDesk shard 1\n', 1)
         self.assertEqual(2, len(step), 'Run the original shard on the new lane.')
         step_body = step[1].split('      - name:', 1)[0]
-        self.assertIn("inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2' && inputs.run_compat_support_1_suite", step_body)
+        self.assertIn("inputs.profile == 'compatibility' && inputs.lane == 'Browser B' && inputs.run_compat_support_1_suite", step_body)
+        setup = lane.rsplit('      - name: Run browser suites in shard B\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.profile == 'compatibility' && (inputs.lane == 'Browser B')", setup)
+        self.assertIn('npm install --ignore-scripts', setup)
+        self.assertLess(lane.index(setup), lane.index(step_body))
+        authoring = lane.split('      - name: Run compatibility Builder authoring and release\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2'", authoring)
+        self.assertIn('BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs', authoring)
         self.assertIn('SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs', step_body)
         self.assertEqual(1, lane.count('SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs'))
         self.assertIn("default: true", lane.split('      run_compat_support_1_suite:', 1)[1].split('      repeat_compat_appearance:', 1)[0])

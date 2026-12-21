@@ -627,6 +627,15 @@ jobs:
           node --test tests/Browser/OperatorAlertTriageTest.mjs
           node --test tests/Browser/StoreCatalogPublicationTest.mjs
 
+      - name: Run compatibility SupportDesk shard 1
+        if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B' && inputs.run_compat_support_1_suite
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        # Compatibility Browser B installs these dependencies in its browser suite.
+        run: SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs
+
       - name: Run authored block render matrix
         if: inputs.lane == 'Browser B'
         env:
@@ -677,15 +686,6 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
-
-      - name: Run compatibility SupportDesk shard 1
-        if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2' && inputs.run_compat_support_1_suite
-        env:
-          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
-          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
-          CHROMIUM_BIN: /usr/bin/google-chrome
-        # The preceding authoring suite installs these same browser dependencies.
-        run: SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs
 
       - name: Run compatibility Builder section library
         if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 3'
