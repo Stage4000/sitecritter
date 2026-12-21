@@ -49,6 +49,10 @@ final class StoreSavedQuoteView
         try {
 $quoteDateQuery = $quoteDatesInvalid ? [] : (($quoteFromDate === '' ? [] : ['saved_from' => $quoteFromDate]) + ($quoteThroughDate === '' ? [] : ['saved_through' => $quoteThroughDate]));
 $relatedQuery = $quoteRelatedId === null ? [] : ['related' => $quoteRelatedId];
+$hasQuoteSearch = $quoteSearch !== '' || $quoteSearchInvalid;
+$hasQuoteDates = $quoteDateQuery !== [] || $quoteDatesInvalid;
+$hasQuoteItem = $quoteRelatedId !== null;
+$quoteFilterCount = (int) $hasQuoteSearch + (int) $hasQuoteDates + (int) $hasQuoteItem;
 $quoteSearchQuery = ($quoteSearch === '' ? [] : ['q' => $quoteSearch]) + $quoteDateQuery + $relatedQuery;
 $clearSearchPath = $quotesPath . (($quoteDateQuery + $relatedQuery) === [] ? '' : '?' . http_build_query($quoteDateQuery + $relatedQuery, '', '&', PHP_QUERY_RFC3986));
 $clearDatesQuery = ($quoteSearch === '' ? [] : ['q' => $quoteSearch]) + $relatedQuery;
@@ -68,7 +72,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <div><a class="site-link" href="<?= self::escape($clearRelatedPath) ?>">Clear recorded item filter</a></div>
         </section>
     <?php endif; ?>
-    <details class="site-module-help site-filter-disclosure"<?= ($quoteSearch !== '' || $quoteDateQuery !== [] || $quoteRelatedId !== null || $quoteSearchInvalid || $quoteDatesInvalid) ? ' open' : '' ?>>
+    <details class="site-module-help site-filter-disclosure"<?= $quoteFilterCount > 0 ? ' open' : '' ?>>
     <summary>Filter quotes</summary>
     <form method="get" action="<?= self::escape($quotesPath) ?>" class="site-filter-toolbar align-items-start mb-3" role="search" aria-label="Saved quotes">
         <?php if ($quoteRelatedId !== null): ?><input type="hidden" name="related" value="<?= self::escape((string) $quoteRelatedId) ?>"><?php endif; ?>
@@ -92,8 +96,9 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
         <?php if ($quoteDatesInvalid): ?><p class="alert alert-warning" role="alert" id="quote-dates-error">Enter valid saved dates (YYYY-MM-DD), with the start on or before the end.</p><?php endif; ?>
         <div class="d-flex flex-wrap align-items-center gap-3">
             <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Search</button>
-            <?php if ($quoteSearch !== '' || $quoteSearchInvalid): ?><a class="site-link" href="<?= self::escape($clearSearchPath) ?>">Clear search</a><?php endif; ?>
-            <?php if ($quoteDateQuery !== [] || $quoteDatesInvalid): ?><a class="site-link" href="<?= self::escape($clearDatesPath) ?>">Clear saved dates</a><?php endif; ?>
+            <?php if ($hasQuoteSearch): ?><a class="site-link" href="<?= self::escape($clearSearchPath) ?>">Clear search</a><?php endif; ?>
+            <?php if ($hasQuoteDates): ?><a class="site-link" href="<?= self::escape($clearDatesPath) ?>">Clear saved dates</a><?php endif; ?>
+            <?php if ($quoteFilterCount > 1): ?><a class="site-link" href="<?= self::escape($quotesPath) ?>">Clear all quote filters</a><?php endif; ?>
         </div>
     </form>
     </details>
