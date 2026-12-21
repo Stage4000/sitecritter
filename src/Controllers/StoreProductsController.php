@@ -645,11 +645,11 @@ final class StoreProductsController
         // List context only affects links; the route still selects the exact site, product and draft.
         $listSuffix = '';
         $rawListBefore = $request->input('before');
-        if ($variantId !== null && $rawListBefore !== null) {
+        if ($rawListBefore !== null) {
             try {
                 $listSuffix = '?before=' . $this->number($rawListBefore, 1);
             } catch (DomainException) {
-                // A malformed return hint never blocks access to a valid variant.
+                // A malformed return hint never blocks opening a variant draft form.
             }
         }
 
