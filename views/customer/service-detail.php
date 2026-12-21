@@ -777,6 +777,14 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
 
                         <div class="vstack gap-3">
                             <h3 class="h6 mb-0" id="saved-mailboxes" tabindex="-1">Saved mailboxes</h3>
+                            <?php if (!empty($emailDirectory['exactMailbox']) && $emailDirectory['mailboxes'] !== [] && $emailDirectory['mailboxListQuery'] !== []):
+                                $mailboxReturnQuery = $emailDirectory['mailboxListQuery'];
+                                if ($emailDirectory['forwarderQuery'] !== '') $mailboxReturnQuery['forwarder_search'] = $emailDirectory['forwarderQuery'];
+                                $mailboxReturnUrl = '/services/' . (int)$service['id'] . '?'
+                                    . http_build_query($mailboxReturnQuery, '', '&', PHP_QUERY_RFC3986) . '#saved-mailboxes';
+                                ?>
+                                <p class="mb-0"><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($mailboxReturnUrl) ?>">Back to filtered mailboxes</a></p>
+                            <?php endif; ?>
                             <?php if ($emailDirectory['mailboxes'] !== []): ?>
                                 <p class="small text-muted mb-0">Active is a saved mailbox status. It does not confirm sign-in or mail delivery.</p>
                             <?php endif; ?>
