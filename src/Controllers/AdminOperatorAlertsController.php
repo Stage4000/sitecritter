@@ -152,7 +152,7 @@ final class AdminOperatorAlertsController
                 $referenceReturnFields['return_day'] = $rawReturnDay;
                 $returnUrl .= '&error_day=' . $rawReturnDay;
             }
-            if ($lookup['status'] === 'found' && $value !== null) {
+            if ($lookup['status'] === 'found') {
                 $returnUrl .= '#saved-error-' . $value;
             }
         }
