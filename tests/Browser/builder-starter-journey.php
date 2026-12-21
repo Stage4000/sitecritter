@@ -88,6 +88,8 @@ try {
     $base = '/services/{id}/builder';
     $router->get($base, [BuilderController::class, 'index']);
     $router->post($base . '/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
+    $router->post($base . '/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
+    $router->post($base . '/pages', [BuilderController::class, 'storePage']);
     $router->post($base . '/templates/apply', [BuilderController::class, 'applyTemplate']);
     $router->get($base . '/pages/{pageId}', [BuilderController::class, 'editPage']);
     $router->post($base . '/pages/{pageId}', [BuilderController::class, 'updatePage']);
