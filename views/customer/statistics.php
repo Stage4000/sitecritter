@@ -16,7 +16,7 @@ if (($template ?? null) === 'customer/statistics' && isset($scope) && $scope ins
     [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
     [$siteNavigationSection, $state, $stateText, $stateTitle, $statisticsComparisonExportQuery] = $scope('siteNavigationSection', 'state', 'stateText', 'stateTitle', 'statisticsComparisonExportQuery');
     [$statisticsCompleteSubrange, $statisticsDailyExportQuery, $statisticsPreviousSubrange, $statisticsSourceRecovery, $statisticsSourceZone] = $scope('statisticsCompleteSubrange', 'statisticsDailyExportQuery', 'statisticsPreviousSubrange', 'statisticsSourceRecovery', 'statisticsSourceZone');
-    [$statisticsOpenTable, $statisticsSourceRangeQuery, $statisticsSourceRangeTable] = $scope('statisticsOpenTable', 'statisticsSourceRangeQuery', 'statisticsSourceRangeTable');
+    [$statisticsOpenTable, $statisticsRejectedDates, $statisticsSourceRangeQuery, $statisticsSourceRangeTable] = $scope('statisticsOpenTable', 'statisticsRejectedDates', 'statisticsSourceRangeQuery', 'statisticsSourceRangeTable');
     [$syntheticPreview, $value, $visitorScale, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('syntheticPreview', 'value', 'visitorScale', 'workspaceArticleIndex', 'workspaceBuilderEditor');
     [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
     [$zone] = $scope('zone');
@@ -215,13 +215,13 @@ require __DIR__ . '/partials/statistics-style.php';
                 <span id="statistics-period-label">Period</span>
                 <select name="period" aria-labelledby="statistics-period-label">
                     <?php foreach (['7'=>'Last 7 days','30'=>'Last 30 days','custom'=>'Custom range'] as $value=>$label): ?>
-                        <option value="<?= e($value) ?>" <?= $period->preset === (string) $value ? 'selected' : '' ?>><?= e($label) ?></option>
+                        <option value="<?= e($value) ?>" <?= (($statisticsRejectedDates ?? null) !== null ? 'custom' : $period->preset) === (string) $value ? 'selected' : '' ?>><?= e($label) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
             <div class="stats-custom-dates" data-statistics-custom-dates>
-                <label>Start (custom only)<input type="date" name="start" value="<?= e($period->start->format('Y-m-d')) ?>"></label>
-                <label>End (custom only)<input type="date" name="end" value="<?= e($period->end->format('Y-m-d')) ?>"></label>
+                <label>Start (custom only)<input type="date" name="start" value="<?= e($statisticsRejectedDates['start'] ?? $period->start->format('Y-m-d')) ?>"></label>
+                <label>End (custom only)<input type="date" name="end" value="<?= e($statisticsRejectedDates['end'] ?? $period->end->format('Y-m-d')) ?>"></label>
             </div>
             <label>Reporting timezone
                 <input name="timezone" value="<?= e($period->timezone) ?>" list="statistics-zones" maxlength="100" required>
