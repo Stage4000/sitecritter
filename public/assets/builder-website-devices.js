@@ -27,9 +27,13 @@ function position(view) {
     if (root.scrollHeight - root.clientHeight - root.scrollTop < 1) {
         return {index: view.nodes.length - 1, fraction: 1};
     }
-    const index = Math.max(0, view.nodes.findLastIndex(node => node.getBoundingClientRect().top <= 1));
+    // Anchored sections deliberately leave a small gap when scrolled into
+    // view. Keep that gap with the destination when changing screen sizes.
+    let index = Math.max(0, view.nodes.findLastIndex(node => node.getBoundingClientRect().top <= 1));
+    const next = view.nodes[index + 1];
+    if (next && next.getBoundingClientRect().top <= parseFloat(getComputedStyle(next).scrollMarginTop) + 1) index++;
     const {top, height} = bounds(view, index);
-    return {index, fraction: Math.max(0, Math.min(1, -top / height))};
+    return {index, gap: Math.max(0, top), fraction: Math.max(0, Math.min(1, -top / height))};
 }
 
 // Remember the actual clamped offset. Near the end of a long phone layout,
@@ -38,7 +42,8 @@ function align(view, mark) {
     if (!view || !mark) return;
     const root = view.doc.scrollingElement;
     const {top, height} = bounds(view, mark.index);
-    root.scrollTo({top: mark.start ? 0 : root.scrollTop + top + mark.fraction * height, behavior: 'instant'});
+    const offset = root.scrollTop + top + mark.fraction * height - (mark.gap ?? 0);
+    root.scrollTo({top: mark.start ? 0 : offset, behavior: 'instant'});
     view.offset = root.scrollTop;
     view.mark = mark;
 }
@@ -53,6 +58,7 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
     const controls = find('.wpv-comparison');
     const toggle = find('[data-website-compare]');
     const menu = find('[data-website-section]');
+    const single = find('[data-single-sections]');
     const previous = find('[data-website-up]');
     const next = find('[data-website-down]');
     const sync = find('[data-website-sync]');
@@ -96,7 +102,15 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
     }
 
     function track(doc) {
-        const view = {doc, nodes: areas(doc)};
+        // FAQ answers change the height of a section. Keep the same questions
+        // open in both layouts without copying device-specific menu state.
+        const questions = [...doc.querySelectorAll('main .builder-faq-entries > details')];
+        const view = {doc, nodes: areas(doc), questions};
+        questions.forEach((answer, i) => answer.addEventListener('toggle', () => {
+            const other = view === desktop ? mobile : view === mobile ? desktop : null;
+            const twin = other?.questions[i];
+            if (twin && twin.open !== answer.open) twin.open = answer.open;
+        }));
         doc.addEventListener('scroll', () => {
             if ((view === desktop || view === mobile) && surfaces.clientWidth) record(view);
         });
@@ -147,6 +161,7 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
             }
             configure(doc, !small() || side === 'phone');
             mobile = track(doc);
+            mobile.questions.forEach((answer, i) => { answer.open = desktop.questions[i]?.open === true; });
             align(mobile, current);
             phone.setAttribute('aria-busy', 'false');
         }, {once: true});
@@ -171,6 +186,13 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
             width = size;
             delete surfaces.dataset.side;
             clearPhone();
+        }
+        // The draft also offers section navigation beside its edit action.
+        // Keep one active menu and the same selection between modes.
+        if (single) {
+            const jump = menu.closest('.wpv-jump');
+            if (comparing) sync.before(jump);
+            else single.append(jump);
         }
         controls.hidden = phone.hidden = !comparing;
         toggle.setAttribute('aria-pressed', String(comparing));

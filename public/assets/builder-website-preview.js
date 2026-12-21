@@ -1,6 +1,6 @@
 import {previewFrame} from './builder-canvas-preview.js?v=6';
-import {websiteBlocks} from './builder-website-blocks.js?v=1';
-import {websiteDevices} from './builder-website-devices.js?v=2';
+import {websiteBlocks} from './builder-website-blocks.js?v=2';
+import {websiteDevices} from './builder-website-devices.js?v=3';
 import {websiteSnapshot} from './builder-website-document.js?v=1';
 
 // The editor pins a saved revision. The release gallery and its full-screen

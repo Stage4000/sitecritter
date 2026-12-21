@@ -617,6 +617,28 @@ The saved preview embedded in the editor also keeps linked external images
 from loading automatically. Open the standalone saved preview to check those
 images. Previewing never submits an inquiry.
 
+### Compare a draft and return to a block
+
+Open **Preview** in the editor to check your latest edits before saving.
+Use **Jump to section** to go straight to a heading. Switching between
+**Desktop**, **Tablet** and **Phone** keeps your place in that section.
+
+Choose **Compare** to check desktop and phone together. On narrow screens,
+switch between them. Both views show the same draft and keep the same FAQ
+answers open. On a wide screen, turn off **Scroll together** to inspect two
+different sections. Links and forms stay inactive in both views.
+
+To fix something, choose **Edit a block**. Select the block on either screen
+or use **Block to edit**, then confirm with **Edit block**. The editor opens
+that block’s settings at your original editing width. Press Escape once to
+cancel a selection or again to return to the editor. Neither action saves
+or publishes your changes.
+
+The block numbers follow the editor, including gaps for hidden sections.
+While the canvas catches up you can still compare screens. If Builder
+cannot match a block to the current draft, use **Back** and open **Preview**
+again once the editor has finished updating.
+
 ## Walk through the saved website
 
 Open **Preview website** after saving a public page or from the saved pages
@@ -683,11 +705,20 @@ them. After an edit, save the draft and reopen the review to see it.
 
 ## Local regression checks
 
-Run the saved-site walkthrough and repair cases with the same local browser
+Run the draft, saved-site and repair cases with the same local browser
 setup as the editor suite.
 
 ```sh
-node --test --test-name-pattern='Website preview|Button review|Share card' tests/Browser/BuilderAuthoringReleaseTest.mjs
+node --test --test-name-pattern='Canvas draft preview|Device review|Website preview|Button review|Share card' tests/Browser/BuilderAuthoringReleaseTest.mjs
+```
+
+To check the entire Add block catalog, run the optional draft comparison
+test. It groups the actual designs into editable pages, checks tablet,
+desktop and phone widths, and selects every block in both layouts.
+It also checks that returning to the editor leaves the drafts unchanged.
+
+```sh
+BUILDER_VERIFY_ALL_PREVIEWS=1 node --test --test-name-pattern='Canvas draft preview maps the entire' tests/Browser/BuilderAuthoringReleaseTest.mjs
 ```
 
 Run the Layers inventory to open every authored design in the editor at

@@ -15,7 +15,8 @@ import {connectStyleMatch} from './builder-canvas-style-match.js?v=1';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=1';
 import {connectPageFind} from './builder-canvas-find.js?v=4';
 import {revealMatch} from './builder-canvas-match.js?v=2';
-import {createRenderer, previewFrame, fitPreview, localImages, connectPagePreview} from './builder-canvas-preview.js?v=6';
+import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
+import {connectPagePreview} from './builder-canvas-page-preview.js?v=1';
 import {connectSiteDesign} from './builder-canvas-site.js?v=8';
 import {connectCanvasSave} from './builder-canvas-save.js?v=4';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
@@ -23,7 +24,7 @@ import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectBlockPlacement} from './builder-canvas-place.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=2';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
-import {connectReleasePanel} from './builder-canvas-release.js?v=7';
+import {connectReleasePanel} from './builder-canvas-release.js?v=8';
 import {connectStarterText} from './builder-canvas-samples.js?v=1';
 import {connectImageReview} from './builder-canvas-image-review.js?v=2';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=1';
@@ -56,6 +57,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
     let index = read().index;
     let card;
     let activeFrame;
+    let renderedStack;
     let mover;
     let insertion;
     let pendingFrame;
@@ -266,7 +268,11 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
         frame: previewDocument, summarizeLinks, summarizeImages: images.summarize, starterText,
     });
-    connectPagePreview({dialog, render, signal, prepare, publish, device: () => chosenDevice});
+    connectPagePreview({
+        dialog, render, signal, prepare, publish, payload, read, device: () => chosenDevice,
+        canvasFor: stack => stack === renderedStack && stack === payload.value ? previewDocument() : null,
+        select: draftTools.select,
+    });
     let revealSitePart;
     function showSiteAccent(color) {
         form.dataset.siteAccent = color;
@@ -515,7 +521,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         return control;
     }
 
-    function display(html, version, scroll) {
+    function display(html, version, scroll, stack) {
         const frame = previewFrame('Editable block preview');
         frame.tabIndex = -1;
         frame.style.visibility = 'hidden';
@@ -620,6 +626,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             const previousY = activeFrame?.contentWindow.scrollY ?? 0;
             disposeFrame();
             activeFrame = frame;
+            renderedStack = stack;
             insertion = insert;
             pendingFrame = null;
             frame.style.visibility = '';
@@ -664,10 +671,11 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         const timeout = setTimeout(() => abort.abort(), 12000);
         try {
             const view = sharedDesign() ? 'editor' : 'blocks';
-            const {issue, html} = await render(abort.signal, {view});
+            const stack = payload.value;
+            const {issue, html} = await render(abort.signal, {view, blocks: stack});
             if (version !== generation) return;
             if (issue) failed(issue, false);
-            else display(html, version, scroll);
+            else display(html, version, scroll, stack);
         } catch {
             if (version === generation) failed('Preview unavailable. Your edits are still in the page.');
         } finally {
@@ -680,6 +688,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         activeFrame.dispatchEvent(new Event('canvas-dispose'));
         activeFrame.remove();
         activeFrame = null;
+        renderedStack = null;
         mover = null;
         insertion = null;
     }

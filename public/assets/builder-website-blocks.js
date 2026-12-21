@@ -1,16 +1,39 @@
-// Match the checked document by position, never by heading, anchor or layout.
-// Keep selection in the private viewer. The saved page remains read-only.
+// Match by position, never by heading, anchor or layout. Only a checked site
+// has revision-bound links to other pages. A draft stays in its open editor.
 const selector = 'body > main > section[data-builder-block]';
 
 export function websiteBlocks(dialog, devices, {base, pageId, onEditBlock}, leave) {
+    const picker = previewBlocks(dialog, devices,
+        dialog.querySelector('[data-website-continue]'), dialog.querySelector('#website-preview-help'));
+    return {
+        ...picker,
+        attach(saved, doc) {
+            const {id, positions, revision} = saved;
+            if (typeof revision !== 'string' || typeof id !== 'string' || !/^[1-9]\d{0,18}$/.test(revision)) return;
+            if (id === pageId) {
+                if (!onEditBlock) return;
+                picker.attach(doc, positions, {
+                    edit(index) {
+                        leave();
+                        onEditBlock(revision, index);
+                    },
+                });
+            } else {
+                picker.attach(doc, positions, {
+                    href: position => base.replace(/\/releases$/, '/pages/') + id + '#design-' + position + '-review-' + revision,
+                });
+            }
+        },
+    };
+}
+
+export function previewBlocks(dialog, devices, finish, help) {
     const find = selector => dialog.querySelector(selector);
     const start = find('[data-website-pick]');
     const bar = find('.wpv-pick');
     const menu = find('[data-website-block]');
     const resume = find('[data-website-resume]');
     const open = find('[data-website-open-block]');
-    const finish = find('[data-website-continue]');
-    const help = find('#website-preview-help');
     const original = help.textContent;
     const documents = () => [...dialog.querySelectorAll('.wpv-surfaces iframe')].map(frame => frame.contentDocument).filter(Boolean);
     let page, selection;
@@ -32,9 +55,7 @@ export function websiteBlocks(dialog, devices, {base, pageId, onEditBlock}, leav
 
     function choose(index, scroll) {
         menu.selectedIndex = index;
-        if (!open.hidden) {
-            open.href = base.replace(/\/releases$/, '/pages/') + page.id + '#design-' + page.positions[index] + '-review-' + page.revision;
-        }
+        if (page.href) open.href = page.href(page.positions[index]);
         for (const doc of documents()) paint(doc);
         if (scroll) selection.reveal(index);
     }
@@ -46,7 +67,7 @@ export function websiteBlocks(dialog, devices, {base, pageId, onEditBlock}, leav
             doc.querySelector('[data-picked]')?.removeAttribute('data-picked');
         }
         selection = null;
-        open.removeAttribute('href');
+        open?.removeAttribute('href');
         bar.hidden = true;
         finish.disabled = false;
         help.textContent = original;
@@ -69,19 +90,15 @@ export function websiteBlocks(dialog, devices, {base, pageId, onEditBlock}, leav
         bar.hidden = false;
         finish.disabled = true;
         help.textContent = 'Choose a block on the page or from the list.';
-        resume.hidden = page.id !== pageId;
-        open.hidden = !resume.hidden;
+        resume.hidden = !page.edit;
+        if (open) open.hidden = !page.href;
         choose(Math.min(selection.index, menu.options.length - 1), false);
         menu.focus();
     });
     find('[data-website-cancel-pick]').addEventListener('click', cancel);
     menu.addEventListener('change', () => choose(menu.selectedIndex, true));
     resume.addEventListener('click', () => {
-        if (!selection || page.id !== pageId) return;
-        const index = page.positions[menu.selectedIndex] - 1;
-        const revision = page.revision;
-        leave();
-        onEditBlock(revision, index);
+        if (selection && page.edit && menu.selectedIndex >= 0) page.edit(page.positions[menu.selectedIndex] - 1);
     });
 
     return {
@@ -92,14 +109,11 @@ export function websiteBlocks(dialog, devices, {base, pageId, onEditBlock}, leav
             start.hidden = true;
             menu.replaceChildren();
         },
-        attach(saved, doc) {
+        attach(doc, positions, {edit, href}) {
             const nodes = [...doc.querySelectorAll(selector)];
-            const {positions, revision} = saved;
             if (!nodes.length || !Array.isArray(positions) || nodes.length !== positions.length
-                || typeof revision !== 'string' || typeof saved.id !== 'string'
-                || !/^[1-9]\d{0,18}$/.test(revision) || (saved.id === pageId && !onEditBlock)
                 || positions.some((n, i) => !Number.isInteger(n) || n < 1 || n > 30 || (i && n <= positions[i - 1]))) return;
-            page = saved;
+            page = {positions, edit, href};
             nodes.forEach((node, i) => {
                 const heading = node.querySelector('h1,h2,h3')?.textContent.trim().replace(/\s+/g, ' ').slice(0, 90);
                 menu.append(new Option('Block ' + positions[i] + (heading ? ' · ' + heading : ''), String(positions[i])));
