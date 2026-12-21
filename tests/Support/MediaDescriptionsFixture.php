@@ -61,8 +61,19 @@ final class MediaDescriptionsFixture
     public function __construct()
     {
         $this->oldSession=$_SESSION??[];$this->oldServer=$_SERVER;$this->media=new WebsiteMediaFixture(false);$this->root=$this->media->root;$this->app=self::open($this->root,'https://media.example.test');$this->pdo=$this->app->db()->pdo();
-        $sql=file_get_contents(dirname(__DIR__,2).'/migrations/092_media_description_operations.sql');if(!is_string($sql))throw new RuntimeException('Description fixture schema missing.');
-        $sql=str_replace(['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY','BIGINT UNSIGNED','CHARACTER SET ascii COLLATE ascii_bin','UNIQUE KEY uq_media_description_operation',' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],['INTEGER PRIMARY KEY AUTOINCREMENT','INTEGER','','UNIQUE',''],$sql);$this->pdo->exec($sql);
+        self::installSqliteOperations($this->pdo);
+    }
+
+    public static function installSqliteOperations(PDO $pdo): void
+    {
+        $sql = file_get_contents(dirname(__DIR__, 2) . '/migrations/092_media_description_operations.sql');
+        if (!is_string($sql)) { throw new RuntimeException('Description fixture schema missing.'); }
+        $pdo->exec(str_replace(
+            ['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'CHARACTER SET ascii COLLATE ascii_bin',
+                'UNIQUE KEY uq_media_description_operation', ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+            ['INTEGER PRIMARY KEY AUTOINCREMENT', 'INTEGER', '', 'UNIQUE', ''],
+            $sql
+        ));
     }
     public static function open(string $root,string $origin):MediaDescriptionsFixtureApplication
     {

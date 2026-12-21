@@ -24,7 +24,7 @@ if (PHP_SAPI === 'cli-server') {
     }
     $app = WebsiteMediaFixture::open($root, $origin);
     $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
-    array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'media-batch-upload.js', 'builder-canvas-media-source.js');
+    array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'media-batch-upload.js', 'builder-canvas-media-source.js', 'media-descriptions.css');
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
         header('Content-Type: image/webp');
         readfile(dirname(__DIR__, 2) . '/public' . $path);
@@ -57,6 +57,10 @@ if (PHP_SAPI === 'cli-server') {
 
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $fixture = new WebsiteMediaFixture(getenv('SITECRITTER_MEDIA_MYSQL') === '1');
+if ($fixture->source->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    require_once dirname(__DIR__) . '/Support/MediaDescriptionsFixture.php';
+    MediaDescriptionsFixture::installSqliteOperations($fixture->source->db()->pdo());
+}
 function media_fixture_http(WebsiteMediaFixture $fixture): array
 {
     $context = stream_context_create(['http' => ['timeout' => 0.15, 'follow_location' => 0]]);
@@ -501,14 +505,31 @@ try {
                     'releases'=>(int)$pdo->query('SELECT COUNT(*) FROM website_builder_releases WHERE website_id=23')->fetchColumn(),
                     'site_state'=>$fixture->state()]; break;
             case 'state': $result = $fixture->state(); break;
+            case 'save-photo-layout':
             case 'seed-builder-placements':
                 if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
                     && !in_array('status',array_column($pdo->query('PRAGMA table_info(customers)')->fetchAll(),'name'),true)) {
                     $pdo->exec("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
                 }
                 $q=$pdo->prepare('SELECT public_path FROM website_assets WHERE id=? AND website_id=20');
-                $q->execute([(int)$command['id']]);$image=$q->fetchColumn();
+                $q->execute([(int)$command['id']]);
+                $image = $q->fetchColumn();
+                $q->closeCursor();
                 if (!is_string($image)) { throw new RuntimeException('Synthetic image missing.'); }
+                if ($command['op'] === 'save-photo-layout') {
+                    $blocks = [
+                        ['type'=>'hero', 'heading'=>'Visit the studio'],
+                        ['type'=>'gallery', 'heading'=>'Inside the studio', 'items'=>[$image, $image, $image],
+                            'photo_settings'=>[null, ['alt'=>'Window seat by the kiln'], ['alt'=>'']]],
+                        ['type'=>'content', 'heading'=>'Workshop dates', 'image_url'=>$image, 'draft_only'=>true],
+                    ];
+                    if (!empty($command['reorder'])) { [$blocks[0], $blocks[1]] = [$blocks[1], $blocks[0]]; }
+                    $result = $fixture->source->builder()->saveDraft(1, 10, $fixture->builder->homePageId, [
+                        'title'=>'Studio', 'slug'=>'/', 'is_homepage'=>'1', 'content_mode'=>'blocks',
+                        'block_stack_json'=>json_encode($blocks, JSON_THROW_ON_ERROR),
+                    ], 7);
+                    break;
+                }
                 $protected=!empty($command['protect_contact']);
                 $definitions=[
                     $fixture->builder->homePageId=>['version'=>2,'sections'=>[['type'=>'hero','image_url'=>$image],

@@ -42,8 +42,17 @@ final class MediaController
             $usage = null;
             if ($request->input('used_in_builder') !== null) {
                 if ($picker || $nativeProduct !== null || $invalidSearch) { throw new DomainException('Image placement report unavailable.'); }
-                $usage = (new BuilderMediaPlacements($this->app))->inspect($this->number($actor['customer_id'] ?? null),$service,
-                    $this->number($actor['id'] ?? null),$this->number($request->input('used_in_builder')));
+                $customer = $this->number($actor['customer_id'] ?? null);
+                $user = $this->number($actor['id'] ?? null);
+                $assetId = $this->number($request->input('used_in_builder'));
+                $usage = (new BuilderMediaPlacements($this->app))->inspect($customer, $service, $user, $assetId);
+                // An edited default can remove the selected photo from a filtered page.
+                // Keep its report available without changing the owner's search or cursor.
+                $listed = array_column($context['assets'], null, 'id')[$assetId] ?? null;
+                $source = $listed ?? $this->media()->reference($customer, $service, $user, $assetId);
+                $usage['in_results'] = $listed !== null;
+                $usage['available'] = $source['available'];
+                $usage['description'] = $source['alt_text'];
             }
             return $this->app->render('customer/media-index', $context + [
                 'notice' => '', 'searchError' => $invalidSearch ? 'Use a shorter image name or description to search.' : '',
