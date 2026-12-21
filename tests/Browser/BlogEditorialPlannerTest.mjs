@@ -130,16 +130,25 @@ test('a beginner creates a private draft and returns to a date-prefilled native 
     assert.equal(context.pages().length,2);
 });
 
-test('native planner filters page100 records without losing exact topic or literal search context',async t=>{
-    const {page,control}=await environment(t,{width:1440});await control('busy');
+test('native planner returns to the first plan page with keyboard focus, exact topic and literal search',async t=>{
+    const {page,control,posts,state}=await environment(t,{width:390});await control('busy');
+    const before=state();
     await page.goto(origin+planner+'&q=Bulk&topic=Garden');
     assert.equal(await page.getByRole('heading',{name:'Bulk plan 101',exact:true}).count(),0);
     await page.getByRole('link',{name:'More plans in this month',exact:true}).click();
     await page.getByRole('heading',{name:'Bulk plan 101',exact:true}).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('topic'),'Garden');
     assert.equal(new URL(page.url()).searchParams.get('q'),'Bulk');
-    await page.getByRole('link',{name:'First plan page',exact:true}).click();
-    assert.equal(new URL(page.url()).searchParams.has('after'),false);
+    await page.getByRole('link',{name:'First plan page',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Bulk plan 1',exact:true}).waitFor();
+    const returned=new URL(page.url());
+    assert.equal(returned.hash,'#planner-plans');
+    assert.equal(returned.searchParams.has('after'),false);
+    assert.equal(returned.searchParams.get('topic'),'Garden');
+    assert.equal(returned.searchParams.get('q'),'Bulk');
+    await page.locator('#planner-plans:focus').waitFor();
+    assert.deepEqual(posts,[]);
+    assert.deepEqual(state(),before);
     await page.getByLabel('Saved title contains',{exact:true}).fill('Workshop');
     await page.getByLabel('Exact saved topic (optional)',{exact:true}).fill('Workshop');
     await page.getByRole('button',{name:'Show planner',exact:true}).click();
@@ -158,11 +167,15 @@ test('native month and timezone changes show the stored plan in the chosen local
     assert.ok((await garden.textContent()).includes('18:45'));
     assert.ok((await garden.textContent()).includes('2030-04-10 09:00 in America/New_York'));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    await page.getByRole('link',{name:'Next month',exact:true}).click();
+    await page.getByRole('link',{name:'Next month',exact:true}).press('Enter');
     await page.getByRole('heading',{name:'May 2030 in Asia/Kathmandu',exact:true}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#planner-plans');
+    await page.locator('#planner-plans:focus').waitFor();
     assert.ok(await page.getByText('No matching plans in this month.',{exact:false}).isVisible());
-    await page.getByRole('link',{name:'Previous month',exact:true}).click();
+    await page.getByRole('link',{name:'Previous month',exact:true}).press('Enter');
     await page.getByRole('heading',{name:'Garden & Guide',exact:true}).waitFor();
+    assert.equal(new URL(page.url()).hash,'#planner-plans');
+    await page.locator('#planner-plans:focus').waitFor();
 });
 
 test('a stale review locates only blocked selected plans and keeps all saved state and other choices',async t=>{
