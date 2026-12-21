@@ -17,18 +17,13 @@ final class BuilderStoreLinkReview
 
     public function __construct(private readonly Application $app) {}
 
-    public static function isAdvisory(mixed $reason): bool
-    {
-        return $reason === self::WITHDRAWN || $reason === self::REMOVED;
-    }
-
     /** @return callable(string): (true|array{reason:string,repair:string}|null) */
     public function forOwner(int $customer, int $service, int $actor): callable
     {
         try {
             $probe = StoreCatalogUrls::publicUrl($this->app->config('url'), str_repeat('0', 32));
         } catch (InvalidArgumentException) {
-            return static fn (string $url): null => null;
+            return static fn (): null => null;
         }
         $prefix = substr($probe, 0, -32);
         $loaded = false;

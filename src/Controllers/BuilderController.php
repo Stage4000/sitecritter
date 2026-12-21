@@ -106,7 +106,7 @@ class BuilderController
             $redirects = $request->bodyInput('redirects') ?? '';
             $context['link_review_input'] = is_string($redirects) && strlen($redirects) <= 8192 && mb_check_encoding($redirects, 'UTF-8') ? $redirects : '';
             $storeReview = (new \App\Services\BuilderStoreLinkReview($this->app))->forOwner(
-                (int) $user['customer_id'], (int) $request->route('id'), (int) $user['id']
+                (int) ($user['customer_id'] ?? 0), (int) $request->route('id'), (int) ($user['id'] ?? 0)
             );
             $context['link_review'] = $this->app->builder()->reviewSavedLinks($context, $redirects, $storeReview);
             return new Response($this->app->view()->render('customer/builder-index', $context), 200,

@@ -103,7 +103,7 @@ final class BuilderLinkReview
             foreach ($document->getElementsByTagName('a') as $link) {
                 if ($link->hasAttribute('href')) {
                     $href = $link->getAttribute('href');
-                    $links[$href] ??= [trim($link->textContent), self::blockNumber($link, $indices)];
+                    $links[$href] ??= [$href, trim($link->textContent), self::blockNumber($link, $indices)];
                 }
             }
             $documents[$path] = ['id' => (int) $page['id'], 'title' => (string) $page['title'], 'anchors' => $anchors, 'links' => $links];
@@ -123,17 +123,17 @@ final class BuilderLinkReview
 
         $issues = [];
         foreach ($documents as $path => $page) {
-            foreach ($page['links'] as $href => [$label, $block]) {
-                $storeResult = $storeReview !== null ? $storeReview((string) $href) : null;
+            foreach ($page['links'] as [$href, $label, $block]) {
+                $storeResult = $storeReview !== null ? $storeReview($href) : null;
                 if ($storeResult === true) {
                     continue;
                 }
                 if ($storeResult !== null) {
-                    $address = (string) $href;
+                    $address = $href;
                     $reason = $storeResult['reason'];
                     $repair = $storeResult['repair'];
                 } else {
-                    $target = $this->linkTarget((string) $href, $path, $hosts);
+                    $target = $this->linkTarget($href, $path, $hosts);
                     if ($target === null) {
                         continue;
                     }

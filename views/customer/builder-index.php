@@ -537,7 +537,9 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                         <h4 class="h6">Links to fix</h4>
                         <ul class="list-group">
                             <?php foreach ($reviewIssues as $issue):
-                                $isStoreAdvisory = \App\Services\BuilderStoreLinkReview::isAdvisory($issue['reason'] ?? null);
+                                $isStoreAdvisory = in_array($issue['reason'] ?? null, [
+                                    \App\Services\BuilderStoreLinkReview::WITHDRAWN, \App\Services\BuilderStoreLinkReview::REMOVED,
+                                ], true);
                                 $reviewIssuePage = (int) $issue['page_id'];
                                 $reviewIssueRevision = $reviewPageRevisions[$reviewIssuePage] ?? 0;
                                 $reviewIssueBlock = (int) ($issue['block'] ?? 0);
