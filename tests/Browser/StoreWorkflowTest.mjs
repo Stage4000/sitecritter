@@ -212,6 +212,29 @@ test('find stock exceptions across products and return to the filtered list on a
     await page.getByText('Out of stock',{exact:true}).filter({visible:true}).first().waitFor();
     assert.ok(responses.every(r=>r.status===200));
 });
+test('one keyboard action clears combined product filters and an older-page cursor', async t => {
+    const {page,fixture,responses}=await environment(t,320,false);
+    const list=base+'/products';
+    const saved=await fixture({method:'POST',path:list+'/new',form:productFields});
+    assert.equal(saved.status,302);
+    await page.goto(origin+list+'?q=Missing&availability=unavailable&option_stock=out&before=1');
+    await page.getByRole('heading',{name:'No older matching drafts',exact:true}).waitFor();
+    const reset=page.getByRole('link',{name:'Clear all product filters',exact:true});
+    assert.equal(await reset.count(),1);
+    await fits(page);
+    await keyboard(page,reset);
+    await page.waitForURL(origin+list+'#product-draft-filters');
+    await page.locator('#product-draft-filters:focus').waitFor();
+    await page.getByRole('link',{name:'Studio mug',exact:true}).waitFor();
+    assert.equal(await page.getByRole('searchbox',{name:'Find a product draft by name or SKU'}).inputValue(),'');
+    assert.equal(await page.getByLabel('Product availability setting',{exact:true}).inputValue(),'');
+    assert.equal(await page.getByLabel('Stock in product options',{exact:true}).inputValue(),'');
+    assert.equal(await reset.count(),0);
+    assert.ok(responses.every(r=>r.status===200));
+    assert.deepEqual(responses.at(-1).state,saved.state);
+    await fits(page);
+});
+
 test('edit and return to the same older filtered drafts without JavaScript', async t => {
     const { page, fixture, responses } = await environment(t, 390, false);
     for (let i = 1; i <= 26; ++i) {
