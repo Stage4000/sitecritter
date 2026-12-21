@@ -79,7 +79,7 @@ export function registerSampleStyles({test, environment, origin, register, stora
         const dialog = await sample(page);
         const designs = await page.locator('[data-start-design]').evaluateAll(items => items.map(el => el.dataset.startDesign));
         const presets = await dialog.locator('[data-preset]').evaluateAll(items => items.map(el => el.dataset.preset));
-        assert.ok(designs.length >= 13 && presets.length >= 6);
+        assert.ok(designs.length >= 16 && presets.length >= 6);
         for (const key of new Set(designs)) {
             for (const style of presets) {
                 await page.goto(origin + '/designs/' + key + '/preview?design_style=' + style);

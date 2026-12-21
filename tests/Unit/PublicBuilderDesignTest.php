@@ -24,7 +24,7 @@ return [
         $catalog = BuilderPageDesigns::directory(includeSections: true);
         $summaries = BuilderPageDesigns::directory();
         test_assert_same(array_keys($summaries), array_keys($catalog));
-        test_assert_true(count($catalog) >= 13);
+        test_assert_true(count($catalog) >= 16);
         foreach ($catalog as $key => $design) {
             [$status, $headers, $html] = $preview($key);
             test_assert_same(200, $status);

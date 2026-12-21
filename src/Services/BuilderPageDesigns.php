@@ -119,6 +119,27 @@ final class BuilderPageDesigns
                 'description' => 'A call for artists with studio access, selection steps and application questions.',
                 'accent' => '#186456',
             ],
+            'bakery' => [
+                'art' => 'photo',
+                'label' => 'Neighbourhood bakery',
+                'title' => 'The morning bake',
+                'description' => 'Share bread and pastry prices, list weekend pickup times and take requests.',
+                'accent' => '#a12b24',
+            ],
+            'pilates' => [
+                'art' => 'photo',
+                'label' => 'Fitness studio',
+                'title' => 'Mat Pilates',
+                'description' => 'Help visitors choose a class, find the studio and ask about a place on the mat.',
+                'accent' => '#1c46ad',
+            ],
+            'gardens' => [
+                'art' => 'photo',
+                'label' => 'Landscaping',
+                'title' => 'Gardens to live in',
+                'description' => 'Walk through a residential garden design, compare services and invite a project brief.',
+                'accent' => '#355737',
+            ],
         ];
 
         if ($includeSections) {
@@ -225,6 +246,9 @@ final class BuilderPageDesigns
         'materials' => ['facts' => 'Workshop', 'process' => 'Schedule', 'content' => 'What to bring'],
         'office-hours' => ['cards' => 'Topics', 'content' => 'The session', 'features' => 'How to prepare'],
         'residency' => ['content' => 'The space', 'process' => 'Apply', 'faq' => 'FAQ'],
+        'bakery' => ['pricing' => 'Menu', 'content' => 'Our loaf', 'faq' => 'Pickup'],
+        'pilates' => ['cards' => 'Classes', 'content' => 'The studio', 'facts' => 'First visit'],
+        'gardens' => ['content' => 'A garden tour', 'features' => 'Services', 'process' => 'Our process'],
     ];
 
     public static function menuLabel(string $anchor): ?string
@@ -255,6 +279,9 @@ final class BuilderPageDesigns
             'materials' => self::materials(),
             'office-hours' => self::officeHours(),
             'residency' => self::residency(),
+            'bakery' => self::bakery(),
+            'pilates' => self::pilates(),
+            'gardens' => self::gardens(),
             default => throw new RuntimeException('That page design is unavailable.'),
         };
         foreach ($sections as $index => $section) {
@@ -889,6 +916,186 @@ final class BuilderPageDesigns
             self::contact('section-form-artist-residency-studio-question-intake', 'Receive the open call',
                 'Tell us about your medium and the time of year you have in mind. We’ll send dates and the application pack.',
                 'Send me the details', 'Thank you. We’ll be in touch with the full call and application instructions.'),
+        ];
+    }
+
+    /** @return list<StarterSection> */
+    private static function bakery(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-product-stage', 'tone' => 'tint'],
+                'heading' => 'Warm from the oven.',
+                'subheading' => 'Saturday & Sunday · 8 am to noon',
+                'body' => 'Rhubarb folded into butter pastry. A loaf with a deep, crackling crust. Pick your favourites for the weekend.',
+                'image_url' => '/assets/builder-demos/bakery-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/bakery-hero.webp'),
+                'button' => ['label' => 'Request a pickup', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'pricing',
+                'style' => ['layout' => 'section-pricing-cafe-counter-menu-folio'],
+                'heading' => 'This weekend’s counter',
+                'body' => 'Send your list by Thursday evening. We bake a small batch of each for walk-ins, too.',
+                'plans' => [
+                    [
+                        'heading' => 'Country sourdough', 'price' => '$9', 'unit' => 'per loaf',
+                        'body' => 'A little rye gives our everyday loaf a nutty finish.',
+                        'features' => ['800 g round', 'Whole or sliced'],
+                    ],
+                    [
+                        'heading' => 'Rhubarb Danish', 'price' => '$5', 'unit' => 'each',
+                        'body' => 'Tart pink stems on vanilla custard, edged with crisp layers of pastry.',
+                        'features' => ['Baked in the morning', 'Best eaten the same day'],
+                    ],
+                    [
+                        'heading' => 'Cardamom knots', 'price' => '$16', 'unit' => 'for four',
+                        'body' => 'Soft twists of dough brushed with brown sugar syrup.',
+                        'features' => ['Freshly ground spice', 'Boxed to share'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-maker-materials-captioned-register', 'tone' => 'dark'],
+                'heading' => 'Friday’s work, Saturday’s toast.',
+                'body' => "We mix flour, water, starter and salt while the shop is quiet. The dough rests overnight in linen baskets.\n\nBy the time the shutters go up, the first loaves have cooled enough to slice. Ask for a thick cut if you’re making toast.",
+                'image_url' => '/assets/builder-demos/bakery-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/bakery-detail.webp'),
+            ],
+            [
+                'type' => 'faq',
+                'style' => ['layout' => 'section-faq-pickup-options-bank-book'],
+                'heading' => 'A bag with your name on it',
+                'entries' => [
+                    ['question' => 'How do I know it’s set aside?', 'answer' => 'Look for our reply with your items, total and collection day. If something sells out, we’ll ask before making a swap.'],
+                    ['question' => 'Can I change my list?', 'answer' => 'Reply by Thursday evening so we can adjust the batch before mixing the dough.'],
+                    ['question' => 'Where do I pay?', 'answer' => 'Come to the side counter by the blue door between 8 am and noon on your confirmed day. Give us your name and pay at the till.'],
+                    ['question' => 'Can a friend collect?', 'answer' => 'Of course. Reply to your confirmation with their name and we’ll add it to the bag.'],
+                ],
+            ],
+            self::contact('section-form-enquiry-pavilion', 'What can we set aside?',
+                'Send a request for the coming weekend. We’ll email you to confirm what’s available before you come by.',
+                'Send pickup request', 'Thank you. Please wait for our email confirming your items and pickup day.',
+                'Items and quantities', 'For example, one sliced country loaf and two rhubarb danishes.') + [
+                    'choice' => [
+                        'label' => 'Which morning suits you?',
+                        'options' => ['Saturday', 'Sunday', 'Either morning'],
+                        'required' => false,
+                    ],
+                ],
+        ];
+    }
+
+    /** @return list<StarterSection> */
+    private static function pilates(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-workbench-intro'],
+                'heading' => 'Room to move.',
+                'subheading' => 'Small-group mat Pilates',
+                'body' => 'Eight mats in a sunlit room. Move at your own pace with a teacher who can see every student and offer you a different way to try each exercise.',
+                'image_url' => '/assets/builder-demos/pilates-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/pilates-hero.webp'),
+                'button' => ['label' => 'Ask about a class', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'cards',
+                'style' => ['layout' => 'section-cards-movement-studio-first-visit-route-cards', 'tone' => 'tint'],
+                'heading' => 'Find your class',
+                'items' => [
+                    ['heading' => 'Foundations', 'body' => 'Monday at 6 pm. Start here for your first class. Learn how to set up, breathe and move through a short sequence.'],
+                    ['heading' => 'Morning flow', 'body' => 'Wednesday at 7 am. Know the basics? Link familiar movements together at a steady pace before work.'],
+                    ['heading' => 'Slow stretch', 'body' => 'Saturday at 10 am. Settle into longer stretches with a soft ball and a little more time between movements.'],
+                ],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-movement-studio-first-class-room-intro'],
+                'heading' => 'We’ll set out a mat.',
+                'body' => "Follow the courtyard path to the glass doors beside the bike racks. Leave your shoes on the bench and pick a spot by the windows.\n\nMats, blocks and soft balls are here. Bring water and wear something you can reach and bend in.",
+                'image_url' => '/assets/builder-demos/pilates-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/pilates-detail.webp'),
+            ],
+            [
+                'type' => 'facts',
+                'style' => ['layout' => 'section-facts-beginner-studio-class-arrival-keys', 'tone' => 'dark'],
+                'heading' => 'Your first visit',
+                'facts' => [
+                    ['value' => '10 min', 'label' => 'Arrive early to meet your teacher'],
+                    ['value' => '50 min', 'label' => 'On the mat, including a warm-up'],
+                    ['value' => '$18', 'label' => 'Per class, paid at the studio'],
+                ],
+            ],
+            self::contact('section-form-letterhead-enquiry', 'Which class caught your eye?',
+                'Tell us when you’d like to come. We’ll check the list and reply with an opening or another time.',
+                'Ask about a place', 'Thanks for writing. Wait for a confirmation from the studio before coming in.',
+                'Preferred date and questions', 'Include a day that works for you or ask us to help you choose.') + [
+                    'choice' => [
+                        'label' => 'Class preference',
+                        'options' => ['Foundations', 'Morning flow', 'Slow stretch', 'Help me choose'],
+                        'required' => false,
+                    ],
+                ],
+        ];
+    }
+
+    /** @return list<StarterSection> */
+    private static function gardens(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-picture-caption-opening', 'tone' => 'dark'],
+                'text_styles' => ['heading' => 'display'],
+                'heading' => 'A garden to linger in.',
+                'subheading' => 'Residential design & planting',
+                'body' => 'A winding path, tall grasses and two chairs in the last patch of sun. Tell us how you’d like to spend time outside.',
+                'image_url' => '/assets/builder-demos/gardens-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/gardens-hero.webp'),
+                'button' => ['label' => 'Discuss a garden', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-run-in-story'],
+                'heading' => 'The Mill Lane garden',
+                'body' => "A straight strip of lawn ran from the back door to the fence. The owners wanted a reason to walk its length.\n\nWe curved the path around a bed of salvia and grasses. In summer the flowers sit just high enough to hide the seats until the last turn.",
+                'image_url' => '/assets/builder-demos/gardens-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/gardens-detail.webp'),
+            ],
+            [
+                'type' => 'features',
+                'style' => ['layout' => 'section-features-garden-nursery-take-placement-notes', 'tone' => 'dark'],
+                'heading' => 'Choose a service',
+                'items' => [
+                    'Garden visit. Walk the space with a designer and leave with a short list of changes to try yourself.',
+                    'Planting plan. Get a map of the beds, a plant list with quantities and a calendar for the first year.',
+                    'Design and installation. Take a larger project from the layout of paths and seating to planting day and a follow-up visit.',
+                ],
+            ],
+            [
+                'type' => 'process',
+                'style' => ['layout' => 'section-process-nursery-reserve-to-pickup-check'],
+                'heading' => 'Before we break ground',
+                'steps' => [
+                    ['heading' => 'Start with a conversation', 'body' => 'Tell us what works today, what gets in the way and which tree absolutely has to stay.'],
+                    ['heading' => 'Read the site', 'body' => 'We’ll agree a visit fee and a time to look at light, soil and access together.'],
+                    ['heading' => 'Set the scope', 'body' => 'Review a written proposal with fees and dates. Choose what to tackle now and what to leave for next season.'],
+                ],
+            ],
+            self::contact('section-form-studio-enquiry-wall', 'Tell us about your garden',
+                'A few lines are enough for a first conversation. We’ll reply with the next available dates and the cost of a visit.',
+                'Send a project brief', 'Thank you. We’ll read your brief and contact you before arranging a visit.',
+                'Your space and plans', 'Share your neighbourhood, approximate garden size and one change you’d love to make.') + [
+                    'choice' => [
+                        'label' => 'What would you like help with?',
+                        'options' => ['Garden visit', 'Planting plan', 'Design and installation', 'Still deciding'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 

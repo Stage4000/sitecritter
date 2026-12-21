@@ -27,7 +27,33 @@ async function waitForDecodedImage(image){
   finally{clearTimeout(timer);}
  });
 }
-async function geometry(e,name){const data=await e.page.evaluate(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return{top:r.top+scrollY,height:r.height,width:r.width}};return{width:innerWidth,scrollHeight:document.documentElement.scrollHeight,overflow:document.documentElement.scrollWidth>innerWidth,title:rect('#builder-page-title'),address:rect('#builder-page-slug'),content:rect('#block-studio'),openBlocks:document.querySelectorAll('.studio-card[open]').length};});assert.equal(data.overflow,false);assert.ok(data.title.top<data.content.top&&data.address.top<data.content.top,'required identity precedes content');if(process.env.BUILDER_PRODUCT_SCREENSHOTS){mkdirSync(process.env.BUILDER_PRODUCT_SCREENSHOTS,{recursive:true});await e.page.screenshot({path:resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,`${name}-${e.width}-${e.theme}.png`),fullPage:true});writeFileSync(resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,`${name}-${e.width}-${e.theme}.json`),JSON.stringify(data,null,2)+'\n');}return data;}
+async function geometry(e, name) {
+    // A retained validation response can show the alert before the deferred studio script runs.
+    // Wait for its actual layout box before comparing the positions of the required fields.
+    await e.page.locator('#block-studio').waitFor({state: 'visible'});
+    const data = await e.page.evaluate(() => {
+        const rect = selector => {
+            const {top, height, width} = document.querySelector(selector).getBoundingClientRect();
+            return {top: top + scrollY, height, width};
+        };
+        return {
+            width: innerWidth, scrollHeight: document.documentElement.scrollHeight,
+            overflow: document.documentElement.scrollWidth > innerWidth,
+            title: rect('#builder-page-title'), address: rect('#builder-page-slug'), content: rect('#block-studio'),
+            openBlocks: document.querySelectorAll('.studio-card[open]').length,
+        };
+    });
+    assert.equal(data.overflow, false);
+    assert.ok(data.title.top < data.content.top && data.address.top < data.content.top, 'required identity precedes content');
+    if (process.env.BUILDER_PRODUCT_SCREENSHOTS) {
+        const dir = process.env.BUILDER_PRODUCT_SCREENSHOTS;
+        mkdirSync(dir, {recursive: true});
+        const prefix = `${name}-${e.width}-${e.theme}`;
+        await e.page.screenshot({path: resolve(dir, prefix + '.png'), fullPage: true});
+        writeFileSync(resolve(dir, prefix + '.json'), JSON.stringify(data, null, 2) + '\n');
+    }
+    return data;
+}
 async function addBlock(e,type){
  const starterName={cards:'Service or project cards',process:'How it works',testimonials:'Testimonials',pricing:'Pricing cards'}[type];
  assert.ok(starterName,'authoring uses a named blank starter');

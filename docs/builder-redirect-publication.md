@@ -27,9 +27,12 @@ pages first** opens the page gallery instead. With scripts off, use the
 individual **Preview** links.
 
 The cover can show one photo from the checked homepage. It uses a local
-JPEG, PNG or WebP up to 192 KiB and at least 320 × 160 pixels. An illustration
-stands in when no suitable photo is available. The review never requests the
-live address or an external photo.
+JPEG, PNG or WebP up to 192 KiB and at least 320 × 160 pixels. For larger
+built-in photos, review uses a small packaged copy only when the homepage
+image and the copy both match their recorded fingerprints. The full photo
+stays in the release. An illustration stands in for oversized uploads and
+missing or changed copies. The review never requests the live address or an
+external photo.
 
 The viewed count lasts only for this visit. You can go straight to link
 checks at any time. Viewing pages doesn’t grant approval. If you change

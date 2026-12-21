@@ -36,6 +36,36 @@ return [
             ]));
         }
     },
+    'Large library originals use only their pinned review covers and remain intact in the release' => static function (): void {
+        $seen = [];
+        foreach (BuilderLibraryMedia::paths() as $path) {
+            $original = BuilderLibraryMedia::read($path);
+            $file = 'media/' . hash('sha256', $original) . '.webp';
+            $html = '<main><img src="/' . $file . '" alt=""></main>';
+            $files = ['index.html' => $html, $file => $original];
+            $cover = BuilderReleaseCover::picture($files);
+            test_assert_true(is_string($cover) && str_starts_with($cover, 'data:image/webp;base64,'));
+            $bytes = base64_decode(substr($cover, strlen('data:image/webp;base64,')), true);
+            test_assert_true(is_string($bytes) && strlen($bytes) <= 192 * 1024);
+            if (strlen($original) <= 192 * 1024) {
+                test_assert_true($bytes === $original);
+                continue;
+            }
+            $thumbnail = '/assets/builder-demos/cover-' . basename($path);
+            test_assert_true(!BuilderLibraryMedia::known($thumbnail));
+            test_assert_true($bytes === file_get_contents(dirname(__DIR__, 2) . '/public' . $thumbnail));
+            test_assert_same([720, 480, IMAGETYPE_WEBP], array_slice(getimagesizefromstring($bytes), 0, 3));
+            $seen[] = hash('sha256', $bytes);
+            // A valid photo under a stale digest or the wrong extension must fall back to the illustration.
+            test_assert_same(null, BuilderReleaseCover::picture([$file => $original . 'x'] + $files));
+            $alias = str_replace('.webp', '.png', $file);
+            test_assert_same(null, BuilderReleaseCover::picture([
+                'index.html' => str_replace($file, $alias, $html), $alias => $original,
+            ]));
+        }
+        test_assert_true(count($seen) >= 11);
+        test_assert_same($seen, array_unique($seen));
+    },
     'Release cover is scoped to the direct customer, service and website and never runs for pending edits' => static function (): void {
         $fixture = new BuilderPublicationFixture();
         $session = $_SESSION ?? [];

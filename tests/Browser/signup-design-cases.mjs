@@ -20,11 +20,20 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
             const toggle = page.locator('[data-gallery-toggle]');
             await toggle.press('Space');
             const keys = await cards.evaluateAll(nodes => nodes.map(n => n.dataset.startDesign));
-            assert.ok(keys.length >= 13);
+            assert.ok(keys.length >= 16);
             assert.equal(new Set(keys).size, keys.length);
             const filter = page.getByRole('combobox', {name: 'Artwork', exact: true});
             await filter.selectOption('photo');
             assert.equal(await page.locator('[data-start-design][data-art=illustration]:visible').count(), 0);
+            const search = page.getByRole('searchbox', {name: 'Search designs'});
+            for (const [query, key] of [['bakery', 'bakery'], ['Pilates', 'pilates'], ['landscaping', 'gardens']]) {
+                await search.fill(query);
+                const visible = page.locator('[data-start-design]:visible');
+                assert.deepEqual(await visible.evaluateAll(items => items.map(item => item.dataset.startDesign)), [key]);
+                await noOverflow(page);
+            }
+            assert.equal(requests.length, 1, 'search stays local');
+            await search.fill('');
             await filter.selectOption('all');
             await noOverflow(page);
 
@@ -148,7 +157,7 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
     test('Public design links work without scripts and the gallery is absent without a Builder plan', async t => {
         const {page, fixture} = await environment(t, {javascript: false, width: 320});
         await page.goto(origin);
-        assert.ok(await page.locator('[data-start-design]:visible').count() >= 13);
+        assert.ok(await page.locator('[data-start-design]:visible').count() >= 16);
         const link = card(page, 'flowers');
         assert.equal(await link.getAttribute('target'), '_blank');
         await page.goto(origin + await link.getAttribute('href'));

@@ -133,7 +133,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         return style ??= new Promise((resolve, reject) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = '/assets/design-layout.css?v=3';
+            link.href = '/assets/design-layout.css?v=4';
             link.onload = resolve;
             link.onerror = () => { link.remove(); style = null; reject(new Error('Style unavailable')); };
             document.head.append(link);

@@ -9,9 +9,10 @@ use RuntimeException;
 /** Closed, integrity-pinned public images; never a general image resolver. */
 final class BuilderLibraryMedia
 {
+    public const COVER_LIMIT = 192 * 1024;
     private const MAX_BYTES = 2 * 1024 * 1024;
 
-    /** @var array<string,array{file:string,title:string,sha256:string,alternative:string}> */
+    /** @var array<string,array{file:string,title:string,sha256:string,cover_sha256?:string,alternative:string}> */
     private const FILES = [
         '/assets/builder-demos/studio-hero.webp' => [
             'file' => 'studio-hero.webp',
@@ -77,37 +78,84 @@ final class BuilderLibraryMedia
             'file' => 'flowers-hero.webp',
             'title' => 'Flowers in season',
             'sha256' => '9f2795c122bd10c0c4397e9f9e8c9b92cce7bed0980ed94fa5cb515a6a2b7af0',
+            'cover_sha256' => 'e8638a26d4c2c7ddd6dad60735ff1b455ee66627af7b2041672ad82396b27427',
             'alternative' => 'Coral poppies, burgundy ranunculus and pale roses arranged in a low stoneware bowl.',
         ],
         '/assets/builder-demos/flowers-detail.webp' => [
             'file' => 'flowers-detail.webp',
             'title' => 'Ribbon-tied bouquet',
             'sha256' => '803a0e6eb21cddd58f687a5877a0992cae9f654a6ab901ebd911222496641f6e',
+            'cover_sha256' => 'a208a6c408cfb123acdbcaf6bc9711a89b0be4d3ae92f1eb1c9894747b4fd569',
             'alternative' => 'A hand-tied posy with flowing wine-red silk ribbons on pink linen.',
         ],
         '/assets/builder-demos/surf-hero.webp' => [
             'file' => 'surf-hero.webp',
             'title' => 'Catching a wave',
             'sha256' => '34921d8e20bb3a38d86ff7f2cd8ab17a6d8b7521b28b08ebd17478e9b50f0d0c',
+            'cover_sha256' => '5a11c379c78e12128786f88c46c90fac6f292cb702deff9ccc882ae528bc2c01',
             'alternative' => 'A surfer carrying a yellow board into a breaking turquoise wave.',
         ],
         '/assets/builder-demos/surf-detail.webp' => [
             'file' => 'surf-detail.webp',
             'title' => 'Boards by the beach',
             'sha256' => '56db98a9229a18f7b8c67e16c16dbf59a97d4e58a8b297f035b58ce159c149ca',
+            'cover_sha256' => '9ccbaa793cfb3916e916adff339bf322556408e8fde5c51cdc95fc5525811f8e',
             'alternative' => 'Yellow, mint and cream boards in a wooden rack beside the beach.',
         ],
         '/assets/builder-demos/vinyl-hero.webp' => [
             'file' => 'vinyl-hero.webp',
             'title' => 'Record listening room',
             'sha256' => '82095e725a0cde896662c5d2b2ba4f7a1286c0c5c887752293b5702c548246c5',
+            'cover_sha256' => 'baf40da148f52a36bdf4e42e7e1cd2ae8c71007bdb68d1aecbb4fd2fff518ca0',
             'alternative' => 'An orange chair between oak speakers in a listening room lined with vinyl records.',
         ],
         '/assets/builder-demos/vinyl-detail.webp' => [
             'file' => 'vinyl-detail.webp',
             'title' => 'Record on a turntable',
             'sha256' => '3a9d001b35748fb434dee7de6ddc73a4133e8d95c789d483ff1aea08d9868e84',
+            'cover_sha256' => '8b446579f2dc2558b99f5a61b102d89162b65c9aa346d58dc71789aac976d893',
             'alternative' => 'A silver tonearm playing a record with an orange label on a walnut turntable.',
+        ],
+        '/assets/builder-demos/bakery-hero.webp' => [
+            'file' => 'bakery-hero.webp',
+            'title' => 'Rhubarb danishes',
+            'sha256' => 'b218d10777582016780f1f83203809c95e31ac91ae6a853fb19f380aa33b369c',
+            'cover_sha256' => 'd5b8f3d1bc709b27065b73a43f9c456bc069a51000724a0af15a5d769e47fc7c',
+            'alternative' => 'Golden layers of pastry around pink rhubarb and vanilla custard on a baking tray.',
+        ],
+        '/assets/builder-demos/bakery-detail.webp' => [
+            'file' => 'bakery-detail.webp',
+            'title' => 'Country sourdough',
+            'sha256' => '5365e1e44989bca2a2b53dee7babb7a0848546bc5a5a2f4f9524bb05c0494747',
+            'cover_sha256' => 'd23666e4fee840bf5bfa2fdc1b69389716821a2af2f343f07d4c67898af11e7a',
+            'alternative' => 'A sliced sourdough loaf with an open crumb on a floured board.',
+        ],
+        '/assets/builder-demos/pilates-hero.webp' => [
+            'file' => 'pilates-hero.webp',
+            'title' => 'Mat Pilates',
+            'sha256' => '58f1801e61db6baf13841a8a54fec2587cf5e117efb35e148aea20dc0a801bd0',
+            'alternative' => 'A woman in blue reaching overhead in a seated side bend on a studio mat.',
+        ],
+        '/assets/builder-demos/pilates-detail.webp' => [
+            'file' => 'pilates-detail.webp',
+            'title' => 'Sunlit studio',
+            'sha256' => '2cebf139187ed116f374bc5f7d2229e468fcca3200575037745985b8894bd363',
+            'cover_sha256' => '2d2c10349f9b5d12e08ddd1cf44a88da3daebd76fd97bb4575de436f7269b13f',
+            'alternative' => 'Blue exercise mats, cork blocks and a yellow ball by tall studio windows.',
+        ],
+        '/assets/builder-demos/gardens-hero.webp' => [
+            'file' => 'gardens-hero.webp',
+            'title' => 'A garden path',
+            'sha256' => 'a0f57ffd706ea4a7074a539895a2c815baa84c0294fc525caa057dca3a2fab47',
+            'cover_sha256' => '871cce3b91d322ca6d79f9d36b50e3c467a400536324b5d635c4601063546f08',
+            'alternative' => 'Stepping stones through flowering borders leading to a pair of terracotta chairs.',
+        ],
+        '/assets/builder-demos/gardens-detail.webp' => [
+            'file' => 'gardens-detail.webp',
+            'title' => 'Planting salvia',
+            'sha256' => 'e68d034cc7041410d2c770e71c6f68899232d449dfc5bdd51881ff43875a9bae',
+            'cover_sha256' => '0dde7aa3f0f265fcbd2460c250115f06056856bbc03840a2df591641da8727d6',
+            'alternative' => 'Gloved hands settling a purple salvia into the soil.',
         ],
     ];
 
@@ -139,10 +187,39 @@ final class BuilderLibraryMedia
     /** Read the exact packaged file through a read-only stream; reject aliases and changed bytes. */
     public static function read(string $path): string
     {
-        $absolute = self::canonicalPath($path);
+        $filename = self::FILES[$path]['file'] ?? null;
+        if ($filename === null) throw new RuntimeException('Library illustration path is not permitted.');
+        $bytes = self::readPackaged($filename, self::MAX_BYTES);
+        self::assertBytes($path, $bytes);
+        return $bytes;
+    }
+
+    /** Only an exact, checked library original can select a prebuilt review thumbnail. */
+    public static function coverThumbnail(string $digest, string $original): ?string
+    {
+        foreach (self::FILES as $path => $file) {
+            if (!isset($file['cover_sha256']) || $file['sha256'] !== $digest) {
+                continue;
+            }
+            try {
+                self::assertBytes($path, $original);
+                $bytes = self::readPackaged('cover-' . $file['file'], self::COVER_LIMIT);
+                return hash_equals($file['cover_sha256'], hash('sha256', $bytes)) ? $bytes : null;
+            } catch (RuntimeException) {
+                // A missing or changed decorative preview must never prevent review.
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /** Only filenames from FILES reach this reader. */
+    private static function readPackaged(string $filename, int $limit): string
+    {
+        $absolute = self::canonicalPath($filename);
         $before = @lstat($absolute);
         if ($before === false || ($before['mode'] & 0170000) !== 0100000
-            || $before['size'] < 1 || $before['size'] > self::MAX_BYTES) {
+            || $before['size'] < 1 || $before['size'] > $limit) {
             throw new RuntimeException('Library illustration is not a bounded regular file.');
         }
         $stream = @fopen($absolute, 'rb');
@@ -152,20 +229,19 @@ final class BuilderLibraryMedia
             if ($opened === false || !self::sameFile($before, $opened)) {
                 throw new RuntimeException('Library illustration file changed.');
             }
-            $bytes = @stream_get_contents($stream, self::MAX_BYTES + 1);
+            $bytes = @stream_get_contents($stream, $limit + 1);
             if (!is_string($bytes) || strlen($bytes) !== $before['size']) {
                 throw new RuntimeException('Library illustration cannot be read.');
             }
 
             // Check the path again after opening: a replaced path must not identify a different file.
-            if (self::canonicalPath($path) !== $absolute) throw new RuntimeException('Library illustration path changed.');
+            if (self::canonicalPath($filename) !== $absolute) throw new RuntimeException('Library illustration path changed.');
             $current = @lstat($absolute);
             $finished = fstat($stream);
             if ($current === false || $finished === false
                 || !self::sameFile($before, $current) || !self::sameFile($before, $finished)) {
                 throw new RuntimeException('Library illustration file changed.');
             }
-            self::assertBytes($path, $bytes);
             return $bytes;
         } finally {
             fclose($stream);
@@ -244,11 +320,8 @@ final class BuilderLibraryMedia
         return true;
     }
 
-    private static function canonicalPath(string $path): string
+    private static function canonicalPath(string $filename): string
     {
-        // The request selects a packaged filename from the registry; it never becomes a filesystem path.
-        $filename = self::FILES[$path]['file'] ?? null;
-        if ($filename === null) throw new RuntimeException('Library illustration path is not permitted.');
         $public = dirname(__DIR__, 2) . '/public';
         $absolute = $public . '/assets/builder-demos/' . $filename;
         foreach ([$public, $public . '/assets', $public . '/assets/builder-demos', $absolute] as $component) {

@@ -171,7 +171,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await open.press('Enter');
         await frame.getByRole('heading', {name: 'Let it grow wild.'}).waitFor();
         const select = dialog.getByRole('combobox', {name: 'Design to preview'});
-        assert.equal(await select.locator('option').count(), 13);
+        assert.equal(await select.locator('option').count(), 16);
         await dialog.getByRole('button', {name: 'Next page'}).press('Enter');
         await frame.getByRole('heading', {name: 'Side A, then side B.'}).waitFor();
         await dialog.getByRole('button', {name: 'Phone width'}).press('Enter');
@@ -286,7 +286,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         const shown = gallery.locator('article:visible');
         assert.equal(await shortlist.isDisabled(), true);
         await gallery.getByRole('button', {name: 'Photography'}).press('Enter');
-        assert.equal(await shown.count(), 3);
+        assert.equal(await shown.count(), 6);
         await pick('The listening room').press('Space');
         await gallery.getByRole('button', {name: 'Illustrations'}).press('Space');
         assert.equal(await shown.count(), 10, 'all illustrated layouts remain available');
@@ -318,7 +318,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth), true);
         await pick('Inside the studio').press('Enter');
         assert.equal(await shortlist.isDisabled(), true);
-        assert.equal(await shown.count(), 13, 'clearing the shortlist restores all starter layouts');
+        assert.equal(await shown.count(), 16, 'clearing the shortlist restores all starter layouts');
         assert.equal(await gallery.getByRole('button', {name: 'All designs'}).getAttribute('aria-pressed'), 'true');
         await page.reload();
         assert.equal(await shortlist.isDisabled(), true);
@@ -333,6 +333,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         ['flowers', 'Flowers for a garden ceremony', '#923635'],
         ['vinyl', 'This month in the record shop', '#a73511'],
         ['surf', 'First waves at East Beach', '#006679'],
+        ['bakery', 'Sunday bread at the market', '#a12b24'],
+        ['pilates', 'Mat classes in the courtyard', '#1c46ad'],
+        ['gardens', 'A path through Mill Lane', '#355737'],
     ]) {
         test('One-page design ' + key + ' publishes its edited blocks and both original photos', {timeout: 90000}, async t => {
             const call = fixture(t);
@@ -381,7 +384,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await page.getByRole('link', {name: 'Preview designs', exact: true}).press('Enter');
         assert.equal(await gallery.evaluate(el => el.open), true);
         const designs = gallery.locator('[data-page-design]');
-        const keys = ["flowers", "vinyl", "surf", "supper", "stay", "studio", "workshop", "advisory", "gather", "rooms", "materials", "office-hours", "residency"];
+        const keys = ["flowers", "vinyl", "surf", "supper", "stay", "studio", "workshop", "advisory", "gather", "rooms", "materials", "office-hours", "residency", "bakery", "pilates", "gardens"];
         assert.deepEqual(await designs.evaluateAll(nodes => nodes.map(node => node.dataset.pageDesign)), keys);
         assert.deepEqual(requests.filter(r => r.path === create), []);
         const open = designs.first().locator('.design-preview');
@@ -441,7 +444,11 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await page.locator('#builder-page-slug').inputValue(), '/');
         assert.equal(await page.locator('#is_homepage').isChecked(), true);
         assert.equal(await page.locator('#page-accent').inputValue(), accent);
-        const expectedHero = {"flowers": "Let it grow wild.", "vinyl": "Side A, then side B.", "surf": "Your first wave.", "studio": "Rooms with a point of view."}[key];
+        const expectedHero = {
+            flowers: 'Let it grow wild.', vinyl: 'Side A, then side B.', surf: 'Your first wave.',
+            studio: 'Rooms with a point of view.', bakery: 'Warm from the oven.',
+            pilates: 'Room to move.', gardens: 'A garden to linger in.',
+        }[key];
         const editor = page.locator('dialog.visual-editor[open]');
         await editor.frameLocator('[data-canvas-preview] iframe:visible').getByRole('heading', {name: expectedHero}).waitFor();
         await editor.locator('[data-canvas-done]').press('Enter');
