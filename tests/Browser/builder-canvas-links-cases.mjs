@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import {registerStoreDestinationCases} from './builder-canvas-store-cases.mjs';
 
 export function registerCanvasLinksCases({test, fixture, mount, origin, publicOrigin, base}) {
+    registerStoreDestinationCases({test, setup, origin, publicOrigin, base});
+
     async function setup(t, width = 1440) {
         const call = fixture(t);
         const path = base + '/pages/1';
@@ -21,7 +24,7 @@ export function registerCanvasLinksCases({test, fixture, mount, origin, publicOr
             content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
         }});
         assert.equal(saved.status, 302);
-        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500, touch: width < 500});
         const page = await context.newPage();
         const errors = [];
         page.setDefaultTimeout(8000);

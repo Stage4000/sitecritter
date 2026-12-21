@@ -9,6 +9,9 @@
 </template>
 <template data-link-dialog>
     <dialog class="visual-link-dialog" aria-labelledby="visual-link-title" aria-describedby="visual-link-label">
+        <?php if ($sectionLibraryAllowed): ?>
+            <link rel="stylesheet" href="/assets/builder-canvas-store.css?v=1">
+        <?php endif; ?>
         <div class="visual-link-body">
             <header>
                 <h2 id="visual-link-title">Button destination</h2>
@@ -29,6 +32,9 @@
                     </button>
                 <?php endforeach; ?>
             </div>
+            <?php if ($sectionLibraryAllowed): ?>
+                <?php require __DIR__ . '/builder-canvas-store.php'; ?>
+            <?php endif; ?>
             <div data-link-page>
                 <label class="studio-field">
                     <span class="studio-label">On this site</span>
@@ -76,6 +82,7 @@
             <div class="visual-preview" data-section-viewport aria-busy="false"></div>
         </div>
         <footer>
+            <span data-store-summary hidden></span>
             <div data-link-fragment hidden>
                 <span>Button links to</span>
                 <strong></strong>
