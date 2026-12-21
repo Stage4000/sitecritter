@@ -37,6 +37,9 @@ $selectedMailboxReference = !$isMailboxDirectory && !empty($emailDirectory['exac
         <?php endif; ?>
         <?php if ($selectedMailboxReference !== null): ?>
             <input type="hidden" name="mailbox_reference" value="<?= $selectedMailboxReference ?>">
+            <?php foreach (($emailDirectory['mailboxListQuery'] ?? []) as $key => $value): ?>
+                <input type="hidden" name="<?= e($key) ?>" value="<?= e((string)$value) ?>">
+            <?php endforeach; ?>
         <?php endif; ?>
         <label class="form-label" for="<?= e($directoryParam) ?>"><?= e($directoryLabel) ?></label>
         <div class="d-flex flex-wrap gap-2">
@@ -70,7 +73,10 @@ $selectedMailboxReference = !$isMailboxDirectory && !empty($emailDirectory['exac
                 if (!$isMailboxDirectory && $storageReview) $retained['mailbox_storage'] = 'review';
                 if (!$isMailboxDirectory && $mailboxDomain !== '') $retained['mailbox_domain'] = $mailboxDomain;
                 if (!$isMailboxDirectory && $emailDirectory['mailboxPage'] > 1) $retained['mailbox_page'] = $emailDirectory['mailboxPage'];
-                if ($selectedMailboxReference !== null) $retained['mailbox_reference'] = $selectedMailboxReference;
+                if ($selectedMailboxReference !== null) {
+                    $retained['mailbox_reference'] = $selectedMailboxReference;
+                    $retained += $emailDirectory['mailboxListQuery'] ?? [];
+                }
                 $otherDirectoryFilter = $retained === [] ? '' : '?' . http_build_query($retained, '', '&', PHP_QUERY_RFC3986);
                 ?>
                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
