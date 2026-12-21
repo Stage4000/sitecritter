@@ -418,19 +418,19 @@ return [
             }
             [$status, , $html] = $fixture->dispatch('GET', '/services/10/connection');
             test_assert_same(200, $status); $xpath = connection_owner_xpath($html);
-            test_assert_same(20, $xpath->query('//details[@id="connection-history"]/details')->length);
+            test_assert_same(20, $xpath->query('//section[@id="connection-history"]/details/details')->length);
             $older = $xpath->query('//a[contains(.,"Older checks")]')->item(0)->getAttribute('href');
             $parts = parse_url($older); parse_str($parts['query'], $query);
             [$status, , $html] = $fixture->dispatch('GET', $parts['path'], [], $query);
             test_assert_same(200, $status); $xpath = connection_owner_xpath($html);
-            test_assert_same(3, $xpath->query('//details[@id="connection-history"]/details')->length);
-            test_assert_same(1, $xpath->query('//details[@id="connection-history" and @open]')->length);
+            test_assert_same(3, $xpath->query('//section[@id="connection-history"]/details/details')->length);
+            test_assert_same(1, $xpath->query('//section[@id="connection-history"]/details[@open]')->length);
             $newest = $xpath->query('//a[contains(.,"Newest checks")]')->item(0)->getAttribute('href');
             $parts = parse_url($newest); parse_str($parts['query'], $query);
             [$status, , $html] = $fixture->dispatch('GET', $parts['path'], [], $query);
             test_assert_same(200, $status); $xpath = connection_owner_xpath($html);
-            test_assert_same(20, $xpath->query('//details[@id="connection-history"]/details')->length);
-            test_assert_same(1, $xpath->query('//details[@id="connection-history" and @open]')->length);
+            test_assert_same(20, $xpath->query('//section[@id="connection-history"]/details/details')->length);
+            test_assert_same(1, $xpath->query('//section[@id="connection-history"]/details[@open]')->length);
         } finally { $fixture->close(); }
     },
 ];
