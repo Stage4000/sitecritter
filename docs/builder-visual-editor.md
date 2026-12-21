@@ -11,8 +11,9 @@ to the full page form with your edits intact.
 ## Build a page
 
 1. Choose **Add block**, search by task or browse a category. With a block
-   selected, choose **Before** or **After**. Search also accepts **Arrow Down**
-   to reach the results and **Enter** to insert a focused block.
+   selected, choose **Before** or **After** and change the reference block
+   if needed. Search also accepts **Arrow Down** to reach the results,
+   **Enter** to add the focused block and **P** to choose a spot on the page.
 2. Select a heading or paragraph to edit its text on the page. Enter applies a
    heading or starts another line in a paragraph. Tab applies the text.
    Escape cancels the current text edit.
@@ -33,6 +34,30 @@ to the full page form with your edits intact.
    listing. Change an established homepage from Builder’s homepage workflow.
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
+
+## Place a block on the page
+
+On a page with blocks, open **Add block** and look for the six dots on a
+thumbnail. On a computer, hover over the thumbnail or focus it to see the
+grip. The grip appears when the draft preview is ready and the block fits.
+
+- **Drag** a thumbnail onto the page. On a touchscreen, drag by the grip
+  so you can still swipe through the results. The line marks where the new
+  block will go. Hold near the top or bottom to scroll. Release on the page
+  to add the block, or press Escape to cancel.
+- **Tap the grip** or press **P** on a focused block to try different
+  positions first. Tap the page, use the Position menu or choose a row in
+  Page order on larger screens. Draft-only and incomplete blocks keep their
+  own places. Switch between Overview and Phone to check the surroundings.
+- Choose **Preview here** when available to see the new block with your
+  current text and site styles. Try another design, compare two options
+  or edit a sample button destination. **Back to placement** returns to
+  the original choice and position.
+- **Add here** or **Ctrl + Enter** (**⌘ + Enter** on Mac) inserts one editable
+  block. Undo removes it in one step. You still choose when to save.
+
+On a blank page, select the first block directly. You can also add a block
+directly whenever the draft preview is unavailable.
 
 ## Find a block or edit a phrase
 

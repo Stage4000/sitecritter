@@ -4,8 +4,8 @@ import {createInspector} from './builder-canvas-inspector.js?v=15';
 import {connectFormTest} from './builder-canvas-form-test.js?v=1';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=7';
-import {tryBlock} from './builder-canvas-try.js?v=1';
+import {createCanvasTools} from './builder-canvas-tools.js?v=8';
+import {tryBlock} from './builder-canvas-try.js?v=2';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=5';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
@@ -20,6 +20,7 @@ import {connectSiteDesign} from './builder-canvas-site.js?v=8';
 import {connectCanvasSave} from './builder-canvas-save.js?v=4';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
+import {connectBlockPlacement} from './builder-canvas-place.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=2';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
 import {connectReleasePanel} from './builder-canvas-release.js?v=7';
@@ -198,11 +199,11 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         picker.focus();
     }
 
+    function onTry(entry, trigger, placement) {
+        tryBlock({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem, entry, trigger, placement});
+    }
     const tools = createCanvasTools({
-        dialog, form, library, read, signal, payload, previewDocument, commit: inline.commit,
-        onTry(entry, trigger) {
-            tryBlock({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem, entry, trigger});
-        },
+        dialog, form, library, read, signal, payload, previewDocument, commit: inline.commit, onTry,
         setup() {
             if (sidebar.dataset.view === 'page') pageSettings.open();
             else showPage(true);
@@ -224,6 +225,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         mover?.cancel();
     }
     connectBlockSelection({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem});
+    connectBlockPlacement({dialog, form, library, read, previewDocument, payload, signal, saving, problem: recovery.problem, onTry});
     const draftTools = {
         dialog, form, render, read, payload, signal, saving, prepare, recovery,
         select(next) {

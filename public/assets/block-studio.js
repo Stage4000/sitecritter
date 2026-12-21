@@ -1932,7 +1932,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=35'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=36'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -2029,6 +2029,10 @@
                             const entry = presetByButton.get(button);
                             return canTry(entry) ? entry : null;
                         },
+                        placeable(button) {
+                            const entry = presetByButton.get(button);
+                            return entry && !selection && palettePlacement && !choiceProblem(entry) ? entry : null;
+                        },
                         examples(onlyResults) {
                             const source = onlyResults ? starterResults(searchTerms()) : browseCatalog;
                             return source.filter(canTry);
@@ -2070,8 +2074,12 @@
                             const block = stack[index];
                             setPalette(true, trigger, block ? {block, side: 'after'} : null);
                         },
-                        place(side) {
-                            if (!palettePlacement) return;
+                        place(side, reference) {
+                            if (selection || !palettePlacement) return;
+                            if (reference !== undefined) {
+                                if (!Number.isInteger(reference) || !stack[reference]) return;
+                                palettePlacement.block = stack[reference];
+                            }
                             palettePlacement.side = side;
                             paletteHeading.textContent = 'Choose a block to add ' + side
                                 + ' block ' + (stack.indexOf(palettePlacement.block) + 1);
