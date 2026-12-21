@@ -123,6 +123,12 @@ final class DefaultLayout
     <?php
     $panelSignedIn = $authUser !== null;
     $panelNavigationPath = parse_url(($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    if ($panelNavigationPath === '/websites') {
+        parse_str((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_QUERY), $directoryQuery);
+        if (($directoryQuery['view'] ?? null) === 'pages') {
+            $panelNavigationPath = '/websites?view=pages';
+        }
+    }
     $panelNavCurrent = static function (string $href) use ($panelNavigationPath): string {
         if (!is_string($panelNavigationPath) || $panelNavigationPath === '') return '';
         $matches = $panelNavigationPath === $href
@@ -135,6 +141,7 @@ final class DefaultLayout
         $paths = [
             'overview'=>'M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h5v5h-5z',
             'websites'=>'M3 4h14v12H3zM3 8h14M6 6h.01M8 6h.01',
+            'pages'=>'M6 2h11v12H6zM3 5v12h11M9 6h5m-5 4h3',
             'domains'=>'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM3 10h14M10 3c4 4 4 10 0 14-4-4-4-10 0-14Z',
             'email'=>'M3 5h14v10H3zM3 5l7 6 7-6',
             'people'=>'M12 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM3 17v-2a5 5 0 0 1 10 0v2M14 4a3 3 0 0 1 0 6M17 17v-2a5 5 0 0 0-2-4',
@@ -200,6 +207,9 @@ final class DefaultLayout
                         <p class="site-sidebar-label">Manage services</p>
                         <?php $websitesPath = PlatformSuperAdmin::isDirectSession() ? '/websites' : '/dashboard#websites'; ?>
                         <a class="nav-link" href="<?= $websitesPath ?>"<?= $panelNavCurrent($websitesPath) ?>><?= $panelIcon('websites') ?>Websites</a>
+                        <?php if ($websitesPath === '/websites'): ?>
+                            <a class="nav-link" href="/websites?view=pages"<?= $panelNavCurrent('/websites?view=pages') ?>><?= $panelIcon('pages') ?>Saved pages</a>
+                        <?php endif; ?>
                         <a class="nav-link" href="/dashboard#domains"><?= $panelIcon('domains') ?>Domains</a>
                         <a class="nav-link" href="/dashboard#email"><?= $panelIcon('email') ?>Email</a>
                         <p class="site-sidebar-label">Billing</p>

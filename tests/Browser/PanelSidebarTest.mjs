@@ -82,6 +82,7 @@ for(const mode of Object.keys(links))for(const width of [390,1440]){
         assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);
         assert.deepEqual(await menu.locator('.navbar-nav a').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('href'))),links[mode]);
         assert.equal(await menu.locator('nav[aria-label="Customer management"]').count(),['customer','preview'].includes(mode)?1:0);
+        assert.equal(await menu.getByRole('link', {name: 'Saved pages', exact: true}).count(), mode === 'customer' ? 1 : 0);
         if (mode === 'preview') assert.equal(await menu.getByRole('link', {name: 'Websites'}).getAttribute('href'), '/dashboard#websites');
         assert.ok((await menu.locator('.navbar-nav a').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().height))).every(n=>n>=44));
         const form=navigation.locator('form');

@@ -10,6 +10,7 @@ use PDO;
 /**
  * Read-only links between an owner's websites. No global "active site" session state.
  * @phpstan-import-type Activity from WebsiteDirectoryPages
+ * @phpstan-import-type Page from WebsitePageLibrary
  */
 final class WebsiteDirectory
 {
@@ -62,7 +63,8 @@ final class WebsiteDirectory
      * @return array{sites:list<array{id:int,name:string,domain:string,service:string,status:string,builder:bool,shortcut:?string}>,
      *     activity:array<int,Activity>,show:string,layout:string,position:array<string,int>,
      *     query:string,tool:string,label:string,choices:array<string,string>,source:?int,from_tool:string,back_url:string,
-     *     back_label:string,newer:?int,older:?int,notice:string}|null
+     *     back_label:string,newer:?int,older:?int,notice:string,
+     *     page_library?:array{pages:list<Page>,site:?int,version:string}}|null
      */
     public static function find(PDO $pdo, int $customerId, Request $request): ?array
     {
@@ -123,6 +125,35 @@ final class WebsiteDirectory
             'source' => $source, 'from_tool' => $fromTool, 'back_url' => $backUrl, 'back_label' => $backLabel,
             'newer' => null, 'older' => null, 'notice' => '',
         ];
+        if ($source === null && $request->input('view') === 'pages') {
+            $site = self::number($request->input('site'));
+            $version = $request->input('version', 'all');
+            $validVersion = is_string($version) && isset(WebsitePageLibrary::VERSIONS[$version]);
+            $result['page_library'] = ['site' => $site, 'version' => $validVersion ? $version : 'all', 'pages' => []];
+            if (!$valid || !$validVersion || ($site === null && $request->input('site') !== null) || $badCursor) {
+                $result['notice'] = match (true) {
+                    !$valid => 'Enter a page or website search of up to 120 characters.',
+                    $badCursor => 'That list position is unavailable. Start again from the first page.',
+                    default => 'That page filter is unavailable. Choose a new filter.',
+                };
+                return $result;
+            }
+            $library = WebsitePageLibrary::read($pdo, $customerId, $search, $version, $site, $older, $newer);
+            if ($library === null) {
+                $result['notice'] = 'We couldn’t load saved pages. Try again or open a website in Builder.';
+                return $result;
+            }
+            if ($older !== null || $newer !== null) {
+                $result['position'] = $older !== null ? ['older' => $older] : ['newer' => $newer];
+            }
+            $result['page_library']['pages'] = $library['pages'];
+            $result['newer'] = $library['newer'];
+            $result['older'] = $library['older'];
+            if (!$library['pages'] && ($older !== null || $newer !== null)) {
+                $result['notice'] = 'There are no more results here. Start again from the first page.';
+            }
+            return $result;
+        }
         if (!$valid || $badCursor) {
             $result['notice'] = $badCursor ? 'That list position is unavailable. Start again from the first page.'
                 : 'Enter a name, domain or website number of up to 120 characters.';

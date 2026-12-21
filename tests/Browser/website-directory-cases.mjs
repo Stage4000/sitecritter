@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {registerSavedPageCases} from './website-saved-page-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -57,6 +58,7 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
             return route.abort();
         }
         const response = await fixture({path: url.pathname + url.search});
+        if (response.writes !== 0) errors.push('Unexpected write while browsing ' + url.pathname);
         if (url.pathname.endsWith('/preview')) {
             previews.push({url: url.href, status: response.status, headers: response.headers, referrer: request.headers().referer});
         }
@@ -90,6 +92,7 @@ async function fits(page) {
 }
 
 export function registerDirectoryCases(browser) {
+    registerSavedPageCases({browser, directory, origin, fits});
     for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light'], [1440, 'dark']]) {
         test('Dashboard recent designs switch sites, inspect three widths and resume the right editor at ' + width, async t => {
             const {page, dialog, previews, fixture} = await directory(t, browser(), {width, theme});
