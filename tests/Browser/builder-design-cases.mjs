@@ -33,7 +33,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await page.goto(origin + '/dashboard');
         const region = page.getByRole('region', {name: 'Start your homepage'});
         const hint = region.locator('.kept-design');
-        const review = hint.getByRole('button', {name: 'Review sections'});
+        const review = hint.getByRole('button', {name: 'Review sections & styles'});
         const starters = region.locator('.dashboard-design-stills');
         const dialog = page.locator('.design-layout[open]');
         const edit = dialog.locator('[data-edit][href]');
@@ -213,6 +213,11 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         for (const query of [
             {design: 'studio', copy_page_id: '1'},
             {design_sections: 'stay.hero,stay.form'},
+            {design_style: 'plum.frame.editorial.compact'},
+            {design: 'stay', design_style: 'ruby.frame.other.roomy'},
+            {design: 'stay', design_style: ['pine.bands.editorial.roomy'], design_preview: '1'},
+            {template_page_id: '1', design_style: 'pine.bands.editorial.roomy', design_preview: '1'},
+            {copy_page_id: '2', design_style: 'pine.bands.editorial.roomy'},
             {design: 'studio', design_sections: 'missing.hero,studio.form'},
             {design: 'studio', design_sections: ['studio.hero,studio.form'], design_preview: '1'},
             {template_page_id: '1', design_sections: 'studio.hero,studio.form', design_preview: '1'},

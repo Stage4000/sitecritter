@@ -101,6 +101,26 @@ return [
         }
         test_assert_same(404, $preview('stay', ['design_sections' => 'stay.hero,stay.form', 'service_id' => 10])[0]);
     },
+    'sample styles require exact catalog keys, with or without a selection' => static function () use ($preview): void {
+        $style = 'ruby.frame.base.roomy';
+        $sections = ['design_sections' => 'flowers.hero,surf.pricing,rooms.form'];
+        foreach ([['design_style' => $style], $sections + ['design_style' => $style], ['design_style' => $style] + $sections] as $query) {
+            [$status, $headers, $html] = $preview('flowers', $query);
+            test_assert_same(200, $status);
+            test_assert_same('private, no-store', $headers['Cache-Control']);
+            test_assert_true(str_contains($html, 'data-design-style="' . $style . '"'));
+            test_assert_true(str_contains($html, '--accent: #b31934;'));
+            test_assert_same(0, preg_match('~<(?:form|script|iframe|object)|/services/|_csrf~i', $html));
+        }
+        foreach ([null, [], 1, [$style], '', 'base.base.base.base', 'ruby', $style . '.base',
+            'ruby.frame.roomy.base', 'base.red.base.base', 'Ruby.frame.base.roomy', ' ' . $style,
+            '#ba1515.base.base.base', 'url(x).base.base.base', str_repeat('x', 1024)] as $bad) {
+            test_assert_same(404, $preview('flowers', $sections + ['design_style' => $bad])[0]);
+        }
+        foreach (['design_sections' => [], 'site_id' => '1', 'template_page_id' => 2] as $field => $value) {
+            test_assert_same(404, $preview('flowers', ['design_style' => $style, $field => $value])[0]);
+        }
+    },
     'public design samples reject invalid keys and attempts to substitute a site or page' => static function () use ($preview): void {
         foreach ([null, ['flowers'], 7, 'Flowers', '', '%2f', '../flowers', 'flowers/preview', '<bad>', 'missing'] as $key) {
             [$status, , $html] = $preview($key);

@@ -1,0 +1,201 @@
+/* Only the two editing views have a switcher. The section browser uses the full rail. */
+.design-layout .layout-panel:has(.layout-views:not([hidden])) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    container: design-rail / inline-size;
+}
+.design-layout .layout-views {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+    margin: .875rem 1rem 0;
+    padding: 3px;
+    background: var(--desk);
+    border-radius: .75rem;
+}
+.design-layout .layout-views button { padding: 5px; }
+.design-layout .layout-views button[aria-pressed=true] {
+    background: var(--paper);
+    border-color: var(--edge);
+    box-shadow: 0 1px 4px rgb(23 13 21 / .09);
+}
+.design-layout [data-style-dot] { width: .45rem; height: .45rem; flex: none; border-radius: 50%; background: var(--brand); }
+.design-layout .layout-styles {
+    overflow: auto;
+    min-height: 0;
+    container: style-controls / inline-size;
+    padding: .375rem 1rem 1rem;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scroll-padding-block: .75rem;
+    overflow-wrap: anywhere;
+}
+.design-layout .layout-styles .layout-label { padding: 0 0 .25rem; }
+.design-layout .layout-styles [data-reset-style] { color: var(--brand); font-size: .85rem; }
+.layout-styles .layout-presets {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+}
+@container style-controls (min-width: 37rem) {
+    .layout-styles .layout-presets { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@container style-controls (max-width: 18rem) {
+    .layout-styles .layout-presets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.1rem), 1fr)); }
+}
+.design-layout .layout-presets button[data-preset] {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    position: relative;
+    border-color: var(--edge);
+    padding: .25rem .25rem .45rem;
+    font-size: .8rem;
+    line-height: 1.2;
+}
+.design-layout .layout-presets button:is(:hover, [aria-pressed=true]) { border-color: var(--brand); }
+.design-layout .layout-presets [aria-pressed=true] {
+    box-shadow: inset 0 0 0 1px var(--brand);
+    background: var(--soft);
+}
+.design-layout .layout-presets button svg {
+    display: none;
+    position: absolute;
+    right: .4rem;
+    top: .4rem;
+    color: var(--on-brand);
+    background: var(--brand);
+    width: 1.2rem;
+    height: 1.2rem;
+    padding: .125rem;
+    stroke-width: 3;
+    border-radius: 50%;
+}
+.design-layout .layout-presets button[aria-pressed=true] svg { display: block; }
+
+/* Miniature type specimens, drawn locally in each preset's own ink. */
+.layout-presets .layout-specimen {
+    isolation: isolate;
+    position: relative;
+    display: flex;
+    overflow: hidden;
+    width: 100%;
+    height: 3.7rem;
+    border-radius: .375rem;
+    align-items: center;
+    padding: .4rem;
+    color: var(--pigment);
+    background: color-mix(in srgb, var(--pigment) 10%, white);
+}
+.layout-specimen b {
+    position: relative;
+    z-index: 1;
+    font: 700 1.7rem/1 Georgia, serif;
+    letter-spacing: -.085em;
+}
+.layout-specimen i, .layout-specimen::after { content: ""; position: absolute; background: var(--pigment); }
+.layout-specimen i { width: 46%; height: 85%; right: -6%; bottom: 0; border-radius: 3rem 3rem 0 0; }
+.layout-specimen::after { height: 2px; width: 30%; left: .5rem; bottom: .55rem; }
+.layout-presets :is([data-look=Midnight], [data-look=Gallery]) .layout-specimen { color: white; background: #152334; }
+[data-look=Midnight] .layout-specimen i {
+    border-radius: 50%; width: 3rem; height: 3rem; right: -1rem; bottom: -.5rem;
+    box-shadow: 0 0 0 .35rem #3ea0ca, 0 0 0 .7rem #286287;
+}
+[data-look=Midnight] .layout-specimen::after { width: .4rem; height: .4rem; left: 55%; top: 15%; background: #fff; transform: rotate(45deg); }
+[data-look=Studio] .layout-specimen i {
+    border-radius: 0; transform: skewX(-25deg); height: 100%; width: 28%; box-shadow: -7px 0 #8ba7ea;
+}
+[data-look=Botanical] .layout-specimen i { border-radius: 100% 0 100% 0; right: 0; bottom: 36%; height: 56%; }
+[data-look=Botanical] .layout-specimen::after { inset: auto -3% 4% auto; width: 44%; height: 35%; border-radius: 0 100% 0 100%; }
+[data-look=Gallery] .layout-specimen i { right: -4%; top: 0; border-radius: 0 0 0 100%; height: 58%; }
+[data-look=Gallery] .layout-specimen::after { inset: auto -4% 0 auto; width: 46%; height: 42%; background: #ff8b93; border-radius: 100% 0 0; }
+.layout-presets :is([data-look=Studio], [data-look=Gallery]) b { font: 800 1.6rem/1 system-ui, sans-serif; letter-spacing: -.1em; }
+[data-look=Letterpress] .layout-specimen i {
+    inset: 0 0 0 auto; width: 38%; height: 100%; border-radius: 0;
+    background: repeating-linear-gradient(60deg, var(--pigment) 0 2px, transparent 2px 5px);
+}
+[data-look=Letterpress] .layout-specimen b { font-size: 1.4rem; }
+.layout-styles .layout-ink {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .25rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+}
+.design-layout .layout-ink h3 { font-size: .9rem; letter-spacing: -.01em; }
+.layout-ink [data-style-color] { color: var(--subtle); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.layout-styles .layout-colors { display: flex; flex-wrap: wrap; margin: .25rem 0 .75rem; }
+.design-layout .layout-colors button[data-color] {
+    position: relative;
+    flex: 1 1 11.11%;
+    min-width: 30px;
+    padding: 0;
+    background: none;
+}
+.layout-colors button::before {
+    content: "";
+    width: min(74%, 1.875rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--pigment);
+    border: 1px solid rgb(255 255 255 / .35);
+}
+.layout-colors [data-color=base]::before { background: linear-gradient(135deg, var(--pigment) 48%, #fff 48% 52%, var(--ink) 52%); }
+.layout-colors [data-color=base][aria-pressed=true]::before { background: var(--pigment); }
+.layout-colors button:is(:hover, [aria-pressed=true])::before { outline: 2px solid var(--ink); outline-offset: 2px; }
+.design-layout .layout-colors svg { position: absolute; width: 16px; color: #fff; stroke-width: 3; }
+.layout-colors [aria-pressed=false] svg { visibility: hidden; }
+.design-layout .layout-styles p { color: var(--subtle); font-size: .84375rem; }
+.design-layout .layout-styles [data-site-ink] {
+    color: var(--ink); background: var(--desk); padding: .625rem; border-radius: .5rem; margin-bottom: .75rem;
+}
+.layout-styles .layout-tuning {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .6rem .4rem;
+    align-items: center; margin-bottom: .875rem;
+}
+.layout-styles .layout-tuning > div { display: contents; }
+.layout-styles .layout-tuning label {
+    color: var(--ink);
+    font-size: .875rem;
+    font-weight: 650;
+}
+.design-layout .layout-styles .layout-tuning select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    color: var(--ink);
+    background: var(--paper);
+    border-color: color-mix(in srgb, var(--subtle) 68%, var(--edge));
+    font-size: .875rem;
+    font-weight: 500;
+    padding-inline: .375rem;
+    appearance: auto;
+}
+.design-layout .layout-styles [data-compare-style] {
+    width: 100%;
+    margin-top: .75rem;
+    border-color: var(--edge);
+    color: var(--brand);
+}
+@media (max-width: 48rem), (max-height: 540px) {
+    .design-layout .layout-views { margin: 6px 12px 0; }
+    .design-layout .layout-styles { padding: 0 .75rem .75rem; }
+    .layout-styles .layout-presets { gap: .375rem; }
+    .layout-presets .layout-specimen { height: 3.125rem; }
+}
+@container design-rail (max-width: 20em) {
+    .design-layout .layout-views button svg { display: none; }
+    .design-layout .layout-views button { font-size: .8rem; padding-inline: 0; }
+    .layout-styles .layout-tuning { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+    .design-layout .layout-styles .layout-tuning select { margin-bottom: .35rem; padding-inline: 2px; }
+}
+@container design-rail (max-width: 13em) {
+    .design-layout .layout-views { margin-inline: 5px; }
+    .design-layout .layout-views button { font-size: .75rem; }
+    .design-layout .layout-styles { padding-inline: 10px; }
+}
+@media (forced-colors: active) {
+    .layout-colors button::before, .layout-specimen { forced-color-adjust: none; }
+    .design-layout .layout-colors svg { color: CanvasText; background: Canvas; }
+    .design-layout .layout-views button[aria-pressed=true] { outline: 2px solid Highlight; }
+}

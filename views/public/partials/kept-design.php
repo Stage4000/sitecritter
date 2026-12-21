@@ -1,10 +1,15 @@
 <?php
 // Only catalog IDs travel in the tab. Never add them to a plan, form or order.
-$keptSections = array_map(static fn (array $item): array => $item['sections'], \App\Services\BuilderPageDesigns::directory(true));
+$keptDirectory = \App\Services\BuilderPageDesigns::directory();
+$keptChoices = \App\Services\BuilderPageDesigns::choices();
+$keptCovers = [];
+foreach (array_keys($keptDirectory) as $keptKey) {
+    $keptCovers[$keptKey] = $keptChoices[$keptKey . '.hero']['image_url'] ?? '';
+}
 $keptInBuilder = ($template ?? '') === 'customer/builder-index';
 $keptInDashboard = isset($dashboardDesignPath);
 $keptSample = !$keptInBuilder && !$keptInDashboard;
-$designTitles = array_map(static fn (array $item): string => $item['title'], \App\Services\BuilderPageDesigns::directory());
+$designTitles = array_map(static fn (array $item): string => $item['title'], $keptDirectory);
 ?>
 <style>
     .kept-design {
@@ -35,6 +40,18 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
     }
     .kept-design > div { flex: 1 1 10rem; min-width: 0; }
     .kept-design strong { display: block; font-size: 1rem; }
+    .kept-design img.kept-photo {
+        object-fit: cover; aspect-ratio: 1.8; border-bottom: .3rem solid var(--kept-color);
+    }
+    .kept-design .kept-style {
+        display: flex; align-items: center; gap: .4em; font-size: .8125rem; font-weight: 600;
+        margin-top: .15rem;
+    }
+    .kept-design:not(.kept-sample) .kept-style { margin-bottom: .5rem; }
+    .kept-design .kept-style::before {
+        content: ""; width: .8em; height: .8em; flex: none; border-radius: 50%;
+        background: var(--kept-color); border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+    }
     .kept-design :is(button, a) { min-height: 44px; display: inline-flex; align-items: center; }
     .kept-design button {
         background: none; border: none; padding: .375rem; color: inherit;
@@ -142,7 +159,7 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
                 <?php if ($keptInBuilder): ?>
                     <button type="button" data-compare-kept aria-haspopup="dialog" hidden>Compare with another</button>
                 <?php endif; ?>
-                <button type="button" data-mix-design="kept" aria-haspopup="dialog" hidden>Review sections</button>
+                <button type="button" data-mix-design="kept" aria-haspopup="dialog" hidden>Review sections &amp; styles</button>
                 <button type="button" data-forget>Forget design</button>
             </div>
         </div>
@@ -152,7 +169,12 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
 (() => {
     const hint = document.currentScript.previousElementSibling;
     const titles = <?= json_encode($designTitles, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
-    const sections = <?= json_encode($keptSections, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const sections = <?= json_encode(array_keys($keptChoices), JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const covers = <?= json_encode($keptCovers, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const options = <?= json_encode(\App\Services\BuilderDesignStyle::options(), JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const presets = <?= json_encode(array_flip(\App\Services\BuilderDesignStyle::PRESETS), JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const colors = <?= json_encode(\App\Services\BuilderDesignStyle::ACCENTS, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const original = <?= json_encode(array_map(static fn (array $item): string => $item['accent'], $keptDirectory), JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const current = hint.closest('.site-auth-plan')?.querySelector('[data-current-plan]');
     const use = hint.querySelector('[data-use-kept]');
     const resume = hint.querySelector('[data-mix-design="resume"]');
@@ -191,16 +213,20 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
             pick.hidden = false;
         }
         if (!stored || stored.length > 1100) return;
-        const [key, selection, extra] = stored.split(':');
+        const [layout, style, tail] = stored.split('~');
+        const values = style?.split('.');
+        if (tail !== undefined || (values && (values.length !== options.length || values.every(v => v === 'base')
+            || !values.every((v, index) => options[index].includes(v))))) return;
+        const [key, selection, extra] = layout.split(':');
         if (extra !== undefined || !Object.hasOwn(titles, key)) return;
         const ids = selection?.split(',');
         if (ids && (selection.length > 1024 || ids.length < 2 || ids.length > <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>
             || new Set(ids).size !== ids.length || !ids.every((id, i) => {
-                const [design, role, rest] = id.split('.');
-                return rest === undefined && Object.hasOwn(sections, design) && sections[design].includes(role)
+                const role = id.split('.')[1];
+                return sections.includes(id)
                     && (role === 'hero') === (i === 0) && (role === 'form') === (i === ids.length - 1);
             }))) return;
-        hint.toggleAttribute('data-customized', Boolean(ids));
+        hint.toggleAttribute('data-customized', Boolean(ids || style));
         if (use) {
             // Reuse the current website's own create link. Never navigate to a stored URL.
             const card = [...document.querySelectorAll('[data-page-design]')].find(item => item.dataset.pageDesign === key);
@@ -210,6 +236,7 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
             target.searchParams.set('design', key);
             target.hash = 'design';
             if (ids) target.searchParams.set('design_sections', selection);
+            if (style) target.searchParams.set('design_style', style);
             use.href = target.href;
             hint.querySelector('[data-mix-design]').hidden = !canReview;
         }
@@ -220,16 +247,29 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], \Ap
             count.textContent = '· ' + ids.length + ' custom sections';
             title.append(' ', count);
         }
+        hint.querySelector('.kept-style')?.remove();
+        hint.style.removeProperty('--kept-color');
+        if (style) {
+            const badge = document.createElement('span');
+            badge.className = 'kept-style';
+            badge.textContent = Object.hasOwn(presets, style) ? presets[style] + ' style' : 'Custom style';
+            hint.style.setProperty('--kept-color', colors[values[0]] || original[key]);
+            title.after(badge);
+        }
         if (resume) {
             hint.querySelector('[role=status]').textContent = 'Kept in this tab';
             // Always reopen a catalog sample, even on signed-in checkout pages.
             const sample = new URL('/designs/' + key + '/preview', location.origin);
             if (ids) sample.searchParams.set('design_sections', selection);
+            if (style) sample.searchParams.set('design_style', style);
             resume.dataset.preview = sample.href;
             resume.hidden = !canReview;
         }
         const cover = ids ? ids[0].split('.')[0] : key;
-        thumbnail.src = '/assets/builder-demos/start-' + cover + '.webp';
+        // A stock screenshot would show the wrong colors and heading treatment.
+        const photo = style && covers[cover];
+        thumbnail.classList.toggle('kept-photo', Boolean(photo));
+        thumbnail.src = photo || '/assets/builder-demos/start-' + cover + '.webp';
         (hint.querySelector('.kept-cover') || hint).prepend(thumbnail);
         show(true);
     }

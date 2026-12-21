@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {registerSampleStyles, registerBuilderStyles} from './design-style-cases.mjs';
 
 const customize = page => page.locator('.design-layout[open]');
 const arranged = 'flowers.hero,surf.pricing,flowers.content,flowers.process,flowers.faq,flowers.form';
@@ -47,6 +48,8 @@ async function insertPricing(dialog) {
 }
 
 export function registerSampleLayoutCases({test, environment, origin, register, storageKey}) {
+    registerSampleStyles({test, environment, origin, register, storageKey, sample, ready, arranged, insertPricing});
+
     async function sample(page) {
         await page.goto(origin);
         await page.locator('[data-start-design="flowers"]').press('Enter');
@@ -348,6 +351,8 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
 }
 
 export function registerBuilderLayoutCases({test, fixture, mount, origin, base, editAndPublish}) {
+    registerBuilderStyles({test, open, ready, fits, arranged, editAndPublish});
+
     async function open(t, width, kept = '') {
         const call = fixture(t);
         const before = await call({path: base, control: 'empty_pages'});

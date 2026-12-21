@@ -33,7 +33,7 @@ while (($line = fgets(STDIN)) !== false) {
     $path = (string) parse_url($uri, PHP_URL_PATH);
     parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
     if (preg_match('~^/designs/([a-z-]+)/preview$~D', $path, $match)) {
-        $html = $app->builder()->publicDesignPreview($match[1], $query['design_sections'] ?? null);
+        $html = $app->builder()->publicDesignPreview($match[1], $query['design_sections'] ?? null, $query['design_style'] ?? null);
         echo json_encode(['html'=>$html], JSON_THROW_ON_ERROR) . "\n";
         continue;
     }
