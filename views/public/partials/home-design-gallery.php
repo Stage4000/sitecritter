@@ -79,6 +79,11 @@
                 <h3 id="gallery-preview-title"></h3>
             </div>
             <div class="gallery-nav">
+                <button type="button" data-design-review-link aria-haspopup="dialog" aria-label="Share layout" title="Share layout" hidden disabled>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                        <path d="M9 15l6-6M10 6l2-2a5.66 5.66 0 0 1 8 8l-2 2M14 18l-2 2a5.66 5.66 0 0 1-8-8l2-2"/>
+                    </svg>
+                </button>
                 <button type="button" data-gallery-step="-1" aria-label="Previous design">←</button>
                 <button type="button" data-gallery-step="1" aria-label="Next design">→</button>
                 <button type="button" data-gallery-close aria-label="Close preview" autofocus>×</button>

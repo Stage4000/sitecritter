@@ -67,6 +67,27 @@ go into tab storage. The editor loads a public sample on request. It leaves
 form fields, the plan, the price and checkout alone. **Forget design** removes the suggestion.
 If storage is unavailable, continue with signup and choose a layout in Builder.
 
+## Try a layout on another device
+
+Open a design in the gallery or customize its sections and styles. Choose
+**Share layout** and then **Copy link**. If the browser blocks copying, use
+the selected address with your device’s Copy command. **Open review** lets
+you check the link in a separate tab.
+
+Anyone with the link can view the public sample, switch preview sizes and
+jump between sections. The link includes the catalog design, any custom
+section order and the chosen style. Account details, website content,
+edited text, photos, prices and plan choices stay out of the link. The
+sample follows the current catalog and can become unavailable if a design
+is retired.
+
+Choose **Customize** and then **Review changes** to try a different layout.
+Each change has its own shareable address. Opening the address leaves any
+existing suggestion alone. **Use layout** keeps it in this tab for Builder,
+with confirmation before replacing a previous choice. Continue in the
+same tab through signup to use it on a new page. If tab storage is off,
+copy the link for later. Sharing and reviewing leave saved pages untouched.
+
 ## From an order to a working service
 
 After **Create order**, the dashboard opens the saved invoice. For an initial

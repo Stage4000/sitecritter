@@ -1,4 +1,5 @@
 import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
+import { registerDesignReviewCases } from './design-review-cases.mjs';
 import { registerPublicDesignCases } from './signup-design-cases.mjs';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,13 +43,13 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   if(['/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js',
-      '/assets/design-layout.js','/assets/design-layout-preview.js','/assets/design-layout-styles.js','/assets/builder-canvas-preview.js',
+      '/assets/design-review.js','/assets/design-review.css','/assets/design-layout.js','/assets/design-layout-preview.js','/assets/design-layout-styles.js','/assets/builder-canvas-preview.js',
       '/assets/design-layout.css','/assets/design-layout-styles.css','/assets/design-sections.css','/assets/design-sections.webp'].includes(url.pathname)
     || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
    return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
   }
   assert.ok(['/','/register','/login','/catalog','/websites','/dashboard','/forgot-password','/reset-password'].includes(url.pathname)
-    || /^\/designs\/[a-z-]+\/preview$/.test(url.pathname),url.pathname);
+    || /^\/designs\/[a-z-]+\/(?:preview|review)$/.test(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
   assert.equal(r.session_retains_password,false);assert.equal(r.state.invoices,0);assert.equal(r.state.jobs,0);assert.equal(r.state.services,1);
@@ -76,6 +77,7 @@ const noOverflow=async page=>{
  assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result));
 };
 registerPublicDesignCases({ environment, origin, register, noOverflow });
+registerDesignReviewCases({ test, environment, origin, register, noOverflow });
 
 async function contrast(page) {
  const ratios=await page.evaluate(()=>{

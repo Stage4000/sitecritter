@@ -53,6 +53,12 @@ $layoutChoices = array_map(static fn (array $item): array => [
                 <button type="button" data-redo aria-label="Redo change" title="Redo" disabled>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v7h-7m7 0a8 8 0 1 0-1 7"/></svg>
                 </button>
+                <button type="button" data-design-review-link aria-haspopup="dialog" aria-label="Share layout" title="Share layout" disabled>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+                        <path d="M9 15l6-6M10 6l2-2a5.66 5.66 0 0 1 8 8l-2 2M14 18l-2 2a5.66 5.66 0 0 1-8-8l2-2"/>
+                    </svg>
+                    <span>Share</span>
+                </button>
                 <button type="button" data-expand aria-pressed="false" aria-label="Expand preview" title="Expand preview">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
                 </button>
@@ -119,7 +125,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         <div class="layout-feedback" role="status" aria-atomic="true"></div>
     </dialog>
 </template>
-<script>
+<script<?= isset($reviewNonce) ? ' nonce="' . e($reviewNonce) . '"' : '' ?>>
 (() => {
     const template = document.currentScript.previousElementSibling;
     if (!window.HTMLDialogElement?.prototype.showModal || !window.ResizeObserver) return;
@@ -133,7 +139,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         return style ??= new Promise((resolve, reject) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = '/assets/design-layout.css?v=4';
+            link.href = '/assets/design-layout.css?v=5';
             link.onload = resolve;
             link.onerror = () => { link.remove(); style = null; reject(new Error('Style unavailable')); };
             document.head.append(link);
@@ -141,7 +147,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
     }
     // The kept-design card manages its own controls as the selected plan changes.
     for (const button of document.querySelectorAll('[data-mix-design]')) {
-        if (!button.closest('[data-design-memory], .order-design-start')) button.hidden = false;
+        if (!button.closest('[data-design-memory], .order-design-start, .review-main')) button.hidden = false;
     }
     document.addEventListener('click', async event => {
         const opener = event.target.closest('[data-mix-design]');
@@ -157,7 +163,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         opener.setAttribute('aria-busy', 'true');
         opener.parentElement.querySelector('.layout-load-error')?.remove();
         try {
-            const [tools] = await Promise.all([import('/assets/design-layout.js?v=4'), stylesheet()]);
+            const [tools] = await Promise.all([import('/assets/design-layout.js?v=5'), stylesheet()]);
             if (opener.isConnected && opener.getClientRects().length && source() === url.href) {
                 tools.openLayout({template, opener, link, url, key, titles, industries, choices, accents, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
             }
@@ -175,3 +181,4 @@ $layoutChoices = array_map(static fn (array $item): array => [
     });
 })();
 </script>
+<?php require __DIR__ . '/design-link.php'; ?>

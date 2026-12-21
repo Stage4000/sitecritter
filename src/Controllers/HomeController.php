@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BuilderPageDesigns;
 use App\Services\PublicPlanComparison;
 
 class HomeController
@@ -30,19 +31,57 @@ class HomeController
         ]);
     }
 
-    public function designPreview(Request $request): Response
+    /** @return array{string, ?string, ?string}|null */
+    private function designOptions(Request $request): ?array
     {
         /** @var mixed $key */
         $key = $request->route('key');
         $query = $request->all();
-        $html = null;
         if (is_string($key) && array_diff_key($query, ['design_sections' => true, 'design_style' => true]) === []
             && (!array_key_exists('design_sections', $query) || is_string($query['design_sections']))
             && (!array_key_exists('design_style', $query) || is_string($query['design_style']))) {
-            $html = $this->app->builder()->publicDesignPreview(
-                $key, $query['design_sections'] ?? null, $query['design_style'] ?? null
-            );
+            return [$key, $query['design_sections'] ?? null, $query['design_style'] ?? null];
         }
+
+        return null;
+    }
+
+    // A public review has no website context, even when opened by a signed-in owner.
+    // Resolve the exact same catalog choices as the sandboxed sample and Builder.
+    public function designReview(Request $request): Response
+    {
+        $options = $this->designOptions($request);
+        $page = null;
+        if ($options !== null) {
+            try {
+                $page = BuilderPageDesigns::page(...$options);
+            } catch (\RuntimeException) {
+                // A retired section or preset cannot silently fall back to a different design.
+            }
+        }
+
+        $nonce = base64_encode(random_bytes(18));
+        $html = $this->app->view()->renderStandalone('public/design-review', [
+            'page' => $page,
+            'options' => $page === null ? null : $options,
+            'nonce' => $nonce,
+        ]);
+        return new Response($html, $page === null ? 404 : 200, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; frame-src 'self'; img-src 'self'; font-src 'self'; "
+                . "script-src 'self' 'nonce-" . $nonce . "'; style-src 'self' 'unsafe-inline'; "
+                . "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex',
+            'Referrer-Policy' => 'no-referrer',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function designPreview(Request $request): Response
+    {
+        $options = $this->designOptions($request);
+        $html = $options === null ? null : $this->app->builder()->publicDesignPreview(...$options);
 
         return new Response($html ?? 'Design unavailable.', $html === null ? 404 : 200, [
             'Content-Type' => 'text/html; charset=utf-8',

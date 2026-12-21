@@ -1,5 +1,20 @@
 import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=3';
 
+// A shared sample and the layout editor both require the requested document,
+// in the expected order, before offering actions for it.
+export function readLayout(frame, url, layouts, publicTitle = null) {
+    const doc = frame.contentDocument;
+    const blocks = [...(doc?.querySelectorAll('body > main > [data-builder-block]') || [])];
+    const banner = doc?.querySelector('body > .preview-banner');
+    if (doc?.URL !== url.href || banner?.dataset.designStyle !== (url.searchParams.get('design_style') ?? '')
+        || (publicTitle !== null && doc.querySelector('.brand')?.textContent !== publicTitle)
+        || doc.querySelector('form,script,iframe,object,embed')
+        || blocks.length !== layouts.length || blocks.some((block, i) => block.dataset.layout !== layouts[i])) return null;
+    banner.remove();
+    makeReadOnly(doc);
+    return {blocks, siteAccent: banner.dataset.siteAccent ?? ''};
+}
+
 // Only the current, verified render can enable an action. Keeping the old
 // frame behind the loading indicator avoids a blank flash on a slow link.
 export function layoutPreview({dialog, choices, sample, available, select, shortcuts}) {
@@ -109,19 +124,14 @@ export function layoutPreview({dialog, choices, sample, available, select, short
         frame.addEventListener('load', () => {
             if (frame !== pending || !frame.isConnected) return;
             const doc = frame.contentDocument;
-            const blocks = [...(doc?.querySelectorAll('body > main > [data-builder-block]') || [])];
-            const banner = doc?.querySelector('body > .preview-banner');
-            if (doc?.URL !== url.href || banner?.dataset.designStyle !== (url.searchParams.get('design_style') ?? '')
-                || (sample && doc.querySelector('.brand')?.textContent !== title)
-                || doc.querySelector('form,script,iframe,object,embed')
-                || blocks.length !== ids.length || blocks.some((block, i) => block.dataset.layout !== choices[ids[i]].layout)) {
+            const verified = readLayout(frame, url, ids.map(id => choices[id].layout), sample ? title : null);
+            if (!verified) {
                 fail();
                 return;
             }
+            const {blocks, siteAccent} = verified;
             clearTimeout(timer);
             pending = null;
-            banner.remove();
-            makeReadOnly(doc);
             const style = doc.createElement('style');
             style.textContent = `
                 body:not([data-reading], [data-styling]) [data-builder-block] { cursor: pointer; }
@@ -145,7 +155,7 @@ export function layoutPreview({dialog, choices, sample, available, select, short
             screen.setAttribute('aria-busy', 'false');
             fit(styling ? readingPlace : null);
             readingPlace = null;
-            available(true, banner.dataset.siteAccent ?? '');
+            available(true, siteAccent);
         }, {once: true});
         timer = setTimeout(fail, 15000);
         frame.src = url.href;

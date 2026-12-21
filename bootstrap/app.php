@@ -31,6 +31,8 @@ $app = new App\Application($config);
 $app->router()->get('/', [App\Controllers\HomeController::class, 'index']);
 $app->router()->get('/designs/{key}/preview', static fn (App\Http\Request $request, App\Application $app) =>
     (new App\Controllers\HomeController($app))->designPreview($request));
+$app->router()->get('/designs/{key}/review', static fn (App\Http\Request $request, App\Application $app) =>
+    (new App\Controllers\HomeController($app))->designReview($request));
 $app->router()->get('/login', [App\Controllers\AuthController::class, 'showLogin']);
 $app->router()->post('/login', [App\Controllers\AuthController::class, 'login']);
 $app->router()->get('/register', [App\Controllers\AuthController::class, 'showRegister']);

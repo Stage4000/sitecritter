@@ -108,6 +108,14 @@ dialog.design-layout[open] {
     background: var(--paper);
 }
 .layout-heading, .layout-changes { flex: 1; }
+.layout-changes [data-design-review-link] { color: var(--brand); }
+@media (max-width: 64rem) {
+    .layout-changes [data-design-review-link] span { display: none; }
+}
+@media (max-width: 360px) {
+    dialog.design-layout .layout-top button { min-width: 32px; }
+    dialog.design-layout .layout-top .layout-changes { gap: 0; }
+}
 .layout-top .layout-changes { justify-content: flex-end; gap: .1rem; }
 .layout-heading small { color: var(--subtle); font-size: .8rem; font-weight: 550; }
 .layout-heading h2 { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

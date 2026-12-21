@@ -89,7 +89,11 @@ return [
             $html = $render('auth/' . $route, '7', $service->signupWebsitePlan('7'));
             test_assert_same(3, substr_count($html, 'href="/' . $route . '?plan='));
             test_assert_true(str_contains($html, 'href="/#website-plans"'));
-            test_assert_same(4, substr_count($html, 'target="_blank" rel="noopener noreferrer"'));
+            // Count the plan links, excluding controls in inert layout templates.
+            test_assert_same(4, preg_match_all(
+                '~<a class="plan-(?:option|all)"[^>]*target="_blank" rel="noopener noreferrer"~',
+                $html
+            ));
             test_assert_true(str_contains($html, 'A &amp; B') && str_contains($html, '&lt;script&gt;Example&lt;/script&gt;'));
             test_assert_true(!str_contains($html, '<script>Example</script>'));
         }
