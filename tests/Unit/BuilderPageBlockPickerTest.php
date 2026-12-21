@@ -41,6 +41,14 @@ return [
             test_assert_true(str_contains($empty, 'data-select-many'));
         }
 
+        foreach ([$render([$source], false), $render([], true, ['visibility' => 'members']), $render([], authUser: [])] as $restricted) {
+            test_assert_true(!str_contains($restricted, 'data-selection-view="saved"'));
+            test_assert_true(!str_contains($restricted, 'data-saved-manage'));
+        }
+        $firstPage = $render([]);
+        test_assert_true(str_contains($firstPage, 'data-selection-view="saved"'));
+        test_assert_true(str_contains($firstPage, 'href="/services/10/builder/sections"'));
+        test_assert_true(!str_contains($firstPage, 'data-selection-view="pages"'));
         $html = $render([...$excluded, $source]);
         test_assert_true(str_contains($html, 'data-identity="7:1:10:20"'));
         test_assert_same(1, substr_count($html, 'data-revision='));

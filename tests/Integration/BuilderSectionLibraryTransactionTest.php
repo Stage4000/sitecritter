@@ -174,7 +174,19 @@ try {
 
     $media=$capture('Nested owned photo',$key('media'),1);$mediaId=$media['receipt']['sectionId'];
     test_assert_same($seed['ownedPath'],$library->load(1,10,1,$mediaId)['section']['block']['items'][0]['image_url']);
+    $before = $state();
+    $pins = [$mediaId => 1, $section => 1];
+    $copies = $library->selection(1, 10, 1, $pins);
+    test_assert_same([$mediaId, $section], array_column($copies['sections'], 'id'));
+    test_assert_same($loaded['section'], $copies['sections'][1]);
+    test_assert_throws(fn() => $library->selection(1, 11, 1, $pins), DomainException::class);
+    test_assert_throws(fn() => $library->selection(2, 12, 2, $pins), DomainException::class);
+    test_assert_throws(fn() => $library->selection(1, 10, 1, [$mediaId => 1, $section => 2]), BuilderSectionConflict::class);
+    test_assert_same($before, $state());
+    $pass('section groups verify ordered pins in one site-scoped read without saving or authoring events');
+
     $file=$root.$seed['ownedPath'];$bytes=file_get_contents($file);test_assert_true(is_string($bytes));unlink($file);$before=$state();
+    test_assert_throws(fn() => $library->selection(1, 10, 1, $pins), BuilderSectionValidationException::class);
     test_assert_throws(fn()=>$library->load(1,10,1,$mediaId),BuilderSectionValidationException::class);test_assert_same($before,$state());file_put_contents($file,$bytes);
     $external=json_decode($json,true,32,JSON_THROW_ON_ERROR);$external['sections'][0]['image_url']='https://external.example.invalid/not-fetched.png';
     $db->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=1000')->execute([json_encode($external,JSON_THROW_ON_ERROR)]);
