@@ -67,6 +67,8 @@ $q->execute(['Existing Owner','existing@example.invalid',password_hash('SYNTHETI
 $app->router()->get('/',[App\Controllers\HomeController::class,'index']);
 $app->router()->get('/designs/{key}/preview', static fn (App\Http\Request $request, App\Application $app) =>
     (new App\Controllers\HomeController($app))->designPreview($request));
+$app->router()->get('/designs/{key}/review', static fn (App\Http\Request $request, App\Application $app) =>
+    (new App\Controllers\HomeController($app))->designReview($request));
 foreach(['/login'=>['showLogin','login'],'/register'=>['showRegister','register']] as $path=>[$get,$post]) {
     $app->router()->get($path,[App\Controllers\AuthController::class,$get]);$app->router()->post($path,[App\Controllers\AuthController::class,$post]);
 }

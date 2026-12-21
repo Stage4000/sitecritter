@@ -10,6 +10,48 @@ use App\Support\FlashMessages;
 
 final class DefaultLayout
 {
+    /** Use the browser preference before first paint, including on standalone public screens. */
+    public static function renderAppearance(?string $nonce = null): void
+    {
+?>
+    <script<?= $nonce === null ? '' : ' nonce="' . self::escape($nonce) . '"' ?>>
+    (() => {
+        const key = 'sitecritter:appearance';
+        const allowed = value => ['light', 'dark', 'system'].includes(value) ? value : 'system';
+        const device = window.matchMedia('(prefers-color-scheme: dark)');
+        const read = () => { try { return allowed(localStorage.getItem(key)); } catch { return 'system'; } };
+        let preference = read();
+        function apply() {
+            const theme = preference === 'system' ? (device.matches ? 'dark' : 'light') : preference;
+            document.documentElement.setAttribute('data-bs-theme', theme);
+            const select = document.querySelector('[data-site-appearance]');
+            if (select) select.value = preference;
+        }
+        // Resolve before styles load; this preference belongs to this browser, not an account.
+        apply();
+        device.addEventListener('change', () => { if (preference === 'system') apply(); });
+        window.addEventListener('storage', event => {
+            if (event.key !== key && event.key !== null) return;
+            try { if (event.storageArea !== localStorage) return; } catch { return; }
+            preference = read();
+            apply();
+        });
+        document.addEventListener('DOMContentLoaded', () => {
+            const select = document.querySelector('[data-site-appearance]');
+            if (!select) return;
+            select.value = preference;
+            select.addEventListener('change', () => {
+                preference = allowed(select.value);
+                try { localStorage.setItem(key, preference); } catch { /* Keep the current tab usable. */ }
+                apply();
+            });
+            select.closest('[data-site-appearance-control]').hidden = false;
+        }, { once: true });
+    })();
+    </script>
+<?php
+    }
+
     public static function renderContent(Application $app, string $content): string
     {
         $brand = (new PlatformSuperAdmin($app))->configuredDisplayName();
@@ -51,41 +93,7 @@ final class DefaultLayout
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <script>
-    (() => {
-        const key = 'sitecritter:appearance';
-        const allowed = value => ['light', 'dark', 'system'].includes(value) ? value : 'system';
-        const device = window.matchMedia('(prefers-color-scheme: dark)');
-        const read = () => { try { return allowed(localStorage.getItem(key)); } catch { return 'system'; } };
-        let preference = read();
-        function apply() {
-            const theme = preference === 'system' ? (device.matches ? 'dark' : 'light') : preference;
-            document.documentElement.setAttribute('data-bs-theme', theme);
-            const select = document.querySelector('[data-site-appearance]');
-            if (select) select.value = preference;
-        }
-        // Resolve before styles load; this preference belongs to this browser, not an account.
-        apply();
-        device.addEventListener('change', () => { if (preference === 'system') apply(); });
-        window.addEventListener('storage', event => {
-            if (event.key !== key && event.key !== null) return;
-            try { if (event.storageArea !== localStorage) return; } catch { return; }
-            preference = read();
-            apply();
-        });
-        document.addEventListener('DOMContentLoaded', () => {
-            const select = document.querySelector('[data-site-appearance]');
-            if (!select) return;
-            select.value = preference;
-            select.addEventListener('change', () => {
-                preference = allowed(select.value);
-                try { localStorage.setItem(key, preference); } catch { /* Keep the current tab usable. */ }
-                apply();
-            });
-            select.closest('[data-site-appearance-control]').hidden = false;
-        }, { once: true });
-    })();
-    </script>
+    <?php self::renderAppearance(); ?>
     <script>
     document.addEventListener('DOMContentLoaded', () => {
         const menu = document.querySelector('[data-panel-menu]');

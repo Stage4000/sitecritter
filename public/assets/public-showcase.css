@@ -611,8 +611,13 @@ html:has(.home-gallery dialog[open]) { overflow: hidden; }
 .gallery-bar > div:first-child { flex: 1 1 10rem; }
 .gallery-bar h3 { margin: .125rem 0 0; font-size: 1.25rem; letter-spacing: -.025em; }
 .gallery-nav { display: flex; gap: .375rem; }
+.gallery-nav [data-design-review-link] svg { display: block; margin: auto; }
+@media (max-width: 430px) {
+    .gallery-viewer .gallery-bar > div:first-child { flex-basis: 4.75rem; }
+    .gallery-viewer .gallery-nav button:not(.site-home-button) { width: 38px; min-width: 36px; }
+}
 .gallery-nav button:not(.site-home-button) { padding: 0; width: 44px; font-size: 1.25rem; line-height: 1; }
-.gallery-nav button:last-child { margin-left: .5rem; font-size: 1.625rem; }
+.gallery-nav button:last-child { margin-left: .5rem; font-size: min(1.625rem, 38px); }
 .gallery-viewer:has([data-gallery-phone][aria-pressed="true"]) iframe { max-width: 390px; }
 .gallery-controls [role=status] { flex: 1 1 12rem; font-size: .9rem; color: var(--home-muted); text-align: end; }
 .gallery-controls .site-home-button { min-height: 44px; padding: .625rem 1rem; }

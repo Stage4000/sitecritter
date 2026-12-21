@@ -247,6 +247,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $routes[] = [$controllerRoute, $controllerScreen['view'] ?? '', $controllerScreen['role']];
     }
     $routes[] = ['/designs/{key}/preview', 'builder-preview', 'public'];
+    $routes[] = ['/designs/{key}/review', 'public/design-review', 'public'];
     foreach ($routes as $i => [$route, $view, $role]) {
         if (isset($controllerScreens[$route])) {
             $screen = $controllerScreens[$route];
@@ -501,7 +502,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
             $data['pixabay'] = ['enabled' => false, 'query' => '', 'error' => null, 'results' => []];
         }
         $metadata = ['kind' => 'route', 'route' => $route, 'view' => $view, 'role' => $role, 'authentication' => 'injected-view-role-not-login-proof'];
-        if ($view === 'builder-preview') {
+        if ($view === 'public/design-review') {
+            $public = new App\Application(['paths' => ['views' => $root . '/views']]);
+            $request = new App\Http\Request('GET', '/designs/flowers/review', [], [], '', []);
+            $request->setRouteParams(['key' => 'flowers']);
+            $response = (new App\Controllers\HomeController($public))->designReview($request);
+            $html = (new ReflectionProperty($response, 'body'))->getValue($response);
+            $metadata['renderer'] = 'actual public layout review with the matching sample preview';
+        } elseif ($view === 'builder-preview') {
             if ($route === '/designs/{key}/preview') {
                 $public = new App\Application(['url' => 'http://screenshots.invalid']);
                 $html = $public->builder()->publicDesignPreview('flowers');

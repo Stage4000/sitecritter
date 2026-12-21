@@ -1,4 +1,4 @@
-import {layoutPreview} from './design-layout-preview.js?v=3';
+import {layoutPreview} from './design-layout-preview.js?v=4';
 import {styleControls} from './design-layout-styles.js?v=1';
 
 const labels = {
@@ -38,6 +38,8 @@ export function openLayout({template, opener, link, url, key, titles, industries
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const sample = !link;
+    const reviewing = opener.dataset.mixDesign === 'review';
+    const share = find('[data-design-review-link]');
     const firstPick = opener.dataset.mixDesign === 'pick';
     const inPlace = firstPick || opener.dataset.mixDesign === 'resume';
     const catalog = Object.keys(choices);
@@ -87,11 +89,21 @@ export function openLayout({template, opener, link, url, key, titles, industries
 
     function path(ids, design = current().key) {
         const target = new URL(url);
-        if (inPlace) target.pathname = '/designs/' + design + '/preview';
+        if (inPlace || reviewing) target.pathname = '/designs/' + design + '/preview';
         if (same(ids, original(design))) target.searchParams.delete('design_sections');
         else target.searchParams.set('design_sections', ids.join(','));
         if (!comparing && current().style) target.searchParams.set('design_style', current().style);
         else target.searchParams.delete('design_style');
+        return target;
+    }
+
+    // Construct a new public address. The authenticated preview URL can
+    // contain a website ID or other state that must never leave the editor.
+    function reviewPath() {
+        const {key, ids, style} = current();
+        const target = new URL('/designs/' + key + '/review', location.origin);
+        if (!same(ids, original(key))) target.searchParams.set('design_sections', ids.join(','));
+        if (style) target.searchParams.set('design_style', style);
         return target;
     }
 
@@ -101,8 +113,12 @@ export function openLayout({template, opener, link, url, key, titles, industries
         note.removeAttribute('data-error');
         const active = !browsing && !comparing && value;
         keep.disabled = !active;
+        share.disabled = !active;
+        const review = active ? reviewPath() : null;
+        share.dataset.designReviewLink = review?.href ?? '';
         edit.setAttribute('aria-disabled', String(!active));
-        if (!sample && active) edit.href = path(current().ids).href;
+        if (reviewing && active) edit.href = review.href;
+        else if (!sample && active) edit.href = path(current().ids).href;
         else edit.removeAttribute('href');
         apply.disabled = !browsing?.choice || browsing.filteredOut || !value;
         if (comparing) {
@@ -117,6 +133,9 @@ export function openLayout({template, opener, link, url, key, titles, industries
         } else if (browsing) {
             note.textContent = browsing.choice ? choices[browsing.choice].heading
                 : 'Select a section to preview it on this page.';
+        } else if (reviewing) {
+            edit.textContent = unchanged() ? 'Back to review' : 'Review changes';
+            note.textContent = 'Review this sample before choosing it for your next page.';
         } else if (inPlace) {
             keep.textContent = firstPick ? 'Keep layout' : unchanged() ? 'Done' : 'Update layout';
             note.textContent = 'Kept in this tab for Builder. Your plan and order stay the same.';
@@ -627,13 +646,19 @@ export function openLayout({template, opener, link, url, key, titles, industries
     find('[data-close]').addEventListener('click', back);
     dialog.addEventListener('keydown', shortcuts);
     dialog.addEventListener('cancel', event => { event.preventDefault(); back(); });
-    if (inPlace) {
+    if (inPlace || reviewing) {
         find('[data-section-label]').textContent = 'Sections';
         switcher.hidden = false;
         switcher.addEventListener('click', () => browseDesigns());
     }
-    edit.hidden = sample;
-    keep.hidden = !sample;
+    if (reviewing) edit.addEventListener('click', event => {
+        if (unchanged() && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            if (ready && !browsing && !comparing) close();
+        }
+    });
+    edit.hidden = sample && !reviewing;
+    keep.hidden = !sample || reviewing;
     if (link) targetChange.observe(link, {attributes: true, attributeFilter: ['target']});
     document.body.append(dialog);
     dialog.showModal();

@@ -25,6 +25,7 @@ const pages = new Map(manifest.entries.map(e => [e.id, readFileSync(resolve(fixt
 for (const entry of manifest.entries) assert.equal(sha256(pages.get(entry.id)), entry.sha256, 'Rendered input drift');
 const fixtureOrigin = 'http://screenshots.invalid';
 const uiAssets = snapshotUiAssets(root);
+const designPreview = manifest.entries.find(e => e.kind === 'route' && e.route === '/designs/{key}/preview');
 const previewFixture = manifest.entries.find(entry => entry.kind === 'route' && entry.route === '/services/{id}/builder/pages/{pageId}/preview');
 if (previewFixture) {
     assert.match(previewFixture.preview_path ?? '', /^\/services\/[1-9][0-9]*\/builder\/pages\/[1-9][0-9]*\/preview$/, 'The editor preview requires a concrete local fixture path');
@@ -96,6 +97,10 @@ try {
                 const support = supportRead(entry, request, fixtureOrigin);
                 if (support) return route.fulfill({json: support});
                 if (url.href === `${fixtureOrigin}/screen/${entry.id}`) return route.fulfill({ contentType: 'text/html', body: pages.get(entry.id) });
+                if (entry.route === '/designs/{key}/review' && designPreview && request.resourceType() === 'document'
+                    && url.href === fixtureOrigin + '/designs/flowers/preview') {
+                    return route.fulfill({contentType: 'text/html', body: pages.get(designPreview.id)});
+                }
                 if (previewFixture && request.resourceType() === 'document') {
                     const preview = fixtureOrigin + previewFixture.preview_path;
                     const editor = entry.route === '/services/{id}/builder/pages/{pageId}';
@@ -149,6 +154,7 @@ try {
             });
             const response = await page.goto(`${fixtureOrigin}/screen/${entry.id}`, { waitUntil: 'networkidle', timeout: 15000 });
             assert.equal(response.status(), 200);
+            if (entry.route === '/designs/{key}/review') await page.waitForSelector('main[data-ready]');
             await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}' });
             if (entry.route === '/dashboard' && previewFixture?.reviewed_revision) {
                 // The cover loads only when visible. A full-page screenshot must not capture its loading state.

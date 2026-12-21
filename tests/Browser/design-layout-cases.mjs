@@ -377,6 +377,31 @@ export function registerBuilderLayoutCases({test, fixture, mount, origin, base, 
         return {dialog, opener, edit, ids, page, context, before, call, requests, unexpected, errors};
     }
 
+    test('Shared layout from the signed-in Builder publishes only catalog choices to the link', async t => {
+        const {page, dialog, edit, requests} = await open(t, 390, 'flowers:' + arranged + '~pine.bands.editorial.roomy');
+        const share = dialog.locator('[data-design-review-link]');
+        const target = await edit.getAttribute('href');
+        assert.ok(target.startsWith(origin + base + '/pages/create?'));
+        const query = new URLSearchParams({design_sections: arranged, design_style: 'pine.bands.editorial.roomy'});
+        const publicLink = origin + '/designs/flowers/review?' + query;
+        await share.press('Enter');
+        const panel = page.locator('.layout-link[open]');
+        assert.equal(await panel.locator('input').inputValue(), publicLink);
+        assert.equal(await panel.locator('a').getAttribute('href'), publicLink);
+        assert.equal(await panel.locator('a').getAttribute('rel'), 'noopener noreferrer');
+        await panel.locator('[data-dismiss]').press('Enter');
+        assert.ok(await share.evaluate(el => el === document.activeElement));
+        assert.equal(await edit.getAttribute('href'), target);
+        await dialog.locator('[data-add]').press('Enter');
+        assert.ok(await share.isDisabled());
+        assert.equal(await share.getAttribute('data-design-review-link'), '');
+        await page.keyboard.press('Escape');
+        await ready(dialog, 6);
+        assert.equal(await share.getAttribute('data-design-review-link'), publicLink);
+        assert.equal(page.url(), origin + base);
+        assert.ok(requests.every(r => r.method === 'GET'));
+    });
+
     test('Design layout reopens an unmodified pick in the current website before the first draft', async t => {
         const {page, dialog, opener, edit, ids, requests} = await open(t, 320, 'flowers');
         assert.equal(await ids(), null);

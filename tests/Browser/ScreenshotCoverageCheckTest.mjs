@@ -109,7 +109,7 @@ export const chromium = { launch: async () => ({
         return {
             addInitScript: async () => {}, route: async () => {},
             newPage: async () => ({
-                setDefaultTimeout() {}, on() {},
+                setDefaultTimeout() {}, on() {}, waitForSelector: async () => {},
                 goto: async () => ({ status: () => 200 }), addStyleTag: async () => {},
                 evaluate: async () => ({ body_height: 100, body_width: 100, headings: 1, broken_images: 0, text_length: 100 }),
                 screenshot: async ({ path }) => {
@@ -176,4 +176,3 @@ test('Successful fake byte writes are counted only after screenshot and hash rea
         assert.ok(index.includes(`${expected} images, 0 failures`));assert.ok(!index.includes('FAILED:'));
     });
 });
-

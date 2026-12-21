@@ -264,7 +264,11 @@
             seePlans();
         }
 
+        const share = viewer.querySelector('[data-design-review-link]');
+        share.hidden = false;
         const preview = previewPane(viewer, keep, () => {
+            share.dataset.designReviewLink = new URL('/designs/' + selected.dataset.startDesign + '/review', location.origin).href;
+            share.disabled = false;
             note.textContent = 'Keep this design in this tab for your first page.';
         });
         const records = new Map(cards.map(card => [card, {
@@ -286,6 +290,8 @@
             viewer.querySelector('h3').textContent = titleOf(card);
             viewer.querySelectorAll('[data-gallery-step]').forEach(button => { button.disabled = designs.length < 2; });
             note.textContent = '';
+            share.disabled = true;
+            share.dataset.designReviewLink = '';
             preview.load(records.get(card));
         }
 

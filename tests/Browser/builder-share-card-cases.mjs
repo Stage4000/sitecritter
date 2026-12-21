@@ -85,6 +85,7 @@ export function registerShareCardCases({test, fixture, mount, origin, publicOrig
         assert.equal(await find('heading').textContent(), title);
         assert.equal(await find('excerpt').textContent(), intro);
         await find('layout="compact"').press('Space');
+        assert.equal(await page.locator('.layout-link[open]').count(), 0, 'social preview controls must not open public layout sharing');
         assert.equal(await find('cover').getAttribute('height'), '400');
         await find('layout="search"').press('Space');
         assert.ok(await find('cover').isHidden());
