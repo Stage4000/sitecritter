@@ -80,6 +80,8 @@ export function registerDraftScreenCases({test, editor, base}) {
         await page.waitForFunction(() => document.querySelector('[data-page-review] [data-website-section]').selectedIndex === 2);
         assert.ok(await top(desktop, 1) > 200);
         const previous = await top(phone, 1);
+        // Comparison can render before the editor catches up with the heading edit.
+        await control('pick').waitFor({state: 'visible'});
         await control('pick').press('Enter');
         await control('block').selectOption('3');
         await page.keyboard.press('Escape');
