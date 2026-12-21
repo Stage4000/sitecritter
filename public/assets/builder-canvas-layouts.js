@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=3';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
 
 // Try one layout on the author's block. A catalog row is display metadata,
 // never a replacement for the text, images, items or links in the draft.

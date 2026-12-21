@@ -1,4 +1,4 @@
-import {textFields} from './builder-canvas-find-text.js?v=2';
+import {textFields} from './builder-canvas-find-text.js?v=4';
 
 function layoutKey(block) {
     const layout = block?.style?.layout || (block?.type === 'form' && block.layout);

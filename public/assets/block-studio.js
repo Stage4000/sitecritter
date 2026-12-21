@@ -332,12 +332,13 @@
             paletteEmpty.textContent += ' Clear the goal to search across all blocks.';
         }
         if (clearRecentButton) clearRecentButton.hidden = !recentOnly || recentBlocks.length === 0;
-        if (paletteResultStatus) paletteResultStatus.textContent = count === 0
-            ? '0 matching blocks.' : String(start + 1) + '–' + Math.min(start + palettePageSize, count) + ' of ' + count + ' blocks.';
+        const matchCount = count === 1 ? '1 matching block.' : count + ' matching blocks.';
+        if (paletteResultStatus) paletteResultStatus.textContent = count < 2
+            ? matchCount : String(start + 1) + '–' + Math.min(start + palettePageSize, count) + ' of ' + count + ' blocks.';
         if (palettePagination) palettePagination.hidden = pages <= 1;
         if (palettePrevious) palettePrevious.disabled = palettePage === 0;
         if (paletteNext) paletteNext.disabled = palettePage >= pages - 1;
-        if (announce && !paletteResultStatus) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
+        if (announce && !paletteResultStatus) setStatus(matchCount);
     }
     function changePalettePage(offset) {
         palettePage += offset;
@@ -1932,7 +1933,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=37'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=38'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -2007,8 +2008,19 @@
                         // Starter text remains recognizable even when another block of
                         // this type cannot be inserted (full page or a contact form).
                         samples: () => catalog,
+                        available: () => browseCatalog.filter(entry => !choiceProblem(entry)),
                         hasAuthoredBlocks: authoredLayouts.size > 0,
                         get goal() { return paletteGoal; },
+                        // The finder hands the choice back to this picker. Its placement,
+                        // validation, previews and explicit insertion step still apply.
+                        reveal(entry) {
+                            if (palette.hidden || !catalog.includes(entry)) return;
+                            paletteSearch.value = entry.title;
+                            paletteSearch.dispatchEvent(new Event('input', {bubbles: true}));
+                            const item = Array.from(paletteOptions.querySelectorAll('[data-insert]'))
+                                .find(button => presetByButton.get(button) === entry);
+                            if (item && !item.disabled) item.focus();
+                        },
                         matchingLayouts() {
                             return new Set(matchingStarters(searchTerms()).map(entry => entry.content.style?.layout));
                         },

@@ -1,5 +1,5 @@
 import {fitPreview} from './builder-canvas-preview.js?v=6';
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=1';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
 
 // History uses the editor's renderer with the open page's settings. Old
 // images, links and form controls get the usual script-free preview policy.

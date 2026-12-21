@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=3';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
 
 export function preservePage(form) {
     return form.dataset.unsaved === 'true' || form.dataset.draftPaused === 'true'
