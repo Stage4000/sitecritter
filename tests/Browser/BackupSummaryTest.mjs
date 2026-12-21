@@ -236,6 +236,38 @@ async function followHistoryLink(page, link, target) {
     await page.locator(fragment + ':focus').waitFor({state:'attached'});
 }
 
+// Chromium can apply a native fragment after committing the new document.
+// Wait for that focus before sending the next key, including after a form GET.
+async function enterHistoryTarget(page, control, target) {
+    await control.and(page.locator(':focus')).waitFor({state:'visible'});
+    await Promise.all([
+        page.waitForURL(target.href,{waitUntil:'load'}),
+        page.keyboard.press('Enter'),
+    ]);
+    await page.locator(target.hash+':focus').waitFor({state:'visible'});
+}
+
+async function submitReference(page, field, reference, query) {
+    await field.fill(reference);
+    await enterHistoryTarget(page, field, new URL('/services/10?'+query+'#backup-history',origin));
+}
+
+async function jumpInHistory(page, link, fragment) {
+    assert.equal(await link.getAttribute('href'),fragment);
+    await link.focus();
+    await enterHistoryTarget(page,link,new URL(fragment,page.url()));
+}
+
+async function returnToLookup(page, record, name, field, fragment, expectedValue) {
+    const back=record.getByRole('link',{name,exact:true});
+    assert.equal(await back.getAttribute('href'),fragment);
+    assert.ok((await back.boundingBox()).height>=44);
+    await page.keyboard.press('Tab');
+    await enterHistoryTarget(page,back,new URL(fragment,page.url()));
+    assert.equal(await field.inputValue(),expectedValue);
+    assert.equal(await field.evaluate(input=>document.activeElement===input),true);
+}
+
 test('backup reference lookup by keyboard keeps exact recovery shortcuts and cannot find another service’s records',async t=>{
     const context=await browser.newContext({viewport:{width:320,height:950},colorScheme:'dark',javaScriptEnabled:false});
     t.after(()=>context.close());
@@ -259,65 +291,52 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const finder=page.getByRole('search',{name:'Find a saved backup'}),status=page.locator('#backup-history').getByRole('status');
     const recovery=page.getByRole('search',{name:'Find a restore request'});
     const recoveryInput=recovery.getByRole('searchbox',{name:'Find by restore request number'});
-    await recoveryInput.fill('#006');
-    await Promise.all([
-        page.waitForURL(origin+'/services/10?restore_reference=%23006#backup-history'),
-        recoveryInput.press('Enter'),
-    ]);
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
+    await submitReference(page,recoveryInput,'#006','restore_reference=%23006');
     assert.equal(await status.textContent(),'Showing restore request #6 on backup #38.');
     assert.equal(await page.locator('#backup-record-38').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
     const jumpToMatch=page.getByRole('link',{name:'Jump to matching request',exact:true});
-    assert.equal(await jumpToMatch.getAttribute('href'),'#restore-request-6');
-    await Promise.all([
-        page.waitForURL(url=>url.hash==='#restore-request-6',{waitUntil:'commit'}),
-        jumpToMatch.press('Enter'),
-    ]);
-    await page.locator('#restore-request-6:focus').waitFor({state:'visible'});
-    await recoveryInput.fill('8');
-    await Promise.all([
-        page.waitForURL(origin+'/services/10?restore_reference=8#backup-history'),
-        recoveryInput.press('Enter'),
-    ]);
+    const matchedRequest=page.locator('#restore-request-6');
+    assert.equal(await recoveryInput.getAttribute('aria-describedby'),await status.getAttribute('id'));
+    assert.equal(await finder.getByRole('searchbox').getAttribute('aria-describedby'),null);
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+    assert.ok(await page.locator('#backup-history').evaluate(history=>
+        document.documentElement.scrollWidth<=innerWidth && [...history.querySelectorAll('input[type=search],button,a')].every(el=>{
+            const box=el.getBoundingClientRect();
+            return box.width>0 && box.left>=0 && box.right<=innerWidth && box.height>=44;
+        })));
+    await page.locator('html').evaluate(el=>el.style.removeProperty('font-size'));
+    assert.deepEqual(await page.locator('#backup-history [id^="restore-request-"]').evaluateAll(rows=>rows.map(row=>row.id)),
+        ['restore-request-6','restore-request-7']);
+    assert.equal(await page.locator('#restore-request-7 a[href="#lookup-restore-reference"]').count(),0);
+    await jumpInHistory(page,jumpToMatch,'#restore-request-6');
+    await returnToLookup(page,matchedRequest,'Back to request search',recoveryInput,'#lookup-restore-reference','6');
+    assert.equal(page.url(),origin+'/services/10?restore_reference=%23006#lookup-restore-reference');
+    await submitReference(page,recoveryInput,'8','restore_reference=8');
     assert.match(await status.textContent(),/No saved restore request/);
+    assert.equal(await jumpToMatch.count(),0);
+    assert.equal(await page.locator('#restore-request-8, a[href="#lookup-restore-reference"]').count(),0);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
     const resetRestore=recovery.getByRole('link',{name:'Show all backups'});
     await followHistoryLink(page,resetRestore,'/services/10#backup-history');
     await page.locator('#backup-record-41').waitFor({state:'attached'});
-    // The browser's native hash focus can arrive after document commit.
-    // Let it finish before the next keyboard form takes focus.
-    await page.locator('#backup-history:focus').waitFor({state:'attached'});
     const field=finder.getByRole('searchbox',{name:'Find by backup reference'});
     assert.equal(await finder.getByRole('button',{name:'Find backup',exact:true}).isVisible(),true);
-    const submitReference=async (reference,encoded)=>{
-        // Native hash focus from a preceding navigation can land after DOM
-        // assertions resolve. It must settle before moving focus to the input.
-        await page.waitForLoadState('load');
-        const currentHash=new URL(page.url()).hash;
-        assert.ok(currentHash==='#backup-history'||currentHash==='#restore-request-7');
-        await page.locator(currentHash+':focus').waitFor({state:'visible'});
-        await field.fill(reference);
-        await field.and(page.locator(':focus')).waitFor({state:'visible'});
-        await Promise.all([
-            page.waitForURL(origin+'/services/10?backup_reference='+encoded+'#backup-history',{waitUntil:'commit'}),
-            page.keyboard.press('Enter'),
-        ]);
-        // After document commit Chromium may still be focusing the native hash target.
-        // Wait before sending any subsequent keypress to another control.
-        await page.locator('#backup-history:focus').waitFor({state:'attached'});
-    };
-    await submitReference('#0038','%230038');
+    await submitReference(page,field,'#0038','backup_reference=%230038');
     assert.equal(await status.textContent(),'Showing backup #38 for this service.');
+    assert.equal(await field.getAttribute('aria-describedby'),'backup-lookup-status');
+    assert.equal(await recoveryInput.getAttribute('aria-describedby'),null);
     const exactBackupJump=page.getByRole('link',{name:'Jump to matching backup',exact:true});
     assert.equal(await exactBackupJump.count(),1);
-    assert.equal(await exactBackupJump.getAttribute('href'),'#backup-record-38');
-    await exactBackupJump.press('Enter');
-    await page.locator('#backup-record-38:focus').waitFor({state:'visible'});
+    await jumpInHistory(page,exactBackupJump,'#backup-record-38');
     assert.equal(new URL(page.url()).searchParams.get('backup_reference'),'#0038');
+    await returnToLookup(page,page.locator('#backup-record-38'),'Back to backup search',field,'#lookup-backup-reference','38');
+    assert.equal(page.url(),origin+'/services/10?backup_reference=%230038#lookup-backup-reference');
     assert.equal(await page.locator('#backup-record-42').count(),0);
     await page.goto(origin+'/services/10#backup-history');
     await page.locator('#backup-history:focus').waitFor({state:'visible'});
-    await submitReference('#0042','%230042');
+    await submitReference(page,field,'#0042','backup_reference=%230042');
     assert.equal(await status.textContent(),'Showing backup #42 for this service.');
     assert.equal(await page.locator('[id^="backup-record-"]').count(),1);
     assert.equal(await page.locator('#backup-record-42').count(),1);
@@ -326,19 +345,8 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     assert.notEqual(await backupNote.getAttribute('download'),null);
     assert.equal(await page.locator('#backup-record-41').count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    // The preceding native search committed before its hash focus. Let the
-    // browser settle it before moving the keyboard to this in-page link.
-    await page.waitForLoadState('load');
-    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const exactRequestLink=page.getByRole('link',{name:'View restore request #7',exact:true});
-    assert.equal(await exactRequestLink.getAttribute('href'),'#restore-request-7');
-    await exactRequestLink.focus();
-    await exactRequestLink.and(page.locator(':focus')).waitFor({state:'visible'});
-    await Promise.all([
-        page.waitForURL(origin+'/services/10?backup_reference=%230042#restore-request-7',{waitUntil:'commit'}),
-        page.keyboard.press('Enter'),
-    ]);
-    await page.locator('#restore-request-7:focus').waitFor({state:'visible'});
+    await jumpInHistory(page,exactRequestLink,'#restore-request-7');
     const exactRestore=page.getByRole('region',{name:'Restore request #7',exact:true});
     assert.match(await exactRestore.innerText(),/on backup #41, outside the current filter/);
     assert.equal(await exactRestore.getByRole('link',{name:'Show backup #41',exact:true}).getAttribute('href'),
@@ -349,15 +357,14 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const restoreNote=exactRestore.getByRole('link',{name:'Download restore request #7 summary',exact:true});
     assert.equal(await restoreNote.getAttribute('href'),'/services/10?download_restore_note=7');
     assert.notEqual(await restoreNote.getAttribute('download'),null);
-    await submitReference('999','999');
+    await submitReference(page,field,'999','backup_reference=999');
+    assert.equal(await page.locator('a[href="#lookup-backup-reference"]').count(),0);
     assert.match(await status.textContent(),/No saved backup with that reference/);
     assert.equal(await exactBackupJump.count(),0);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
-    await submitReference('<script>','%3Cscript%3E');
+    await submitReference(page,field,'<script>','backup_reference=%3Cscript%3E');
     assert.match(await status.textContent(),/Enter a backup reference as a number/);
     assert.equal(await field.inputValue(),'');
-    // The invalid search loaded a new document; wait for its native hash focus.
-    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const showAll=finder.getByRole('link',{name:'Show all backups'});
     await followHistoryLink(page,showAll,'/services/10#backup-history');
     // Assert the native navigation actually loaded the unfiltered record list.
@@ -366,9 +373,7 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     await page.goto(origin+'/services/10?backup_reference=42#backup-history');
     await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const summaryShortcut=page.getByRole('link',{name:'View latest backup (#42)',exact:true});
-    assert.equal(await summaryShortcut.getAttribute('href'),'#backup-record-42');
-    await summaryShortcut.press('Enter');
-    await page.locator('#backup-record-42:focus').waitFor({state:'visible'});
+    await jumpInHistory(page,summaryShortcut,'#backup-record-42');
     assert.equal(new URL(page.url()).searchParams.get('backup_reference'),'42');
     const savedBackup=page.getByRole('link',{name:'Show backup #41',exact:true});
     await followHistoryLink(page,savedBackup,'/services/10?backup_reference=41#backup-record-41');
@@ -416,11 +421,7 @@ for (const width of [320, 1280]) {
         assert.equal(await recent.getAttribute('href'), '/services/10#backup-record-65');
         assert.equal(await page.locator('#restore-request-7').count(), 1);
         const restore = page.getByRole('searchbox', {name: 'Find by restore request number'});
-        await restore.fill('6');
-        await Promise.all([
-            page.waitForURL(url=>url.searchParams.get('restore_reference')==='6',{waitUntil:'commit'}),
-            restore.press('Enter'),
-        ]);
+        await submitReference(page,restore,'6','backup_page=2&restore_reference=6');
         assert.equal(page.url(),origin+'/services/10?backup_page=2&restore_reference=6#backup-history');
         assert.equal(await nav.count(), 0);
         assert.equal(await records.count(), 1);
@@ -433,11 +434,7 @@ for (const width of [320, 1280]) {
         await followHistoryLink(page,page.getByRole('link',{name:'Back to backup history',exact:true}),'/services/10?backup_page=2#backup-history');
         assert.equal(await records.count(),10);
         const lookup=page.getByRole('searchbox',{name:'Find by backup reference'});
-        await lookup.fill('999');
-        await Promise.all([
-            page.waitForURL(url=>url.searchParams.get('backup_reference')==='999',{waitUntil:'commit'}),
-            lookup.press('Enter'),
-        ]);
+        await submitReference(page,lookup,'999','backup_page=2&backup_reference=999');
         assert.equal(page.url(),origin+'/services/10?backup_page=2&backup_reference=999#backup-history');
         await page.getByText('No saved backup with that reference on this service.',{exact:true}).waitFor({state:'visible'});
         await followHistoryLink(page,page.getByRole('link',{name:'Back to backup history',exact:true}),'/services/10?backup_page=2#backup-history');
@@ -479,13 +476,19 @@ for (const width of [320, 1280]) {
         assert.equal(await status.textContent(),'Showing backups 11–19 of 19. Page 2 of 2.');
         assert.equal(await records.count(),9);
 
-        await restore.fill('6');
-        await Promise.all([
-            page.waitForURL(url=>url.searchParams.get('restore_reference')==='6',{waitUntil:'commit'}),
-            restore.press('Enter'),
-        ]);
-        assert.equal(page.url(),origin+'/services/10?backup_status=failed&backup_page=2&restore_reference=6#backup-history');
-        await page.locator('#backup-record-38 #restore-request-6').waitFor({state:'visible'});
+        await submitReference(page,restore,'6','backup_status=failed&backup_page=2&restore_reference=6');
+        const filteredMatch=page.locator('#backup-record-38 #restore-request-6');
+        await jumpInHistory(page,page.getByRole('link',{name:'Jump to matching request'}),'#restore-request-6');
+        await returnToLookup(page,filteredMatch,'Back to request search',restore,'#lookup-restore-reference','6');
+        assert.equal(page.url(),origin+'/services/10?backup_status=failed&backup_page=2&restore_reference=6#lookup-restore-reference');
+        const sameBackup=page.locator('#backup-record-38 [id^="restore-request-"]');
+        assert.deepEqual(await sameBackup.evaluateAll(items=>items.map(el=>el.id)),['restore-request-6','restore-request-5']);
+        await submitReference(page,restore,'5','backup_status=failed&backup_page=2&restore_reference=5');
+        assert.deepEqual(await sameBackup.evaluateAll(items=>items.map(el=>el.id)),['restore-request-5','restore-request-6']);
+        assert.equal(await filteredMatch.getByRole('link',{name:'Back to request search'}).count(),0);
+        assert.equal(await sameBackup.first().getByText('Matching request',{exact:true}).count(),1);
+        await jumpInHistory(page,page.getByRole('link',{name:'Jump to matching request'}),'#restore-request-5');
+        await returnToLookup(page,sameBackup.first(),'Back to request search',restore,'#lookup-restore-reference','5');
         const sourceBackup9=page.getByRole('region',{name:'Restore request #7',exact:true})
             .getByRole('link',{name:'Show backup #41',exact:true});
         await followHistoryLink(page,sourceBackup9,'/services/10?backup_status=failed&backup_page=2&backup_reference=41#backup-record-41');
@@ -494,11 +497,7 @@ for (const width of [320, 1280]) {
         await followHistoryLink(page,page.getByRole('link',{name:'Back to filtered backup history',exact:true}),'/services/10?backup_status=failed&backup_page=2#backup-history');
         assert.equal(await records.count(),9);
         const findBackup=page.getByRole('searchbox',{name:'Find by backup reference'});
-        await findBackup.fill('999');
-        await Promise.all([
-            page.waitForURL(url=>url.searchParams.get('backup_reference')==='999',{waitUntil:'commit'}),
-            findBackup.press('Enter'),
-        ]);
+        await submitReference(page,findBackup,'999','backup_status=failed&backup_page=2&backup_reference=999');
         assert.equal(page.url(),origin+'/services/10?backup_status=failed&backup_page=2&backup_reference=999#backup-history');
         await page.getByText('No saved backup with that reference on this service.',{exact:true}).waitFor({state:'visible'});
         await followHistoryLink(page,page.getByRole('link',{name:'Back to filtered backup history'}),'/services/10?backup_status=failed&backup_page=2#backup-history');

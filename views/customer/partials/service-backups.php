@@ -51,6 +51,14 @@
                 'completed' => 'Completed', 'failed' => 'Failed', 'cancelled' => 'Withdrawn',
                 default => 'Status unavailable',
             };
+            // Scope the search to the already authorized service history, never a global reference.
+            $hasLookup = static fn (mixed $value): bool => $value !== null && (!is_string($value) || trim($value) !== '');
+            $parseReference = static fn (mixed $value): int|false => is_string($value) && strlen($value) <= 32
+                && preg_match('/^#?([0-9]{1,19})$/D', trim($value), $match) === 1
+                ? $backupReference(ltrim($match[1], '0')) : false;
+            $restoreLookup = $restoreReferenceInput ?? null;
+            $restoreSearchActive = $hasLookup($restoreLookup);
+            $restoreTarget = $parseReference($restoreLookup);
             $restoresByBackup = [];
             $backupByRestore = [];
             $latestRestore = null;
@@ -60,28 +68,28 @@
                 if ($backupId === false || !isset($visibleBackupReferences[$backupId])) {
                     continue;
                 }
-                $restoresByBackup[$backupId][] = $restore;
                 $restoreId = $backupReference($restore['id'] ?? null);
+                // Keep the requested item first without disturbing the order
+                // of its siblings or the independent latest activity shortcut.
+                if ($restoreTarget !== false && $restoreId === $restoreTarget && isset($restoresByBackup[$backupId])) {
+                    array_unshift($restoresByBackup[$backupId], $restore);
+                } else {
+                    $restoresByBackup[$backupId][] = $restore;
+                }
                 if ($restoreId !== false) $backupByRestore[$restoreId] = $backupId;
                 if ($restoreId !== false && ($latestRestoreReference === false || $restoreId > $latestRestoreReference)) {
                     $latestRestore = $restore;
                     $latestRestoreReference = $restoreId;
                 }
             }
-            // Scope the search to the already authorized service history, never a global reference.
-            $hasLookup = static fn (mixed $value): bool => $value !== null && (!is_string($value) || trim($value) !== '');
-            $parseReference = static fn (mixed $value): int|false => is_string($value) && strlen($value) <= 32
-                && preg_match('/^#?([0-9]{1,19})$/D', trim($value), $match) === 1
-                ? $backupReference(ltrim($match[1], '0')) : false;
-            $restoreLookup = $restoreReferenceInput ?? null;
-            $restoreSearchActive = $hasLookup($restoreLookup);
-            $restoreTarget = $parseReference($restoreLookup);
             $backupLookup = $backupReferenceInput ?? null;
             $backupSearchActive = !$restoreSearchActive && $hasLookup($backupLookup);
             $lookupReference = $backupSearchActive ? $parseReference($backupLookup) : false;
             $selectedBackup = $restoreSearchActive && $restoreTarget !== false
                 ? ($backupByRestore[$restoreTarget] ?? false) : $lookupReference;
             $historyFiltered = $backupSearchActive || $restoreSearchActive;
+            $showBackupLookup = count($service['backups']) > 1 || $backupSearchActive;
+            $showRestoreLookup = $backupByRestore !== [] || $restoreSearchActive;
             $statusOptions = [''=>'All statuses','completed'=>'Completed','failed'=>'Failed','pending'=>'Queued or running','restore-request'=>'Has a saved restore request'];
             $statusInput = $backupStatusInput ?? '';
             $validBackupStatus = is_string($statusInput) && array_key_exists($statusInput, $statusOptions);
@@ -247,52 +255,56 @@
                             <?php if (!$validBackupStatus): ?><p class="small site-backup-muted mb-0" role="status">That backup status isn’t available. Showing all statuses.</p><?php endif; ?>
                             <?php if ($savedStatusFilter !== ''): ?><p class="small site-backup-muted mb-0" role="status"><?= $backupCount ?> of <?= count($service['backups']) ?> saved backups <?= $savedStatusFilter === 'restore-request' ? 'have a saved restore request' : 'match this status' ?>.</p><?php endif; ?>
                         <?php endif; ?>
-                        <?php if (count($service['backups']) > 1 || $backupSearchActive): ?>
-                            <form method="get" role="search" aria-label="Find a saved backup" action="<?= e($backupHistoryPath) ?>#backup-history">
-                                <?php foreach ($lookupScope as $key => $value): ?>
-                                    <input type="hidden" name="<?= e($key) ?>" value="<?= e($value) ?>">
-                                <?php endforeach; ?>
-                                <label for="lookup-backup-reference" class="form-label">Find by backup reference</label>
-                                <div class="d-flex flex-wrap gap-2 align-items-center">
-                                    <input type="search" name="backup_reference" id="lookup-backup-reference" class="form-control flex-grow-1" style="width:auto;min-width:min(9rem,100%);max-width:100%;min-height:44px"
-                                           maxlength="21" placeholder="For example, #41" value="<?= e($lookupReference === false ? '' : (string) $lookupReference) ?>">
-                                    <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Find backup</button>
-                                    <?php if ($backupSearchActive): ?><a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>#backup-history">Show all backups</a><?php endif; ?>
-                                </div>
-                            </form>
+                        <?php if ($showBackupLookup || $showRestoreLookup): ?>
+                            <div class="site-backup-lookups">
+                                <?php if ($showBackupLookup): ?>
+                                    <form method="get" role="search" aria-label="Find a saved backup" action="<?= e($backupHistoryPath) ?>#backup-history">
+                                        <?php foreach ($lookupScope as $key => $value): ?>
+                                            <input type="hidden" name="<?= e($key) ?>" value="<?= e($value) ?>">
+                                        <?php endforeach; ?>
+                                        <label for="lookup-backup-reference" class="form-label fw-semibold">Find by backup reference</label>
+                                        <div class="site-backup-fields">
+                                            <input type="search" name="backup_reference" id="lookup-backup-reference" class="form-control"<?= $backupSearchActive ? ' aria-describedby="backup-lookup-status"' : '' ?>
+                                                   maxlength="21" placeholder="e.g. #41" value="<?= e($lookupReference === false ? '' : (string) $lookupReference) ?>">
+                                            <button type="submit" class="btn btn-outline-primary">Find backup</button>
+                                            <?php if ($backupSearchActive): ?><a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>#backup-history">Show all backups</a><?php endif; ?>
+                                        </div>
+                                    </form>
+                                <?php endif; ?>
+                                <?php if ($showRestoreLookup): ?>
+                                    <form method="get" role="search" aria-label="Find a restore request" action="<?= e($backupHistoryPath) ?>#backup-history">
+                                        <?php foreach ($lookupScope as $key => $value): ?>
+                                            <input type="hidden" name="<?= e($key) ?>" value="<?= e($value) ?>">
+                                        <?php endforeach; ?>
+                                        <label for="lookup-restore-reference" class="form-label fw-semibold">Find by restore request number</label>
+                                        <div class="site-backup-fields">
+                                            <input type="search" name="restore_reference" id="lookup-restore-reference" class="form-control"<?= $restoreSearchActive ? ' aria-describedby="backup-lookup-status"' : '' ?>
+                                                   maxlength="21" placeholder="e.g. #7" value="<?= e($restoreTarget === false ? '' : (string) $restoreTarget) ?>">
+                                            <button type="submit" class="btn btn-outline-primary">Find request</button>
+                                            <?php if ($restoreSearchActive): ?><a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>#backup-history">Show all backups</a><?php endif; ?>
+                                        </div>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
                         <?php endif; ?>
-                        <?php if ($backupByRestore !== [] || $restoreSearchActive): ?>
-                            <form method="get" role="search" aria-label="Find a restore request" action="<?= e($backupHistoryPath) ?>#backup-history">
-                                <?php foreach ($lookupScope as $key => $value): ?>
-                                    <input type="hidden" name="<?= e($key) ?>" value="<?= e($value) ?>">
-                                <?php endforeach; ?>
-                                <label for="lookup-restore-reference" class="form-label">Find by restore request number</label>
-                                <div class="d-flex flex-wrap gap-2 align-items-center">
-                                    <input type="search" name="restore_reference" id="lookup-restore-reference" class="form-control flex-grow-1" style="width:auto;min-width:min(9rem,100%);max-width:100%;min-height:44px"
-                                           maxlength="21" placeholder="For example, #7" value="<?= e($restoreTarget === false ? '' : (string) $restoreTarget) ?>">
-                                    <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Find request</button>
-                                    <?php if ($restoreSearchActive): ?><a class="site-link site-backup-jump" href="<?= e($backupHistoryPath) ?>#backup-history">Show all backups</a><?php endif; ?>
-                                </div>
-                            </form>
-                        <?php endif; ?>
-                        <?php if ($restoreSearchActive): ?>
-                            <p class="small site-backup-muted mb-0" role="status"><?= e(match (true) {
-                                $restoreTarget === false => 'Enter a restore request number, with or without #.',
-                                $selectedBackup === false => 'No saved restore request with that number on this service.',
-                                default => 'Showing restore request #' . $restoreTarget . ' on backup #' . $selectedBackup . '.',
-                            }) ?></p>
-                            <?php if ($selectedBackup !== false): ?>
-                                <p class="mb-0"><a class="site-link site-backup-jump" href="#restore-request-<?= $restoreTarget ?>">Jump to matching request</a></p>
-                            <?php endif; ?>
-                        <?php elseif ($backupSearchActive): ?>
-                            <p class="small site-backup-muted mb-0" role="status"><?= e(match (true) {
-                                $lookupReference === false => 'Enter a backup reference as a number, with or without #.',
-                                $backupHistory === [] => 'No saved backup with that reference on this service.',
-                                default => 'Showing backup #' . $lookupReference . ' for this service.',
-                            }) ?></p>
-                            <?php if ($lookupReference !== false && $backupHistory !== []): ?>
-                                <p class="mb-0"><a class="site-link site-backup-jump" href="#backup-record-<?= $lookupReference ?>">Jump to matching backup</a></p>
-                            <?php endif; ?>
+                        <?php if ($historyFiltered): ?>
+                            <div class="site-backup-result">
+                                <p class="small fw-semibold mb-0" id="backup-lookup-status" role="status"><?= e(match (true) {
+                                    $restoreSearchActive && $restoreTarget === false => 'Enter a restore request number, with or without #.',
+                                    $restoreSearchActive && $selectedBackup === false => 'No saved restore request with that number on this service.',
+                                    $restoreSearchActive => 'Showing restore request #' . $restoreTarget . ' on backup #' . $selectedBackup . '.',
+                                    $lookupReference === false => 'Enter a backup reference as a number, with or without #.',
+                                    $backupHistory === [] => 'No saved backup with that reference on this service.',
+                                    default => 'Showing backup #' . $lookupReference . ' for this service.',
+                                }) ?></p>
+                                <?php if ($backupHistory !== []): ?>
+                                    <?php if ($restoreSearchActive): ?>
+                                        <a class="site-link site-backup-jump small" href="#restore-request-<?= $restoreTarget ?>">Jump to matching request</a>
+                                    <?php else: ?>
+                                        <a class="site-link site-backup-jump small" href="#backup-record-<?= $lookupReference ?>">Jump to matching backup</a>
+                                    <?php endif; ?>
+                                <?php endif; ?>
+                            </div>
                         <?php elseif (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php elseif ($backupHistory === []): ?>
@@ -300,36 +312,6 @@
                         <?php endif; ?>
                         <?php if ($historyFiltered && $lookupScope !== []): ?>
                             <p class="mb-0"><a class="site-link site-backup-jump" href="<?= e($pageUrl($page)) ?>#backup-history"><?= $savedStatusFilter !== '' ? 'Back to filtered backup history' : 'Back to backup history' ?></a></p>
-                        <?php endif; ?>
-                        <?php if ($restoreOutsideHistory): ?>
-                            <section class="site-backup-record site-backup-restore-target rounded p-3"
-                                     id="restore-request-<?= $latestRestoreReference ?>" tabindex="-1"
-                                     aria-labelledby="outside-restore-heading">
-                                <h3 class="h6 mb-2" id="outside-restore-heading">Restore request #<?= $latestRestoreReference ?></h3>
-                                <p class="small site-backup-muted mb-2">This request is on backup #<?= $latestRestoreBackup ?>, outside the current <?= $historyFiltered || $savedStatusFilter !== '' ? 'filter' : 'page' ?>.</p>
-                                <p class="small mb-2">
-                                    Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
-                                    <?php if (($latestRestoreTimes['requested'] ?? null) !== null): ?> · Requested <?= e($latestRestoreTimes['requested']) ?><?php endif; ?>
-                                </p>
-                                <?php if (($latestRestoreTimes['outcome'] ?? null) !== null): ?>
-                                    <p class="small site-backup-muted mb-2">Outcome recorded: <?= e($latestRestoreTimes['outcome']) ?></p>
-                                <?php elseif ($latestRestoreTimes['terminal'] ?? false): ?>
-                                    <p class="small site-backup-muted mb-2">Outcome time unavailable.</p>
-                                <?php endif; ?>
-                                <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($latestRestore, $clock)) !== null): ?>
-                                    <p class="small site-backup-muted mb-2">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</p>
-                                <?php endif; ?>
-                                <?php if (($failure = \App\Services\BackupRecoveryScope::savedFailureExplanation($latestRestore)) !== null): ?>
-                                    <p class="small site-backup-muted mb-2"><?= e($failure) ?></p>
-                                <?php endif; ?>
-                                <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)) !== null): ?>
-                                    <p class="small mb-2"><?= e($note) ?></p>
-                                <?php endif; ?>
-                                <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath . '?' . http_build_query($lookupScope + ['backup_reference' => $latestRestoreBackup], '', '&', PHP_QUERY_RFC3986) . '#backup-record-' . $latestRestoreBackup) ?>">Show backup #<?= $latestRestoreBackup ?></a>
-                                <?php if (!empty($showSavedBackupDownloads)): ?>
-                                    <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $latestRestoreReference) ?>">Download restore request #<?= $latestRestoreReference ?> summary</a>
-                                <?php endif; ?>
-                            </section>
                         <?php endif; ?>
                         <?php if (!$historyFiltered && $pageCount > 1): ?>
                             <nav class="d-flex flex-wrap align-items-center gap-3" aria-label="Backup history pages">
@@ -340,10 +322,11 @@
                         <?php endif; ?>
                         <?php foreach ($backupHistory as $backup): ?>
                             <?php $reference = $backupReference($backup['id'] ?? null); ?>
-                            <div class="rounded p-3 site-backup-record"<?= $reference === false ? '' : ' id="backup-record-' . $reference . '" tabindex="-1"' ?>>
+                            <?php $matchedBackup = $lookupReference !== false && $reference === $lookupReference; ?>
+                            <div class="rounded p-3 site-backup-record<?= $matchedBackup ? ' site-backup-match' : '' ?>"<?= $reference === false ? '' : ' id="backup-record-' . $reference . '" tabindex="-1"' ?>>
                                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                                     <div>
-                                        <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
+                                        <div class="fw-semibold"><?= e(ucfirst($backup['backup_type'])) ?> backup</div>
                                         <div class="small site-backup-muted"><?= e((string) $backup['created_at']) ?></div>
                                         <?php if ($reference !== false): ?>
                                             <div class="small site-backup-muted">Backup reference #<?= $reference ?></div>
@@ -351,6 +334,9 @@
                                     </div>
                                     <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
                                 </div>
+                                <?php if ($matchedBackup): ?>
+                                    <a class="site-link site-backup-jump small" href="#lookup-backup-reference"><span aria-hidden="true">↑</span> Back to backup search</a>
+                                <?php endif; ?>
                                 <?php if (($backup['status'] ?? '') === 'completed'): ?>
                                     <div class="small site-backup-muted">Recorded coverage: <?= e(\App\Services\BackupRecoveryScope::savedCoverageLabel($backup['content_summary'] ?? null)) ?></div>
                                     <?php if ($reference !== false && isset($recordedPageCounts[$reference])): ?>
@@ -369,8 +355,12 @@
                                         <div class="fw-semibold small">Recovery activity for this backup</div>
                                         <ul class="small mb-0 ps-3">
                                             <?php foreach ($restoresByBackup[$reference] as $restore): ?>
-                                                <?php $restoreReference = $backupReference($restore['id'] ?? null); ?>
-                                                <li<?= $restoreReference === false ? '' : ' class="site-backup-restore-target" id="restore-request-' . $restoreReference . '" tabindex="-1"' ?>>
+                                                <?php
+                                                    $restoreReference = $backupReference($restore['id'] ?? null);
+                                                    $matchedRestore = $restoreTarget !== false && $restoreReference === $restoreTarget;
+                                                ?>
+                                                <li<?php if ($restoreReference !== false): ?> class="site-backup-restore-target<?= $matchedRestore ? ' site-backup-match' : '' ?>" id="restore-request-<?= $restoreReference ?>" tabindex="-1"<?php endif; ?>>
+                                                    <?php if ($matchedRestore): ?><strong class="d-block">Matching request</strong><?php endif; ?>
                                                     <?= e($restoreStatusLabel($restore['status'] ?? null)) ?>
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
                                                     <?php $restoreTimes = \App\Services\BackupRecoveryScope::savedRestoreTimes($restore, $clock); ?>
@@ -388,6 +378,9 @@
                                                     <?php endif; ?>
                                                     <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($restore)) !== null): ?>
                                                         <?= e($note) ?>
+                                                    <?php endif; ?>
+                                                    <?php if ($matchedRestore): ?>
+                                                        <div><a class="site-link site-backup-jump" href="#lookup-restore-reference"><span aria-hidden="true">↑</span> Back to request search</a></div>
                                                     <?php endif; ?>
                                                     <?php if ($restoreReference !== false && !empty($showSavedBackupDownloads)): ?>
                                                         <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $restoreReference) ?>">Download restore request #<?= $restoreReference ?> summary</a>
@@ -408,6 +401,39 @@
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
+                        <?php if ($restoreOutsideHistory): ?>
+                            <section class="site-backup-record site-backup-restore-target rounded p-3"
+                                     id="restore-request-<?= $latestRestoreReference ?>" tabindex="-1"
+                                     aria-labelledby="outside-restore-heading">
+                                <p class="small fw-semibold site-backup-muted mb-1">Other activity on this service</p>
+                                <h3 class="h6 mb-2" id="outside-restore-heading">Restore request #<?= $latestRestoreReference ?></h3>
+                                <p class="small site-backup-muted mb-2">This request is on backup #<?= $latestRestoreBackup ?>, outside the current <?= $historyFiltered || $savedStatusFilter !== '' ? 'filter' : 'page' ?>.</p>
+                                <p class="small mb-2">
+                                    Status: <?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?>
+                                    <?php if (($latestRestoreTimes['requested'] ?? null) !== null): ?> · Requested <?= e($latestRestoreTimes['requested']) ?><?php endif; ?>
+                                </p>
+                                <?php if (($latestRestoreTimes['outcome'] ?? null) !== null): ?>
+                                    <p class="small site-backup-muted mb-2">Outcome recorded: <?= e($latestRestoreTimes['outcome']) ?></p>
+                                <?php elseif ($latestRestoreTimes['terminal'] ?? false): ?>
+                                    <p class="small site-backup-muted mb-2">Outcome time unavailable.</p>
+                                <?php endif; ?>
+                                <?php if (($duration = \App\Services\BackupRecoveryScope::savedExecutionTime($latestRestore, $clock)) !== null): ?>
+                                    <p class="small site-backup-muted mb-2">Recorded execution time: <?= e($duration) ?>. This does not measure website downtime.</p>
+                                <?php endif; ?>
+                                <?php if (($failure = \App\Services\BackupRecoveryScope::savedFailureExplanation($latestRestore)) !== null): ?>
+                                    <p class="small site-backup-muted mb-2"><?= e($failure) ?></p>
+                                <?php endif; ?>
+                                <?php if (($note = \App\Services\BackupRecoveryScope::savedWithdrawalExplanation($latestRestore)) !== null): ?>
+                                    <p class="small mb-2"><?= e($note) ?></p>
+                                <?php endif; ?>
+                                <div class="d-flex flex-wrap column-gap-3">
+                                    <a class="site-link site-backup-jump" href="<?= e($backupHistoryPath . '?' . http_build_query($lookupScope + ['backup_reference' => $latestRestoreBackup], '', '&', PHP_QUERY_RFC3986) . '#backup-record-' . $latestRestoreBackup) ?>">Show backup #<?= $latestRestoreBackup ?></a>
+                                    <?php if (!empty($showSavedBackupDownloads)): ?>
+                                        <a class="site-link site-backup-jump" download href="<?= e($backupHistoryPath . '?download_restore_note=' . $latestRestoreReference) ?>">Download restore request #<?= $latestRestoreReference ?> summary</a>
+                                    <?php endif; ?>
+                                </div>
+                            </section>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -427,6 +453,44 @@
 .site-backup-panel .site-backup-muted { color: var(--backup-muted); }
 .site-backup-panel .site-backup-error { color: var(--backup-error); }
 .site-backup-panel .site-backup-jump { display: inline-block; min-height: 44px; max-width: 100%; padding-block: .5rem; overflow-wrap: anywhere; }
+.site-backup-lookups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 1rem;
+}
+.site-backup-lookups form { min-width: 0; }
+.site-backup-fields { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.site-backup-fields .form-control {
+    flex: 1 1 6.5rem;
+    min-width: min(100%, 6.5rem);
+    min-height: 44px;
+    background: var(--backup-panel);
+    color: var(--backup-ink);
+    border-color: var(--backup-muted);
+    scroll-margin-block-start: 4rem;
+}
+.site-backup-fields .form-control::placeholder { color: var(--backup-muted); }
+.site-backup-fields .btn { min-height: 44px; }
+.site-backup-result {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 1rem;
+    padding: .625rem 1rem;
+    background: var(--backup-record);
+    border-radius: .5rem;
+}
+.site-backup-panel .site-backup-match {
+    border-inline-start: 4px solid var(--dash-action, var(--backup-error));
+    background: var(--backup-panel);
+}
+.site-backup-panel li.site-backup-match { list-style: none; margin-inline-start: -1rem; padding: .75rem; border-radius: .375rem; }
+.site-backup-panel :is(.site-backup-jump, .site-backup-fields input, .site-backup-fields button):focus-visible {
+    outline: 2px solid var(--backup-ink);
+    outline-offset: 2px;
+    box-shadow: none;
+}
 .site-backup-panel :is(.site-backup-record[id], .site-backup-restore-target) { scroll-margin-top: 1rem; }
 .site-backup-panel :is(.site-backup-record, .site-backup-restore-target):target { outline: 2px solid var(--backup-ink); outline-offset: 2px; }
 @media (prefers-color-scheme: dark) {
