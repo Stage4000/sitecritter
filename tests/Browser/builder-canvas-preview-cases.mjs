@@ -307,7 +307,7 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         const editor = page.locator('dialog.visual-editor');
         await editor.frameLocator('[data-canvas-preview] iframe:visible').getByText('Before opening the editor').waitFor();
         const count = loads.length;
-        assert.deepEqual([...loads].sort(), ['button-links', 'contact', 'design', 'dock', 'find', 'image-review', 'items', 'layers', 'layouts', 'library', 'links', 'locate', 'media', 'organize', 'page', 'page', 'photos', 'place', 'release', 'samples', 'selection-list', 'site', 'starters', 'style-match', 'styles', 'try', 'workflow']
+        assert.deepEqual([...loads].sort(), ['button-links', 'contact', 'design', 'dock', 'find', 'finder', 'image-review', 'items', 'layers', 'layouts', 'library', 'links', 'locate', 'media', 'organize', 'page', 'page', 'photos', 'place', 'release', 'samples', 'selection-list', 'site', 'starters', 'style-match', 'styles', 'try', 'workflow']
             .map(name => '/assets/builder-canvas-' + name + '.css'), 'only the failed stylesheet is retried');
         await editor.locator('[data-canvas-done]').click();
         await open.press('Enter');

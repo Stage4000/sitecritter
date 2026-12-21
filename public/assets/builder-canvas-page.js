@@ -149,6 +149,10 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
         if (!opener.hidden) find('[data-share-state]').textContent = !share.value ? 'Off' : share.value === 'text' ? 'Text only' : 'With photo';
     }
 
+    dialog.addEventListener('builder:inspect-tools', () => {
+        shareSummary();
+        updateAddress();
+    }, {signal});
     opener.addEventListener('click', () => {
         shareSummary();
         if (opener.hidden || dialog.querySelector('.share-editor[open]')) return;

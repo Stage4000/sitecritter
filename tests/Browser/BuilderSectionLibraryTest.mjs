@@ -340,7 +340,7 @@ test('the shared picker renders only 24 of 1000 matching blocks and stays keyboa
  assert.match(await cards.first().textContent(),/Synthetic 0025/);
  await search.fill('synthetic 1000');
  assert.equal(await cards.count(),1);
- assert.equal(await status.textContent(),'1–1 of 1 blocks.');
+ assert.equal(await status.textContent(),'1 matching block.');
  await e.page.keyboard.press('Enter');
  assert.equal(e.posts.length,0);
  await e.page.keyboard.press('ArrowDown');

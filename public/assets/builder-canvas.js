@@ -4,31 +4,32 @@ import {createInspector} from './builder-canvas-inspector.js?v=15';
 import {connectFormTest} from './builder-canvas-form-test.js?v=1';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=8';
-import {tryBlock} from './builder-canvas-try.js?v=2';
+import {createCanvasTools} from './builder-canvas-tools.js?v=9';
+import {tryBlock} from './builder-canvas-try.js?v=3';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=5';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
-import {createPageSettings} from './builder-canvas-page.js?v=9';
-import {connectOrganizer} from './builder-canvas-organize.js?v=2';
-import {connectStyleMatch} from './builder-canvas-style-match.js?v=1';
-import {connectItemOrder} from './builder-canvas-item-order.js?v=1';
-import {connectPageFind} from './builder-canvas-find.js?v=4';
+import {createPageSettings} from './builder-canvas-page.js?v=10';
+import {connectOrganizer} from './builder-canvas-organize.js?v=3';
+import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
+import {connectItemOrder} from './builder-canvas-item-order.js?v=2';
+import {connectPageFind} from './builder-canvas-find.js?v=5';
 import {revealMatch} from './builder-canvas-match.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=1';
-import {connectSiteDesign} from './builder-canvas-site.js?v=8';
+import {connectSiteDesign} from './builder-canvas-site.js?v=9';
 import {connectCanvasSave} from './builder-canvas-save.js?v=4';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectBlockPlacement} from './builder-canvas-place.js?v=1';
-import {connectPageHistory} from './builder-canvas-history.js?v=2';
+import {connectPageHistory} from './builder-canvas-history.js?v=3';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
 import {connectReleasePanel} from './builder-canvas-release.js?v=8';
-import {connectStarterText} from './builder-canvas-samples.js?v=1';
+import {connectStarterText} from './builder-canvas-samples.js?v=2';
 import {connectImageReview} from './builder-canvas-image-review.js?v=2';
-import {connectButtonReview} from './builder-canvas-button-links.js?v=1';
-import {browseLayouts} from './builder-canvas-layouts.js?v=3';
+import {connectButtonReview} from './builder-canvas-button-links.js?v=2';
+import {connectCanvasFinder} from './builder-canvas-finder.js?v=1';
+import {browseLayouts} from './builder-canvas-layouts.js?v=4';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
@@ -295,6 +296,10 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             }
             requestPreview(true);
         },
+    });
+    const finder = connectCanvasFinder({
+        dialog, signal, read, payload, library, prepare, showPage, pick: pickMatch,
+        commit: inline.commit, openLibrary: tools.openLibrary, previewDocument,
     });
     const browse = find('[data-browse-layouts]');
     browse.addEventListener('click', () => {
@@ -757,7 +762,11 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         }
         if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
         const key = event.key.toLowerCase();
-        if (key === 's') {
+        if (key === 'k' && !event.shiftKey && !event.repeat && !event.target.isContentEditable
+            && (event.target.closest('dialog') === dialog || event.target.ownerDocument === previewDocument())) {
+            event.preventDefault();
+            finder();
+        } else if (key === 's') {
             event.preventDefault();
             event.stopPropagation();
             saving.save();

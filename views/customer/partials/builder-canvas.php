@@ -32,8 +32,9 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
-    <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-finder.css?v=1">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=3">
     <template data-page-destinations>
         <?php foreach (($page_destinations ?? []) as $destinationPath => $destinationLabel): ?>
@@ -50,6 +51,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                         <strong data-canvas-page></strong>
                         <span data-canvas-save-state role="status"></span>
                     </div>
+                    <?php require __DIR__ . '/builder-canvas-finder.php'; ?>
                 </div>
                 <div class="visual-devices" role="group" aria-label="Canvas width">
                     <button type="button" data-device="fit" aria-pressed="true" aria-label="Fit" title="Fit available width"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M4 12h16m-3-3 3 3-3 3M7 9l-3 3 3 3"/></svg><span>Fit</span></button>

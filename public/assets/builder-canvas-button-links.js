@@ -25,6 +25,7 @@ export function connectButtonReview(tools, {sections, saved, showButton, publish
     function availability() {
         settings.hidden = !publicPage() || !tools.read().blocks.length || !buttonRows(sections.start()).length;
     }
+    dialog.addEventListener('builder:inspect-tools', availability, {signal});
     const drawer = new MutationObserver(availability);
     drawer.observe(settings.closest('[data-visual-page]'), {attributeFilter: ['hidden']});
     signal.addEventListener('abort', () => drawer.disconnect(), {once: true});

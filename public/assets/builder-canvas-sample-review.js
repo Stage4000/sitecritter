@@ -1,6 +1,6 @@
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
-import {sampleChanges, sampleError} from './builder-canvas-sample-text.js?v=1';
-import {samplePreview} from './builder-canvas-sample-preview.js?v=1';
+import {sampleChanges, sampleError} from './builder-canvas-sample-text.js?v=2';
+import {samplePreview} from './builder-canvas-sample-preview.js?v=2';
 
 function element(tag, text) {
     const node = document.createElement(tag);

@@ -1,4 +1,4 @@
-import {draftPreview} from './builder-canvas-draft-preview.js?v=1';
+import {draftPreview} from './builder-canvas-draft-preview.js?v=3';
 import {matchRange} from './builder-canvas-match-range.js?v=1';
 
 function highlight(doc, block, match) {

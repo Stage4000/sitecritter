@@ -1,5 +1,9 @@
-/* Keep normal editing hints and error recovery in the canvas toolbar. */
+/* The inspector can be resized independently of the window. Measure the
+   actual space over the canvas before adding counts and extra shortcuts. */
+.visual-summary { container: canvas-actions / inline-size; }
 .visual-summary .sample-shortcut {
+    white-space: nowrap;
+    flex-shrink: 0;
     gap: .45rem;
     background: var(--canvas-glow);
     color: var(--studio-accent);
@@ -15,16 +19,36 @@
 .visual-summary:has([data-location]:not([hidden]), [data-canvas-retry]:not([hidden])) .sample-shortcut,
 .visual-summary:has(+ [data-canvas-preview][aria-busy=true]) .sample-shortcut,
 .visual-summary:has([data-canvas-status]:not([data-edit-hint])) .sample-shortcut { display: none; }
-@container visual (max-width: 82em) {
+@container canvas-actions (max-width: 57rem) {
     .visual-summary:has(.sample-shortcut:not([hidden])):has(+ [data-canvas-preview][aria-busy=false]):not(:has([data-canvas-retry]:not([hidden]))) [data-edit-hint] {
         position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
     }
 }
-@container visual (max-width: 34em) {
-    .visual-summary .sample-shortcut { min-height: 36px; padding: .25rem .55rem; }
+@container canvas-actions (max-width: 43rem) {
+    .visual-summary .visual-site-action { display: none; }
 }
-@container visual (max-width: 19em) {
-    .sample-shortcut span { display: none; }
+@container canvas-actions (max-width: 30rem) {
+    .visual-summary .sample-shortcut { min-height: 40px; padding: .25rem .55rem; }
+    .visual-summary .sample-shortcut [data-photo-total],
+    .visual-summary [data-sample-open=stage] span { display: none; }
+}
+@container canvas-actions (max-width: 23rem) {
+    .visual-summary [data-images-stage] .stage-photos,
+    .visual-summary:has(.sample-shortcut:not([hidden])) [data-canvas-width] { display: none; }
+}
+@container canvas-actions (max-width: 16rem) {
+    .visual-summary .sample-shortcut { padding-inline: .3rem; font-size: .77rem; }
+    .visual-summary [data-sample-open=stage] svg { display: none; }
+}
+@container canvas-actions (max-width: 12rem) {
+    .visual-summary .sample-shortcut {
+        padding-inline: 2px;
+        flex-shrink: 1;
+        min-width: min-content;
+        font-size: clamp(.625rem, 9cqi, .77rem);
+        white-space: normal;
+        overflow-wrap: normal;
+    }
 }
 @container dock-stage (min-height: 166px) and (max-height: 220px) {
     .visual-summary:has(.sample-shortcut:not([hidden])):has(+ .visual-preview iframe):has([data-edit-hint]) {

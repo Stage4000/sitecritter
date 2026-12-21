@@ -8,6 +8,22 @@ split. The up and down buttons adjust the height in smaller steps.
 Escape cancels a drag or closes the open drawer. The back arrow returns
 to the full page form with your edits intact.
 
+## Find a tool, a phrase or a block
+
+Choose the magnifying glass next to the page name, or press **Ctrl K**
+(**⌘ K** on Mac). Use the up and down arrows to move through results,
+**Page Up** or **Page Down** to skip a group and **Enter** to open a result.
+**Escape** closes search and returns to the control you were using.
+
+- **Tools** opens settings and reviews available for the current page. Try
+  “SEO” for the search listing or “logo” for the site header.
+- **On page** finds blocks and editable text in this draft. Search for a
+  price or a phrase and pick the matching field to select the text in
+  Block settings. Draft-only blocks are labeled.
+- **Add blocks** shows library choices that fit the current page. Picking
+  a result opens **Add block** with the matching tile focused. Review its
+  position and select the tile to insert it. Close the picker to cancel.
+
 ## Build a page
 
 1. Choose **Add block**, search by task or browse a category. With a block

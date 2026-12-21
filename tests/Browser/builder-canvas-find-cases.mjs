@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerLayerCases} from './builder-canvas-layer-cases.mjs';
+import {registerFinderCases} from './builder-canvas-finder-cases.mjs';
 
 export function registerCanvasFindCases({test, fixture, mount, origin, publicOrigin, base}) {
     const path = base + '/pages/1';
@@ -58,6 +59,7 @@ export function registerCanvasFindCases({test, fixture, mount, origin, publicOri
     }
 
     registerLayerCases({test, start, base});
+    registerFinderCases({test, start, fixture, mount, origin, publicOrigin, base});
 
     test('Canvas find searches body copy from Layers, navigates by keyboard and leaves the draft alone on cancel or jump', async t => {
         const {page, editor, item, query, bar, opener, open, stack, hits, selected, panel} = await start(t);

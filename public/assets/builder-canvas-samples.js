@@ -1,4 +1,4 @@
-import {sampleIndex} from './builder-canvas-sample-text.js?v=1';
+import {sampleIndex} from './builder-canvas-sample-text.js?v=2';
 
 export function connectStarterText(tools, catalog, publish) {
     const {dialog, form, payload, signal} = tools;
@@ -43,7 +43,7 @@ export function connectStarterText(tools, catalog, publish) {
         tools.prepare();
         let review;
         try {
-            review = await import('./builder-canvas-sample-review.js?v=1');
+            review = await import('./builder-canvas-sample-review.js?v=2');
         } catch {
             if (signal.aborted) return;
             const message = document.createElement('span');

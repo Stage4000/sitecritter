@@ -94,7 +94,7 @@ export function textFields(blocks) {
     return fields;
 }
 
-export function findMatches(fields, term, {sensitive, whole, drafts, descriptions, onePerBlock}) {
+export function findMatches(fields, term, {sensitive, whole, drafts, descriptions, onePerBlock, onePerField}) {
     if (!term.trim()) return [];
     const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const word = '[\\p{L}\\p{M}\\p{N}\\p{Pc}]';
@@ -107,7 +107,7 @@ export function findMatches(fields, term, {sensitive, whole, drafts, description
         if ((field.draft && !drafts) || (field.description && !descriptions)) continue;
         for (const {index, 0: text} of field.value.matchAll(pattern)) {
             matches.push({field, start: index, end: index + text.length});
-            if (onePerBlock) break;
+            if (onePerBlock || onePerField) break;
         }
     }
     return matches;
