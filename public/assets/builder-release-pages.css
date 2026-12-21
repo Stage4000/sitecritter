@@ -1,3 +1,81 @@
+/* A click opens the checked viewer. No live page or external image is loaded. */
+.release-cover:not([hidden]) {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: end;
+    min-block-size: 11rem;
+    border-radius: .85rem;
+    color: white;
+    background: linear-gradient(130deg,#331d36 5%,#a62139 56%,#ff7655 100%);
+}
+.release-cover-art, .release-cover img {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.release-cover-art { color: #ffdfcb; opacity: .78; }
+/* Keep contrast behind the entire name, including long, wrapped names. */
+.release-cover-caption {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: .6rem;
+    justify-items: start;
+    width: 100%;
+    padding: 4rem 1rem 1rem;
+    background: linear-gradient(transparent,rgba(10,10,16,.66) 4rem,rgba(10,10,16,.78));
+}
+.release-cover strong {
+    font-size: clamp(1.25rem, 2.5cqi, 1.65rem);
+    letter-spacing: -.025em;
+    line-height: 1.12;
+    text-shadow: 0 1px 5px #111a;
+    max-width: 100%;
+}
+@media (forced-colors: active) {
+    .release-cover :is(img, .release-cover-art) { display: none; }
+    .release-cover:not([hidden]) { border: 1px solid; }
+}
+.release-cover-progress {
+    margin: .875rem .875rem auto;
+    max-width: calc(100% - 1.75rem);
+    border-radius: 2rem;
+    padding: .3rem .65rem;
+    font-size: .8rem;
+    font-weight: 650;
+    background: #161420df;
+}
+.publication-workspace [data-review-walk]:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .65rem;
+    padding: .6rem .85rem;
+    margin: 0;
+    line-height: 1.25;
+    font-size: .9rem;
+    font-weight: 700;
+    border-radius: .65rem;
+    border: 1px solid transparent;
+    background: white;
+    color: #251f27;
+}
+.publication-workspace .release-cover button span { min-height: 0; }
+[data-review-walk] svg { flex-shrink: 0; }
+[data-review-walk]::after { content: ""; position: absolute; inset: 0; }
+.publication-workspace [data-review-walk]:hover { background: #ffedf0; color: #a2172c; }
+.publication-workspace [data-review-walk]:focus-visible { outline-color: #fff; box-shadow: 0 0 0 7px #211924; }
+@container publish (min-width: 42rem) {
+    .release-overview:has(.release-cover:not([hidden])) { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); }
+    .release-cover:not([hidden]) { min-block-size: 13rem; }
+}
+
 /* Saved pages keep the same DOM order, links and revision details in every view. */
 .publication-workspace .release-pages-heading { margin-bottom: .85rem; }
 .release-pages-heading > div { flex: 1 1 22rem; }

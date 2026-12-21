@@ -41,17 +41,9 @@ final class BuilderPublicationController
                 // The moved-page submitter carries the owner's current unsaved text and page choices.
                 $action = self::releaseAction($request->bodyInput('action'), $request->bodyInput('stage_move') !== null);
                 if (in_array($action, ['save', 'stage_suggestion', 'recheck', 'revert'], true)) {
-                    $rules = $request->bodyInput('redirects');
-                    $omitted = $request->bodyInput('omitted') ?? [];
-                    if (!is_string($rules) || !is_array($omitted) || count($omitted) > 100) { throw new RuntimeException('Enter plain-text rules and the listed page choices.'); }
-                    $ids = array_values(array_map(self::omittedPage(...), $omitted));
-                    // A browser counts characters and sends CRLF. Retain the editable text even
-                    // when multibyte characters put the form over the stricter storage limit.
-                    if (strlen($rules) > 32768 || !mb_check_encoding($rules, 'UTF-8')
-                        || mb_strlen(str_replace("\r\n", "\n", $rules), 'UTF-8') > 8192) {
-                        throw new RuntimeException('Keep the redirect text within 8,192 characters.');
-                    }
-                    $submitted = ['rules' => $rules, 'omitted' => $ids, 'revision' => $revision];
+                    $submitted = self::redirectInput($request, $revision);
+                    $rules = $submitted['rules'];
+                    $ids = $submitted['omitted'];
                     if (in_array($action, ['save', 'stage_suggestion'], true) && strlen($rules) > 8192) {
                         throw new RuntimeException('Your edits are still below. Shorten the redirect text to 8 KiB before saving.');
                     }
@@ -76,6 +68,15 @@ final class BuilderPublicationController
                         $notice = 'Redirect draft saved. The selected release has not changed.';
                     }
                 } elseif ($action === 'publish' && ($candidate = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('candidate'))) !== null) {
+                    // Native review forms carry the open redirect editor too. A
+                    // candidate-only client still selects just the saved version.
+                    if ($request->bodyInput('redirects') !== null || $request->bodyInput('omitted') !== null) {
+                        $submitted = self::redirectInput($request, $revision);
+                        if (!self::sameRedirectDraft($context['redirect_state'], $submitted)) {
+                            throw new RuntimeException('Your redirects or page exclusions differ from the saved draft. Review the edits below before selecting a release.');
+                        }
+                        $submitted = null;
+                    }
                     $confirmedCandidate = $publication->publish($customer, $service, (int) $user['id'], $revision, $candidate);
                     $notice = 'Checked release selected. Hosting and live deployment are separate steps.';
                 } elseif ($action === 'rollback' && ($release = self::confirmedSelection($request->bodyInput('confirm'), $request->bodyInput('release'))) !== null) {
@@ -98,6 +99,7 @@ final class BuilderPublicationController
             $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
         }
         $context['confirmed_candidate'] = $confirmedCandidate;
+        $context['in_customer_support'] = $this->app->auth()->inCustomerSupport();
         if ($recheck && $submitted !== null) {
             $context['rechecked'] = true;
             if (self::sameRedirectDraft($context['redirect_state'] ?? null, $submitted)) {
@@ -122,6 +124,22 @@ final class BuilderPublicationController
             return new Response('The saved release workspace could not be displayed. Reopen it to check the saved state.', 503, $headers);
         }
         return new Response(DefaultLayout::renderContent($this->app, $body), $status, $headers);
+    }
+
+    /** @return array{rules:string,omitted:list<int>,revision:int} */
+    private static function redirectInput(Request $request, int $revision): array
+    {
+        $rules = $request->bodyInput('redirects');
+        $omitted = $request->bodyInput('omitted') ?? [];
+        if (!is_string($rules) || !is_array($omitted) || count($omitted) > 100) { throw new RuntimeException('Enter plain-text rules and the listed page choices.'); }
+        $ids = array_values(array_map(self::omittedPage(...), $omitted));
+        // A browser counts characters and sends CRLF. Retain the editable text even
+        // when multibyte characters put the form over the stricter storage limit.
+        if (strlen($rules) > 32768 || !mb_check_encoding($rules, 'UTF-8')
+            || mb_strlen(str_replace("\r\n", "\n", $rules), 'UTF-8') > 8192) {
+            throw new RuntimeException('Keep the redirect text within 8,192 characters.');
+        }
+        return ['rules' => $rules, 'omitted' => $ids, 'revision' => $revision];
     }
 
     private static function releaseAction(mixed $action, bool $movedPage): string
