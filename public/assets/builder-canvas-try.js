@@ -158,7 +158,7 @@ function sampleLinks(panel, library, changed) {
     };
 }
 
-export function tryBlock({dialog, form, library, read, render, payload, signal, saving, problem, entry, trigger}) {
+export function tryBlock({dialog, form, library, read, render, payload, signal, saving, problem, entry, trigger, placement}) {
     const choices = library.examples(true);
     if (signal.aborted || !trigger.isConnected || !choices.includes(entry) || dialog.querySelector('.block-try[open]')) return;
     const panel = dialog.querySelector('[data-try-dialog]').content.firstElementChild.cloneNode(true);
@@ -183,7 +183,7 @@ export function tryBlock({dialog, form, library, read, render, payload, signal, 
     let matches = choices;
     let scope = choices;
     let start = 0;
-    let size = dialog.clientWidth >= 960 ? '1200' : 'fit';
+    let size = placement?.size ?? (dialog.clientWidth >= 960 ? '1200' : 'fit');
     let active, pinned, candidate;
     const links = sampleLinks(panel, library, () => active.show());
 
@@ -347,7 +347,11 @@ export function tryBlock({dialog, form, library, read, render, payload, signal, 
     find('page').textContent = form.elements.namedItem('title').value || 'Untitled page';
     position.add(new Option(labels.length ? 'At the beginning' : 'On this empty page'));
     for (const label of labels) position.add(new Option('After ' + label));
-    position.selectedIndex = anchor;
+    position.selectedIndex = placement?.index ?? anchor;
+    if (placement) {
+        find('close').title = 'Back to placement';
+        find('close').setAttribute('aria-label', 'Back to placement');
+    }
     position.disabled = !labels.length;
     position.addEventListener('change', () => {
         pinned?.show();

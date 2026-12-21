@@ -109,6 +109,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
             <details>
                 <summary>How to choose</summary>
                 <p id="block-search-help">Press the down arrow in search to reach the first available block. Select a block to add an editable copy to this draft.</p>
+                <p data-place-help hidden>Drag a thumbnail onto the page to add it. To choose a position first, tap the grip or press P on a block. Escape returns to these results.</p>
                 <p id="block-category-help">Mix blocks from any category. Previews show sample content. Your site’s fonts and colors apply when you add a block.</p>
                 <p id="block-fit-help">Only blocks that fit hides extra contact forms, public-only blocks on members-only pages and all blocks when the page is full.</p>
                 <p id="block-favorites-help">Favorites stay in this browser. Recent blocks show the last 12 layouts you added to this website in this tab.</p>
@@ -190,7 +191,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=visual-canvas-35" defer></script>
+<script src="/assets/block-studio.js?v=visual-canvas-36" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>

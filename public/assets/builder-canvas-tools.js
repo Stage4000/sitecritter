@@ -114,6 +114,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     const toggle = find('[data-canvas-layers]');
     const tray = find('.visual-library');
     const placement = find('.visual-placement');
+    const reference = find('[data-place-target]');
     const sides = tray.querySelectorAll('[data-place]');
     const {palette} = library;
     const browser = createCanvasLibrary({dialog, library, signal, onTry});
@@ -247,6 +248,19 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
         for (const button of sides) button.setAttribute('aria-pressed', String(button.dataset.place === side));
     }
 
+    // Choosing a gap keeps the inspector on the same block and preserves
+    // the current search. Editing the block updates its label in the menu.
+    function targets(labels, index = reference.selectedIndex) {
+        reference.replaceChildren(...labels.map((label, i) => new Option(label, String(i))));
+        reference.selectedIndex = index;
+        reference.title = labels[index] || '';
+    }
+    reference.addEventListener('change', () => {
+        const side = placement.querySelector('[data-place][aria-pressed=true]').dataset.place;
+        library.place(side, reference.selectedIndex);
+        reference.title = reference.selectedOptions[0]?.textContent || '';
+    });
+
     function openLibrary(side = 'after') {
         if (add.disabled) return;
         commit();
@@ -256,7 +270,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
         const {labels, index} = read();
         count = labels.length;
         placement.hidden = !count;
-        find('[data-place-target]').textContent = labels[index] || '';
+        targets(labels, index);
         place(side);
         palette.replaceWith(home);
         find('[data-palette-slot]').append(palette);
@@ -341,10 +355,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
         hide, openLibrary,
         update() {
             if (!layers.hidden) layerRows();
-            if (!tray.hidden) {
-                const {index, labels} = read();
-                find('[data-place-target]').textContent = labels[index] || '';
-            }
+            if (!tray.hidden) targets(read().labels);
         },
         get open() { return pages.open || !layers.hidden || !tray.hidden; },
     };
