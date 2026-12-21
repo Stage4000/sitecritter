@@ -146,9 +146,20 @@ final class StatisticsController
             'statisticsSourceRecovery'=>$sourceRecovery, 'statisticsDailyExportQuery'=>$dailyExportQuery,
             'statisticsComparisonExportQuery'=>$comparisonExportQuery, 'statisticsCompleteSubrange'=>$completeSubrange,
             'statisticsPreviousSubrange'=>$previousSubrange,
+            'statisticsSourceRangeTable'=>self::reportTable($params['range_table'] ?? null),
+            'statisticsOpenTable'=>self::reportTable($params['table'] ?? null),
             'statisticsSourceRangeQuery'=>$period->sourceRangeQuery($params['range_start'] ?? null, $params['range_end'] ?? null)], $status)
             ->withHeaders(self::PRIVATE_REPORT);
     }
+    private static function reportTable(mixed $table): ?string
+    {
+        return match ($table) {
+            'previous' => 'previous',
+            'paired' => 'paired',
+            default => null,
+        };
+    }
+
     /** @return array{query:string,label:string} */
     private static function sourceRecovery(StatisticsPeriod $period, string $zone, DateTimeImmutable $now): array
     {
