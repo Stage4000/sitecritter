@@ -90,7 +90,7 @@ $detailSuffix = '?' . http_build_query($detailQuery);
         <div class="alert alert-warning" role="alert" id="report-search-error"><?= e($reportSearch->error) ?> No report results are shown until the search is corrected.</div>
     <?php elseif ($reports === []): ?>
         <section class="site-empty-state" aria-labelledby="report-queue-empty">
-            <h2 class="h5" id="report-queue-empty"><?= $before !== null ? ('No ' . $direction . ($reportSearch->term !== '' ? ' matching reports' : ' reports')) : ($reportSearch->term !== '' ? 'No matching reports' : ($resolved ? 'No resolved reports' : 'No open reports')) ?></h2>
+            <h2 class="h5" id="report-queue-empty"><?= $before !== null ? ('No ' . $direction . ($reportSearch->term !== '' ? ' matching reports' : ' reports')) : ($reportSearch->term !== '' ? 'No matching reports' : (($resolved ? 'No resolved reports' : 'No open reports') . ($reportCategory === null ? '' : ' in this category'))) ?></h2>
             <?php if ($before !== null): ?>
                 <p>There are no more reports in this group. You can return to the first page without changing the filter.</p>
                 <div><a class="site-link" href="<?= e($filterPath) ?>"><?= e($firstPage) ?></a></div>
@@ -98,6 +98,9 @@ $detailSuffix = '?' . http_build_query($detailQuery);
                 <p>No report with that reference matches this view. Check the other status above or clear the category filter, if one is applied.</p>
             <?php elseif ($reportSearch->term !== ''): ?>
                 <p>No <?= $resolved ? 'resolved' : 'open' ?> reports match this search. Try a shorter title or reason, clear the search, or check the other status above.</p>
+            <?php elseif ($reportCategory !== null): ?>
+                <p>No <?= $resolved ? 'resolved' : 'open' ?> reports are saved in <strong class="text-break"><?= e($reportCategory['name']) ?></strong>. Other categories may have reports.</p>
+                <div><a class="site-link" href="<?= e($queuePath . '?' . http_build_query($stateQuery + $sortQuery)) ?>">Show <?= $resolved ? 'resolved' : 'open' ?> reports in all categories</a></div>
             <?php elseif ($resolved): ?>
                 <p>Reports appear here after a decision is saved.</p>
                 <div><a class="site-link" href="<?= e($openPath) ?>">View open reports</a></div>
