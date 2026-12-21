@@ -290,6 +290,9 @@
                                 $backupHistory === [] => 'No saved backup with that reference on this service.',
                                 default => 'Showing backup #' . $lookupReference . ' for this service.',
                             }) ?></p>
+                            <?php if ($lookupReference !== false && $backupHistory !== []): ?>
+                                <p class="mb-0"><a class="site-link site-backup-jump" href="#backup-record-<?= $lookupReference ?>">Jump to matching backup</a></p>
+                            <?php endif; ?>
                         <?php elseif (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php elseif ($backupHistory === []): ?>
