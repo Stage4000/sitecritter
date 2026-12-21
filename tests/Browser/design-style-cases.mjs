@@ -149,21 +149,27 @@ export function registerBuilderStyles({test, open, ready, fits, arranged, editAn
         await show(dialog);
         const check = target => verify(target, '#693596', ['dark', 'light', 'tint', 'light', 'tint', 'dark'],
             'compact', ['display', 'heading', 'heading', 'heading', 'heading', 'heading']);
-        await check(await ready(dialog, 6));
+        const checkRestoredPreview = async () => {
+            // Style-only Undo can leave the old six-block frame visible while the restored preview loads.
+            await dialog.locator('[data-screen][aria-busy="false"] iframe:visible[src*="design_style=' + custom + '"]').waitFor();
+            assert.equal(await query(dialog, 'design_style'), custom);
+            await check(await ready(dialog, 6));
+        };
+        await checkRestoredPreview();
         assert.equal(await dialog.locator('[data-color][aria-pressed=true]').getAttribute('aria-label'), 'Plum');
         await choose(dialog, 'Reset style');
         await ready(dialog, 6);
         assert.equal(await ids(), arranged);
         assert.equal(await query(dialog, 'design_style'), null);
         await page.keyboard.press('Control+z');
-        await check(await ready(dialog, 6));
+        await checkRestoredPreview();
         await choose(dialog, 'Sections');
         await dialog.locator('[data-reset]').press('Enter');
         await ready(dialog, 5);
         assert.equal(await ids(), null);
         assert.equal(await query(dialog, 'design_style'), custom);
         await page.keyboard.press('Control+z');
-        await check(await ready(dialog, 6));
+        await checkRestoredPreview();
         await edit.press('Enter');
         await page.waitForURL(u => u.searchParams.get('design_style') === custom && u.searchParams.get('design_sections') === arranged);
         await editAndPublish(data, 'A garden in bloom', '#693596', 'flowers');
