@@ -1832,6 +1832,15 @@ test('keyboard copy uses the real Clipboard API and falls back to manual selecti
     await button.press('Enter');
     await settings.getByText('Settings selected. Use your device’s Copy command.',{exact:true}).waitFor();
     assert.equal(await note.evaluate(el=>document.activeElement===el&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>new Promise((resolve,reject)=>{window.rejectSettingsCopy=reject;})}}));
+    await button.press('Enter');
+    const otherControl=page.getByRole('heading',{name:'Saved mailboxes',exact:true});
+    await otherControl.focus();
+    await page.evaluate(()=>window.rejectSettingsCopy(new DOMException('denied','NotAllowedError')));
+    const feedback=settings.locator('[data-mail-copy-status]');
+    await feedback.filter({hasText:/Settings selected|Could not copy automatically/}).waitFor();
+    assert.equal(await otherControl.evaluate(el=>el===document.activeElement),true);
+    assert.match(await feedback.innerText(),/Could not copy automatically/);
     await fits(page);
 });
 

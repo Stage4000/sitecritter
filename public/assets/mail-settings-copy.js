@@ -10,6 +10,11 @@ document.querySelectorAll('[data-mail-settings-copy]').forEach((panel) => {
             await navigator.clipboard.writeText(text.value);
             status.textContent = 'Mail app settings copied.';
         } catch {
+            if (!panel.open) return;
+            if (document.activeElement !== button) {
+                status.textContent = 'Could not copy automatically. Select the setup note and use your device’s Copy command.';
+                return;
+            }
             text.focus();
             text.select();
             status.textContent = 'Settings selected. Use your device’s Copy command.';
