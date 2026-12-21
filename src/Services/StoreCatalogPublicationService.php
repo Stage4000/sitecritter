@@ -190,14 +190,50 @@ final class StoreCatalogPublicationService
     /** Return an existing approved visitor address for the current owner. Never prepares a publication. */
     public function approvedLinkForBuilder(int $customer, int $service, int $actor): ?string
     {
+        return $this->approvedCatalogForBuilder($customer, $service, $actor)['url'] ?? null;
+    }
+
+    /**
+     * Use only the approved visitor copy. A private price, name or photo change
+     * must never appear in the button picker before the next publication.
+     * @return array{url:string,revision:int,products:list<array{id:string,name:string,price:string,photo:?string}>}|null
+     */
+    public function approvedCatalogForBuilder(int $customer, int $service, int $actor): ?array
+    {
         $site = $this->owned($customer, $service, $actor, '', true);
         if (!$this->canPublish($site)) { return null; }
         // Metadata-only first: private/draft keys are never returned to the Builder.
         $key = $this->query('SELECT public_key FROM store_catalog_publications
             WHERE website_id=:website AND service_id=:service AND customer_id=:customer AND state=\'published\'',
             ['website'=>(int)$site['id'],'service'=>$service,'customer'=>$customer])->fetchColumn();
-        if (!is_string($key) || $this->publicCatalog($key) === null) { return null; }
-        return StoreCatalogUrls::publicUrl($this->app->config('url'), $key);
+        if (!is_string($key)) { return null; }
+        /**
+         * publicCatalog verifies the snapshot through StoreCatalogPublicationSnapshot::decode()
+         * and normalizes its revision through metadata(). Only these fields leave the service.
+         * @var array{
+         *     publication:array{revision:int},
+         *     snapshot:array{products:list<array{
+         *         id:int, name:string, price:string, photo:null|array{sha256:string, extension:string}
+         *     }>}
+         * }|null $catalog
+         */
+        $catalog = $this->publicCatalog($key);
+        if ($catalog === null) { return null; }
+        $products = [];
+        foreach ($catalog['snapshot']['products'] as $product) {
+            $photo = $product['photo'];
+            $products[] = [
+                'id' => (string) $product['id'],
+                'name' => $product['name'],
+                'price' => $product['price'],
+                'photo' => $photo === null ? null : StoreCatalogUrls::mediaPath($key, $photo['sha256'], $photo['extension']),
+            ];
+        }
+        return [
+            'url' => StoreCatalogUrls::publicUrl($this->app->config('url'), $key),
+            'revision' => $catalog['publication']['revision'],
+            'products' => $products,
+        ];
     }
 
     /** @return array<mixed>|null */

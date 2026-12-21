@@ -8,7 +8,11 @@ Review is a separate POST and can create only private key metadata. It shows the
 
 Up to 50 products, 100 available options per product, 500 options overall and 2 MiB of snapshot JSON are accepted. No first-page option truncation is allowed. Approved photos are supported owned raster images of at most 2 MiB each and 16 MiB of distinct bytes overall, subject to dimension/pixel limits. Typed validation explains a rejected selection without claiming a partial catalog was prepared.
 
-Builder's **Get published Store link** opens the existing Store authority in a separate tab. Only a current direct owner can read it. It suggests the existing approved visitor URL only when the public snapshot still passes its checks. The draft editor, the publication and any private preview keys stay untouched. The owner can paste the address into a button or text link and save and publish their website separately; this is not a dynamic Store block.
+A website owner can link a button directly from the visual editor. Open the block’s settings, choose **Edit link** and then **Store**. Choose **Entire catalog**, **Shopping list** or a published product. Search by product name and use the price, photo and product number on duplicate names to tell items apart. Select **View address** to check the destination. **Review Store** opens publication in a new tab if the catalog needs attention.
+
+**Apply link** checks the publication again. If it changed, review the new choices. A failed check leaves the button untouched. Only the approved visitor copy is available here, even if a newer private product draft exists. The owner can also use **Get published Store link** in a separate tab to copy the catalog address for a text link.
+
+Save the page and publish a checked website release to share the button. It stores an ordinary web address. If you later withdraw the catalog or remove a linked product from publication, update the affected buttons and publish the website again. Editing a button never publishes a catalog or creates a shopping list.
 
 The separate authenticated preview uses the same reviewed projection and authenticated reviewed-media routes. Native visitor search uses q/page independently from selection_q/selection_before, so searching, paging and opening a preview product never lose the chosen products, fingerprint or owner return context. Preview GET and HEAD requests never create metadata or publish content.
 

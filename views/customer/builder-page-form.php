@@ -330,11 +330,11 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 
         <?php require __DIR__ . '/partials/block-studio.php'; ?>
 
-        <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+        <?php if ($sectionLibraryAllowed): ?>
             <div class="builder-store-link">
                 <a href="/services/<?= (int) $service['id'] ?>/store/publication?for=builder-link"
                    target="_blank" rel="noopener noreferrer">Get published Store link (new tab)</a>
-                <span>Use the address in a button or text link. Your draft stays open.</span>
+                <span>In the visual editor, choose Edit link and then Store for a catalog or product. You can also copy the address here.</span>
             </div>
         <?php endif; ?>
 

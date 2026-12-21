@@ -1,3 +1,4 @@
+import {storePicker} from './builder-canvas-store.js?v=1';
 import {sectionPicker} from './builder-canvas-section-picker.js?v=1';
 
 // The page form owns the URL, validation and Undo history. Only Apply writes
@@ -59,7 +60,7 @@ function describe(input, caption, picker, sections) {
     return '';
 }
 
-function chooseLink(dialog, input, caption, picker, sections) {
+function chooseLink(dialog, input, caption, picker, sections, storeNames) {
     const panel = dialog.querySelector('[data-link-dialog]').content.firstElementChild.cloneNode(true);
     const find = selector => panel.querySelector(selector);
     const search = find('[data-link-search]');
@@ -90,11 +91,12 @@ function chooseLink(dialog, input, caption, picker, sections) {
     };
     let pending = '';
     const section = sectionPicker({panel, sections, picker, original, update, close, shortcuts});
-    const currentField = () => kind === 'section' ? section.search : fields[kind] || search;
+    const store = storePicker(panel, url, update);
+    const currentField = () => kind === 'section' ? section.search : kind === 'store' ? store.heading : fields[kind] || search;
 
     function update() {
-        if (kind === 'section') {
-            const {url, hint} = section.choice();
+        if (kind === 'section' || kind === 'store') {
+            const {url, hint} = kind === 'store' ? store.choice() : section.choice();
             pending = url;
             help.textContent = hint;
         } else if (kind === 'page') {
@@ -146,22 +148,33 @@ function chooseLink(dialog, input, caption, picker, sections) {
         for (const [key, field] of Object.entries(fields)) field.parentElement.hidden = key !== kind;
         find('[data-link-page]').hidden = kind !== 'page';
         section.show(kind === 'section');
+        store?.show(kind === 'store');
         update();
     }
 
     function close() {
         section.stop();
+        store?.stop();
         sections.signal.removeEventListener('abort', close);
         panel.close();
         panel.remove();
     }
 
-    function use() {
-        if (apply.disabled) return;
+    function valid() {
         if (!input.isConnected || input.value !== original || dialog.classList.contains('visual-no-links')) {
             help.textContent = 'The link changed. Cancel and reopen the current link.';
             apply.disabled = true;
-            return;
+            return false;
+        }
+        return true;
+    }
+
+    async function use() {
+        if (apply.disabled || !valid()) return;
+        if (kind === 'store') {
+            const destination = pending;
+            if (!await store.verify(destination) || !panel.open || kind !== 'store' || pending !== destination || !valid()) return;
+            storeNames.set(input, {url: destination, name: store.choice().name});
         }
         if (kind === 'section') {
             const issue = section.apply();
@@ -224,13 +237,16 @@ function chooseLink(dialog, input, caption, picker, sections) {
 
 export function connectLinkSettings(dialog, content, signal, sections) {
     const template = dialog.querySelector('[data-link-tools]');
+    // A short label for a confirmed choice, scoped to this field and editor.
+    // A pasted address never triggers a Store request.
+    const storeNames = new WeakMap();
     const groups = () => content.querySelectorAll('.studio-destination');
     const caption = group => group.previousElementSibling?.querySelector('input')?.value.trim() || '';
     content.addEventListener('click', event => {
         const button = event.target.closest('[data-edit-link]');
         if (!button) return;
         const group = button.closest('.studio-destination');
-        chooseLink(dialog, group.querySelector('input'), caption(group), group.querySelector('select'), sections);
+        chooseLink(dialog, group.querySelector('input'), caption(group), group.querySelector('select'), sections, storeNames);
     }, {signal});
     return {
         sync() {
@@ -242,7 +258,10 @@ export function connectLinkSettings(dialog, content, signal, sections) {
                     picker.options[0].label = 'Site links…';
                 }
                 const note = group.querySelector('[data-link-summary]');
-                const message = describe(group.querySelector('input'), caption(group), picker, sections);
+                const input = group.querySelector('input');
+                const store = storeNames.get(input);
+                const label = caption(group);
+                const message = label && store?.url === input.value ? 'Store · ' + store.name : describe(input, label, picker, sections);
                 if (note.textContent !== message) note.textContent = message;
             }
         },

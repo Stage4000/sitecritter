@@ -36,6 +36,9 @@ final class StoreCatalogPublicationController
         if ($request->method() === 'GET' && $request->input('for') === 'builder-link') {
             return $this->builderLink($scope, $service);
         }
+        if ($request->method() === 'GET' && $request->input('for') === 'builder-destinations') {
+            return $this->builderDestinations($scope, $service);
+        }
         $selected = [];
         $search = '';
         $before = null;
@@ -106,6 +109,22 @@ final class StoreCatalogPublicationController
             } catch (DomainException $error) { return $this->unavailable($error->getCode()===403?403:404); }
             catch (Throwable) { return $this->unavailable($status); }
         }
+    }
+
+    /** @param array{int,int,int} $scope */
+    private function builderDestinations(array $scope, StoreCatalogPublicationService $service): Response
+    {
+        try {
+            $catalog = $service->approvedCatalogForBuilder(...$scope);
+            return new Response(json_encode([
+                'service' => (string) $scope[1],
+                'catalog' => $catalog,
+            ], JSON_THROW_ON_ERROR), 200, self::HEADERS + [
+                'Content-Type' => 'application/json; charset=utf-8',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        } catch (DomainException $error) { return $this->unavailable($error->getCode() === 403 ? 403 : 404); }
+        catch (Throwable) { return $this->unavailable(503); }
     }
 
     /** @param array{int,int,int} $scope */
