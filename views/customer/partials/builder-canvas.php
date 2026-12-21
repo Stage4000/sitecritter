@@ -19,7 +19,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-selection-list.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-try.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-place.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=4">
     <link rel="stylesheet" href="/assets/builder-canvas-media.css?v=1">
@@ -30,7 +30,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=2">
@@ -332,44 +332,9 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
         <?php if ($canvasHasHistory) require __DIR__ . '/builder-canvas-history.php'; ?>
         <?php require __DIR__ . '/builder-canvas-release.php'; ?>
         <?php require __DIR__ . '/builder-canvas-samples.php'; ?>
-        <dialog data-page-review aria-labelledby="page-review-heading" aria-describedby="review-disclaimer">
-            <header class="review-toolbar">
-                <button type="button" data-review-back class="studio-button" aria-label="Back to editor" title="Back to editor">
-                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg>
-                    <span>Edit page</span>
-                </button>
-                <h2 id="page-review-heading">Page preview<span data-review-title aria-hidden="true"></span></h2>
-                <div role="group" aria-label="Preview width" class="review-devices">
-                    <?php foreach ([
-                        'fit' => ['Fit', 'M8 4H4v4m12-4h4v4M4 16v4h4m8 0h4v-4M4 12h16m-3-3 3 3-3 3M7 9l-3 3 3 3'],
-                        '1200' => ['Desktop', 'M3 4h18v13H3zM12 17v3m-4 0h8'],
-                        '768' => ['Tablet', 'M5 3h14v18H5zM11 18h2'],
-                        '390' => ['Phone', 'M7 3h10v18H7zM11 18h2'],
-                    ] as $size => [$name, $icon]): ?>
-                        <button type="button" data-review-size="<?= e((string) $size) ?>" aria-label="<?= e($name) ?>"
-                                title="<?= e($name) ?><?= $size === 'fit' ? '' : ' · ' . (int) $size . ' px' ?>">
-                            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="<?= e($icon) ?>"/></svg>
-                            <span><?= e($name) ?></span>
-                        </button>
-                    <?php endforeach; ?>
-                </div>
-                <span data-review-width aria-live="polite"></span>
-            </header>
-            <div class="review-stage">
-                <div class="visual-preview" aria-busy="true"></div>
-                <div data-review-note hidden>
-                    <p data-review-state role="status"></p>
-                    <button type="button" class="studio-button" data-review-retry hidden>Try again</button>
-                </div>
-            </div>
-            <footer class="visual-review-next">
-                <p id="review-disclaimer">Preview only. Links and forms are off.</p>
-                <button type="button" data-review-next aria-haspopup="dialog" hidden>
-                    <span>Review to publish</span>
-                    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
-                </button>
-            </footer>
-        </dialog>
+        <template data-draft-review>
+            <?php require __DIR__ . '/builder-canvas-page-preview.php'; ?>
+        </template>
         <?php require __DIR__ . '/builder-canvas-photo-colors.php'; ?>
         <p id="visual-notice" class="visually-hidden">Choose a block on the page or in the block settings. Back keeps your edits on this page. Save to keep a draft.</p>
     </dialog>

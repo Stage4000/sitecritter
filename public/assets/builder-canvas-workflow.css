@@ -62,47 +62,31 @@
     }
 }
 
-/* A deliberate switch to read-only mode. It has its own width and scrolling
-   context so inspecting a phone layout never moves the editing canvas. */
+/* The draft and checked site use the same comparison controls. Keep the
+   draft's exit and review actions within reach on short and narrow screens. */
 .visual-editor [data-page-review][open] {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    width: 100%;
-    max-width: none;
-    height: 100vh;
-    height: 100dvh;
-    max-height: none;
-    padding: 0;
-    margin: 0;
-    border: 0;
-    overscroll-behavior: contain;
-    color: var(--studio-ink);
-    background: var(--studio-wash);
+    grid-template-rows: auto minmax(112px,1fr) auto;
+    background: var(--view-stage);
 }
-.visual-editor [data-page-review]::backdrop { background: var(--studio-wash); }
-.review-toolbar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    gap: clamp(.35rem, 1.5vw, 1.15rem);
+.review-toolbar, .visual-review-next {
+    display: flex;
     align-items: center;
-    border-bottom: var(--canvas-rule);
-    background: var(--studio-surface);
-    padding: .65rem var(--canvas-inset);
+    gap: .65rem;
+    padding: .55rem var(--view-gap);
+    background: var(--view-panel);
     min-width: 0;
 }
+.review-toolbar { border-bottom: 1px solid var(--view-rule); }
 .review-toolbar h2 {
-    line-height: 1.4;
-    font-size: 1rem;
-    font-weight: 700;
-    letter-spacing: -.025em;
-    margin: 0;
+    flex: 1;
     min-width: 0;
+    line-height: 1.35;
 }
-.review-toolbar [data-review-title], .review-toolbar [data-review-width] {
-    font-size: .81rem;
+.review-toolbar [data-review-title], .review-toolbar [data-review-width], .review-hint {
+    color: var(--view-muted);
+    font-size: .82rem;
     font-weight: 500;
     letter-spacing: normal;
-    color: var(--studio-muted);
 }
 .review-toolbar [data-review-title] {
     display: block;
@@ -111,76 +95,61 @@
     text-overflow: ellipsis;
     margin-top: .15rem;
 }
-.review-toolbar [data-review-width] { font-variant-numeric: tabular-nums; text-align: right; min-width: 8ch; }
-.review-devices {
-    display: flex;
-    align-items: center;
-    background: var(--studio-wash);
-    padding: 3px;
-    border-radius: .75rem;
+.review-toolbar [data-review-width] {
+    min-width: 7ch;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
 }
-.review-toolbar button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .4rem;
-    font-size: .84rem;
-    font-weight: 650;
-    min-width: 44px;
-    min-height: 44px;
-    padding: .4rem .9rem;
-}
-.review-devices button {
-    border-radius: .6rem;
-    background: transparent;
-    color: var(--studio-muted);
-    border: 1px solid transparent;
-}
-.review-devices [aria-pressed=true] {
-    color: var(--studio-accent);
-    background: var(--studio-surface);
-    border-color: var(--studio-line);
-    box-shadow: 0 1px 3px var(--studio-shadow);
-}
-.review-devices button:hover { color: var(--studio-accent); }
-.review-stage {
-    position: relative;
-    min-height: 0;
-    min-width: 0;
-    display: grid;
-    padding: var(--canvas-inset) var(--canvas-inset) 0;
-    background-image: radial-gradient(var(--studio-line) .7px, transparent .8px);
-    background-size: 14px 14px;
-}
+.review-toolbar [data-review-width]:empty { display: none; }
+.review-toolbar [data-review-back], .visual-review-next [data-website-pick] { border-color: var(--view-rule); }
+.review-stage { position: relative; }
 .review-stage [data-review-note] {
     position: absolute;
-    inset: var(--canvas-inset) var(--canvas-inset) 0;
+    inset: var(--view-gap);
     display: grid;
     place-content: center;
     justify-items: center;
-    background: var(--studio-surface);
-    color: var(--studio-muted);
+    gap: .6rem;
+    background: var(--view-panel);
+    color: var(--view-muted);
     text-align: center;
-    padding: var(--canvas-inset);
+    padding: var(--view-gap);
     overflow: auto;
 }
-#review-disclaimer {
-    font-size: .81rem;
-    color: var(--studio-muted);
-    text-align: center;
-    padding: .65rem var(--canvas-inset);
-    margin: 0;
-    overflow: auto;
-    max-height: 16dvh;
+.visual-review-next { border-top: 1px solid var(--view-rule); }
+.review-hint { flex: 1; line-height: 1.35; }
+.visual-review-next [data-website-note]:not(:empty) { color: var(--view-ink); font-weight: 620; }
+.review-hint:has([data-website-note]:not(:empty)) #review-disclaimer { display: none; }
+[data-page-review] :is([data-review-next], [data-review-retry]) {
+    color: var(--view-button);
+    background: var(--view-action);
 }
-@container visual (max-width: 62em) {
-    .review-devices button { padding-inline: .3rem; }
-    .review-devices button span { display: none; }
+[data-page-review] :is([data-review-next], [data-review-retry]):enabled:hover {
+    color: var(--view-button);
+    background: color-mix(in srgb, var(--view-action) 85%, var(--view-ink));
 }
-@container visual (max-width: 38em) {
-    .review-stage { padding: 0; }
-    .review-stage .visual-preview { border-radius: 0; }
-    .review-toolbar { gap: .25rem; padding: .25rem 6px; grid-template-columns: auto 1fr auto; }
+[data-page-review] [data-review-next]:focus-visible { outline-color: var(--view-button); outline-offset: -5px; }
+[data-page-review][data-picking] :is([data-website-pick], [data-review-next], [data-single-sections]) { display: none; }
+[data-single-sections] { width: min(35%, 24rem); min-width: 0; font-size: .86rem; }
+[data-single-sections]:empty, [data-single-sections]:not(:has(option)) { display: none; }
+[data-single-sections] button { padding: 0; }
+[data-page-review] .wpv-jump :is(button, select):focus-visible { outline: 3px solid var(--view-focus); outline-offset: -3px; }
+[data-page-review][data-picking] .wpv-compare-bar { justify-content: center; }
+[data-page-review] .review-toolbar:has(.wpv-devices [data-website-compare][aria-pressed=true]) [data-review-width] {
+    display: none;
+}
+.visual-review-next .wpv-pick { flex: 2; margin-inline-end: 0; }
+@container website (max-width: 52em) {
+    .review-toolbar, .visual-review-next { padding: 4px 8px; gap: 6px; }
+    .review-toolbar [data-review-back] { padding: 0; }
+    .review-toolbar [data-review-back] span { display: none; }
+    .review-toolbar .wpv-devices button { padding-inline: 0; min-width: 44px; }
+    .review-toolbar .wpv-switch button { padding-inline: .45rem; }
+    .review-toolbar .wpv-devices [data-website-compare] { padding-inline: .45rem; }
+    .visual-review-next .wpv-pick { flex: 1; }
+    .visual-review-next button { padding-inline: 6px; }
+}
+@container website (max-width: 40em) {
     .review-toolbar h2 {
         position: absolute;
         clip-path: inset(50%);
@@ -188,13 +157,40 @@
         height: 1px;
         overflow: hidden;
     }
-    .review-toolbar [data-review-back] { padding-inline: 5px; }
-    .review-toolbar [data-review-back] span { display: none; }
-    .review-devices { justify-self: center; }
-    #review-disclaimer { padding: .35rem 8px; font-size: .75rem; }
+    .review-toolbar { justify-content: space-between; }
+    .visual-review-next { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .visual-review-next button { font-size: .84rem; }
+    .visual-review-next .wpv-pick, .review-hint, .visual-review-next [data-website-pick][hidden] ~ [data-review-next] {
+        grid-column: 1 / -1;
+    }
+    .review-hint { font-size: .78rem; text-align: center; }
+    [data-single-sections] { grid-column: 1 / -1; width: 100%; }
+    [data-single-sections] .wpv-jump button { display: inline-flex; min-width: 44px; padding: 0; }
+    [data-single-sections] .wpv-jump select { border-inline: 1px solid var(--view-rule); }
 }
-@container visual (max-width: 21em) {
-    .review-toolbar [data-review-width] { font-size: 12px; min-width: 7ch; }
+@container website (max-width: 29em) {
+    .review-toolbar [data-review-width] { display: none; }
+    .review-toolbar .wpv-devices { margin-inline: auto; }
+    .visual-review-next [data-website-cancel-pick] span { display: none; }
+    .visual-review-next button { font-size: .8rem; }
+}
+@container website (max-width: 22em) {
+    .review-toolbar .wpv-devices [data-website-compare] { padding: 0; }
+    .review-toolbar .wpv-devices [data-website-compare][aria-pressed=false] span,
+    .visual-review-next [data-review-next] svg { display: none; }
+}
+@container website (max-width: 19em) or (max-height: 24em) {
+    [data-single-sections] { display: none; }
+    .review-hint:has([data-website-note]:empty) {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+    .visual-review-next [data-website-pick] svg, .visual-review-next [data-review-next] svg,
+    .visual-review-next [data-website-resume] span { display: none; }
+    .review-toolbar .wpv-switch button, .visual-review-next button { padding: 0 3px; }
 }
 
 /* Match the layer drawer without letting its drag targets leak into the page list. */

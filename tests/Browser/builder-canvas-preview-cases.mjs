@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {registerDraftScreenCases} from './builder-canvas-screen-cases.mjs';
 
 export function registerCanvasPreviewCases({test, fixture, mount, origin, base}) {
-    async function editor(t, path = 'create?design=studio', width = 1440) {
+    async function editor(t, path = 'create?design=studio', width = 1440, setup = null) {
         const call = fixture(t);
+        if (setup) await setup(call);
         const before = await call({path: base});
-        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500, touch: width < 500});
         const page = await context.newPage();
         page.setDefaultTimeout(10000);
         const errors = [];
@@ -22,19 +24,21 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         const ready = () => dialog.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
         const loaded = () => review.locator('.visual-preview[aria-busy=false] iframe:visible').waitFor();
         const field = name => dialog.locator('[data-page-field="' + name + '"]');
-        const noWrites = async () => {
+        const noWrites = async (expected = before) => {
             assert.deepEqual(requests.filter(r => r.method !== 'GET' && r.path !== base + '/canvas').map(r => r.path), []);
             assert.deepEqual(unexpected, []);
             assert.deepEqual(errors, []);
             const after = await call({path: base});
             for (const key of ['pages', 'audits', 'revision', 'releaseCount', 'selectedId']) {
-                assert.deepEqual(after[key], before[key], key);
+                assert.deepEqual(after[key], expected[key], key);
             }
         };
         await page.goto(origin + base + '/pages/' + path + '#design');
         await ready();
-        return {page, dialog, review, result, loaded, ready, command, previews, field, noWrites};
+        return {page, call, dialog, review, result, loaded, ready, command, previews, field, noWrites};
     }
+
+    registerDraftScreenCases({test, editor, base});
 
     test('Canvas whole-page preview checks body, access, path and menu without writing a revision', async t => {
         const call = fixture(t);
