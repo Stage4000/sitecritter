@@ -103,7 +103,14 @@ final class BuilderLinkReview
             foreach ($document->getElementsByTagName('a') as $link) {
                 if ($link->hasAttribute('href')) {
                     $href = $link->getAttribute('href');
-                    $links[$href] ??= [$href, trim($link->textContent), self::blockNumber($link, $indices)];
+                    $label = trim($link->textContent);
+                    $block = self::blockNumber($link, $indices);
+                    $links[$href] ??= [$href, $label, $block, []];
+                    // Record each repairable Store source once per editor block.
+                    // Ordinary link review still reports each address once per page.
+                    if ($storeReview !== null) {
+                        $links[$href][3][$block ?? 0] ??= [$label, $block];
+                    }
                 }
             }
             $documents[$path] = ['id' => (int) $page['id'], 'title' => (string) $page['title'], 'anchors' => $anchors, 'links' => $links];
@@ -123,13 +130,15 @@ final class BuilderLinkReview
 
         $issues = [];
         foreach ($documents as $path => $page) {
-            foreach ($page['links'] as [$href, $label, $block]) {
+            foreach ($page['links'] as [$href, $label, $block, $sources]) {
+                $locations = [[$label, $block]];
                 $storeResult = $storeReview !== null ? $storeReview($href) : null;
                 if ($storeResult === true) {
                     continue;
                 }
                 if ($storeResult !== null) {
                     $address = $href;
+                    $locations = array_values($sources);
                     $reason = $storeResult['reason'];
                     $repair = $storeResult['repair'];
                 } else {
@@ -157,14 +166,16 @@ final class BuilderLinkReview
                         continue;
                     }
                 }
-                if (count($issues) === self::MAX_ISSUES) {
-                    $errors[] = 'Only the first 100 link issues are shown.';
-                    $complete = false;
-                    break 2;
+                foreach ($locations as [$label, $block]) {
+                    if (count($issues) === self::MAX_ISSUES) {
+                        $errors[] = 'Only the first 100 link issues are shown.';
+                        $complete = false;
+                        break 3;
+                    }
+                    $issues[] = ['page_id' => $page['id'], 'page_title' => $page['title'], 'path' => $path,
+                        'label' => $label === '' ? 'Link' : mb_strimwidth($label, 0, 120, '…', 'UTF-8'),
+                        'destination' => $address, 'reason' => $reason, 'repair' => $repair, 'block' => $block];
                 }
-                $issues[] = ['page_id' => $page['id'], 'page_title' => $page['title'], 'path' => $path,
-                    'label' => $label === '' ? 'Link' : mb_strimwidth($label, 0, 120, '…', 'UTF-8'),
-                    'destination' => $address, 'reason' => $reason, 'repair' => $repair, 'block' => $block];
             }
         }
 

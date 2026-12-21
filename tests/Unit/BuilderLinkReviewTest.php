@@ -46,6 +46,7 @@ return [
             $html = static fn (array $page): string => $page['id'] === 1
                 ? '<a href="/docs/%2dintro/index.html#contact">Valid encoded address</a>'
                   . '<a href="https://example.test:443/missing?fixture_secret=not-shown">Missing same-site page</a>'
+                  . '<a href="https://example.test:443/missing?fixture_secret=not-shown">Repeated same-site link</a>'
                   . '<a href="https://other.example.test/missing">Off-site link</a>'
                   . '<a href="/docs%2F-intro">Encoded separator</a>'
                 : '<p id="contact">Saved section</p>';
