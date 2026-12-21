@@ -27,9 +27,10 @@ final class BuilderLinkReview
      * @param array<mixed> $pages
      * @param list<string> $hosts
      * @param callable(array<mixed>, array<mixed>, list<array<mixed>>): string $render
+     * @param (callable(string): (true|array{reason:string,repair:string}|null))|null $storeReview
      * @return Report
      */
-    public function review(int $serviceId, array $pages, array $hosts, mixed $input, callable $render): array
+    public function review(int $serviceId, array $pages, array $hosts, mixed $input, callable $render, ?callable $storeReview = null): array
     {
         $documents = [];
         $positions = [];
@@ -102,7 +103,7 @@ final class BuilderLinkReview
             foreach ($document->getElementsByTagName('a') as $link) {
                 if ($link->hasAttribute('href')) {
                     $href = $link->getAttribute('href');
-                    $links[$href] ??= [trim($link->textContent), self::blockNumber($link, $indices)];
+                    $links[$href] ??= [$href, trim($link->textContent), self::blockNumber($link, $indices)];
                 }
             }
             $documents[$path] = ['id' => (int) $page['id'], 'title' => (string) $page['title'], 'anchors' => $anchors, 'links' => $links];
@@ -122,29 +123,39 @@ final class BuilderLinkReview
 
         $issues = [];
         foreach ($documents as $path => $page) {
-            foreach ($page['links'] as $href => [$label, $block]) {
-                $target = $this->linkTarget((string) $href, $path, $hosts);
-                if ($target === null) {
+            foreach ($page['links'] as [$href, $label, $block]) {
+                $storeResult = $storeReview !== null ? $storeReview($href) : null;
+                if ($storeResult === true) {
                     continue;
                 }
-                [$destination, $fragment, $address] = $target;
-                $repair = 'Edit the link to use a saved page available to everyone.';
-                if ($destination !== null && isset($validRules[$destination])) {
-                    $final = $validRules[$destination]['final'];
-                    if ($fragment !== '' && isset($documents[$final]) && !isset($documents[$final]['anchors'][$fragment])) {
-                        $reason = 'The proposed destination has no matching section.';
-                        $repair = 'Choose an existing section at ' . $final . ' or link to the whole page.';
-                    } else {
-                        $reason = self::REDIRECT_ADVICE;
-                        $repair = 'Link directly to ' . $final . ($fragment === '' ? '' : '#' . rawurlencode($fragment)) . '.';
-                    }
-                } elseif ($destination === null || !isset($eligiblePaths[$destination])) {
-                    $reason = 'This address does not lead to a saved page available to everyone.';
-                } elseif ($fragment !== '' && isset($documents[$destination]) && !isset($documents[$destination]['anchors'][$fragment])) {
-                    $reason = 'The saved page has no matching section.';
-                    $repair = 'Choose an existing section or link to the whole page.';
+                if ($storeResult !== null) {
+                    $address = $href;
+                    $reason = $storeResult['reason'];
+                    $repair = $storeResult['repair'];
                 } else {
-                    continue;
+                    $target = $this->linkTarget($href, $path, $hosts);
+                    if ($target === null) {
+                        continue;
+                    }
+                    [$destination, $fragment, $address] = $target;
+                    $repair = 'Edit the link to use a saved page available to everyone.';
+                    if ($destination !== null && isset($validRules[$destination])) {
+                        $final = $validRules[$destination]['final'];
+                        if ($fragment !== '' && isset($documents[$final]) && !isset($documents[$final]['anchors'][$fragment])) {
+                            $reason = 'The proposed destination has no matching section.';
+                            $repair = 'Choose an existing section at ' . $final . ' or link to the whole page.';
+                        } else {
+                            $reason = self::REDIRECT_ADVICE;
+                            $repair = 'Link directly to ' . $final . ($fragment === '' ? '' : '#' . rawurlencode($fragment)) . '.';
+                        }
+                    } elseif ($destination === null || !isset($eligiblePaths[$destination])) {
+                        $reason = 'This address does not lead to a saved page available to everyone.';
+                    } elseif ($fragment !== '' && isset($documents[$destination]) && !isset($documents[$destination]['anchors'][$fragment])) {
+                        $reason = 'The saved page has no matching section.';
+                        $repair = 'Choose an existing section or link to the whole page.';
+                    } else {
+                        continue;
+                    }
                 }
                 if (count($issues) === self::MAX_ISSUES) {
                     $errors[] = 'Only the first 100 link issues are shown.';

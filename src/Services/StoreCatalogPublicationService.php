@@ -236,6 +236,30 @@ final class StoreCatalogPublicationService
         ];
     }
 
+    /**
+     * Return only the current website's public link and approved product IDs.
+     * A null product list is a confirmed withdrawal; null overall is inconclusive.
+     * @return array{url:string,products:list<string>|null}|null
+     */
+    public function linkReviewCatalog(int $customer, int $service, int $actor): ?array
+    {
+        $site = $this->owned($customer, $service, $actor, '', true);
+        if (!$this->canPublish($site)) { return null; }
+        $row = $this->query('SELECT public_key,state,last_operation FROM store_catalog_publications
+            WHERE website_id=:website AND service_id=:service AND customer_id=:customer',
+            ['website' => (int) $site['id'], 'service' => $service, 'customer' => $customer])->fetch(PDO::FETCH_ASSOC);
+        if ($row === false || !is_string($row['public_key'])) { return null; }
+        if ($row['state'] === 'withdrawn' && $row['last_operation'] === 'withdraw') {
+            return ['url' => StoreCatalogUrls::publicUrl($this->app->config('url'), $row['public_key']), 'products' => null];
+        }
+        if ($row['state'] !== 'published') { return null; }
+        $approved = $this->approvedCatalogForBuilder($customer, $service, $actor);
+        if ($approved === null || $approved['url'] !== StoreCatalogUrls::publicUrl($this->app->config('url'), $row['public_key'])) {
+            return null;
+        }
+        return ['url' => $approved['url'], 'products' => array_column($approved['products'], 'id')];
+    }
+
     /** @return array<mixed>|null */
     public function publicCatalog(string $key): ?array
     {
