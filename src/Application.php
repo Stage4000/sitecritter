@@ -510,6 +510,7 @@ class Application
             \App\Controllers\BuilderProjectPreviewController::class => new \App\Controllers\BuilderProjectPreviewController($this),
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),
             \App\Controllers\BuilderHomepageController::class => new \App\Controllers\BuilderHomepageController($this),
+            \App\Controllers\BuilderHomepageGuideController::class => new \App\Controllers\BuilderHomepageGuideController($this),
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
             \App\Controllers\BlogTopicsController::class => new \App\Controllers\BlogTopicsController($this),
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),

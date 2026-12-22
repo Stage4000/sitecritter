@@ -538,6 +538,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $save('state-builder-project-download-blocked',
         $render('customer/builder-project-download-blocked', ['serviceId' => (int) $service['id']], 'customer'),
         ['kind' => 'error', 'view' => 'customer/builder-project-download-blocked', 'role' => 'customer']);
+    $save('state-builder-first-visit', screenshot_empty_builder(),
+        ['kind' => 'state', 'view' => 'customer/builder-index', 'role' => 'customer',
+            'renderer' => 'direct owner with an active Builder service and no pages']);
     $designStates = screenshot_builder_design_states();
     $save('state-builder-design-website', $designStates['overview'],
         ['kind' => 'state', 'view' => 'customer/service-detail', 'role' => 'customer',
