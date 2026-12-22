@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
-use PDO;
 use RuntimeException;
 
 class OperatorAlertService
@@ -57,37 +56,6 @@ class OperatorAlertService
         }
 
         return $alertId;
-    }
-
-    public function openCount(): int
-    {
-        $statement = $this->app->db()->pdo()->query(
-            "SELECT COUNT(*) FROM operator_alerts WHERE status = 'open'"
-        );
-
-        if (!$statement) {
-            return 0;
-        }
-
-        return (int) $statement->fetchColumn();
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    public function recent(int $limit = 10): array
-    {
-        $statement = $this->app->db()->pdo()->prepare(
-            'SELECT oa.*, u.name AS acknowledged_by_name
-             FROM operator_alerts oa
-             LEFT JOIN users u ON u.id = oa.acknowledged_by_user_id
-             ORDER BY oa.id DESC
-             LIMIT :limit'
-        );
-        $statement->bindValue('limit', $limit, PDO::PARAM_INT);
-        $statement->execute();
-
-        return $statement->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
     public function acknowledge(int $alertId, int $userId): void

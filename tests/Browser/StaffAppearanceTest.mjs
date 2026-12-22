@@ -483,16 +483,16 @@ test('Audit log has a truthful empty state without JavaScript', async t => {
 test('Dashboard incidents and failed jobs remain usable together without scripts', async t => {
     const records = {
         alerts: [
-            {id: 218, title: 'Website setup needs review', status: 'open', severity: 'error', job_id: 74,
-                source: 'Service setup', created_at: '2026-12-13 10:35:00', message: 'Check the recorded provisioning step.'},
-            {id: 217, title: 'Mail delivery paused', status: 'acknowledged', severity: 'warning',
-                source: 'Notifications', created_at: '2026-12-13 10:28:00', message: 'Notification queued again.',
-                acknowledged_at: '2026-12-13 10:31:00', acknowledged_by_name: 'Support operator'},
+            {id: 218, status: 'open', severity: 'error', jobId: 74, jobAvailable: true, acknowledgedAt: null,
+                jobLabel: 'Service setup', createdAt: '2026-12-13 10:35:00', summary: 'Check the recorded provisioning step.'},
+            {id: 217, status: 'acknowledged', severity: 'warning', jobId: null, jobAvailable: false,
+                sourceLabel: 'Other recorded source', createdAt: '2026-12-13 10:28:00', summary: 'Review the recorded alert.',
+                acknowledgedAt: '2026-12-13 10:31:00'},
         ],
         jobs: [
-            {id: 75, type: 'domain_registrar_sync', status: 'running', attempts: 1, updated_at: '2026-12-13 10:36:00'},
+            {id: 75, type: 'domain.registrar_sync_sweep', status: 'running', attempts: 1, updated_at: '2026-12-13 10:36:00'},
             {id: 74, type: 'service.provision', status: 'failed', attempts: 3, updated_at: '2026-12-13 10:35:00'},
-            {id: 73, type: 'mailbox.reconcile', status: 'completed', attempts: 1, updated_at: '2026-12-13 10:25:00'},
+            {id: 73, type: 'email.mailbox_reconcile_sweep', status: 'completed', attempts: 1, updated_at: '2026-12-13 10:25:00'},
         ],
     };
     const rendered = execFileSync('php', ['-r',
@@ -521,7 +521,7 @@ test('Dashboard incidents and failed jobs remain usable together without scripts
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(() => document.activeElement.getAttribute('href')), '/admin/jobs/75');
         assert.equal(await jobs.getByRole('listitem').count(), 3);
-        assert.match(await jobs.getByRole('listitem').nth(1).innerText(), /Service provision[\s\S]+10:35:00[\s\S]+3 attempts/);
+        assert.match(await jobs.getByRole('listitem').nth(1).innerText(), /Service setup[\s\S]+10:35:00 UTC[\s\S]+3 attempts/);
         assert.ok(await page.locator('.site-admin-attention, .admin-activity-list, .admin-activity-list li')
             .evaluateAll(els => els.every(el => el.scrollWidth <= el.clientWidth + 1)));
         if (options.width === 1200) assert.equal((await alerts.boundingBox()).y, (await jobs.boundingBox()).y);

@@ -30,6 +30,41 @@ final class OperatorAlertQueueService
     {
     }
 
+    /**
+     * Keep the dashboard on the same triage state and redaction rules as the queue.
+     * No receipt data, free text or actor identifiers belong in a dashboard row.
+     *
+     * @return array{open:int,alerts:list<array<string,mixed>>}
+     */
+    public function overview(int $actor): array
+    {
+        $this->authority($actor);
+        $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        $open = $this->query('SELECT COUNT(*)' . self::FROM . ' WHERE ' . self::stateSql($mysql) . "='open'", [])
+            ->fetchColumn();
+        if (!is_numeric($open)) {
+            throw new OperatorAlertConflict('The open alert count is unavailable.');
+        }
+
+        /** @var list<array<mixed>> $rows */
+        $rows = $this->query(self::ROWS . ' ORDER BY oa.id DESC LIMIT 8', [])->fetchAll(PDO::FETCH_ASSOC);
+        $alerts = array_map(OperatorAlertProjection::alert(...), $rows);
+        $types = $this->jobTypes($alerts);
+        $fields = array_flip(['id', 'status', 'sourceLabel', 'severity', 'summary', 'createdAt',
+            'acknowledgedAt', 'jobId', 'jobAvailable']);
+        $recent = [];
+        foreach ($alerts as $alert) {
+            $recent[] = array_intersect_key($alert, $fields) + ['jobLabel' => self::jobLabel($alert, $types)];
+        }
+        return ['open' => (int) $open, 'alerts' => $recent];
+    }
+
+    private static function stateSql(bool $mysql): string
+    {
+        // Historical and new tables can have different collations. State codes compare byte-exactly.
+        return $mysql ? 'CAST(COALESCE(h.state,oa.status) AS BINARY)' : 'COALESCE(h.state,oa.status) COLLATE BINARY';
+    }
+
     /** @param array<mixed> $filters
      * @return array<string,mixed>
      */
@@ -62,8 +97,7 @@ final class OperatorAlertQueueService
         $where = [];
         $params = [];
         $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
-        // Historical and new tables can have different collations. State codes compare byte-exactly.
-        $state = $mysql ? 'CAST(COALESCE(h.state,oa.status) AS BINARY)' : 'COALESCE(h.state,oa.status) COLLATE BINARY';
+        $state = self::stateSql($mysql);
         if ($filters['state'] === 'unresolved') { $where[] = $state . " IN ('open','acknowledged')"; }
         elseif ($filters['state'] !== 'all') { $where[] = $state . '=:state'; $params['state'] = $filters['state']; }
         if ($filters['severity'] !== 'all') {

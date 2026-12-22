@@ -34,7 +34,8 @@ $secondaryMetrics = [
     ],
 ];
 ?>
-<link rel="stylesheet" href="/assets/admin-overview.css">
+<link rel="stylesheet" href="/assets/admin-overview.css?v=activity">
+<script src="/assets/admin-activity.js" defer></script>
 <div class="container py-4 site-admin site-admin-overview">
     <header class="site-module-header site-admin-overview-header">
         <div>
@@ -101,101 +102,155 @@ $secondaryMetrics = [
             <a class="card metric-card" href="<?= e($destination) ?>">
                 <div class="card-body">
                     <span class="site-admin-metric-label d-block small mb-2"><?= e($label) ?></span>
-                    <strong class="d-block display-6 fw-bold mb-2"><?= e((string) $metrics[$key]) ?></strong>
+                    <?php if (isset($metrics[$key])): ?>
+                        <strong class="d-block display-6 fw-bold mb-2"><?= e((string) $metrics[$key]) ?></strong>
+                    <?php else: ?>
+                        <strong class="d-block mb-2">Unavailable</strong>
+                    <?php endif; ?>
                     <span class="site-admin-metric-action small fw-semibold"><?= e($action) ?> <span aria-hidden="true">→</span></span>
                 </div>
             </a>
         <?php endforeach; ?>
     </section>
 
-    <div class="site-admin-attention mb-4">
-        <section class="card" id="admin-operator-alerts" aria-labelledby="admin-alerts-title" tabindex="-1">
-            <div class="card-body">
-                <header class="admin-activity-head">
-                    <h2 id="admin-alerts-title">Recent operator alerts</h2>
-                    <a href="/admin/alerts">Open the alert queue</a>
-                </header>
-                <?php if (empty($alerts)): ?>
-                    <div class="admin-activity-empty">
-                        <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M3 16h18l-2-3V9a7 7 0 0 0-14 0v4zM9 20a4 4 0 0 0 6 0"/>
-                        </svg>
-                        <div>
-                            <h3>No operator alerts are currently recorded.</h3>
-                            <p>New incidents will appear here for review.</p>
-                        </div>
-                    </div>
-                <?php else: ?>
-                    <p class="admin-activity-caption">Open an alert to check its current triage status.</p>
-                    <ul class="admin-activity-list" role="list">
-                        <?php foreach ($alerts as $alert): ?>
-                            <li>
-                                <div class="admin-activity-record">
-                                    <span class="admin-activity-severity"><?= e(ucfirst((string) $alert['severity'])) ?></span>
-                                    <a href="/admin/alerts/<?= (int) $alert['id'] ?>">Review alert #<?= (int) $alert['id'] ?></a>
-                                </div>
-                                <h3><?= e((string) $alert['title']) ?></h3>
-                                <p><?= e((string) $alert['source']) ?> · <?= e((string) $alert['created_at']) ?></p>
-                                <div class="admin-alert-context">
-                                    <?php if (!empty($alert['job_id'])): ?>
-                                        <a href="/admin/jobs/<?= (int) $alert['job_id'] ?>">Job #<?= (int) $alert['job_id'] ?></a>
-                                    <?php endif; ?>
-                                    <details>
-                                        <summary>Recorded details<span class="visually-hidden"> for alert #<?= (int) $alert['id'] ?></span></summary>
-                                        <p><?= e((string) $alert['message']) ?></p>
-                                        <p>Recorded status · <?= e((string) $alert['status']) ?></p>
-                                        <?php if (!empty($alert['acknowledged_at'])): ?>
-                                            <p>Acknowledged <?= e((string) $alert['acknowledged_at']) ?> by <?= e((string) ($alert['acknowledged_by_name'] ?? 'Operator')) ?></p>
-                                        <?php endif; ?>
-                                    </details>
-                                </div>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
+    <?php
+    $activityTime = static fn (mixed $date): string => \App\Support\SavedTimestamp::parse($date)
+        ?->setTimezone(new \DateTimeZone('UTC'))->format('M j, Y · H:i:s \U\T\C') ?? 'Time unavailable';
+    ?>
+    <section class="admin-activity" aria-label="Recent activity" data-admin-activity>
+        <template data-related-icon>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M9 15l6-6M14 15l-4 4a4 4 0 0 1-6-6l4-4M10 9l4-4a4 4 0 0 1 6 6l-4 4"/>
+            </svg>
+        </template>
+        <div class="admin-activity-tools" hidden>
+            <div class="admin-activity-intro">
+                <h2>Recent activity</h2>
+                <span>Up to 8 recent records per queue</span>
             </div>
-        </section>
+            <div class="admin-activity-filters">
+                <div role="group" aria-label="Filter recent activity">
+                    <button type="button" data-filter="all" aria-pressed="true">All</button>
+                    <button type="button" data-filter="attention" aria-pressed="false">Needs review</button>
+                    <button type="button" data-filter="linked" aria-pressed="false" hidden>Linked</button>
+                </div>
+                <label>
+                    <span class="admin-activity-label">Search recent activity by number, task or status</span>
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                    </svg>
+                    <input type="search" maxlength="80" placeholder="Number, task or status" autocomplete="off" spellcheck="false">
+                </label>
+                <button type="button" data-clear hidden>Clear filters</button>
+            </div>
+            <div class="admin-activity-trace" hidden>
+                <button type="button" data-back><span aria-hidden="true">←</span> Back to results</button>
+                <strong></strong>
+                <a href="#admin-recent-jobs">Jump to job <span aria-hidden="true">↓</span></a>
+            </div>
+            <div class="admin-activity-caption" role="status" aria-atomic="true"></div>
+        </div>
 
-        <section class="card" id="admin-recent-jobs" aria-labelledby="admin-jobs-title" tabindex="-1">
-            <div class="card-body">
-                <header class="admin-activity-head">
-                    <h2 id="admin-jobs-title">Recent jobs</h2>
-                    <a href="/admin/jobs">View all jobs</a>
-                </header>
-                <?php if (empty($jobs)): ?>
-                    <div class="admin-activity-empty">
-                        <div>
-                            <h3>No recent jobs to show</h3>
-                            <p>Queued setup and maintenance work will appear here.</p>
+        <div class="site-admin-attention mb-4">
+            <section class="card" id="admin-operator-alerts" aria-labelledby="admin-alerts-title" tabindex="-1">
+                <div class="card-body">
+                    <header class="admin-activity-head">
+                        <h2 id="admin-alerts-title">Recent operator alerts</h2>
+                        <a href="/admin/alerts">Open the alert queue</a>
+                    </header>
+                    <?php if ($alerts === null): ?>
+                        <div class="admin-activity-empty">
+                            <div>
+                                <h3>Alert status unavailable</h3>
+                                <p>Open the alert queue to check the latest records.</p>
+                            </div>
                         </div>
-                    </div>
-                <?php else: ?>
-                    <?php $failedInList = count(array_filter($jobs, static fn (array $item): bool => $item['status'] === 'failed')); ?>
-                    <?php if ($failedInList > 0): ?>
-                        <div class="admin-job-notice">
-                            <span><?= $failedInList ?> failed <?= $failedInList === 1 ? 'job' : 'jobs' ?> in this list</span>
-                            <a href="/admin/jobs?job_status=failed">View failed jobs <span aria-hidden="true">→</span></a>
+                    <?php elseif ($alerts === []): ?>
+                        <div class="admin-activity-empty">
+                            <svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 16h18l-2-3V9a7 7 0 0 0-14 0v4zM9 20a4 4 0 0 0 6 0"/>
+                            </svg>
+                            <div>
+                                <h3>No operator alerts are currently recorded.</h3>
+                                <p>New incidents will appear here for review.</p>
+                            </div>
                         </div>
+                    <?php else: ?>
+                        <p class="admin-activity-no-match" hidden>No recent alerts match. Try another filter or open the alert queue.</p>
+                        <ul class="admin-activity-list" role="list">
+                            <?php foreach ($alerts as $alert): ?>
+                                <li data-record="alert" data-id="<?= (int) $alert['id'] ?>" data-state="<?= e($alert['status']) ?>"
+                                    data-job="<?= $alert['jobAvailable'] ? (int) $alert['jobId'] : '' ?>">
+                                    <div class="admin-activity-record">
+                                        <a href="/admin/alerts/<?= (int) $alert['id'] ?>">Review alert #<?= (int) $alert['id'] ?></a>
+                                        <span class="admin-activity-state"><?= e(ucfirst($alert['status'])) ?></span>
+                                    </div>
+                                    <h3><?= e($alert['jobLabel'] ?? $alert['sourceLabel']) ?></h3>
+                                    <p><span class="admin-activity-severity"><?= e(ucfirst($alert['severity'])) ?></span> · <?= e($activityTime($alert['createdAt'])) ?></p>
+                                    <div class="admin-alert-context">
+                                        <?php if ($alert['jobAvailable']): ?>
+                                            <a href="/admin/jobs/<?= (int) $alert['jobId'] ?>">Job #<?= (int) $alert['jobId'] ?></a>
+                                        <?php elseif ($alert['jobId'] !== null): ?>
+                                            <span>Job unavailable</span>
+                                        <?php endif; ?>
+                                        <details>
+                                            <summary>Recorded details<span class="visually-hidden"> for alert #<?= (int) $alert['id'] ?></span></summary>
+                                            <p><?= e($alert['summary']) ?></p>
+                                            <?php if ($alert['acknowledgedAt'] !== null): ?>
+                                                <p>First acknowledged <?= e($activityTime($alert['acknowledgedAt'])) ?></p>
+                                            <?php endif; ?>
+                                        </details>
+                                    </div>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
                     <?php endif; ?>
-                    <ol class="admin-activity-list" role="list">
-                        <?php foreach ($jobs as $job): ?>
-                            <li>
-                                <div class="admin-activity-record">
-                                    <a href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a>
-                                    <span class="<?= e(status_class((string) $job['status'])) ?>"><?= e((string) $job['status']) ?></span>
-                                </div>
-                                <h3><?= e(ucfirst(str_replace(['.', '_'], ' ', (string) $job['type']))) ?></h3>
-                                <div class="admin-job-meta">
-                                    <span>Updated <?= e((string) $job['updated_at']) ?></span>
-                                    <span><?= (int) $job['attempts'] ?> <?= (int) $job['attempts'] === 1 ? 'attempt' : 'attempts' ?></span>
-                                </div>
-                            </li>
-                        <?php endforeach; ?>
-                    </ol>
-                <?php endif; ?>
-            </div>
-        </section>
-    </div>
+                </div>
+            </section>
+
+            <section class="card" id="admin-recent-jobs" aria-labelledby="admin-jobs-title" tabindex="-1">
+                <div class="card-body">
+                    <header class="admin-activity-head">
+                        <h2 id="admin-jobs-title">Recent jobs</h2>
+                        <a href="/admin/jobs">View all jobs</a>
+                    </header>
+                    <?php if (empty($jobs)): ?>
+                        <div class="admin-activity-empty">
+                            <div>
+                                <h3>No recent jobs to show</h3>
+                                <p>Queued setup and maintenance work will appear here.</p>
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <?php $failedInList = count(array_filter($jobs, static fn (array $item): bool => $item['status'] === 'failed')); ?>
+                        <?php if ($failedInList > 0): ?>
+                            <div class="admin-job-notice">
+                                <span><?= $failedInList ?> failed <?= $failedInList === 1 ? 'job' : 'jobs' ?> in this list</span>
+                                <a href="/admin/jobs?job_status=failed">View failed jobs <span aria-hidden="true">→</span></a>
+                            </div>
+                        <?php endif; ?>
+                        <p class="admin-activity-no-match" hidden>No recent jobs match. Try another filter or view all jobs.</p>
+                        <ol class="admin-activity-list" role="list">
+                            <?php foreach ($jobs as $job): ?>
+                                <?php $jobState = in_array($job['status'], ['queued', 'running', 'failed', 'completed'], true) ? $job['status'] : 'unknown'; ?>
+                                <li data-record="job" data-id="<?= (int) $job['id'] ?>" data-state="<?= e($jobState) ?>" data-job="<?= (int) $job['id'] ?>">
+                                    <div class="admin-activity-record">
+                                        <a href="/admin/jobs/<?= (int) $job['id'] ?>">Job #<?= (int) $job['id'] ?></a>
+                                        <span class="admin-activity-state"><?= e(ucfirst($jobState)) ?></span>
+                                    </div>
+                                    <h3><?= e(\App\Services\JobPresentation::label((string) $job['type']) ?? 'Background job') ?></h3>
+                                    <div class="admin-job-meta">
+                                        <span>Updated <?= e($activityTime($job['updated_at'])) ?></span>
+                                        <span><?= (int) $job['attempts'] ?> <?= (int) $job['attempts'] === 1 ? 'attempt' : 'attempts' ?></span>
+                                    </div>
+                                </li>
+                            <?php endforeach; ?>
+                        </ol>
+                    <?php endif; ?>
+                </div>
+            </section>
+        </div>
+    </section>
 
     <section class="site-admin-secondary-metrics mb-4" id="admin-platform-details" aria-labelledby="admin-platform-details-title" tabindex="-1">
         <h2 class="h5 mb-3" id="admin-platform-details-title">Platform details</h2>

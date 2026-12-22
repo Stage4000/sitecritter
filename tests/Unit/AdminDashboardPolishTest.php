@@ -82,13 +82,14 @@ return [
         }
         test_assert_same(7, substr_count($advanced[1], 'name="_csrf"'));
     },
-    'recorded alerts retain acknowledgement and job links without exposing unescaped titles' => static function (): void {
-        $base = ['source' => 'fixture', 'severity' => 'warning', 'message' => 'Review recorded setup',
-            'created_at' => '2026-12-03 09:00:00', 'job_id' => 71];
+    'recorded alerts retain acknowledgement dates and job links while withholding raw diagnostics' => static function (): void {
+        $base = ['sourceLabel' => 'Job processing', 'severity' => 'warning', 'message' => 'PRIVATE diagnostic',
+            'createdAt' => '2026-12-03 09:00:00', 'jobId' => 71, 'jobAvailable' => true, 'jobLabel' => 'Service setup'];
         $html = admin_dashboard_polish_render(['alerts' => [
-            $base + ['id' => 21, 'title' => '<script>open</script>', 'status' => 'open'],
-            $base + ['id' => 22, 'title' => 'Checked alert', 'status' => 'acknowledged',
-                'acknowledged_at' => '2026-12-03 09:10:00', 'acknowledged_by_name' => 'Recorded operator'],
+            $base + ['id' => 21, 'summary' => '<script>open</script>', 'title' => 'PRIVATE title', 'status' => 'open',
+                'acknowledgedAt' => null],
+            $base + ['id' => 22, 'summary' => 'Review recorded setup', 'status' => 'acknowledged',
+                'acknowledgedAt' => '2026-12-03 09:10:00', 'acknowledged_by_name' => 'Recorded operator'],
         ]]);
         test_assert_true(str_contains($html, '&lt;script&gt;open&lt;/script&gt;'));
         test_assert_true(!str_contains($html, '<script>open</script>'));
@@ -98,7 +99,9 @@ return [
         test_assert_true(!str_contains($html, 'action="/admin/alerts/21/acknowledge"'));
         test_assert_true(!str_contains($html, 'action="/admin/alerts/22/acknowledge"'));
         test_assert_true(str_contains($html, 'href="/admin/jobs/71"'));
-        test_assert_true(str_contains($html, 'Recorded operator'));
+        test_assert_true(str_contains($html, 'First acknowledged Dec 3, 2026 · 09:10:00 UTC'));
+        test_assert_true(!str_contains($html, 'Recorded operator'));
+        test_assert_true(!str_contains($html, 'PRIVATE'));
     },
     'recent failures link to the filtered job queue without implying a platform total' => static function (): void {
         $base = ['type' => 'apply.policy', 'attempts' => 1, 'updated_at' => '2026-12-03 09:00:00'];
@@ -121,7 +124,7 @@ return [
             'id' => 71, 'type' => 'service.provision', 'status' => 'queued', 'attempts' => 0, 'updated_at' => '2026-12-03 09:00:00',
         ]]]);
         test_assert_true(str_contains($html, 'href="/admin/jobs/71">Job #71</a>'));
-        test_assert_true(str_contains($html, 'Service provision'));
+        test_assert_true(str_contains($html, 'Service setup'));
         test_assert_true(!str_contains($html, 'No recent jobs to show'));
     },
 ];
