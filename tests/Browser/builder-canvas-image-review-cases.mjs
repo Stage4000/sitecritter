@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerFramingCases} from './builder-canvas-framing-cases.mjs';
 
 export function registerImageReviewCases({test, fixture, mount, origin, publicOrigin, base}) {
     const path = base + '/pages/1';
@@ -81,6 +82,8 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         const preview = panel.locator('dialog.photo-preview[open]');
         return {...session, shortcut, library, pick, choose, place, match, slots, preview};
     }
+
+    registerFramingCases({test, photos, hero, gallery, cards, portrait, story, base, path, origin, publicOrigin});
 
     test('Page images pairs a filtered batch, compares both layouts and publishes one undoable change', async t => {
         const {editor, stack, shortcut, page, panel, find, items, choose, place, match, slots, preview, ready, release, publish} =

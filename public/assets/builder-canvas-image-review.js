@@ -2,7 +2,8 @@ import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
 import {photoPicker} from './builder-canvas-photo-picker.js?v=1';
 import {previewPhotos} from './builder-canvas-photo-preview.js?v=1';
-import {focusControl} from './builder-canvas-photos.js?v=5';
+import {focusControl} from './builder-canvas-photos.js?v=6';
+import {compareCrops} from './builder-canvas-framing.js?v=1';
 import {
     imagePlacements, imageProposal, imageFocus, galleryCaption, descriptionError, renderedDescriptions,
 } from './builder-canvas-image-placements.js?v=2';
@@ -224,17 +225,20 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         else button.removeAttribute('aria-description');
     }
 
+    function changeFocus(row, point) {
+        if (current !== row || !ready()) return;
+        const initial = replacement(row) ? null : row.focus ?? null;
+        setField(row, 'focus', String(point) === String(initial) ? undefined : point);
+        update();
+    }
+
     function focusSettings(row) {
         const host = find('focus');
         const src = sameOriginImage(pathOf(row));
         host.replaceChildren();
+        find('framing').hidden = !src;
         if (!src) return;
-        const initial = replacement(row) ? null : row.focus ?? null;
-        host.append(focusControl(src, imageFocus(row, edits.get(row)), point => {
-            if (current !== row || !ready()) return;
-            setField(row, 'focus', String(point) === String(initial) ? undefined : point);
-            update();
-        }));
+        host.append(focusControl(src, imageFocus(row, edits.get(row)), point => changeFocus(row, point)));
     }
 
     function choose(row) {
@@ -309,7 +313,7 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         const locked = checking || Boolean(issue) || !current;
         find('batch').hidden = tiles.size > 0 && available().length < 2;
         find('batch').disabled = find('replace').disabled = find('restore').disabled = locked;
-        find('view').disabled = locked || Boolean(invalid);
+        find('view').disabled = find('framing').disabled = locked || Boolean(invalid);
         save.disabled = !changed || checking || Boolean(problem);
         save.textContent = changed ? 'Apply ' + changed : 'Apply';
         save.setAttribute('aria-label', 'Apply ' + count(changed, 'change'));
@@ -461,6 +465,25 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         else edits.delete(current);
         repaint([current]);
         find('replace').focus();
+    };
+    find('framing').onclick = () => {
+        const row = current;
+        if (!row || !ready() || invalidRow()) return;
+        const src = sameOriginImage(pathOf(row));
+        if (!src) return;
+        const snapshot = () => JSON.stringify(imageProposal(original, edits));
+        const blocks = snapshot();
+        compareCrops({
+            panel, row, src, render, blocks, signal: lifetime.signal,
+            initial: imageFocus(row, edits.get(row)),
+            inspect: doc => renderedDescriptions(doc, images, edits),
+            stale: () => blocked() || (!ready() || row !== current || snapshot() !== blocks
+                ? 'The photo changed. Reopen the comparison.' : ''),
+            accept(point) {
+                changeFocus(row, point);
+                focusSettings(row);
+            },
+        });
     };
     find('view').onclick = () => {
         if (!current || !ready() || invalidRow()) return;

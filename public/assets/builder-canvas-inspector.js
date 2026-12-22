@@ -1,5 +1,5 @@
 import {connectImageChoices} from './builder-canvas-images.js?v=5';
-import {connectPhotoTools} from './builder-canvas-photos.js?v=5';
+import {connectPhotoTools} from './builder-canvas-photos.js?v=6';
 import {connectItemPicker} from './builder-canvas-items.js?v=3';
 import {connectLinkSettings} from './builder-canvas-links.js?v=3';
 import {connectDesign} from './builder-canvas-design.js?v=3';
