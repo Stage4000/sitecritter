@@ -7,6 +7,9 @@ const terms = search.querySelector('input');
 const section = search.querySelector('select');
 const clear = search.querySelector('button');
 const empty = gallery.querySelector('.design-no-match');
+const fit = gallery.querySelector('.design-fit');
+const start = fit.querySelector('[data-fit-start]');
+const extra = fit.querySelector('[data-fit-extra]');
 const filters = picker.querySelectorAll('[data-show]');
 const shortlist = picker.querySelector('[data-show=picks]');
 const status = picker.querySelector('[role=status]');
@@ -60,6 +63,50 @@ function updatePair(shown) {
     pair.querySelector('.design-pair-info span').textContent = left.title + ' and ' + right.title;
 }
 
+function matches(design, words) {
+    const allowed = filter === 'picks' ? picks.has(design) : filter === 'all' || filter === design.card.dataset.art;
+    return allowed && words.every(word => design.keywords.includes(word));
+}
+
+// If a single missing section rules out every match, offer to borrow it.
+// The artwork filter and shortlist apply to the starting design. Only
+// fixed catalog labels can identify a section in a search like "florist FAQ".
+function showMix(query) {
+    fit.hidden = true;
+    fit.querySelector('[data-use-design]').removeAttribute('href');
+    if (query === null || fit.querySelector('[data-mix-design]').hidden) return;
+    const phrase = ' ' + query + ' ';
+    const named = Array.from(section.options).filter(option =>
+        option.value && phrase.includes(' ' + normalize(option.text) + ' '));
+    const wanted = section.value ? section.selectedOptions[0] : named.length === 1 ? named[0] : null;
+    if (!wanted) return;
+    const words = phrase.replace(' ' + normalize(wanted.text) + ' ', ' ').trim().split(' ');
+    const sources = designs.filter(design => design.sections.includes(wanted.value));
+    const candidates = designs.filter(design => matches(design, words) && !sources.includes(design));
+    if (!candidates.length || !sources.length) return;
+    for (const [field, options] of [[start, candidates], [extra, sources]]) {
+        const previous = field.value;
+        field.replaceChildren(...options.map(({title, key}) => new Option(title, key, false, key === previous)));
+    }
+    fit.dataset.section = wanted.value;
+    fit.querySelector('[data-fit-type]').textContent = wanted.text;
+    fit.querySelector('[data-fit-source]').textContent = wanted.text + ' from';
+    fit.hidden = false;
+    updateMix();
+}
+
+function updateMix() {
+    if (fit.hidden) return;
+    const base = designs.find(design => design.key === start.value);
+    const ids = base.sections.map(type => base.key + '.' + type);
+    ids.splice(-1, 0, extra.value + '.' + fit.dataset.section);
+    const url = new URL(base.edit);
+    url.searchParams.set('design_sections', ids.join(','));
+    fit.querySelector('[data-use-design]').href = url.href;
+    const still = base.card.querySelector('.design-still');
+    fit.querySelector('.design-fit-art').style.setProperty('--still', still.style.getPropertyValue('--still'));
+}
+
 function update() {
     if (filter === 'picks' && !picks.size) filter = 'all';
     const words = normalize(terms.value).trim().split(/\s+/);
@@ -68,17 +115,16 @@ function update() {
     for (const button of filters) button.setAttribute('aria-pressed', String(button.dataset.show === filter));
     let shown = 0;
     for (const design of designs) {
-        const {card, keywords, sections} = design;
-        const match = filter === 'picks' ? picks.has(design) : filter === 'all' || filter === card.dataset.art;
-        card.hidden = !match || (section.value && !sections.includes(section.value)) ||
-            !words.every(word => keywords.includes(word));
+        const {card, sections} = design;
+        card.hidden = !matches(design, words) || (section.value && !sections.includes(section.value));
         if (!card.hidden) ++shown;
     }
-    empty.hidden = shown > 0;
+    showMix(shown ? null : words.join(' '));
+    empty.hidden = shown > 0 || !fit.hidden;
     clear.disabled = !terms.value && !section.value && filter === 'all';
     gallery.dataset.show = filter;
     gallery.toggleAttribute('data-searching', Boolean(terms.value || section.value));
-    status.textContent = shown + ' of ' + designs.length + ' designs' +
+    status.textContent = (fit.hidden ? shown + ' of ' + designs.length + ' designs' : 'No exact matches · Try a custom mix') +
         (picks.size ? ' · ' + picks.size + ' shortlisted on this page' : '');
     updatePair(shown);
 }
@@ -114,7 +160,8 @@ for (const [position, design] of designs.entries()) {
 terms.addEventListener('input', update);
 section.addEventListener('change', update);
 clear.addEventListener('click', reset);
-empty.querySelector('button').addEventListener('click', reset);
+for (const button of gallery.querySelectorAll('[data-show-all-designs]')) button.addEventListener('click', reset);
+for (const field of [start, extra]) field.addEventListener('change', updateMix);
 search.hidden = picker.hidden = false;
 update();
 

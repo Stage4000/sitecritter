@@ -5,6 +5,11 @@ const labels = {
     hero: 'Opening', content: 'Story', form: 'Contact form', pricing: 'Pricing',
     facts: 'Key facts', features: 'Features', process: 'How it works', cards: 'Services', faq: 'FAQ',
 };
+const sectionTerms = {
+    hero: 'hero introduction welcome banner', form: 'contact enquiry request',
+    content: 'about text', facts: 'details numbers', faq: 'questions answers',
+    process: 'steps', pricing: 'prices plans rates', cards: 'cards offers', features: 'benefits',
+};
 const role = id => id.split('.')[1];
 const middle = id => !['hero', 'form'].includes(role(id));
 const same = (a, b) => a.join(',') === b.join(',');
@@ -47,7 +52,11 @@ export function openLayout({template, opener, link, url, key, titles, industries
     const selection = url.searchParams.get('design_sections');
     const startingIds = selection?.split(',') ?? original(key);
     const startingStyle = url.searchParams.get('design_style');
-    const history = [{key, ids: startingIds, index: 0, style: startingStyle}];
+    // A gallery mix adds a section from another design. Show that section
+    // immediately so the customer can assess it in context before editing.
+    const firstSection = opener.dataset.mixDesign === 'fit'
+        ? startingIds.findIndex(id => !id.startsWith(key + '.')) : 0;
+    const history = [{key, ids: startingIds, index: Math.max(0, firstSection), style: startingStyle}];
     let position = 0;
     const current = () => history[position];
     const unchanged = () => !firstPick && key === current().key
@@ -78,6 +87,8 @@ export function openLayout({template, opener, link, url, key, titles, industries
     const options = find('.layout-options');
     const search = find('.layout-search input');
     const results = find('.layout-search [role=status]');
+    const cycle = find('.layout-cycle');
+    const designSearch = {placeholder: search.placeholder, label: search.getAttribute('aria-label')};
     const note = find('[data-note]');
     const feedback = find('.layout-feedback');
     const edit = find('[data-edit]');
@@ -124,7 +135,8 @@ export function openLayout({template, opener, link, url, key, titles, industries
         if (comparing) {
             note.textContent = 'Original style with your current sections. Your changes are still here.';
         } else if (browsing?.filteredOut) {
-            note.textContent = 'Choose a matching design or clear the search.';
+            note.textContent = browsing.designs ? 'Choose a matching design or clear the search.'
+                : 'Choose a matching section or clear the search.';
         } else if (browsing?.initial) {
             note.textContent = 'Choose a starting point. You can customize every section.';
         } else if (browsing?.designs) {
@@ -379,34 +391,88 @@ export function openLayout({template, opener, link, url, key, titles, industries
     }
 
     // Filter the existing tiles locally. Typing never requests a preview.
-    function filterDesigns() {
-        const fold = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+    const fold = text => text.normalize('NFKD').replace(/\p{M}|['’]/gu, '').toLowerCase();
+    const matches = () => [...options.querySelectorAll(':scope > button:not([hidden])')];
+
+    function filterOptions() {
+        if (!browsing) return;
         const words = fold(search.value).trim().split(/\s+/);
-        let count = 0;
+        const candidates = options.querySelectorAll(':scope > button');
         browsing.filteredOut = false;
-        for (const item of options.querySelectorAll('[data-design-option]')) {
-            const id = item.dataset.designOption;
-            const roles = original(id).map(section => labels[role(section)]);
-            const terms = fold([titles[id], industries[id], ...roles].join(' '));
+        let count = 0;
+        for (const item of candidates) {
+            const id = item.dataset.designOption || item.dataset.sectionOption;
+            const source = browsing.designs ? id : id.split('.')[0];
+            const text = browsing.designs ? original(source).map(section => labels[role(section)])
+                : [choices[id].heading, labels[role(id)], sectionTerms[role(id)]];
+            const terms = fold([titles[source], industries[source], ...text].join(' '));
             item.hidden = !words.every(word => terms.includes(word));
             if (!item.hidden) count++;
             else if (id === browsing.choice) browsing.filteredOut = true;
         }
-        results.textContent = count + ' of ' + browsing.ids.length;
-        options.querySelector('.layout-empty').hidden = count > 0;
+        results.textContent = count + ' of ' + candidates.length;
+        cycle.hidden = browsing.designs || count < 2;
+        options.querySelector('.layout-empty')?.remove();
+        if (!count) {
+            const empty = element('div', browsing.designs ? 'No matching designs.' : 'No matching sections.');
+            empty.className = 'layout-empty';
+            const clear = element('button', 'Clear search');
+            clear.type = 'button';
+            clear.addEventListener('click', clearSearch);
+            empty.append(clear);
+            options.append(empty);
+        }
         options.scrollTop = 0;
         available(ready);
     }
 
+    // Use the same preview and Apply gate as clicking a tile. Scrolling the
+    // results here keeps focus on the stepper for repeated comparisons.
+    for (const step of cycle.querySelectorAll('button')) {
+        step.addEventListener('click', () => {
+            if (!browsing || browsing.designs) return;
+            const visible = matches();
+            if (visible.length < 2) return;
+            const selected = visible.findIndex(item => item.dataset.sectionOption === browsing.choice);
+            const offset = Number(step.dataset.step);
+            const index = selected < 0 ? (offset > 0 ? 0 : visible.length - 1)
+                : (selected + offset + visible.length) % visible.length;
+            const next = visible[index];
+            next.click();
+            const tile = next.getBoundingClientRect();
+            const view = options.getBoundingClientRect();
+            if (tile.bottom > view.bottom || tile.top < view.top) {
+                options.scrollTop += tile.top - view.top - (view.height - tile.height) / 2;
+            }
+            feedback.textContent = 'Preview ' + (index + 1) + ' of ' + visible.length + '. ' + next.title;
+        });
+    }
+
+    options.addEventListener('keydown', event => {
+        if (!event.target.matches('[data-section-option]') || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const visible = matches();
+        const focused = visible.indexOf(event.target);
+        const index = event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1
+            : focused + (event.key === 'ArrowDown' ? 1 : -1);
+        if (index < 0) search.focus();
+        else visible[index]?.focus();
+    });
+
     function clearSearch() {
         search.value = '';
-        filterDesigns();
+        filterOptions();
         search.focus();
     }
 
-    search.addEventListener('input', filterDesigns);
+    search.addEventListener('input', filterOptions);
     search.addEventListener('keydown', event => {
-        if (event.isComposing) return;
+        if (event.isComposing) {
+            event.stopPropagation();
+            return;
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
         if (event.key === 'Escape' && !search.value) return;
         event.stopPropagation();
         if (event.key === 'Escape') {
@@ -414,7 +480,7 @@ export function openLayout({template, opener, link, url, key, titles, industries
             clearSearch();
         } else if (event.key === 'Enter' || event.key === 'ArrowDown') {
             event.preventDefault();
-            const first = options.querySelector('[data-design-option]:not([hidden])');
+            const first = matches()[0];
             first?.focus();
             if (event.key === 'Enter') first?.click();
         }
@@ -426,25 +492,32 @@ export function openLayout({template, opener, link, url, key, titles, industries
         for (const id of browsing.ids) {
             if (!browsing.designs && filter.value && role(id) !== filter.value) continue;
             const item = browsing.designs ? designTile(id) : tile(id, true);
-            if (!browsing.designs) item.title = choices[id].heading;
+            if (!browsing.designs) {
+                item.title = choices[id].heading;
+                item.dataset.sectionOption = id;
+            }
             item.setAttribute('aria-pressed', String(browsing.choice === id));
             item.addEventListener('click', () => {
                 for (const button of options.children) button.setAttribute('aria-pressed', String(button === item));
+                browsing.filteredOut = false;
                 if (browsing.designs) {
                     browsing.choice = id;
-                    browsing.filteredOut = false;
                     browsing.proposal = original(id);
                     render(browsing.proposal, 0, id);
                 } else trySection(id);
             });
             options.append(item);
         }
+        filterOptions();
     }
 
     function mode() {
         views.hidden = Boolean(browsing);
         browser.hidden = find('.layout-apply').hidden = !browsing;
-        search.parentElement.hidden = !browsing?.designs;
+        search.parentElement.hidden = !browsing;
+        search.value = '';
+        search.placeholder = browsing?.designs ? designSearch.placeholder : 'Heading or business';
+        search.setAttribute('aria-label', browsing?.designs ? designSearch.label : 'Search sections by heading, type or business');
         apply.textContent = browsing?.initial ? 'Customize' : browsing?.designs ? 'Use design' : 'Use section';
         options.setAttribute('aria-label', browsing?.designs ? 'Page designs' : 'Section options');
         find('[data-cancel]').setAttribute('aria-label', browsing?.initial ? 'Back to order' : 'Back to page sections');
@@ -463,15 +536,6 @@ export function openLayout({template, opener, link, url, key, titles, industries
         browser.querySelector('h3').textContent = initial ? 'Choose a design' : 'Switch design';
         filter.hidden = place.hidden = true;
         showOptions();
-        const empty = element('div', 'No matching designs.');
-        empty.className = 'layout-empty';
-        const clear = element('button', 'Clear search');
-        clear.type = 'button';
-        clear.addEventListener('click', clearSearch);
-        empty.append(clear);
-        options.append(empty);
-        search.value = '';
-        filterDesigns();
         find('[data-cancel]').focus();
     }
 

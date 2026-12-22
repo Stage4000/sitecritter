@@ -44,6 +44,7 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
                 Compare designs
             </button>
         </div>
+        <?php require __DIR__ . '/builder-design-fit.php'; ?>
         <div class="design-no-match" hidden>
             <strong>No designs match these filters.</strong>
             <p>Try a different section or search term. Your shortlist stays here.</p>
@@ -94,7 +95,7 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
         $compareInBuilder = true;
         require dirname(__DIR__, 2) . '/public/partials/design-comparison.php';
     ?>
-    <script type="module" src="/assets/builder-design-picker.js?v=1"></script>
+    <script type="module" src="/assets/builder-design-picker.js?v=2"></script>
 </template>
 <script>
 (() => {

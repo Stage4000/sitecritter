@@ -288,6 +288,106 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
         assert.deepEqual(requests.filter(r => r.method !== 'GET').map(r => r.path), ['/login']);
     });
 
+    test('Section search matches headings, types and industries locally and keeps private words out of signup', async t => {
+        const {page, requests} = await environment(t, {width: 390, theme: 'dark'});
+        const dialog = await sample(page);
+        const search = dialog.getByRole('searchbox', {name: 'Search sections by heading, type or business'});
+        const apply = dialog.locator('[data-apply]');
+        const active = () => page.evaluate(() => document.activeElement.dataset.sectionOption);
+        const matches = () => dialog.locator('[data-section-option]:visible')
+            .evaluateAll(buttons => buttons.map(button => button.dataset.sectionOption));
+        await dialog.locator('[data-add]').press('Enter');
+        const initial = await matches();
+        assert.ok(initial.length > 30);
+        const before = requests.length;
+        await search.fill('OUTDOOR who’s coming');
+        assert.deepEqual(await matches(), ['surf.pricing']);
+        await search.fill('whos coming');
+        assert.deepEqual(await matches(), ['surf.pricing']);
+        await search.fill('bákery rates');
+        assert.deepEqual(await matches(), ['bakery.pricing']);
+        await search.fill('pricing');
+        const prices = initial.filter(id => id.endsWith('.pricing'));
+        assert.deepEqual(prices.slice(0, 3), ['surf.pricing', 'rooms.pricing', 'bakery.pricing']);
+        assert.deepEqual(await matches(), prices);
+        await search.press('ArrowDown');
+        assert.equal(await active(), 'surf.pricing');
+        await page.keyboard.press('End');
+        assert.equal(await active(), prices.at(-1));
+        await page.keyboard.press('ArrowUp');
+        assert.equal(await active(), prices.at(-2));
+        await page.keyboard.press('Home');
+        await page.keyboard.press('ArrowUp');
+        assert.ok(await search.evaluate(el => el === document.activeElement));
+        await search.fill('my-private-idea');
+        await dialog.getByText('No matching sections.').waitFor();
+        await search.press('Enter');
+        assert.ok(await apply.isDisabled());
+        await search.press('Escape');
+        assert.equal(await search.inputValue(), '');
+        assert.deepEqual(await matches(), initial);
+        assert.equal(requests.length, before, 'Typing and focus must not request previews');
+        await search.fill('lessons');
+        await dialog.locator('[data-kind-filter]').selectOption('pricing');
+        assert.deepEqual(await matches(), ['surf.pricing']);
+        await search.press('Enter');
+        await apply.waitFor();
+        await ready(dialog, 6);
+        await search.fill('studio');
+        assert.ok(await apply.isDisabled());
+        await dialog.getByRole('button', {name: 'Clear search'}).press('Enter');
+        assert.equal(await dialog.locator('[data-kind-filter]').inputValue(), 'pricing');
+        assert.equal(await dialog.locator('[aria-pressed=true][data-section-option]').getAttribute('data-section-option'), 'surf.pricing');
+        assert.equal(await page.evaluate(key => sessionStorage.getItem(key), storageKey), null);
+        await apply.press('Enter');
+        await dialog.locator('[data-keep]:enabled').press('Enter');
+        await page.waitForURL(origin + '/#website-plans');
+        assert.equal(await page.evaluate(key => sessionStorage.getItem(key), storageKey), 'flowers:' + arranged);
+        await page.getByRole('link', {name: 'Choose Starter'}).press('Enter');
+        await page.waitForURL(origin + '/register?plan=22');
+        assert.doesNotMatch(JSON.stringify(requests), /my-private-idea|lessons/);
+    });
+
+    test('Section search previews only matching replacements on a short phone and returns to the untouched outline', async t => {
+        const {page} = await environment(t, {width: 390, theme: 'dark'});
+        const dialog = await sample(page);
+        await page.setViewportSize({width: 390, height: 568});
+        const next = dialog.getByRole('button', {name: 'Preview next section'});
+        const replace = row(dialog, 'flowers.hero').locator('[data-action=swap]');
+        await replace.press('Enter');
+        const search = dialog.locator('.layout-search input');
+        await search.fill('opening');
+        assert.ok(await dialog.locator('[data-kind-filter]').isHidden());
+        await next.press('Enter');
+        await ready(dialog, 5);
+        const selected = dialog.locator('[aria-pressed=true][data-section-option]');
+        assert.ok((await selected.getAttribute('data-section-option')).endsWith('.hero'));
+        assert.ok(await next.evaluate(el => document.activeElement === el));
+        await search.fill('lessons');
+        assert.ok(await next.isHidden());
+        await search.press('Enter');
+        await ready(dialog, 5);
+        assert.equal(await selected.getAttribute('data-section-option'), 'surf.hero');
+        await page.keyboard.press('Escape');
+        await ready(dialog, 5);
+        assert.ok(await replace.evaluate(el => document.activeElement === el));
+        await dialog.locator('[data-add]').press('Enter');
+        assert.equal(await search.inputValue(), '');
+        await fits(dialog);
+        const visibleCard = await dialog.locator('[data-section-option]').first().evaluate(el => {
+            const card = el.getBoundingClientRect();
+            const panel = el.closest('.layout-browser').getBoundingClientRect();
+            return card.top >= panel.top && card.bottom <= panel.bottom + 1;
+        });
+        assert.ok(visibleCard);
+        await search.fill('questions');
+        const faqs = await dialog.locator('[data-section-option]:visible').evaluateAll(nodes => nodes.map(n => n.dataset.sectionOption));
+        assert.ok(faqs.length > 0 && faqs.every(id => id.endsWith('.faq')));
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        assert.ok(await dialog.locator('[data-undo]').isDisabled());
+    });
+
     test('Design layout renders every offered section in place at phone, tablet and desktop widths', {timeout: 120000}, async t => {
         const {page, requests} = await environment(t, {width: 320, theme: 'light'});
         const dialog = await sample(page);
@@ -411,6 +511,48 @@ export function registerBuilderLayoutCases({test, fixture, mount, origin, base, 
         assert.ok(await opener.evaluate(el => el === document.activeElement));
         assert.ok(await page.getByRole('button', {name: 'Compare with another'}).isVisible());
         assert.ok(requests.every(r => r.method === 'GET'));
+    });
+
+    test('Section search steps across matching previews and hands the reviewed page through Builder to publication', async t => {
+        const data = await open(t, 1440);
+        const {page, dialog, ids, edit, requests} = data;
+        const apply = dialog.locator('[data-apply]');
+        const step = async (offset, expected) => {
+            const button = dialog.locator('[data-step="' + offset + '"]');
+            await button.press('Enter');
+            await dialog.locator('[data-apply]:enabled').waitFor();
+            assert.ok(await button.evaluate(el => document.activeElement === el));
+            assert.equal(await dialog.locator('[aria-pressed=true][data-section-option]').getAttribute('data-section-option'), expected);
+            const frame = await ready(dialog, 6);
+            const address = await dialog.locator('[data-screen] iframe:visible').getAttribute('src');
+            assert.equal(new URL(address).searchParams.get('design_sections').split(',')[1], expected);
+            assert.equal(await frame.locator('[data-current-layout]').count(), 1);
+        };
+        await dialog.locator('[data-add]').press('Enter');
+        const search = dialog.locator('.layout-search input');
+        const prices = await dialog.locator('[data-section-option$=".pricing"]:visible')
+            .evaluateAll(buttons => buttons.map(button => button.dataset.sectionOption));
+        assert.deepEqual(prices.slice(0, 3), ['surf.pricing', 'rooms.pricing', 'bakery.pricing']);
+        await search.fill('pricing');
+        await step(-1, prices.at(-1));
+        await step(1, 'surf.pricing');
+        await step(1, 'rooms.pricing');
+        await search.fill('outdoor lessons');
+        assert.ok(await apply.isDisabled());
+        assert.equal(await edit.getAttribute('href'), null);
+        await search.fill('pricing');
+        await step(-1, 'surf.pricing');
+        const previews = await dialog.frameLocator('iframe:visible').locator('[data-builder-block]').evaluateAll(nodes => nodes.map(el => el.dataset.layout));
+        const count = requests.length;
+        await apply.press('Enter');
+        assert.equal(requests.length, count);
+        assert.equal(await ids(), arranged);
+        assert.deepEqual(requests.filter(r => r.method !== 'GET'), []);
+        await edit.press('Enter');
+        await page.waitForURL(url => url.pathname === base + '/pages/create' && url.searchParams.get('design_sections') === arranged);
+        await editAndPublish(data, 'Seaside stems', '#923635', 'flowers');
+        assert.deepEqual(await page.locator('main > [data-builder-block]').evaluateAll(nodes => nodes.map(el => el.dataset.layout)), previews);
+        assert.equal(await page.locator('.layout-cycle, .layout-search').count(), 0);
     });
 
     test('Design layout previews a mixed page, creates one draft and publishes the edited selection', async t => {
