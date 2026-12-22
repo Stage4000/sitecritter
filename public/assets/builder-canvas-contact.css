@@ -120,6 +120,26 @@
 .contact-test-bar button { font-size: .86rem; border-color: transparent; padding-inline: .65rem; }
 .contact-test-bar button[aria-pressed=true] { color: var(--studio-accent); border-color: currentColor; }
 .contact-test-bar [data-test-back] { background: var(--studio-wash); }
+.contact-test-bar [data-test-details]:not([hidden]) { gap: .5rem; }
+.contact-test-bar [data-test-details] button { border-color: var(--studio-line); }
+.contact-test-bar [data-test-compare] { gap: .45rem; }
+.contact-test-bar [data-test-status] { flex: 1 1 16rem; text-align: end; }
+.contact-test-bar [data-test-status][data-issue] { color: var(--studio-accent); font-weight: 600; }
+.contact-test-bar button { min-height: 44px; }
+.contact-test-inbox:focus-visible { outline: 3px solid var(--studio-accent); outline-offset: -4px; }
+.contact-test-paper[data-compare] {
+    grid-template: auto minmax(0,1fr) / repeat(2,minmax(0,1fr));
+    gap: .6rem 1rem;
+}
+.contact-test-paper[data-compare] .test-side {
+    margin: 0;
+    font-size: .9rem;
+    font-weight: 650;
+    color: var(--studio-ink);
+}
+.contact-test-paper[data-compare] iframe { grid-area: 2 / 1; }
+.contact-test-paper[data-compare] .contact-test-inbox { grid-area: 2 / 2; }
+.contact-test-paper[data-compare] .contact-test-inbox article { padding: clamp(1rem, 2.5vw, 2rem); }
 .contact-test-paper {
     display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); justify-items: center;
     background: radial-gradient(var(--studio-line) 1px, transparent 1px) 0 0/14px 14px, var(--studio-wash);
@@ -145,6 +165,12 @@
     .contact-test-paper { padding: 0; }
     .contact-test-paper iframe, .contact-test-inbox { border: none; border-radius: 0; }
     .contact-test-bar [data-test-size]:not([hidden]) { display: none; }
+    .contact-test-bar [data-test-status] { text-align: start; }
+    .contact-test-bar [data-test-details]:not([hidden]) { width: 100%; }
+    .contact-test-bar [data-test-details] button { flex: auto; }
+    .contact-test-bar [data-test-results]:not([hidden]) { flex: 1 1 auto; }
+    .contact-test-bar [data-test-results] button { flex: auto; padding-inline: .35rem; }
+    .contact-test-bar [data-test-back] { flex: auto; }
 }
 .visual-editor dialog.contact-receipt {
     padding: 0;
