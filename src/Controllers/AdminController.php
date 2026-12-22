@@ -21,6 +21,7 @@ use App\Services\DomainExpiryQueue;
 use App\Services\LocalBackupProof;
 use DateTimeImmutable;
 use App\Services\CustomerSupportGrants;
+use App\Services\OperatorAlertQueueService;
 use App\Services\PlatformSuperAdmin;
 use App\Services\QueuedRestoreWithdrawal;
 use App\Services\RegistrarOperationLedger;
@@ -65,6 +66,12 @@ class AdminController
             return $guard;
         }
 
+        try {
+            $activity = (new OperatorAlertQueueService($this->app))->overview((int) $guard['id']);
+        } catch (\Throwable) {
+            // Unverifiable triage must not look like an empty queue or fall back to raw diagnostics.
+            $activity = null;
+        }
         $paymentHistory = (new AdminPaymentHistory($this->app))->recent();
         $certificateReviewTime = new DateTimeImmutable();
 
@@ -87,10 +94,10 @@ class AdminController
                 'unconfirmed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status IN ('submitting', 'unknown')"),
                 'expiring_certificates' => CertificateExpiryQueue::count($this->app->db()->pdo(), $certificateReviewTime),
                 'incomplete_certificate_dates' => CertificateExpiryQueue::count($this->app->db()->pdo(), $certificateReviewTime, 'incomplete-dates'),
-                'open_operator_alerts' => $this->app->alerts()->openCount(),
+                'open_operator_alerts' => $activity['open'] ?? null,
             ],
             'jobs' => $this->app->queue()->recent(8),
-            'alerts' => $this->app->alerts()->recent(8),
+            'alerts' => $activity['alerts'] ?? null,
         ];
         return new Response($this->app->view()->render('admin/dashboard', $data), 200, [
             'Content-Type' => 'text/html; charset=utf-8',

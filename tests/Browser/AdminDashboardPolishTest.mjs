@@ -1,3 +1,4 @@
+import { registerAdminActivityCases } from './admin-activity-cases.mjs';
 import { registerAuditHistoryCases } from './admin-audit-history-cases.mjs';
 import {test, before, after} from 'node:test';
 import {spawnSync} from 'node:child_process';
@@ -33,6 +34,7 @@ before(async () => { browser = await chromium.launch({executablePath: process.en
 after(async () => { await browser?.close(); });
 
 registerAuditHistoryCases(() => browser);
+registerAdminActivityCases(() => browser);
 
 
 test('staff can page retained registrar holds with a keyboard at 320px',{timeout:20000},async t=>{

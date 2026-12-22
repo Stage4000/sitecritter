@@ -344,7 +344,7 @@ class JobQueue
     public function recent(int $limit = 25): array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM jobs ORDER BY id DESC LIMIT :limit'
+            'SELECT id, type, status, attempts, updated_at FROM jobs ORDER BY id DESC LIMIT :limit'
         );
         $statement->bindValue('limit', $limit, PDO::PARAM_INT);
         $statement->execute();
