@@ -83,6 +83,11 @@ foreach (\App\Services\BuilderPageDesigns::directory() as $starterKey => $starte
                     <p class="sample-scope">Choose Done or Apply to keep your checks until the draft changes or you close the editor. Review photos and links separately.</p>
                 </div>
             </div>
+            <section class="sample-edits" data-sample-edits hidden aria-labelledby="sample-edits-title">
+                <h3 id="sample-edits-title" tabindex="-1">Review edits</h3>
+                <p>Choose which edits to apply. Unchecked fields keep their original text.</p>
+                <ol data-sample-items></ol>
+            </section>
             <footer>
                 <div data-sample-actions>
                     <p data-sample-note role="status"></p>
@@ -91,6 +96,7 @@ foreach (\App\Services\BuilderPageDesigns::directory() as $starterKey => $starte
                             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
                         </button>
                         <button type="button" data-sample-problem hidden>Go to field</button>
+                        <button type="button" data-sample-review hidden>Review edits</button>
                         <button type="button" class="sample-primary" data-sample-apply>Done</button>
                     </div>
                 </div>
