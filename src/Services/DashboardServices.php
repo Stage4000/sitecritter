@@ -148,6 +148,6 @@ final class DashboardServices
     {
         $statement = $this->pdo->prepare($sql);
         $statement->execute(['customer' => $this->customerId]);
-        return $statement->fetchAll(PDO::FETCH_ASSOC);
+        return array_values($statement->fetchAll(PDO::FETCH_ASSOC));
     }
 }
