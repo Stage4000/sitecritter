@@ -13,6 +13,7 @@ use App\Services\InvalidFormAlertRecipient;
 use App\Services\FormsSettingsAccessDenied;
 use App\Services\FormsSettingsConflict;
 use App\Services\FormsSettingsSnapshot;
+use App\View\BuilderPageVersion;
 use App\View\FormMessageReader;
 use RuntimeException;
 
@@ -521,7 +522,6 @@ final class SiteWorkspaceController
                     return FormMessageReader::unavailable(400);
                 }
             }
-            /** @var array<string,mixed> $context The Forms workspace returns a named view model. */
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
                 $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request), $dates, $review ?? '',
                 $detail && $messageSearch !== null && $dates !== null && $review !== null,
@@ -537,9 +537,9 @@ final class SiteWorkspaceController
                 && array_intersect(['support', 'support_agent', 'admin'], (array) ($user['roles'] ?? [])) === [];
             if ($context['canBrowseForms']) {
                 $customer = (int) $user['customer_id'];
-                $website = (int) $context['website']['id'];
+                $website = $context['website']['id'];
                 $first = $detail ? null : $this->optionalCursor($request->input('form_pages'));
-                $sourcePage = $context['messageSourcePage'] ?? null;
+                $sourcePage = $context['messageSourcePage'];
                 $empty = !$detail && $before === null && $sourcePage === null && empty($context['archiveView'])
                     && empty($context['alertAttention']) && $messageSearch === '' && $review === '' && !$dates?->active()
                     && ($context['folderCounts']['inbox'] ?? null) === 0 && ($context['folderCounts']['archive'] ?? null) === 0;
@@ -548,10 +548,10 @@ final class SiteWorkspaceController
                     $context['formSources'] = FormInboxSources::read($this->app->db()->pdo(), $customer, $serviceId,
                         $website, $first ?? 1, withTotals: $first !== null);
                 } elseif ($detail || $sourcePage !== null) {
-                    $page = $detail ? ($context['message']['recorded_page_id'] ?? null) : $sourcePage;
+                    $page = $detail ? BuilderPageVersion::revision($context['message']['recorded_page_id'] ?? null) : $sourcePage;
                     if ($page !== null && !array_filter(array_column($context['messages'], 'page_removed'))) {
-                        $sources = FormInboxSources::read($this->app->db()->pdo(), $customer, $serviceId, $website, (int) $page, single: true);
-                        $context['sourceForm'] = $sources?->pages[0] ?? null;
+                        $sources = FormInboxSources::read($this->app->db()->pdo(), $customer, $serviceId, $website, $page, single: true);
+                        $context['sourceForm'] = $sources->pages[0] ?? null;
                     }
                 }
             }

@@ -13,6 +13,8 @@ use PDOException;
  * delivery. Both classic publication and checked release selection pin these IDs.
  * No block copy, message content or visitor data leaves this projection.
  *
+ * @psalm-api The Forms directory PHP partial reads the pagination, coverage and totals fields.
+ *
  * @phpstan-type Source array{id:int,title:string,path:string,version:BuilderPageVersion,position:?int,edit:string,draft:bool|null,published:bool|null}
  */
 final class FormInboxSources
