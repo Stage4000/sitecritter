@@ -1,6 +1,7 @@
 import {draftPreview} from './builder-canvas-draft-preview.js?v=3';
 import {canvasItem, itemTarget} from './builder-canvas-selection.js?v=4';
 import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
+import {editItemList} from './builder-canvas-list.js?v=1';
 import {itemDrag} from './builder-canvas-item-drag.js?v=1';
 
 // Keep the entire typed item intact. Names, image URLs and visible positions
@@ -31,10 +32,14 @@ export function connectItemOrder(tools, focusItem) {
     const {dialog, signal, prepare} = tools;
     const source = dialog.querySelector('[data-item-order]');
     dialog.addEventListener('click', event => {
-        const trigger = event.target.closest('[data-arrange-open]');
-        if (!trigger || !source || dialog.querySelector('.item-order[open]')) return;
+        const trigger = event.target.closest('[data-arrange-open], [data-edit-list]');
+        if (!trigger || !source || dialog.querySelector('.item-order[open], .item-list-editor[open]')) return;
         prepare();
         const entries = trigger.closest('.visual-item-editor').querySelector('.studio-item-list');
+        if (trigger.hasAttribute('data-edit-list')) {
+            editItemList(tools, focusItem, entries);
+            return;
+        }
         const panel = source.content.querySelector('dialog').cloneNode(true);
         arrange(tools, focusItem, panel, entries);
     }, {signal});
