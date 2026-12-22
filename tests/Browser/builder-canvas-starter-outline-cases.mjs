@@ -18,13 +18,16 @@ export function registerStarterOutlineCases({test, open, origin, create}) {
         const {search, use, chooser, requests, noWrites} = session;
         const {feature, button, cards, blocks, current, outline} = controls(session);
         const initial = await cards.count();
+        const pricing = await chooser.locator('[data-starter-sections~="pricing"]').evaluateAll(nodes =>
+            nodes.map(node => new URL(node.dataset.starterPage, document.baseURI).searchParams.get('design')));
+        for (const key of ['surf', 'rooms', 'bakery']) assert.ok(pricing.includes(key), key);
         for (const key of ['process', 'facts', 'features', 'cards', 'faq', 'pricing']) {
             await feature.selectOption(key);
             const matching = await cards.evaluateAll(nodes => nodes.map(el => el.dataset.starterSections));
             assert.ok(matching.length > 0 && matching.every(value => value.split(' ').includes(key)));
         }
         assert.equal(requests.filter(r => r.path === create).length, 1, 'filtering never fetches a preview');
-        assert.equal(await cards.count(), 3);
+        assert.equal(await cards.count(), pricing.length);
         assert.equal(await button('One-page designs').getAttribute('aria-pressed'), 'true');
         await search.fill('bakery');
         assert.equal(await cards.count(), 1);
@@ -38,8 +41,8 @@ export function registerStarterOutlineCases({test, open, origin, create}) {
         await cards.first().press('Enter');
         const aligned = () => blocks.evaluateAll(nodes => nodes.some(n =>
             n.classList.contains('builder-pricing') && Math.abs(n.getBoundingClientRect().top) < 2));
-        for (const design of ['surf', 'rooms', 'bakery']) {
-            if (design !== 'surf') await button('Next design').press('Enter');
+        for (const [index, design] of pricing.entries()) {
+            if (index) await button('Next design').press('Enter');
             await use.waitFor();
             assert.equal(await use.getAttribute('href'), origin + create + '?design=' + design + '#design');
             assert.match(await current.textContent(), /Pricing/);
