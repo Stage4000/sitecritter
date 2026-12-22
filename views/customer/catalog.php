@@ -13,6 +13,7 @@ if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instan
 }
 
 use App\Services\FreeWebsiteSignup;
+use App\Services\PublicPlanComparison;
 use App\Services\RecurringPrice;
 use App\Services\UsdAmount;
 
@@ -66,6 +67,13 @@ foreach (array_keys($plansBySection) as $type) {
 }
 $hostingPlanId = $firstPlanBySection['website_hosting'] ?? null;
 $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
+// The same projection as the public pricing page, from this account's
+// already filtered catalog. Private and approval plans never enter estimates.
+$budgetOffers = PublicPlanComparison::fromPlans(array_filter(
+    $plans, static fn (array $offer): bool => isset($offer['currency'])
+));
+$budgetCents = array_column($budgetOffers['websites'], 'cents', 'id');
+$hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['email'] !== []);
 ?>
 <style>
 .site-catalog { overflow-wrap: anywhere; container-type: inline-size; }
@@ -166,6 +174,7 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
     .site-catalog :is(.site-catalog-hero, .site-billing-note, .catalog-summary, .catalog-checkout) { padding-inline: .5rem; }
 }
 <?php if ($hasWebsiteComparison) { readfile(dirname(__DIR__, 2) . '/public/assets/catalog-comparison.css'); } ?>
+<?php if ($hasBudget) { readfile(dirname(__DIR__, 2) . '/public/assets/catalog-budget.css'); } ?>
 </style>
 <div class="container site-catalog py-3">
     <div class="site-catalog-hero">
@@ -234,7 +243,16 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
                     <?php endif; ?>
                 </div>
                 <span><?= count($plansBySection[$sectionType]) ?> <?= count($plansBySection[$sectionType]) === 1 ? 'option' : 'options' ?></span>
+                <?php if ($sectionType === 'website_hosting' && $hasBudget): ?>
+                    <button class="budget-trigger" type="button" aria-expanded="false" aria-controls="catalog-budget" hidden>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                            <rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 7h8m-8 5h.4m3.4 0h.4m3.4 0h.4m-8 5h.4m3.4 0h.4m3.4 0h.4"/>
+                        </svg>
+                        <span>Estimate costs</span>
+                    </button>
+                <?php endif; ?>
             </div>
+            <?php if ($sectionType === 'website_hosting' && $hasBudget) require __DIR__ . '/partials/catalog-budget.php'; ?>
             <div class="catalog-grid<?= $compareWebsites ? ' catalog-compare' : '' ?>">
         <?php foreach ($plansBySection[$sectionType] as $plan): ?>
             <?php
@@ -266,6 +284,7 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
                 $freeWebsiteSignup = FreeWebsiteSignup::eligible($plan);
                 $enrollment = $freeWebsiteSignup ? ($free_website_enrollments[(int) $plan['id']] ?? null) : null;
                 $chosen = $signupPlan !== null && (string) $plan['id'] === $signupPlanId;
+                $budgetRate = $hasBudget && $sectionType === 'website_hosting' ? ($budgetCents[$plan['id']] ?? null) : null;
                 $displayPrice = $freeWebsiteSignup ? 'Free' : null;
                 $priceUnit = '';
                 if (!$freeWebsiteSignup && ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady))) {
@@ -273,10 +292,15 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
                     $priceUnit = $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : ' / month');
                 }
             ?>
-            <article class="site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1" aria-labelledby="<?= e($planFragment . '-name') ?>"<?= $chosen ? ' data-signup-choice' : '' ?>>
+            <article class="site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1" aria-labelledby="<?= e($planFragment . '-name') ?>"<?= $chosen ? ' data-signup-choice' : '' ?><?= $budgetRate !== null ? ' data-budget-cents="' . (int) $budgetRate . '"' : '' ?>>
                 <div class="card h-100">
                     <div class="catalog-summary">
-                        <?php if ($chosen): ?><p class="site-catalog-choice-label catalog-selected"><?= $compareWebsites ? 'Your earlier choice' : 'Your plan choice' ?></p><?php endif; ?>
+                        <?php if ($chosen): ?>
+                            <p class="site-catalog-choice-label catalog-selected"><?= $compareWebsites ? 'Your earlier choice' : 'Your plan choice' ?></p>
+                            <?php if ($budgetRate !== null): ?>
+                                <button class="budget-jump" type="button" aria-controls="catalog-budget" hidden>Check my budget</button>
+                            <?php endif; ?>
+                        <?php endif; ?>
                         <?php if (strcasecmp(trim($plan['product_name']), $planSections[$sectionType] ?? '') !== 0
                             && strcasecmp(trim($plan['product_name']), trim($plan['name'])) !== 0): ?>
                             <p class="site-catalog-plan-product"><?= e($plan['product_name']) ?></p>
