@@ -1,0 +1,168 @@
+/* The layout browser uses its own available width. Keep a large preview
+   on tablets and when the author gives the whole window to comparison. */
+.visual-layouts .layout-stage {
+    container: layout-stage / inline-size;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+}
+.visual-layouts[data-layout-comparing] .layout-stage {
+    grid-template-rows: auto auto minmax(0, 1fr);
+}
+.visual-layouts .layout-boards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: .85rem;
+    min-width: 0;
+    min-height: 0;
+}
+.visual-layouts .layout-boards .layout-frame {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+}
+.visual-layouts .layout-query { display: flex; align-items: center; gap: .5rem; }
+.visual-layouts .layout-query label { flex: 1; min-width: 0; }
+.visual-layouts [data-layout-reveal] {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: .3rem;
+}
+.visual-layouts .layout-controls strong { flex: 1; text-align: center; }
+.visual-layouts .layout-controls [data-layout-original] { margin-inline-start: auto; }
+.visual-layouts[data-layout-comparing] .layout-controls strong {
+    font-variant-numeric: tabular-nums;
+    color: var(--studio-muted);
+}
+.visual-layouts .studio-preset > b {
+    position: absolute;
+    top: .4rem;
+    left: .4rem;
+    display: grid;
+    place-items: center;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    padding: .1rem;
+    background: var(--studio-ink);
+    color: var(--studio-surface);
+    font-size: .75rem;
+    border-radius: .4rem;
+    box-shadow: 0 0 0 1px var(--studio-surface);
+}
+.visual-layouts .studio-preset[aria-pressed=true] > b {
+    background: var(--studio-accent);
+    color: var(--studio-active);
+}
+.visual-layouts [data-layout-expand][aria-expanded=false] path:last-child,
+.visual-layouts [data-layout-expand][aria-expanded=true] path:first-child { display: none; }
+.visual-layouts .layout-controls [data-layout-expand][aria-expanded=true],
+.visual-layouts .layout-toolbar [data-layout-compare][aria-pressed=true] {
+    color: var(--studio-accent);
+    background: var(--canvas-glow);
+    border-color: var(--studio-accent);
+}
+.visual-layouts .layout-sides {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .85rem;
+    padding-bottom: .65rem;
+}
+.visual-layouts .layout-sides button {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 0;
+    gap: .55rem;
+    padding: .3rem .75rem .3rem .4rem;
+    border: var(--canvas-rule);
+    border-radius: .7rem;
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    font: inherit;
+    font-weight: 650;
+    font-size: .88rem;
+}
+.visual-layouts .layout-sides b {
+    display: grid;
+    line-height: 1;
+    place-items: center;
+    flex: none;
+    width: 1.85rem;
+    height: 1.85rem;
+    font-size: .8rem;
+    font-weight: 750;
+    background: var(--studio-wash);
+    border-radius: .45rem;
+}
+.visual-layouts .layout-sides button span {
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+}
+.visual-layouts .layout-sides svg { margin-inline-start: auto; }
+.visual-layouts .layout-sides button:hover { border-color: var(--studio-accent); }
+.visual-layouts .layout-sides [aria-pressed=true] {
+    color: var(--studio-accent);
+    background: var(--canvas-glow);
+    border-color: var(--studio-accent);
+    box-shadow: 0 0 0 1px var(--studio-accent);
+}
+.visual-layouts .layout-sides [aria-pressed=true] b {
+    color: var(--studio-active);
+    background: var(--studio-accent);
+}
+
+.visual-layouts[data-layout-pair] [data-selected] > .visual-preview {
+    box-shadow: 0 0 0 2px var(--studio-accent), 0 6px 24px var(--studio-shadow);
+}
+.visual-layouts[data-layout-expanded] .layout-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+@container layout-stage (min-width: 43rem) {
+    .visual-layouts[data-layout-pair] .layout-boards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container layout-stage (width < 43rem) {
+    .visual-layouts[data-layout-pair] .layout-frame:not([data-selected]) { display: none; }
+    .visual-layouts .layout-sides { gap: .5rem; }
+}
+@container layout-stage (width < 29rem) {
+    .visual-layouts .layout-controls { gap: .25rem; padding-block: .35rem; }
+    .visual-layouts .layout-controls strong { display: none; }
+    .visual-layouts .layout-sides button { font-size: .82rem; gap: .35rem; padding-inline: .3rem; }
+    .visual-layouts .layout-sides { padding-bottom: .4rem; }
+    .visual-layouts .layout-sides b { width: max(24px, 1.5em); height: max(24px, 1.5em); }
+}
+@container layout-stage (width < 17.5rem) {
+    .visual-layouts [data-layout-original] span,
+    .visual-layouts .layout-sides svg { display: none; }
+    .visual-layouts .layout-controls [data-layout-original] svg { display: block; }
+}
+@container visual (max-width: 37rem) {
+    .visual-layouts .layout-toolbar { padding-inline: .55rem; gap: .4rem; }
+    .visual-layouts .layout-toolbar h2 { flex: 1; font-size: .88rem; }
+    .visual-layouts [data-layout-compare] span { display: none; }
+}
+@container visual (max-width: 23rem) {
+    .visual-layouts .layout-toolbar { gap: .3rem; padding-inline: .4rem; }
+    .visual-layouts .layout-toolbar .studio-button { padding-inline: .38rem; }
+    .visual-layouts .layout-toolbar h2 { font-size: .8rem; }
+    .visual-layouts .layout-toolbar [data-layout-compare] { margin-left: auto; }
+    .visual-layouts .layout-toolbar [data-layout-apply] { min-width: 0; }
+}
+@container visual (max-width: 18rem) {
+    .visual-layouts .layout-toolbar [data-layout-apply] { font-size: .78rem; }
+}
+@media (max-width: 639px), (max-width: 735px) and (min-height: 476px) {
+    .visual-layouts[data-layout-comparing]:not([data-layout-expanded]) .layout-workspace {
+        grid-template-rows: minmax(235px, 51%) minmax(215px, 1fr);
+    }
+}
+@media (forced-colors: active) {
+    .visual-layouts [aria-pressed=true], .visual-layouts [data-selected] > .visual-preview {
+        outline: 2px solid Highlight;
+        outline-offset: -3px;
+    }
+}
