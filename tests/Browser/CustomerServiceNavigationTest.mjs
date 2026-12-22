@@ -420,7 +420,7 @@ test('saved DNS values and priority fit a 320px screen without changing the copy
     const scope='?dns_type=TXT&dns_host=selector._domainkey&dns_zone=first.example.invalid#dns-records';
     await page.goto(origin+'/services/11'+scope);
     assert.equal(await parent().getAttribute('href'),'/services/10'+scope);
-    await Promise.all([page.waitForURL(origin+'/services/10'+scope,{waitUntil:'commit'}),parent().press('Enter')]);
+    await clearFromFocusedFragment(page,dns,parent(),origin+'/services/10'+scope);
     await rows.first().waitFor();
     assert.equal(await rows.count(),1);
     assert.equal(await dns.locator('#saved-dns-host').inputValue(),'selector._domainkey');
@@ -1502,7 +1502,7 @@ test('forwarder opens only its exact saved destination inbox across mailbox page
     await page.waitForURL(path+'?mailbox_reference=128&mailbox_search=team101&forwarder_search=support#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
-    await follow(page,forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
+    await clearFromFocusedFragment(page,page.locator('#forwarders'),forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
     await fits(page);
