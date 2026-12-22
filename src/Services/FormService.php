@@ -150,7 +150,7 @@ class FormService
 
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
-     * @psalm-return array{website:array{id:int,name:string},messageSourcePage:?int,message:array<string,mixed>|null,messages:list<array<string,mixed>>,...<string,mixed>}
+     * @psalm-return array{website:array{id:int,name:string},canEdit:bool,archiveView:bool,alertAttention:bool,folderCounts:array<string,int>,messageSourcePage:?int,message:array<string,mixed>|null,messages:list<array<string,mixed>>,...<string,mixed>}
      */
     public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = '', bool $includeOlder = false, bool $includeSavedAlertRecipient = false): array
     {
@@ -178,7 +178,7 @@ class FormService
     }
 
     /** @return ($export is true ? array{export:list<array<string,mixed>>} : array<mixed>)
-     * @psalm-return ($export is true ? array{export:list<array<string,mixed>>} : array{website:array{id:int,name:string},messageSourcePage:?int,message:array<string,mixed>|null,messages:list<array<string,mixed>>,...<string,mixed>})
+     * @psalm-return ($export is true ? array{export:list<array<string,mixed>>} : array{website:array{id:int,name:string},canEdit:bool,archiveView:bool,alertAttention:bool,folderCounts:array<string,int>,messageSourcePage:?int,message:array<string,mixed>|null,messages:list<array<string,mixed>>,...<string,mixed>})
      */
     private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $includeSavedAlertRecipient = false): array
     {
@@ -254,7 +254,7 @@ class FormService
             . ($submissionId !== null ? ' AND m.id=:submission' : $inboxSql) . ' ORDER BY m.id DESC LIMIT ' . $limit;
         $baseBindings = $includeAttentionWindow ? $scope + ['email_stale_before'=>$staleBefore] : $scope;
         $query = $this->executeInboxQuery($pdo, $sql, $baseBindings + ($submissionId !== null ? ['submission'=>$submissionId] : $inboxBindings));
-        $messages = $query->fetchAll(PDO::FETCH_ASSOC);
+        $messages = array_values($query->fetchAll(PDO::FETCH_ASSOC));
         if ($export) { return ['export'=>$messages]; }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
         $olderMessage = $newerMessage = null;
