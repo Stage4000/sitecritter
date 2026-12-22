@@ -101,30 +101,77 @@ final class StatisticsPeriod
      */
     public function busiestDay(array $daily, ?int $total): ?array
     {
-        if ($total === null || $total <= 0 || $this->days < 2 || !array_is_list($daily) || count($daily) !== $this->days) {
+        $counts = $this->verifiedCounts($daily, $total);
+        if ($counts === null || $this->days < 2) {
             return null;
         }
-        $peak = 0;
-        $position = 0;
-        $ties = 0;
-        $sum = 0;
-        foreach ($this->selected as $index => $date) {
+        $peak = max($counts);
+        $peaks = array_keys($counts, $peak, true);
+        $ties = count($peaks);
+        if ($peaks === [] || $ties === $this->days) {
+            return null;
+        }
+        $position = $peaks[array_key_last($peaks)];
+        return ['index'=>$position, 'label'=>$this->selected[$position]->format('D, j M'), 'views'=>$peak, 'ties'=>$ties];
+    }
+
+    /**
+     * Use the local calendar, including when a timezone skipped an entire date.
+     * Require two observations of every weekday before showing a pattern.
+     * @psalm-api Used in the customer Statistics report.
+     * @param array<mixed> $daily
+     * @return array<int, array{name:string, views:int, average:float, samples:list<array{index:int, date:string, label:string, views:int}>}>
+     */
+    public function weekdayViews(array $daily, ?int $total, bool $previous = false): array
+    {
+        if ($this->days < 14) {
+            return [];
+        }
+        $counts = $this->verifiedCounts($daily, $total, $previous);
+        if ($counts === null) {
+            return [];
+        }
+        $groups = [];
+        foreach ($previous ? $this->previous : $this->selected as $index => $date) {
+            $weekday = (int) $date->format('N');
+            $groups[$weekday] ??= ['name'=>$date->format('l'), 'views'=>0, 'samples'=>[]];
+            $groups[$weekday]['views'] += $counts[$index];
+            $groups[$weekday]['samples'][] = [
+                'index'=>$index, 'date'=>$date->format('Y-m-d'), 'label'=>$date->format('j M Y'), 'views'=>$counts[$index],
+            ];
+        }
+        $result = [];
+        for ($weekday = 1; $weekday <= 7; $weekday++) {
+            $group = $groups[$weekday] ?? null;
+            if ($group === null || count($group['samples']) < 2) {
+                return [];
+            }
+            $group['average'] = (float) ($group['views'] / count($group['samples']));
+            $result[$weekday] = $group;
+        }
+        return $result;
+    }
+
+    /**
+     * Peaks and weekday averages must reconcile to the same complete period.
+     * @param array<mixed> $daily
+     * @return non-empty-list<int>|null
+     */
+    private function verifiedCounts(array $daily, ?int $total, bool $previous = false): ?array
+    {
+        if ($total === null || $total < 0 || !array_is_list($daily) || count($daily) !== $this->days) {
+            return null;
+        }
+        $counts = [];
+        foreach ($previous ? $this->previous : $this->selected as $index => $date) {
             $row = $daily[$index];
             if (!is_array($row) || ($row['date'] ?? null) !== $date->format('Y-m-d')
                 || !is_int($row['views'] ?? null) || $row['views'] < 0) {
                 return null;
             }
-            $sum += $row['views'];
-            if ($row['views'] >= $peak) {
-                $ties = $row['views'] === $peak ? $ties + 1 : 1;
-                $peak = $row['views'];
-                $position = $index;
-            }
+            $counts[] = $row['views'];
         }
-        if ($sum !== $total || $ties === $this->days) {
-            return null;
-        }
-        return ['index'=>$position, 'label'=>$this->selected[$position]->format('D, j M'), 'views'=>$peak, 'ties'=>$ties];
+        return $counts !== [] && array_sum($counts) === $total ? $counts : null;
     }
 
     /**

@@ -292,7 +292,7 @@
     color: var(--stats-ink);
 }
 .stats .stats-empty-chart p { color: var(--stats-help); }
-.stats .stats-estimate-card { margin-top: var(--stats-gap); }
+.stats :is(.stats-estimate-card, .stats-weekdays) { margin-top: var(--stats-gap); }
 .stats .stats-method { margin-top: 1rem; border-top: 1px solid var(--stats-line); padding-top: .8rem; }
 .stats .stats-method p { margin-block: .5rem; }
 .stats .stats-chart-wrap { display: grid; grid-template-columns: minmax(0,1fr); }
@@ -476,5 +476,79 @@
 }
 @container statistics (min-width: 20.01rem) and (max-width: 30rem) {
     .stats .stats-cards article:not(.stats-peak) { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+}
+.stats .stats-weekdays:focus-visible { outline: 3px solid var(--stats-accent); outline-offset: 3px; }
+.stats .stats-weekday-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    margin-block: .7rem .5rem;
+    font-size: .82rem;
+}
+.stats .stats-weekday-key b { display: inline-flex; align-items: center; gap: .375rem; }
+.stats .stats-weekday-key b::before {
+    content: "";
+    width: 1rem;
+    height: .5rem;
+    background: var(--stats-accent);
+    border-radius: 1rem;
+}
+.stats .stats-weekday-key b + b::before {
+    height: .25rem;
+    background: var(--stats-prior);
+}
+.stats .stats-weekdays details { margin: 0; padding: 0; }
+.stats .stats-weekdays summary {
+    display: grid;
+    grid-template-columns: auto 6.4rem minmax(0, 1fr);
+    align-items: center;
+    padding: .5rem .25rem;
+    gap: .35rem .6rem;
+    color: var(--stats-ink);
+    scroll-margin-top: 5rem;
+}
+.stats .stats-weekdays summary::before { color: var(--stats-accent); }
+.stats .stats-weekdays summary:hover, .stats .stats-weekdays details[open] summary {
+    background: var(--stats-accent-soft);
+}
+.stats .stats-weekday-chart { display: grid; gap: .15rem; }
+.stats .stats-weekday-series {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(75%, var(--weekday-width));
+    align-items: center;
+    gap: .15rem .6rem;
+    text-align: end;
+    line-height: 1.3;
+    color: var(--stats-accent);
+}
+.stats .stats-weekday-track {
+    height: .5rem;
+    background: var(--stats-wash);
+    border-radius: 1rem;
+}
+.stats .stats-weekday-track span { display: block; height: 100%; background: currentColor; border-radius: inherit; }
+.stats .stats-weekday-series + .stats-weekday-series { font-weight: 550; color: var(--stats-prior); }
+.stats .stats-weekday-series + .stats-weekday-series .stats-weekday-track { height: .25rem; }
+.stats .stats-weekday-dates { padding: .875rem .6rem .45rem; background: var(--stats-wash); }
+.stats .stats-weekday-dates p { font-size: .85rem; }
+.stats .stats-weekday-dates strong { color: var(--stats-ink); }
+.stats .stats-weekday-dates ul { list-style: none; margin: .3rem 0; padding: 0; }
+.stats .stats-weekday-dates li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 .6rem;
+    min-height: 2rem;
+    font-size: .9rem;
+}
+@container report (max-width: 17rem) {
+    .stats .stats-weekdays summary { grid-template-columns: auto minmax(0, 1fr); }
+    .stats .stats-weekday-chart { grid-column: 1 / -1; }
+}
+@media (forced-colors: active) {
+    .stats .stats-weekday-key b::before, .stats .stats-weekday-track span { background: CanvasText; forced-color-adjust: none; }
+    .stats .stats-weekday-key b + b::before,
+    .stats .stats-weekday-series + .stats-weekday-series .stats-weekday-track span { background: Highlight; }
 }
 </style>

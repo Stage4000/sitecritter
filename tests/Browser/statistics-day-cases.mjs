@@ -69,6 +69,69 @@ async function fits(page) {
 }
 
 export function registerStatisticsDayCases(chromium) {
+    const weekdays = report + '?period=custom&start=2026-10-01&end=2026-10-15&timezone=UTC';
+    for (const [width, colorScheme, javaScriptEnabled] of [[320,'dark',false],[390,'light',true],[768,'dark',true],[1200,'light',false]]) {
+        test(`Weekday averages open exact dates and restore the expanded weekday at ${width}px`, async t => {
+            const {page, open} = await session(t, chromium, {viewport:{width,height:900}, colorScheme, javaScriptEnabled});
+            await open('saved-weekdays', weekdays);
+            const card = page.getByRole('region', {name:'Views by day of the week'});
+            await page.getByRole('link', {name:'Compare days of the week'}).press('Enter');
+            await page.waitForURL(weekdays + '#statistics-weekdays');
+            assert.deepEqual(await card.locator('.stats-weekday-name').allTextContents(),
+                ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
+            const thursday = card.locator('#statistics-weekday-4');
+            const summary = (await thursday.textContent()).replace(/\s+/g, ' ').trim();
+            assert.equal(summary, 'Thursday Selected period average page views 12.0 Previous period average page views 6.0');
+            const tracks = await card.locator('.stats-weekday-track').evaluateAll(nodes => nodes.map(node => [
+                node.getBoundingClientRect().width, node.firstElementChild.getBoundingClientRect().width,
+            ]));
+            assert.equal(tracks.length, 14);
+            assert.ok(tracks.every(([width]) => width === tracks[0][0] && width > 0));
+            assert.ok(Math.abs(tracks[6][1] - 2 * tracks[7][1]) < 1, 'Both periods use the same scale');
+            assert.equal(tracks[8][1], tracks[8][0], 'Friday has the largest average despite a smaller total');
+            assert.equal(tracks[10][1], 0, 'A verified zero stays at zero');
+            await thursday.press('Enter');
+            const opened = card.locator('details[open]');
+            assert.deepEqual(await opened.locator('p').allTextContents(),
+                ['Selected period · 36 views over 3 Thursdays','Previous period · 12 views over 2 Thursdays']);
+            assert.equal(await opened.getByRole('link').count(), 5);
+            await fits(page);
+            const date = javaScriptEnabled ? '2026-10-08' : '2026-09-24';
+            const label = javaScriptEnabled ? '8 Oct 2026' : '24 Sep 2026';
+            await opened.getByRole('link',{name:'Open day report for ' + label, exact:true}).press('Enter');
+            await page.waitForURL(report + '?period=custom&start=' + date + '&end=' + date +
+                '&timezone=UTC&range_start=2026-10-01&range_end=2026-10-15&range_table=weekday-4');
+            assert.equal(await card.count(), 0);
+            assert.equal(await page.locator('.stats-value').last().innerText(), javaScriptEnabled ? '0' : '3');
+            await page.getByRole('link', {name:'Back to the original date range'}).press('Enter');
+            await page.waitForURL(weekdays + '&table=weekday-4#statistics-weekday-4');
+            await page.locator('#statistics-weekday-4:focus').waitFor({state:'visible'});
+            assert.equal(await opened.count(), 1);
+            assert.equal(await opened.getByRole('link',{name:'Open day report for ' + label}).isVisible(), true);
+            await fits(page);
+        });
+    }
+
+    test('Weekday comparisons withhold incomplete periods and handle large counts at double text size', async t => {
+        const {page, open} = await session(t, chromium, {viewport:{width:320,height:900}, javaScriptEnabled:false});
+        const card = page.locator('#statistics-weekdays');
+        await open('saved-weekdays', weekdays.replace('end=2026-10-15', 'end=2026-10-16') + '&table=weekday-4');
+        assert.equal(await card.count(), 0);
+        assert.equal(await page.locator('#statistics').getByText(/99,773/).count(), 0);
+        assert.match(await page.locator('#statistics-weekday-4').innerText(), /two verified dates/);
+        await open('saved-weekdays', weekdays.replace('start=2026-10-01', 'start=2026-09-30'));
+        assert.equal(await card.locator('summary').count(), 7);
+        assert.equal(await card.locator('.stats-weekday-value').count(), 7, 'No partial previous averages');
+        await open('saved-weekdays-large', weekdays);
+        await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        await card.locator('#statistics-weekday-4').press('Enter');
+        assert.match(await card.locator('details[open]').innerText(), /300,000,000 views/);
+        const issues = await card.evaluate(element => [...element.querySelectorAll('summary, .stats-weekday-series, li, a')].filter(node =>
+            node.clientWidth && node.scrollWidth > node.clientWidth + 1).map(node => node.className || node.tagName));
+        assert.deepEqual(issues, []);
+        await fits(page);
+    });
+
     for (const [width, colorScheme] of [[320,'dark'], [390,'light'], [768,'dark'], [1200,'light'], [1440,'dark']]) {
         test(`Inspect saved traffic by day at ${width}px in ${colorScheme}`, async t => {
             const {page, open, requests} = await session(t, chromium, {viewport:{width, height:900}, colorScheme, hasTouch:true});
