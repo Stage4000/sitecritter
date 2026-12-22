@@ -227,6 +227,6 @@ $hasPreview = false;
         <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
     <?php if ($source === null || $hasPreview): ?>
-        <script type="module" src="/assets/website-directory.js?v=20261221"></script>
+        <script type="module" src="/assets/website-directory.js?v=20261222"></script>
     <?php endif; ?>
 </div>

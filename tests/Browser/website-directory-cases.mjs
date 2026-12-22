@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {registerSavedReviewCases} from './saved-page-review-cases.mjs';
 import {registerSavedPageCases} from './website-saved-page-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -93,6 +94,7 @@ async function fits(page) {
 
 export function registerDirectoryCases(browser) {
     registerSavedPageCases({browser, directory, origin, fits});
+    registerSavedReviewCases({browser, directory, origin, fits});
     for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light'], [1440, 'dark']]) {
         test('Dashboard recent designs switch sites, inspect three widths and resume the right editor at ' + width, async t => {
             const {page, dialog, previews, fixture} = await directory(t, browser(), {width, theme});
@@ -256,6 +258,8 @@ export function registerDirectoryCases(browser) {
             assert.equal(previews.at(-1).status, status);
             assert.equal(await page.locator('iframe').count(), 0);
             assert.equal(await dialog.getByRole('link').count(), 0);
+            assert.equal(await dialog.locator('.directory-lens option').count(), 0);
+            assert.ok(await dialog.locator('.directory-lens').isHidden());
             await page.keyboard.press('Escape');
             const refresh = recent.getByRole('button', {name: 'Refresh dashboard'});
             await page.locator('.dashboard-recent-state button:focus').waitFor();
