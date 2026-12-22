@@ -26,7 +26,9 @@ class FormService
     public const RECEIPT_SCOPE = '((p.id IS NOT NULL AND ((m.source_page_id IS NULL AND m.source_page_title IS NULL)
         OR (m.source_page_id = m.page_id AND m.source_page_title IS NOT NULL)))
         OR (m.page_id IS NULL AND m.source_page_id > 0 AND m.source_page_title IS NOT NULL))';
+    /** @var string */
     public const RECEIPT_PAGE_JOIN = ' LEFT JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id ';
+    /** @var string */
     private const RECEIPT_TITLE = 'COALESCE(m.source_page_title, p.title) AS page_title';
     /** @var string */
     private const INBOX_FROM = ' FROM website_form_submissions m' . self::RECEIPT_PAGE_JOIN . '

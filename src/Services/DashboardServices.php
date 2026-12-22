@@ -77,10 +77,17 @@ final class DashboardServices
                 $parents[$id] = ['id' => $id];
             } elseif ($row['service_type'] === 'email_service' && $row['parent_service_id'] !== null) {
                 $boxes = $mailboxes[$id] ?? [];
-                $active = array_filter($boxes, static fn (array $box): bool => $box['status'] === 'active');
+                $mailboxCount = $activeMailboxCount = 0;
+                foreach ($boxes as $box) {
+                    $amount = (int) $box['amount'];
+                    $mailboxCount += $amount;
+                    if ($box['status'] === 'active') {
+                        $activeMailboxCount += $amount;
+                    }
+                }
                 $children[(int) $row['parent_service_id']][] = $row + [
-                    'mailbox_count' => array_sum(array_column($boxes, 'amount')),
-                    'active_mailbox_count' => array_sum(array_column($active, 'amount')),
+                    'mailbox_count' => $mailboxCount,
+                    'active_mailbox_count' => $activeMailboxCount,
                 ];
             }
         }
@@ -91,22 +98,22 @@ final class DashboardServices
                 'site_id', 'site_name', 'builder_enrolled', 'publish_status', 'published_at', 'latest_import',
             ]));
             $id = (int) $service['id'];
-            $parent = $service['parent_service_id'];
-            if ($parent !== null && ($service['service_type'] !== 'email_service' || !isset($parents[(int) $parent]))) {
+            $parent = $service['parent_service_id'] === null ? null : (int) $service['parent_service_id'];
+            if ($parent !== null && ($service['service_type'] !== 'email_service' || !isset($parents[$parent]))) {
                 // Never use an unverified parent's domains or recommend setup against it.
                 $cards[] = $card;
                 continue;
             }
-            $site = $service['site_id'];
+            $site = $service['site_id'] === null ? null : (int) $service['site_id'];
             $card['website'] = $site === null ? null : [
                 'id' => $site, 'service_id' => $id, 'name' => $service['site_name'],
                 'builder_enrolled' => $service['builder_enrolled'], 'publish_status' => $service['publish_status'],
                 'published_at' => $service['published_at'],
                 'pages' => array_values(array_filter($pages[$id] ?? [],
-                    static fn (array $page): bool => (int) $page['website_id'] === (int) $site)),
+                    static fn (array $page): bool => (int) $page['website_id'] === $site)),
                 'import_jobs' => $service['latest_import'] === null ? [] : [['id' => $service['latest_import']]],
             ];
-            $authority = (int) ($parent ?? $id);
+            $authority = $parent ?? $id;
             $addresses = $domains[$authority] ?? [];
             if ($service['service_type'] === 'website_hosting') {
                 $card['dashboard_domains'] = array_column($addresses, 'domain_name');
@@ -141,6 +148,6 @@ final class DashboardServices
     {
         $statement = $this->pdo->prepare($sql);
         $statement->execute(['customer' => $this->customerId]);
-        return array_values($statement->fetchAll(PDO::FETCH_ASSOC));
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 }
