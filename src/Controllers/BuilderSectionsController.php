@@ -397,9 +397,12 @@ final class BuilderSectionsController
             }
             if($mode==='index') {
                 $search=$request->input('q','');if(!is_string($search))throw new BuilderSectionValidationException(BuilderSectionValidationReason::SearchNameRequired);
+                /** @var mixed $pins Raw input; selectionRevisions validates its shape. */
                 $pins = $request->input('picks');
+                /** @var mixed $picker Raw input; compare strictly against the site-scoped key. */
                 $picker = $request->input('picker');
                 $before = $this->optionalId($request->input('before'));
+                $cues = null;
                 if ($pins !== null) {
                     if (!$json || !is_string($picker) || $search !== '' || $before !== null) {
                         throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
@@ -407,6 +410,7 @@ final class BuilderSectionsController
                     $context = $model->selection($customer, $service, $actor, $this->selectionRevisions($pins), $authorize);
                 } else {
                     $context = $model->workspace($customer, $service, $actor, $search, $before, $authorize);
+                    $cues = $context['sectionCues'];
                 }
                 if ($json) {
                     $website = $context['website']['id'];
@@ -417,7 +421,7 @@ final class BuilderSectionsController
                         $expected = implode(':', [$actor, $customer, $service, $website]);
                         if ($picker !== $expected) throw BuilderSectionAccessChanged::libraryAccessChanged();
                         $data['picker'] = $expected;
-                        if ($pins === null) $data['cues'] = $context['sectionCues'];
+                        if ($cues !== null) $data['cues'] = $cues;
                     }
                     return $this->json($data);
                 }

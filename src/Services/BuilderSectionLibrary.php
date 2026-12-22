@@ -21,7 +21,11 @@ final class BuilderSectionLibrary
         'website_page_revisions','website_assets','audit_logs','website_builder_sections','website_builder_section_operations'];
     public function __construct(private readonly Application $app) {}
 
-    /** @return array<mixed> */
+    /**
+     * @return array{service:array{id:int},website:array{id:positive-int,name:string,theme_json:mixed},canEdit:true,
+     *     sections:list<array<mixed>>,sectionCues:array<int,array{items:int,remoteImages:bool}>,
+     *     search:string,before:int|null,nextBefore:int|null}
+     */
     public function workspace(int $customer,int $service,int $actor,string $search='',?int $before=null,?callable $authorize=null):array
     {
         if(strlen($search)>320 || !mb_check_encoding($search,'UTF-8') || mb_strlen($search)>80 || preg_match('/[\x00-\x1F\x7F]/',$search)) {
@@ -86,23 +90,27 @@ final class BuilderSectionLibrary
      * Read a whole selection under one authorization and transaction. Lock rows
      * in site order but return them in the order the owner chose on the canvas.
      * @param array<mixed> $revisions Section id => expected revision.
-     * @return array<mixed>
+     * @return array{service:array{id:int},website:array{id:positive-int,name:string,theme_json:mixed},canEdit:true,
+     *     sections:list<array<mixed>>}
      */
     public function selection(int $customer, int $service, int $actor, array $revisions, ?callable $authorize = null): array
     {
         if (!$revisions || count($revisions) > BuilderBlockStack::MAX_BLOCKS) {
             throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
         }
+        $requested = [];
+        /** @var mixed $revision */
         foreach ($revisions as $id => $revision) {
             if (!is_int($id) || $id < 1 || !is_int($revision) || $revision < 1) {
                 throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
             }
+            $requested[$id] = $revision;
         }
-        return $this->guard($customer, $service, $actor, $authorize, function (PDO $pdo, array $context) use ($customer, $service, $actor, $revisions): array {
+        return $this->guard($customer, $service, $actor, $authorize, function (PDO $pdo, array $context) use ($customer, $service, $actor, $requested): array {
             $website = $context['website']['id'];
-            $slots = implode(',', array_fill(0, count($revisions), '?'));
+            $slots = implode(',', array_fill(0, count($requested), '?'));
             $query = $pdo->prepare($this->sectionQuery($pdo) . '? AND id IN (' . $slots . ') ORDER BY id' . $this->lock($pdo));
-            $query->execute([$website, ...array_keys($revisions)]);
+            $query->execute([$website, ...array_keys($requested)]);
             $rows = [];
             $bytes = 0;
             while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
@@ -114,12 +122,12 @@ final class BuilderSectionLibrary
                 $rows[(int) $row['id']] = $row;
             }
             $query->closeCursor();
-            if (count($rows) !== count($revisions)) throw new DomainException('Saved section unavailable.');
+            if (count($rows) !== count($requested)) throw new DomainException('Saved section unavailable.');
 
             $assets = $this->sectionAssets($pdo, $website);
             $sections = $sources = [];
-            foreach ($revisions as $id => $revision) {
-                $row = $rows[$id];
+            foreach ($requested as $id => $revision) {
+                $row = $rows[$id] ?? throw new DomainException('Saved section unavailable.');
                 if ((string) $row['revision'] !== (string) $revision) {
                     throw new BuilderSectionConflict(BuilderSectionConflictReason::LibraryChoiceChanged);
                 }
@@ -143,7 +151,12 @@ final class BuilderSectionLibrary
     private static function localButtons(array $block): array
     {
         $links = [];
-        foreach ([$block, ...(array) ($block['items'] ?? []), ...(array) ($block['plans'] ?? [])] as $entry) {
+        $items = is_array($block['items'] ?? null) ? $block['items'] : [];
+        $plans = is_array($block['plans'] ?? null) ? $block['plans'] : [];
+        /** @var mixed $entry */
+        foreach ([$block, ...$items, ...$plans] as $entry) {
+            if (!is_array($entry) || !is_array($entry['button'] ?? null)) continue;
+            /** @var mixed $url */
             $url = $entry['button']['url'] ?? null;
             if (is_string($url) && ($url === '#contact' || str_starts_with($url, '#section-'))) $links[$url] = true;
         }
