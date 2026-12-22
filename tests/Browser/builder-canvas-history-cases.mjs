@@ -66,6 +66,183 @@ export function registerCanvasHistoryCases({test, fixture, mount, origin, public
 
     registerHistoryTextCases({test, open, save, hero, text, form, base, endpoint, origin, publicOrigin});
 
+    async function selectSeveral(t, options) {
+        const session = await open(t, options);
+        const {panel, start, ready} = session;
+        const control = name => panel.locator('[data-history-' + name + ']');
+        const entries = control('list').locator('button');
+        const position = panel.locator('#history-position');
+        const pick = i => entries.nth(i).press('Space');
+        await start();
+        await ready();
+        await control('several').press('Space');
+        return {...session, control, entries, pick, position};
+    }
+
+    test('Page history inserts nonadjacent saved blocks in page order as one reversible edit', async t => {
+        const first = [hero, text, {...before[2], anchor: 'section-packing'}, form];
+        const last = [{...now[0], anchor: 'section-packing'}, text, now[2]];
+        const {editor, panel, frame, control, pick, position, ready, blocks, editorReady, saves} = await selectSeveral(t, {first, last});
+        const original = await blocks();
+        assert.ok(await control('apply').isDisabled());
+        assert.ok(await control('all').isHidden());
+        assert.ok(await control('text').isHidden());
+        assert.ok(await position.locator('optgroup[data-replace]').isDisabled());
+        await pick(2);
+        await pick(0);
+        await position.selectOption('insert:1');
+        assert.equal(await control('apply').textContent(), 'Insert 2 blocks');
+        assert.match(await control('help').textContent(), /duplicate IDs/);
+        const marked = frame.locator('[data-history-included]');
+        assert.deepEqual(await marked.evaluateAll(nodes => nodes.map(n => n.dataset.canvasBlock)), ['0', '2']);
+        await control('try').press('Enter');
+        await ready();
+        assert.deepEqual(await marked.evaluateAll(nodes => nodes.map(n => n.dataset.canvasBlock)), ['1', '2']);
+        assert.equal(await frame.locator('script,form,a[href]').count(), 0);
+        await position.selectOption('insert:2');
+        await ready();
+        assert.deepEqual(await marked.evaluateAll(nodes => nodes.map(n => n.dataset.canvasBlock)), ['2', '3']);
+        assert.deepEqual(await blocks(), original);
+        await control('apply').press('Enter');
+        await panel.waitFor({state: 'detached'});
+        await editorReady();
+        const result = await blocks();
+        assert.deepEqual(result.map(row => row.heading), [last[0].heading, text.heading, hero.heading, first[2].heading, last[2].heading]);
+        assert.deepEqual([result[0], result[1], result[4]], original);
+        assert.equal(result[3].anchor, undefined);
+        assert.equal(result[2].image_url, hero.image_url);
+        assert.equal(await editor.locator('#visual-section').evaluate(n => n.selectedIndex), 2);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.deepEqual(await blocks(), original);
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        assert.deepEqual(await blocks(), result);
+        assert.equal(saves().length, 0);
+    });
+
+    test('Page history tracks hidden picks, prevents duplicate forms and clears selection between versions', async t => {
+        const {page, frame, control, entries, pick, ready, blocks, saves} = await selectSeveral(t);
+        const original = await blocks();
+        await control('differences').press('Enter');
+        assert.equal(await control('list').locator('[aria-pressed=true]').count(), 3);
+        assert.match(await control('help').textContent(), /contact form/);
+        assert.ok(await control('apply').isDisabled());
+        assert.ok(await control('try').isDisabled());
+        await pick(3);
+        await frame.locator('[data-canvas-block="1"]').click();
+        await control('filter').check();
+        assert.ok(await entries.nth(1).isHidden());
+        assert.match(await control('selection').textContent(), /Add 3 in saved order · 1 hidden by filter/);
+        await control('try').press('Enter');
+        await ready();
+        await page.keyboard.press('Escape');
+        await ready();
+        assert.equal(await frame.locator('[data-history-included]').count(), 3);
+        await control('differences').press('Enter');
+        assert.equal(await frame.locator('[data-history-included]').count(), 4, 'a matching manual pick stays selected');
+        await control('clear').press('Enter');
+        assert.equal(await frame.locator('[data-history-included]').count(), 0);
+        assert.ok(await control('apply').isDisabled());
+        await pick(0);
+        await control('newer').press('Enter');
+        await ready();
+        assert.equal(await control('several').isChecked(), false);
+        assert.equal(await control('selection').textContent(), '');
+        assert.equal(await frame.locator('[data-history-included]').count(), 0);
+        await page.keyboard.press('Escape');
+        assert.deepEqual(await blocks(), original);
+        assert.equal(saves().length, 0);
+    });
+
+    test('Page history counts repeated selections independently up to the 30-block limit', async t => {
+        const last = [hero, ...Array.from({length: 27}, (_, i) => ({...text, heading: 'Cabin ' + i}))];
+        const {panel, control, pick, blocks, saves, editorReady} = await selectSeveral(t, {first: [text, text, text], last});
+        await control('differences').press('Enter');
+        assert.match(await control('help').textContent(), /Deselect 1/);
+        assert.ok(await control('try').isDisabled());
+        assert.ok(await control('apply').isDisabled());
+        await pick(1);
+        await control('apply').press('Enter');
+        await panel.waitFor({state: 'detached'});
+        await editorReady();
+        assert.equal((await blocks()).length, 30);
+        assert.equal((await blocks()).filter(item => item.heading === text.heading).length, 2);
+        assert.equal(saves().length, 0);
+    });
+
+    test('Page history discards the entire selection if another tab saves after placement preview', async t => {
+        const {panel, call, control, pick, ready, lastId, blocks, saves} = await selectSeveral(t);
+        const original = await blocks();
+        await pick(0);
+        await pick(2);
+        await control('try').press('Enter');
+        await ready();
+        await save(call, [text], lastId);
+        await control('apply').press('Enter');
+        await control('fresh').waitFor();
+        assert.equal(await panel.locator('iframe, [data-history-list] button').count(), 0);
+        assert.equal(await control('selection').textContent(), '');
+        assert.ok(await control('apply').isDisabled());
+        assert.deepEqual(await blocks(), original);
+        assert.equal(saves().length, 0);
+    });
+
+    test('Page history group controls keep keyboard focus visible across narrow, landscape and enlarged layouts', async t => {
+        const {page, panel, control, entries, pick, blocks, saves} = await selectSeveral(t, {width: 390});
+        const original = await blocks();
+        for (const [width, height, zoom] of [[1440, 900, 1], [768, 950, 1], [390, 844, 1],
+            [320, 680, 1], [844, 390, 1], [736, 520, 2], [320, 680, 2]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(scale => { document.documentElement.style.fontSize = 100 * scale + '%'; }, zoom);
+            await pick(2);
+            await pick(0);
+            for (const button of [entries.first(), control('try'), control('apply')]) {
+                await button.focus();
+                await button.scrollIntoViewIfNeeded();
+                assert.ok(await button.evaluate(el => {
+                    const box = el.getBoundingClientRect();
+                    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+                }), button + ' at ' + width + ' with scale ' + zoom);
+            }
+            assert.ok(await panel.evaluate(el => [el, ...el.querySelectorAll('aside, .history-blocks, .history-recovery, button')]
+                .every(n => n.scrollWidth <= n.clientWidth + 1)), width + ' with scale ' + zoom);
+            await control('clear').press('Enter');
+        }
+        await page.keyboard.press('Escape');
+        assert.ok(await panel.isVisible());
+        assert.equal(await control('several').isChecked(), false);
+        assert.deepEqual(await blocks(), original);
+        assert.equal(saves().length, 0);
+    });
+
+    test('Page history includes only the chosen group in an explicitly approved checked release', async t => {
+        const first = [hero, text, before[2], form];
+        const last = [now[0], now[2]];
+        const {page, editor, panel, call, control, pick, position, editorReady, saves} = await selectSeveral(t, {first, last});
+        await pick(2);
+        await pick(1);
+        await position.selectOption('insert:1');
+        await control('apply').press('Enter');
+        await panel.waitFor({state: 'detached'});
+        await editorReady();
+        assert.equal(saves().length, 0);
+        await editor.locator('[data-canvas-publish]').press('Enter');
+        await editor.locator('[data-release-action]').press('Enter');
+        await editor.locator('[data-release-state][data-confirmed]').waitFor();
+        assert.equal(saves().length, 1);
+        await editor.locator('[data-release-review]').press('Enter');
+        await page.waitForURL(origin + base + '/releases');
+        assert.equal((await call({path: base})).selectedId, null);
+        const approval = page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+        assert.ok(!await approval.isChecked());
+        await approval.check();
+        await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        const rendered = await page.locator('main').innerText();
+        assert.doesNotMatch(rendered, /A space for slow mornings|Check dates/);
+        assert.match(rendered, /Explore the forest[\s\S]*At the cabin[\s\S]*What to bring[\s\S]*Get in touch/);
+    });
+
     test('Page history previews a saved version and inserts one block as a single undoable edit', async t => {
         const {editor, panel, frame, start, ready, editorReady, blocks, saves, firstId, requests} = await open(t);
         const original = await blocks();
