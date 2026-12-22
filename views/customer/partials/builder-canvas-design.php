@@ -15,6 +15,39 @@
     </div>
     <small id="visual-style-note" role="status">Background, spacing and animation</small>
 </div>
+<template data-type-palette>
+    <div class="visual-type-palette">
+        <div role="group" aria-label="Text to style" data-type-fields></div>
+        <div class="visual-type-example">
+            <p data-type-excerpt dir="auto"></p>
+            <button type="button" data-type-locate title="Show this text on the canvas" aria-label="Show this text on the canvas" hidden>
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                    <path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M9 9h6m-3 0v6"/>
+                </svg>
+            </button>
+        </div>
+        <div role="group" aria-label="Choose a text style" data-type-choices>
+            <button type="button" data-type-role="">
+                <span class="visual-type-specimen" aria-hidden="true">↶</span>
+                <span>Page style</span>
+                <small>Inherit</small>
+            </button>
+            <?php foreach (\App\Services\BuilderTextTypography::ROLES as $typeRole => $typeLabel): ?>
+                <button type="button" data-type-role="<?= e($typeRole) ?>">
+                    <span class="visual-type-specimen" aria-hidden="true">Aa</span>
+                    <span><?= e($typeLabel) ?></span>
+                    <small></small>
+                </button>
+            <?php endforeach; ?>
+        </div>
+        <p data-type-note role="status"></p>
+        <template data-type-measures>
+            <?php foreach (\App\Services\BuilderTextTypography::ROLES as $typeRole => $typeLabel): ?>
+                <span data-measure="<?= e($typeRole) ?>" style="<?= e(\App\Services\BuilderTextTypography::roleStyle($typeRole)) ?>"></span>
+            <?php endforeach; ?>
+        </template>
+    </div>
+</template>
 <div class="visual-spacing" role="group" aria-label="Adjust section spacing" hidden>
     <div class="visual-spacing-tools">
         <button type="button" data-space-guides aria-pressed="false" aria-describedby="visual-spacing-note">

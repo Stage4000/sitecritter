@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerStyleMatchCases} from './builder-canvas-style-match-cases.mjs';
+import {registerTypeScaleCases} from './builder-canvas-type-scale-cases.mjs';
 import {registerSpacingCases} from './builder-canvas-spacing-cases.mjs';
 
 export function registerCanvasDesignCases({test, fixture, mount, origin, publicOrigin, base}) {
@@ -49,6 +50,7 @@ export function registerCanvasDesignCases({test, fixture, mount, origin, publicO
         return {page, editor, frame, ready, button, press, choose, stack, writes, top, bottom};
     }
 
+    registerTypeScaleCases({test, open, origin, base, publicOrigin});
     registerSpacingCases({test, open, origin, base, publicOrigin});
     registerStyleMatchCases({test, open, origin, base, publicOrigin});
 

@@ -193,3 +193,130 @@
     .visual-space-layer [data-space-band]::before { border-color: Highlight; }
     .visual-space-layer button > span { border-color: ButtonText; }
 }
+
+/* Keep the page's type scale in the inspector, next to the other block settings. */
+.visual-fields .visual-style-tools + [data-design-type] { margin: 0 0 1rem; }
+.visual-fields [data-design-type] > .studio-field[hidden] { display: none; }
+.visual-type-palette {
+    padding: .65rem;
+    container-type: inline-size;
+    min-inline-size: 0;
+    color: var(--studio-ink);
+    overflow-wrap: anywhere;
+}
+.visual-type-palette [role=group] {
+    display: grid;
+    gap: .35rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+}
+.visual-type-palette [data-type-choices] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.visual-type-palette [data-type-fields] {
+    gap: .2rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.9rem), 1fr));
+    align-items: stretch;
+}
+.visual-type-palette button {
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid var(--studio-line);
+    padding: .35rem;
+    border-radius: .55rem;
+    background: var(--studio-surface);
+    color: inherit;
+    font-size: .8rem;
+    line-height: 1.3;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+.visual-type-palette [data-type-fields] button {
+    background: var(--studio-wash);
+    border-color: transparent;
+    padding-inline: .15rem;
+    font-size: .77rem;
+}
+.visual-type-palette button:is([aria-pressed=true], :hover) {
+    border-color: var(--studio-accent);
+    color: var(--studio-accent);
+}
+.visual-type-palette button[aria-pressed=true] {
+    box-shadow: inset 0 0 0 1px var(--studio-accent);
+    background: var(--canvas-glow);
+}
+.visual-type-palette button:focus-visible {
+    outline: 3px solid var(--studio-accent);
+    outline-offset: 2px;
+    position: relative;
+    z-index: 1;
+}
+.visual-type-example {
+    display: flex;
+    align-items: center;
+    background: var(--studio-wash);
+    border-radius: .6rem;
+    gap: .45rem;
+    padding: .5rem;
+    margin-block: .55rem;
+}
+.visual-type-example p {
+    color: var(--studio-ink);
+    font-size: 1.05rem;
+    line-height: 1.3;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+.visual-type-example button { flex: 0 0 44px; }
+.visual-type-palette [data-type-role] {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: .12rem;
+    padding-block: .45rem;
+}
+.visual-type-specimen {
+    display: flex;
+    align-items: center;
+    font-size: 1.35rem;
+    min-height: 2.1rem;
+    line-height: 1.1;
+    font-weight: 550;
+}
+.visual-type-palette small, .visual-type-palette [data-type-note] {
+    font-size: .76rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--studio-muted);
+    font-weight: 450;
+    line-height: 1.35;
+    margin: 0;
+}
+.visual-type-palette [aria-pressed=true] small { color: inherit; }
+.visual-type-palette [data-type-note] { margin-top: .55rem; }
+@media (max-width: 48rem) {
+    .visual-type-palette { padding: .4rem; }
+    .visual-type-example { padding: .15rem .35rem; margin-block: .3rem; }
+    .visual-type-palette [data-type-role] { padding-block: .2rem; }
+    .visual-type-palette .visual-type-specimen { min-height: 1.6rem; }
+    .visual-type-palette [data-type-note] { margin-top: .35rem; }
+}
+@container (max-width: 18.5rem) {
+    .visual-type-palette [data-type-choices] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 16rem) {
+    .visual-type-palette [data-type-fields] { grid-template-columns: 1fr; }
+    .visual-type-palette [data-type-role] { gap: .25rem; }
+    .visual-type-palette .visual-type-specimen { display: none; }
+}
+@container (max-width: 12rem) {
+    .visual-type-palette [data-type-choices] { grid-template-columns: 1fr; }
+}
+@media (forced-colors: active) {
+    .visual-type-palette button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -4px; }
+    .visual-type-palette button:focus-visible { outline-color: Highlight; }
+}
