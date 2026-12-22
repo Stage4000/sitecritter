@@ -27,13 +27,17 @@ final readonly class BuilderPageOutline
         'held' => 'Draft-only blocks', 'unknown' => 'Outline unavailable',
     ] + self::SECTIONS;
 
-    /** @param list<string> $sections */
+    /**
+     * @param list<string> $sections
+     * @param list<int> $positions Original one-based positions for structured drafts.
+     */
     private function __construct(
         public bool $readable = false,
         public bool $members = false,
         public bool $unlisted = false,
         public int $held = 0,
         public array $sections = [],
+        public array $positions = [],
     ) {
     }
 
@@ -61,9 +65,9 @@ final readonly class BuilderPageOutline
         if (!is_array($blocks) || !array_is_list($blocks) || count($blocks) > BuilderBlockStack::MAX_BLOCKS) {
             return new self();
         }
-        $sections = [];
+        $sections = $positions = [];
         $held = 0;
-        foreach ($blocks as $block) {
+        foreach ($blocks as $index => $block) {
             if (!is_array($block) || !is_string($block['type'] ?? null) || !isset(self::SECTIONS[$block['type']])) {
                 return new self();
             }
@@ -81,8 +85,9 @@ final readonly class BuilderPageOutline
                 continue;
             }
             $sections[] = $type;
+            if (!$classic) $positions[] = $index + 1;
         }
-        return new self(true, false, BuilderPageNavigation::hidden($schema), $held, $sections);
+        return new self(true, false, BuilderPageNavigation::hidden($schema), $held, $sections, $positions);
     }
 
     public function canCopy(): bool

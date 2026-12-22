@@ -175,6 +175,225 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         await noWrites();
     });
 
+    async function savedPage(call, title = 'Loma House') {
+        const path = base + '/pages/1';
+        const state = await call({path});
+        const revision = String(state.pages.find(p => Number(p.id) === 1).current_revision_id);
+        const blocks = [
+            {type: 'hero', heading: 'Visit our studio', image_url: '/assets/builder-demos/stay-hero.webp',
+                image_alt: 'A cabin in the trees', button: {label: 'Find us', url: '/contact'}},
+            {type: 'content', heading: 'Hidden details', body: 'Private plan', draft_only: true},
+            {type: 'content', heading: 'Visit our studio', body: 'Take the train to Peck Station.'},
+            {type: 'form', heading: 'Ask about a workshop', enabled: true, submit_label: 'Send request'},
+        ];
+        const result = await call({path, method: 'POST', form: {
+            _csrf: 'authoring-release-token', title, slug: '/', is_homepage: '1',
+            access_revision: revision, content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
+        }});
+        assert.equal(result.status, 302);
+        return result;
+    }
+
+    test('Canvas site pages finds saved block types and opens the right editor position by keyboard', async t => {
+        const {page, dialog, command, noWrites, ready} = await editor(t, 'create?design=studio', 1440, savedPage);
+        const drawer = dialog.locator('#visual-pages');
+        const search = drawer.locator('[data-page-filter]');
+        const home = drawer.locator('[data-peek-page="1"]');
+        const panel = dialog.locator('.page-peek');
+        const edit = panel.locator('[data-peek-edit]');
+        const loads = [];
+        page.on('request', request => {
+            if (request.url().includes('/preview?')) loads.push(request.url());
+        });
+        await command('pages');
+        await search.fill('Loma FAQ');
+        assert.ok(await home.isHidden());
+        await drawer.locator('[data-page-clear]').press('Enter');
+        assert.ok(await search.evaluate(el => el === document.activeElement));
+        await search.fill('form loma');
+        assert.equal(await drawer.locator('[data-page-count]').innerText(), '1 of 3 pages');
+        await search.press('ArrowDown');
+        await page.keyboard.press('ArrowRight');
+        assert.ok(await home.evaluate(el => el === document.activeElement));
+        assert.deepEqual(loads, []);
+        const revision = await home.getAttribute('data-revision');
+        await page.keyboard.press('Enter');
+        await edit.waitFor();
+        assert.equal(await panel.locator('[data-peek-count]').innerText(), '1 / 1');
+        assert.equal(await edit.getAttribute('href'), base + '/pages/1#design');
+        const frame = panel.locator('iframe');
+        assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(await frame.getAttribute('referrerpolicy'), 'no-referrer');
+        assert.ok(await frame.evaluate(el => el.inert && !el.contentDocument.body.textContent.includes('Private plan')));
+        const select = panel.locator('[data-peek-block]');
+        assert.deepEqual(await select.locator('option').allTextContents(), [
+            'Whole page', '1. Visit our studio', '3. Visit our studio', '4. Ask about a workshop',
+        ]);
+        await select.press('ArrowDown');
+        await select.press('ArrowDown');
+        assert.equal(await edit.getAttribute('href'), base + '/pages/1#design-3-review-' + revision);
+        await panel.locator('[data-peek-size="390"]').press('Enter');
+        assert.equal(await frame.getAttribute('width'), '390');
+        assert.equal(await select.inputValue(), '3');
+        assert.deepEqual(loads, [origin + base + '/pages/1/preview?embedded=1&reviewed_revision=' + revision]);
+        assert.equal(await edit.getAttribute('target'), null);
+        await edit.press('Enter');
+        await page.waitForURL(origin + base + '/pages/1#design-3-review-' + revision);
+        await ready();
+        assert.equal(await dialog.locator('#visual-section').evaluate(el => el.selectedIndex), 2);
+        assert.ok(await dialog.locator('.visual-fields textarea').evaluateAll(nodes =>
+            nodes.some(el => el.value === 'Take the train to Peck Station.')));
+        await noWrites();
+    });
+
+    test('Canvas site pages steps across saved previews without displacing the open unsaved page', async t => {
+        const {page, dialog, command, field, ready, noWrites} = await editor(t, 'create?design=studio', 390, savedPage);
+        await command('setup');
+        await field('title').fill('A private work in progress');
+        await ready();
+        await command('pages');
+        const drawer = dialog.locator('#visual-pages');
+        const search = drawer.locator('[data-page-filter]');
+        const opener = drawer.locator('[data-peek-page="1"]');
+        assert.equal(await drawer.locator('[data-peek-page]:visible').count(), 2);
+        assert.ok(await drawer.evaluate(el => el.clientHeight > 600));
+        await search.press('ArrowUp');
+        await page.keyboard.press('Home');
+        assert.ok(await drawer.locator('[data-current-page]').evaluate(el => el === document.activeElement));
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Enter');
+        const panel = dialog.locator('.page-peek');
+        const edit = panel.locator('[data-peek-edit]');
+        await edit.waitFor();
+        await panel.locator('.peek-sheet button').nth(1).click();
+        assert.match(await edit.getAttribute('href'), /\/pages\/1#design-3-review-\d+$/);
+        await panel.locator('[data-peek-next]').press('Enter');
+        await panel.locator('[data-peek-edit][href$="/2#design"]').waitFor();
+        assert.equal(await panel.locator('iframe').count(), 1);
+        await page.keyboard.press('ArrowLeft');
+        await panel.locator('[data-peek-edit][href$="/1#design"]').waitFor();
+        assert.equal(await edit.getAttribute('target'), '_blank');
+        assert.ok(await edit.evaluate(el => el.relList.contains('noopener')));
+        await panel.locator('[data-peek-block]').selectOption('4');
+        const tab = page.context().waitForEvent('page');
+        await edit.press('Enter');
+        const next = await tab;
+        await next.locator('dialog.visual-editor[open]').waitFor();
+        assert.equal(await next.evaluate(() => window.opener), null);
+        assert.equal(await next.locator('#visual-section').evaluate(el => el.selectedIndex), 3);
+        await next.close();
+        await page.keyboard.press('Escape');
+        await panel.waitFor({state: 'detached'});
+        assert.ok(await opener.evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Escape');
+        await drawer.waitFor({state: 'hidden'});
+        assert.equal(await field('title').inputValue(), 'A private work in progress');
+        await noWrites();
+    });
+
+    test('Canvas site pages rejects stale and unverified saved previews and discards old destinations', async t => {
+        const {page, call, dialog, command, noWrites} = await editor(t, 'create?design=studio', 1200, savedPage);
+        await command('pages');
+        const drawer = dialog.locator('#visual-pages');
+        const first = drawer.locator('[data-peek-page="1"]');
+        const panel = dialog.locator('.page-peek');
+        const edit = panel.locator('[data-peek-edit]');
+        const retry = panel.locator('[data-peek-retry]');
+        await page.route('**/pages/1/preview?*', route => route.fulfill({
+            contentType: 'text/html', body: '<main>Sign in again</main>',
+        }), {times: 1});
+        await first.press('Enter');
+        await retry.waitFor();
+        assert.equal(await panel.locator('iframe').count(), 0);
+        assert.equal(await edit.getAttribute('href'), null);
+        await retry.press('Enter');
+        await edit.waitFor();
+        await panel.locator('[data-peek-block]').selectOption('3');
+        await panel.locator('[data-peek-next]').press('Enter');
+        await panel.locator('[data-peek-edit][href$="/2#design"]').waitFor();
+        const after = await savedPage(call, 'Updated in another tab');
+        await panel.locator('[data-peek-prev]').press('Enter');
+        await retry.waitFor();
+        assert.equal(await edit.getAttribute('href'), null);
+        assert.ok(await panel.locator('[data-peek-block]').isHidden());
+        assert.equal(await panel.locator('iframe').count(), 0);
+        await page.keyboard.press('Escape');
+        await panel.waitFor({state: 'detached'});
+        await first.evaluate(el => { el.dataset.revision = '12&access_preview=active'; });
+        let loads = 0;
+        page.on('request', req => { if (req.url().includes('/preview?')) loads++; });
+        await first.press('Enter');
+        await retry.waitFor();
+        assert.equal(loads, 0);
+        await noWrites(after);
+    });
+
+    test('Canvas site pages cancels an outstanding preview and never guesses an ambiguous block position', async t => {
+        const {page, dialog, command, noWrites} = await editor(t, 'create?design=studio', 768, savedPage);
+        await command('pages');
+        const panel = dialog.locator('.page-peek');
+        const first = dialog.locator('[data-peek-page="1"]');
+        const edit = panel.locator('[data-peek-edit]');
+        const waiting = Promise.withResolvers();
+        const blocked = Promise.withResolvers();
+        await page.route('**/pages/1/preview?*', async route => {
+            waiting.resolve();
+            await blocked.promise;
+            await route.fulfill({contentType: 'text/html', body: '<main>Late page</main>'}).catch(() => {});
+        }, {times: 1});
+        try {
+            await first.press('Enter');
+            await waiting.promise;
+            assert.ok(await edit.isHidden());
+            await panel.locator('[data-peek-next]').press('Enter');
+            await panel.locator('[data-peek-edit][href$="/2#design"]').waitFor();
+        } finally {
+            blocked.resolve();
+        }
+        assert.equal(await panel.locator('iframe').count(), 1);
+        await first.evaluate(el => { el.dataset.positions = '1,1,3'; });
+        await panel.locator('[data-peek-prev]').press('Enter');
+        await panel.locator('[data-peek-edit][href$="/1#design"]').waitFor();
+        assert.ok(await panel.locator('[data-peek-block]').isHidden());
+        assert.equal(await panel.locator('.peek-sheet button').count(), 0);
+        await panel.locator('[data-peek-close]').press('Enter');
+        await noWrites();
+    });
+
+    test('Canvas site pages keeps draft navigation usable with large text and narrow screens', async t => {
+        const {page, dialog, command, noWrites} = await editor(t, 'create?design=studio', 320, savedPage);
+        const drawer = dialog.locator('#visual-pages');
+        const panel = dialog.locator('.page-peek');
+        const opener = drawer.locator('[data-peek-page="1"]');
+        for (const [width, height, size] of [[320, 568, 100], [320, 568, 200], [667, 375, 100], [768, 900, 200], [1200, 800, 100]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(async percent => {
+                document.documentElement.style.fontSize = percent + '%';
+                await document.fonts.ready;
+            }, size);
+            // Start each layout from the toolbar. The previous dialog may
+            // have returned focus deep inside a differently sized list.
+            await command('pages');
+            await drawer.locator('[data-page-filter]:focus').waitFor();
+            assert.ok(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'drawer ' + width + ' / ' + size);
+            // A real click scrolls the nested list and verifies the hit target.
+            await opener.click();
+            await panel.locator('[data-peek-edit]').waitFor();
+            await panel.locator('[data-peek-block]').selectOption('3');
+            await panel.locator('[data-peek-size="768"]').click();
+            assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'preview ' + width + ' / ' + size);
+            assert.equal(await panel.locator('[data-peek-block]').inputValue(), '3');
+            await panel.locator('[data-peek-close]').click();
+            await panel.waitFor({state: 'detached'});
+            assert.ok(await opener.evaluate(el => el === document.activeElement), 'return focus at ' + width + ' / ' + size);
+            await page.keyboard.press('Escape');
+            await drawer.waitFor({state: 'hidden'});
+            assert.ok(await dialog.locator('[data-canvas-pages]:focus').isVisible());
+        }
+        await noWrites();
+    });
+
     test('Canvas site pages searches by keyboard, switches editors, and adds a fresh page without a save', async t => {
         const {dialog, page, ready, command, noWrites} = await editor(t, '1');
         const drawer = dialog.locator('#visual-pages');

@@ -24,6 +24,7 @@ return [
         test_assert_same(['content', 'content', 'form'], $outline->sections);
         test_assert_same(['content', 'form', 'held', 'unlisted'], $outline->filters());
         test_assert_same(1, $outline->held);
+        test_assert_same([1, 4, 5], $outline->positions);
         test_assert_true(!str_contains(serialize($outline), 'customer.jpg'));
         test_assert_true(!str_contains(serialize($outline), 'Do not export'));
         $page['current_content_json'] = json_encode(['version' => 1, 'sections' => [
@@ -33,6 +34,7 @@ return [
             ['type' => 'form', 'heading' => 'Disabled', 'enabled' => false],
         ]], JSON_THROW_ON_ERROR);
         test_assert_same(['hero'], BuilderPageOutline::fromPage($page)->filters());
+        test_assert_same([], BuilderPageOutline::fromPage($page)->positions);
     },
 
     'Missing, protected or damaged current revisions never advertise copying or fall back to the public snapshot' => static function (): void {
@@ -44,6 +46,7 @@ return [
         test_assert_true(!$outline->canCopy());
         test_assert_same(['members'], $outline->filters());
         test_assert_same([], $outline->sections);
+        test_assert_same([], $outline->positions);
         test_assert_true(!str_contains(serialize($outline), 'Private offer'));
         foreach ([
             ['current_revision_id' => null], ['current_revision_id' => '01'],
@@ -55,6 +58,7 @@ return [
             $unknown = BuilderPageOutline::fromPage($override + $page);
             test_assert_true(!$unknown->canCopy());
             test_assert_same(['unknown'], $unknown->filters());
+            test_assert_same([], $unknown->positions);
         }
     },
 
@@ -79,6 +83,15 @@ return [
             test_assert_true(str_contains($response['body'], 'Copying is off for protected pages.'));
             foreach ([$copy, 'Private heading', 'Protected draft copy', 'Subscriber prompt'] as $sensitive) {
                 test_assert_true(!str_contains($response['body'], $sensitive));
+            }
+            $create = $send('GET', $base . '/pages/create');
+            test_assert_same(200, $create['status']);
+            test_assert_same(1, preg_match('/<ul class="visual-page-list">.*?<\\/ul>/s', $create['body'], $list));
+            test_assert_true(str_contains($list[0], 'Notebook'));
+            test_assert_true(str_contains($list[0], 'Members only'));
+            foreach (['data-peek-page="' . $fixture->homePageId . '"', 'Private heading', 'Protected draft copy',
+                'Subscriber prompt', 'Another site page', 'External page'] as $omitted) {
+                test_assert_true(!str_contains($list[0], $omitted));
             }
             test_assert_true(str_contains($response['body'], $page . '/preview'));
             test_assert_true(!str_contains($send('GET', $base, [], 2)['body'], 'Notebook'));

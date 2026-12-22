@@ -1,4 +1,7 @@
 <?php
+use App\View\BuilderPageOutline;
+use App\View\BuilderPageVersion;
+
 $canvasPagesPath = '/services/' . (int) $service['id'] . '/builder/pages/';
 $canvasCurrentId = (int) ($page['id'] ?? 0);
 ?>
@@ -52,9 +55,13 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
     <p id="visual-pages-note" role="status" hidden></p>
     <label class="studio-field">
         <span class="visually-hidden">Find a page</span>
-        <input type="search" data-page-filter placeholder="Search by name or address" maxlength="255" autocomplete="off">
+        <input type="search" data-page-filter placeholder="Name, address or block type" maxlength="255" autocomplete="off">
     </label>
-    <p data-page-count role="status"></p>
+    <div class="page-match-count">
+        <p data-page-count role="status"></p>
+        <button type="button" data-page-clear hidden>Clear</button>
+    </div>
+    <p data-page-error role="alert" hidden>Preview couldn’t open. Try again or use the page name to edit.</p>
     <ul class="visual-page-list">
         <li>
             <button type="button" data-current-page aria-current="page" title="Edit page settings">
@@ -67,14 +74,80 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
             if ($canvasLinkId < 1 || $canvasLinkId === $canvasCurrentId) {
                 continue;
             }
+            $canvasOutline = BuilderPageOutline::fromPage($canvasLink);
+            $canvasRevision = BuilderPageVersion::revision($canvasLink['current_revision_id'] ?? null);
+            $canvasTypes = array_values(array_unique($canvasOutline->sections));
+            $canvasLabels = array_map(static fn (string $key): string => BuilderPageOutline::SECTIONS[$key], $canvasTypes);
+            $canvasSummary = match (true) {
+                $canvasOutline->members => 'Members only',
+                !$canvasOutline->readable => 'Outline unavailable',
+                $canvasTypes === [] => 'No visible blocks',
+                default => implode(' · ', $canvasLabels),
+            };
+            $canvasPreview = $canvasRevision !== null && $canvasOutline->canCopy() && $canvasTypes !== []
+                && (int) ($website['id'] ?? 0) > 0 && (int) ($canvasLink['website_id'] ?? 0) === (int) $website['id'];
             ?>
-            <li>
+            <li data-page-types="<?= e(implode(' ', $canvasTypes)) ?>">
                 <a href="<?= e($canvasPagesPath) . $canvasLinkId ?>#design" rel="noopener">
                     <strong><?= e((string) $canvasLink['title']) ?></strong>
                     <small><?= e((string) $canvasLink['slug']) ?></small>
                     <?php if (!empty($canvasLink['is_homepage'])): ?><span>Home</span><?php endif; ?>
+                    <em><?= e($canvasSummary) ?></em>
                 </a>
+                <?php if ($canvasPreview): ?>
+                    <button type="button" data-peek-page="<?= $canvasLinkId ?>" data-revision="<?= $canvasRevision ?>"
+                            data-positions="<?= e(implode(',', $canvasOutline->positions)) ?>"
+                            aria-label="Preview saved page <?= e((string) $canvasLink['title']) ?>" aria-haspopup="dialog" title="Preview saved page">
+                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                            <path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7Z"/><circle cx="12" cy="12" r="3"/>
+                        </svg>
+                    </button>
+                <?php endif; ?>
             </li>
         <?php endforeach; ?>
     </ul>
 </section>
+<template data-page-peek>
+    <dialog class="page-peek" aria-labelledby="peek-title">
+        <header>
+            <button type="button" class="studio-button" data-peek-close aria-label="Back to site pages" title="Back to site pages" autofocus>
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5m7-7-7 7 7 7"/>
+                </svg>
+            </button>
+            <div class="peek-name">
+                <small>Saved draft · <bdi data-peek-path></bdi></small>
+                <h2 id="peek-title" aria-live="polite"></h2>
+            </div>
+            <div class="peek-steps" role="group" aria-label="Matching saved pages">
+                <button type="button" data-peek-prev aria-label="Previous saved page" title="Previous saved page">
+                    <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
+                </button>
+                <span data-peek-count></span>
+                <button type="button" data-peek-next aria-label="Next saved page" title="Next saved page">
+                    <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+                </button>
+            </div>
+            <div role="group" aria-label="Saved draft width" class="peek-width">
+                <?php foreach ([1200 => 'Desktop', 768 => 'Tablet', 390 => 'Phone'] as $size => $device): ?>
+                    <button type="button" data-peek-size="<?= $size ?>" title="<?= $size ?> px"><?= e($device) ?></button>
+                <?php endforeach; ?>
+            </div>
+        </header>
+        <div class="peek-stage" tabindex="0" role="region" aria-label="Read-only saved page">
+            <div class="peek-sheet"></div>
+            <div class="peek-message">
+                <p role="status"></p>
+                <button type="button" data-peek-retry class="studio-button" hidden>Try again</button>
+            </div>
+        </div>
+        <footer>
+            <div class="peek-help">
+                <strong data-peek-instructions hidden>Choose a block on the page or from the list.</strong>
+                <span id="peek-hint">Preview only. Links and forms are off.</span>
+            </div>
+            <select data-peek-block aria-label="Choose a block to edit" hidden></select>
+            <a class="studio-button studio-primary" data-peek-edit rel="noopener" aria-describedby="peek-hint" hidden>Edit page</a>
+        </footer>
+    </dialog>
+</template>
