@@ -182,6 +182,29 @@ class BrowserPlanTest(unittest.TestCase):
             self.assertIn('standard/Browser Support 3', mod.classify(entry(sample)))
         self.assertNotIn('standard/Browser Support 3', mod.classify(entry(b"views/customer/site-connection.php")))
 
+    def test_standard_authoring_shards_keep_full_a_scope_and_unsharded_compatibility(self):
+        root = path.parents[1]
+        lane = (root / '.github/workflows/ci-run-lane.yml').read_text()
+        lint = (root / '.github/workflows/lint.yml').read_text()
+        first = lane.split('      - name: Run standard Builder authoring and release\n', 1)[1].split('      - name:', 1)[0]
+        second = lane.split('      - name: Run second standard Builder authoring and release shard\n', 1)[1].split('      - name:', 1)[0]
+        compat = lane.split('      - name: Run compatibility Builder authoring and release\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.profile == 'standard' && inputs.lane == 'Browser Support 3' && inputs.browser_full_a", first)
+        self.assertIn("inputs.profile == 'standard' && inputs.lane == 'Browser Appearance' && inputs.browser_full_a", second)
+        self.assertIn("BUILDER_STANDARD_AUTHORING_SHARD: '1'", first)
+        self.assertIn("BUILDER_STANDARD_AUTHORING_SHARD: '2'", second)
+        self.assertIn('tests/Browser/BuilderAuthoringReleaseTest.mjs', first)
+        self.assertIn('tests/Browser/BuilderAuthoringReleaseTest.mjs', second)
+        self.assertNotIn('BuilderProductAuthoringTest.mjs', second)
+        self.assertNotIn('BUILDER_STANDARD_AUTHORING_SHARD', compat)
+        run = next(line for line in lint.splitlines() if line.startswith('      run_lane:'))
+        full_a = next(line for line in lint.splitlines() if line.startswith('      browser_full_a:'))
+        self.assertIn("(matrix.lane == 'Browser Appearance' && (contains(", run)
+        self.assertIn("'compatibility/Browser A') || contains", run)
+        self.assertIn("'standard/Browser A')))", run)
+        self.assertIn("'standard/Browser A'", full_a)
+        self.assertIn("'*'", full_a)
+
     def test_builder_section_library_keeps_appearance_selection_on_the_standard_support_lane(self):
         root = path.parents[1]
         lane = (root / '.github/workflows/ci-run-lane.yml').read_text()
