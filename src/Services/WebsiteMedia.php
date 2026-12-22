@@ -20,7 +20,7 @@ final class WebsiteMedia
 
     public function __construct(private readonly Application $app) {}
 
-    /** @return array<mixed> */
+    /** @return array{assets:list<array{id:int,alt_text:string,available:bool,...<string,mixed>}>,...<string,mixed>} */
     public function workspace(
         int $customer,
         int $service,

@@ -200,8 +200,7 @@ final class BuilderMediaPlacements
             if (!is_string($section->image_url)) { return null; }
             if (!in_array($section->image_url, $aliases, true)) { return []; }
             // The classic hero renderer always uses the library alternative.
-            $description = $type === 'hero' && !$stack ? null : ($section->image_alt ?? null);
-            return [self::photo(null, $description)];
+            return [self::photo(null, $type === 'hero' && !$stack ? null : ($section->image_alt ?? null))];
         }
         if (!in_array($type, ['cards', 'testimonials', 'gallery'], true)) {
             return in_array($type, ['features', 'form', 'cta', 'faq', 'facts', 'process', 'pricing'], true) ? [] : null;

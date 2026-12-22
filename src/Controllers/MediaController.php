@@ -34,7 +34,6 @@ final class MediaController
             $after = $this->optionalNumber($request->input('after'));
             $image = $this->optionalNumber($request->input('image'));
             $filter = $this->descriptionFilter($request->input('default_description', ''));
-            /** @var array<string,mixed> $context The Media workspace returns a named view model. */
             $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id'],
                 $invalidSearch ? '' : $search, $before, $filter, $after, $image);
             $nativeProduct = $this->nativeProduct($request, $actor, $service);
