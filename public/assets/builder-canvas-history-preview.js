@@ -25,12 +25,24 @@ export function historyPreview({panel, render, signal, shortcuts, select}) {
         });
     }
 
-    function highlight(index, reveal, words) {
+    function mark(indices) {
+        const blocks = frame?.contentDocument?.querySelectorAll('[data-canvas-block]') ?? [];
+        let first = null;
+        for (const block of blocks) {
+            const index = Number(block.dataset.canvasBlock);
+            const included = indices.includes(index);
+            block.toggleAttribute('data-history-included', included);
+            if (included && first === null) first = index;
+        }
+        return first;
+    }
+
+    function highlight(index, reveal, words, emphasize = true) {
         const doc = frame?.contentDocument;
         const target = doc?.querySelector('[data-canvas-block="' + index + '"]');
         doc?.querySelector('[data-history-chosen]')?.removeAttribute('data-history-chosen');
         if (!target) return false;
-        target.setAttribute('data-history-chosen', '');
+        if (emphasize) target.setAttribute('data-history-chosen', '');
         if (reveal) {
             const win = doc.defaultView;
             // A selected answer can sit inside a collapsed FAQ, several
@@ -57,7 +69,9 @@ export function historyPreview({panel, render, signal, shortcuts, select}) {
         doc.addEventListener('keydown', shortcuts);
         const style = doc.createElement('style');
         style.textContent = '[data-canvas-block]{cursor:' + (view === 'saved' ? 'pointer' : 'auto') + '}' +
-            '[data-history-chosen]{outline:3px solid #c01c35;outline-offset:-3px;box-shadow:inset 0 0 0 4px white}';
+            '[data-history-included]{outline:3px dashed #c01c35;outline-offset:-5px;box-shadow:inset 0 0 0 6px white}' +
+            '[data-history-chosen]{outline:3px solid #c01c35;outline-offset:-3px;box-shadow:inset 0 0 0 4px white}' +
+            '[data-history-included][data-history-chosen]{outline-style:solid}';
         doc.head.append(style);
         doc.addEventListener('click', event => {
             const target = event.target.closest('[data-canvas-block]');
@@ -73,7 +87,7 @@ export function historyPreview({panel, render, signal, shortcuts, select}) {
     }
 
     return {
-        show, highlight,
+        show, highlight, mark,
         offset: () => frame?.contentWindow?.scrollY || 0,
         clear() {
             frame = null;

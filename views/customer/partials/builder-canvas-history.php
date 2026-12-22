@@ -67,12 +67,19 @@
                 <span data-history-date></span>
                 <div class="history-comparison">
                     <p data-history-summary role="status"></p>
-                    <label hidden><input type="checkbox" data-history-filter> Hide matches</label>
+                    <div class="history-filters">
+                        <label hidden><input type="checkbox" data-history-filter> Hide matches</label>
+                        <label hidden><input type="checkbox" data-history-several> Select several</label>
+                    </div>
                 </div>
             </div>
             <div class="history-blocks">
                 <div class="history-block-head">
-                    <h3>Blocks</h3>
+                    <h3 data-history-count>Blocks</h3>
+                    <div class="history-pick-actions" hidden>
+                        <button type="button" data-history-differences>Select differences</button>
+                        <button type="button" data-history-clear>Clear</button>
+                    </div>
                     <span id="history-text-origin" hidden></span>
                     <button type="button" data-history-text aria-describedby="history-text-origin" hidden>
                         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -88,6 +95,7 @@
             <div class="history-recovery">
                 <div data-history-options>
                     <label for="history-position">Where to put the block</label>
+                    <p data-history-selection role="status" hidden></p>
                     <select id="history-position" disabled></select>
                     <p data-history-help id="history-help"></p>
                     <div class="history-actions">
