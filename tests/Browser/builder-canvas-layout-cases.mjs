@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import {registerLayoutCatalogTest} from './builder-layout-catalog.mjs';
 
 export function registerCanvasLayoutCases({test, fixture, mount, origin, publicOrigin, base}) {
-    async function open(t, width = 1440) {
+    registerLayoutCatalogTest({test, fixture, mount, origin, base});
+
+    async function open(t, width = 1440, touch = false) {
         const call = fixture(t);
         await call({path: base, control: 'empty_pages'});
-        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, touch, dark: width < 500});
         const page = await context.newPage();
         page.setDefaultTimeout(9000);
         const errors = [];
@@ -31,7 +34,14 @@ export function registerCanvasLayoutCases({test, fixture, mount, origin, publicO
         };
         await page.goto(origin + base + '/pages/create?design=studio#design');
         await ready();
-        return {page, editor, ready, panel, loaded, stack, writes, preview, selected, browse, search, use, start, requests};
+        const compare = panel.getByRole('button', {name: 'Compare layouts', exact: true});
+        const expand = panel.locator('[data-layout-expand]');
+        const side = letter => panel.locator('[data-layout-side="' + letter + '"]');
+        const layout = id => panel.locator('[data-layout-id="' + id + '"]');
+        const active = panel.locator('.layout-frame[data-selected]');
+        const chosen = () => active.locator('.visual-preview[aria-busy=false] iframe:visible').waitFor();
+        return {page, editor, ready, panel, loaded, stack, writes, preview, selected, browse, search, use, start, requests,
+            compare, expand, side, layout, active, chosen};
     }
 
     test('Layout browser compares the real edited block, cancels cleanly and applies one undoable change through release', async t => {
@@ -84,8 +94,10 @@ export function registerCanvasLayoutCases({test, fixture, mount, origin, publicO
         assert.deepEqual(writes(), []);
 
         await start();
+        await panel.getByRole('button', {name: 'Compare layouts', exact: true}).press('Enter');
         await panel.locator('[data-layout-id="' + layout + '"]').click();
-        await loaded();
+        await panel.locator('[data-selected] .visual-preview[aria-busy=false] iframe:visible').waitFor();
+        assert.equal(await use.innerText(), 'Use layout B');
         await use.press('Enter');
         await ready();
         const expected = [{...before, style: {...before.style, layout}}, ...original.slice(1)];
@@ -204,11 +216,226 @@ export function registerCanvasLayoutCases({test, fixture, mount, origin, publicO
         assert.deepEqual(writes(), []);
     });
 
+    test('Layout browser compares two alternatives with the same edited content and applies only the chosen side', async t => {
+        const {page, editor, ready, panel, start, layout, side, compare, active, chosen, use, search, stack, writes, requests} = await open(t);
+        await editor.locator('.studio-heading-field input').fill('Choose your own view');
+        await ready();
+        const before = await stack();
+        const first = 'hero-product-stage';
+        const second = 'hero-retreat-picture-poster';
+        const frames = panel.locator('.layout-frame');
+        const renders = () => requests.filter(request => request.path === base + '/canvas').length;
+        await start();
+        await layout(first).press('Enter');
+        await chosen();
+        const initial = renders();
+        await compare.press('Enter');
+        await frames.last().locator('.visual-preview[aria-busy=false] iframe').waitFor();
+        assert.equal(renders(), initial, 'comparing with the original reuses its verified response');
+        assert.equal(await side('A').getAttribute('aria-pressed'), 'true');
+        assert.match(await side('B').innerText(), /Current layout/);
+        await search.fill('retreat picture poster');
+        await search.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await chosen();
+        assert.equal(await panel.locator('iframe:visible').count(), 2);
+        assert.equal(await side('B').getAttribute('aria-pressed'), 'true');
+        assert.equal(await use.innerText(), 'Use layout B');
+        const pair = renders();
+        assert.equal(pair, initial + 1);
+        for (const [i, id] of [first, second].entries()) {
+            const frame = frames.nth(i).frameLocator('iframe');
+            const hero = frame.locator('main [data-canvas-block="0"]');
+            assert.equal(await hero.getAttribute('data-layout'), id);
+            assert.equal(await hero.locator('h1').textContent(), before[0].heading);
+            assert.equal(await hero.locator('img').first().getAttribute('src'), new URL(before[0].image_url, origin).href);
+            assert.equal(await frame.locator('a[href], script, form').count(), 0);
+            assert.equal(await frames.nth(i).locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
+        }
+        for (const width of [768, 390, 1200]) {
+            await panel.locator('[data-layout-width="' + width + '"]').press('Enter');
+            assert.deepEqual(await frames.locator('iframe').evaluateAll(items => items.map(item => item.contentWindow.innerWidth)),
+                [width, width]);
+        }
+        // The left preview stays in place while the picker filters away both options.
+        await search.fill('does not exist');
+        const firstDoc = frames.first().frameLocator('iframe');
+        await firstDoc.locator('h1').click();
+        assert.equal(await side('A').getAttribute('aria-pressed'), 'true');
+        await side('A').press('ArrowRight');
+        assert.equal(await side('B').evaluate(button => button === document.activeElement), true);
+        await side('B').press('ArrowLeft');
+        assert.equal(await active.frameLocator('iframe').locator('[data-canvas-block="0"]').getAttribute('data-layout'), first);
+        assert.equal(await use.innerText(), 'Use layout A');
+        assert.equal(renders(), pair);
+        assert.deepEqual(await stack(), before);
+        await use.press('Enter');
+        await ready();
+        assert.deepEqual(await stack(), [{...before[0], style: {...before[0].style, layout: first}}, ...before.slice(1)]);
+        await page.keyboard.press('Control+z');
+        await ready();
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Layout browser keeps a phone comparison through search, expansion, scrolling and cancellation', async t => {
+        const {page, panel, start, layout, side, compare, expand, chosen, use, search, stack, writes, browse, requests} = await open(t, 390, true);
+        await page.setViewportSize({width: 390, height: 844});
+        await start();
+        const before = await stack();
+        const initial = requests.length;
+        assert.ok(await search.evaluate(input => input !== document.activeElement));
+        await compare.tap();
+        assert.ok(await search.evaluate(input => input !== document.activeElement));
+        assert.ok(await use.isDisabled());
+        await side('B').tap();
+        assert.ok(await search.evaluate(input => input === document.activeElement));
+        await search.press('ArrowDown');
+        await page.keyboard.press('PageDown');
+        assert.match(await panel.locator('[data-layout-count]').textContent(), /^9–16/);
+        await page.keyboard.press('End');
+        assert.equal(await panel.locator('[data-layout-id]').last().evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Home');
+        await page.keyboard.press('ArrowUp');
+        assert.ok(await search.evaluate(input => input === document.activeElement));
+        assert.equal(requests.length, initial, 'browsing tiles by keyboard does not render unchosen layouts');
+        await search.fill('gather round the table');
+        await layout('hero-product-stage').tap();
+        await chosen();
+        const count = requests.length;
+        const selected = panel.locator('[data-selected] .visual-preview');
+        const small = await selected.boundingBox();
+        await expand.tap();
+        assert.ok(await search.isHidden());
+        assert.ok((await selected.boundingBox()).height > small.height + 200);
+        assert.equal(await panel.locator('iframe:visible').count(), 1);
+        const scroll = await selected.locator('iframe').evaluate(frame => {
+            frame.contentWindow.scrollTo(0, 95);
+            return frame.contentWindow.scrollY;
+        });
+        assert.ok(scroll > 0);
+        await side('A').tap();
+        assert.ok(await use.isDisabled());
+        await side('B').tap();
+        assert.ok(await use.isEnabled());
+        assert.equal(await selected.locator('iframe').evaluate(frame => frame.contentWindow.scrollY), scroll);
+        await page.keyboard.press('Escape');
+        assert.equal(await search.inputValue(), 'gather round the table');
+        assert.ok(await expand.evaluate(el => el === document.activeElement));
+        await compare.tap();
+        assert.equal(await panel.locator('iframe').count(), 1);
+        assert.equal(await selected.frameLocator('iframe').locator('[data-canvas-block="0"]').getAttribute('data-layout'), 'hero-product-stage');
+        assert.equal(requests.length, count);
+        await page.keyboard.press('Escape');
+        assert.ok(await browse.evaluate(el => el === document.activeElement));
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Layout browser ignores superseded comparisons and discards both options on rejected access', async t => {
+        const {page, panel, start, layout, side, compare, chosen, use, stack, writes} = await open(t);
+        await start();
+        const before = await stack();
+        const first = layout('hero-product-stage');
+        const second = layout('hero-retreat-picture-poster');
+        const third = layout('hero-event-billboard');
+        await first.press('Enter');
+        await chosen();
+        await compare.press('Enter');
+        await panel.locator('.layout-frame').last().locator('iframe:visible').waitFor();
+        let release;
+        const delayed = new Promise(resolve => { release = resolve; });
+        let mode = 'slow';
+        await page.route('**/builder/canvas', async route => {
+            if (mode === 'slow') await delayed;
+            if (mode === 'denied') return route.fulfill({status: 403});
+            if (mode === 'malformed') return route.fulfill({json: {
+                html: '<main><section data-canvas-block="0" data-layout="hero-retreat-picture-poster"></section><form></form></main>',
+            }});
+            return route.fallback();
+        });
+        try {
+            const pending = page.waitForRequest('**/builder/canvas');
+            await second.press('Enter');
+            await pending;
+            assert.ok(await use.isDisabled());
+            await side('A').press('Enter');
+            assert.equal(await use.innerText(), 'Use layout A');
+            assert.ok(await use.isEnabled());
+            mode = 'ok';
+            await third.press('Enter');
+            await chosen();
+        } finally { release(); }
+        const target = panel.locator('[data-selected]').frameLocator('iframe').locator('[data-canvas-block="0"]');
+        assert.equal(await target.getAttribute('data-layout'), 'hero-event-billboard');
+        mode = 'malformed';
+        await second.press('Enter');
+        await panel.getByText(/could not be verified/).waitFor();
+        assert.ok(await use.isDisabled());
+        assert.equal(await panel.locator('iframe').count(), 1);
+        await side('A').press('Enter');
+        assert.equal(await target.getAttribute('data-layout'), 'hero-product-stage');
+        mode = 'denied';
+        await third.press('Enter');
+        await panel.getByText(/Check your session/).waitFor();
+        assert.ok(await use.isDisabled());
+        assert.ok(await compare.isDisabled());
+        assert.equal(await panel.locator('iframe').count(), 0);
+        await panel.getByRole('button', {name: 'Original', exact: true}).press('Enter');
+        await panel.getByText(/Check your session/).waitFor();
+        assert.equal(await panel.locator('iframe').count(), 0);
+        assert.ok(await use.isDisabled());
+        await page.keyboard.press('Escape');
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Layout browser locates a selection across result pages and reopens on the applied layout', async t => {
+        const {page, panel, start, search, chosen, use, ready, requests, writes} = await open(t);
+        const reveal = panel.locator('[data-layout-reveal]');
+        const focused = panel.locator('[data-layout-id]:focus');
+        const tiles = panel.locator('[data-layout-id]');
+        const current = panel.locator('[data-layout-id][aria-pressed=true]');
+        await start();
+        await search.press('ArrowDown');
+        await page.keyboard.press('End');
+        const id = await focused.getAttribute('data-layout-id');
+        await page.keyboard.press('Enter');
+        await chosen();
+        const count = requests.length;
+        await page.keyboard.press('Home');
+        assert.equal(await current.count(), 0);
+        await reveal.press('Enter');
+        assert.equal(await focused.getAttribute('data-layout-id'), id);
+        await search.fill('nonexistent');
+        assert.equal(await tiles.count(), 0);
+        assert.equal(await reveal.getAttribute('aria-label'), 'Show selected layout and reset search');
+        await reveal.press('Enter');
+        assert.equal(await search.inputValue(), '');
+        assert.equal(await focused.getAttribute('data-layout-id'), id);
+        assert.equal(requests.length, count);
+        await use.press('Enter');
+        await ready();
+        await start();
+        assert.equal(await current.getAttribute('data-layout-id'), id);
+        assert.ok(await current.evaluate(el => {
+            const grid = el.parentElement.getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return box.top >= grid.top && box.bottom <= grid.bottom;
+        }));
+        assert.ok(await use.isDisabled());
+        await page.keyboard.press('Escape');
+        assert.deepEqual(writes(), []);
+    });
+
     test('Layout browser keeps search, results and navigation separate at narrow and enlarged text sizes', async t => {
-        const {page, panel, start, search, writes} = await open(t);
+        const {page, panel, start, search, writes, compare, layout, chosen, expand} = await open(t);
         await start();
         await search.fill('not-a-real-layout');
         await panel.getByRole('button', {name: 'Clear search'}).click();
+        await compare.press('Enter');
+        await layout('hero-product-stage').press('Enter');
+        await chosen();
         for (const [width, height, font] of [
             [320, 568, 100], [390, 844, 100], [768, 950, 100], [1200, 800, 100],
             [320, 568, 200], [640, 360, 200], [1200, 800, 200],
@@ -233,6 +460,24 @@ export function registerCanvasLayoutCases({test, fixture, mount, origin, publicO
                 });
             }), width + 'px / ' + font + '%');
             await panel.locator('[data-layout-prev]').press('Enter');
+            for (const expanded of [false, true]) {
+                if (expanded) await expand.press('Enter');
+                const preview = await panel.evaluate(el => {
+                    const layout = el.querySelector('.layout-boards');
+                    const frame = layout.querySelector('[data-selected] iframe');
+                    const rect = frame.getBoundingClientRect();
+                    const controls = el.querySelectorAll('.layout-toolbar button, .layout-controls button, .layout-sides button');
+                    const fits = [...controls].every(button => {
+                        const box = button.getBoundingClientRect();
+                        return box.height >= 44 && box.left >= 0 && box.right <= innerWidth + 1;
+                    });
+                    return fits && layout.scrollWidth <= layout.clientWidth + 1 && rect.height > 60 &&
+                        rect.top >= 0 && rect.bottom <= innerHeight + 1 && rect.right <= innerWidth + 1;
+                });
+                assert.ok(preview, width + 'px / ' + font + '% / expanded ' + expanded);
+            }
+            await page.keyboard.press('Escape');
+            assert.ok(await search.isVisible());
         }
         await page.keyboard.press('Escape');
         assert.deepEqual(writes(), []);
