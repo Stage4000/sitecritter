@@ -120,6 +120,7 @@ if (in_array($scenario, ['counts', 'counts-order'], true)) {
     }
 }
 if ($scenario === 'paged') {
+    $service['backup_restores'][] = ['id'=>5, 'backup_id'=>38, 'status'=>'failed', 'created_at'=>'2026-11-30 07:00:00'];
     $recentFailures = [];
     foreach (range(65, 48) as $reference) {
         $recentFailures[] = ['id' => $reference] + $failed;
@@ -135,6 +136,6 @@ if ($scenario === 'paged') {
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/panel-product.css">
 </head>
-<body class="site-product-panel"><main class="container py-3">
+<body class="site-product-panel"><main id="sitecritter-app-main"><div class="container site-service-overview py-3">
 <?php require dirname(__DIR__, 2) . '/views/customer/partials/service-backups.php'; ?>
-</main></body></html>
+</div></main></body></html>
