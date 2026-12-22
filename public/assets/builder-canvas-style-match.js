@@ -45,6 +45,25 @@ function rendered(doc, index, block) {
         element.getAttribute('data-' + key.replace('_', '-')) === (value ?? null));
 }
 
+// Some layouts override the site palette. Prefer the rendered example for
+// each swatch. Only measure an empty section for tones missing on this page.
+function palette(doc, panel) {
+    const examples = new Map();
+    for (const node of doc.querySelectorAll('[data-canvas-block]')) {
+        if (!examples.has(node.dataset.tone)) examples.set(node.dataset.tone, node);
+    }
+    const sample = doc.createElement('section');
+    sample.hidden = true;
+    sample.dataset.builderBlock = '';
+    doc.querySelector('main').append(sample);
+    for (const tone of Object.keys(backgrounds)) {
+        sample.dataset.tone = tone;
+        const color = doc.defaultView.getComputedStyle(examples.get(tone) || sample).backgroundColor;
+        panel.style.setProperty('--match-' + tone, color);
+    }
+    sample.remove();
+}
+
 export function connectStyleMatch(tools, sizes) {
     const {dialog, signal} = tools;
     const source = dialog.querySelector('[data-style-match]');
@@ -74,6 +93,34 @@ function match({form, payload, render, saving, recovery, apply, signal}, sizes, 
     const compare = find('original');
     const note = find('note');
     const rows = new Map();
+    const modes = panel.querySelectorAll('[data-match-mode]');
+    const pairs = panel.querySelectorAll('[data-match-pair]');
+    const reverse = find('reverse');
+    const help = panel.querySelector('#match-help');
+    const copyHelp = help.textContent;
+    let alternate = false;
+    let reversed = false;
+    let pair = pairs[0];
+    let otherSelection;
+    function destinations() {
+        return [...rows.values()].filter(row => alternate || row.index !== source);
+    }
+    function tones(button) {
+        const pair = button.dataset.matchPair.split(' ');
+        return reversed ? pair.reverse() : pair;
+    }
+    function paintPairs() {
+        for (const button of pairs) {
+            const [first, second] = tones(button);
+            button.setAttribute('aria-pressed', String(button === pair));
+            button.setAttribute('aria-label', backgrounds[first] + ' then ' + backgrounds[second].toLowerCase());
+            button.style.setProperty('--first', 'var(--match-' + first + ')');
+            button.style.setProperty('--second', 'var(--match-' + second + ')');
+            button.querySelector('[data-pair-start]').textContent = backgrounds[first];
+            button.querySelector('[data-pair-end]').textContent = backgrounds[second];
+        }
+        reverse.setAttribute('aria-pressed', String(reversed));
+    }
     const lifetime = new AbortController();
     const preview = draftPreview({
         panel, render, signal: lifetime.signal, shortcuts, update, decorate, reveal,
@@ -91,6 +138,10 @@ function match({form, payload, render, saving, recovery, apply, signal}, sizes, 
         if (waiting) return 'Checking the preview…';
         if (before) return 'Show changes to apply the new styles.';
         if (!available) return 'There are no other visible blocks on this page.';
+        if (alternate) {
+            if (!count) return 'Choose the blocks to alternate in page order.';
+            return changes.length ? 'Only backgrounds will change. Undo restores them together.' : 'These backgrounds already match.';
+        }
         if (!properties.some(p => p.checked)) return 'Select at least one setting to copy.';
         if (changes.length) return 'Apply as one edit, then save in Builder.';
         if (count) return 'The selected settings already match.';
@@ -100,7 +151,7 @@ function match({form, payload, render, saving, recovery, apply, signal}, sizes, 
     function update() {
         const warning = blocked() || issue || preview.issue || (invalid && 'The preview did not match the selected styles. Try again.');
         const waiting = preview.verified !== (before ? original : proposal);
-        const eligible = [...rows.values()].filter(row => !row.input.disabled);
+        const eligible = destinations().filter(row => !row.input.disabled);
         const count = eligible.filter(row => row.input.checked).length;
         all.disabled = !eligible.length;
         all.checked = count > 0 && count === eligible.length;
@@ -121,20 +172,31 @@ function match({form, payload, render, saving, recovery, apply, signal}, sizes, 
     }
 
     function check(retry = false) {
-        const keys = properties.filter(p => p.checked).map(p => p.dataset.matchProperty);
+        const keys = alternate ? ['tone'] : properties.filter(p => p.checked).map(p => p.dataset.matchProperty);
         const next = blocks.slice();
         changes = [];
-        for (const {index, input, detail} of rows.values()) {
+        const colors = tones(pair);
+        let number = 0;
+        for (const {index, input, detail, label} of destinations()) {
+            label.style.removeProperty('--match-result');
+            label.toggleAttribute('data-match-tone-result', alternate && input.checked);
             if (meta[index].draft || (initialized && input.disabled)) {
                 detail.textContent = meta[index].draft ? 'Draft only' : 'No visible content';
                 continue;
             }
-            const match = matchStyle(blocks[index], sample, keys);
-            detail.textContent = keys.length && !match ? 'Already matches' : meta[index].type;
+            // Only selected, rendered blocks advance the pattern. Repeated
+            // headings and existing color matches keep their actual place.
+            const style = alternate && input.checked ? {tone: colors[number++ % 2]} : sample;
+            const match = matchStyle(blocks[index], style, keys);
+            detail.textContent = !alternate && keys.length && !match ? 'Already matches' : meta[index].type;
             if (input.checked && match) {
                 next[index] = {...blocks[index], style: match.style};
                 changes.push(index);
                 detail.textContent = match.changed.map(name => labelsBySetting[name]).join(' · ');
+            }
+            if (alternate && input.checked) {
+                label.style.setProperty('--match-result', 'var(--match-' + style.tone + ')');
+                detail.textContent = backgrounds[style.tone] + (match ? '' : ' · Unchanged');
             }
         }
         proposal = changes.length ? JSON.stringify(next) : original;
@@ -150,11 +212,12 @@ function match({form, payload, render, saving, recovery, apply, signal}, sizes, 
         const style = doc.createElement('style');
         style.textContent = '[data-canvas-block]:not([data-match-source]) {cursor:pointer}' +
             '[data-canvas-block]:not([data-match-source]):hover {outline:2px dashed #be1e38;outline-offset:-3px}' +
-            '[data-match-picked] {outline:3px solid #be1e38 !important;outline-offset:-3px;box-shadow:inset 0 0 0 5px white}' +
+            'body:not([data-alternating]) [data-match-picked] {outline:3px solid #be1e38 !important;outline-offset:-3px;box-shadow:inset 0 0 0 5px white}' +
             '[data-match-source] {outline:2px dashed #555963;outline-offset:-3px}';
         doc.head.append(style);
-        section(doc, source)?.setAttribute('data-match-source', '');
         if (!initialized) {
+            palette(doc, panel);
+            find('mode="alternate"').disabled = false;
             // Only explicitly rendered destinations can participate. Never
             // silently restyle a draft-only block with Select all.
             for (const {index, label, input, detail} of rows.values()) {
@@ -174,7 +237,7 @@ function match({form, payload, render, saving, recovery, apply, signal}, sizes, 
             const target = event.target.closest('[data-canvas-block]');
             if (!target) return;
             const row = rows.get(Number(target.dataset.canvasBlock));
-            if (!row || row.input.disabled) return;
+            if (!row || row.input.disabled || (!alternate && row.index === source)) return;
             row.input.checked = !row.input.checked;
             row.row.scrollIntoView({block: 'nearest'});
             (row.input.getClientRects().length ? row.input : toggle).focus({preventScroll: true});
@@ -183,10 +246,17 @@ function match({form, payload, render, saving, recovery, apply, signal}, sizes, 
     }
 
     function reveal(doc, caption) {
-        for (const {index, input} of rows.values()) {
-            section(doc, index)?.toggleAttribute('data-match-picked', input.checked);
+        doc.body.toggleAttribute('data-alternating', alternate);
+        section(doc, source)?.toggleAttribute('data-match-source', !alternate);
+        for (const {index, input, label} of rows.values()) {
+            const block = section(doc, index);
+            block?.toggleAttribute('data-match-picked', input.checked);
+            if (block && alternate && input.checked && !before) {
+                label.style.setProperty('--match-result', doc.defaultView.getComputedStyle(block).backgroundColor);
+            }
         }
         caption.textContent = before ? 'Original settings · Select a block to return to your changes.'
+            : alternate ? 'Select a block here to include or skip it. Links and forms are off.'
             : 'Select blocks here or in the list. Links and forms are off.';
         const node = section(doc, current);
         if (node) node.scrollIntoView({block: node.offsetHeight > doc.defaultView.innerHeight ? 'start' : 'center', behavior: 'instant'});
@@ -224,15 +294,48 @@ function match({form, payload, render, saving, recovery, apply, signal}, sizes, 
     find('spacing').textContent = spacingLabel(sample, sizes);
     find('animation').textContent = animations[sample.animation] || 'None';
     for (const [i, block] of meta.entries()) {
-        if (i === source) continue;
         const row = makeRow(list, block, i);
+        if (i === source) row.row.remove();
         row.input.addEventListener('change', () => select(i));
         rows.set(i, row);
     }
+    for (const mode of modes) mode.addEventListener('click', () => {
+        const next = mode.dataset.matchMode === 'alternate';
+        if (alternate === next || !initialized) return;
+        const previous = new Set(destinations().filter(row => row.input.checked).map(row => row.index));
+        alternate = next;
+        for (const other of modes) other.setAttribute('aria-pressed', String(other === mode));
+        find('copy').hidden = alternate;
+        find('pattern').hidden = !alternate;
+        help.textContent = alternate ? 'Colors follow the selected blocks from top to bottom. Skip any block to keep its background.' : copyHelp;
+        list.setAttribute('aria-label', alternate ? 'Blocks on this page' : 'Other blocks on this page');
+        const sourceRow = rows.get(source);
+        if (alternate) list.insertBefore(sourceRow.row, list.children[source] || null);
+        else {
+            sourceRow.input.checked = false;
+            sourceRow.row.remove();
+        }
+        for (const {input, index} of destinations()) {
+            input.checked = !input.disabled && (!otherSelection || otherSelection.has(index));
+        }
+        otherSelection = previous;
+        select(source);
+    });
+    for (const button of pairs) button.addEventListener('click', () => {
+        pair = button;
+        paintPairs();
+        select(current);
+    });
+    reverse.addEventListener('click', () => {
+        reversed = !reversed;
+        paintPairs();
+        select(current);
+    });
+    paintPairs();
     for (const p of properties) p.addEventListener('change', () => select(current));
     all.addEventListener('change', () => {
         let first;
-        for (const {index, input} of rows.values()) {
+        for (const {index, input} of destinations()) {
             if (input.disabled) continue;
             input.checked = all.checked;
             first ??= index;

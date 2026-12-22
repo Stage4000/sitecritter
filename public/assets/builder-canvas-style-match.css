@@ -133,3 +133,139 @@
 @media (forced-colors: active) {
     .style-match label:has(:checked) { outline: 1px solid Highlight; outline-offset: -1px; }
 }
+
+.style-match .match-mode {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    padding: 3px;
+    border-radius: .75rem;
+    gap: 3px;
+    background: var(--studio-wash);
+    margin-bottom: .55rem;
+}
+.style-match :is(.match-mode, .match-pair-title, .match-pairs) button {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--studio-ink);
+    min-height: 44px;
+    min-width: 0;
+    padding: .3rem;
+    font-size: .86rem;
+    line-height: 1.3;
+    font-weight: 650;
+    border-radius: .55rem;
+    text-align: center;
+}
+.style-match :is(.match-mode, .match-pair-title) button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+}
+.style-match .match-mode button[aria-pressed=true] {
+    color: var(--studio-accent);
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    box-shadow: 0 1px 3px var(--studio-shadow);
+}
+.style-match :is(.match-mode, .match-pair-title, .match-pairs) button:enabled:hover {
+    border-color: var(--studio-accent);
+}
+.style-match .match-pair-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: .85rem;
+}
+.style-match .match-pair-title button {
+    color: var(--studio-accent);
+    min-width: 44px;
+}
+.style-match .match-pairs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: .45rem;
+}
+.style-match .match-pairs button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: .48rem;
+    border: var(--canvas-rule);
+    border-radius: .75rem;
+    font-size: .8rem;
+}
+.style-match .match-pairs [aria-pressed=true] {
+    color: var(--studio-accent);
+    background: var(--canvas-glow);
+    border-color: var(--studio-accent);
+    box-shadow: inset 0 0 0 1px var(--studio-accent);
+}
+.match-pairs [data-pair-start], .match-pairs [data-pair-end] { display: block; }
+.match-pairs [data-pair-end] { font-weight: 450; }
+.match-pairs .match-chip {
+    display: grid;
+    grid-template-rows: 1.6rem 1rem 1rem;
+    border: 1px solid rgb(73 70 85 / 32%);
+    border-radius: .35rem;
+    overflow: hidden;
+    margin-bottom: .35rem;
+}
+.match-chip i {
+    position: relative;
+    background: var(--first);
+    color: var(--second);
+}
+.match-chip i:nth-child(2) { background: var(--second); color: var(--first); }
+.match-chip i::before, .match-chip i::after {
+    content: "";
+    display: block;
+    position: absolute;
+    top: 35%;
+    left: 10%;
+    width: 48%;
+    height: 12%;
+    min-height: 2px;
+    background: currentColor;
+    filter: brightness(.8);
+    border-radius: 2px;
+}
+.match-chip i::after { width: 30%; top: 60%; }
+.match-chip i:first-child {
+    background: radial-gradient(circle at 76% 69%, currentColor 0 15%, transparent 16%), var(--first);
+}
+.style-match [data-match-list] [data-match-tone-result] small::before {
+    display: inline-block;
+    content: "";
+    width: .9em;
+    height: .9em;
+    margin-inline-end: .35em;
+    vertical-align: -.08em;
+    border-radius: 50%;
+    border: 1px solid var(--studio-muted);
+    background: var(--match-result);
+}
+@container organizer (max-height: 38rem) {
+    .style-match .match-mode { margin-bottom: .2rem; }
+    .style-match .match-pairs .match-chip { grid-template-rows: .65rem .45rem .45rem; }
+    .style-match #match-from strong { margin-top: 0; }
+    .style-match #match-from > span { display: none; }
+}
+@container organizer (max-width: 23rem), (max-width: 48rem) and (max-height: 28rem) {
+    .style-match .match-mode svg { display: none; }
+    .style-match .match-pairs button { padding: .3rem; }
+}
+@container organizer (min-width: 32rem) and (max-width: 48rem) and (max-height: 28rem) {
+    .style-match .match-properties { padding-block: 0; min-height: 0; overflow-y: auto; }
+    .style-match .match-mode { margin-bottom: 0; }
+    .style-match #match-from { margin-bottom: .1rem; }
+    .style-match .match-properties label + label { margin-top: .1rem; }
+}
+@container organizer (width < 19rem) {
+    .style-match .match-mode, .style-match .match-pairs { grid-template-columns: 1fr; }
+    .style-match .match-pairs button { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+    .style-match .match-pairs .match-chip { width: 2.5rem; margin: 0; }
+}
+@media (forced-colors: active) {
+    .style-match :is(.match-mode,.match-pairs) [aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -4px; }
+}
