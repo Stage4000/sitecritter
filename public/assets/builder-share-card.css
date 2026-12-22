@@ -128,12 +128,59 @@
     align-items: center;
 }
 .share-stage .share-switch {
-    width: min(100%, 24rem);
+    width: min(100%, 29rem);
+    flex-wrap: wrap;
     box-shadow: 0 2px 10px var(--studio-shadow);
 }
 .share-example {
     width: min(100%, 34rem);
     margin: auto;
+}
+.share-example[data-comparing] { width: 100%; }
+.share-sample { min-width: 0; }
+.share-editor .share-sample h3 {
+    color: var(--studio-muted);
+    margin-bottom: .6rem;
+    font-size: .9rem;
+}
+[data-comparing] .share-list {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+.share-example[data-comparing] .share-copy { padding: .95rem; }
+.share-example[data-comparing] .share-card { box-shadow: 0 3px 14px var(--studio-shadow); }
+.share-editor button[data-share-shortened] {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+    padding: .45rem;
+    margin-top: .3rem;
+    text-decoration: underline;
+    text-underline-offset: .18em;
+    background: var(--studio-wash);
+    color: var(--studio-accent);
+    text-align: start;
+    max-width: 100%;
+    font-size: .8rem;
+}
+.share-editor button[data-share-shortened]::before {
+    content: '…';
+    flex: none;
+    display: grid;
+    place-content: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border: 1px solid currentColor;
+    border-radius: .36rem;
+    line-height: 1;
+    padding-bottom: .35rem;
+}
+.share-editor button[data-share-shortened]:hover { background: var(--canvas-glow); }
+@container share (min-width: 65rem) or ((min-width: 40rem) and (max-width: 50rem)) {
+    [data-comparing] .share-list { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    [data-comparing] .share-sample:first-child { grid-row: span 2; }
 }
 .share-editor .share-card {
     position: relative;
@@ -268,6 +315,7 @@
     .share-editor header button.studio-button { padding-inline: .55rem; font-size: .82rem; }
     .share-editor h2 { font-size: 1rem; }
     .share-editor .share-switch button { font-size: .82rem; padding-inline: .28rem; }
+    .share-stage .share-switch button { flex-basis: 42%; }
     .share-switch svg { display: none; }
     .share-copy { padding: .9rem; gap: .35rem; }
     .share-copy strong { font-size: 1.1rem; }

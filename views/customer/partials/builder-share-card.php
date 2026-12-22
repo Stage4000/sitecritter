@@ -38,22 +38,34 @@
                         </svg>
                         Search
                     </button>
+                    <button type="button" data-share-layout="compare" aria-pressed="false">
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M12 4v16m0-8h10"/>
+                        </svg>
+                        Compare
+                    </button>
                 </div>
                 <div class="share-example">
-                    <article class="share-card" data-share-card="wide">
-                        <canvas data-share-cover width="1200" height="630" hidden aria-hidden="true"></canvas>
-                        <div class="share-copy">
-                            <div class="share-origin">
-                                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
-                                    <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>
-                                </svg>
-                                <span><?= e((string) ($website['name'] ?? '')) ?></span>
-                                <bdi data-share-path></bdi>
-                            </div>
-                            <strong data-share-heading></strong>
-                            <p data-share-excerpt></p>
+                    <div class="share-list" data-share-list>
+                        <div class="share-sample">
+                            <h3 hidden></h3>
+                            <article class="share-card" data-share-card="wide">
+                                <canvas data-share-cover width="1200" height="630" hidden aria-hidden="true"></canvas>
+                                <div class="share-copy">
+                                    <div class="share-origin">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
+                                            <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>
+                                        </svg>
+                                        <span><?= e((string) ($website['name'] ?? '')) ?></span>
+                                        <bdi data-share-path></bdi>
+                                    </div>
+                                    <strong data-share-heading></strong>
+                                    <p data-share-excerpt></p>
+                                </div>
+                            </article>
+                            <button type="button" data-share-shortened hidden></button>
                         </div>
-                    </article>
+                    </div>
                     <p data-share-hint></p>
                 </div>
             </section>
