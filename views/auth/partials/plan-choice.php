@@ -4,7 +4,8 @@
     $inlineLimit = 3;
     $entryPath = ($template ?? null) === 'auth/login' ? '/login' : '/register';
     $offerDetails = static function (array $offer, bool $current = false): void { ?>
-        <span class="plan-offer" data-offer="<?= (int) $offer['id'] ?>" data-includes-builder="<?= (int) $offer['builder'] ?>">
+        <span class="plan-offer" data-offer="<?= (int) $offer['id'] ?>" data-includes-builder="<?= (int) $offer['builder'] ?>"
+              data-storage="<?= (int) $offer['storage'] ?>" data-monthly="<?= (int) $offer['cents'] ?>">
             <span class="plan-product"><?= e($offer['product']) ?></span>
             <span class="plan-rate">
                 <strong class="<?= $current ? 'site-auth-plan-name' : 'plan-option-name' ?>"><?= e($offer['name']) ?></strong>
@@ -56,6 +57,7 @@
             <?php require dirname(__DIR__, 2) . '/public/partials/kept-design.php'; ?>
         <?php endif; ?>
         <?php if ($alternatives): ?>
+            <div class="signup-plan-actions">
             <details>
                 <summary><?= $selected ? 'Change plan' : 'Choose a plan' ?></summary>
                 <span>Domain registration and business email are separate. You’ll review the latest price before ordering.</span>
@@ -71,6 +73,16 @@
                     <a class="plan-all" href="/#website-plans" target="_blank" rel="noopener noreferrer">Compare all plans (new tab)</a>
                 <?php endif; ?>
             </details>
+            <?php if (count($alternatives) + (int) ($selected !== null) > 1): ?>
+                <button type="button" data-plan-compare aria-label="Compare plans" aria-haspopup="dialog" hidden>
+                    <svg viewBox="0 0 20 20" width="18" height="18" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+                        <rect x="2" y="4" width="6" height="12" rx="1.5"/><rect x="12" y="4" width="6" height="12" rx="1.5"/>
+                    </svg>
+                    <span>Compare<span> plans</span></span>
+                </button>
+                <?php require __DIR__ . '/plan-comparison.php'; ?>
+            <?php endif; ?>
+            </div>
         <?php endif; ?>
     </aside>
     <?php if ($alternatives) require __DIR__ . '/plan-choice-script.php'; ?>
