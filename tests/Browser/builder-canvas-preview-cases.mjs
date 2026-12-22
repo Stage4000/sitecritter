@@ -363,15 +363,21 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
 
     test('Canvas site pages keeps draft navigation usable with large text and narrow screens', async t => {
         const {page, dialog, command, noWrites} = await editor(t, 'create?design=studio', 320, savedPage);
-        await command('pages');
         const drawer = dialog.locator('#visual-pages');
         const panel = dialog.locator('.page-peek');
         const opener = drawer.locator('[data-peek-page="1"]');
         for (const [width, height, size] of [[320, 568, 100], [320, 568, 200], [667, 375, 100], [768, 900, 200], [1200, 800, 100]]) {
             await page.setViewportSize({width, height});
-            await page.evaluate(percent => { document.documentElement.style.fontSize = percent + '%'; }, size);
-            await opener.scrollIntoViewIfNeeded();
+            await page.evaluate(async percent => {
+                document.documentElement.style.fontSize = percent + '%';
+                await document.fonts.ready;
+            }, size);
+            // Start each layout from the toolbar. The previous dialog may
+            // have returned focus deep inside a differently sized list.
+            await command('pages');
+            await drawer.locator('[data-page-filter]:focus').waitFor();
             assert.ok(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'drawer ' + width + ' / ' + size);
+            // A real click scrolls the nested list and verifies the hit target.
             await opener.click();
             await panel.locator('[data-peek-edit]').waitFor();
             await panel.locator('[data-peek-block]').selectOption('3');
@@ -380,6 +386,10 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
             assert.equal(await panel.locator('[data-peek-block]').inputValue(), '3');
             await panel.locator('[data-peek-close]').click();
             await panel.waitFor({state: 'detached'});
+            assert.ok(await opener.evaluate(el => el === document.activeElement), 'return focus at ' + width + ' / ' + size);
+            await page.keyboard.press('Escape');
+            await drawer.waitFor({state: 'hidden'});
+            assert.ok(await dialog.locator('[data-canvas-pages]:focus').isVisible());
         }
         await noWrites();
     });
