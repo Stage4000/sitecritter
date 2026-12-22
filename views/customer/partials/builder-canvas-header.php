@@ -74,7 +74,9 @@
         <div class="menu-tally">
             <span data-menu-count></span>
             <span data-menu-nested></span>
+            <button type="button" data-menu-arrange aria-pressed="false" hidden>Arrange links</button>
         </div>
+        <p data-arrange-help hidden>Drag a handle or use the arrows to reorder links at the same level. Groups move together. Select a name to edit it.</p>
         <ol data-header-items aria-label="Saved menu links"></ol>
         <p>Use Alt + ↑ or ↓ to reorder links. Alt + → groups a main link under the previous main link. Alt + ← brings it back to the main menu.</p>
     </div>
@@ -145,6 +147,14 @@
             <span class="menu-address"><bdi dir="ltr"></bdi><small data-menu-tag></small></span>
             <input type="text" autocomplete="off" maxlength="48">
         </label>
+        <div class="menu-compact">
+            <span data-menu-grip aria-hidden="true">
+                <svg width="20" height="22" viewBox="0 0 20 22" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+                    <path d="M7 5h0m6 0h0M7 11h0m6 0h0M7 17h0m6 0h0"/>
+                </svg>
+            </span>
+            <button type="button" data-menu-edit><strong dir="auto"></strong><small dir="ltr"></small></button>
+        </div>
         <div class="header-move">
             <div class="menu-placement">
                 <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
