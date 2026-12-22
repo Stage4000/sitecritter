@@ -307,13 +307,15 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
         await search.fill('bákery rates');
         assert.deepEqual(await matches(), ['bakery.pricing']);
         await search.fill('pricing');
-        assert.deepEqual(await matches(), ['surf.pricing', 'rooms.pricing', 'bakery.pricing']);
+        const prices = initial.filter(id => id.endsWith('.pricing'));
+        assert.deepEqual(prices.slice(0, 3), ['surf.pricing', 'rooms.pricing', 'bakery.pricing']);
+        assert.deepEqual(await matches(), prices);
         await search.press('ArrowDown');
         assert.equal(await active(), 'surf.pricing');
         await page.keyboard.press('End');
-        assert.equal(await active(), 'bakery.pricing');
+        assert.equal(await active(), prices.at(-1));
         await page.keyboard.press('ArrowUp');
-        assert.equal(await active(), 'rooms.pricing');
+        assert.equal(await active(), prices.at(-2));
         await page.keyboard.press('Home');
         await page.keyboard.press('ArrowUp');
         assert.ok(await search.evaluate(el => el === document.activeElement));
@@ -528,8 +530,11 @@ export function registerBuilderLayoutCases({test, fixture, mount, origin, base, 
         };
         await dialog.locator('[data-add]').press('Enter');
         const search = dialog.locator('.layout-search input');
+        const prices = await dialog.locator('[data-section-option$=".pricing"]:visible')
+            .evaluateAll(buttons => buttons.map(button => button.dataset.sectionOption));
+        assert.deepEqual(prices.slice(0, 3), ['surf.pricing', 'rooms.pricing', 'bakery.pricing']);
         await search.fill('pricing');
-        await step(-1, 'bakery.pricing');
+        await step(-1, prices.at(-1));
         await step(1, 'surf.pricing');
         await step(1, 'rooms.pricing');
         await search.fill('outdoor lessons');

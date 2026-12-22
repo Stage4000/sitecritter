@@ -52,7 +52,11 @@ export function openLayout({template, opener, link, url, key, titles, industries
     const selection = url.searchParams.get('design_sections');
     const startingIds = selection?.split(',') ?? original(key);
     const startingStyle = url.searchParams.get('design_style');
-    const history = [{key, ids: startingIds, index: 0, style: startingStyle}];
+    // A gallery mix adds a section from another design. Show that section
+    // immediately so the customer can assess it in context before editing.
+    const firstSection = opener.dataset.mixDesign === 'fit'
+        ? startingIds.findIndex(id => !id.startsWith(key + '.')) : 0;
+    const history = [{key, ids: startingIds, index: Math.max(0, firstSection), style: startingStyle}];
     let position = 0;
     const current = () => history[position];
     const unchanged = () => !firstPick && key === current().key
