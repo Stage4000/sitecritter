@@ -1,3 +1,4 @@
+import {registerProductCardCases} from './store-product-card-cases.mjs';
 import { submitAtSaveDeadline } from './save-deadline-clock.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,6 +40,8 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
     if(javascript&&fetch&&asset&&!defer)await page.locator('[data-store-product-form][data-inline-active=true]').waitFor();
     return {...e,requests,posts,dialogs,initial,release,documents:()=>documents};
 }
+
+registerProductCardCases({test, environment, fits, save, idle, until});
 
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`Store product saves canonical fields in place at ${width}px ${theme}`,async t=>{
     const e=await environment(t,{width,theme});const {page,posts,context,control,initial}=e;

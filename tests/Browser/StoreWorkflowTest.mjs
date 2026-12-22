@@ -75,7 +75,10 @@ async function environment(t, width, javaScriptEnabled = true) {
         // This suite keeps exercising the native Store form fallback.
         if (url.pathname === '/assets/store-settings-save.js') return route.abort();
         if (url.pathname === '/assets/store-product-save.js') return route.abort();
-        if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js', '/assets/store-quote-estimate.js', '/assets/store-quote-reference.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
+        if (url.pathname === '/assets/store-product-card.css') return route.fulfill({
+            contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
+        });
+        if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js', '/assets/store-product-card.js', '/assets/store-quote-estimate.js', '/assets/store-quote-reference.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         assert.ok(url.pathname === '/dashboard' || /^\/services\/(10|11)(?:\/store\/[a-z0-9/-]+)?$/.test(url.pathname));
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,
             form: Object.fromEntries(new URLSearchParams(req.postData() || '')) });
