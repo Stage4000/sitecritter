@@ -1,6 +1,6 @@
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
-import {buttonRows, buttonProposal, describeLinks, destinations} from './builder-canvas-button-targets.js?v=1';
-import {buttonPreview} from './builder-canvas-button-preview.js?v=1';
+import {buttonRows, buttonProposal, describeLinks, destinations, labelLimit, labelProblem} from './builder-canvas-button-targets.js?v=2';
+import {buttonPreview} from './builder-canvas-button-preview.js?v=2';
 
 const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
 
@@ -60,11 +60,17 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
     const list = find('list');
     const filters = panel.querySelectorAll('[data-links-filter]');
     const destination = find('destination');
+    const wording = find('text');
     const view = find('view');
     const save = find('apply');
     const undo = find('undo');
     const changes = new Map();
     const history = [];
+    const targetFor = row => changes.get(row)?.target;
+    const textFor = row => changes.get(row)?.label ?? row.label;
+    const needsCheck = row => row.status?.check && !targetFor(row);
+    const invalid = () => rows.find(row => labelProblem(row, changes.get(row)?.label));
+    let typing;
     let current = rows[0];
     let scope = 'all';
     let matches = [];
@@ -109,7 +115,7 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
             close();
         } else if (event.ctrlKey || event.metaKey) {
             const key = event.key.toLowerCase();
-            if (key === 's' || (event.target !== search && ['z', 'y'].includes(key))) event.preventDefault();
+            if (key === 's' || (event.target !== search && event.target !== wording && ['z', 'y'].includes(key))) event.preventDefault();
         }
     }
 
@@ -124,18 +130,32 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
         // An explicit edit on a different row always wins over a later
         // bulk change. Never turn a button into a link to its own block.
         return rows.filter(row => row !== current && row.url === current.url &&
-            !changes.has(row) && row.index !== target?.index);
+            !targetFor(row) && row.index !== target?.index);
+    }
+
+    function editLabel() {
+        const label = changes.get(current)?.label;
+        const problem = labelProblem(current, label);
+        find('wording').hidden = false;
+        if (typing !== current) wording.value = textFor(current);
+        wording.setAttribute('aria-invalid', String(Boolean(problem)));
+        find('count').textContent = textFor(current).length + ' / ' + labelLimit(current);
+        find('note').textContent = problem;
+        find('note').hidden = !problem;
+        find('selected').hidden = label === undefined;
+        find('selected').textContent = current.label;
     }
 
     function edit() {
         find('edit').hidden = !current;
         if (!current) return;
         find('source').textContent = current.source;
-        find('selected').textContent = current.label;
+        editLabel();
         const original = find('original');
+        original.parentElement.hidden = !changes.has(current) && current.url.length < 24;
         original.textContent = current.url;
         original.scrollTop = 0;
-        const target = changes.get(current);
+        const target = targetFor(current);
         destination.replaceChildren(new Option('Keep ' + current.url, ''));
         const groups = new Map();
         for (const choice of targets.values()) {
@@ -164,6 +184,7 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
     }
 
     function select(row, scroll) {
+        if (row !== current) typing = null;
         current = row;
         for (const [i, button] of Array.from(list.children).entries()) {
             if (!matches[i]) continue;
@@ -174,8 +195,8 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
             list.children[matches.indexOf(current)].scrollIntoView({block: 'nearest'});
         }
         edit();
-        find('label').textContent = current?.label || 'No matching buttons';
-        find('url').textContent = current ? changes.get(current)?.url || current.url : '';
+        find('label').textContent = current ? textFor(current) : 'No matching buttons';
+        find('url').textContent = current ? targetFor(current)?.url || current.url : '';
         find('prev').disabled = !current || matches[0] === current;
         find('next').disabled = !current || matches.at(-1) === current;
         update();
@@ -191,7 +212,7 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
     }
 
     function refresh() {
-        const checks = rows.filter(row => row.status.check && !changes.has(row));
+        const checks = rows.filter(needsCheck);
         const groups = {all: rows, check: checks, changes: rows.filter(row => changes.has(row))};
         if (!groups[scope].length) scope = 'all';
         for (const filter of filters) {
@@ -202,7 +223,7 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
         }
         const terms = search.value.toLowerCase().trim().split(/\s+/);
         matches = groups[scope].filter(row => {
-            const text = [row.source, row.label, row.url, changes.get(row)?.url].join(' ').toLowerCase();
+            const text = [row.source, row.label, textFor(row), row.url, targetFor(row)?.url].join(' ').toLowerCase();
             return terms.every(term => text.includes(term));
         });
         list.replaceChildren(...matches.map(row => {
@@ -212,16 +233,19 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
             const url = document.createElement('bdi');
             const status = document.createElement('small');
             const context = document.createElement('span');
-            title.textContent = row.label;
-            url.textContent = changes.get(row)?.url || row.url;
+            title.dir = 'auto';
+            title.textContent = textFor(row) || row.label;
+            url.textContent = targetFor(row)?.url || row.url;
             context.textContent = row.source;
-            status.textContent = changes.has(row) ? 'Changed' : row.status.label;
-            button.toggleAttribute('data-changed', changes.has(row));
-            button.toggleAttribute('data-check', !changes.has(row) && row.status.check === true);
+            const problem = labelProblem(row, changes.get(row)?.label);
+            const check = problem || needsCheck(row);
+            status.textContent = problem ? 'Fix text' : changes.has(row) && !check ? 'Changed' : row.status.label;
+            button.toggleAttribute('data-changed', changes.has(row) && !check);
+            button.toggleAttribute('data-check', Boolean(check));
             button.append(title, status, url, context);
             button.addEventListener('click', event => {
                 select(row, false);
-                const control = destination.disabled ? find('content') : destination;
+                const control = destination.disabled ? wording : destination;
                 if (!event.detail) control.focus();
                 else control.scrollIntoView({block: 'nearest'});
             });
@@ -234,27 +258,35 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
             clear.addEventListener('click', () => { search.value = ''; refresh(); search.focus(); });
             list.append(clear);
         }
-        select(matches.includes(current) ? current : matches[0], true);
+        if (typing && !matches.includes(typing)) {
+            // Changing the very words we searched for must not switch fields mid-keystroke.
+            search.value = '';
+            scope = 'all';
+            return refresh();
+        }
+        select(matches.includes(current) ? current : matches[0], !typing);
     }
 
     function update() {
         const issue = blocked();
         const changed = changes.size;
         const active = current && verified && !issue;
+        wording.readOnly = Boolean(issue);
         save.disabled = !changed || !verified || Boolean(issue);
         save.textContent = changed ? 'Apply ' + changed : 'Apply';
         save.setAttribute('aria-label', 'Apply ' + count(changed, 'change'));
         undo.hidden = !history.length;
+        find('fix').hidden = !invalid();
         find('content').hidden = Boolean(changed);
         find('content').disabled = Boolean(issue);
         find('retry').disabled = Boolean(issue);
         find('reload').hidden = !message || Boolean(issue) || find('retry').hidden;
-        const left = rows.filter(row => row.status?.check && !changes.has(row)).length;
+        const left = rows.filter(needsCheck).length;
         const summary = count(changed, 'change') + ' ready' + (left ? ' · ' + left + ' to check' : '');
         find('notice').textContent = issue || message || (!verified ? 'Checking the preview…' : changed ? summary :
             'Check buttons in this draft. Website review checks saved pages and redirects.');
         find('locate').disabled = !active;
-        const target = changes.get(current) || current?.status?.target;
+        const target = targetFor(current) || current?.status?.target;
         find('target').hidden = !active || target?.index === undefined;
         preview.highlight(current);
     }
@@ -262,32 +294,42 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
     function proposal() {
         const issue = blocked();
         if (issue) return {issue};
+        const problem = invalid();
+        if (problem) return {issue: labelProblem(problem, changes.get(problem).label)};
         const blocks = buttonProposal(snapshot.json, changes);
         return {blocks, serialized: JSON.stringify(blocks), issue: changes.size && recovery.problem(blocks)};
     }
 
-    function check() {
+    function check(delay = 0) {
         verified = null;
         message = '';
         const {issue, serialized} = proposal();
-        if (issue) return preview.fail(issue, saving.snapshot().busy);
-        preview.show(serialized);
+        if (issue) return preview.fail(issue, !invalid() && saving.snapshot().busy);
+        preview.show(serialized, delay);
         update();
     }
 
-    function stage(items, target) {
-        if (!items.length || blocked()) return;
-        history.push({row: current, before: items.map(row => [row, changes.get(row)])});
-        for (const row of items) {
-            if (target) changes.set(row, target);
-            else changes.delete(row);
+    function stage(items, patch) {
+        if (!items.length) return;
+        const issue = blocked();
+        if (issue) {
+            wording.value = textFor(current);
+            return preview.fail(issue, saving.snapshot().busy);
         }
-        // Keep the edited item in view for exact-match updates, even
-        // when it has just left the outstanding checks or changed list.
-        if (scope === 'check' || (!target && scope === 'changes')) scope = 'all';
+        const editingText = 'label' in patch;
+        if (!editingText || typing !== current) {
+            history.push({row: current, before: items.map(row => [row, changes.get(row)])});
+        }
+        typing = editingText ? current : null;
+        for (const row of items) {
+            const change = {...changes.get(row), ...patch};
+            if (change.label === undefined && !change.target) changes.delete(row);
+            else changes.set(row, change);
+        }
+        if ((scope === 'check' && !needsCheck(current)) || (scope === 'changes' && !changes.has(current))) scope = 'all';
         verified = null;
         refresh();
-        check();
+        check(editingText ? 300 : 0);
     }
 
     function step(offset) {
@@ -317,19 +359,36 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
         event.preventDefault();
         list.children[next]?.focus();
     });
+    wording.addEventListener('input', () => {
+        if (!current) return;
+        const value = wording.value.trim();
+        stage([current], {label: value === current.label ? undefined : value});
+    });
+    wording.addEventListener('blur', () => { typing = null; });
+    wording.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        if (wording.getAttribute('aria-invalid') !== 'true' && !destination.disabled) destination.focus();
+    });
+    find('fix').addEventListener('click', () => {
+        const row = invalid();
+        if (row) choose(row);
+        showPreview(false);
+        wording.focus();
+    });
     destination.addEventListener('change', () => {
         const target = targets.get(destination.value);
-        if (current && (!destination.value || target && target.index !== current.index)) stage([current], target);
+        if (current && (!destination.value || target && target.index !== current.index)) stage([current], {target});
     });
     find('same').addEventListener('click', () => {
-        const target = changes.get(current);
-        if (target) stage(matching(target), target);
+        const target = targetFor(current);
+        if (target) stage(matching(target), {target});
         destination.focus();
     });
     undo.addEventListener('click', () => {
         const step = history.pop();
-        for (const [row, target] of step.before) {
-            if (target) changes.set(row, target);
+        for (const [row, change] of step.before) {
+            if (change) changes.set(row, change);
             else changes.delete(row);
         }
         verified = null;
@@ -338,7 +397,7 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
         current = step.row;
         refresh();
         check();
-        if (undo.hidden) destination.focus();
+        if (undo.hidden) (destination.disabled ? wording : destination).focus();
     });
     find('content').addEventListener('click', () => {
         if (!current || blocked() || changes.size) return;
@@ -349,7 +408,7 @@ function openLinks({dialog, form, signal, saving, payload, render, recovery, app
     find('prev').addEventListener('click', () => step(-1));
     find('next').addEventListener('click', () => step(1));
     find('target').addEventListener('click', () => {
-        preview.highlight(current, changes.get(current) || current.status.target);
+        preview.highlight(current, targetFor(current) || current.status.target);
     });
     view.addEventListener('click', () => showPreview(!panel.hasAttribute('data-previewing')));
     for (const retry of [find('retry'), find('reload')]) retry.addEventListener('click', () => {

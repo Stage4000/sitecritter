@@ -20,11 +20,28 @@ export function buttonRows({original, labels}) {
     return rows;
 }
 
+// Keep existing longer drafts editable. The inspector limits characters and
+// BuilderBlockStack also validates the encoded byte length of each label.
+export function labelLimit(row) {
+    return Math.max(row.key ? 60 : 26, row.label.length);
+}
+
+export function labelProblem(row, label) {
+    if (label === undefined) return '';
+    if (!label) return 'Enter button text.';
+    if (label.length > labelLimit(row)) return 'Use up to ' + labelLimit(row) + ' characters.';
+    if (new TextEncoder().encode(label).length > 120) return 'Shorten the text. Some characters take more space.';
+    if (/[\u0000-\u001f\u007f]/.test(label)) return 'Remove the control characters.';
+    return '';
+}
+
 export function buttonProposal(json, changes) {
     const blocks = JSON.parse(json);
-    for (const [row, target] of changes) {
+    for (const [row, {label, target}] of changes) {
         const block = blocks[row.index];
         const item = row.key ? block[row.key][row.entry] : block;
+        if (label !== undefined) item.button.label = label;
+        if (!target) continue;
         item.button.url = target.url;
         if (target.create) blocks[target.index].anchor = target.url.slice(1);
     }
@@ -102,9 +119,9 @@ export function verifyButtons(doc, rows, changes) {
         if (blocks.length !== 1) return null;
         const scope = row.key ? '[data-canvas-entry="' + row.entry + '"] ' : '';
         const actions = blocks[0].querySelectorAll(scope + 'a:is(.button,.builder-price-action)');
-        const target = changes.get(row);
+        const {target, label} = changes.get(row) || {};
         const button = actions[0];
-        if (actions.length !== 1 || text(button.textContent) !== text(row.label)
+        if (actions.length !== 1 || text(button.textContent) !== text(label ?? row.label)
             || button.getAttribute('href') !== (target?.url || row.url)) return null;
         if (target?.index !== undefined &&
             doc.getElementById(target.url.slice(1))?.dataset.canvasBlock !== String(target.index)) return null;

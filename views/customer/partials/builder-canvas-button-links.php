@@ -66,19 +66,28 @@
             <div class="links-choices" data-links-list role="group" aria-label="Page buttons"></div>
             <div data-links-edit>
                 <span data-links-source></span>
-                <strong data-links-selected></strong>
-                <bdi data-links-original></bdi>
+                <label class="studio-field" data-links-wording hidden>
+                    <span class="studio-label">Button text <small data-links-count aria-hidden="true"></small></span>
+                    <input type="text" data-links-text autocomplete="off" dir="auto" aria-describedby="button-label-note">
+                </label>
+                <p id="button-label-note" data-links-note hidden></p>
+                <div class="links-original">
+                    <span>Original</span>
+                    <strong data-links-selected dir="auto"></strong>
+                    <bdi data-links-original></bdi>
+                </div>
                 <label class="studio-field">
                     <span class="studio-label">Destination</span>
                     <select data-links-destination aria-describedby="button-link-description"></select>
                 </label>
                 <p id="button-link-description" data-links-description></p>
-                <button type="button" data-links-same class="studio-button" hidden></button>
+                <button type="button" data-links-same class="studio-button" aria-description="Change the destination only. Keep each button’s own text." hidden></button>
                 <button type="button" data-links-content>Open in Content</button>
             </div>
         </section>
         <footer>
             <span data-links-notice role="status"></span>
+            <button type="button" data-links-fix hidden>Fix text</button>
             <button type="button" data-links-undo hidden>Undo change</button>
             <button type="button" data-links-reload hidden>Retry preview</button>
         </footer>
