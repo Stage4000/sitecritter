@@ -4,6 +4,7 @@ if (($template ?? null) === 'customer/messages-index' && isset($scope) && $scope
     [$alertAttention, $alertAttentionCounts, $archiveView, $attention, $attentionCount] = $scope('alertAttention', 'alertAttentionCounts', 'archiveView', 'attention', 'attentionCount');
     [$authUser, $batchInbox, $before, $canBatch, $canChangeInbox] = $scope('authUser', 'batchInbox', 'before', 'canBatch', 'canChangeInbox');
     [$canEdit, $canExportMessages, $clearDates, $clearPage, $clearSearch] = $scope('canEdit', 'canExportMessages', 'clearDates', 'clearPage', 'clearSearch');
+    [$canBrowseForms, $formPageStart, $formSources, $sourceForm] = $scope('canBrowseForms', 'formPageStart', 'formSources', 'sourceForm');
     [$canPreviewRetention, $directMessageOwner] = $scope('canPreviewRetention', 'directMessageOwner');
     [$cursor, $filterDatesActive, $folder, $folderCounts, $inboxFilterCount] = $scope('cursor', 'filterDatesActive', 'folder', 'folderCounts', 'inboxFilterCount');
     [$item, $message, $messageArchiveView, $messageAttention, $messageDates] = $scope('item', 'message', 'messageArchiveView', 'messageAttention', 'messageDates');
@@ -31,12 +32,13 @@ $filterDatesActive = $messageDates?->active() ?? false;
 $messageFolder = $messageArchiveView ? 'archived' : null;
 $messageOrganize = !empty($canChangeInbox) && !empty($batchInbox);
 $messageQuery = static function (?string $folder, bool $attention, ?int $cursor = null, bool $clearSearch = false,
-    bool $clearPage = false, bool $clearDates = false, ?bool $organize = null, ?string $review = null
+    bool $clearPage = false, bool $clearDates = false, ?bool $organize = null, ?string $review = null,
+    ?int $source = null, ?int $formPages = null
 ) use ($messageOrganize, $messageSearch, $messageSourcePage, $messageDates, $messageReview): string {
     return http_build_query([
         'view'=>$folder, 'before'=>$cursor, 'alerts'=>$attention ? 'attention' : null,
         'q'=>$clearSearch || $messageSearch === '' ? null : $messageSearch,
-        'source_page'=>$clearPage ? null : $messageSourcePage,
+        'source_page'=>$clearPage ? null : ($source ?? $messageSourcePage), 'form_pages'=>$formPages,
         'received_from'=>$clearDates ? null : $messageDates?->from,
         'received_through'=>$clearDates ? null : $messageDates?->through,
         'review'=>($review ?? $messageReview) ?: null, 'organize'=>($organize ?? $messageOrganize) ? '1' : null,
@@ -51,6 +53,8 @@ $inboxFilterCount = (int) $messageAttention + (int) ($messageReview !== '') + (i
     + (int) ($messageSourcePage !== null) + (int) $filterDatesActive;
 $messageResetUrl = $messageListUrl($messageFolder, false, clearSearch: true, clearPage: true, clearDates: true, review: '');
 $messageListQuery = $messageQuery($messageFolder, $messageAttention, $before);
+$browseForms = !empty($canBrowseForms) && !empty($directMessageOwner) && !empty($canEdit);
+$formPageUrl = static fn (int $first = 1): string => $messageListUrl($messageFolder, $messageAttention, $before, formPages: $first) . '#form-pages';
 $inboxReader = !empty($directMessageOwner) && empty($messageNotice) && $messages !== [];
 $startReview = null;
 $folderReviewed = $messageReview === 'needs' && $before === null && $inboxFilterCount === 1
@@ -153,6 +157,12 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
     </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <?php require __DIR__ . '/partials/message-inbox-style.php'; ?>
+    <?php if ($browseForms && isset($formPageStart, $formSources)): ?>
+        <?php require __DIR__ . '/partials/message-form-pages.php'; ?>
+    <?php else: ?>
+    <?php if ($browseForms && isset($formPageStart)): ?>
+        <p role="status">Form pages are unavailable. You can still read your messages.</p>
+    <?php endif; ?>
     <div class="site-inbox-toolbar">
     <nav class="site-module-tabs" aria-label="Message folders" id="message-folders" tabindex="-1">
         <a class="site-link" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox (<?= (int)($folderCounts['inbox'] ?? 0) ?>)</a>
@@ -182,8 +192,16 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
     <?php if ($messageAttention): ?><p class="small text-muted">Saved messages with failed or unconfirmed email alerts. Viewing this list does not resend.</p><?php endif; ?>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
     <?php if ($messageSourcePage !== null): ?>
-        <p>Only messages recorded from the selected website page are shown.</p>
-        <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, true)) ?>">Show messages from all pages</a>
+        <div class="site-inbox-page-filter">
+            <?php $pageName = $sourceForm['title'] ?? $messages[0]['page_title'] ?? null; ?>
+            <div>
+                <?php if ($pageName): ?>
+                    <span>Page</span> <strong><bdi><?= e($pageName) ?></bdi></strong>
+                <?php endif; ?>
+                <span<?= $pageName ? ' class="visually-hidden"' : '' ?>>Only messages recorded from the selected website page are shown.</span>
+            </div>
+            <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, true)) ?>">Show messages from all pages</a>
+        </div>
     <?php endif; ?>
     <form method="get" action="<?= e($messageWorkspacePath) ?>" class="site-filter-toolbar site-inbox-search" aria-label="Search website messages">
         <?php if ($messageReview !== ''): ?><input type="hidden" name="review" value="<?= e($messageReview) ?>"><?php endif; ?>
@@ -222,6 +240,14 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
             </div>
             <?php if ($filterDatesActive): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, false, true)) ?>">Clear date filter</a><?php endif; ?>
         </details>
+        <?php if ($browseForms): ?>
+            <a class="site-form-pages-link" href="<?= e($formPageUrl()) ?>">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <rect x="2.5" y="2" width="15" height="16" rx="2"/><path d="M6 6h8M6 10h8M6 14h4"/>
+                </svg>
+                Form pages
+            </a>
+        <?php endif; ?>
     </form>
     <?php if ($newInbox): ?></details><?php endif; ?>
     </div>
@@ -248,19 +274,7 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
                 default => 'No messages yet',
             } ?></h2>
             <?php if ($newInbox): ?>
-                <p>When someone submits a form on this website, you’ll see their message here.</p>
-                <?php if (!empty($canEdit) && !empty($directMessageOwner)): ?>
-                    <p>To collect messages, publish a page with a <strong>Contact form</strong> block. You can try the form in preview without sending anything.</p>
-                <?php endif; ?>
-                <div class="site-inbox-get-started">
-                    <?php if (!empty($canEdit) && !empty($directMessageOwner)): ?>
-                        <a class="btn btn-primary" href="/services/<?= (int)$service['id'] ?>/builder">Open Builder</a>
-                    <?php endif; ?>
-                    <?php if (!empty($directMessageOwner)): ?>
-                        <a class="btn btn-outline-secondary" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Manage email alerts</a>
-                    <?php endif; ?>
-                    <a class="site-inbox-home" href="/services/<?= (int)$service['id'] ?>">Website overview</a>
-                </div>
+                <?php require __DIR__ . '/partials/message-welcome.php'; ?>
             <?php elseif ($emptyInbox): ?>
                 <p>Archived messages are still available, and you can move them back here at any time.</p>
                 <a class="btn btn-outline-primary" href="<?= e($messageListUrl('archived', false)) ?>">View archived messages</a>
@@ -411,5 +425,6 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
         <p>Review totals use this folder and email alert filter, before search, source page and date filters.</p>
     </details>
     <?php if ($inboxReader) { require __DIR__ . '/partials/message-reader.php'; } ?>
+    <?php endif; ?>
 </div>
 <script src="/assets/forms-inbox-tools.js?v=2" defer></script>
