@@ -52,6 +52,10 @@ INSERT INTO products VALUES(1,'Website Hosting','Synthetic hosting','website_hos
 INSERT INTO plans VALUES(22,1,'Starter','12.00',NULL,NULL,'USD',10,0,1,1),(23,1,'Your own site','20.00',NULL,NULL,'USD',25,0,0,1),(24,2,'Team email','0.00','email_per_inbox_month','4.17','USD',5,10,0,1),(25,3,'Domain','0.00','domain_annual','15.00','USD',0,0,0,1),(26,1,'Retired','9.00',NULL,NULL,'USD',1,0,0,0),(27,4,'Hidden','9.00',NULL,NULL,'USD',1,0,0,1);
 INSERT INTO services VALUES(701,1,22,'Existing site','active','website_hosting');
 ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
+ALTER TABLE services ADD COLUMN billing_status TEXT;
+CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
+CREATE TABLE free_website_enrollments(customer_id INTEGER,plan_id INTEGER,consumed_at TEXT,service_id INTEGER,
+    PRIMARY KEY(customer_id,plan_id),UNIQUE(service_id));
 CREATE TABLE websites(id INTEGER PRIMARY KEY,service_id INTEGER,name TEXT,builder_enrolled INTEGER);
 CREATE TABLE domains(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,domain_name TEXT,is_primary INTEGER);");
 // Keep the disposable SQLite schema in step with the production plan designation.
