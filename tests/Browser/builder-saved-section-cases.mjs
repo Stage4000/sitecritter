@@ -85,6 +85,102 @@ export function registerSavedSectionTests({environment, origin, base, builder, k
         assert.equal(page.url(), origin + base, 'inspecting multiple sections did not pollute Back history');
     });
 
+
+    for (const width of [320, 1440]) test('Compare saved sections keeps the first preview and its exact destination at ' + width, async t => {
+        const e = await environment(t, width, width === 320 ? 'dark' : 'light', true);
+        const {page, fixture, responses} = e;
+        await capture(e, 'Planning cards');
+        await capture(e, 'Advice & next steps', 1);
+        await capture(e, 'Our services');
+        await page.goto(origin + base + '?q=Home');
+        const before = (await fixture({path: base})).state;
+        const choices = page.locator('.section-choice');
+        const links = await choices.locator('[data-section-detail]').evaluateAll(items => items.map(a => a.href));
+        assert.equal(links.length, 3);
+        const requests = () => responses.filter(row => row.path?.includes('/preview?revision='));
+        const starting = requests().length;
+        const dialog = page.getByRole('dialog', {name: 'Quick preview'});
+        const panes = dialog.locator('.section-browser-sample');
+        const first = panes.first();
+        const second = panes.nth(1);
+        const original = button(page, 'Quick preview of Our services');
+        await original.press('Enter');
+        await first.getByRole('link').waitFor();
+        const reference = await first.locator('iframe').elementHandle();
+        const scroll = await reference.evaluate(frame => {
+            frame.contentWindow.scrollTo(0, 100);
+            return frame.contentWindow.scrollY;
+        });
+        await button(dialog, 'Compare').press('Enter');
+        await second.getByRole('link').waitFor();
+        assert.equal(requests().length, starting + 2);
+        assert.equal(await second.locator('[data-section-open]').evaluate(el => el.href), links[1]);
+        assert.equal(await first.locator('[data-section-open]').evaluate(el => el.href), links[0]);
+        assert.equal(await second.frameLocator('iframe').locator('a[href],script').count(), 0);
+        assert.equal(await second.locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(await second.locator('iframe').getAttribute('referrerpolicy'), 'no-referrer');
+        await shot(e, 'saved-side-by-side');
+        if (width === 320) {
+            await button(dialog, 'Our services').press('Enter');
+            assert.ok(await first.isVisible());
+            assert.ok(await second.isHidden());
+            await button(dialog, 'Advice & next steps').press('Enter');
+            assert.ok(await first.isHidden());
+        } else {
+            assert.ok((await first.boundingBox()).x < (await second.boundingBox()).x);
+            await button(dialog, 'Phone width').press('Enter');
+            for (const pane of [first, second]) assert.equal((await pane.locator('iframe').boundingBox()).width, 390);
+            await button(dialog, 'Phone width').press('Enter');
+            assert.equal(await reference.evaluate(frame => frame.contentWindow.scrollY), scroll);
+        }
+        assert.equal(requests().length, starting + 2);
+        await button(dialog, 'Next').press('Enter');
+        await second.getByRole('link').waitFor();
+        assert.equal(await second.locator('[data-section-open]').evaluate(el => el.href), links[2]);
+        await button(dialog, 'Next').press('Enter');
+        await second.getByRole('link').waitFor();
+        assert.equal(await second.locator('[data-section-open]').evaluate(el => el.href), links[1]);
+        assert.equal(await reference.evaluate(frame => frame.isConnected), true);
+        assert.equal(requests().length, starting + 4);
+        if (width === 320) {
+            await enlarged(page);
+            assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            await button(dialog, 'Our services').press('Enter');
+        }
+        await button(dialog, 'End comparison').press('Enter');
+        assert.equal(await panes.count(), 1);
+        const kept = width === 320 ? 0 : 1;
+        assert.equal(await link(dialog, 'Manage section').evaluate(el => el.href), links[kept]);
+        assert.equal(requests().length, starting + 4);
+        await button(dialog, 'Close').press('Enter');
+        // The accessible dialog disappears before the native close event restores focus.
+        await page.locator('.section-browser iframe').waitFor({state: 'detached'});
+        assert.ok(await choices.nth(kept).locator('[data-section-peek]').evaluate(el => el === document.activeElement));
+        assert.equal(page.url(), origin + base + '?q=Home');
+        assert.equal(e.posts.length, 3);
+        assert.deepEqual((await fixture({path: base})).state, before);
+    });
+
+    test('Compare saved sections withholds the alternative when the preview is stale', async t => {
+        const e = await environment(t, 1200, 'dark', true);
+        const {page, fixture} = e;
+        await capture(e, 'Reference');
+        await capture(e, 'Another section', 1);
+        await page.goto(origin + base);
+        const before = (await fixture({path: base})).state;
+        await button(page, 'Quick preview of Reference').press('Enter');
+        const dialog = page.getByRole('dialog', {name: 'Quick preview'});
+        const reference = await link(dialog, 'Manage section').getAttribute('href');
+        await page.route('**/preview?revision=*', route => route.fulfill({status: 409, contentType: 'text/html', body: '<p>Changed</p>'}));
+        await button(dialog, 'Compare').press('Enter');
+        await dialog.getByText(/Preview unavailable/).waitFor();
+        assert.equal(await dialog.locator('iframe').count(), 1);
+        assert.equal(await link(dialog, 'Manage section').getAttribute('href'), reference);
+        await button(dialog, 'End comparison').press('Enter');
+        assert.equal(await link(dialog, 'Manage section').getAttribute('href'), reference);
+        assert.deepEqual((await fixture({path: base})).state, before);
+    });
+
     test('saved section capture preview is pinned and cannot silently follow a changed source', async t => {
         const e = await environment(t, 390, 'light', true);
         const {page, ready, fixture} = e;
