@@ -169,6 +169,110 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         assert.ok(await page.locator('.review-continue').isHidden());
     });
 
+    test('Shared layout compares the same sample at two widths and follows either screen without another request', async t => {
+        const {page, requests} = await environment(t, {width: 1440});
+        await page.goto(mixed(botanical));
+        await ready(page);
+        const outline = page.locator('[data-review-section]');
+        const toggle = page.getByRole('button', {name: 'Compare desktop and phone'});
+        await outline.nth(1).press('Enter');
+        const count = requests.length;
+        await toggle.press('Enter');
+        const wide = page.locator('iframe[title="Desktop sample"]');
+        const phone = page.locator('.review-phone[aria-busy=false] iframe');
+        await phone.waitFor();
+        assert.equal(await phone.getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(await phone.getAttribute('referrerpolicy'), 'no-referrer');
+        assert.equal(await phone.getAttribute('src'), null);
+        const content = page.frameLocator('.review-phone iframe');
+        assert.equal(await content.locator('script,form,iframe,object,embed,a[href],.preview-banner').count(), 0);
+        assert.deepEqual(await content.locator('main [data-builder-block] :is(h1,h2)').allTextContents(),
+            await outline.locator('span:last-child').allTextContents());
+        const screenWidth = el => el.contentWindow.innerWidth;
+        const offset = el => el.contentWindow.scrollY;
+        assert.equal(await wide.evaluate(screenWidth), 1200);
+        assert.equal(await phone.evaluate(screenWidth), 390);
+        assert.ok(await phone.evaluate(offset) > 0);
+        assert.equal(await outline.nth(1).getAttribute('aria-current'), 'location');
+        await page.getByLabel('Desktop width').selectOption('1440');
+        await page.getByLabel('Phone width').selectOption('320');
+        assert.equal(await wide.evaluate(screenWidth), 1440);
+        assert.equal(await phone.evaluate(screenWidth), 320);
+        await phone.evaluate(el => el.contentWindow.scrollTo(0, 0));
+        await page.waitForFunction(() => document.querySelector('.review-screen iframe').contentWindow.scrollY === 0);
+        assert.equal(await outline.first().getAttribute('aria-current'), 'location');
+        await wide.evaluate(el => el.contentWindow.scrollTo(0, el.contentDocument.documentElement.scrollHeight));
+        await page.waitForFunction(() => {
+            const root = document.querySelector('.review-phone iframe').contentDocument.scrollingElement;
+            return root.scrollHeight - root.scrollTop - root.clientHeight <= 1;
+        });
+        assert.equal(await outline.last().getAttribute('aria-current'), 'location');
+        await outline.nth(2).press('Enter');
+        await toggle.press('Enter');
+        assert.equal(await outline.nth(2).getAttribute('aria-current'), 'location');
+        assert.equal(await page.locator('iframe').count(), 1);
+        assert.equal(await stored(page), null);
+        assert.equal(requests.length, count);
+        await page.locator('[data-use-sample]').press('Enter');
+        assert.equal(await stored(page), 'bakery:' + ids + '~' + botanical);
+    });
+
+    test('Shared layout comparison changes screens on phones, keeps the outline and fits enlarged text', async t => {
+        const {page} = await environment(t, {width: 390, theme: 'dark'});
+        await page.goto(mixed(journal));
+        await ready(page);
+        await page.getByLabel('Jump to section').selectOption('2');
+        await page.locator('[data-view="390"]').press('Enter');
+        const toggle = page.locator('[data-compare-sizes]');
+        await toggle.press('Enter');
+        await page.locator('.review-phone[aria-busy=false] iframe').waitFor();
+        for (const [width, height, scale] of [[320, 650, 1], [390, 770, 2], [535, 320, 2], [768, 950, 1], [640, 360, 1], [320, 600, 2]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(s => { document.documentElement.style.fontSize = s * 100 + '%'; }, scale);
+            await page.emulateMedia({forcedColors: height === 360 ? 'active' : 'none'});
+            for (const side of ['wide','phone']) {
+                await page.locator('[data-screen-choice=' + side + ']').press('Enter');
+                const frame = page.locator('.review-screen iframe:visible');
+                assert.equal(await frame.count(), 1);
+                assert.equal(await frame.evaluate(el => el.contentWindow.innerWidth), side === 'phone' ? 390 : 1200);
+                assert.equal(await page.locator('.review-jump select').inputValue(), '2');
+                assert.ok(await frame.evaluate(el => el.contentWindow.scrollY > 0));
+                assert.ok(await frame.evaluate(el => el.getBoundingClientRect().height >= 110), 'Visible sample at ' + width);
+                await noOverflow(page);
+                assert.deepEqual(await page.locator('.review-comparison,.review-switch,.review-stage,.review-bar').evaluateAll(
+                    list => list.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className)), []);
+            }
+        }
+        await toggle.press('Enter');
+        assert.equal(await page.locator('[data-view="390"]').getAttribute('aria-pressed'), 'true');
+        assert.equal(await stored(page), null);
+    });
+
+    test('Shared layout abandons an unavailable phone preview and can compare again without changing a prior pick', async t => {
+        const {page} = await environment(t, {width: 1440});
+        await page.goto(flowers);
+        await ready(page);
+        await pick(page, 'surf');
+        await page.evaluate(() => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'srcdoc');
+            Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', {...setter, set() {
+                Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', setter);
+                setter.set.call(this, '<main>Unavailable</main>');
+            }});
+        });
+        const toggle = page.locator('[data-compare-sizes]');
+        await toggle.press('Enter');
+        await page.getByText(/Phone preview unavailable/).waitFor();
+        assert.ok(await focused(toggle));
+        assert.equal(await page.locator('.review-screen iframe').count(), 1);
+        assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+        await toggle.press('Enter');
+        await page.locator('.review-phone[aria-busy=false] iframe').waitFor();
+        assert.doesNotMatch(await page.locator('#review-guidance').innerText(), /unavailable/);
+        await page.locator('[data-view=fit]').press('Enter');
+        assert.equal(await stored(page), 'surf');
+    });
+
     test('Shared layout supports section navigation, phone to desktop previews and enlarged text', async t => {
         const {page} = await environment(t, {width: 1200});
         await page.goto(mixed(botanical));

@@ -21,9 +21,9 @@ if ($page !== null) {
     <meta name="color-scheme" content="light">
     <?php if ($page !== null) \App\View\DefaultLayout::renderAppearance($reviewNonce); ?>
     <title><?= e($page['title'] ?? 'Layout unavailable') ?> · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/design-review.css?v=1">
+    <link rel="stylesheet" href="/assets/design-review.css?v=2">
     <?php if ($page !== null): ?>
-        <script type="module" src="/assets/design-review.js?v=1"></script>
+        <script type="module" src="/assets/design-review.js?v=2"></script>
     <?php endif; ?>
 </head>
 <body class="review-page">
@@ -53,6 +53,10 @@ if ($page !== null) {
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 19h2"/></svg>
                 <span>Phone</span>
             </button>
+            <button type="button" data-compare-sizes aria-pressed="false" title="Compare desktop and phone" aria-label="Compare desktop and phone" aria-controls="review-comparison">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 17H2V4h19v3M5 21h6m-3-4v4"/><rect x="14" y="9" width="8" height="12" rx="1.6"/></svg>
+                <span>Compare</span>
+            </button>
         </div>
         <button class="review-share" type="button" aria-label="Share layout" data-design-review-link aria-haspopup="dialog" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M10 6l2-2a5.66 5.66 0 0 1 8 8l-2 2M14 18l-2 2a5.66 5.66 0 0 1-8-8l2-2"/></svg>
@@ -70,9 +74,40 @@ if ($page !== null) {
 <?php else: ?>
     <main class="review-main" data-review="<?= e($review) ?>">
         <div class="review-stage">
+            <div class="review-comparison" id="review-comparison" hidden>
+                <div class="review-switch" role="group" aria-label="Show one screen">
+                    <button type="button" data-screen-choice="wide" aria-pressed="true" aria-label="Desktop" title="Desktop">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+                        <span>Desktop</span>
+                    </button>
+                    <button type="button" data-screen-choice="phone" aria-pressed="false" aria-label="Phone" title="Phone">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 19h2"/></svg>
+                        <span>Phone</span>
+                    </button>
+                </div>
+                <label><span>Desktop</span>
+                    <select aria-label="Desktop width" data-sample-width="wide">
+                        <option value="1024">1024 px</option>
+                        <option value="1200" selected>1200 px</option>
+                        <option value="1440">1440 px</option>
+                    </select>
+                </label>
+                <span class="review-linked">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6H7a6 6 0 0 0 0 12h2m6 0h2a6 6 0 0 0 0-12h-2M8 12h8"/></svg>
+                    Linked scrolling
+                </span>
+                <label><span>Phone</span>
+                    <select aria-label="Phone width" data-sample-width="phone">
+                        <option value="320">320 px</option>
+                        <option value="390" selected>390 px</option>
+                        <option value="430">430 px</option>
+                    </select>
+                </label>
+            </div>
             <div class="review-screen">
                 <iframe title="Sample website" src="<?= e($sample) ?>" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
             </div>
+            <div class="review-screen review-phone" hidden></div>
             <div class="review-error" role="alert" hidden>
                 <p>We couldn’t verify this preview. Check your connection and try again.</p>
                 <button type="button" data-retry-review>Retry preview</button>
