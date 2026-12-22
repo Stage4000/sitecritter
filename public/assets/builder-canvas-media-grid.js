@@ -1,3 +1,5 @@
+import {imageInspection} from './builder-canvas-inspect.js';
+
 // Page only the results, never the pending selection. Each request belongs
 // to one search and cursor so stale responses cannot replace newer choices.
 export function mediaGrid(panel, source, {pick, selected, toggle, chooseSource}) {
@@ -10,6 +12,7 @@ export function mediaGrid(panel, source, {pick, selected, toggle, chooseSource})
     const results = find('.media-results');
     const grid = find('.media-grid');
     const empty = find('.media-empty');
+    const inspection = imageInspection(panel);
     const illustrations = Array.from(find('[data-illustrations]').content.querySelectorAll('option'), option => ({
         original_name: option.label, alt_text: option.textContent, public_path: option.value,
     }));
@@ -20,11 +23,12 @@ export function mediaGrid(panel, source, {pick, selected, toggle, chooseSource})
     function cancel() {
         clearTimeout(debounce);
         pending?.abort();
+        inspection.clear();
     }
 
     function paint() {
-        const full = pick.adding && selected.size >= pick.limit;
-        for (const tile of grid.children) {
+        const full = Boolean(pick.adding) && selected.size >= pick.limit;
+        for (const tile of grid.querySelectorAll('[data-path]')) {
             const index = [...selected.keys()].indexOf(tile.dataset.path);
             const used = pick.paths.includes(tile.dataset.path);
             const unavailable = tile.hasAttribute('data-missing');
@@ -59,7 +63,7 @@ export function mediaGrid(panel, source, {pick, selected, toggle, chooseSource})
         tile.addEventListener('click', () => {
             if (tile.getAttribute('aria-disabled') !== 'true') toggle(item);
         });
-        return tile;
+        return inspection.wrap(tile, item);
     }
 
     function offer(message, action, fn) {
@@ -71,7 +75,7 @@ export function mediaGrid(panel, source, {pick, selected, toggle, chooseSource})
     }
 
     function first() {
-        return grid.querySelector('button[aria-disabled="false"]') || grid.firstElementChild || empty.querySelector('button');
+        return grid.querySelector('button[aria-disabled="false"]') || grid.querySelector('[data-path]') || empty.querySelector('button');
     }
 
     async function read(focus) {
@@ -160,9 +164,17 @@ export function mediaGrid(panel, source, {pick, selected, toggle, chooseSource})
         if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
         const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
         const delta = {ArrowRight: 1, ArrowLeft: -1, ArrowUp: -columns, ArrowDown: columns};
-        const index = [...grid.children].indexOf(event.target);
+        const tiles = grid.querySelectorAll('[data-path]');
+        const index = [...tiles].indexOf(event.target.closest('.media-item')?.querySelector('[data-path]') ?? event.target);
+        if (index < 0) return;
         if (Object.hasOwn(delta, event.key)) {
-            grid.children[index + delta[event.key]]?.focus();
+            const target = tiles[index + delta[event.key]];
+            if (target) {
+                const peek = event.target.matches('.inspect-open') && target.parentElement.querySelector('.inspect-open');
+                (peek || target).focus();
+            }
+        } else if (event.key.toLowerCase() === 'p') {
+            tiles[index].parentElement.querySelector('.inspect-open')?.click();
         } else if (event.key === 'PageDown') next.click();
         else if (event.key === 'PageUp') previous.click();
         else return;

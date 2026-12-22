@@ -1,6 +1,45 @@
 <template data-media-dialog>
     <dialog class="visual-media" aria-labelledby="media-heading">
         <link rel="stylesheet" href="/assets/media-photo-queue.css">
+        <link rel="stylesheet" href="/assets/builder-canvas-inspect.css">
+        <template data-media-inspection>
+            <button class="inspect-open" type="button" aria-haspopup="dialog">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M7 10h6m-3-3v6"/>
+                </svg>
+            </button>
+            <dialog class="inspect-window" aria-labelledby="inspect-title">
+                <div class="inspect-top">
+                    <div class="inspect-heading" aria-live="polite" aria-atomic="true">
+                        <span data-inspect-index></span>
+                        <h3 id="inspect-title" dir="auto"></h3>
+                    </div>
+                    <button type="button" class="studio-button inspect-close" aria-label="Close image preview" autofocus>
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M6 18 18 6"/></svg>
+                    </button>
+                </div>
+                <div class="inspect-stage">
+                    <div class="inspect-scroller" role="region" aria-label="Full image"></div>
+                    <p class="inspect-notice" role="status"></p>
+                </div>
+                <div class="inspect-info">
+                    <span data-inspect-size></span>
+                    <p data-inspect-description dir="auto"></p>
+                </div>
+                <div class="inspect-actions">
+                    <div class="inspect-arrows" role="group" aria-label="Browse these results">
+                        <button type="button" class="studio-button" data-inspect-prev aria-label="Previous image">
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"><path d="m15 5-7 7 7 7"/></svg>
+                        </button>
+                        <button type="button" class="studio-button" data-inspect-next aria-label="Next image">
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"><path d="m9 5 7 7-7 7"/></svg>
+                        </button>
+                    </div>
+                    <button type="button" class="studio-button inspect-zoom" disabled>Actual size</button>
+                    <button type="button" class="studio-button studio-primary inspect-select" disabled>Select image</button>
+                </div>
+            </dialog>
+        </template>
         <template data-gallery-queue>
             <?php require __DIR__ . '/media-photo-queue.php'; ?>
         </template>
