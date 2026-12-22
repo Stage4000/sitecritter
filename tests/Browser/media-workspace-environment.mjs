@@ -44,6 +44,12 @@ export async function environment(t, options = {}) {
     const unexpected = [];
     await context.route('**/*', route => {
         const url = new URL(route.request().url());
+        if (url.origin === ready.origin && ['/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
+            return route.fulfill({
+                contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
+            });
+        }
         if (url.origin === ready.origin) return route.continue();
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
             return route.fulfill({contentType: 'text/css', body: bootstrap});

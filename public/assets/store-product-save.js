@@ -26,8 +26,10 @@
     let saved = Object.fromEntries(fields.map(field => [field, defaults(field)]));
     let retained = editor.dataset.unsaved === 'true', paused = false, uncertain = false, pending = null, generation = 0, acknowledged = false;
     const dirty = () => retained || !equal(values(),saved);
+    let feedbackValues;
     const notice = (text,kind='warning') => {
-        feedback.className = 'alert site-notice site-notice--' + kind;
+        feedbackValues = values();
+        feedback.className = 'alert site-notice mt-3 site-notice--' + kind;
         feedback.setAttribute('role',kind === 'success' || kind === 'info' ? 'status' : 'alert');
         message.textContent = text; feedback.hidden = false;
     };
@@ -43,7 +45,15 @@
         if (guidance) guidance.hidden = !(acknowledged || paused);
     };
     const pause = text => { paused = true; uncertain = true; recovery.hidden = false; notice(text); };
-    const changed = () => { if (!pending && !paused && dirty()) feedback.hidden = true; update(); };
+    const changed = () => {
+        // A blur can send change for text already present when the response
+        // arrived. Collapsing that notice on pointerdown moves Save under the
+        // pointer, especially when scrolled to the bottom of a phone screen.
+        if (!pending && !paused && !feedback.hidden && feedbackValues && !equal(feedbackValues, values())) {
+            feedback.hidden = true;
+        }
+        update();
+    };
     form.addEventListener('input',changed); form.addEventListener('change',changed);
     const validValues = value => value && typeof value === 'object' && !Array.isArray(value)
         && Object.keys(value).length === fields.length && fields.every(field => typeof value[field] === 'string' && value[field].length <= 4000)
@@ -73,6 +83,9 @@
                 saved = receipt.values; retained = false; revision.value = receipt.revision; acknowledged = true;
                 const quote = editor.querySelector('[data-product-quote]'); if (quote) quote.hidden = saved.available !== '1';
                 const image = form.querySelector('[data-product-photo-preview]'); if (image) image.alt = controls.image_alt_text.value;
+                // The server can normalize fields without an input event. Let
+                // the draft card read the reconciled controls, including newer edits.
+                form.dispatchEvent(new Event('store:product-saved'));
                 try { const current = new URL(window.location.href); if (current.pathname === path && current.searchParams.has('photo')) { current.searchParams.delete('photo'); window.history.replaceState(window.history.state,'',current.pathname + current.search + current.hash); } } catch {}
                 notice(dirty() ? 'The submitted draft was saved. Your newer edits are still unsaved.' : 'Draft saved. Preview the saved draft in a new tab. Existing quotes, stock and public delivery have not changed.','success');
             } else if (response.status === 422 && result.ok === false && typeof result.errors?.draft === 'string' && result.errors.draft.length > 0 && result.errors.draft.length < 1000) {
