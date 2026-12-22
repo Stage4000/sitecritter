@@ -23,11 +23,14 @@
     };
     editor.addEventListener('input', edited);
     editor.addEventListener('change', edited);
-    if (!savePaused) editor.addEventListener('submit', () => { changed = false; });
+    if (!savePaused) editor.addEventListener('submit', event => {
+        if (!event?.defaultPrevented) changed = false;
+    });
     window.addEventListener('pageshow', () => {
         // History can restore field values without input/change events, including
         // a cached document whose submit handler previously released the guard.
-        if (!changed && controls.some((control, index) => control.value !== originalValues[index])) {
+        if (!changed && (editor.dataset.sectionChanges === 'true'
+            || controls.some((control, index) => control.value !== originalValues[index]))) {
             changed = true;
             if (status) status.textContent = 'This page contains restored edits. Check the latest saved draft before saving again.';
         }
