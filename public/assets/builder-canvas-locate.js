@@ -1,7 +1,12 @@
 import {locateContent} from './builder-canvas-field-target.js?v=3';
 import {matchRange} from './builder-canvas-match-range.js?v=1';
 
+// Structured links, lists and FAQ disclosures keep their settings behavior.
+const plainProperties = new Set(['heading', 'body', 'price', 'unit', 'badge', 'value', 'label',
+    'quote', 'name', 'role', 'answer']);
+
 export const locateStyles = `
+    [data-canvas-block] [data-canvas-inline] { cursor: text; }
     [data-canvas-block] [data-canvas-field] {
         outline: 2px solid #bb2036;
         outline-offset: 4px;
@@ -34,6 +39,14 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
     const name = context.querySelector('[data-location-name]');
     const state = context.querySelector('[data-location-state]');
     const feedback = dialog.querySelector('[data-locate-feedback]');
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'visual-inline-action';
+    edit.textContent = 'Edit on page';
+    edit.title = 'Edit on page (Alt + Shift + E)';
+    edit.setAttribute('aria-keyshortcuts', 'Alt+Shift+E');
+    edit.hidden = true;
+    context.append(edit);
     let frame;
     let block;
     let control;
@@ -44,6 +57,8 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
     function highlight(target) {
         if (mark === target) return;
         mark?.removeAttribute('data-canvas-field');
+        mark?.removeAttribute('data-canvas-inline');
+        edit.hidden = true;
         mark = target;
         mark?.setAttribute('data-canvas-field', '');
     }
@@ -97,6 +112,13 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
             Math.abs(view.scrollY - previous.destination) > 2)) previous = null;
         const direction = position(closed ? answer : target, view.innerHeight);
         highlight(target === block || closed ? null : target);
+        // Only arm the exact field resolved from the visible source row. A
+        // missing item, a collapsed answer or a pending frame has no target.
+        const property = control?.dataset.entryProperty;
+        edit.hidden = !mark || !plainProperties.has(property) || control.disabled || control.readOnly ||
+            !control.matches('input[type=text], textarea') || Boolean(mark.querySelector(':scope > :not(br)'));
+        if (!edit.hidden) mark.dataset.canvasInline = property;
+        else mark?.removeAttribute('data-canvas-inline');
         button.setAttribute('aria-disabled', 'false');
         button.toggleAttribute('data-back', Boolean(previous));
         if (direction && !previous) {
@@ -166,19 +188,44 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
         paint();
     }
 
+    function editOnPage() {
+        paint();
+        if (edit.hidden || !active() || !mark) return;
+        const {selectionStart, selectionEnd, selectionDirection} = control;
+        const target = mark;
+        const view = frame.contentWindow;
+        const box = target.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > view.innerHeight) {
+            view.scrollBy({top: box.top - Math.max(0, (view.innerHeight - box.height) / 2), behavior: 'instant'});
+        }
+        clearMatch();
+        // Take the same route as a second tap, including the canvas checks
+        // for a stale frame, the active item and the matching property.
+        target.click();
+        target.querySelector('[data-canvas-text]')?.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+    }
+
     // Keep the author's insertion point, selection range and typing group.
     button.addEventListener('mousedown', event => {
         if (event.button === 0 && control === document.activeElement) event.preventDefault();
     }, {signal});
     button.addEventListener('click', () => locate(), {signal});
+    edit.addEventListener('click', editOnPage, {signal});
     inspector.addEventListener('keydown', event => {
         if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey ||
-            event.code !== 'KeyL' || event.isComposing || event.defaultPrevented || !active()) return;
-        event.preventDefault();
-        if (!event.repeat) locate();
+            event.isComposing || event.defaultPrevented || !active()) return;
+        if (event.code === 'KeyE') {
+            paint();
+            if (edit.hidden) return;
+            event.preventDefault();
+            if (!event.repeat) editOnPage();
+        } else if (event.code === 'KeyL') {
+            event.preventDefault();
+            if (!event.repeat) locate();
+        }
     }, {signal});
     dialog.addEventListener('focusin', event => {
-        if (event.target !== button) {
+        if (event.target !== button && event.target !== edit) {
             control = content.contains(event.target) ? event.target : null;
         }
         schedule();
@@ -186,7 +233,7 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
     fields.addEventListener('input', clearMatch, {signal});
     fields.addEventListener('focusout', event => {
         clearMatch();
-        if (event.relatedTarget !== button) control = null;
+        if (event.relatedTarget !== button && event.relatedTarget !== edit) control = null;
         schedule();
     }, {signal});
 
@@ -195,6 +242,10 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
     changes.observe(content, {attributeFilter: ['hidden']});
     changes.observe(inspector, {attributeFilter: ['data-view']});
 
+    function hold(event) {
+        if (event.button === 0 && event.target === mark && !edit.hidden) event.preventDefault();
+    }
+
     const size = new ResizeObserver(schedule);
     function release() {
         size.disconnect();
@@ -202,6 +253,7 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
         view?.removeEventListener('scroll', schedule);
         view?.removeEventListener('resize', schedule);
         frame?.contentDocument?.removeEventListener('toggle', schedule, true);
+        frame?.contentDocument?.removeEventListener('mousedown', hold);
         frame = block = null;
         clear();
     }
@@ -219,6 +271,9 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
             next.contentWindow.addEventListener('scroll', schedule, {passive: true});
             next.contentWindow.addEventListener('resize', schedule);
             next.contentDocument.addEventListener('toggle', schedule, true);
+            // Keep the marked field active between press and release, even
+            // when the author holds the pointer down for several frames.
+            next.contentDocument.addEventListener('mousedown', hold);
             size.observe(next.contentDocument.body);
         }
         block = selected;

@@ -16,6 +16,11 @@ export const canvasTextStyles = `
             outline-offset: 3px;
         }
     }
+    [data-canvas-block] [data-canvas-field]:has(> [data-canvas-text]),
+    [data-canvas-block] [data-canvas-item]:has([data-canvas-text]) {
+        outline: none;
+        box-shadow: none;
+    }
     [data-canvas-block] textarea[data-canvas-text] {
         display: inline-block;
         vertical-align: top;
@@ -53,6 +58,55 @@ function caretOffset(element) {
     return range.toString().length;
 }
 
+// Touch keyboards often have no Escape or modifier key. Keep these actions
+// outside the preview so they stay reachable even for a long paragraph.
+function textActions(editor, control, label, complete) {
+    const bar = document.createElement('div');
+    bar.className = 'visual-writing';
+    const title = document.createElement('span');
+    title.textContent = label;
+    bar.append(title);
+    for (const apply of [false, true]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = apply ? 'Apply' : 'Cancel';
+        button.setAttribute('aria-label', apply ? 'Apply text edit' : 'Cancel text edit');
+        button.title = apply ? 'Apply text edit (Ctrl or ⌘ + Enter)' : 'Cancel text edit (Esc)';
+        // Blur would commit the text before the Cancel click.
+        button.addEventListener('mousedown', event => event.preventDefault());
+        button.addEventListener('click', () => complete(apply));
+        bar.append(button);
+    }
+    const dialog = control.closest('.visual-editor');
+    const summary = dialog.querySelector('.visual-summary');
+    const stage = dialog.querySelector('.visual-stage');
+    // In a very short phone dock the summary is clipped to make room for
+    // the page. Borrow the tool row until the author finishes typing.
+    function position() {
+        const compact = dialog.querySelector('.visual-dock-bar')?.clientHeight && stage.clientHeight < 220;
+        const host = compact ? dialog : summary;
+        if (bar.parentElement !== host) host.prepend(bar);
+    }
+    // Rotating a phone can resize the photos above this field. Reposition
+    // only the preview, and leave ordinary scrolling and typing alone.
+    const view = editor.ownerDocument.defaultView;
+    function reveal() {
+        const box = editor.getBoundingClientRect();
+        if (box.top >= 4 && box.bottom <= view.innerHeight - 4) return;
+        if (box.height >= view.innerHeight && box.top <= 0 && box.bottom >= view.innerHeight) return;
+        view.scrollBy({top: box.top - Math.max(4, (view.innerHeight - box.height) / 2), behavior: 'instant'});
+    }
+    view.addEventListener('resize', reveal);
+    const size = new ResizeObserver(position);
+    size.observe(stage);
+    position();
+    return () => {
+        view.removeEventListener('resize', reveal);
+        size.disconnect();
+        bar.remove();
+    };
+}
+
 // A native textarea keeps browser undo, composition, selection, plain-text
 // paste and maxlength local to the gesture. Only a commit touches the draft.
 export function createCanvasTextEditor({save, onActiveChange}) {
@@ -62,14 +116,23 @@ export function createCanvasTextEditor({save, onActiveChange}) {
         return control.type === 'text' ? editor.value.replace(/\n/g, ' ') : editor.value;
     }
 
+    function mirror(control, value) {
+        if (control.value === value) return;
+        control.value = value;
+        if (control.hasAttribute('data-entry-property')) {
+            control.dispatchEvent(new Event('builder:entry-text', {bubbles: true}));
+        }
+    }
+
     function finish(apply) {
         if (!current) return;
         const {element, control, original, mirrored, children, editor, resize, scrollTop} = current;
+        current.removeActions();
         current = null;
         resize?.disconnect();
         const value = apply ? text(editor, control) : original;
         const ownsControl = control.isConnected && control.value === mirrored;
-        if (ownsControl) control.value = value;
+        if (ownsControl) mirror(control, value);
         if (ownsControl && value !== original) {
             element.textContent = value;
             control.dispatchEvent(new Event('input', {bubbles: true}));
@@ -84,13 +147,18 @@ export function createCanvasTextEditor({save, onActiveChange}) {
         if (!control?.isConnected || control.disabled || control.readOnly || !block.contains(target)) return false;
         if (target === current?.editor) return true;
         const match = copy.find(([selector, field]) => target.matches(selector) && control.matches(field));
-        if (!match || target.querySelector(':scope > :not(br)') || target.closest('[data-canvas-entry]')) return false;
+        const property = target.dataset.canvasInline;
+        const item = property && property === control.dataset.entryProperty && target.hasAttribute('data-canvas-field')
+            && control.closest('[data-editor-entry]:not([hidden])');
+        const label = item ? control.closest('.studio-field').querySelector('.studio-label').textContent.trim() + ' on page'
+            : match && !target.closest('[data-canvas-entry]') && match[2];
+        if (!label || target.querySelector(':scope > :not(br)')) return false;
         finish(true);
         const original = control.value;
         const singleLine = control.type === 'text';
         const editor = target.ownerDocument.createElement('textarea');
         editor.dataset.canvasText = '';
-        editor.setAttribute('aria-label', match[2]);
+        editor.setAttribute('aria-label', label);
         editor.setAttribute('aria-description', singleLine
             ? 'Enter applies this text. Escape cancels the edit.'
             : 'Enter starts another line. Tab applies this text. Escape cancels the edit.');
@@ -104,6 +172,11 @@ export function createCanvasTextEditor({save, onActiveChange}) {
             scrollTop: target.ownerDocument.defaultView.scrollY,
         };
         current = session;
+        session.removeActions = textActions(editor, control, label, apply => {
+            if (current !== session) return;
+            finish(apply);
+            control.focus();
+        });
         target.replaceChildren(editor);
 
         const fit = () => {
@@ -123,7 +196,7 @@ export function createCanvasTextEditor({save, onActiveChange}) {
             // overwriting a value the owner has since replaced.
             const value = text(editor, control);
             if (control.value === session.mirrored) {
-                control.value = value;
+                mirror(control, value);
                 session.mirrored = value;
             }
             const dirty = value !== original;
@@ -154,6 +227,7 @@ export function createCanvasTextEditor({save, onActiveChange}) {
             if (shortcut) save();
         });
         onActiveChange?.(true, false);
+        if (item) control.scrollIntoView({block: 'nearest'});
         editor.focus({preventScroll: true});
         editor.setSelectionRange(position, position);
         return true;
