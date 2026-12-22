@@ -59,6 +59,177 @@ export function registerBlockTryCases({test, fixture, mount, origin, publicOrigi
         return {page, call, editor, stack, ready, tray, open, triggers, panel, find, choices, active, preview, canvases};
     }
 
+    test('Try on page shares lead text by block type and publishes only the selected proposal', async t => {
+        const {page, editor, stack, ready, open, triggers, panel, find, preview, active, choices} = await start(t, {
+            second: [{type: 'content', heading: 'Arrival', body: 'By train'}],
+            writes: [[path, 200], [base + '/releases', 200]],
+        });
+        const original = await stack();
+        const words = 'Make time for the lake';
+        const body = 'A long weekend.\n\nBring a book & a friend.';
+        await open();
+        await triggers.first().press('Enter');
+        await preview(studio);
+        await find('link').selectOption('/visit');
+        await preview(studio);
+        await find('text').press('Enter');
+        const heading = find('fields').getByLabel('Heading', {exact: true});
+        assert.ok(await focused(heading));
+        await heading.evaluate(input => input.addEventListener('input', () => {
+            const panel = input.closest('dialog');
+            const frame = panel.querySelector('[data-try-frame] iframe');
+            input.dataset.guarded = String(panel.querySelector('[data-try-add]').disabled
+                && frame?.inert && !frame.contentDocument.querySelector('[data-try-block]'));
+        }, {once: true}));
+        await heading.fill(words);
+        assert.equal(await heading.getAttribute('data-guarded'), 'true');
+        await heading.press('Enter');
+        await find('fields').getByLabel('Body text', {exact: true}).fill(body);
+        await find('fields').getByLabel('Button text', {exact: true}).fill('Getting here');
+        await find('done').press('Enter');
+        await preview(studio);
+        await find('pin').press('Enter');
+        await find('next').press('Enter');
+        await preview(essay);
+        assert.notEqual(await active.locator('h2').textContent(), words);
+        await find('search').fill('Campaign poster');
+        await choices.first().press('Enter');
+        await preview('hero-campaign-poster');
+        assert.equal(await active.locator('h2').textContent(), words);
+        assert.equal(await find('link').inputValue(), '/contact/');
+        await find('text').press('Enter');
+        await heading.fill('Weekends on Lake Louise');
+        await find('done').press('Enter');
+        await preview('hero-campaign-poster');
+        await panel.locator('.try-tabs button').first().press('Enter');
+        await preview(studio);
+        assert.equal(await active.locator('h2').textContent(), 'Weekends on Lake Louise');
+        assert.equal(await find('link').inputValue(), '/visit');
+        assert.deepEqual(await stack(), original);
+        await find('add').press('Enter');
+        await ready();
+        const selected = await stack();
+        assert.equal(selected[1].body, body);
+        assert.equal(selected[1].button.label, 'Getting here');
+        assert.equal(selected[1].button.url, '/visit');
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        await ready();
+        assert.deepEqual(await stack(), original);
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        await ready();
+        await editor.locator('[data-canvas-publish]').press('Enter');
+        await editor.locator('[data-release-action]').press('Enter');
+        await editor.locator('[data-release-state][data-confirmed]').waitFor();
+        await editor.locator('[data-release-review]').press('Enter');
+        await page.waitForURL(origin + base + '/releases');
+        const consent = page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+        assert.ok(!await consent.isChecked());
+        await consent.check();
+        await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        const published = page.locator('[data-layout="' + studio + '"]');
+        assert.equal(await published.locator('h2').textContent(), selected[1].heading);
+        assert.equal(await published.getByRole('link', {name: 'Getting here'}).getAttribute('href'), '/visit');
+        assert.equal(await page.locator('[data-layout="hero-campaign-poster"],[data-try-fields]').count(), 0);
+    });
+
+    test('Try on page keeps the last picture inert while replacement frames load', async t => {
+        const {open, triggers, find, preview, active, stack} = await start(t);
+        const original = await stack();
+        await open();
+        await triggers.first().press('Enter');
+        await preview(studio);
+        await find('text').press('Enter');
+        const frame = find('frame');
+        // Observe the handoff itself. Waiting for a timer can miss a blank
+        // between resolving the HTML request and decoding the new document.
+        await frame.evaluate(viewport => {
+            const log = [];
+            viewport.swaps = log;
+            const add = viewport.closest('dialog').querySelector('[data-try-add]');
+            new MutationObserver(() => {
+                if (!viewport.querySelector('iframe[hidden]')) return;
+                const previous = viewport.querySelector('iframe:not([hidden])');
+                log.push(Boolean(previous?.inert && !previous.contentDocument.querySelector('[data-try-block]')
+                    && add.disabled && viewport.getAttribute('aria-busy') === 'true'));
+            }).observe(viewport, {childList: true});
+        });
+        const heading = find('fields').getByLabel('Heading', {exact: true});
+        for (const value of ['A morning by the lake', 'An evening on the shore']) {
+            await heading.fill(value);
+            await preview(studio);
+            assert.equal(await active.locator('h2').textContent(), value);
+            assert.equal(await frame.locator('iframe').count(), 1);
+            assert.equal(await frame.locator('iframe').evaluate(el => el.inert), false);
+            assert.ok(await find('add').isEnabled());
+        }
+        assert.deepEqual(await frame.evaluate(el => el.swaps), [true, true]);
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Try on page rejects stale words, restores individual samples and forgets text on cancel', async t => {
+        const {page, stack, open, triggers, panel, find, preview, active} = await start(t);
+        const original = await stack();
+        await open();
+        await triggers.first().click();
+        await preview(studio);
+        const html = await panel.frameLocator('iframe').locator('html').evaluate(el => el.outerHTML);
+        const title = await active.locator('h2').textContent();
+        await find('text').click();
+        const heading = find('fields').getByLabel('Heading', {exact: true});
+        await heading.fill(' '.repeat(5));
+        assert.equal(await heading.getAttribute('aria-invalid'), 'true');
+        assert.ok(await find('add').isDisabled());
+        await heading.fill('🦉'.repeat(49));
+        assert.match(await find('fields').innerText(), /96 characters/);
+        await page.route('**/builder/canvas', route => route.fulfill({json: {html}}), {times: 1});
+        await heading.fill('The river <em>walk</em>');
+        await panel.getByText(/did not match/).waitFor();
+        assert.ok(await find('add').isDisabled());
+        await find('retry').press('Enter');
+        await preview(studio);
+        assert.equal(await active.locator('h2').textContent(), 'The river <em>walk</em>');
+        assert.equal(await active.locator('em').count(), 0);
+        await panel.getByRole('button', {name: 'Restore sample heading', exact: true}).press('Enter');
+        await preview(studio);
+        assert.equal(await active.locator('h2').textContent(), title);
+        await heading.fill('Only for this comparison');
+        await heading.press('Escape');
+        assert.ok(await focused(find('text')));
+        await page.keyboard.press('Escape');
+        await panel.waitFor({state: 'detached'});
+        await triggers.first().press('Enter');
+        await preview(studio);
+        assert.equal(await active.locator('h2').textContent(), title);
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Try on page text controls fit a phone, landscape, large text and forced colors', async t => {
+        const {page, open, triggers, panel, find, preview, active} = await start(t, {width: 390, touch: true});
+        await open();
+        await triggers.first().tap();
+        await preview(studio);
+        await find('text').tap();
+        for (const [width, height, zoom] of [[320, 650, 1], [844, 390, 1], [1200, 780, 1], [320, 650, 2]]) {
+            await page.setViewportSize({width, height});
+            await page.emulateMedia({forcedColors: zoom === 2 ? 'active' : 'none'});
+            await page.evaluate(z => { document.documentElement.style.fontSize = 100 * z + '%'; }, zoom);
+            await find('fields').getByLabel('Heading', {exact: true}).fill('A day at the coast ' + width);
+            assert.deepEqual(await panel.evaluate(el => [el, ...el.querySelectorAll(
+                '[data-try-words],.try-text-body,.try-text-top,.try-text-actions,.try-text-label,.studio-field,button'
+            )].filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1).map(n => n.outerHTML.slice(0, 100))), []);
+        }
+        await find('done').tap();
+        await preview(studio);
+        assert.equal(await active.locator('h2').textContent(), 'A day at the coast 320');
+        await find('text').tap();
+        await find('reset').tap();
+        await find('done').tap();
+        await preview(studio);
+        assert.notEqual(await active.locator('h2').textContent(), 'A day at the coast 320');
+    });
+
     test('Try on page compares designs with unsaved content, adds one editable block and publishes only the checked result', async t => {
         const {page, editor, ready, open, triggers, stack, panel, find, preview, active, canvases, call} = await start(t, {
             writes: [[path, 200], [base + '/releases', 200]],
