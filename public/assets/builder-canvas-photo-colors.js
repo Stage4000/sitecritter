@@ -6,7 +6,7 @@ export function loadPhotoStyles() {
     stylesheet ??= new Promise((resolve, reject) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = new URL('./builder-canvas-photo-colors.css?v=1', import.meta.url).href;
+        link.href = new URL('./builder-canvas-photo-colors.css?v=2', import.meta.url).href;
         link.onload = () => resolve();
         link.onerror = () => {
             link.remove();
@@ -75,6 +75,16 @@ async function readPhoto(file) {
     }
 }
 
+// Always mix from the sampled pixel, so moving back and forth never accumulates rounding error.
+function shadeColor(sample, level) {
+    if (!level) return sample;
+    const end = level < 0 ? 0 : 255;
+    return toHex(sample.slice(1).match(/../g).map(channel => {
+        const start = parseInt(channel, 16);
+        return Math.round((start * (100 - Math.abs(level)) + end * Math.abs(level)) / 100);
+    }));
+}
+
 export function openPhotoColors({photo, signal, form, part, previewDocument, foreground, applyColor, current, thumbnail}) {
     const owner = photo.closest('dialog');
     const editor = owner.closest('.visual-editor');
@@ -94,6 +104,8 @@ export function openPhotoColors({photo, signal, form, part, previewDocument, for
     const options = find('.pc-options');
     const point = find('.pc-point');
     const apply = find('[data-photo-use]');
+    const shade = find('#photo-shade');
+    const restore = find('[data-shade-reset]');
     const file = find('input[type=file]');
     const page = previewDocument();
     const images = photosIn(page, form.dataset.serviceId, thumbnail);
@@ -105,6 +117,7 @@ export function openPhotoColors({photo, signal, form, part, previewDocument, for
     }
     let local;
     let active;
+    let sampled;
     let selected;
     let generation = 0;
     let x, y;
@@ -119,10 +132,26 @@ export function openPhotoColors({photo, signal, form, part, previewDocument, for
             : 'Save the ' + part + ' to use this color across your website.';
 
     function select(value) {
-        selected = value;
+        sampled = value;
         loupe.hidden = point.hidden || !lens;
         apply.disabled = !value;
+        find('.pc-shade').hidden = !value;
         for (const button of options.children) button.setAttribute('aria-pressed', String(button.dataset.tone === value));
+        shade.min = value === '#000000' ? '0' : '-100';
+        shade.max = value === '#ffffff' ? '0' : '100';
+        shade.value = '0';
+        dialog.style.setProperty('--pc-sampled', value || 'transparent');
+        previewShade();
+    }
+
+    function previewShade() {
+        const level = shade.valueAsNumber;
+        const value = sampled && shadeColor(sampled, level);
+        selected = value;
+        const label = level === 0 ? 'As sampled' : Math.abs(level) + (level < 0 ? '% darker' : '% lighter');
+        find('[data-shade-level]').textContent = label;
+        shade.setAttribute('aria-valuetext', label);
+        restore.disabled = !level;
         const text = value ? value.toUpperCase() : '—';
         find('[data-photo-after]').textContent = text;
         find('.pc-example').hidden = !value;
@@ -137,6 +166,18 @@ export function openPhotoColors({photo, signal, form, part, previewDocument, for
         find('[data-photo-ratio]').textContent = ratio.toFixed(1) + ':1 contrast';
         announce.textContent = text + ' selected. ' + ink + ' text, ' + ratio.toFixed(1) + ':1 contrast.';
     }
+
+    // The parent design controls only receive an edit after Use color.
+    shade.addEventListener('input', event => {
+        event.stopPropagation();
+        previewShade();
+    });
+    shade.addEventListener('change', event => event.stopPropagation());
+    restore.addEventListener('click', () => {
+        shade.value = '0';
+        shade.focus();
+        previewShade();
+    });
 
     function clear(message) {
         generation++;

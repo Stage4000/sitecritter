@@ -74,34 +74,93 @@ export function registerPhotoColorCases({test, fixture, mount, origin, publicOri
         });
     }
 
-    test('Photo colors apply a point to the page and preserve the resulting ink through checked release', async t => {
-        const {page, editor, frame, ready, call, before, field, open, dialog, apply, selected} = await setup(t, 1200, true);
+    test('Photo colors tune from the exact sample, restore by keyboard and discard all adjustments on cancel', async t => {
+        const {open, page, dialog, field, apply, selected, requests, before, call} = await setup(t, 390);
+        const opening = await field.inputValue();
+        const local = await logo(page);
         await open.press('Enter');
-        const image = dialog.locator('.pc-photo canvas');
-        await image.click({position: {x: 57, y: 93}});
-        const color = await selected();
-        assert.match(color, /^#[0-9A-F]{6}$/);
-        const ink = await dialog.locator('[data-photo-ink]').textContent();
-        const ratio = parseFloat(await dialog.locator('[data-photo-ratio]').textContent());
-        assert.ok(ratio >= 4.5);
-        await apply.press('Enter');
-        await ready();
-        assert.equal(await field.inputValue(), color);
-        const expected = [color.toLowerCase(), ink === 'White text' ? '#fff' : '#000'];
-        assert.deepEqual(await contrast(frame), expected);
+        await dialog.locator('[data-tone]').first().waitFor();
+        const index = requests.length;
+        await dialog.locator('input[type=file]').setInputFiles(local);
+        const shade = dialog.getByRole('slider', {name: 'Shade'});
+        const reset = dialog.getByRole('button', {name: 'Restore sampled color'});
+        await dialog.locator('[data-tone="#19683e"]').press('Enter');
+        assert.equal(await selected(), '#19683E');
+        assert.ok(await reset.isDisabled());
+        for (let i = 0; i < 10; ++i) await shade.press('ArrowRight');
+        assert.equal(await selected(), '#8CB49F');
+        assert.equal(await shade.getAttribute('aria-valuetext'), '50% lighter');
+        assert.equal(await dialog.locator('[data-photo-ink]').innerText(), 'Black text');
+        await shade.press('Home');
+        assert.equal(await selected(), '#000000');
+        assert.equal(await dialog.locator('[data-photo-ink]').innerText(), 'White text');
+        assert.equal(await dialog.locator('[data-photo-ratio]').innerText(), '21.0:1 contrast');
+        await shade.press('End');
+        assert.equal(await selected(), '#FFFFFF');
+        await reset.press('Enter');
+        assert.ok(await shade.evaluate(el => el.matches(':focus')));
+        assert.equal(await selected(), '#19683E');
+        await shade.press('ArrowRight');
+        await dialog.locator('[data-tone="#ffc700"]').press('Enter');
+        assert.equal(await shade.inputValue(), '0');
+        assert.equal(await selected(), '#FFC700');
+        for (let i = 0; i < 10; ++i) await shade.press('ArrowLeft');
+        assert.equal(await selected(), '#806400');
+        assert.equal(await shade.getAttribute('aria-valuetext'), '50% darker');
+        for (let i = 0; i < 10; ++i) await shade.press('ArrowRight');
+        assert.equal(await selected(), '#FFC700');
+        await shade.press('Home');
+        await dialog.locator('.pc-photo canvas').click({position: {x: 5, y: 5}});
+        assert.ok(await shade.isHidden());
+        assert.ok(await apply.isDisabled());
+        await dialog.locator('[data-photo-previous]').press('Enter');
+        assert.equal(await shade.inputValue(), '0');
+        await shade.press('End');
+        await page.keyboard.press('Escape');
+        assert.ok(await open.evaluate(el => el.matches(':focus')));
+        assert.equal(await field.inputValue(), opening);
+        assert.deepEqual(requests.slice(index), []);
         assert.deepEqual((await call({path: base})).pages, before.pages);
-        await editor.locator('[data-canvas-save]').press('Enter');
-        await page.waitForURL(/\/pages\/\d+#design-1$/);
-        await ready();
-        assert.deepEqual(await contrast(frame), expected);
-        await page.goto(origin + base + '/releases');
-        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
-        await page.getByRole('button', {name: 'Publish checked release'}).click();
-        await page.getByRole('status').waitFor();
-        await page.goto(publicOrigin + '/');
-        assert.deepEqual(await contrast(page), expected);
-        assert.equal(await page.locator('.photo-colors, [data-accent-photo]').count(), 0);
     });
+
+    for (const mode of ['a point sample', 'a tuned shade']) {
+        test('Photo colors apply ' + mode + ' and preserve the resulting ink through checked release', async t => {
+            const {page, editor, frame, ready, call, before, field, open, dialog, apply, selected} = await setup(t, 1200, true);
+            await open.press('Enter');
+            const image = dialog.locator('.pc-photo canvas');
+            await image.click({position: {x: 57, y: 93}});
+            if (mode === 'a tuned shade') {
+                const source = await selected();
+                const shade = dialog.getByRole('slider', {name: 'Shade'});
+                const direction = source === '#FFFFFF' ? 'ArrowLeft' : 'ArrowRight';
+                for (let i = 0; i < 6; ++i) await shade.press(direction);
+                assert.notEqual(await selected(), source);
+                assert.equal(await dialog.locator('.pc-loupe').innerText(), source);
+            }
+            const color = await selected();
+            assert.match(color, /^#[0-9A-F]{6}$/);
+            const ink = await dialog.locator('[data-photo-ink]').textContent();
+            const ratio = parseFloat(await dialog.locator('[data-photo-ratio]').textContent());
+            assert.ok(ratio >= 4.5);
+            await apply.press('Enter');
+            await ready();
+            assert.equal(await field.inputValue(), color);
+            const expected = [color.toLowerCase(), ink === 'White text' ? '#fff' : '#000'];
+            assert.deepEqual(await contrast(frame), expected);
+            assert.deepEqual((await call({path: base})).pages, before.pages);
+            await editor.locator('[data-canvas-save]').press('Enter');
+            await page.waitForURL(/\/pages\/\d+#design-1$/);
+            await ready();
+            assert.deepEqual(await contrast(frame), expected);
+            await page.goto(origin + base + '/releases');
+            await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+            await page.getByRole('button', {name: 'Publish checked release'}).click();
+            await page.getByRole('status').waitFor();
+            await page.goto(publicOrigin + '/');
+            assert.deepEqual(await contrast(page), expected);
+            assert.equal(await page.locator('.photo-colors, [data-accent-photo]').count(), 0);
+        });
+    }
 
     for (const part of ['header', 'footer', 'styles']) {
         test('Photo colors preview, compare and save the ' + part + ' separately from page edits', async t => {
@@ -125,7 +184,11 @@ export function registerPhotoColorCases({test, fixture, mount, origin, publicOri
             await open.press('Enter');
             const choice = dialog.locator('[data-tone]').last();
             await choice.press('Enter');
-            const value = await choice.getAttribute('data-tone');
+            const initial = await choice.getAttribute('data-tone');
+            await dialog.getByRole('slider', {name: 'Shade'}).press(initial === '#ffffff' ? 'ArrowLeft' : 'ArrowRight');
+            const value = (await dialog.locator('[data-photo-after]').textContent()).toLowerCase();
+            assert.notEqual(value, initial);
+            assert.equal(await color.inputValue(), original);
             await dialog.locator('[data-photo-use]').press('Enter');
             await ready();
             assert.equal(await color.inputValue(), value);
@@ -323,6 +386,7 @@ export function registerPhotoColorCases({test, fixture, mount, origin, publicOri
         await open.press('Enter');
         await dialog.locator('[data-tone]').first().waitFor();
         assert.equal(await dialog.locator('option').count(), 2);
+        await dialog.getByRole('slider', {name: 'Shade'}).press('End');
         await frame.locator('body').evaluate(el => el.querySelectorAll('img').forEach(image => image.remove()));
         await apply.press('Enter');
         await dialog.getByText(/Reopen photo colors/).waitFor();
@@ -346,7 +410,8 @@ export function registerPhotoColorCases({test, fixture, mount, origin, publicOri
             const button = dialog.locator('[data-tone]').last();
             await button.press('Enter');
             assert.equal(await button.getAttribute('aria-pressed'), 'true');
-            for (const el of [dialog, dialog.locator('.pc-body'), dialog.locator('.pc-colors'), dialog.locator('.pc-actions')]) {
+            await dialog.getByRole('slider', {name: 'Shade'}).press('ArrowLeft');
+            for (const el of [dialog, dialog.locator('.pc-shade'), dialog.locator('.pc-body'), dialog.locator('.pc-colors'), dialog.locator('.pc-actions')]) {
                 assert.ok(await fits(el), width + 'px at ' + size + '%');
             }
             await apply.focus();
