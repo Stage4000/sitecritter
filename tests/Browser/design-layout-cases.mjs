@@ -40,7 +40,7 @@ async function insertPricing(dialog) {
     await dialog.getByLabel('Filter by section type').selectOption('pricing');
     const options = dialog.locator('.layout-options button');
     assert.deepEqual(await options.locator('[data-swatch]').evaluateAll(items => items.map(item => item.dataset.swatch)),
-        ['surf.pricing', 'rooms.pricing', 'bakery.pricing']);
+        ['surf.pricing', 'rooms.pricing', 'bakery.pricing', 'stoneware.pricing']);
     await options.filter({has: dialog.page().locator('[data-swatch="surf.pricing"]')}).press('Enter');
     await dialog.locator('[data-apply]:enabled').waitFor();
     const page = await ready(dialog, 6);
@@ -115,7 +115,8 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
             const matches = dialog.locator('[data-design-option]:visible');
             const pending = previews.length;
             await search.fill('pricing');
-            assert.deepEqual(await matches.evaluateAll(nodes => nodes.map(el => el.dataset.designOption).sort()), ['bakery', 'rooms', 'surf']);
+            assert.deepEqual(await matches.evaluateAll(nodes => nodes.map(el => el.dataset.designOption).sort()),
+                ['bakery', 'rooms', 'stoneware', 'surf']);
             await search.fill('HÔSPITALITY faq');
             assert.equal(await matches.count(), 1);
             assert.equal(previews.length, pending, 'typing is local');

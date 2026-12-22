@@ -171,7 +171,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await open.press('Enter');
         await frame.getByRole('heading', {name: 'Let it grow wild.'}).waitFor();
         const select = dialog.getByRole('combobox', {name: 'Design to preview'});
-        assert.equal(await select.locator('option').count(), 16);
+        assert.equal(await select.locator('option').count(), 19);
         await dialog.getByRole('button', {name: 'Next page'}).press('Enter');
         await frame.getByRole('heading', {name: 'Side A, then side B.'}).waitFor();
         await dialog.getByRole('button', {name: 'Phone width'}).press('Enter');
@@ -286,7 +286,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         const shown = gallery.locator('article:visible');
         assert.equal(await shortlist.isDisabled(), true);
         await gallery.getByRole('button', {name: 'Photography'}).press('Enter');
-        assert.equal(await shown.count(), 6);
+        assert.deepEqual(await shown.evaluateAll(cards => cards.map(card => card.dataset.pageDesign)), [
+            'flowers', 'vinyl', 'surf', 'bakery', 'pilates', 'gardens', 'portraits', 'stoneware', 'courtyard',
+        ]);
         await pick('The listening room').press('Space');
         await gallery.getByRole('button', {name: 'Illustrations'}).press('Space');
         assert.equal(await shown.count(), 10, 'all illustrated layouts remain available');
@@ -318,7 +320,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth), true);
         await pick('Inside the studio').press('Enter');
         assert.equal(await shortlist.isDisabled(), true);
-        assert.equal(await shown.count(), 16, 'clearing the shortlist restores all starter layouts');
+        assert.equal(await shown.count(), 19, 'clearing the shortlist restores all starter layouts');
         assert.equal(await gallery.getByRole('button', {name: 'All designs'}).getAttribute('aria-pressed'), 'true');
         await page.reload();
         assert.equal(await shortlist.isDisabled(), true);
@@ -336,6 +338,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         ['bakery', 'Sunday bread at the market', '#a12b24'],
         ['pilates', 'Mat classes in the courtyard', '#1c46ad'],
         ['gardens', 'A path through Mill Lane', '#355737'],
+        ['portraits', 'Sunday sessions for two dogs', '#1a43be'],
+        ['stoneware', 'Our summer firing', '#233899'],
+        ['courtyard', 'See the house this weekend', '#a23d20'],
     ]) {
         test('One-page design ' + key + ' publishes its edited blocks and both original photos', {timeout: 90000}, async t => {
             const call = fixture(t);
@@ -384,7 +389,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await page.getByRole('link', {name: 'Preview designs', exact: true}).press('Enter');
         assert.equal(await gallery.evaluate(el => el.open), true);
         const designs = gallery.locator('[data-page-design]');
-        const keys = ["flowers", "vinyl", "surf", "supper", "stay", "studio", "workshop", "advisory", "gather", "rooms", "materials", "office-hours", "residency", "bakery", "pilates", "gardens"];
+        const keys = ['flowers', 'vinyl', 'surf', 'supper', 'stay', 'studio', 'workshop', 'advisory',
+            'gather', 'rooms', 'materials', 'office-hours', 'residency', 'bakery', 'pilates', 'gardens',
+            'portraits', 'stoneware', 'courtyard'];
         assert.deepEqual(await designs.evaluateAll(nodes => nodes.map(node => node.dataset.pageDesign)), keys);
         assert.deepEqual(requests.filter(r => r.path === create), []);
         const open = designs.first().locator('.design-preview');
@@ -448,6 +455,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             flowers: 'Let it grow wild.', vinyl: 'Side A, then side B.', surf: 'Your first wave.',
             studio: 'Rooms with a point of view.', bakery: 'Warm from the oven.',
             pilates: 'Room to move.', gardens: 'A garden to linger in.',
+            portraits: 'All ears.', stoneware: 'Blue on clay.', courtyard: 'Under the olive tree.',
         }[key];
         const editor = page.locator('dialog.visual-editor[open]');
         await editor.frameLocator('[data-canvas-preview] iframe:visible').getByRole('heading', {name: expectedHero}).waitFor();

@@ -50,7 +50,7 @@ export function registerComparisonCases({ environment, origin, register, noOverf
             assert.ok(await focused(search));
             assert.deepEqual(await shown(), all);
             await section.selectOption('pricing');
-            assert.deepEqual(await shown(), ['surf', 'rooms', 'bakery']);
+            assert.deepEqual(await shown(), ['surf', 'rooms', 'bakery', 'stoneware']);
             assert.equal(requests.length, 1, 'filtering is local');
             await noOverflow(page);
 

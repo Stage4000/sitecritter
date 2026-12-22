@@ -70,7 +70,7 @@ try {
     }, {columns, rows, shots: [...tiles.values()]});
     const rules = [
         '/* Generated with tests/Browser/build-design-section-stills.mjs */',
-        '.design-layout [data-swatch] { background: #fff url("./design-sections.webp?v=2") no-repeat 0 0 / ' + columns * 100 + '% ' + rows * 100 + '%; }',
+        '.design-layout [data-swatch] { background: #fff url("./design-sections.webp?v=3") no-repeat 0 0 / ' + columns * 100 + '% ' + rows * 100 + '%; }',
     ];
     for (const [i, id] of [...tiles.keys()].entries()) {
         const x = (i % columns) * 100 / (columns - 1), y = Math.floor(i / columns) * 100 / (rows - 1);

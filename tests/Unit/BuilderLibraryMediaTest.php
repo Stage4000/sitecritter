@@ -31,6 +31,12 @@ return [
             '/assets/builder-demos/pilates-detail.webp',
             '/assets/builder-demos/gardens-hero.webp',
             '/assets/builder-demos/gardens-detail.webp',
+            '/assets/builder-demos/portraits-hero.webp',
+            '/assets/builder-demos/portraits-detail.webp',
+            '/assets/builder-demos/stoneware-hero.webp',
+            '/assets/builder-demos/courtyard-hero.webp',
+            '/assets/builder-demos/stoneware-detail.webp',
+            '/assets/builder-demos/courtyard-detail.webp',
         ];
         test_assert_same($paths, BuilderLibraryMedia::paths());
         foreach ($paths as $path) {
@@ -86,6 +92,12 @@ return [
             '/assets/builder-demos/pilates-detail.webp' => ['2cebf139187ed116f374bc5f7d2229e468fcca3200575037745985b8894bd363', 1536, 1024],
             '/assets/builder-demos/gardens-hero.webp' => ['a0f57ffd706ea4a7074a539895a2c815baa84c0294fc525caa057dca3a2fab47', 1536, 1024],
             '/assets/builder-demos/gardens-detail.webp' => ['e68d034cc7041410d2c770e71c6f68899232d449dfc5bdd51881ff43875a9bae', 1536, 1024],
+            '/assets/builder-demos/portraits-hero.webp' => ['0bf83816d2c50f3fdda9c41daaf1bef683dd536d2fb10eb856fd452e78e5f52f', 1536, 1024],
+            '/assets/builder-demos/portraits-detail.webp' => ['c28eb523be74255640e7ed1690cfcb836a9abdfe6b93aebc9b4db7cbd0c4f398', 1536, 1024],
+            '/assets/builder-demos/stoneware-hero.webp' => ['08630f722df17fb949140f876498ba21f140d158d2b3b839cfb634d257cd01b2', 1536, 1024],
+            '/assets/builder-demos/courtyard-hero.webp' => ['d3f9b923ff993d427d2dffaee3c36000c3205e05d68a1aa66362911b53cb0e61', 1536, 1024],
+            '/assets/builder-demos/stoneware-detail.webp' => ['2945053353b7cba10205fe505b62bd11589ee450338d6e4a74c74a148f83a521', 1536, 1024],
+            '/assets/builder-demos/courtyard-detail.webp' => ['e26626f7b7e480da37df6cdc3c5e789a27678e5ed6ae40152b31d9a0d6144eb2', 1536, 1024],
         ];
         $alternatives = [];
         foreach ($expected as $path => [$hash, $width, $height]) {
@@ -98,7 +110,7 @@ return [
             test_assert_true(is_array($image));
             test_assert_same([$width, $height, IMAGETYPE_WEBP, 'image/webp'], [$image[0], $image[1], $image[2], $image['mime']]);
             $alternative = BuilderLibraryMedia::alternative($path);
-            if (preg_match('~/(flowers|surf|vinyl|bakery|pilates|gardens)-(hero|detail)\.webp$~', $path)) {
+            if (preg_match('~/(flowers|surf|vinyl|bakery|pilates|gardens|portraits|stoneware|courtyard)-(hero|detail)\.webp$~', $path)) {
                 test_assert_true(strlen($alternative) > 20 && !str_starts_with($alternative, 'Illustrated '));
             } else {
                 test_assert_true(str_starts_with($alternative, 'Illustrated '));

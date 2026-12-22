@@ -7,7 +7,7 @@
   "sheets": [
     {
       "file": "block-layouts-1.webp",
-      "sha256": "6d324d7e5bfbc42f1fe9d33b888452651df73ba4227598e4a8e4a7ca47dd44b7",
+      "sha256": "1887e674d9931b9f7f9e3b8a65d3f5d6c727d85ccf55c84e24452cdc85cbab41",
       "designs": [
         [
           "hero-campaign-poster",
@@ -19,7 +19,7 @@
         ],
         [
           "hero-launch-three-zone",
-          "66cda6950090685d092a9e63de5e9a3184118212af3e1efef9a6266219edffbf"
+          "8ffabdc8b71d519eaef26f8776a4b0caafdb8418c9c3be459949a2696b8654af"
         ],
         [
           "hero-opening-letter",
@@ -75,7 +75,7 @@
         ],
         [
           "hero-captioned-reference",
-          "a81af10d4fb75d45232891fb3d227b2782f9139a92c00ea8a18cc33ee60d65ea"
+          "488855458f527ebca8eaf381b6143acbe415d5007b8103cba7fe29246894deaa"
         ],
         [
           "hero-checking-console",

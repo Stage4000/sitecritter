@@ -18,7 +18,8 @@ export function registerHeroReflowTests(chromium) {
   $documents=new Tests\Support\BuilderFixtureDocuments();
   try {
    $ids=['hero-invitation-running-start','hero-captioned-afterbrief','hero-product-stage','hero-cover-note','hero-practical-scene-note','hero-persistent-enquiry-margin','hero-table-medallion-masthead','hero-retreat-picture-poster','hero-studio-closing-signature',
-    'hero-reference-companion','hero-inset-illustration','hero-picture-action-stage','hero-enquiry-triptych','hero-frontispiece-brief'];
+    'hero-reference-companion','hero-inset-illustration','hero-picture-action-stage','hero-enquiry-triptych','hero-frontispiece-brief',
+    'hero-launch-three-zone','hero-captioned-reference'];
    $requested=array_filter(explode(',',getenv('BUILDER_HERO_IDS')?:''));
    if($requested!==[])$ids=array_values(array_intersect($ids,$requested));
    $rows=[];

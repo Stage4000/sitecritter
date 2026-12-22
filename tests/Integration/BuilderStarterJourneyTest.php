@@ -26,7 +26,10 @@ $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH
 $server = new PDO($dsn, $user, $password, $options);
 $directory = BuilderPageDesigns::directory();
 
-$preferences = ['bakery' => 'Sunday', 'pilates' => 'Morning flow', 'gardens' => 'Planting plan'];
+$preferences = [
+    'bakery' => 'Sunday', 'pilates' => 'Morning flow', 'gardens' => 'Planting plan',
+    'portraits' => 'Room to roam', 'stoneware' => 'Loop jug', 'courtyard' => 'Private appointment',
+];
 foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
     $database = 'sc_starter_' . bin2hex(random_bytes(8));
     $server->exec("CREATE DATABASE `$database`");
