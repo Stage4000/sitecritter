@@ -1,7 +1,8 @@
 <?php
 // The chooser only links to a single unsaved page. Whole-site replacement
 // stays in the separate, reviewed workflow on the Builder overview.
-$canvasDesigns = \App\Services\BuilderPageDesigns::directory();
+$canvasDesigns = \App\Services\BuilderPageDesigns::directory(true);
+$canvasSections = \App\Services\BuilderPageDesigns::SECTION_LABELS;
 $canvasPageSets = array_filter((array) ($website['available_templates'] ?? []),
     static fn ($set) => !empty($set['page_options']));
 $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
@@ -33,6 +34,14 @@ $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
             </div>
             <div class="starter-results-pane">
                 <div class="starter-matches">
+                    <select class="starter-select" data-starter-feature aria-label="Find one-page designs by section">
+                        <option value="">Find by section</option>
+                        <optgroup label="One-page designs with">
+                            <?php foreach ($canvasSections as $canvasRole => $canvasLabel): ?>
+                                <option value="<?= e($canvasRole) ?>"><?= e($canvasLabel) ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                    </select>
                     <span role="status" data-starter-count></span>
                     <button class="studio-button" type="button" data-starter-clear hidden>Clear filters</button>
                 </div>
@@ -40,6 +49,7 @@ $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
                     <?php foreach ($canvasDesigns as $key => $design): ?>
                         <article data-kind="design">
                             <button type="button" data-starter-page="<?= e($canvasNewPage) ?>?design=<?= e($key) ?>"
+                                    data-starter-sections="<?= e(implode(' ', $design['sections'] ?? [])) ?>"
                                     aria-label="Preview <?= e($design['title']) ?>">
                                 <img alt="" loading="lazy" width="800" height="500" src="/assets/builder-demos/start-<?= e($key) ?>.webp">
                                 <span class="starter-caption">
@@ -80,6 +90,7 @@ $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
                         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg>
                     </button>
                 </div>
+                <select class="starter-select" data-outline-jump aria-label="Jump to a block in the preview" hidden></select>
                 <div role="group" aria-label="Design preview width">
                     <button type="button" class="studio-button" data-starter-width="fit" aria-pressed="true">Fit</button>
                     <button type="button" class="studio-button" data-starter-width="1200" aria-pressed="false" aria-label="Desktop" title="Desktop">
@@ -91,6 +102,10 @@ $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
                 </div>
             </div>
             <div class="visual-preview" data-starter-preview></div>
+            <nav class="starter-outline" aria-label="Page outline" hidden>
+                <h3>Page outline <span></span></h3>
+                <ol></ol>
+            </nav>
             <div class="starter-wait">
                 <span role="status"></span>
                 <button class="studio-button" type="button" hidden>Try again</button>
