@@ -60,7 +60,10 @@ return [
         test_assert_true(str_contains($output, 'Delegation instructions'));
         test_assert_true(str_contains($output, 'ns1.platform.test'));
         test_assert_true(str_contains($output, 'ns2.platform.test'));
-        test_assert_true(str_contains($output, 'unlock SSL issuance automatically'));
+        test_assert_true(str_contains($output, 'A successful check lets you review SSL setup.'));
+        test_assert_true(str_contains($output, 'Comparing lists here never requests a certificate.'));
+        test_assert_true(str_contains($output, 'href="#ssl">Go to HTTPS'));
+        test_assert_true(!str_contains($output, 'unlock SSL issuance automatically'));
         test_assert_same(true, str_contains($output, 'aria-label="Website navigation"'));
         foreach (['#primary-domain', '#domains', '#dns-records', '#ssl', '#backups', '#business-email'] as $section) {
             test_assert_true(str_contains($output, 'href="/services/10' . $section . '"'));
