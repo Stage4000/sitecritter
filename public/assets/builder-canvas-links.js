@@ -1,5 +1,6 @@
 import {storePicker} from './builder-canvas-store.js?v=1';
 import {sectionPicker} from './builder-canvas-section-picker.js?v=1';
+import {emailDestination} from './builder-canvas-email.js?v=1';
 
 // The page form owns the URL, validation and Undo history. Only Apply writes
 // to the draft. Browsing never follows or requests a link.
@@ -12,9 +13,6 @@ function candidate(kind, field) {
         return /^\+?[0-9]+$/.test(number) ? 'tel:' + number : '';
     }
     if (!value || unsafe(value)) return '';
-    if (kind === 'email') {
-        return field.validity.valid && !/[?#%]/.test(value) ? 'mailto:' + value : '';
-    }
     if (value.startsWith('/')) return value;
     if (!/^https?:\/\/[^/]/i.test(value)) return '';
     try {
@@ -78,25 +76,30 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
     const local = choices.some(option => option.value === url);
     let kind = url.startsWith('#section-') ? 'section' : local || url === '#contact' || (!url && choices.length) ? 'page'
         : /^mailto:/i.test(url) ? 'email' : /^tel:/i.test(url) ? 'phone' : 'web';
-    if (fields[kind]) fields[kind].value = url.replace(/^(mailto:|tel:)/i, '');
+    if (fields[kind] && kind !== 'email') fields[kind].value = url.replace(/^tel:/i, '');
     const hints = {
         web: 'Include https:// for a web address or start a site path with /.',
-        email: 'Enter one address. Visitors can send you an email.',
         phone: 'Include the country code so visitors can call from abroad.',
     };
     const corrections = {
         web: 'Enter a valid web address without sign-in details or a path starting with /.',
-        email: 'Use a single email address without a subject or message.',
         phone: 'Use digits with an optional + at the start.',
     };
     let pending = '';
     const section = sectionPicker({panel, sections, picker, original, update, close, shortcuts});
     const store = storePicker(panel, url, update);
-    const currentField = () => kind === 'section' ? section.search : kind === 'store' ? store.heading : fields[kind] || search;
+    const email = emailDestination(panel, fields.email, url, update);
+    const destinations = {section, store, email};
+    function currentField() {
+        if (kind === 'email') return email.field();
+        if (kind === 'section') return section.search;
+        if (kind === 'store') return store.heading;
+        return fields[kind] || search;
+    }
 
     function update() {
-        if (kind === 'section' || kind === 'store') {
-            const {url, hint} = kind === 'store' ? store.choice() : section.choice();
+        if (destinations[kind]) {
+            const {url, hint} = destinations[kind].choice();
             pending = url;
             help.textContent = hint;
         } else if (kind === 'page') {
@@ -113,7 +116,9 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
             help.textContent = invalid ? corrections[kind] : pending ? 'Links to ' + pending : hints[kind];
         }
         const tooLong = pending.length > input.maxLength || new TextEncoder().encode(pending).length > 2048;
-        if (tooLong) help.textContent = 'Shorten the destination before applying this link.';
+        if (tooLong) help.textContent = kind === 'email'
+            ? 'This email is too long for a link. Shorten the subject or message.'
+            : 'Shorten the destination before applying this link.';
         apply.disabled = !pending || pending === original || tooLong;
     }
 
@@ -149,6 +154,7 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
         find('[data-link-page]').hidden = kind !== 'page';
         section.show(kind === 'section');
         store?.show(kind === 'store');
+        email.show(kind === 'email');
         update();
     }
 
@@ -170,6 +176,7 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
     }
 
     async function use() {
+        if (kind === 'email') update();
         if (apply.disabled || !valid()) return;
         if (kind === 'store') {
             const destination = pending;

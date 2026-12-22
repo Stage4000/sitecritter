@@ -153,6 +153,143 @@ export function registerCanvasLinksCases({test, fixture, mount, origin, publicOr
         assert.deepEqual(writes(), []);
     });
 
+    test('Button destinations keep a visitor email editable through Undo, save and checked publication', async t => {
+        const {page, editor, panel, open, press, stack, writes, ready} = await setup(t);
+        const address = panel.getByLabel('Email address');
+        const subject = panel.getByLabel('Subject', {exact: false}).filter({visible: true});
+        const body = panel.getByLabel('Starter message', {exact: false});
+        const preview = panel.getByRole('region', {name: 'Visitor email preview'});
+        const apply = panel.locator('[data-link-apply]');
+        const recipient = 'stay+weekends@example.org';
+        const title = 'Rates for 2 + 1 & a dog?';
+        const message = 'Hello, how much for 3 nights?\n\nI’d like a room near the café. <b>Thanks!</b>';
+        const expected = 'mailto:' + recipient + '?subject=Rates%20for%202%20%2B%201%20%26%20a%20dog%3F'
+            + '&body=' + encodeURIComponent(message.replaceAll('\n', '\r\n'));
+        const original = await stack();
+        await open();
+        await press('Email');
+        assert.ok(await address.evaluate(node => node === document.activeElement));
+        await address.fill(recipient);
+        await subject.fill(title);
+        await body.fill('Hello, how much for 3 nights?');
+        await body.press('End');
+        await body.press('Enter');
+        await body.press('Enter');
+        await body.pressSequentially(message.split('\n').at(-1));
+        assert.equal(await preview.locator('b,a,button').count(), 0);
+        assert.equal(await preview.locator('[data-email-message]').textContent(), message);
+        assert.equal(await preview.locator('[data-email-to]').textContent(), recipient);
+        assert.equal(await preview.locator('[data-email-title]').textContent(), title);
+        await press('Phone');
+        await press('Email');
+        assert.equal(await body.inputValue(), message);
+        await page.keyboard.press('Control+s');
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
+        await apply.press('Enter');
+        assert.equal((await stack())[0].button.url, expected);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.deepEqual(await stack(), original);
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        await open();
+        assert.equal(await subject.inputValue(), title);
+        assert.equal(await body.inputValue(), message);
+        assert.ok(await apply.isDisabled());
+        await subject.fill('Discard me');
+        await page.keyboard.press('Escape');
+        assert.ok(await editor.locator('[data-edit-link]').evaluate(el => el === document.activeElement));
+        assert.equal((await stack())[0].button.url, expected);
+        await editor.locator('[data-canvas-save]').click();
+        await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        assert.equal(writes().length, 1);
+        await page.reload();
+        await ready();
+        assert.equal((await stack())[0].button.url, expected);
+        await page.goto(origin + base + '/releases');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await page.getByRole('button', {name: 'Publish checked release'}).click();
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        assert.equal(await page.getByRole('link', {name: 'Plan a stay'}).getAttribute('href'), expected);
+        assert.equal(await page.locator('[data-link-email]').count(), 0);
+    });
+
+    test('Button destinations preserve unsupported email options and require a deliberate replacement', async t => {
+        const {editor, panel, open, press, stack, writes} = await setup(t, 390);
+        const field = editor.getByLabel('Button link', {exact: true});
+        const replace = panel.locator('[data-email-replace]');
+        const apply = panel.locator('[data-link-apply]');
+        for (const suffix of ['?cc=other@example.org', '?body=one&Body=two', '?subject=Hello%0d%0aBcc%3Aother',
+            '?subject=%E0%A4', '?subject=Visit#old', ',another@example.org', '?body=ok&x=unknown']) {
+            const url = 'mailto:guest@example.org' + suffix;
+            await field.fill(url);
+            await open();
+            assert.ok(await replace.isVisible());
+            assert.ok(await apply.isDisabled());
+            assert.ok(await panel.getByLabel('Email address').isHidden());
+            await press('Cancel');
+            assert.equal((await stack())[0].button.url, url);
+        }
+        const original = await stack();
+        await open();
+        await replace.press('Enter');
+        const address = panel.getByLabel('Email address');
+        assert.equal(await address.inputValue(), '');
+        assert.ok(await apply.isDisabled());
+        for (const value of ['abc', 'hello?topic@example.org', 'one@example.org?bcc=two@example.org', 'a%0Ab@example.org', 'two@example.org,one@example.org']) {
+            await address.fill(value);
+            assert.ok(await apply.isDisabled());
+        }
+        await address.fill('accounts@example.org');
+        const subject = panel.locator('[data-email-subject]');
+        const body = panel.locator('[data-email-body]');
+        for (const input of [subject, body]) {
+            await input.fill('Hello\u0007there');
+            assert.ok(await apply.isDisabled());
+            assert.equal(await input.getAttribute('aria-invalid'), 'true');
+            await input.clear();
+            assert.equal(await input.getAttribute('aria-invalid'), 'false');
+        }
+        await subject.fill('Time &bcc=other@example.org');
+        await press('Apply link');
+        assert.equal((await stack())[0].button.url, 'mailto:accounts@example.org?subject=Time%20%26bcc%3Dother%40example.org');
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Button destinations preserve literal plus signs and protect the original against stale or oversized email edits', async t => {
+        const {editor, panel, open, press, stack, writes} = await setup(t, 320);
+        const url = 'mailto:info@example.org?body=Pick+up%20time&Subject=Suite%20%231';
+        const input = editor.getByLabel('Button link', {exact: true});
+        await input.fill(url);
+        await open();
+        const body = panel.locator('[data-email-body]');
+        const subject = panel.locator('[data-email-subject]');
+        const apply = panel.locator('[data-link-apply]');
+        assert.equal(await subject.inputValue(), 'Suite #1');
+        assert.equal(await body.inputValue(), 'Pick+up time');
+        assert.ok(await apply.isDisabled());
+        await body.fill('🍒'.repeat(175));
+        assert.ok(await apply.isDisabled());
+        assert.match(await panel.getByRole('status').innerText(), /too long/);
+        assert.ok(await panel.evaluate(box => [box, box.querySelector('.visual-link-body'), box.querySelector('.link-envelope')]
+            .every(element => element.scrollWidth <= element.clientWidth)));
+        await body.fill('Pick+up time');
+        assert.ok(await apply.isDisabled());
+        await subject.clear();
+        assert.ok(await apply.isEnabled());
+        await input.evaluate(node => {
+            node.value = '/contact';
+            node.dispatchEvent(new Event('input', {bubbles: true}));
+        });
+        await apply.press('Enter');
+        assert.match(await panel.getByRole('status').innerText(), /link changed/);
+        await press('Cancel');
+        assert.equal((await stack())[0].button.url, '/contact');
+        assert.deepEqual(writes(), []);
+    });
+
     test('Button destinations stay unavailable in the members-only editor', async t => {
         const {page, editor, ready, stack, writes} = await setup(t);
         const original = await stack();

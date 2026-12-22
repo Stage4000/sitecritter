@@ -63,11 +63,46 @@
                 <input type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="none"
                        placeholder="https://example.com" aria-describedby="visual-link-help">
             </label>
-            <label class="studio-field" data-link-field="email" hidden>
-                <span class="studio-label">Email address</span>
-                <input type="email" autocomplete="off" spellcheck="false" autocapitalize="none"
-                       placeholder="hello@example.com" aria-describedby="visual-link-help">
-            </label>
+            <div data-link-email hidden>
+                <div data-email-existing hidden>
+                    <strong>This email link has extra options</strong>
+                    <p id="existing-email-note">To keep it as written, cancel and edit the original in Button link. Replacing it starts with a blank email.</p>
+                    <button type="button" class="studio-button" aria-describedby="existing-email-note" data-email-replace>Replace email link</button>
+                </div>
+                <div class="link-compose" data-email-fields>
+                    <div>
+                        <label class="studio-field" data-link-field="email">
+                            <span class="studio-label">Email address</span>
+                            <input type="email" autocomplete="off" spellcheck="false" autocapitalize="none"
+                                   placeholder="hello@example.com" aria-describedby="visual-link-help">
+                        </label>
+                        <label class="studio-field">
+                            <span class="studio-label">Subject <small>Optional</small></span>
+                            <input type="text" data-email-subject autocomplete="off" placeholder="Project availability"
+                                   aria-describedby="visual-link-help">
+                        </label>
+                        <label class="studio-field">
+                            <span class="studio-label">Starter message <small>Optional</small></span>
+                            <textarea data-email-body rows="4" autocomplete="off" placeholder="Hello, I’d like to ask about…"
+                                      aria-describedby="visual-link-help"></textarea>
+                        </label>
+                    </div>
+                    <section class="link-envelope" aria-label="Visitor email preview">
+                        <h3>
+                            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/>
+                            </svg>
+                            Visitor preview
+                        </h3>
+                        <dl>
+                            <div><dt>To</dt><dd data-email-to dir="auto"></dd></div>
+                            <div><dt>Subject</dt><dd data-email-title dir="auto"></dd></div>
+                        </dl>
+                        <p data-email-message dir="auto"></p>
+                    </section>
+                </div>
+            </div>
             <label class="studio-field" data-link-field="phone" hidden>
                 <span class="studio-label">Phone number</span>
                 <input type="tel" autocomplete="off" placeholder="+1 202 555 0153" aria-describedby="visual-link-help">
