@@ -90,7 +90,8 @@ return [
             test_assert_same('tel:+12025550100', $blocks[0]['button']['url']);
             test_assert_same(true, $blocks[3]['collect_phone']);
             test_assert_same($edits['form_success_message'], $blocks[3]['success_message']);
-            foreach ([['version' => ''], ['design_style' => ''], ['personalization' => '{}']] as $stale) {
+            foreach ([['version' => ''], ['version' => [$preview['version']]], ['version' => true],
+                ['version' => str_repeat('0', 64)], ['design_style' => ''], ['personalization' => '{}']] as $stale) {
                 test_assert_same(409, homepageGuideRequest($fixture, $stale + $open)['status']);
             }
             $fixture->pdo->exec("UPDATE websites SET name = 'Changed in another tab' WHERE id = 20");

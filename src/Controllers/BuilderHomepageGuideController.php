@@ -66,7 +66,11 @@ final class BuilderHomepageGuideController
                 || ($context['service']['parent_hold_service_id'] ?? null) !== null) {
                 return self::failure($opening, 404, 'This website is unavailable. Reopen Builder to check your service.');
             }
-            $site = $context['website'];
+            /** @var mixed $site */
+            $site = $context['website'] ?? null;
+            if (!is_array($site) || !isset($site['id']) || !is_array($site['pages'] ?? null)) {
+                return self::failure($opening, 404, 'This website is unavailable. Reopen Builder to check your service.');
+            }
             $identity = implode(':', [$actor, $customer, $service, (int) $site['id']]);
             if ($request->bodyInput('identity') !== $identity || $site['pages'] !== []) {
                 return self::failure($opening, 409, 'This website has changed. Reopen Builder to check your pages.');
@@ -83,7 +87,9 @@ final class BuilderHomepageGuideController
                     'count' => count($draft['block_stack']), 'identity' => $identity,
                 ]);
             }
-            if ($request->bodyInput('version') !== $plan['version']) {
+            /** @var mixed $submittedVersion */
+            $submittedVersion = $request->bodyInput('version');
+            if (!is_string($submittedVersion) || !hash_equals($plan['version'], $submittedVersion)) {
                 return self::failure(true, 409, 'Your preview has changed. Check the latest preview before continuing.');
             }
         } catch (BuilderPageValidationException $error) {
@@ -104,6 +110,7 @@ final class BuilderHomepageGuideController
     /** @param array<mixed>|null $user */
     private static function customer(?array $user): bool
     {
+        /** @var mixed $roles */
         $roles = $user['roles'] ?? [];
         return is_array($roles) && in_array('customer', $roles, true)
             && !array_intersect($roles, ['admin', 'support', 'support_agent'])

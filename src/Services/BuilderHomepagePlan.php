@@ -23,13 +23,34 @@ final class BuilderHomepagePlan
     ];
 
     /**
-     * @param array<mixed> $context From createPageDraftForCustomerService with a catalog design.
-     * @return array{draft:array<mixed>,fields:array<string,string>,version:string}
+     * @param array<string,mixed> $context From createPageDraftForCustomerService with a catalog design.
+     * @return array{draft:array{block_stack:array<array-key,mixed>,page:array{title:string,...},
+     *     editor:array{accent_color:string,...},...<string,mixed>},fields:array<string,string>,version:string}
      */
     public static function prepare(array $context, string $identity, mixed $input): array
     {
-        $blocks = $context['block_stack'];
-        $last = is_array($blocks) ? count($blocks) - 1 : 0;
+        /** @var mixed $rawBlocks */
+        $rawBlocks = $context['block_stack'] ?? null;
+        /** @var mixed $page */
+        $page = $context['page'] ?? null;
+        /** @var mixed $editor */
+        $editor = $context['editor'] ?? null;
+        /** @var mixed $site */
+        $site = $context['website'] ?? null;
+        if (!is_array($rawBlocks) || !array_is_list($rawBlocks) || !is_array($page) || !is_array($editor)
+            || !is_string($editor['accent_color'] ?? null) || !is_array($site)
+            || !array_key_exists('name', $site) || !array_key_exists('theme', $site)) {
+            throw new BuilderPageValidationException(['design' => 'Choose an available design.']);
+        }
+        $blocks = [];
+        /** @var mixed $block */
+        foreach ($rawBlocks as $block) {
+            if (!is_array($block)) {
+                throw new BuilderPageValidationException(['design' => 'Choose an available design.']);
+            }
+            $blocks[] = $block;
+        }
+        $last = count($blocks) - 1;
         if ($last < 1 || ($blocks[0]['type'] ?? '') !== 'hero' || ($blocks[$last]['type'] ?? '') !== 'form'
             || empty($blocks[$last]['enabled'])) {
             throw new BuilderPageValidationException(['design' => 'Choose a design with an opening and a contact form.']);
@@ -38,10 +59,10 @@ final class BuilderHomepagePlan
         $fields = ['title' => 'Home', 'destination' => 'contact', 'address' => ''];
         foreach (self::TEXT as $key => $_) {
             if ($key !== 'title') {
-                $fields[$key] = (string) $context['editor'][$key];
+                $fields[$key] = (string) $editor[$key];
             }
         }
-        $fields['form_phone'] = (string) $context['editor']['form_phone'];
+        $fields['form_phone'] = (string) $editor['form_phone'];
         $fields = self::validated($fields, $input);
         $url = self::destination($fields['destination'], $fields['address']);
         $blocks[0]['heading'] = $fields['hero_heading'];
@@ -57,13 +78,14 @@ final class BuilderHomepagePlan
         $blocks[$last]['collect_phone'] = $fields['form_phone'] === 'optional';
 
         $context['block_stack'] = BuilderBlockStack::parse(json_encode($blocks, JSON_THROW_ON_ERROR), [], '');
-        $context['page']['title'] = $fields['title'];
+        $page['title'] = $fields['title'];
+        $context['page'] = $page;
         $context['editor'] = array_replace(
-            $context['editor'], array_intersect_key($fields, $context['editor']), ['button_url' => $url]
+            $editor, array_intersect_key($fields, $editor), ['button_url' => $url]
         );
         $version = hash('sha256', json_encode([
-            $identity, $context['website']['name'], $context['website']['theme'], $context['page'],
-            $context['editor']['accent_color'], $context['block_stack'],
+            $identity, $site['name'], $site['theme'], $context['page'],
+            $editor['accent_color'], $context['block_stack'],
         ], JSON_THROW_ON_ERROR));
         return ['draft' => $context, 'fields' => $fields, 'version' => $version];
     }
@@ -84,7 +106,7 @@ final class BuilderHomepagePlan
             throw new BuilderPageValidationException(['design' => 'Reopen setup and check the design.']);
         }
         foreach ((array) $edits as $key => $value) {
-            if (!isset($defaults[$key]) || !is_string($value)
+            if (!is_string($key) || !isset($defaults[$key]) || !is_string($value)
                 || preg_match('/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]/', $value)
                 || (!in_array($key, ['hero_body', 'form_intro', 'form_success_message'], true)
                     && preg_match('/[\r\n]/', $value))) {
