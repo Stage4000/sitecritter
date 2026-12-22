@@ -1490,7 +1490,7 @@ test('forwarder opens only its exact saved destination inbox across mailbox page
     assert.equal(await page.locator('#mailbox-address-128').count(),0);
     const link=alias.getByRole('link',{name:'Review destination inbox for orders@first.example.invalid',exact:true});
     assert.ok((await link.boundingBox()).height>=44);
-    await follow(page,link,path+'?mailbox_reference=128&forwarder_search=orders#mailbox-address-128');
+    await follow(page,link,path+'?mailbox_reference=128&mailbox_search=team101&forwarder_search=orders#mailbox-address-128');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128:focus').count(),1);
     assert.equal(await page.getByRole('search',{name:'Find a forwarder'}).getByRole('searchbox').inputValue(),'orders');
@@ -1499,10 +1499,10 @@ test('forwarder opens only its exact saved destination inbox across mailbox page
     const query=forwarders.getByRole('searchbox');
     await query.fill('support');
     await forwarders.getByRole('button',{name:'Find',exact:true}).press('Enter');
-    await page.waitForURL(path+'?mailbox_reference=128&forwarder_search=support#forwarders');
+    await page.waitForURL(path+'?mailbox_reference=128&mailbox_search=team101&forwarder_search=support#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
-    await follow(page,forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128#forwarders');
+    await follow(page,forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
     await fits(page);
@@ -1512,6 +1512,23 @@ test('forwarder opens only its exact saved destination inbox across mailbox page
     assert.equal(await page.locator('input[name="mailbox_reference"]').count(),0);
     await follow(page,page.getByRole('link',{name:'Show all mailboxes',exact:true}),path+'#business-email');
     assert.equal(await page.locator('.site-mailbox').count(),12);
+});
+test('reviewing a forwarder destination preserves the prior filtered mailbox list',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    const path=origin+'/services/38';
+    const original=path+'?mailbox_search=team101&forwarder_search=orders#forwarders';
+    await page.goto(original);
+    const alias=page.locator('#forwarder-address-71');
+    await alias.getByRole('link',{name:'Review destination inbox for orders@first.example.invalid',exact:true}).press('Enter');
+    await page.locator('#mailbox-address-128:focus').waitFor({state:'visible'});
+    assert.equal(await page.locator('.site-mailbox').count(),1);
+    const back=page.getByRole('link',{name:'Back to filtered mailboxes',exact:true});
+    assert.equal(await back.count(),1);
+    await follow(page,back,path+'?mailbox_search=team101&forwarder_search=orders#saved-mailboxes');
+    await page.locator('#saved-mailboxes:focus').waitFor({state:'visible'});
+    assert.equal(await page.locator('#mailbox-address-101').count(),1);
+    assert.equal(await page.locator('#mailbox-address-128').count(),0);
+    await fits(page);
 });
 test('mailbox feedback stays beside the saved mailbox and preserves both search filters at 320px',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
@@ -1815,6 +1832,15 @@ test('keyboard copy uses the real Clipboard API and falls back to manual selecti
     await button.press('Enter');
     await settings.getByText('Settings selected. Use your device’s Copy command.',{exact:true}).waitFor();
     assert.equal(await note.evaluate(el=>document.activeElement===el&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>new Promise((resolve,reject)=>{window.rejectSettingsCopy=reject;})}}));
+    await button.press('Enter');
+    const otherControl=page.getByRole('heading',{name:'Saved mailboxes',exact:true});
+    await otherControl.focus();
+    await page.evaluate(()=>window.rejectSettingsCopy(new DOMException('denied','NotAllowedError')));
+    const feedback=settings.locator('[data-mail-copy-status]');
+    await feedback.filter({hasText:/Settings selected|Could not copy automatically/}).waitFor();
+    assert.equal(await otherControl.evaluate(el=>el===document.activeElement),true);
+    assert.match(await feedback.innerText(),/Could not copy automatically/);
     await fits(page);
 });
 

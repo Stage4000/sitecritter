@@ -294,7 +294,8 @@ $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$con
         <p class="connection-muted">Opening this page does not contact the site. SiteCritter does not upload or change files on your website.</p>
     </section>
     <?php endif; ?>
-    <details class="connection-panel connection-disclosure" id="connection-history"<?= !empty($connectionHistoryOpen) ? ' open' : '' ?>><summary>Previous checks<?= $connectionWorkspace['history'] !== [] ? ' (' . count($connectionWorkspace['history']) . ' shown)' : '' ?></summary>
+    <section id="connection-history" tabindex="-1" aria-labelledby="connection-history-heading">
+    <details class="connection-panel connection-disclosure"<?= !empty($connectionHistoryOpen) ? ' open' : '' ?>><summary id="connection-history-heading">Previous checks<?= $connectionWorkspace['history'] !== [] ? ' (' . count($connectionWorkspace['history']) . ' shown)' : '' ?></summary>
         <nav class="connection-secondary-links" aria-label="Connection history scope">
             <a href="<?= e($connectionPath . '?history=1#connection-history') ?>"<?= !$currentHistory ? ' aria-current="page"' : '' ?>>All saved checks</a>
             <a href="<?= e($connectionPath . '?history=1&history_scope=current#connection-history') ?>"<?= $currentHistory ? ' aria-current="page"' : '' ?>>Current verification file</a>
@@ -333,6 +334,7 @@ $historyContext = (($connectionHistoryBefore ?? null) !== null ? ['before'=>$con
         <?php $historyFilterSuffix = $currentHistory ? '&history_scope=current' : ''; ?>
         <nav aria-label="Connection check history pages"><a href="<?= e($connectionPath . '?history=1' . $historyFilterSuffix . '#connection-history') ?>">Newest checks</a><?php if ($connectionWorkspace['nextBefore'] !== null): ?><a href="<?= e($connectionPath . '?before=' . (int) $connectionWorkspace['nextBefore'] . '&history=1' . $historyFilterSuffix . '#connection-history') ?>">Older checks</a><?php endif; ?></nav>
     </details>
+    </section>
     <details class="connection-panel connection-disclosure">
         <summary>What this check can tell you</summary>
         <p>SiteCritter looks up the domain in public DNS, checks its HTTPS certificate and compares the uploaded file with the original. A match confirms one public address at the time of the check.</p>

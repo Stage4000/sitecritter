@@ -35,10 +35,13 @@ import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=2026122
     const dialog = root?.querySelector('.directory-dialog');
     if (!dialog || !window.ResizeObserver || !window.IntersectionObserver || navigator.connection?.saveData) return;
 
-    const previewPath = /^(\/services\/[1-9]\d*\/builder\/pages\/[1-9]\d*)\/preview\?embedded=1&reviewed_revision=[1-9]\d*&preview_from=websites$/;
+    const pages = root.classList.contains('directory-library');
+    const label = pages ? 'Saved page' : 'Saved homepage';
+    const previewPath = /^(\/services\/[1-9]\d*\/builder\/pages\/[1-9]\d*)\/preview\?embedded=1&reviewed_revision=[1-9]\d*&preview_from=(websites|pages)$/;
     const desktop = 1200;
-    const inspect = createInspector(dialog, 'Saved homepage',
-        'Preview unavailable. Refresh your websites to check for changes.');
+    const inspect = createInspector(dialog, label, pages
+        ? 'Preview unavailable. Refresh saved pages to check for changes.'
+        : 'Preview unavailable. Refresh your websites to check for changes.');
 
     const sizes = new ResizeObserver(entries => {
         for (const {target} of entries) {
@@ -57,19 +60,41 @@ import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=2026122
             const link = cover.querySelector('a.directory-preview');
             const path = link.getAttribute('href');
             const match = previewPath.exec(path);
-            if (!match || link.origin !== location.origin) continue;
+            if (!match || match[2] !== (pages ? 'pages' : 'websites') || link.origin !== location.origin) continue;
             const url = link.href;
             const image = cover.querySelector('.directory-image');
-            const fallback = image.firstElementChild;
+            const fallback = image?.firstElementChild;
             function unavailable(trigger) {
-                sizes.unobserve(image);
-                image.replaceChildren(fallback);
+                if (image) {
+                    sizes.unobserve(image);
+                    image.replaceChildren(fallback);
+                }
                 const refresh = document.createElement('a');
                 refresh.className = 'directory-preview';
                 refresh.href = location.pathname + location.search;
-                refresh.textContent = 'Refresh websites';
+                refresh.textContent = pages ? 'Refresh saved pages' : 'Refresh websites';
                 trigger.replaceWith(refresh);
                 return refresh;
+            }
+            function offerInspector() {
+                if (dialog.showModal && document.activeElement !== link) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'directory-preview';
+                    button.setAttribute('aria-haspopup', 'dialog');
+                    button.append(link.querySelector('svg'), pages ? 'Preview' : label);
+                    const title = link.dataset.previewTitle || cover.closest('article').querySelector('h3').textContent;
+                    const hint = link.querySelector('.visually-hidden');
+                    hint.textContent = ' · ' + title;
+                    button.append(hint);
+                    button.addEventListener('click', () => inspect(button, url, match[1], title, unavailable));
+                    link.replaceWith(button);
+                }
+            }
+            // List view loads a preview only on request.
+            if (!image) {
+                offerInspector();
+                continue;
             }
             active++;
             loadFrame(image, url, frame => {
@@ -81,22 +106,10 @@ import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=2026122
                 } else {
                     fit(frame, desktop, image.clientWidth);
                     sizes.observe(image);
-                    if (dialog.showModal && document.activeElement !== link) {
-                        const button = document.createElement('button');
-                        button.type = 'button';
-                        button.className = 'directory-preview';
-                        button.setAttribute('aria-haspopup', 'dialog');
-                        button.append(link.querySelector('svg'), 'Saved homepage');
-                        const hint = link.querySelector('.visually-hidden');
-                        hint.textContent = ' · ' + cover.closest('article').querySelector('h3').textContent;
-                        button.append(hint);
-                        button.addEventListener('click', () => inspect(button, url, match[1],
-                            cover.closest('article').querySelector('h3').textContent, unavailable));
-                        link.replaceWith(button);
-                    }
+                    offerInspector();
                 }
                 next();
-            });
+            }, label);
         }
     }
 

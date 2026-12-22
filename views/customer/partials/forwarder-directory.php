@@ -48,7 +48,7 @@
                 <?php if ($destinationReview !== null): ?>
                     <p class="small mb-0">Saved inbox status: <?= e($destinationReview['status']) ?>. Delivery has not been checked.</p>
                     <?php
-                    $destinationQuery = ['mailbox_reference'=>$destinationReview['id']];
+                    $destinationQuery = ['mailbox_reference'=>$destinationReview['id']] + ($emailDirectory['mailboxListQuery'] ?? []);
                     if (!empty($emailDirectory['forwarderQuery'])) $destinationQuery['forwarder_search'] = $emailDirectory['forwarderQuery'];
                     $destinationLink = '/services/' . (int) $forwarderServiceId . '?' . http_build_query($destinationQuery, '', '&', PHP_QUERY_RFC3986)
                         . '#mailbox-address-' . $destinationReview['id'];

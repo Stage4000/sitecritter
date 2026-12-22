@@ -107,7 +107,7 @@ for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connec
     let response=await page.request.post(origin+path,{form:initialForm,maxRedirects:0});assert.equal(response.status(),303);await page.goto(origin+path);await waitNotice(page,'This request was already recorded.');assert.equal(await main.getByText('A new verification file is prepared.',{exact:false}).count(),0);
     const calls=(await call({op:'state'})).calls;await page.locator('form:has(input[name=action][value=check])').evaluate((form,values)=>{for(const [name,value]of Object.entries(values))form.elements.namedItem(name).value=value;},staleCheck);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await main.getByRole('alert').waitFor();assert.equal(requests.at(-1).status,409);assert.equal(await main.getByRole('button',{name:'Run check',exact:true}).isDisabled(),true);assert.equal((await call({op:'state'})).calls,calls);await capture('stale-receipt-recovery');
     await activate(page,main.getByRole('link',{name:'Refresh current connection state',exact:true}));await main.getByRole('button',{name:'Run check',exact:true}).waitFor();assert.equal(await main.getByRole('button',{name:'Run check',exact:true}).isDisabled(),false);
-    await activate(page,main.locator('#connection-history > summary'));assert.ok(await main.getByText(/Check #/).count()>=2);await capture('history');await page.evaluate(()=>document.documentElement.style.setProperty('font-size','125%','important'));await capture('enlarged-text');
+    await activate(page,main.locator('#connection-history > details > summary'));assert.ok(await main.getByText(/Check #/).count()>=2);await capture('history');await page.evaluate(()=>document.documentElement.style.setProperty('font-size','125%','important'));await capture('enlarged-text');
     for(const [index,row]of requests.entries())if(row.status===303&&requests[index+1]?.method==='GET')assert.equal(requests[index+1].path,row.location,'Native303 resolves within the same service');
     reports.push({width,theme,javascript:false,downloadSha256:createHash('sha256').update(bytes).digest('hex'),requests,observations:calls});
     if(process.env.SITE_CONNECTION_REPORT)writeFileSync(resolve(process.env.SITE_CONNECTION_REPORT),JSON.stringify({scope:'Actual loopback HTTP owner routes, disposable SQL and typed synthetic observer; real DNS/TLS transport is tested separately',reports},null,2)+'\n');
@@ -163,7 +163,7 @@ test('an impossible saved check stays visible without claiming a successful resu
     assert.equal(await latest.getByText('No confirmed result',{exact:true}).count(),3);
     assert.equal(await latest.getByRole('link',{name:/Open checked website|Download connection summary|Read saved report/}).count(),0);
     const history=page.locator('#connection-history');
-    await activate(page,history.locator(':scope > summary'));
+    await activate(page,history.locator(':scope > details > summary'));
     await activate(page,history.getByText(new RegExp('Check #'+id+' · Outcome not confirmed')));
     assert.equal(await history.getByText('No confirmed result',{exact:true}).count(),3);
     assert.equal(await history.getByRole('link',{name:/summary for check|Read saved check/}).count(),0);
@@ -195,7 +195,7 @@ test('exact stored failure stays readable without JavaScript after a later check
     await page.getByRole('region',{name:'Latest recorded check'}).getByText('Passed',{exact:true}).nth(2).waitFor();
     const before=requests.filter(r=>r.method==='POST').length;
     const history=page.locator('#connection-history');
-    await activate(page,history.locator(':scope > summary'));
+    await activate(page,history.locator(':scope > details > summary'));
     const entry=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});
     await activate(page,entry.locator('summary'));
     const savedReport=entry.getByRole('link',{name:'Read saved check #'+id,exact:true});
@@ -302,7 +302,7 @@ test('Compare an older saved check with the latest result without running anothe
     const latestId=Number(new URL(previousPath,origin).searchParams.get('summary_check'));
     const historyPage=path+'?before='+latestId+'&history=1&history_scope=current#connection-history';
     await page.goto(origin+historyPage);
-    assert.equal(await history.getAttribute('open'),'');
+    assert.equal(await history.locator(':scope > details').getAttribute('open'),'');
     assert.equal(await history.getByRole('link',{name:'Current verification file'}).getAttribute('aria-current'),'page');
     assert.equal(await history.locator('.connection-history-entry').count(),2);
     const earlier=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});
@@ -327,7 +327,10 @@ test('Compare an older saved check with the latest result without running anothe
     const back=selected.getByRole('link',{name:'Back to these saved checks'});
     assert.equal(await back.getAttribute('href'),historyPage);
     await Promise.all([page.waitForURL(origin+historyPage),activate(page,back)]);
-    assert.equal(await history.getAttribute('open'),'');
+    await history.and(page.locator(':focus')).waitFor({state:'visible',timeout:1500});
+    await page.keyboard.press('Tab');
+    await history.locator(':scope > details > summary:focus').waitFor({state:'visible',timeout:1500});
+    assert.equal(await history.locator(':scope > details').getAttribute('open'),'');
     assert.equal(await history.locator('.connection-history-entry').count(),2);
     await activate(page,earlier.locator('summary'));
     await Promise.all([page.waitForURL(origin+target),activate(page,compare)]);
@@ -337,7 +340,7 @@ test('Compare an older saved check with the latest result without running anothe
     const beforeReturn=requests.length;
     await Promise.all([page.waitForURL(origin+contextualDefault),activate(page,defaultComparison)]);
     assert.equal(await regular.evaluate(el=>el===document.activeElement),true);
-    assert.equal(await history.getAttribute('open'),'');
+    assert.equal(await history.locator(':scope > details').getAttribute('open'),'');
     assert.equal(await history.getByRole('link',{name:'Current verification file'}).getAttribute('aria-current'),'page');
     assert.equal(await history.locator('.connection-history-entry').count(),2);
     assert.equal(requests.length,beforeReturn+1);
@@ -368,7 +371,7 @@ test('Previous check keeps its own downloadable result after a newer check', {ti
     assert.match(await comparison.textContent(),/saved observations, not a live status/);
 
     const history=page.locator('#connection-history');
-    await activate(page,history.locator(':scope > summary'));
+    await activate(page,history.locator(':scope > details > summary'));
     const earlier=history.locator('.connection-history-entry').filter({hasText:'Observation needs attention'});
     await activate(page,earlier.locator('summary'));
     const earlierDownload=earlier.getByRole('link',{name:/Download summary for check #/});
@@ -392,7 +395,7 @@ test('connection history can show only the current verification file without run
     await waitNotice(page,'Verification file prepared.');
     await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
     await waitNotice(page,'Connection check recorded.');
-    await page.locator('#connection-history > summary').press('Enter');
+    await page.locator('#connection-history > details > summary').press('Enter');
     const history=page.locator('#connection-history');
     await history.locator('.connection-history-entry').first().waitFor();
     const first=await history.locator('.connection-history-entry > summary').first().innerText();
@@ -402,7 +405,7 @@ test('connection history can show only the current verification file without run
     await page.getByRole('checkbox',{name:'I will upload the new file before checking again.'}).press('Space');
     await page.getByRole('button',{name:'Create new file',exact:true}).press('Enter');
     await waitNotice(page,'A new verification file is prepared.');
-    await page.locator('#connection-history > summary').press('Enter');
+    await page.locator('#connection-history > details > summary').press('Enter');
     await history.getByRole('link',{name:'Current verification file',exact:true}).press('Enter');
     await page.waitForURL(u=>u.searchParams.get('history_scope')==='current');
     await history.getByText(/No checks are on this page for the current verification file/).waitFor();
@@ -419,7 +422,7 @@ test('connection history can show only the current verification file without run
     await page.goto(origin+path);
     await page.getByRole('button',{name:'Run check',exact:true}).press('Enter');
     await waitNotice(page,'Connection check recorded.');
-    await page.locator('#connection-history > summary').press('Enter');
+    await page.locator('#connection-history > details > summary').press('Enter');
     await history.getByRole('link',{name:'Current verification file',exact:true}).press('Enter');
     await history.locator('.connection-history-entry').first().waitFor();
     assert.equal(await history.locator('.connection-history-entry').count(),1);
@@ -437,7 +440,10 @@ test('connection history can show only the current verification file without run
     assert.equal(await back.getAttribute('href'),historyPage);
     await activate(page,back);
     await page.waitForURL(origin+historyPage);
-    assert.equal(await history.getAttribute('open'),'');
+    await history.and(page.locator(':focus')).waitFor({state:'visible',timeout:1500});
+    await page.keyboard.press('Tab');
+    await history.locator(':scope > details > summary:focus').waitFor({state:'visible',timeout:1500});
+    assert.equal(await history.locator(':scope > details').getAttribute('open'),'');
     assert.equal(await history.getByRole('link',{name:'Current verification file',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await history.locator('.connection-history-entry').count(),1);
     const latestReport=page.getByRole('region',{name:'Latest recorded check'}).getByRole('link',{name:'Read saved report',exact:true});

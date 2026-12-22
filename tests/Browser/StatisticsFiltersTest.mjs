@@ -74,6 +74,24 @@ for (const [width, colorScheme] of [[320, 'light'], [768, 'dark'], [1200, 'light
         assert.equal(new URL(page.url()).searchParams.has('end'), false);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
+        const rejected = await page.goto(origin + '/services/10/statistics?period=custom&start=2026-10-03&end=2026-10-01&timezone=UTC');
+        assert.equal(rejected.status(), 422);
+        assert.equal(await period.inputValue(), 'custom', 'Keep the selected date mode so the range can be corrected.');
+        assert.equal(await customDates.isVisible(), true);
+        assert.equal(await start.inputValue(), '2026-10-03');
+        assert.equal(await end.inputValue(), '2026-10-01');
+        await end.fill('2026-10-05');
+        const corrected = page.waitForResponse(response => new URL(response.url()).searchParams.get('end') === '2026-10-05');
+        await page.getByRole('button', {name: 'Apply dates'}).click();
+        assert.equal((await corrected).status(), 200);
+        assert.equal(new URL(page.url()).searchParams.get('start'), '2026-10-03');
+
+        const malformed = await page.goto(origin + '/services/10/statistics?period=custom&start=2026-02-30&end=2026-03-01&timezone=UTC');
+        assert.equal(malformed.status(), 422);
+        assert.equal(await period.inputValue(), 'custom');
+        assert.equal(await start.inputValue(), '', 'Impossible dates are not rendered as form values.');
+        assert.equal(await end.inputValue(), '2026-03-01');
+
         if (process.env.STATISTICS_FILTER_SCREENSHOT_DIR) {
             mkdirSync(process.env.STATISTICS_FILTER_SCREENSHOT_DIR, {recursive: true});
             await page.screenshot({path: resolve(process.env.STATISTICS_FILTER_SCREENSHOT_DIR, `statistics-filters-${width}-${colorScheme}.png`), fullPage: true});

@@ -599,11 +599,7 @@ while (($line = fgets(STDIN)) !== false) {
         }
         $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null,
-            storageInput: $query['mailbox_storage'] ?? null, storage: $data['savedMailboxStorage'] ?? null);
-        if (isset($query['mailbox_reference'])) {
-            $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, null, $query['forwarder_search'] ?? null,
-                mailboxReference: $query['mailbox_reference']);
-        }
+            mailboxReference: $query['mailbox_reference'] ?? null, storageInput: $query['mailbox_storage'] ?? null, storage: $data['savedMailboxStorage'] ?? null);
         if ($path === '/services/22' && isset($query['first_homepage'])) {
             $service['domains'] = [];
             $service['website']['import_jobs'] = [];

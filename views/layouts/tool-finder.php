@@ -45,6 +45,7 @@
         ['Subscriptions', 'recurring renewals billing'],
         ['Dashboard', 'home overview'],
         ['Websites', 'sites hosting'],
+        ['Saved pages', 'drafts unpublished changes versions'],
         ['Domains', 'domain names addresses'],
         ['Connect domain', 'change primary domain address'],
         ['Business email', 'mailboxes inboxes'],
