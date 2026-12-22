@@ -262,6 +262,34 @@
 .media-drop:focus-within, .media-drop:hover, .media-drop.is-dragging { outline: 2px solid currentColor; outline-offset: 2px; }
 .media-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .media-upload p { margin-top: .85rem; }
+.media-upload:has(.media-copy:not([hidden])) .media-drop { padding-block: .75rem; margin-bottom: .8rem; }
+.media-upload:has(.media-copy:not([hidden])) .media-drop svg { display: none; }
+.media-copy:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .7rem;
+    margin-bottom: 1rem;
+    padding: 1rem;
+    border: var(--canvas-rule);
+    border-radius: .85rem;
+    background: var(--studio-wash);
+    overflow-wrap: anywhere;
+}
+.media-copy :is(strong, p) { flex: 1 0 100%; min-width: 0; margin: 0; }
+.media-copy label { display: grid; flex: 1 1 11rem; gap: .3rem; font-size: .85rem; font-weight: 650; min-width: 0; }
+.media-copy :is(select, button) { min-height: 44px; max-width: 100%; }
+.media-copy select {
+    min-width: 0;
+    padding-inline: .45rem;
+    color: var(--studio-ink);
+    font-size: 1rem;
+    border-radius: .55rem;
+    border: 1px solid var(--studio-muted);
+    background: var(--studio-surface);
+}
+.media-copy .studio-button { color: var(--studio-accent); border-color: currentColor; background: var(--studio-surface); }
+.media-copy [role=status] { color: var(--studio-ink); font-weight: 600; }
 .visual-media footer {
     flex-wrap: wrap;
     justify-content: end;
