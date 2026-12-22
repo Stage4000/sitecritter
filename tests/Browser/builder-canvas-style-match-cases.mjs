@@ -81,6 +81,179 @@ export function registerStyleMatchCases({test, open, origin, base, publicOrigin}
             [['hero-invitation-running-start', undefined, undefined], ['split', 's16', undefined], ['stacked', 's0', 's0']]);
     });
 
+    test('Match styles alternates rendered backgrounds as one undoable change through checked publication', async t => {
+        const tools = await open(t, 1440, [
+            {type: 'content', heading: 'For the next edition', body: 'No public details', draft_only: true},
+            {type: 'content', heading: 'Studio map', body: 'Walk through the courtyard.', style: {spacing: 'roomy'}},
+            {type: 'content', heading: 'The last stop', body: 'Coffee and conversation.', style: {tone: 'dark'}},
+        ]);
+        const {page, editor, stack, ready, press, writes} = tools;
+        const original = await stack();
+        const view = await show(tools);
+        const {find, frame, row} = view;
+        const tones = () => frame.locator('[data-canvas-block]').evaluateAll(nodes => nodes.map(n => n.dataset.tone));
+        await find('mode="alternate"').press('Enter');
+        await view.ready();
+        assert.ok(await find('all').isChecked());
+        assert.ok(await row(3).isDisabled());
+        assert.deepEqual(await tones(), ['light', 'tint', 'light', 'tint', 'light']);
+        assert.equal(await frame.getByText('For the next edition').count(), 0);
+        await find('pair="light dark"').press('Space');
+        await view.ready();
+        assert.deepEqual(await tones(), ['light', 'dark', 'light', 'dark', 'light']);
+        await row(1).press('Space');
+        await view.ready();
+        assert.deepEqual(await tones(), ['light', 'tint', 'dark', 'light', 'dark']);
+        await find('reverse').press('Enter');
+        await view.ready();
+        assert.deepEqual(await tones(), ['dark', 'tint', 'light', 'dark', 'light']);
+        assert.equal(await find('count').innerText(), '2 blocks will change');
+        await find('original').press('Enter');
+        await view.ready();
+        assert.deepEqual(await tones(), ['dark', 'tint', 'light', 'light', 'dark']);
+        assert.ok(await find('apply').isDisabled());
+        assert.deepEqual(await stack(), original);
+        await find('original').press('Enter');
+        await view.ready();
+        await find('apply').press('Enter');
+        await ready();
+        const expected = structuredClone(original);
+        expected[4].style.tone = 'dark';
+        expected[5].style.tone = 'light';
+        assert.deepEqual(await stack(), expected);
+        assert.equal(await editor.locator('#visual-section').inputValue(), '4');
+        await press('Undo block change');
+        await ready();
+        assert.deepEqual(await stack(), original);
+        assert.ok(await tools.button('Undo block change').isDisabled());
+        await press('Redo block change');
+        await ready();
+        assert.deepEqual(await stack(), expected);
+        assert.deepEqual(writes(), []);
+        await press('Save draft');
+        await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        assert.deepEqual(writes().map(r => r.result.status), [200]);
+        await page.reload();
+        await ready();
+        assert.deepEqual(await stack(), expected);
+        await page.goto(origin + base + '/releases');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await page.getByRole('button', {name: 'Publish checked release'}).click();
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        assert.deepEqual(await page.locator('main [data-builder-block]').evaluateAll(nodes =>
+            nodes.map(n => n.dataset.tone)), ['dark', 'tint', 'light', 'dark', 'light']);
+        assert.equal(await page.locator('main [data-spacing=roomy][data-tone=dark]').count(), 1);
+        assert.equal(await page.locator('[data-match-picked],[data-alternating],.match-mode').count(), 0);
+        assert.equal(await page.getByText('No public details').count(), 0);
+    });
+
+    test('Match styles remembers separate selections and skips empty blocks when changing mode from the middle', async t => {
+        const tools = await open(t, 390, [{type: 'content', heading: 'More studios', body: 'Follow the path.'}], true);
+        const {editor, press, choose, ready, stack, writes} = tools;
+        await choose(2);
+        await press('Content');
+        for (const name of ['Heading', 'Body text']) {
+            await editor.getByRole('textbox', {name, exact: true}).fill('');
+        }
+        await ready();
+        await choose(1);
+        await press('Design');
+        const original = await stack();
+        const view = await show(tools);
+        const {find, row, frame, toggle, property} = view;
+        await property('tone').uncheck();
+        await row(0).check();
+        await view.ready();
+        await find('mode="alternate"').tap();
+        await view.ready();
+        assert.ok(await row(2).isDisabled());
+        assert.equal(await find('list').locator('li').count(), 4);
+        await find('pair="tint dark"').tap();
+        await view.ready();
+        await toggle.tap();
+        assert.deepEqual(await frame.locator('[data-canvas-block]').evaluateAll(nodes => nodes.map(n => n.dataset.tone)),
+            ['tint', 'dark', 'tint']);
+        await frame.locator('[data-canvas-block="1"]').tap();
+        await view.ready();
+        assert.deepEqual(await frame.locator('[data-match-picked]').evaluateAll(nodes => nodes.map(n => n.dataset.canvasBlock)),
+            ['0', '3']);
+        await toggle.tap();
+        await find('mode="copy"').tap();
+        await view.ready();
+        assert.equal(await find('list').locator('li').count(), 3);
+        assert.ok(await row(0).isChecked());
+        assert.ok(!(await row(2).isChecked()));
+        assert.ok(!(await property('tone').isChecked()));
+        await find('mode="alternate"').tap();
+        await view.ready();
+        assert.equal(await find('pair="tint dark"').getAttribute('aria-pressed'), 'true');
+        assert.ok(!(await row(1).isChecked()));
+        assert.ok(await row(3).isChecked());
+        await find('all').check();
+        await find('all').uncheck();
+        await view.ready();
+        assert.ok(await find('apply').isDisabled());
+        await find('close').tap();
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Match styles checks the selected pattern before Apply even when a response is stale', async t => {
+        const tools = await open(t);
+        const {page, stack, writes} = tools;
+        const original = await stack();
+        const {frame, ready, find} = await show(tools);
+        const old = await frame.locator('html').evaluate(el => el.outerHTML);
+        await page.route('**/builder/canvas', route => route.fulfill({json: {html: old}}), {times: 1});
+        await find('mode="alternate"').click();
+        await ready();
+        assert.ok(await find('apply').isDisabled());
+        assert.match(await find('note').textContent(), /did not match/);
+        await find('retry').press('Enter');
+        await ready();
+        assert.ok(await find('apply').isEnabled());
+        await page.locator('input[name=access_revision]').evaluate(el => { el.value = '87'; });
+        await find('apply').press('Enter');
+        assert.ok(await find('apply').isDisabled());
+        assert.match(await find('note').textContent(), /page changed/);
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Match styles shows real site colors and keeps every pattern readable at compact sizes', async t => {
+        const tools = await open(t);
+        const {page, writes} = tools;
+        const {panel, find, frame, ready} = await show(tools);
+        const palette = await frame.locator('[data-canvas-block]').evaluateAll(nodes =>
+            Object.fromEntries(nodes.map(n => [n.dataset.tone, getComputedStyle(n).backgroundColor])));
+        await find('mode="alternate"').press('Enter');
+        await ready();
+        const pairs = panel.locator('[data-match-pair]');
+        for (const reversed of [false, true]) {
+            if (reversed) await find('reverse').press('Enter');
+            for (const pair of await pairs.all()) {
+                const [a, b] = (await pair.getAttribute('data-match-pair')).split(' ');
+                const colors = reversed ? [b, a, b] : [a, b, a];
+                const actual = await pair.locator('i').evaluateAll(nodes => nodes.map(n => getComputedStyle(n).backgroundColor));
+                assert.deepEqual(actual, colors.map(tone => palette[tone]));
+            }
+        }
+        await ready();
+        for (const [width, height, zoom] of [[320, 568, 1], [568, 320, 1], [768, 900, 1], [1200, 800, 1], [320, 640, 2]]) {
+            await page.setViewportSize({width, height});
+            await page.emulateMedia({forcedColors: zoom === 2 ? 'active' : 'none'});
+            await page.evaluate(n => { document.documentElement.style.fontSize = (n * 100) + '%'; }, zoom);
+            const problems = await panel.evaluate(root => [root, ...root.querySelectorAll(
+                '.organize-sidebar, .match-properties, .match-mode, .match-pairs, button, [data-match-list] label'
+            )].filter(el => el.getClientRects().length && (el.scrollWidth > el.clientWidth + 1
+                || (el.matches('button') && (el.clientHeight < 42 || el.clientWidth < 42)))).map(el => el.outerHTML.slice(0, 120)));
+            assert.deepEqual(problems, [], width + ' / ' + zoom);
+            assert.ok(await pairs.evaluateAll(buttons => buttons.every(b => b.querySelector('.match-chip').clientWidth > 22)));
+        }
+        assert.deepEqual(writes(), []);
+    });
+
     test('Match styles clears absent edges and animation and keeps the separate style clipboard', async t => {
         const tools = await open(t);
         const {stack, ready, choose, press, writes} = tools;
