@@ -5,7 +5,7 @@
     $entryPath = ($template ?? null) === 'auth/login' ? '/login' : '/register';
     $offerDetails = static function (array $offer, bool $current = false): void { ?>
         <span class="plan-offer" data-offer="<?= (int) $offer['id'] ?>" data-includes-builder="<?= (int) $offer['builder'] ?>"
-              data-storage="<?= (int) $offer['storage'] ?>" data-monthly="<?= (int) $offer['cents'] ?>">
+              data-storage="<?= (int) $offer['storage'] ?>" data-monthly="<?= \App\Services\UsdAmount::minorUnits($offer['price']) ?>">
             <span class="plan-product"><?= e($offer['product']) ?></span>
             <span class="plan-rate">
                 <strong class="<?= $current ? 'site-auth-plan-name' : 'plan-option-name' ?>"><?= e($offer['name']) ?></strong>
