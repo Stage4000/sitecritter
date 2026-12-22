@@ -1,4 +1,4 @@
-import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=20261220';
+import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=20261222';
 
 const root = document.querySelector('.dashboard-recent');
 const dialog = document.querySelector('.directory-dialog');
@@ -54,7 +54,7 @@ function enableRecentPages(root, dialog) {
             return;
         }
         const url = location.origin + target;
-        const title = row.querySelector('h3').textContent;
+        const title = row.querySelector('h3').textContent + ' · ' + row.querySelector('.dashboard-recent-copy p bdi').textContent;
         stop = loadFrame(image, url, frame => {
             if (!frame) {
                 unavailable();
