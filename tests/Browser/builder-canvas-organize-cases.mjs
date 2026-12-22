@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerOrganizerMoves} from './builder-canvas-organize-move-cases.mjs';
 
 export function registerOrganizeCases({test, fixture, mount, origin, publicOrigin, base}) {
     const path = base + '/pages/1';
@@ -17,7 +18,7 @@ export function registerOrganizeCases({test, fixture, mount, origin, publicOrigi
     const form = {type: 'form', heading: 'Ask about dates', enabled: true, submit_label: 'Send',
         success_message: 'We will get back to you with dates.'};
 
-    async function start(t, {blocks = [hero, paddle, draft, lodging, form], serve, writes = [], width = 1440} = {}) {
+    async function start(t, {blocks = [hero, paddle, draft, lodging, form], serve, writes = [], width = 1440, touch = false} = {}) {
         const call = fixture(t);
         const before = await call({path});
         const result = await call({path, method: 'POST', form: {
@@ -26,7 +27,7 @@ export function registerOrganizeCases({test, fixture, mount, origin, publicOrigi
             content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
         }});
         assert.equal(result.status, 302, result.body.slice(0, 180));
-        const {context, requests, unexpected} = await mount(t, serve ? serve(call) : call, {width, js: true, dark: width < 500});
+        const {context, requests, unexpected} = await mount(t, serve ? serve(call) : call, {width, touch, js: true, dark: width < 500});
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
@@ -59,6 +60,8 @@ export function registerOrganizeCases({test, fixture, mount, origin, publicOrigi
         await frame.locator('main').waitFor({state: 'attached'});
         return {page, call, requests, editor, panel, item, list, input, frame, opener, stack, ready, verified, move, original};
     }
+
+    registerOrganizerMoves({test, start});
 
     test('Organize blocks moves a nonadjacent selection as one undoable edit and keeps nested fields intact', async t => {
         const {editor, panel, item, list, input, frame, stack, ready, verified, move, original} = await start(t);
