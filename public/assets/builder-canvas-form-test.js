@@ -1,5 +1,21 @@
 import {previewFrame} from './builder-canvas-preview.js?v=6';
 
+// Compare the displayed options before combining a sample answer with the
+// question from the draft. An older response can contain different choices.
+function sameQuestion(area, choice) {
+    const legend = area.querySelector('.contact-choice legend');
+    const options = [...area.querySelectorAll('input[type=radio]')];
+    if (!choice) return !legend && !options.length;
+    if (!legend || options.length !== choice.options.length + (choice.required ? 0 : 1)) return false;
+    const text = value => value.trim().replace(/\s+/g, ' ');
+    return text(legend.firstChild.textContent) === text(choice.label) && options.every((item, index) => {
+        if (item.name !== 'choice_answer' || item.required !== choice.required) return false;
+        if (index === choice.options.length) return item.value === '';
+        return item.value === String(index)
+            && text(item.closest('label').querySelector('span').textContent) === text(choice.options[index]);
+    });
+}
+
 // The canvas renderer only receives the owner's block. Trial input lives in
 // a sandboxed document with no form, POST target, attempt token or scripts.
 export function connectFormTest({dialog, signal, payload, render, prepare, saving}) {
@@ -20,7 +36,10 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
         const results = get('[data-test-results]');
         const inbox = get('[data-test-inbox]');
         const [fit, phone] = sizes.querySelectorAll('button');
-        const [confirmation, answer] = results.querySelectorAll('button');
+        const [confirmation, answer, compare] = results.querySelectorAll('button');
+        const details = get('[data-test-details]');
+        const fill = get('[data-test-fill]');
+        const clear = get('[data-test-clear]');
         const controller = new AbortController();
         const close = () => trial.close();
         signal.addEventListener('abort', close, {once: true});
@@ -42,10 +61,19 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
         fit.onclick = () => setSize(false);
         phone.onclick = () => setSize(true);
 
+        function escape(event) {
+            if (event.key === 'Escape' && !event.isComposing) {
+                event.preventDefault();
+                close();
+            }
+        }
+
         function start(doc, frame) {
             const area = doc.querySelector('#contact .contact-form');
             const send = area?.querySelector('button[type="button"]:disabled');
-            if (!send || doc.querySelector('form,script,input[type=hidden]')) throw new Error();
+            if (!send || doc.querySelector('form,script,input[type=hidden],iframe')
+                || !sameQuestion(area, block.choice)
+                || (block.submit_label?.trim() && send.textContent.trim() !== block.submit_label.trim())) throw new Error();
             doc.querySelectorAll('a').forEach(link => link.removeAttribute('href'));
             const field = name => area.querySelector('[name="' + name + '"]');
             const fields = [...area.querySelectorAll('input,textarea')];
@@ -53,52 +81,102 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                 input.disabled = false;
                 input.autocomplete = 'off';
             });
-            field('name').value = 'Sample visitor';
-            field('email').value = 'visitor@example.invalid';
-            field('message').value = 'Could you tell me more?';
-            send.disabled = false;
-            frame.hidden = false;
-            sizes.hidden = false;
-            const hint = 'Use “' + send.textContent.trim() + '” to preview the confirmation and inbox message.';
-            status.textContent = hint;
-            area.addEventListener('input', () => { status.textContent = hint; });
-            doc.addEventListener('keydown', e => {
-                if (e.key === 'Escape' && !e.isComposing) {
-                    e.preventDefault();
-                    close();
+            const hint = 'Use “' + send.textContent.trim() + '” to see the confirmation and inbox message.';
+            function announce(text, issue = false) {
+                status.toggleAttribute('data-issue', issue);
+                status.textContent = text;
+            }
+            function sample() {
+                field('name').value = 'Sample visitor';
+                field('email').value = 'visitor@example.invalid';
+                field('message').value = 'Could you tell me more?';
+            }
+            // The first rehearsal leaves the owner's question open. An explicit
+            // sample fills required answers as well, ready to try from scratch.
+            function reset(useSample) {
+                for (const input of fields) {
+                    if (input.type === 'radio') input.checked = false;
+                    else input.value = '';
                 }
-            });
+                if (useSample) {
+                    sample();
+                    const choice = area.querySelector('input[type=radio]:required');
+                    if (choice) choice.checked = true;
+                }
+                announce(useSample ? hint : 'Try the form as a new visitor. Use sample details only.');
+                field('name').focus();
+                field('name').select();
+            }
+            sample();
+            send.disabled = false;
+            frame.hidden = details.hidden = sizes.hidden = false;
+            clear.onclick = () => reset(false);
+            fill.onclick = () => reset(true);
+            announce(hint);
+            area.addEventListener('input', () => announce(hint));
+            doc.addEventListener('keydown', escape);
 
             const receipt = previewFrame('Sample visitor confirmation');
             receipt.hidden = true;
             receipt.srcdoc = source.querySelector('.contact-receipt iframe').dataset.receiptHtml;
             receipt.addEventListener('load', () => {
+                receipt.contentDocument?.addEventListener('keydown', escape);
                 const note = receipt.contentDocument?.querySelector('.site-note');
                 if (note && block.success_message?.trim()) note.textContent = block.success_message.trim();
             });
             paper.append(receipt);
-            function review(showInbox) {
-                inbox.hidden = !showInbox;
-                receipt.hidden = showInbox;
-                confirmation.setAttribute('aria-pressed', String(!showInbox));
-                answer.setAttribute('aria-pressed', String(showInbox));
+            function review(active) {
+                const both = active === compare;
+                inbox.hidden = active === confirmation;
+                receipt.hidden = active === answer;
+                paper.toggleAttribute('data-compare', both);
+                get('[data-test-visitor]').hidden = get('[data-test-owner]').hidden = !both;
+                for (const option of [confirmation, answer, compare]) {
+                    option.setAttribute('aria-pressed', String(option === active));
+                }
                 inbox.scrollTop = 0;
+                receipt.contentWindow?.scrollTo(0, 0);
             }
-            confirmation.onclick = () => review(false);
-            answer.onclick = () => review(true);
+            for (const option of [confirmation, answer, compare]) option.onclick = () => review(option);
+            function resize() {
+                const em = parseFloat(getComputedStyle(trial).fontSize);
+                const small = paper.clientWidth < Math.max(840, 54 * em) || paper.classList.contains('test-phone');
+                if (small && paper.hasAttribute('data-compare')) {
+                    review(confirmation);
+                    if (compare === document.activeElement) confirmation.focus();
+                }
+                compare.hidden = small;
+            }
+            const observer = new ResizeObserver(resize);
+            observer.observe(paper);
+            controller.signal.addEventListener('abort', () => observer.disconnect(), {once: true});
             back.onclick = () => {
+                review(confirmation);
                 receipt.hidden = inbox.hidden = back.hidden = results.hidden = true;
-                frame.hidden = sizes.hidden = status.hidden = false;
+                frame.hidden = sizes.hidden = details.hidden = status.hidden = false;
+                // Retain entries only in the visitor form between attempts.
+                for (const item of inbox.querySelectorAll('[data-sender],[data-contact-details],dt,dd,[data-message-copy]')) {
+                    item.textContent = '';
+                }
                 send.focus();
             };
             send.onclick = () => {
+                if (snapshot !== payload.value || saving.snapshot().paused) {
+                    announce('The draft changed. Close the test and open it again.', true);
+                    return;
+                }
                 for (const input of fields) {
-                    if (!input.reportValidity()) return;
-                    if (input.required && input.type !== 'radio' && !input.value.trim()) {
-                        input.focus();
-                        status.textContent = 'Fill in the required field to try your form.';
-                        return;
-                    }
+                    if (input.validity.valid && (!input.required || input.type === 'radio' || input.value.trim())) continue;
+                    const problem = {
+                        name: 'Enter a sample name.',
+                        email: 'Enter a valid sample email address.',
+                        choice_answer: 'Choose an answer to try your form.',
+                        message: 'Enter a sample message.',
+                    }[input.name] || 'Check the highlighted field.';
+                    announce(problem, true);
+                    input.focus();
+                    input.reportValidity();
+                    return;
                 }
                 const selected = area.querySelector('input[type=radio]:checked');
                 const label = selected?.value ? selected.closest('label').querySelector('span').textContent : '';
@@ -108,11 +186,12 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                 get('.sample-answer').hidden = !label;
                 get('.sample-answer dt').textContent = label ? block.choice.label : '';
                 get('.sample-answer dd').textContent = label;
-                frame.hidden = sizes.hidden = status.hidden = true;
+                frame.hidden = sizes.hidden = details.hidden = status.hidden = true;
                 back.hidden = results.hidden = false;
-                review(false);
-                confirmation.focus();
-                receipt.contentWindow?.scrollTo(0, 0);
+                resize();
+                const initial = compare.hidden ? confirmation : compare;
+                review(initial);
+                initial.focus();
             };
         }
 
