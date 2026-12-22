@@ -27,7 +27,7 @@ require __DIR__ . '/partials/store-estimate-start.php';
         <a class="site-link" href="<?= e($estimatePath) ?>/items/new">Add an item</a>
     </nav>
     <p><strong>Saved working version <?= e((string) $estimate['revision']) ?>.</strong> Edits below need a Save action.</p>
-    <?php if ($currentCopyId !== null): ?><p>A fixed copy matches this saved version. <a href="<?= e($estimatePath . '/copies/' . (int) $currentCopyId) ?>">View that fixed copy</a>.</p><?php else: ?><p>This working version has not been saved as a fixed copy.</p><?php endif; ?>
+    <?php if ($currentCopyId !== null): ?><p>A fixed copy matches this saved version. <a href="<?= e($estimatePath . '/copies/' . (int) $currentCopyId . ($listSuffix ?? '')) ?>">View that fixed copy</a>.</p><?php else: ?><p>This working version has not been saved as a fixed copy.</p><?php endif; ?>
     <form method="post" action="<?= e($estimatePath) ?>" class="estimate-editor" data-estimate-preview
           data-maximum-quantity="<?= \App\Services\StoreProducts::MAX_STOCK_QUANTITY ?>" data-maximum-total="<?= PHP_INT_MAX ?>"<?= $notice !== '' ? ' aria-describedby="estimate-notice"' : '' ?>>
         <?php require __DIR__ . '/partials/store-estimate-fields.php'; ?>
@@ -93,7 +93,7 @@ require __DIR__ . '/partials/store-estimate-start.php';
         <h2 class="h4" id="estimate-copies-heading">Fixed copy history</h2>
         <?php if ($copies === []): ?><p><?= $copyBefore === null ? 'No fixed copies yet. Add items, review their terms and choose Save fixed copy.' : 'No older fixed copies on this page.' ?></p><?php else: ?>
             <ul class="list-unstyled estimate-list"><?php foreach ($copies as $copy): ?><li class="card card-body">
-                <a class="estimate-title" href="<?= e($estimatePath . '/copies/' . (int) $copy['id']) ?>">Fixed copy <?= e((string) $copy['id']) ?> · <?= e($copy['title']) ?></a>
+                <a class="estimate-title" href="<?= e($estimatePath . '/copies/' . (int) $copy['id'] . ($listSuffix ?? '')) ?>">Fixed copy <?= e((string) $copy['id']) ?> · <?= e($copy['title']) ?></a>
                 <p class="mb-0"><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($copy['total_minor'])) ?> USD · Working version <?= e((string) $copy['draft_revision']) ?></p>
                 <p class="small mb-0">Saved <?= e($copy['created_at']) ?> (recorded time)</p>
             </li><?php endforeach; ?></ul>

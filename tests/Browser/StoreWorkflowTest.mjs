@@ -212,6 +212,29 @@ test('find stock exceptions across products and return to the filtered list on a
     await page.getByText('Out of stock',{exact:true}).filter({visible:true}).first().waitFor();
     assert.ok(responses.every(r=>r.status===200));
 });
+test('one keyboard action clears combined product filters and an older-page cursor', async t => {
+    const {page,fixture,responses}=await environment(t,320,false);
+    const list=base+'/products';
+    const saved=await fixture({method:'POST',path:list+'/new',form:productFields});
+    assert.equal(saved.status,302);
+    await page.goto(origin+list+'?q=Missing&availability=unavailable&option_stock=out&before=1');
+    await page.getByRole('heading',{name:'No older matching drafts',exact:true}).waitFor();
+    const reset=page.getByRole('link',{name:'Clear all product filters',exact:true});
+    assert.equal(await reset.count(),1);
+    await fits(page);
+    await keyboard(page,reset);
+    await page.waitForURL(origin+list+'#product-draft-filters');
+    await page.locator('#product-draft-filters:focus').waitFor();
+    await page.getByRole('link',{name:'Studio mug',exact:true}).waitFor();
+    assert.equal(await page.getByRole('searchbox',{name:'Find a product draft by name or SKU'}).inputValue(),'');
+    assert.equal(await page.getByLabel('Product availability setting',{exact:true}).inputValue(),'');
+    assert.equal(await page.getByLabel('Stock in product options',{exact:true}).inputValue(),'');
+    assert.equal(await reset.count(),0);
+    assert.ok(responses.every(r=>r.status===200));
+    assert.deepEqual(responses.at(-1).state,saved.state);
+    await fits(page);
+});
+
 test('edit and return to the same older filtered drafts without JavaScript', async t => {
     const { page, fixture, responses } = await environment(t, 390, false);
     for (let i = 1; i <= 26; ++i) {
@@ -711,6 +734,44 @@ test('a saved quote returns to the exact filtered product results without JavaSc
     await page.goto(origin+base+'/quotes/1'+invalid);
     assert.equal(await backToProducts().count(),0);
     assert.equal((await fixture({path:base+'/quotes/1?product_q=mug',customer:2})).status,404);
+    await fits(page);
+});
+
+test('adding a variant starts from and returns to the filtered stock page', {timeout:30000}, async t => {
+    const {page, fixture, responses} = await environment(t, 390, false);
+    const variants = product + '/variants';
+    assert.equal((await fixture({method:'POST', path:base+'/products/new', form:productFields})).status, 302);
+    for (let n = 1; n <= 26; n++) {
+        assert.equal((await fixture({method:'POST', path:variants+'/new', form:{
+            ...variantFields, name:'Glaze option '+n, sku:'GLAZE-'+n, stock_quantity:'0',
+        }})).status, 302);
+    }
+    const initial = await fixture({path:variants});
+    await page.goto(origin+variants+'?stock=out&q=glaze');
+    await keyboard(page, page.getByRole('link', {name:'Older variants', exact:true}));
+    await page.waitForURL(url=>url.pathname===variants && url.searchParams.has('before'));
+    const parameters = Object.fromEntries(new URL(page.url()).searchParams);
+    assert.equal(parameters.stock,'out');
+    assert.equal(parameters.q,'glaze');
+    assert.match(parameters.before,/^[1-9][0-9]*$/);
+    const open = page.getByRole('link', {name:'Add variant', exact:true});
+    const destination = new URL(await open.getAttribute('href'),origin);
+    assert.equal(destination.pathname, variants+'/new');
+    assert.deepEqual(Object.fromEntries(destination.searchParams),parameters);
+    await keyboard(page,open);
+    await page.waitForURL(destination.href);
+    const back = page.getByRole('link', {name:'Back to filtered variants',exact:true});
+    const returnUrl = new URL(await back.getAttribute('href'),origin);
+    assert.equal(returnUrl.pathname,variants);
+    assert.deepEqual(Object.fromEntries(returnUrl.searchParams),parameters);
+    await keyboard(page,back);
+    await page.waitForURL(returnUrl.href);
+    assert.equal(await page.getByRole('link', {name:'Glaze option 1',exact:true}).count(),1);
+    assert.equal(await page.getByRole('link', {name:'Glaze option 26',exact:true}).count(),0);
+    assert.deepEqual(responses.at(-1).state,initial.state);
+    await page.goto(origin+variants+'/new?before=https%3A%2F%2Fexample.invalid&stock=fake&q%5B%5D=glaze');
+    assert.equal(await page.getByRole('link', {name:'Back to variants and stock',exact:true}).getAttribute('href'),variants);
+    assert.deepEqual(responses.at(-1).state,initial.state);
     await fits(page);
 });
 
@@ -1220,6 +1281,20 @@ for(const [width,javascript] of [[390,false],[1440,true]])test(`saved date filte
     assert.equal(await page.locator('[data-quote-result-summary]').count(),0);
     await activate('Clear saved dates');await page.waitForURL(origin+base+'/quotes?q=MUG-01');
     await page.getByText('26 matching saved quotes',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Clear all quote filters',exact:true}).count(),0);
+    await from.fill(day);await through.fill(lastDay);await submit();
+    await page.waitForURL(url=>url.searchParams.get('saved_from')===day);
+    await activate('Older quotes');await page.waitForURL(url=>url.searchParams.has('before'));
+    const reset=page.getByRole('link',{name:'Clear all quote filters',exact:true});
+    assert.equal(await reset.count(),1);
+    assert.equal(await reset.getAttribute('href'),base+'/quotes');
+    await activate('Clear all quote filters');
+    await page.waitForURL(origin+base+'/quotes');
+    await page.getByText('27 saved quotes',{exact:true}).waitFor();
+    await page.getByText('Filter quotes',{exact:true}).press('Enter');
+    assert.equal(await reset.count(),0);
+    assert.equal(await search.inputValue(),'');
+    assert.equal(await from.inputValue(),'');assert.equal(await through.inputValue(),'');
     await fits(page);assert.deepEqual(responses.at(-1).state,before);
     assert.equal(before.jobs,0);assert.deepEqual(before.published,['.','..']);
 });

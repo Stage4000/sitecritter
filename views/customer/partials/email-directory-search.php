@@ -14,6 +14,9 @@ $mailboxDomains = $emailDirectory['mailboxDomains'] ?? [];
 $storageReview = !empty($emailDirectory['storageReview']);
 $directoryFiltered = $directoryQuery !== '' || ($isMailboxDirectory && ($mailboxState !== '' || $mailboxDomain !== '' || $storageReview || !empty($emailDirectory['exactMailbox'])));
 $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_search';
+// Keep only the exact mailbox already resolved within this email service.
+$selectedMailboxReference = !$isMailboxDirectory && !empty($emailDirectory['exactMailbox']) && count($emailDirectory['mailboxes']) === 1
+    ? \App\Services\CustomerSupportGrants::id($emailDirectory['mailboxes'][0]['id'] ?? null) : null;
 ?>
 <?php if ($directoryTotal > 1 || $directoryFiltered): ?>
     <form method="get" action="<?= e($directoryPath . $directoryAnchor) ?>" role="search" aria-label="<?= e($directoryLabel) ?>" class="mb-3">
@@ -31,6 +34,12 @@ $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_searc
         <?php endif; ?>
         <?php if (!$isMailboxDirectory && $emailDirectory['mailboxPage'] > 1): ?>
             <input type="hidden" name="mailbox_page" value="<?= $emailDirectory['mailboxPage'] ?>">
+        <?php endif; ?>
+        <?php if ($selectedMailboxReference !== null): ?>
+            <input type="hidden" name="mailbox_reference" value="<?= $selectedMailboxReference ?>">
+            <?php foreach (($emailDirectory['mailboxListQuery'] ?? []) as $key => $value): ?>
+                <input type="hidden" name="<?= e($key) ?>" value="<?= e((string)$value) ?>">
+            <?php endforeach; ?>
         <?php endif; ?>
         <label class="form-label" for="<?= e($directoryParam) ?>"><?= e($directoryLabel) ?></label>
         <div class="d-flex flex-wrap gap-2">
@@ -64,6 +73,10 @@ $otherDirectoryParam = $isMailboxDirectory ? 'forwarder_search' : 'mailbox_searc
                 if (!$isMailboxDirectory && $storageReview) $retained['mailbox_storage'] = 'review';
                 if (!$isMailboxDirectory && $mailboxDomain !== '') $retained['mailbox_domain'] = $mailboxDomain;
                 if (!$isMailboxDirectory && $emailDirectory['mailboxPage'] > 1) $retained['mailbox_page'] = $emailDirectory['mailboxPage'];
+                if ($selectedMailboxReference !== null) {
+                    $retained['mailbox_reference'] = $selectedMailboxReference;
+                    $retained += $emailDirectory['mailboxListQuery'] ?? [];
+                }
                 $otherDirectoryFilter = $retained === [] ? '' : '?' . http_build_query($retained, '', '&', PHP_QUERY_RFC3986);
                 ?>
                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"

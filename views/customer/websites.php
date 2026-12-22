@@ -2,6 +2,10 @@
 if (($template ?? null) === 'customer/websites' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$directory] = $scope('directory');
 }
+if (isset($directory['page_library'])) {
+    require __DIR__ . '/partials/website-saved-pages.php';
+    return;
+}
 $sites = $directory['sites'];
 $search = $directory['query'];
 $tool = $directory['tool'];
@@ -20,7 +24,7 @@ $directoryUrl = static function (array $changes = []) use ($path, $tool, $search
 $hasPreview = false;
 ?>
 <div class="container site-workspace site-directory py-3">
-    <link rel="stylesheet" href="/assets/website-directory.css?v=20261219">
+    <link rel="stylesheet" href="/assets/website-directory.css?v=20261221">
     <a class="directory-back" href="<?= e($directory['back_url']) ?>">
         <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10H3m6 6-6-6 6-6"/></svg>
         <?= e($directory['back_label']) ?>
@@ -37,10 +41,18 @@ $hasPreview = false;
             <?php endif; ?>
         </div>
         <?php if ($source === null): ?>
-            <a class="btn btn-primary" href="/catalog?category=websites">
-                <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3v14M3 10h14"/></svg>
-                Add website
-            </a>
+            <nav class="directory-actions" aria-label="Website actions">
+                <?php if (\App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+                    <a class="btn btn-outline-secondary" href="/websites?view=pages">
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="3" width="14" height="15" rx="2"/><path d="M3 6v13a2 2 0 0 0 2 2h12M10 8h8m-8 4h5"/></svg>
+                        Saved pages
+                    </a>
+                <?php endif; ?>
+                <a class="btn btn-primary" href="/catalog?category=websites">
+                    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3v14M3 10h14"/></svg>
+                    Add website
+                </a>
+            </nav>
         <?php endif; ?>
     </header>
     <form method="get" action="<?= e($path) ?>#website-results" role="search" aria-label="Find a website" id="directory-search-form">
@@ -81,16 +93,7 @@ $hasPreview = false;
                     <a href="<?= e($directoryUrl(['show' => $key])) ?>"<?= $show === $key ? ' aria-current="true"' : '' ?>><?= $label ?></a>
                 <?php endforeach; ?>
             </nav>
-            <nav aria-label="Website layout">
-                <?php foreach (['cards' => 'Cards', 'list' => 'List'] as $key => $label): ?>
-                    <a href="<?= e($directoryUrl(['layout' => $key] + ($directory['position'] ?? []))) ?>"<?= $layout === $key ? ' aria-current="true"' : '' ?>>
-                        <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7">
-                            <path d="<?= $key === 'cards' ? 'M2 2h6v6H2zM12 2h6v6h-6zM2 12h6v6H2zM12 12h6v6h-6z' : 'M2 4h2m3 0h11M2 10h2m3 0h11M2 16h2m3 0h11' ?>"/>
-                        </svg>
-                        <span><?= $label ?></span>
-                    </a>
-                <?php endforeach; ?>
-            </nav>
+            <?php require __DIR__ . '/partials/website-layout.php'; ?>
         </div>
         <?php if ($directory['notice'] !== '' || !$sites): ?>
             <div class="directory-empty">
@@ -224,6 +227,6 @@ $hasPreview = false;
         <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
     <?php if ($source === null || $hasPreview): ?>
-        <script type="module" src="/assets/website-directory.js?v=20261220"></script>
+        <script type="module" src="/assets/website-directory.js?v=20261221"></script>
     <?php endif; ?>
 </div>

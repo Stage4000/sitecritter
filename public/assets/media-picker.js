@@ -76,6 +76,14 @@
     });
     const library = document.querySelector('[data-media-library]');
     if (!library) return;
+    // The description review takes place in another tab. Don't reload on focus
+    // or assume a save succeeded while an upload may be in progress here.
+    const editDefault = library.querySelector('[data-media-default]');
+    const refreshUses = editDefault?.querySelector('[data-media-refresh-uses]');
+    if (refreshUses) {
+        editDefault.addEventListener('submit', () => { refreshUses.hidden = false; });
+        refreshUses.addEventListener('click', () => window.location.reload());
+    }
     // Bypass dozens of card controls without replacing the picker request fragment.
     library.querySelector('[data-media-skip]')?.addEventListener('click', event => {
         const link = library.querySelector('#media-pages a');
@@ -98,6 +106,7 @@
         const retry = inspector.querySelector('[data-media-retry]');
         const zoom = inspector.querySelector('[data-media-zoom]');
         const use = inspector.querySelector('[data-media-use]');
+        const placements = inspector.querySelector('[data-media-inspect-uses]');
         let index = 0;
         let returnToPhoto = true;
 
@@ -111,6 +120,12 @@
             index = (next + photos.length) % photos.length;
             const card = photos[index].closest('.media-card');
             position.textContent = (index + 1) + ' / ' + photos.length;
+            if (placements) {
+                const link = card.querySelector('[data-media-uses-link]');
+                placements.hidden = !link;
+                if (link) placements.href = link.href;
+                else placements.removeAttribute('href');
+            }
             title.textContent = card.querySelector('h2').textContent;
             caption.textContent = card.querySelector('.media-caption').textContent;
             specs.textContent = card.querySelector('.media-specs').textContent.trim();
@@ -163,6 +178,12 @@
             if (inspector.open) return;
             stage.replaceChildren();
             if (returnToPhoto) photos[index].focus();
+        });
+        placements?.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            // The report may already be on the page. Let the fragment focus it.
+            returnToPhoto = false;
+            inspector.close();
         });
         use.addEventListener('click', () => {
             const card = photos[index].closest('.media-card');

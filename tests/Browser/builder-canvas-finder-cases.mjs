@@ -65,7 +65,10 @@ export function registerFinderCases({test, start, fixture, mount, origin, public
         assert.deepEqual(await stack(), before);
         assert.ok(await editor.locator('[data-canvas-undo]').isDisabled());
         assert.ok(await editor.isVisible());
-        assert.equal(await editor.locator('.canvas-finder').count(), 0);
+        // Native dialog close delivers its cleanup event after the Escape input.
+        const finderPanel = editor.locator('.canvas-finder');
+        await finderPanel.waitFor({state: 'detached', timeout: 1500});
+        assert.equal(await finderPanel.count(), 0);
         assert.equal(await page.locator('dialog[open]').count(), 1);
     });
 

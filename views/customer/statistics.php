@@ -16,7 +16,7 @@ if (($template ?? null) === 'customer/statistics' && isset($scope) && $scope ins
     [$siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks] = $scope('siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks');
     [$siteNavigationSection, $state, $stateText, $stateTitle, $statisticsComparisonExportQuery] = $scope('siteNavigationSection', 'state', 'stateText', 'stateTitle', 'statisticsComparisonExportQuery');
     [$statisticsCompleteSubrange, $statisticsDailyExportQuery, $statisticsPreviousSubrange, $statisticsSourceRecovery, $statisticsSourceZone] = $scope('statisticsCompleteSubrange', 'statisticsDailyExportQuery', 'statisticsPreviousSubrange', 'statisticsSourceRecovery', 'statisticsSourceZone');
-    [$statisticsSourceRangeQuery] = $scope('statisticsSourceRangeQuery');
+    [$statisticsOpenTable, $statisticsRejectedDates, $statisticsSourceRangeQuery, $statisticsSourceRangeTable] = $scope('statisticsOpenTable', 'statisticsRejectedDates', 'statisticsSourceRangeQuery', 'statisticsSourceRangeTable');
     [$syntheticPreview, $value, $visitorScale, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('syntheticPreview', 'value', 'visitorScale', 'workspaceArticleIndex', 'workspaceBuilderEditor');
     [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
     [$zone] = $scope('zone');
@@ -193,7 +193,12 @@ require __DIR__ . '/partials/statistics-style.php';
         </p>
         <nav class="stats-periods" aria-label="Report periods">
             <?php if (($statisticsSourceRangeQuery ?? null) !== null): ?>
-                <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsSourceRangeQuery) ?>#statistics-traffic-table">Back to the original date range</a>
+                <?php [$tableQuery, $tableAnchor] = match ($statisticsSourceRangeTable ?? null) {
+                    'previous' => ['&table=previous', 'statistics-previous-daily'],
+                    'paired' => ['&table=paired', 'statistics-paired-days'],
+                    default => ['', 'statistics-traffic-table'],
+                }; ?>
+                <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsSourceRangeQuery . $tableQuery) ?>#<?= e($tableAnchor) ?>">Back to the original date range</a>
             <?php endif; ?>
             <?php if (($previousQuery = $period->adjacentQuery(false)) !== null): ?>
                 <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($previousQuery) ?>">Previous period</a>
@@ -210,13 +215,13 @@ require __DIR__ . '/partials/statistics-style.php';
                 <span id="statistics-period-label">Period</span>
                 <select name="period" aria-labelledby="statistics-period-label">
                     <?php foreach (['7'=>'Last 7 days','30'=>'Last 30 days','custom'=>'Custom range'] as $value=>$label): ?>
-                        <option value="<?= e($value) ?>" <?= $period->preset === (string) $value ? 'selected' : '' ?>><?= e($label) ?></option>
+                        <option value="<?= e($value) ?>" <?= (($statisticsRejectedDates ?? null) !== null ? 'custom' : $period->preset) === (string) $value ? 'selected' : '' ?>><?= e($label) ?></option>
                     <?php endforeach; ?>
                 </select>
             </label>
             <div class="stats-custom-dates" data-statistics-custom-dates>
-                <label>Start (custom only)<input type="date" name="start" value="<?= e($period->start->format('Y-m-d')) ?>"></label>
-                <label>End (custom only)<input type="date" name="end" value="<?= e($period->end->format('Y-m-d')) ?>"></label>
+                <label>Start (custom only)<input type="date" name="start" value="<?= e($statisticsRejectedDates['start'] ?? $period->start->format('Y-m-d')) ?>"></label>
+                <label>End (custom only)<input type="date" name="end" value="<?= e($statisticsRejectedDates['end'] ?? $period->end->format('Y-m-d')) ?>"></label>
             </div>
             <label>Reporting timezone
                 <input name="timezone" value="<?= e($period->timezone) ?>" list="statistics-zones" maxlength="100" required>
@@ -401,7 +406,7 @@ require __DIR__ . '/partials/statistics-style.php';
                 $isPrevious = $label === 'Previous period';
                 if ($isPrevious && !$hasPreviousDaily) { continue; } ?>
                 <details id="<?= $isPrevious ? 'statistics-previous-daily' : 'statistics-traffic-table' ?>"
-                         <?= $isPrevious ? '' : 'tabindex="-1"' ?><?= !$isPrevious && !$blankChart ? ' open' : '' ?>>
+                         tabindex="-1"<?= ($isPrevious ? ($statisticsOpenTable ?? null) === 'previous' : !$blankChart) ? ' open' : '' ?>>
                     <summary><?= $isPrevious ? 'Previous period daily totals' : 'Traffic data table' ?></summary>
                     <table>
                         <?php if ($isPrevious): ?>
@@ -417,7 +422,7 @@ require __DIR__ . '/partials/statistics-style.php';
                             <tr>
                                 <th scope="row">
                                     <?php if ($singleDay !== null): ?>
-                                        <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($singleDay) ?>"><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time><span class="visually-hidden">, open day report</span></a>
+                                        <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($singleDay . ($isPrevious ? '&range_table=previous' : '')) ?>"><time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time><span class="visually-hidden">, open day report</span></a>
                                     <?php else: ?>
                                         <time datetime="<?= e($row['date']) ?>"><?= e($row['date']) ?></time>
                                     <?php endif; ?>
@@ -432,7 +437,7 @@ require __DIR__ . '/partials/statistics-style.php';
                 </details>
             <?php endforeach; ?>
             <?php if ($canPairDays): ?>
-                <details id="statistics-paired-days">
+                <details id="statistics-paired-days" tabindex="-1"<?= ($statisticsOpenTable ?? null) === 'paired' ? ' open' : '' ?>>
                     <summary>Compare page views day by day</summary>
                     <table>
                         <caption>Views for the first day of each period, then the second, and so on. Dates use <?= e($period->timezone) ?>.</caption>
@@ -444,8 +449,8 @@ require __DIR__ . '/partials/statistics-style.php';
                             $previousDayQuery = $savedPilot && ($prior['views'] ?? null) !== null ? $period->singleDayWithRangeQuery($index, true) : null;
                             $difference = is_int($day['views']) && is_int($prior['views'] ?? null) ? $day['views'] - $prior['views'] : null; ?>
                             <tr>
-                                <th scope="row"><?php if ($selectedDayQuery !== null): ?><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($selectedDayQuery) ?>"><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><span class="visually-hidden">, open day report</span></a><?php else: ?><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><?php endif; ?><br><?= $number($day['views']) ?> views</th>
-                                <td data-metric="Previous day"><?php if ($prior !== null): ?><?php if ($previousDayQuery !== null): ?><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($previousDayQuery) ?>"><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><span class="visually-hidden">, open day report</span></a><?php else: ?><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><?php endif; ?><br><?= $number($prior['views']) ?> views<?php else: ?>Unavailable<?php endif; ?></td>
+                                <th scope="row"><?php if ($selectedDayQuery !== null): ?><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($selectedDayQuery . '&range_table=paired') ?>"><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><span class="visually-hidden">, open day report</span></a><?php else: ?><time datetime="<?= e($day['date']) ?>"><?= e($day['date']) ?></time><?php endif; ?><br><?= $number($day['views']) ?> views</th>
+                                <td data-metric="Previous day"><?php if ($prior !== null): ?><?php if ($previousDayQuery !== null): ?><a href="/services/<?= e($site['id']) ?>/statistics?<?= e($previousDayQuery . '&range_table=paired') ?>"><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><span class="visually-hidden">, open day report</span></a><?php else: ?><time datetime="<?= e($prior['date']) ?>"><?= e($prior['date']) ?></time><?php endif; ?><br><?= $number($prior['views']) ?> views<?php else: ?>Unavailable<?php endif; ?></td>
                                 <td data-metric="Change"><?= $difference === null ? 'Unavailable' : ($difference === 0 ? 'No change' : $number(abs($difference)) . ($difference > 0 ? ' more' : ' fewer')) ?></td>
                             </tr>
                         <?php endforeach; ?>

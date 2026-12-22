@@ -22,12 +22,14 @@ $stockFilter = $stockFilter ?? '';
 $stockFilterInvalid = $stockFilterInvalid ?? false;
 $variantSearch = $variantSearch ?? '';
 $variantSearchInvalid = $variantSearchInvalid ?? false;
-$variantListUrl = static function (?int $cursor = null, ?int $variantId = null) use ($variantsPath, $stockFilter, $variantSearch): string {
+$variantListSuffix = static function (?int $cursor = null) use ($stockFilter, $variantSearch): string {
     $query = $stockFilter === '' ? [] : ['stock' => $stockFilter];
     if ($variantSearch !== '') { $query['q'] = $variantSearch; }
     if ($cursor !== null) { $query['before'] = $cursor; }
-    return $variantsPath . ($variantId === null ? '' : '/' . $variantId) . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
+    return $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
 };
+$variantListUrl = static fn (?int $cursor = null, ?int $variantId = null): string =>
+    $variantsPath . ($variantId === null ? '' : '/' . $variantId) . $variantListSuffix($cursor);
 $worksheetQuery = [];
 if ($stockFilter !== '') { $worksheetQuery['stock'] = $stockFilter; }
 if ($variantSearch !== '') { $worksheetQuery['q'] = $variantSearch; }
@@ -37,7 +39,7 @@ $worksheetUrl = $variantsPath . '/stock-count' . ($worksheetQuery === [] ? '' : 
     <?php
     $storePageTitle = 'Variants and stock';
     $storePageDescription = 'Manage saved options and on-hand quantities, or review retained stock records.';
-    $storePageAction = ['href' => $variantsPath . '/new', 'label' => 'Add variant'];
+    $storePageAction = ['href' => $variantsPath . '/new' . $variantListSuffix($before), 'label' => 'Add variant'];
     $storeNavigationSection = 'products';
     require __DIR__ . '/partials/store-workspace.php';
     ?>

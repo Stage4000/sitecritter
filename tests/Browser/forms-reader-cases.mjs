@@ -270,6 +270,36 @@ export function registerReaderCases({test, environment, startFixture, checkWidth
         assert.deepEqual(unexpected,[]);
     });
 
+    test('Inbox reader refreshes a changed message in the same filtered list without submitting', async t => {
+        const {page, fixture, unexpected} = await environment(t, {width:320, javascript:true});
+        await fixture({...list, seedInbox:true});
+        const filter = {q:'Sample visitor', before:'26', organize:'1'};
+        const url = inbox+'?'+new URLSearchParams(filter);
+        const posts = [];
+        page.on('request', req => { if (req.method() === 'POST') posts.push(req.url()); });
+        await page.goto(url);
+        await page.locator('input[value="24:0"]').check();
+        const dialog = reader(page);
+        await open(page,25).press('Enter');
+        await loaded(dialog,'Sample visitor 25');
+        assert.equal(await dialog.getByRole('button',{name:/Refresh inbox/}).isVisible(),false);
+        await press(dialog,'Next message');
+        await loaded(dialog,'Sample visitor 24');
+        const changed = await fixture({...list, method:'POST', path:list.path+'/25/inbox-status',
+            form:{_csrf:'fixture-forms-token',revision:'0',action:'archive'}});
+        assert.equal(changed.status,302);
+        await press(dialog,'Previous message');
+        await dialog.getByText(/message changed/).waitFor();
+        await checkFit(dialog);
+        await Promise.all([page.waitForEvent('domcontentloaded'),press(dialog,'Refresh inbox and clear selection')]);
+        assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),filter);
+        assert.equal(await dialog.count(),0);
+        assert.equal(await page.locator('#website-message-25').count(),0);
+        assert.equal(await page.locator('input[value="24:0"]').isChecked(),false);
+        assert.deepEqual(posts,[]);
+        assert.deepEqual(unexpected,[]);
+    });
+
     test('Inbox reader keeps arbitrary visitor text inert and usable with enlarged text', async t => {
         const {page, fixture, controls, unexpected} = await environment(t, {width:320, javascript:true});
         controls.enlargeText = true;

@@ -13,6 +13,7 @@ use App\Services\BuilderPageSubmission;
 use App\Services\BuilderSettingsSubmission;
 use App\Services\BuilderPageValidationException;
 use App\Services\CustomerSupportGrants;
+use App\Services\WebsitePageLibrary;
 use RuntimeException;
 
 class BuilderController
@@ -440,8 +441,8 @@ class BuilderController
         }
         $serviceId = self::revisionId($request->route('id'));
         $pageId = self::revisionId($request->route('pageId'));
-        $fromDashboard = $request->input('preview_from') === 'dashboard';
-        if ($fromDashboard && ($request->input('embedded') !== '1' || $request->input('reviewed_revision') === null
+        $ownerPreview = in_array($request->input('preview_from'), ['dashboard', 'pages'], true);
+        if ($ownerPreview && ($request->input('embedded') !== '1' || $request->input('reviewed_revision') === null
             || $request->input('access_preview', 'visitor') !== 'visitor' || $request->input('history_revision') !== null
             || !in_array('customer', $roles, true) || !\App\Services\PlatformSuperAdmin::isDirectSession())) {
             return new Response('', 404, ['Cache-Control' => 'private, no-store']);
@@ -480,6 +481,10 @@ class BuilderController
                 : new Response('', 404, $fontHeaders);
         }
 
+        if ($request->input('preview_from') === 'pages'
+            && !WebsitePageLibrary::canPreview($this->app->db()->pdo(), (int) $user['customer_id'], $serviceId, $pageId)) {
+            return new Response('', 404, $font === null ? $previewHeaders : $fontHeaders);
+        }
         try {
             $document = $this->app->builder()->previewDocument(
                 (int) $user['customer_id'],
@@ -500,6 +505,7 @@ class BuilderController
             [$returnUrl, $returnText, $message] = match ($embedded ? $request->input('preview_from') : null) {
                 'dashboard' => ['/dashboard#dashboard-recent-heading', 'Return to dashboard',
                     'This saved page changed since your dashboard was loaded.'],
+                'pages' => ['/websites?view=pages', 'Return to saved pages', 'This saved page changed since your page list was loaded.'],
                 'websites' => ['/websites', 'Return to Websites', 'This saved homepage changed since your website list was loaded.'],
                 default => ['/services/' . $serviceId . '/builder/releases#release-saved-pages', 'Reopen the release review',
                     'This saved page changed after you opened the release review.'],

@@ -128,9 +128,9 @@ $plannerMonthName = (new DateTimeImmutable($query->month . '-01', new DateTimeZo
 <a class="site-link" href="<?= e($todayUrl) ?>">Go to today</a>
 <?php endif; ?>
 <?php foreach ([-1=>'Previous month', 1=>'Next month'] as $direction=>$label): ?>
-<?php $adjacent = $query->adjacentMonth($direction); if ($adjacent !== null): ?><a class="site-link" href="<?= e($query->url((int)$service['id'], ['month'=>$adjacent, 'day'=>$adjacent.'-01', 'after'=>null, 'draft_before'=>null])) ?>"><?= e($label) ?></a><?php endif; ?>
+<?php $adjacent = $query->adjacentMonth($direction); if ($adjacent !== null): ?><a class="site-link" href="<?= e($query->url((int)$service['id'], ['month'=>$adjacent, 'day'=>$adjacent.'-01', 'after'=>null, 'draft_before'=>null])) ?>#planner-plans"><?= e($label) ?></a><?php endif; ?>
 <?php endforeach; ?>
-<?php if ($query->after !== null): ?><a class="site-link" href="<?= e($query->url((int)$service['id'], ['after'=>null])) ?>">First plan page</a><?php endif; ?>
+<?php if ($query->after !== null): ?><a class="site-link" href="<?= e($query->url((int)$service['id'], ['after'=>null])) ?>#planner-plans">First plan page</a><?php endif; ?>
 </nav>
 <p><?= (int)$total ?> matching private plans in this month. Showing <?= count($plans) ?> on this page, up to 100 at a time. The calendar shows this page’s plans; use More plans for the remainder.</p>
 <?php if ($notice === '' && $plannerActionsAllowed): ?>

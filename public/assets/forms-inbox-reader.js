@@ -58,6 +58,7 @@
         const confirm = get('[data-confirm]');
         const toggleList = get('[data-list]');
         const retry = get('[data-retry]');
+        const refresh = get('[data-refresh-inbox]');
         const compact = window.matchMedia('(max-width: 47rem)');
         let current = start;
         let request;
@@ -143,6 +144,7 @@
             // Drop the previous contact and body even when the next request fails.
             get('article').replaceWith(source.content.querySelector('article').cloneNode(true));
             retry.hidden = true;
+            refresh.hidden = true;
             pane.scrollTop = 0;
             status.classList.remove('visually-hidden');
             status.textContent = 'Opening message…';
@@ -167,6 +169,8 @@
                 if ([400, 403, 404, 409].includes(response.status)) {
                     select(entry, false);
                     status.textContent = 'This message changed or is no longer available here. Refresh the inbox to check for updates.';
+                    refresh.textContent = selected.size ? 'Refresh inbox and clear selection' : 'Refresh inbox';
+                    refresh.hidden = false;
                     return;
                 }
                 if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== type) throw new Error();
@@ -249,6 +253,10 @@
         retry.addEventListener('click', () => {
             pane.focus();
             read(current);
+        });
+        refresh.addEventListener('click', () => {
+            for (const entry of selected) select(entry, false);
+            window.location.reload();
         });
         check.addEventListener('change', () => {
             select(entries[current], check.checked);

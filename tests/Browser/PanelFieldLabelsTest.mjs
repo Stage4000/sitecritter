@@ -41,7 +41,7 @@ async function open(t, entry, width = 390, { javaScriptEnabled = false, expandDe
         if (url.pathname === '/assets/article-body.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/article-body.css', import.meta.url))});
         if (url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/paid-member-workspace.css', import.meta.url))});
         if (url.pathname === '/assets/builder-sections.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/builder-sections.css', import.meta.url))});
-        if (['/assets/block-studio.css', '/assets/media-library.css', '/assets/customer-directory.css',
+        if (['/assets/website-directory.css', '/assets/saved-page-preview.css', '/assets/block-studio.css', '/assets/media-library.css', '/assets/customer-directory.css',
             '/support/inbox.css', '/assets/staff-support-inbox.css', '/support/batch-triage.css',
             '/assets/builder-starters.css', '/assets/paid-access-workspace.css'].includes(url.pathname)) {
             return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });

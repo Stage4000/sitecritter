@@ -22,6 +22,7 @@
             <div class="reader-pane" tabindex="0" role="region" aria-label="Message contents">
                 <p class="reader-status" role="status"></p>
                 <button type="button" data-retry class="btn btn-outline-secondary" hidden>Try again</button>
+                <button type="button" data-refresh-inbox class="btn btn-outline-secondary" hidden>Refresh inbox</button>
                 <article hidden>
                     <div class="reader-sender">
                         <span class="reader-avatar" aria-hidden="true"></span>

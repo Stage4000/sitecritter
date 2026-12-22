@@ -68,7 +68,7 @@ final class StoreEstimatesController
     {
         $estimates = $this->app->storeEstimates();
         $links = $this->links($service, $id);
-        if ($mode === 'copy' || $mode === 'reuse') {
+        if ($mode === 'reuse') {
             return $estimates->copy($customer, $service, $id ?? 0, $this->identifier($request->route('copyId'))) + $links;
         }
         if ($mode === 'review' || $mode === 'remove') {
@@ -76,7 +76,7 @@ final class StoreEstimatesController
         }
         $before = $this->optionalId($request->input('before'));
         $search = '';
-        if (in_array($mode, ['index', 'detail', 'add'], true)) {
+        if (in_array($mode, ['index', 'detail', 'add', 'copy'], true)) {
             $value = $request->input('q', '');
             if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > 80
                 || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
@@ -84,15 +84,15 @@ final class StoreEstimatesController
             }
             $search = trim($value);
         }
+        if ($mode === 'copy') {
+            return $estimates->copy($customer, $service, $id ?? 0, $this->identifier($request->route('copyId')))
+                + $links + ['listSuffix' => self::listSuffix($search, $before)];
+        }
         $context = $estimates->workspace($customer, $service, $id, $before,
             $this->optionalId($request->input('copy_before')), $search);
         if ($mode === 'index' || $mode === 'detail') {
-            $listParams = [];
-            if ($search !== '') { $listParams['q'] = $search; }
             $listBefore = $mode === 'index' ? $this->optionalId($context['before'] ?? null) : $before;
-            if ($listBefore !== null) { $listParams['before'] = $listBefore; }
-            $listSuffix = $listParams === [] ? '' : '?' . http_build_query($listParams, '', '&', PHP_QUERY_RFC3986);
-            return $context + $links + ['listSearch' => $search, 'listSuffix' => $listSuffix];
+            return $context + $links + ['listSearch' => $search, 'listSuffix' => self::listSuffix($search, $listBefore)];
         }
         if ($mode !== 'add') { return $context + $links; }
         $product = $this->optionalId($request->input('product') ?? $request->input('product_id'));
@@ -108,6 +108,13 @@ final class StoreEstimatesController
             return array_replace($context, $choices, $links, ['pickerMode' => 'variants', 'pickerSearch' => $search, 'selectedProduct' => $product]);
         }
         return $context + $links + ['pickerMode' => 'form', 'current' => $current, 'selectedProduct' => $product, 'selectedVariant' => $variant, 'pickerSearch' => $search, 'pickerBefore' => $before];
+    }
+
+    private static function listSuffix(string $search, ?int $before): string
+    {
+        $listParams = $search === '' ? [] : ['q' => $search];
+        if ($before !== null) { $listParams['before'] = $before; }
+        return $listParams === [] ? '' : '?' . http_build_query($listParams, '', '&', PHP_QUERY_RFC3986);
     }
 
     private function mutate(Request $request, string $action): Response

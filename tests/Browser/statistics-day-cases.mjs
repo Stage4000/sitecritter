@@ -196,14 +196,14 @@ export function registerStatisticsDayCases(chromium) {
         assert.equal(await previous.getByRole('link').count(), 2, 'Only verified comparison days, including zero');
         assert.equal(await previous.getByRole('row', {name:/2026-09-28/}).getByRole('link').count(), 0);
         const previousZero = previous.getByRole('link', {name:/^2026-09-30.*open day report/});
-        const priorReport = report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC&range_start=2026-10-01&range_end=2026-10-03';
+        const priorReport = report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC&range_start=2026-10-01&range_end=2026-10-03&range_table=previous';
         assert.equal(await previousZero.getAttribute('href'), new URL(priorReport).pathname + new URL(priorReport).search);
         await fits(page);
         await previousZero.press('Enter');
         await page.waitForURL(priorReport);
         const back = page.getByRole('link', {name:'Back to the original date range',exact:true});
         const returnTo = new URL(partial);
-        assert.equal(await back.getAttribute('href'), returnTo.pathname + returnTo.search + '#statistics-traffic-table');
+        assert.equal(await back.getAttribute('href'), returnTo.pathname + returnTo.search + '&table=previous#statistics-previous-daily');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
         assert.equal(await page.locator('#statistics-previous-daily a').count(), 0, 'Do not chain single-day reports');
         await open('saved-compare', partial);
@@ -226,11 +226,39 @@ export function registerStatisticsDayCases(chromium) {
         await fits(page);
         const previousZero = links.filter({hasText:'2026-09-30'});
         await previousZero.press('Enter');
-        await page.waitForURL(report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC&range_start=2026-10-01&range_end=2026-10-02');
+        await page.waitForURL(report + '?period=custom&start=2026-09-30&end=2026-09-30&timezone=UTC&range_start=2026-10-01&range_end=2026-10-02&range_table=paired');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(), ['0','0']);
         assert.equal(await comparison.getByRole('link').count(), 0, 'A one-day view does not chain links');
         await open('ready');
         assert.equal(await comparison.getByRole('link').count(), 0, 'Synthetic dates do not link to saved reports');
+    });
+
+    test('Statistics day reports return to the exact previous or comparison table without scripts', async t => {
+        const {page, open} = await session(t, chromium, {viewport:{width:320,height:900}, javaScriptEnabled:false});
+        for (const [id, selector] of [['previous','statistics-previous-daily'],['paired','statistics-paired-days']]) {
+            await open('saved-compare', saved);
+            const table = page.locator('#'+selector);
+            await table.locator('summary').press('Enter');
+            await table.getByRole('link',{name:/^2026-09-30.*open day report/}).press('Enter');
+            const back = page.getByRole('link',{name:'Back to the original date range',exact:true});
+            const expected = new URL(saved);
+            expected.searchParams.set('table', id);
+            expected.hash = selector;
+            assert.equal(await back.getAttribute('href'),expected.pathname+expected.search+expected.hash);
+            await back.press('Enter');
+            await page.waitForURL(expected.href);
+            // Document load can precede native fragment focus on the restored table.
+            // Wait for the actual browser condition without triggering focus in the test.
+            await page.locator('#'+selector+'[open]:focus').waitFor({state:'visible'});
+            assert.equal(await table.evaluate(el => el.open && el === document.activeElement),true);
+            await table.locator('table').waitFor();
+            await fits(page);
+        }
+        const day = saved.replace('start=2026-10-01','start=2026-10-02')+'&range_start=2026-10-01&range_end=2026-10-02';
+        await open('saved-compare',day+'&range_table='+encodeURIComponent('https://example.test/'));
+        const back = page.getByRole('link',{name:'Back to the original date range',exact:true});
+        const range = new URL(saved);
+        assert.equal(await back.getAttribute('href'),range.pathname+range.search+'#statistics-traffic-table');
     });
 
     test('A saved peak and the exact table work without scripts, including doubled text', async t => {

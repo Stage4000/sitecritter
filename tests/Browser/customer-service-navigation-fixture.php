@@ -312,6 +312,18 @@ while (($line = fgets(STDIN)) !== false) {
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
         if ($websiteStates) $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        if (isset($query['work_fixture'])) {
+            require_once dirname(__DIR__) . '/Support/DashboardWorkQueuesFixture.php';
+            $work = new Tests\Support\DashboardWorkQueuesFixture();
+            unset($work->services[19]);
+            if ($query['work_fixture'] === 'partial') {
+                $work->pdo->exec('DROP TABLE forum_thread_reports');
+            }
+            $data['services'] = $work->services;
+            $data['workQueues'] = $work->queues($data['serviceSearch'], $data['websiteStatus']);
+            $data['inCustomerSupport'] = $query['work_fixture'] === 'support';
+            $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        }
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? ($heldWebsite ?? $website) : $email;
@@ -599,11 +611,7 @@ while (($line = fgets(STDIN)) !== false) {
         }
         $data['showSavedEmailInventory'] = ($query['inventory_fixture'] ?? null) === 'owner';
         $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, $query['mailbox_search'] ?? null, $query['forwarder_search'] ?? null, $query['mailbox_state'] ?? null, $query['mailbox_domain'] ?? null, $query['mailbox_page'] ?? null, $data['mail_action_feedback']['mailbox_id'] ?? null,
-            storageInput: $query['mailbox_storage'] ?? null, storage: $data['savedMailboxStorage'] ?? null);
-        if (isset($query['mailbox_reference'])) {
-            $data['emailDirectoryFilters'] = App\Services\EmailDirectorySearch::apply($service, null, $query['forwarder_search'] ?? null,
-                mailboxReference: $query['mailbox_reference']);
-        }
+            mailboxReference: $query['mailbox_reference'] ?? null, storageInput: $query['mailbox_storage'] ?? null, storage: $data['savedMailboxStorage'] ?? null);
         if ($path === '/services/22' && isset($query['first_homepage'])) {
             $service['domains'] = [];
             $service['website']['import_jobs'] = [];

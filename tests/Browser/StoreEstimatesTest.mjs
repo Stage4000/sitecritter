@@ -361,6 +361,34 @@ test('working text and quantities keep their leave warning until an explicit suc
     assert.equal(responses.at(-1).state.website_store_estimate_copies.length,0);await fits(page);
 });
 
+test('reviewing a fixed estimate copy keeps the filtered list and its older page',async t=>{
+    const {page,fixture,responses,posts}=await environment(t,320,false);
+    await seed(fixture);
+    await create(page);
+    await add(page,'Pen');
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));
+    await page.getByRole('heading',{name:'Fixed estimate copy 1',exact:true}).waitFor();
+    const saved=responses.at(-1).state, postCount=posts.length;
+    const query='?q=Office&before=2';
+    await page.goto(origin+estimates+query);
+    const fixed=page.getByRole('link',{name:'View fixed copy',exact:true});
+    assert.equal(await fixed.getAttribute('href'),estimates+'/1/copies/1'+query);
+    await keyboard(page,fixed);
+    await page.waitForURL(origin+estimates+'/1/copies/1'+query);
+    const list=page.getByRole('link',{name:'Back to estimate results',exact:true});
+    assert.equal(await list.getAttribute('href'),estimates+query);
+    await keyboard(page,page.getByRole('link',{name:'Back to working estimate',exact:true}));
+    await page.waitForURL(origin+estimates+'/1'+query);
+    await page.getByRole('link',{name:'View that fixed copy',exact:true}).press('Enter');
+    await page.waitForURL(origin+estimates+'/1/copies/1'+query);
+    await keyboard(page,list);
+    await page.waitForURL(origin+estimates+query);
+    assert.equal(await page.getByRole('searchbox').inputValue(),'Office');
+    assert.equal(posts.length,postCount);
+    assert.deepEqual(responses.at(-1).state,saved);
+    await fits(page);
+});
+
 test('Find private working estimates by name or exact reference and return without JavaScript', async t=>{
     const {page,fixture,responses,posts}=await environment(t,320,false);
     for(const [i,title,site] of [[1,'On-site estimate','10'],[2,'Office plan 1','10'],[3,'On-site private estimate','11']]){

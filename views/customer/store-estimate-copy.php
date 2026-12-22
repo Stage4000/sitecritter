@@ -2,7 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/store-estimate-copy' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $canEdit, $estimateCopyView, $estimateHeading, $estimatePath] = $scope('authUser', 'canEdit', 'estimateCopyView', 'estimateHeading', 'estimatePath');
-    [$estimatesPath, $hasMessage, $isolatedSiteNavigationSection, $line, $lines] = $scope('estimatesPath', 'hasMessage', 'isolatedSiteNavigationSection', 'line', 'lines');
+    [$estimatesPath, $hasMessage, $isolatedSiteNavigationSection, $line, $lines, $listSuffix] = $scope('estimatesPath', 'hasMessage', 'isolatedSiteNavigationSection', 'line', 'lines', 'listSuffix');
     [$message, $notice, $paused, $productsPath, $quotesPath] = $scope('message', 'notice', 'paused', 'productsPath', 'quotesPath');
     [$savedEstimate, $service, $settingsPath, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('savedEstimate', 'service', 'settingsPath', 'siteNavCurrentAttribute', 'siteNavDescendant');
     [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
@@ -16,7 +16,7 @@ if (($template ?? null) === 'customer/store-estimate-copy' && isset($scope) && $
     [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
 }
 ?><?php $estimateHeading = 'Fixed estimate copy ' . $savedEstimate['id']; $estimateCopyView = true; require __DIR__ . '/partials/store-estimate-start.php'; ?>
-    <nav aria-label="Saved estimate actions"><a class="site-link" href="<?= e($estimatePath) ?>">Back to working estimate</a><a class="site-link" href="<?= e($estimatesPath) ?>">All multi-item estimates</a><a class="site-link" href="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id'] . '/reuse') ?>">Use this copy for a new estimate</a></nav>
+    <nav aria-label="Saved estimate actions"><a class="site-link" href="<?= e($estimatePath . ($listSuffix ?? '')) ?>">Back to working estimate</a><a class="site-link" href="<?= e($estimatesPath . ($listSuffix ?? '')) ?>"><?= ($listSuffix ?? '') !== '' ? 'Back to estimate results' : 'All multi-item estimates' ?></a><a class="site-link" href="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id'] . '/reuse') ?>">Use this copy for a new estimate</a></nav>
     <p><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
         href="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id'] . '?download=text') ?>">Download fixed estimate (.txt)</a>
         <span class="d-block small">Includes saved items and amounts, not the private name, notes or SKUs.</span>
