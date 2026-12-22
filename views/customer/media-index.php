@@ -10,6 +10,8 @@ if (($template ?? null) === 'customer/media-index' && isset($scope) && $scope in
     [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
     [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
     [$siteNavigationLinks, $siteNavigationSection, $usageBack, $usageQuery, $usedOn] = $scope('siteNavigationLinks', 'siteNavigationSection', 'usageBack', 'usageQuery', 'usedOn');
+    [$placementPhoto, $usageCount] = $scope('placementPhoto', 'usageCount');
+    [$usageIncomplete, $usagePageCount, $usageUrl] = $scope('usageIncomplete', 'usagePageCount', 'usageUrl');
     [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
     [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
 }
@@ -43,7 +45,12 @@ if (isset($imageId)) { $usageQuery['image'] = (int) $imageId; }
 if (isset($beforeImages)) { $usageQuery['before'] = (int) $beforeImages; }
 if (isset($afterImages)) { $usageQuery['after'] = (int) $afterImages; }
 $usageBack = $mediaBase . ($usageQuery === [] ? '' : '?' . http_build_query($usageQuery, '', '&', PHP_QUERY_RFC3986));
-if ($builderImageUsage !== null) { $usageBack .= '#media-image-' . (int) $builderImageUsage['image_id']; }
+if ($builderImageUsage !== null) {
+    if ($builderImageUsage['in_results']) { $usageBack .= '#media-image-' . (int) $builderImageUsage['image_id']; }
+    $usagePageCount = count($builderImageUsage['pages']);
+    $usageCount = array_sum(array_column($builderImageUsage['pages'], 'uses'));
+    $usageIncomplete = $builderImageUsage['excluded'] + $builderImageUsage['unavailable'] > 0 || $builderImageUsage['truncated'];
+}
 ?>
 <section class="site-workspace media-workspace" aria-labelledby="media-heading" data-media-library data-service-id="<?= e((string) $service['id']) ?>">
     <header class="media-header">
@@ -59,36 +66,106 @@ if ($builderImageUsage !== null) { $usageBack .= '#media-image-' . (int) $builde
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <?php if ($notice !== ''): ?><div role="alert" class="alert alert-warning"><?= e($notice) ?></div><?php endif; ?>
     <?php if ($builderImageUsage !== null): ?>
-    <section class="border rounded bg-body text-body p-3 mb-3" id="builder-image-placements" aria-labelledby="builder-image-placements-heading" tabindex="-1">
-        <h2 class="h5 text-break" id="builder-image-placements-heading">Saved Builder uses: <?= e($builderImageUsage['image_name']) ?></h2>
-        <p>Checks the saved site header and supported image fields in current saved Builder pages, including draft-only blocks. It does not check published releases, previous drafts, Articles, products or other content.</p>
-        <?php if ($builderImageUsage['header_logo'] === true): ?>
-            <p class="border-start border-3 ps-3"><strong>Site logo</strong> · Used in the shared header. To change it, open a Builder page and choose <strong>Header &amp; menu</strong>.</p>
-        <?php elseif ($builderImageUsage['header_logo'] === null): ?>
-            <p>The saved site header could not be checked. It may still use this image.</p>
-        <?php endif; ?>
-        <?php if ($builderImageUsage['pages'] === [] && $builderImageUsage['header_logo'] === false): ?>
-            <?php if ($builderImageUsage['excluded'] === 0 && $builderImageUsage['unavailable'] === 0 && !$builderImageUsage['truncated']): ?>
-            <p>No uses found in current saved Builder pages.</p>
-            <?php else: ?><p>No uses could be verified in the pages checked. Other saved pages might still use this image.</p><?php endif; ?>
-        <?php elseif ($builderImageUsage['pages'] !== []): ?>
-            <ul><?php foreach ($builderImageUsage['pages'] as $usedOn): ?>
-                <li class="text-break">
-                    <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $usedOn['id'] ?>">Edit <?= e($usedOn['title']) ?></a>
-                    <span>(<?= e($usedOn['route']) ?>): <?= (int) $usedOn['uses'] ?> <?= $usedOn['uses'] === 1 ? 'use' : 'uses' ?></span>
-                    <ul class="mb-2">
-                        <?php foreach ($usedOn['blocks'] as $block): ?>
-                            <li>Block <?= (int) $block['position'] ?>: <?= e($block['label']) ?> · <?= (int) $block['uses'] ?> <?= $block['uses'] === 1 ? 'use' : 'uses' ?><?= $block['draft_only'] ? ' · Draft only' : '' ?></li>
-                        <?php endforeach; ?>
-                        <?php if ($usedOn['more_blocks'] > 0): ?><li><?= (int) $usedOn['more_blocks'] ?> more <?= $usedOn['more_blocks'] === 1 ? 'block uses' : 'blocks use' ?> this photo. Open the page to see all blocks.</li><?php endif; ?>
+    <section class="media-uses" id="builder-image-placements" aria-labelledby="builder-image-placements-heading" tabindex="-1">
+        <header class="media-uses-bar">
+            <h2 id="builder-image-placements-heading" aria-label="Saved Builder uses: <?= e($builderImageUsage['image_name']) ?>">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                    <path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/>
+                </svg>
+                Saved Builder uses
+            </h2>
+            <a class="media-uses-close" href="<?= e($usageBack) ?>" aria-label="Close saved Builder uses"><span>Close</span>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M3 13 13 3"/></svg>
+            </a>
+        </header>
+        <div class="media-uses-body">
+            <div class="media-uses-source">
+                <div class="media-uses-identity">
+                    <?php if ($builderImageUsage['available']): ?>
+                        <img src="<?= e($mediaBase . '/' . (int) $builderImageUsage['image_id'] . '/image') ?>" width="160" height="120" alt="">
+                    <?php endif; ?>
+                    <p><?= e($builderImageUsage['image_name']) ?></p>
+                </div>
+                <div class="media-uses-default">
+                    <h3>Library description</h3>
+                    <p><?= trim((string) $builderImageUsage['description']) === '' ? 'No default description' : e($builderImageUsage['description']) ?></p>
+                    <?php if (!$builderImageUsage['in_results']): ?><p class="media-uses-outside">This image is outside the current results.</p><?php endif; ?>
+                    <form action="<?= e($mediaBase . '/descriptions') ?>" method="post" target="_blank" rel="noopener noreferrer" data-media-default>
+                        <?= csrf_input() ?>
+                        <input type="hidden" name="selected[]" value="<?= (int) $builderImageUsage['image_id'] ?>">
+                        <button type="submit" name="action" value="edit">Edit default<span class="visually-hidden"> description (new tab)</span>
+                            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3h5v5M17 3l-8 8M8 4H3v13h13v-5"/></svg>
+                        </button>
+                        <button type="button" data-media-refresh-uses hidden>Refresh after saving</button>
+                    </form>
+                </div>
+                <details>
+                    <summary>How descriptions work</summary>
+                    <p>A block can use the library default or save its own description. Editing the default leaves each block’s custom text intact, including a blank description for a decorative image.</p>
+                    <p>Open a block to change just that use. For draft-only blocks, use the page’s Edit link. Existing checked releases stay the same.</p>
+                </details>
+            </div>
+            <div class="media-uses-results">
+                <?php if ($usagePageCount > 0): ?>
+                    <h3><?= $usageCount ?> <?= $usageCount === 1 ? 'use' : 'uses' ?> on <?= $usagePageCount ?> saved <?= $usagePageCount === 1 ? 'page' : 'pages' ?></h3>
+                <?php endif; ?>
+                <p class="media-uses-scope">Current pages and header only. Excludes published releases, older drafts, articles and products.</p>
+                <?php if ($usageIncomplete): ?>
+                    <p class="media-uses-note">Some saved pages could not be checked. Protected pages stay private.<?= $builderImageUsage['truncated'] ? ' Only the first 100 saved pages were checked.' : '' ?></p>
+                <?php endif; ?>
+                <?php if ($builderImageUsage['header_logo'] === true): ?>
+                    <p class="media-uses-note"><strong>Site logo</strong> · Used in the shared header. To change it, open a Builder page and choose <strong>Header &amp; menu</strong>.</p>
+                <?php elseif ($builderImageUsage['header_logo'] === null): ?>
+                    <p class="media-uses-note">The saved site header could not be checked. It may still use this image.</p>
+                <?php endif; ?>
+                <?php if ($usagePageCount === 0 && $builderImageUsage['header_logo'] === false): ?>
+                    <?php if (!$usageIncomplete): ?>
+                        <p class="media-uses-note">No uses found in current saved Builder pages.</p>
+                    <?php else: ?>
+                        <p>No uses could be verified in the pages checked. Other saved pages might still use this image.</p>
+                    <?php endif; ?>
+                <?php elseif ($usagePageCount > 0): ?>
+                    <ul class="media-uses-pages" role="list">
+                    <?php foreach ($builderImageUsage['pages'] as $usedOn):
+                        $usageUrl = '/services/' . (int) $service['id'] . '/builder/pages/' . (int) $usedOn['id'];
+                    ?>
+                        <li>
+                            <div class="media-uses-page">
+                                <div>
+                                    <h4><?= e($usedOn['title']) ?></h4>
+                                    <p><bdi><?= e($usedOn['route']) ?></bdi> · <?= e($usedOn['version']) ?></p>
+                                </div>
+                                <a href="<?= e($usageUrl) ?>">Edit <?= e($usedOn['title']) ?></a>
+                            </div>
+                            <ul class="media-uses-blocks" role="list">
+                            <?php foreach ($usedOn['blocks'] as $block): ?>
+                                <li>
+                                    <div>
+                                        <strong>Block <?= (int) $block['position'] ?>: <?= e($block['label']) ?> · <?= (int) $block['uses'] ?> <?= $block['uses'] === 1 ? 'use' : 'uses' ?><?= $block['draft_only'] ? ' · Draft only' : '' ?></strong>
+                                        <?php foreach ($block['photos'] as $placementPhoto): ?>
+                                            <p><?php if ($placementPhoto['item'] !== null): ?><?= e($placementPhoto['item']) ?> · <?php endif; ?><?= match ($placementPhoto['description']) {
+                                                'default' => 'Uses library default', 'custom' => 'Custom description',
+                                                'blank' => 'Blank in this block', default => 'Check description in Builder',
+                                            } ?></p>
+                                        <?php endforeach; ?>
+                                        <?php if (count($block['photos']) < $block['uses']): ?><p>Open the page to see all uses.</p><?php endif; ?>
+                                    </div>
+                                    <?php if (!$block['draft_only'] && $usedOn['revision'] !== null): ?>
+                                        <a class="media-uses-open" href="<?= e($usageUrl . '#design-' . (int) $block['position'] . '-review-' . (int) $usedOn['revision']) ?>">
+                                            Open block<span class="visually-hidden"> <?= (int) $block['position'] ?>, <?= e($block['label']) ?> on <?= e($usedOn['title']) ?></span>
+                                            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>
+                                        </a>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                            </ul>
+                            <?php if ($usedOn['more_blocks'] > 0): ?><p class="media-uses-more"><?= (int) $usedOn['more_blocks'] ?> more <?= $usedOn['more_blocks'] === 1 ? 'block uses' : 'blocks use' ?> this photo. Open the page to see all blocks.</p><?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
                     </ul>
-                </li>
-            <?php endforeach; ?></ul>
-        <?php endif; ?>
-        <?php if ($builderImageUsage['excluded'] + $builderImageUsage['unavailable'] > 0 || $builderImageUsage['truncated']): ?>
-            <p>Some saved pages could not be checked. The report does not identify protected pages.<?= $builderImageUsage['truncated'] ? ' Only the first 100 saved pages were checked.' : '' ?></p>
-        <?php endif; ?>
-        <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($usageBack) ?>">Close saved Builder uses</a>
+                <?php endif; ?>
+            </div>
+        </div>
     </section>
     <?php endif; ?>
     <?php if (!empty($checkLatest)): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($mediaBase) ?>">Check latest images (new tab)</a><?php endif; ?>
@@ -229,7 +306,7 @@ if ($builderImageUsage !== null) { $usageBack .= '#media-image-' . (int) $builde
                     <?php if (!$picker && $nativeProduct === null): ?>
                         <div class="media-card-tools">
                         <a class="site-link" href="<?= e($mediaBase . '/' . (int) $asset['id'] . '/image?download=1') ?>" aria-label="Download image: <?= e((string) $asset['original_name']) ?>">Download image</a>
-                        <a class="site-link" href="<?= e($mediaBase . '?' . http_build_query($usageQuery + ['used_in_builder' => (int) $asset['id']], '', '&', PHP_QUERY_RFC3986) . '#builder-image-placements') ?>" aria-label="Saved Builder uses: <?= e((string) $asset['original_name']) ?>">Saved Builder uses</a>
+                        <a class="site-link" data-media-uses-link href="<?= e($mediaBase . '?' . http_build_query($usageQuery + ['used_in_builder' => (int) $asset['id']], '', '&', PHP_QUERY_RFC3986) . '#builder-image-placements') ?>" aria-label="Saved Builder uses: <?= e((string) $asset['original_name']) ?>">Saved Builder uses</a>
                         </div>
                     <?php endif; ?>
                     <details class="media-address"><summary>Image address</summary>
@@ -270,6 +347,9 @@ if ($builderImageUsage !== null) { $usageBack .= '#media-image-' . (int) $builde
                 </div>
                 <p data-media-photo-status role="status"></p>
                 <div class="media-inspector-actions">
+                    <?php if (!$picker && $nativeProduct === null): ?>
+                        <a data-media-inspect-uses hidden>Saved Builder uses</a>
+                    <?php endif; ?>
                     <button class="btn btn-outline-secondary" type="button" data-media-retry hidden>Retry preview</button>
                     <button class="btn btn-outline-secondary" type="button" data-media-zoom>Actual size</button>
                     <button class="btn btn-primary" type="button" data-media-use><?= $picker ? 'Choose this image' : ($nativeProduct !== null ? 'Use this photo' : 'Get image address') ?></button>
@@ -278,8 +358,8 @@ if ($builderImageUsage !== null) { $usageBack .= '#media-image-' . (int) $builde
         </dialog>
     <?php endif; ?>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=gallery-2">
-<script src="/assets/media-picker.js?v=gallery-2" defer></script>
+<link rel="stylesheet" href="/assets/media-library.css?v=placements-3">
+<script src="/assets/media-picker.js?v=placements-3" defer></script>
 <?php if (!$picker && $nativeProduct === null): ?>
     <link rel="stylesheet" href="/assets/media-photo-queue.css">
     <script type="module" src="/assets/media-batch-upload.js"></script>
