@@ -1,4 +1,5 @@
 import {findMatches, proposeChanges, textFields} from './builder-canvas-find-text.js?v=4';
+import {findScope} from './builder-canvas-find-scope.js?v=1';
 import {findPreview} from './builder-canvas-find-preview.js?v=4';
 
 function node(tag, text = '') {
@@ -46,6 +47,8 @@ function openFind({form, payload, signal, render, recovery, read, saving, apply,
     const preview = findPreview({panel, render, shortcuts, update, signal: lifetime.signal});
     const pageSize = 20;
     const skipped = new Set();
+    const scope = findScope({find, fields, summary, blocks, refresh: () => search(true)});
+    let selection;
     let hits = [], current = 0, page = 0, mode = 'before', proposal = {};
 
     function identity() {
@@ -184,14 +187,19 @@ function openFind({form, payload, signal, render, recovery, read, saving, apply,
         results.replaceChildren();
         guide.hidden = Boolean(hits.length);
         if (!hits.length) {
-            if (query.value.trim()) {
+            const hint = scope.hint();
+            if (hint) {
+                guide.textContent = hint;
+            } else if (query.value.trim()) {
                 guide.textContent = 'Try another phrase or change the search options. Links and page settings are outside this search.';
             } else if (!fields.length) {
                 guide.textContent = 'Add text to a block to find it here.';
             } else {
                 guide.textContent = 'Search block text, buttons and captions. Link addresses and page settings stay unchanged.';
-                for (const [i, block] of blocks.entries()) {
-                    if (!block.heading?.trim() || (block.draft_only && !find('drafts').checked)) continue;
+                for (const field of fields) {
+                    if (field.path[0] !== 'heading' || !scope.includes(field)) continue;
+                    const i = field.index, block = blocks[i];
+                    if (block.draft_only && !find('drafts').checked) continue;
                     const button = node('button');
                     button.type = 'button';
                     button.className = 'find-heading-choice';
@@ -245,22 +253,24 @@ function openFind({form, payload, signal, render, recovery, read, saving, apply,
     function search(keepSelection = false) {
         // Narrowing or expanding the search options must not silently
         // recheck matches after the author picked specific occurrences.
-        const selected = new Map();
-        const selective = keepSelection && skipped.size > 0;
-        if (selective) {
+        if (!keepSelection) selection = null;
+        else if (skipped.size || selection) {
+            selection ??= new Map();
             for (const hit of hits) {
-                if (skipped.has(hit)) continue;
-                if (!selected.has(hit.field)) selected.set(hit.field, new Set());
-                selected.get(hit.field).add(hit.start);
+                if (!selection.has(hit.field)) selection.set(hit.field, new Set());
+                const positions = selection.get(hit.field);
+                if (skipped.has(hit)) positions.delete(hit.start);
+                else positions.add(hit.start);
             }
         }
-        hits = findMatches(fields, query.value, {
+        const options = {
             sensitive: find('sensitive').checked, whole: find('whole').checked,
             descriptions: find('descriptions').checked, drafts: find('drafts').checked,
-        });
+        };
+        hits = scope.filter(findMatches(fields, query.value, options), options);
         skipped.clear();
-        if (selective) {
-            for (const hit of hits) if (!selected.get(hit.field)?.has(hit.start)) skipped.add(hit);
+        if (selection) {
+            for (const hit of hits) if (!selection.get(hit.field)?.has(hit.start)) skipped.add(hit);
         }
         page = current = 0;
         rows();
