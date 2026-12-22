@@ -18,6 +18,13 @@
                     <span class="studio-label">Replace with</span>
                     <input type="text" data-find-replacement placeholder="New text" maxlength="1000" autocomplete="off">
                 </label>
+                <div class="find-scope" data-find-scope role="group" aria-label="Where to search" hidden>
+                    <select data-find-block aria-label="Search in block"></select>
+                    <select data-find-kind aria-label="Search in text type"></select>
+                    <button type="button" data-find-reset aria-label="Search all blocks and text types" title="Search all blocks and text types" hidden>
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>
+                    </button>
+                </div>
                 <div class="find-options">
                     <label><input type="checkbox" data-find-sensitive> Match case</label>
                     <label><input type="checkbox" data-find-whole> Whole words</label>

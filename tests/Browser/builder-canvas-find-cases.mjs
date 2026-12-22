@@ -102,6 +102,86 @@ export function registerCanvasFindCases({test, fixture, mount, origin, publicOri
         assert.ok(await editor.locator('[data-canvas-undo]').isDisabled());
     });
 
+    test('Canvas find narrows a replacement to button text in one block and preserves its neighbors', async t => {
+        const cards = {type: 'cards', heading: home.heading, items: [
+            {heading: 'Lake view', body: 'Over the lake.', button: home.button},
+            {heading: 'Lake map', body: 'Shore paths', button: {label: 'Lake guide', url: '/lake/'}},
+        ]};
+        const {open, item, hits, stack, ready, replacement, verified, frame, editor} =
+            await start(t, {blocks: [home, cards, draft]});
+        const before = await stack();
+        await open('Lake');
+        const block = item('block'), kind = item('kind');
+        assert.deepEqual(await block.locator('option').allTextContents(), ['All blocks', '1. Lake House (4)', '2. Lake House (6)']);
+        assert.deepEqual(await kind.locator('option').allTextContents(), ['All text', 'Headings (4)', 'Body & lists (3)', 'Buttons (3)']);
+        await kind.selectOption('Buttons');
+        assert.equal(await hits.count(), 3);
+        assert.equal(await block.locator('option').last().innerText(), '2. Lake House (2)');
+        await block.selectOption('1');
+        assert.equal(await hits.count(), 2);
+        assert.match(await hits.last().innerText(), /Card 2 · Button/);
+        await replacement.fill('Cove');
+        await verified();
+        assert.equal(await item('apply').innerText(), 'Apply 2 changes');
+        assert.equal(await frame.getByText('Visit Lake House', {exact: true}).count(), 1);
+        assert.equal(await frame.getByText('Cove guide', {exact: true}).count(), 1);
+        assert.deepEqual(await stack(), before);
+        await item('apply').press('Enter');
+        await ready();
+        const expected = structuredClone(before);
+        expected[1].items[0].button.label = 'Visit Cove House';
+        expected[1].items[1].button.label = 'Cove guide';
+        assert.deepEqual(await stack(), expected);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        await ready();
+        assert.deepEqual(await stack(), before);
+    });
+
+    test('Canvas find remembers skipped occurrences across narrower searches, empty results and opt-ins', async t => {
+        const {item, open, hits, query, replacement, verified, selected, ready, stack} = await start(t);
+        const before = await stack();
+        await open('lake');
+        await hits.nth(2).locator('input').uncheck();
+        await item('kind').selectOption('Headings');
+        assert.equal(await selected(), 1);
+        await item('block').selectOption('1');
+        assert.equal(await hits.count(), 0);
+        await item('reset').press('Enter');
+        assert.ok(await item('block').evaluate(el => el.matches(':focus')));
+        assert.equal(await selected(), 5);
+        assert.ok(!await hits.nth(2).locator('input').isChecked());
+        await item('descriptions').check();
+        await item('drafts').check();
+        assert.equal(await selected(), 5);
+        await item('block').selectOption('2');
+        await item('drafts').uncheck();
+        assert.equal(await item('block').inputValue(), '2');
+        assert.doesNotMatch(await item('block').innerText(), /Lake map/);
+        assert.match(await item('guide').textContent(), /Turn on Draft-only blocks/);
+        await replacement.fill('Cove');
+        assert.equal(await hits.count(), 0);
+        assert.ok(await item('apply').isDisabled());
+        await item('reset').click();
+        await item('kind').selectOption('Image descriptions');
+        assert.equal(await hits.count(), 1);
+        assert.equal(await selected(), 0);
+        await item('all').check();
+        await verified();
+        await item('descriptions').uncheck();
+        assert.match(await item('guide').textContent(), /Turn on Image descriptions/);
+        assert.ok(await item('apply').isDisabled());
+        assert.equal(await hits.count(), 0);
+        await item('descriptions').check();
+        await verified();
+        assert.equal(await item('apply').innerText(), 'Apply 1 change');
+        await query.press('Enter');
+        await item('apply').press('Enter');
+        await ready();
+        const expected = structuredClone(before);
+        expected[0].image_alt = 'Cove at dawn';
+        assert.deepEqual(await stack(), expected);
+    });
+
     test('Canvas find compares before and after, replaces only checked occurrences, and makes one undoable change', async t => {
         const {editor, panel, item, query, replacement, stack, verified, frame, hits, ready} = await start(t);
         const original = await stack();
@@ -228,6 +308,12 @@ export function registerCanvasFindCases({test, fixture, mount, origin, publicOri
         await item('whole').check();
         await item('descriptions').check();
         await item('drafts').check();
+        for (const [category, total] of [['Headings', 6], ['Buttons', 5], ['Captions', 1],
+            ['Questions & answers', 2], ['Prices & facts', 5], ['Testimonials', 3], ['Image descriptions', 5], ['Form text', 4]]) {
+            await item('kind').selectOption(category);
+            assert.equal(await hits.count(), total, category);
+        }
+        await item('reset').press('Enter');
         const text = 'Tea $& <b>';
         await replacement.fill(text);
         await verified();
@@ -315,6 +401,7 @@ export function registerCanvasFindCases({test, fixture, mount, origin, publicOri
         await open('Trail');
         assert.equal(await hits.count(), 20);
         await item('all').uncheck();
+        await item('kind').selectOption('Body & lists');
         await item('later').press('Enter');
         assert.equal(await item('range').textContent(), '21–40');
         await item('earlier').press('Enter');
