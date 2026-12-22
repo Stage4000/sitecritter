@@ -9,6 +9,7 @@ namespace App\Services;
  * Never accept SVG, URLs, source images or encoded image files from the editor.
  *
  * @phpstan-type Icon array{type:'initials'|'symbol',value:string,shape:string,color:string}|array{type:'picture',value:string}
+ * @psalm-type Icon array{type:'initials'|'symbol',value:string,shape:string,color:string}|array{type:'picture',value:string}
  */
 final class BuilderSiteIcon
 {
@@ -61,9 +62,10 @@ final class BuilderSiteIcon
             }
             return null;
         }
-        if (count($input) !== 4 || !in_array($input['shape'] ?? null, ['soft', 'square', 'circle'], true)
+        if (count($input) !== 4 || !is_string($input['shape'] ?? null)
+            || !in_array($input['shape'], ['soft', 'square', 'circle'], true)
             || !is_string($input['color'] ?? null) || !preg_match('/\A(?:accent|#[0-9a-f]{6})\z/', $input['color'])
-            || !in_array($type, ['initials', 'symbol'], true)
+            || ($type !== 'initials' && $type !== 'symbol')
             || ($type === 'initials' && !preg_match('/\A[\p{L}\p{N}]{1,2}\z/u', $value))
             || ($type === 'symbol' && !isset(self::SYMBOLS[$value]))) {
             return null;
