@@ -254,7 +254,8 @@ class FormService
             . ($submissionId !== null ? ' AND m.id=:submission' : $inboxSql) . ' ORDER BY m.id DESC LIMIT ' . $limit;
         $baseBindings = $includeAttentionWindow ? $scope + ['email_stale_before'=>$staleBefore] : $scope;
         $query = $this->executeInboxQuery($pdo, $sql, $baseBindings + ($submissionId !== null ? ['submission'=>$submissionId] : $inboxBindings));
-        $messages = array_values($query->fetchAll(PDO::FETCH_ASSOC));
+        /** @phpstan-var list<array<string,scalar|resource|null>> $messages */
+        $messages = $query->fetchAll(PDO::FETCH_ASSOC);
         if ($export) { return ['export'=>$messages]; }
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
         $olderMessage = $newerMessage = null;
