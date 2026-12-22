@@ -54,8 +54,10 @@
     border-radius: .7rem;
     background: var(--dash-next, #fff0f1);
     color: var(--staff-accent);
-    font-size: 1.4rem;
+    font-size: 1rem;
+    font-weight: 700;
     line-height: 1;
+    overflow: hidden;
 }
 .site-staff-person-heading { display: flex; align-items: start; justify-content: space-between; gap: .5rem 1rem; }
 .site-staff-person-heading > div { min-inline-size: 0; }
@@ -81,15 +83,77 @@
 }
 @media (max-width: 479.98px) {
     .site-staff-hero { display: block; }
-    .site-staff-guide { position: absolute; right: .3rem; top: .3rem; inline-size: 4.5rem; opacity: .2; }
+    .site-staff-guide { position: absolute; right: .3rem; top: .6rem; inline-size: 4.5rem; }
     .site-staff-hero-copy { position: relative; }
     .site-staff-heading, .site-staff-explainer, .site-staff-pages { padding-inline: 1rem; }
     .site-staff-list { padding-inline: 1rem; }
     .site-staff-person { grid-template-columns: 2rem minmax(0, 1fr); gap: .7rem; }
     .site-staff-person-mark { inline-size: 2rem; block-size: 2rem; }
-    .site-staff-person-heading { flex-wrap: wrap; }
+    .site-staff-person-heading { flex-direction: column; gap: .35rem; }
+    .site-staff-hero-copy > p:not(.site-module-eyebrow) { margin-bottom: .55rem; font-size: .9rem; }
+    .site-staff-hero { margin-bottom: 1rem; }
+    .site-staff-hero-copy > :is(h1,.site-module-eyebrow) { padding-right: 4rem; }
     .site-staff-facts { grid-template-columns: 1fr; }
 }
 @media (forced-colors: active) {
     .site-staff-person-mark, .site-staff-state-mark { border: 1px solid CanvasText; }
+}
+
+.site-staff-lookup {
+    container: staff-filters / inline-size;
+    display: block;
+    padding: clamp(1rem, 2.5vw, 1.5rem);
+    margin-bottom: 1rem;
+    border-color: var(--staff-edge);
+    border-radius: 1rem;
+}
+.site-staff-fields {
+    display: grid;
+    align-items: end;
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto;
+    gap: .85rem;
+}
+.site-staff-fields label { display: grid; gap: .4rem; min-width: 0; }
+.site-staff-fields label > span { font-size: .84rem; font-weight: 670; }
+.site-staff-fields :is(input,select,button) { width: 100%; min-width: 0; min-height: 46px; border-radius: .7rem; }
+.site-staff-fields button { grid-column: -2; padding-inline: 1.1rem; }
+.site-staff-guidance { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
+.site-staff-guidance p { margin: .65rem 0 0; color: var(--staff-muted); font-size: .85rem; }
+.site-staff-guidance a { display: inline-flex; align-items: center; min-height: 44px; color: var(--staff-accent); font-weight: 650; }
+.site-staff-directory #site-staff-title { scroll-margin-block-start: 9rem; }
+.site-staff-tags { display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem clamp(1rem, 2.5vw, 1.5rem) 0; }
+.site-staff-tags a {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .35rem .85rem;
+    min-height: 44px;
+    max-width: 100%;
+    background: var(--dash-next, #fff0f1);
+    color: var(--staff-accent);
+    border: 1px solid transparent;
+    border-radius: 1.5rem;
+    font-size: .85rem;
+    font-weight: 650;
+    text-decoration: none;
+}
+.site-staff-tags span { min-inline-size: 0; overflow-wrap: anywhere; }
+.site-staff-tags svg { flex: none; }
+.site-staff-tags a:is(:hover,:focus-visible) { border-color: currentColor; }
+@container staff-filters (max-width: 51rem) {
+    .site-staff-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .site-staff-fields :is(label:first-child, button) { grid-column: 1 / -1; }
+}
+@container staff-filters (max-width: 25rem) {
+    .site-staff-fields select { font-size: .9rem; padding-inline: .55rem 1.8rem; background-position: right .5rem center; }
+}
+@container staff-filters (max-width: 19.5rem) {
+    .site-staff-fields { grid-template-columns: minmax(0, 1fr); }
+    .site-staff-fields button { white-space: normal; }
+}
+@media (min-width: 64rem) {
+    .site-staff-person { align-items: center; padding-block: 1rem; }
+    .site-staff-person-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: center; gap: 2rem; }
+    .site-staff-person-heading { align-items: center; flex-wrap: wrap; }
+    .site-staff-facts { margin: 0; }
 }

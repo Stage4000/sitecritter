@@ -22,8 +22,13 @@ function render(url, changed) {
     if (!responses.has(key)) {
         const source = `
             require 'tests/bootstrap.php';
-            require 'tests/Support/AdminAccountLookupFixture.php';
-            $fixture = admin_account_lookup_fixture($argv[3] === 'true');
+            if ($argv[1] === '/admin/staff') {
+                require 'tests/Support/StaffDirectoryFixture.php';
+                $fixture = staff_directory_fixture();
+            } else {
+                require 'tests/Support/AdminAccountLookupFixture.php';
+                $fixture = admin_account_lookup_fixture($argv[3] === 'true');
+            }
             parse_str($argv[2], $query);
             [$status, $headers, $body] = $fixture->dispatch('GET', $argv[1], query: $query);
             echo json_encode(compact('status', 'headers', 'body'), JSON_THROW_ON_ERROR);
@@ -34,7 +39,7 @@ function render(url, changed) {
         assert.equal(result.stderr, '');
         const response = JSON.parse(result.stdout);
         assert.match(response.headers['Cache-Control'], /private, no-store/);
-        if (url.pathname === '/admin/customers') assert.equal(response.headers['Referrer-Policy'], 'no-referrer');
+        if (['/admin/customers', '/admin/staff'].includes(url.pathname)) assert.equal(response.headers['Referrer-Policy'], 'no-referrer');
         responses.set(key, response);
     }
     return responses.get(key);
@@ -56,7 +61,7 @@ async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark
                 return route.fulfill({contentType: 'text/css', body: bootstrap});
             }
             if (url.origin === origin && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
-            if (url.origin === origin && /^\/admin\/customers(?:\/[1-9]\d*)?$/.test(url.pathname)) {
+            if (url.origin === origin && (url.pathname === '/admin/staff' || /^\/admin\/customers(?:\/[1-9]\d*)?$/.test(url.pathname))) {
                 const {status, headers, body} = render(url, changed);
                 return route.fulfill({status, headers, body});
             }
@@ -240,3 +245,66 @@ for (const width of [320, 390, 768, 1200, 1440]) {
         });
     }
 }
+
+test('Staff directory searches all administrator pages without scripts and keeps the exact filters on Next and First', async t => {
+    const {page} = await session(t, {width: 390, scripts: false});
+    await page.goto(origin + '/admin/staff');
+    const form = page.getByRole('search', {name: 'Staff directory'});
+    const input = form.getByRole('searchbox', {name: 'Find staff'});
+    await input.fill('Office');
+    await form.getByLabel('Account status').selectOption('active');
+    await form.getByLabel('Saved role').selectOption('admin');
+    await form.getByRole('button', {name: 'Search staff'}).press('Enter');
+    await page.getByRole('heading', {name: 'Matching administrators'}).waitFor();
+    const list = page.locator('.site-staff-person');
+    assert.equal(await list.count(), 50);
+    assert.equal(await list.last().locator('h3').innerText(), 'Office 60');
+    const query = '/admin/staff?q=Office&state=active&role=admin';
+    await follow(page, page.getByRole('link', {name: 'Next page', exact: true}), query + '&after=60');
+    assert.equal(await list.count(), 4);
+    assert.equal(await list.first().locator('h3').innerText(), 'Office 61');
+    assert.equal(await form.getByLabel('Account status').inputValue(), 'active');
+    await follow(page, page.getByRole('link', {name: 'First page', exact: true}), query);
+    assert.equal(await list.first().locator('h3').innerText(), 'Office 11');
+    await follow(page, page.getByRole('link', {name: 'Remove filter Active', exact: true}),
+        '/admin/staff?q=Office&role=admin#site-staff-title');
+    assert.equal(await form.getByLabel('Account status').inputValue(), '');
+    assert.equal(await form.getByLabel('Saved role').inputValue(), 'admin');
+    await input.fill('#64');
+    await input.press('Enter');
+    await page.waitForURL(url => url.searchParams.get('q') === '#64');
+    assert.equal(await list.count(), 1);
+    assert.equal(await list.first().locator('h3').innerText(), 'Office 64');
+    await input.fill('#5');
+    await input.press('Enter');
+    await page.getByRole('heading', {name: 'No matching administrators'}).waitFor();
+    assert.equal(await list.count(), 0);
+    await follow(page, form.getByRole('link', {name: 'Clear filters'}), '/admin/staff');
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await form.getByLabel('Saved role').inputValue(), '');
+});
+
+test('Staff directory keeps role labels, long searches and controls readable across sizes, contrast and text scaling', async t => {
+    for (const options of [{width: 1440, theme: 'light'}, {width: 768, forced: true}, {width: 320}, {width: 320, scale: 2}]) {
+        const {page} = await session(t, options);
+        await page.goto(origin + '/admin/staff?state=inactive&role=super');
+        const people = page.locator('.site-staff-person');
+        assert.equal(await people.count(), 1);
+        assert.match(await people.innerText(), /June & Team/);
+        assert.match(await people.innerText(), /Super admin/);
+        assert.match(await people.innerText(), /Inactive/);
+        const form = page.getByRole('search', {name: 'Staff directory'});
+        await form.getByRole('searchbox').fill('w'.repeat(120));
+        await form.getByLabel('Saved role').selectOption('admin');
+        assert.ok(await form.evaluate(el => [el, ...el.querySelectorAll('label, input, select, button')]
+            .every(node => node.getBoundingClientRect().right <= innerWidth + 1
+                && (!node.matches('input, select, button') || node.getBoundingClientRect().height >= 44))));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const response = await page.goto(origin + '/admin/staff?role=unknown');
+        assert.equal(response.status(), 422);
+        assert.equal(await people.count(), 0);
+        await page.getByRole('alert').getByRole('heading', {name: 'Check your search'}).waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.close();
+    }
+});
