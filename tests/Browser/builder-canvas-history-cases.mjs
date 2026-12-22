@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerHistoryTextCases} from './builder-canvas-history-text-cases.mjs';
 import {registerPageBlockCases} from './builder-canvas-page-blocks-cases.mjs';
 
 export function registerCanvasHistoryCases({test, fixture, mount, origin, publicOrigin, base}) {
@@ -27,12 +28,12 @@ export function registerCanvasHistoryCases({test, fixture, mount, origin, public
         return revision(result);
     }
 
-    async function open(t, {width = 1440, serve, first = before, last = now} = {}) {
+    async function open(t, {width = 1440, touch = false, serve, first = before, last = now} = {}) {
         const call = fixture(t);
         const firstId = await save(call, first, revision(await call({path})));
         const lastId = await save(call, last, firstId);
         const {context, unexpected, requests} = await mount(t, serve ? serve(call) : call,
-            {width, js: true, dark: width < 500});
+            {width, js: true, dark: width < 500, touch});
         const page = await context.newPage();
         page.setDefaultTimeout(7000);
         const errors = [];
@@ -62,6 +63,8 @@ export function registerCanvasHistoryCases({test, fixture, mount, origin, public
         const saves = () => requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas' && r.path !== endpoint);
         return {page, call, editor, panel, frame, canvas, firstId, lastId, editorReady, ready, start, blocks, saves, requests};
     }
+
+    registerHistoryTextCases({test, open, save, hero, text, form, base, endpoint, origin, publicOrigin});
 
     test('Page history previews a saved version and inserts one block as a single undoable edit', async t => {
         const {editor, panel, frame, start, ready, editorReady, blocks, saves, firstId, requests} = await open(t);

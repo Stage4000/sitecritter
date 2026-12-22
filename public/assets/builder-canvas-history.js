@@ -1,5 +1,6 @@
 import {historyReader} from './builder-canvas-history-reader.js?v=2';
-import {historyPreview} from './builder-canvas-history-preview.js?v=2';
+import {historyPreview} from './builder-canvas-history-preview.js?v=3';
+import {historyText} from './builder-canvas-history-text.js?v=1';
 
 // Blocks have no stable identity across revisions. Match by all editable
 // values, counting repeated blocks separately and ignoring object key order.
@@ -78,6 +79,29 @@ function openHistory({panel, form, render, read, payload, signal, saving, recove
     let more = false;
     let comparison, manualPlacement = false;
     let view = 'saved';
+    const text = historyText({
+        panel, blocks: editorBlocks, labels: current.labels, problem: recovery.problem,
+        apply: recover, back: () => returnToBlocks(),
+        preview(blocks, focus, proposed, words, done) {
+            run('Preparing preview…', async active => {
+                await preview.show(blocks, proposed ? 'text' : 'editor', active, preview.offset());
+                if (active.aborted) return;
+                loading('');
+                done(focus !== null && preview.highlight(focus, true, words));
+            }, () => loadVersion(index));
+        },
+    });
+
+    function returnToBlocks(message = '') {
+        text.clear();
+        run('Preparing preview…', async active => {
+            await display('saved', active, 0);
+            if (active.aborted) return;
+            preview.highlight(selected, true);
+            outcome.textContent = message;
+            find('[data-history-text]').focus();
+        }, () => loadVersion(index));
+    }
 
     function close(returnFocus = true) {
         lifetime.abort();
@@ -103,6 +127,7 @@ function openHistory({panel, form, render, read, payload, signal, saving, recove
 
     function back() {
         if (panel.hasAttribute('data-expanded')) return expandPreview(false);
+        if (text.active()) return returnToBlocks();
         if (!pending && view === 'placement' && !request?.signal.aborted) return switchView('saved', true);
         if (!pending) return close();
         const button = pending.whole ? all : single;
@@ -142,18 +167,20 @@ function openHistory({panel, form, render, read, payload, signal, saving, recove
         for (const button of compare) button.disabled = !!note || !saved?.length;
         for (const button of list.children) button.disabled = !!note;
         filter.disabled = !!note;
+        find('[data-history-text]').disabled = !!note;
         find('[data-history-preview]').inert = !!note;
         single.disabled = position.disabled = all.disabled = tryHere.disabled = true;
     }
 
     function clearVersion() {
+        text.clear();
         saved = comparison = null;
         filter.checked = false;
         filter.parentElement.hidden = true;
         summary.textContent = '';
         find('[data-history-date]').textContent = '';
         find('.history-placement').hidden = true;
-        find('.site-design-switch').hidden = false;
+        find('[data-history-block-switch]').hidden = false;
         view = 'saved';
         list.replaceChildren();
         find('[data-history-none]').hidden = true;
@@ -283,7 +310,7 @@ function openHistory({panel, form, render, read, payload, signal, saving, recove
     async function display(next, active, scroll) {
         view = next;
         find('.history-placement').hidden = view !== 'placement';
-        find('.site-design-switch').hidden = view === 'placement';
+        find('[data-history-block-switch]').hidden = view === 'placement';
         for (const button of compare) button.setAttribute('aria-pressed', String(button.dataset.historyView === view));
         const blocks = view === 'placement' ? plan(false).candidate : view === 'editor' ? editorBlocks : saved;
         await preview.show(blocks, view, active, scroll);
@@ -329,6 +356,8 @@ function openHistory({panel, form, render, read, payload, signal, saving, recove
         if (fromFrame && !panel.hasAttribute('data-expanded')) list.children[i].scrollIntoView({block: 'nearest'});
         const placement = view === 'placement';
         const shown = view !== 'editor' && preview.highlight(placement ? plan(false).focus : i, placement || (!fromFrame && reveal));
+        if (view === 'saved') text.offer(saved[selected], versions[index].number, selected);
+        else find('[data-history-text]').hidden = true;
         position.disabled = view === 'editor';
         all.disabled = view !== 'saved' || identical();
         const issue = reason();
@@ -400,6 +429,7 @@ function openHistory({panel, form, render, read, payload, signal, saving, recove
             if (problem || fingerprint(verified) !== fingerprint(saved)) throw new Error(problem || 'stale');
             const issue = recovery.problem(candidate);
             if (issue) {
+                if (text.active()) return returnToBlocks(issue);
                 loading('');
                 choose(selected, false, false);
                 outcome.textContent = issue;

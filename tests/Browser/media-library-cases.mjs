@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
+import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
 import {environment, fits, png, webp} from './media-workspace-environment.mjs';
 
 const library = '/services/10/media';
@@ -33,6 +35,9 @@ for (const [width, colorScheme] of [[320, 'dark'], [1440, 'light']]) {
         const dialog = preview(page);
         await dialog.waitFor();
         assert.equal(await dialog.locator('h2').innerText(), 'Studio.webp');
+        const uses = link(dialog, 'Saved Builder uses');
+        const studioUses = await uses.getAttribute('href');
+        assert.ok((await uses.boundingBox()).height >= 44);
         await dialog.locator('img').evaluate(img => img.decode());
         await pressPhotoAction(dialog, 'Actual size');
         assert.equal(await dialog.locator('img').evaluate(img => img.clientWidth === img.naturalWidth), true);
@@ -43,6 +48,7 @@ for (const [width, colorScheme] of [[320, 'dark'], [1440, 'light']]) {
         await page.keyboard.press('ArrowRight');
         assert.equal(await dialog.locator('h2').innerText(), name);
         assert.equal(await dialog.getByText(description, {exact: true}).count(), 1);
+        assert.equal(await uses.getAttribute('href'), origin + library + '?used_in_builder=' + garden.id + '#builder-image-placements');
         assert.equal(await dialog.locator('strong, b').count(), 0, 'filenames and descriptions stay plain text');
         assert.match(await dialog.innerText(), /PNG · 1 × 1 px/);
         assert.equal(await dialog.locator('img').getAttribute('src'), origin + library + '/' + garden.id + '/image');
@@ -52,6 +58,7 @@ for (const [width, colorScheme] of [[320, 'dark'], [1440, 'light']]) {
         await second.press('Enter');
         await button(dialog, 'Previous image').press('Space');
         assert.equal(await dialog.locator('h2').innerText(), 'Studio.webp');
+        assert.equal(await uses.getAttribute('href'), studioUses);
         await button(dialog, 'Next image').press('Space');
         await pressPhotoAction(dialog, 'Get image address');
         const address = page.getByLabel('Image address for ' + name, {exact: true});
@@ -96,6 +103,7 @@ test('Photo inspector hands an older reused image back to Builder without touchi
     await link(picker, 'Preview image: Lodge.png').press('Enter');
     assert.equal(await preview(picker).getByText('Rooms overlooking the lake.', {exact: true}).count(), 1);
     assert.equal(await stack.inputValue(), initial);
+    assert.equal(await preview(picker).locator('[data-media-inspect-uses]').count(), 0);
     await pressPhotoAction(preview(picker), 'Choose this image');
     await picker.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
     assert.equal(await title.inputValue(), 'Do not reset my work');
@@ -187,6 +195,7 @@ test('Photo inspector handles an unavailable preview and retries before prefilli
     const dialog = preview(page);
     const retry = button(dialog, 'Retry preview');
     await retry.waitFor();
+    assert.equal(await dialog.locator('[data-media-inspect-uses]').count(), 0);
     assert.equal(await dialog.locator('[data-media-use]').isDisabled(), true);
     assert.equal(await dialog.locator('img').count(), 0);
     assert.equal(await button(dialog, 'Next image').count(), 0);
@@ -212,4 +221,166 @@ test('Media accepts an omitted optional description but rejects malformed values
     assert.equal((await send({'alt_text[]': 'Invalid'})).status(), 422);
     assert.equal((await send({native_product: '1', picker_token: 'f'.repeat(32)})).status(), 404);
     assert.deepEqual(await control({op: 'state'}), state);
+});
+
+test('Media opens the saved gallery and refuses a stale placement after a reorder', {timeout: 45000}, async t => {
+    const {page, origin, control, upload} = await environment(t, {viewport: {width: 1280, height: 950}});
+    // Load the full local editor for this handoff without changing the no-canvas fixture.
+    const files = snapshotUiAssets(fileURLToPath(new URL('../../', import.meta.url)));
+    await page.route('**/assets/**', route => {
+        const req = route.request();
+        const result = localUiResponse(files, origin, new URL(req.url()), req.resourceType());
+        return result ? route.fulfill(result) : route.fallback();
+    });
+    const name = 'Kiln room.webp';
+    const description = 'Pottery studio with tall windows';
+    const response = await upload({name, bytes: webp, mimeType: 'image/webp', description});
+    assert.equal(response.status(), 303);
+    const {id} = (await control({op: 'state'})).assets[0];
+    const saved = await control({op: 'save-photo-layout', id});
+    const before = await control({op: 'state'});
+    const url = origin + library + '?q=Kiln&default_description=written';
+    await page.goto(url);
+    await link(page, 'Preview image: ' + name).press('Enter');
+    await go(link(preview(page), 'Saved Builder uses'));
+    const report = page.getByRole('region', {name: 'Saved Builder uses: ' + name, exact: true});
+    await report.getByText('4 uses on 1 saved page', {exact: true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'Kiln');
+    // Reopening the same report is fragment navigation, with no document load.
+    await link(page, 'Preview image: ' + name).press('Enter');
+    await link(preview(page), 'Saved Builder uses').press('Enter');
+    await preview(page).waitFor({state: 'hidden'});
+    assert.ok(await report.evaluate(el => document.activeElement === el));
+    await report.locator('img').evaluate(img => img.decode());
+    assert.equal(await report.locator('img').getAttribute('src'), library + '/' + id + '/image');
+    await report.getByText(description, {exact: true}).waitFor();
+    for (const text of ['Photo 1 · Uses library default', 'Photo 2 · Custom description', 'Photo 3 · Blank in this block']) {
+        await report.getByText(text, {exact: true}).waitFor();
+    }
+    assert.doesNotMatch(await report.innerText(), /Window seat|Workshop dates/);
+    assert.equal(await report.getByRole('link', {name: /^Open block/}).count(), 1, 'draft-only blocks keep the page fallback');
+    const open = link(report, 'Open block 2, Gallery on Studio');
+    const target = '/services/10/builder/pages/' + saved.page_id + '#design-2-review-' + saved.revision;
+    assert.equal(await open.getAttribute('href'), target);
+    for (const width of [320, 768, 1280]) {
+        await page.setViewportSize({width, height: 950});
+        await page.emulateMedia({colorScheme: width === 320 ? 'dark' : 'light'});
+        await fits(page);
+        const box = await open.boundingBox();
+        assert.ok(box.width >= 44 && box.height >= 44);
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        const clipped = await report.evaluate(root => [root, ...root.querySelectorAll('p, h2, h3, h4, a, summary, button')]
+            .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 2)
+            .map(node => node.tagName));
+        assert.deepEqual(clipped, [], 'text and controls fit with enlarged type at ' + width);
+        await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    }
+    await go(open);
+    const picker = page.locator('#visual-section');
+    await picker.waitFor();
+    assert.equal(await picker.inputValue(), '1');
+    assert.equal(await picker.evaluate(el => document.activeElement === el), true);
+    const canvasPreview = page.locator('[data-canvas-preview][aria-busy=false] iframe:visible');
+    await canvasPreview.waitFor();
+    await canvasPreview.contentFrame().getByRole('heading', {name: 'Inside the studio'}).waitFor();
+    assert.deepEqual(await control({op: 'state'}), before);
+    await page.goBack();
+    await open.waitFor();
+    const next = await control({op: 'save-photo-layout', id, reorder: true});
+    assert.notEqual(next.revision, saved.revision);
+    const reordered = await control({op: 'state'});
+    await go(open);
+    const warning = page.locator('[data-canvas-error]');
+    await warning.waitFor();
+    assert.match(await warning.innerText(), /page changed/);
+    assert.equal(await warning.evaluate(el => document.activeElement === el), true);
+    assert.equal(await picker.isVisible(), false);
+    assert.deepEqual(await control({op: 'state'}), reordered);
+});
+
+for (const javaScriptEnabled of [true, false]) {
+    test('Edit default captures only the selected library photo with JavaScript ' + (javaScriptEnabled ? 'on' : 'off'), {timeout: 30000}, async t => {
+        const {page, context, origin, control} = await environment(t, {javaScriptEnabled, viewport: {width: 320, height: 920}});
+        const name = 'Shared & quiet.png';
+        const photo = await control({op: 'seed', service: 10, name, description: 'Selected studio'});
+        await control({op: 'seed-builder-placements', id: photo.id});
+        for (let i = 0; i < 26; ++i) {
+            await control({op: 'seed', service: 10, name, description: 'Different studio'});
+        }
+        const before = await control({op: 'state'});
+        await page.goto(origin + library + '?q=studio&default_description=written&before=' + (photo.id + 1));
+        const listing = page.url();
+        await go(link(page, 'Saved Builder uses: ' + name));
+        const report = page.getByRole('region', {name: 'Saved Builder uses: ' + name, exact: true});
+        assert.equal(await link(report, 'Edit Home').count(), 1);
+        if (!javaScriptEnabled) assert.equal(await report.getByRole('link', {name: /^Open block/}).count(), 0);
+        await report.locator('summary').press('Enter');
+        await report.getByText(/Editing the default leaves/).waitFor();
+        await fits(page);
+        const [tab] = await Promise.all([
+            context.waitForEvent('page'),
+            button(report, 'Edit default description (new tab)').press('Enter'),
+        ]);
+        await tab.waitForLoadState();
+        assert.equal(tab.url(), origin + library + '/descriptions');
+        const field = tab.getByLabel('Default description for ' + name, {exact: true});
+        assert.equal(await field.inputValue(), 'Selected studio');
+        assert.equal(await tab.locator('.description-card').count(), 1);
+        assert.equal(await tab.evaluate(() => window.opener), null);
+        await fits(tab);
+        await tab.close();
+        await go(link(report, 'Close saved Builder uses'));
+        assert.equal(page.url(), listing + '#media-image-' + photo.id);
+        assert.deepEqual(await control({op: 'state'}), before);
+    });
+}
+
+test('A reviewed Media default changes the inheriting gallery photo and leaves the checked release frozen', {timeout: 60000}, async t => {
+    const {page, origin, control, context, upload} = await environment(t, {viewport: {width: 768, height: 950}});
+    const name = 'Workshop.webp';
+    const original = 'Our studio in spring';
+    const replacement = 'A potter at the wheel';
+    await control({op: 'gallery-checked'});
+    assert.equal((await upload({name, description: original, mimeType: 'image/webp', bytes: webp})).status(), 303);
+    const {id} = (await control({op: 'state'})).assets[0];
+    const saved = await control({op: 'save-photo-layout', id});
+    await page.goto(origin + '/services/10/builder/releases');
+    await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+    await button(page, 'Publish checked release').press('Enter');
+    await page.getByRole('status').filter({hasText: /^Checked release selected\b/}).waitFor();
+    const readRelease = () => control({op: 'gallery-public', path: '/'});
+    const frozen = await readRelease();
+    assert.equal(frozen.status, 200);
+    const html = Buffer.from(frozen.body, 'base64').toString();
+    assert.ok(html.includes('alt="' + original + '"'));
+    assert.ok(html.includes('alt="Window seat by the kiln"'));
+    const before = await control({op: 'state'});
+    const filtered = origin + library + '?q=spring&default_description=written';
+    await page.goto(filtered);
+    await go(link(page, 'Saved Builder uses: ' + name));
+    const report = page.getByRole('region', {name: 'Saved Builder uses: ' + name, exact: true});
+    await report.getByText(/Published revision/).waitFor();
+    const [tab] = await Promise.all([
+        context.waitForEvent('page'),
+        button(report, 'Edit default description (new tab)').press('Enter'),
+    ]);
+    await tab.getByLabel('Default description for ' + name, {exact: true}).fill(replacement);
+    await go(button(tab, 'Review description changes'));
+    await tab.getByRole('checkbox', {name: 'I approve applying all these reviewed default descriptions.'}).press('Space');
+    assert.deepEqual(await control({op: 'state'}), before);
+    await go(button(tab, 'Apply reviewed descriptions'));
+    await tab.getByRole('heading', {name: 'Image description request recorded', exact: true}).waitFor();
+    const after = await control({op: 'state'});
+    assert.deepEqual(after, {...before, assets: [{...before.assets[0], alt_text: replacement}]});
+    await report.getByText(original, {exact: true}).waitFor();
+    await go(button(report, 'Refresh after saving'));
+    await report.getByText(replacement, {exact: true}).waitFor();
+    await report.getByText('This image is outside the current results.').waitFor();
+    assert.equal(await page.locator('.media-card').count(), 0);
+    await go(link(report, 'Close saved Builder uses'));
+    assert.equal(page.url(), filtered);
+    await page.goto(origin + '/services/10/builder/pages/' + saved.page_id + '/preview');
+    assert.deepEqual(await page.locator('.gallery-card img').evaluateAll(images => images.map(img => img.alt)),
+        [replacement, 'Window seat by the kiln', '']);
+    assert.equal((await readRelease()).body, frozen.body);
 });

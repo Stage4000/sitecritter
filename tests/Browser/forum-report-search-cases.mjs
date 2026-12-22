@@ -51,6 +51,23 @@ export function registerForumReportSearchCases({test, assert, environment, keybo
         await page.locator('html').evaluate(el=>el.style.fontSize='200%');
         await fits(page);
     });
+    test('an empty category does not imply the whole Forum report queue is empty',async t=>{
+        const {page, fixture}=await environment(t,320,false);
+        const csrf={_csrf:'forum-browser-token'};
+        assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{...csrf,action:'save',category_revision:'1',create_key:'c'.repeat(32),title:'Report outside the category',body:'Opening message'}})).status,303);
+        assert.equal((await fixture({method:'POST',path:root+'/threads/1/report',form:{...csrf,thread_revision:'1',category_revision:'1',create_key:'d'.repeat(32),reason:'Report to review'}})).status,303);
+        assert.equal((await fixture({method:'POST',path:root+'/categories/new',form:{...csrf,action:'save',name:'Empty report category',description:'Synthetic'}})).status,303);
+        const reports=origin+root+'/reports';
+        const response=await page.goto(reports+'?state=open&category=2&sort=oldest');
+        assert.equal(response?.status(),200);
+        const empty=page.getByRole('region',{name:'No open reports in this category',exact:true});
+        assert.equal(await empty.count(),1);
+        assert.equal(await page.getByRole('link',{name:'Review report for Report outside the category'}).count(),0);
+        await keyboard(page,empty.getByRole('link',{name:'Show open reports in all categories',exact:true}));
+        await page.waitForURL(reports+'?state=open&sort=oldest');
+        assert.equal(await page.getByRole('link',{name:'Review report for Report outside the category'}).count(),1);
+        await fits(page);
+    });
     test('copy a Forum report reference into private exact search and keep current status',async t=>{
         const {page,fixture}=await environment(t,320,false);
         const csrf={_csrf:'forum-browser-token'};

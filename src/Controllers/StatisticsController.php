@@ -53,6 +53,7 @@ final class StatisticsController
             return $this->app->render('customer/statistics-error', ['status'=>503], 503)->withHeaders(self::PRIVATE_REPORT);
         }
         $notice = ''; $status = 200;
+        $statisticsRejectedDates = null;
         $now = new DateTimeImmutable('now');
         $pilot = $this->app->config('statistics_pilot_service', 0) === $service;
         $sourceZone = $pilot ? self::sourceZone($this->app->config('statistics_pilot_timezone', 'UTC')) : null;
@@ -62,6 +63,12 @@ final class StatisticsController
         }
         try { $period = new StatisticsPeriod($params, $now); }
         catch (DomainException $error) {
+            if (($params['period'] ?? null) === 'custom') {
+                $statisticsRejectedDates = [
+                    'start'=>self::editableDate($params['start'] ?? null),
+                    'end'=>self::editableDate($params['end'] ?? null),
+                ];
+            }
             $period = new StatisticsPeriod(['timezone'=>$sourceZone ?? 'UTC'], $now);
             $notice = $error->getMessage() . ' Showing the default last 7 completed days in ' . $period->timezone . '.';
             $status = 422;
@@ -143,6 +150,7 @@ final class StatisticsController
             'workspaceHasSiteRecord'=>$site['website_id'] !== null,
             'canEdit'=>BuilderEnrollmentPolicy::allows($site + ['website'=>['builder_enrolled'=>$site['builder_enrolled']]]), 'period'=>$period,
             'report'=>$report, 'notice'=>$notice, 'statisticsSourceZone'=>$sourceZone,
+            'statisticsRejectedDates'=>$statisticsRejectedDates,
             'statisticsSourceRecovery'=>$sourceRecovery, 'statisticsDailyExportQuery'=>$dailyExportQuery,
             'statisticsComparisonExportQuery'=>$comparisonExportQuery, 'statisticsCompleteSubrange'=>$completeSubrange,
             'statisticsPreviousSubrange'=>$previousSubrange,
@@ -158,6 +166,14 @@ final class StatisticsController
             'paired' => 'paired',
             default => null,
         };
+    }
+
+    private static function editableDate(mixed $input): string
+    {
+        if (!is_string($input) || preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/D', $input, $parts) !== 1) {
+            return '';
+        }
+        return checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1]) ? $input : '';
     }
 
     /** @return array{query:string,label:string} */
