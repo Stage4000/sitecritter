@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerImageInspection} from './builder-canvas-inspect-cases.mjs';
 
 export function registerCanvasMediaCases({test, open, origin, publicOrigin, base}) {
     const endpoint = origin + '/services/10/media/picker';
@@ -28,6 +29,8 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         return {...ctx, picker, search, browse, choose: name => button(picker, name).press('Enter')};
     }
 
+    registerImageInspection({test, setup, button, asset, endpoint, studio, cabin, hero, desk});
+
     test('Canvas image library keeps browsing separate from placement, undo and checked publication', async t => {
         const {page, frame, stack, ready, writes, command, browse, choose, picker, search} = await setup(t);
         const original = await stack();
@@ -52,7 +55,12 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         await search.fill('forest cabin');
         await search.press('Enter');
         await button(picker, 'Forest cabin').waitFor();
-        await page.keyboard.press('Space');
+        await page.keyboard.press('p');
+        const viewer = picker.getByRole('dialog', {name:'Forest cabin'});
+        await button(viewer, 'Select image').press('Space');
+        assert.equal(await viewer.count(), 0);
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(writes(), []);
         assert.match(await alt.inputValue(), /^Illustrated timber cabin/);
         const description = 'A cabin facing the forest';
         await alt.fill(description);
@@ -83,7 +91,7 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         const visitor = page.getByAltText(description);
         assert.match(await visitor.getAttribute('src'), /media\/[0-9a-f]{64}\.webp$/);
         assert.ok(await visitor.evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
-        assert.doesNotMatch(await page.content(), /Private library metadata|media\/picker|visual-media|authoring-release-token/);
+        assert.doesNotMatch(await page.content(), /Private library metadata|media\/picker|visual-media|inspect-window|builder-canvas-inspect|authoring-release-token/);
     });
 
     test('Canvas image library adds an ordered mix of site photos and illustrations as one gallery edit', async t => {
@@ -345,7 +353,7 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
             await search.fill(q);
             await search.press('Enter');
             await button(picker, q === 'absent' ? 'Clear search' : 'Try again').waitFor();
-            assert.equal(await picker.locator('.media-grid img').count(), 0);
+            assert.equal(await picker.locator('.media-grid img, .inspect-open, .inspect-window').count(), 0);
         }
         await search.press('Escape');
         assert.equal(await search.inputValue(), '');
