@@ -301,3 +301,64 @@
     .visual-organize li label:has(input:checked) { border-left: 3px solid Highlight; }
     .visual-organize li label:focus-within { outline-color: Highlight; }
 }
+
+/* The grip is the only part of the row that captures a touch gesture. */
+.visual-organize [data-organize-list] li {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: stretch;
+}
+.visual-organize [data-organize-list] li label { padding-right: .2rem; }
+.visual-organize [data-organize-grip] {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    border-bottom: var(--canvas-rule);
+    color: var(--studio-muted);
+    user-select: none;
+    cursor: grab;
+    touch-action: none;
+}
+.visual-organize [data-organize-grip]:hover,
+.visual-organize li:has(input:checked) [data-organize-grip] {
+    color: var(--studio-accent);
+    background: var(--canvas-glow);
+}
+.visual-organize [data-organize-list]:has([data-lifted]) { cursor: grabbing; }
+.visual-organize [data-organize-list] [data-lifted] { opacity: .48; }
+.visual-organize [data-organize-list] [data-drop]::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    left: .25rem;
+    right: .25rem;
+    top: 0;
+    height: 3px;
+    background: var(--studio-accent);
+    border-radius: 2px;
+    pointer-events: none;
+}
+.visual-organize [data-organize-list] [data-drop=after]::before { top: auto; bottom: 0; }
+.visual-organize .organize-summary:has([data-organize-placement]) { position: relative; }
+.visual-organize [data-organize-placement]:not([hidden]) {
+    display: flex;
+    align-items: center;
+    position: absolute;
+    inset: 0;
+    background: var(--studio-surface);
+    color: var(--studio-accent);
+    padding-inline: var(--org-pad);
+    font-weight: 650;
+    pointer-events: none;
+}
+@container organizer (max-width: 33rem) {
+    .visual-organize .organize-footer :is([data-organize-undo],[data-organize-redo]) {
+        flex: 0 0 44px;
+        padding-inline: 0;
+    }
+    .visual-organize :is([data-organize-undo],[data-organize-redo]) span { display: none; }
+}
+@media (forced-colors: active) {
+    .visual-organize [data-organize-list] [data-drop]::before { background: Highlight; forced-color-adjust: none; }
+}

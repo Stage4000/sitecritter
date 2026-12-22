@@ -5,6 +5,7 @@ import {localLinks, sectionPath} from './builder-canvas-section-links.js?v=2';
 export function organizeStack({blocks, labels, limit, slug}) {
     const path = sectionPath(slug);
     const history = [];
+    const future = [];
     const hiddenAtOpen = new Set(blocks.filter(block => block.draft_only).map(block => block.anchor));
     let rows = blocks.map((block, i) => ({
         block, source: i, title: labels[i].title || labels[i].type, type: labels[i].type,
@@ -27,9 +28,16 @@ export function organizeStack({blocks, labels, limit, slug}) {
         last = undefined;
     }
 
-    function choices() {
-        const group = rows.filter((_, i) => selected.has(i));
-        const others = rows.filter((_, i) => !selected.has(i));
+    // Dragging an unchecked row moves that row alone. Do not change the
+    // checkboxes until the user commits to an actual destination.
+    function moving(index) {
+        return index === undefined || selected.has(index) ? selected : new Set([index]);
+    }
+
+    function choices(index) {
+        const selection = moving(index);
+        const group = rows.filter((_, i) => selection.has(i));
+        const others = rows.filter((_, i) => !selection.has(i));
         const form = group.some(row => row.block.type === 'form');
         const include = group.length > 0 && group.every(row => row.block.draft_only);
         const remaining = limit - rows.length;
@@ -48,8 +56,8 @@ export function organizeStack({blocks, labels, limit, slug}) {
         return {group, others, destinations, form, include, remaining};
     }
 
-    function change(action, position) {
-        const {group, others, destinations, form, include, remaining} = choices();
+    function change(action, position, from) {
+        const {group, others, destinations, form, include, remaining} = choices(action === 'move' ? from : undefined);
         if (!group.length) return false;
         let next, picked;
         if (action === 'move' && destinations.some(item => item.at === position)) {
@@ -81,19 +89,22 @@ export function organizeStack({blocks, labels, limit, slug}) {
             picked = next.filter((_, i) => selected.has(i));
         } else return false;
 
-        history.push({rows, selected, focus});
+        future.length = 0;
+        const moved = rows[from];
+        history.push({rows, selected, focus: from ?? focus, last});
         if (history.length > 30) history.shift();
         rows = next;
         selected = new Set(picked.map(row => rows.indexOf(row)));
-        focus = Math.min(...selected);
+        focus = moved ? rows.indexOf(moved) : Math.min(...selected);
         last = undefined;
         return true;
     }
 
-    function undo() {
-        if (!history.length) return;
-        ({rows, selected, focus} = history.pop());
-        last = undefined;
+    function restore(source, destination) {
+        if (!source.length) return false;
+        destination.push({rows, selected, focus, last});
+        ({rows, selected, focus, last} = source.pop());
+        return true;
     }
 
     function summary() {
@@ -128,6 +139,9 @@ export function organizeStack({blocks, labels, limit, slug}) {
         get selected() { return selected; },
         get focus() { return focus; },
         get canUndo() { return history.length > 0; },
-        select, chooseAll, choices, change, undo, linkIssue, summary,
+        get canRedo() { return future.length > 0; },
+        undo: () => restore(history, future),
+        redo: () => restore(future, history),
+        select, chooseAll, moving, choices, change, linkIssue, summary,
     };
 }
