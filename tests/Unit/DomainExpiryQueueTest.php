@@ -51,7 +51,56 @@ function domain_expiry_fixture(bool $moreMissing = false, bool $failedUpdates = 
     return $pdo;
 }
 
+function domain_expiry_windows_fixture(): PDO
+{
+    $pdo = domain_expiry_fixture(false, true);
+    $pdo->exec('PRAGMA query_only=OFF');
+    $insert = $pdo->prepare("INSERT INTO domains VALUES (?,10,1,?,'namesilo','active',?,NULL)");
+    foreach ([
+        120 => '2026-12-08', 121 => '2026-12-08 23:59:59',
+        122 => '2026-12-09', 123 => '2026-12-15 23:59:59',
+        124 => '2026-12-16', 125 => '2027-01-07',
+        126 => '2027-01-08', 127 => '2026-12-08 24:00:00',
+    ] as $id => $date) {
+        $insert->execute([$id, 'studio-' . $id . '.example.invalid', $date]);
+    }
+    $pdo->exec('PRAGMA query_only=ON');
+    return $pdo;
+}
+
 return [
+    'Domain review groups every usable saved date once before pagination, including date-only boundaries' => static function (): void {
+        $pdo = domain_expiry_windows_fixture();
+        $now = new DateTimeImmutable('2026-12-07T17:00:00-08:00');
+        $windows = ['passed'=>31, 'today'=>2, 'next-7-days'=>2, 'days-8-30'=>3];
+        test_assert_same(38, DomainExpiryQueue::count($pdo, $now));
+        $seen = [];
+        foreach (['passed'=>[1, ...range(10,39)], 'today'=>[120,121], 'next-7-days'=>[122,123], 'days-8-30'=>[124,125,2]] as $view => $expected) {
+            $filter = DomainExpiryQueue::filter($view);
+            test_assert_same($view, $filter);
+            $list = DomainExpiryQueue::listing($pdo, $now, 1, $filter);
+            test_assert_same('2026-12-08', $list['reviewDay']);
+            test_assert_same($windows, $list['deadlines']);
+            test_assert_same(count($expected), $list['total']);
+            test_assert_same($windows[$view], DomainExpiryQueue::count($pdo, $now, $filter));
+            $ids = array_column($list['records'], 'id');
+            if ($list['lastPage'] > 1) {
+                $last = DomainExpiryQueue::listing($pdo, $now, 999, $filter);
+                test_assert_same(2, $last['page']);
+                test_assert_same($windows, $last['deadlines']);
+                $ids = [...$ids, ...array_column($last['records'], 'id')];
+            }
+            test_assert_same($expected, $ids);
+            test_assert_true(array_intersect($ids, $seen) === []);
+            $seen = [...$seen, ...$ids];
+        }
+        $last = DomainExpiryQueue::listing($pdo, $now, 2);
+        test_assert_same([-1,0,0,1,7,8,30,30], array_column($last['records'], 'daysUntil'));
+        $tomorrow = DomainExpiryQueue::listing($pdo, $now->modify('+1 day'), 1, 'days-8-30');
+        test_assert_same([125,2,126,3], array_column($tomorrow['records'], 'id'));
+        test_assert_same('due', DomainExpiryQueue::filter(['today']));
+        test_assert_same('due', DomainExpiryQueue::filter('next-7-days '));
+    },
     'Domain expiry queue and metric match, week-boundary, stable pagination, ownership and error projection' => static function (): void {
         $pdo = domain_expiry_fixture();
         $now = new DateTimeImmutable('2026-12-07T17:00:00-08:00');
@@ -64,7 +113,7 @@ return [
         test_assert_same(2,$last['page']);
         test_assert_same([39,2],array_column($last['records'],'id'));
         test_assert_same(['id'=>1,'serviceId'=>10,'name'=>'past.example.invalid','date'=>'2026-12-07',
-            'past'=>true,'refreshFailed'=>true],$first['records'][0]);
+            'past'=>true,'refreshFailed'=>true,'daysUntil'=>-1],$first['records'][0]);
         test_assert_same(false,$last['records'][1]['past']);
         test_assert_true(!str_contains((string) json_encode($first),'PRIVATE REGISTRAR DIAGNOSTIC'));
         test_assert_same(38,(int)$pdo->query('SELECT COUNT(*) FROM domains')->fetchColumn());
@@ -80,7 +129,7 @@ return [
         test_assert_same([68,69], array_column($last['records'], 'id'));
         test_assert_same([32,2,2], [$last['total'],$last['page'],$last['lastPage']]);
         test_assert_same(['id'=>7,'serviceId'=>10,'name'=>'invalid-date.example.invalid','date'=>null,
-            'past'=>false,'refreshFailed'=>false], $first['records'][0]);
+            'past'=>false,'refreshFailed'=>false,'daysUntil'=>null], $first['records'][0]);
         test_assert_same('due', DomainExpiryQueue::filter(['missing']));
         test_assert_same('due', DomainExpiryQueue::filter('future'));
     },
@@ -180,6 +229,14 @@ return [
             $body = (new ReflectionProperty($response,'body'))->getValue($response);
             foreach (['?view=update-failed" aria-current="page"', 'can leave an older expiry date on record',
                 '/admin/services/20#domain-117', 'Page 2 of 2', '?view=update-failed"'] as $word) {
+                test_assert_true(str_contains($body, $word), $word);
+            }
+            test_assert_true(!str_contains($body, 'PRIVATE') && !str_contains($body, '<form'));
+            $passed = new App\Http\Request('GET','/admin/domains/expiring',['view'=>'passed'],[],'',[],[],[]);
+            $response = $controller->expiringDomains($passed);
+            $body = (new ReflectionProperty($response,'body'))->getValue($response);
+            foreach (['?view=passed" aria-current="page"', '?view=passed&amp;page=2', '?view=today',
+                '?view=next-7-days', '?view=days-8-30', 'Calendar days from'] as $word) {
                 test_assert_true(str_contains($body, $word), $word);
             }
             test_assert_true(!str_contains($body, 'PRIVATE') && !str_contains($body, '<form'));
