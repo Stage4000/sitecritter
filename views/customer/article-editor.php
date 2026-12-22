@@ -6,6 +6,7 @@ if (($template ?? null) === 'customer/article-editor' && isset($scope) && $scope
     [$bodyAsset, $bodyChosen, $bodyIndex, $bodyLabel, $bodyLabels] = $scope('bodyAsset', 'bodyChosen', 'bodyIndex', 'bodyLabel', 'bodyLabels');
     [$bodyPhotoFound, $bodyPrefix, $bodyRich, $bodyRow, $bodyRows] = $scope('bodyPhotoFound', 'bodyPrefix', 'bodyRich', 'bodyRow', 'bodyRows');
     [$bodyType, $bodyUndo, $canEdit, $draftCopySource, $draftIdentity] = $scope('bodyType', 'bodyUndo', 'canEdit', 'draftCopySource', 'draftIdentity');
+    [$inlinePhotos] = $scope('inlinePhotos');
     [$draftListContext, $field, $info, $message, $nextVersionBefore] = $scope('draftListContext', 'field', 'info', 'message', 'nextVersionBefore');
     [$notice, $recoveryRequired, $revision, $revisions, $saved] = $scope('notice', 'recoveryRequired', 'revision', 'revisions', 'saved');
     [$savedTopic, $savedTopics, $savedTopicsLimited, $service, $siteNavCurrentAttribute] = $scope('savedTopic', 'savedTopics', 'savedTopicsLimited', 'service', 'siteNavCurrentAttribute');
@@ -40,7 +41,7 @@ $savedTopic = $article['content']['category'] ?? '';
     <a class="site-link" href="<?= e($base.'/topics') ?>">Topics</a>
     <a class="site-link" href="<?= e('/services/'.(int)$service['id'].'/builder/blog-layout') ?>">Blog layout</a>
 </nav>
-<script src="/assets/article-text-limits.js?v=article-text-limits-1" defer></script>
+<script src="/assets/article-text-limits.js?v=article-text-limits-2" defer></script>
 <div class="blog-editor-workspace__draft-note"><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></div>
 <?php if (!empty($articleSourcePreview)): ?>
 <div class="article-notice">
@@ -124,6 +125,6 @@ Review the copied text, title, web address and search details, then choose Save 
 </nav>
 </details>
 <?php endif; ?>
-</div><script src="/assets/article-draft.js?v=structured-article-1" defer></script>
+</div><script src="/assets/article-draft.js?v=structured-article-2" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>
