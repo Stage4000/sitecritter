@@ -57,7 +57,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         assert.equal(url.origin, origin, 'No external requests');
         if (['/assets/media-batch-upload.js', '/assets/media-photo-queue.js', '/assets/builder-canvas-media-source.js',
             '/assets/media-photo-queue.css', '/assets/builder-design-picker.js', '/assets/design-comparison.js',
-            '/assets/design-comparison.css'].includes(url.pathname)) {
+            '/assets/design-comparison.css', '/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
             return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         }
@@ -385,6 +385,9 @@ for (const width of [390, 1440]) {
                 await openRedirectDraft(page);
             }
             const control = page.locator(`[name="${name}"]`).first(); await control.fill(value);
+            if (path === '/store/products/new') {
+                assert.equal(await page.locator('[data-product-card]:visible [data-card-field="name"]').textContent(), value);
+            }
             const snapshot = await page.locator('form').evaluateAll(forms => forms.map(form => [...form.elements].map(field => [field.name, field.value, field.checked])));
             const initial = responses.at(-1).state;
             for (let repeat = 0; repeat < 2; repeat++) {
