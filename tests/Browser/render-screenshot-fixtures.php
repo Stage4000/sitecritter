@@ -638,6 +638,18 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    // Use the same saved homepage as the read-only preview route. List view also includes the contact page.
+    $pdo->exec('ALTER TABLE domains ADD COLUMN customer_id INTEGER;
+        ALTER TABLE domains ADD COLUMN is_primary INTEGER');
+    foreach (['cards' => 'Home', 'list' => ''] as $layout => $search) {
+        $query = ['view' => 'pages', 'layout' => $layout, 'q' => $search];
+        $savedPages = App\Services\WebsiteDirectory::find($pdo, 1, new App\Http\Request('GET', '/websites', $query, [], '', []));
+        if (count($savedPages['page_library']['pages'] ?? []) !== ($layout === 'cards' ? 1 : 2)) {
+            throw new RuntimeException('Expected the saved Builder pages in the website directory.');
+        }
+        $save('state-saved-pages-' . $layout, $render('customer/websites', ['directory' => $savedPages], 'customer'),
+            ['kind' => 'state', 'view' => 'customer/websites', 'role' => 'customer']);
+    }
     $save('state-first-visit', $render('customer/dashboard', $base, 'customer'),
         ['kind' => 'state', 'view' => 'customer/dashboard', 'role' => 'customer']);
     $firstWebsite = $siteOperations['service'];

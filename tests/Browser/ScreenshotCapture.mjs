@@ -106,7 +106,9 @@ try {
                     const editor = entry.route === '/services/{id}/builder/pages/{pageId}';
                     const dashboard = entry.route === '/dashboard' && url.href === preview
                         + '?embedded=1&reviewed_revision=' + previewFixture.reviewed_revision + '&preview_from=dashboard';
-                    if (url.href === preview || (editor && url.href === preview + '?embedded=1') || dashboard) {
+                    const savedPage = entry.id === 'state-saved-pages-cards' && url.href === preview
+                        + '?embedded=1&reviewed_revision=' + previewFixture.reviewed_revision + '&preview_from=pages';
+                    if (url.href === preview || (editor && url.href === preview + '?embedded=1') || dashboard || savedPage) {
                         return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
                     }
                 }
@@ -160,6 +162,11 @@ try {
                 // The cover loads only when visible. A full-page screenshot must not capture its loading state.
                 await page.locator('.dashboard-recent-cover').scrollIntoViewIfNeeded();
                 await page.locator('.dashboard-recent-expand').waitFor({state: 'visible', timeout: 10000});
+                await page.evaluate(() => window.scrollTo(0, 0));
+            }
+            if (entry.id === 'state-saved-pages-cards') {
+                await page.locator('.directory-cover').scrollIntoViewIfNeeded();
+                await page.locator('button.directory-preview').waitFor({state: 'visible', timeout: 10000});
                 await page.evaluate(() => window.scrollTo(0, 0));
             }
             record.layout = await inspectRenderedPage(page);
