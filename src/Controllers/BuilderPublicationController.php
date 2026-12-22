@@ -31,6 +31,8 @@ final class BuilderPublicationController
         catch (RuntimeException) { return new Response('Website release workspace unavailable. Return to Builder or ask the operator to check the code-only migration.', 404, ['Cache-Control' => 'private, no-store']); }
         $error = null; $notice = null; $status = 200; $submitted = null;
         $recheck = false;
+        $restoreAttempt = false;
+        $missingRestoreConfirmation = false;
         $confirmedCandidate = null;
         if ($write) {
             try {
@@ -58,7 +60,9 @@ final class BuilderPublicationController
                         $notice=$staged['changed'] ? 'Suggestion added to the unsaved redirect text. Save the redirect draft to keep it. The selected release has not changed.'
                             : 'That redirect is already in the supplied text. No duplicate was added and no change was saved.';
                     } elseif ($action === 'revert') {
+                        $restoreAttempt = true;
                         if ($request->bodyInput('restore_confirm') !== '1') {
+                            $missingRestoreConfirmation = true;
                             throw new RuntimeException('Confirm that you want to replace your current redirect draft and page exclusions. Nothing was restored.');
                         }
                         $publication->revert($customer, $service, (int) $user['id'], $revision);
@@ -93,12 +97,17 @@ final class BuilderPublicationController
             } catch (\PDOException) { $error = 'The change could not be confirmed. Check the saved state before trying again.'; $status = 503; }
             catch (RuntimeException|DomainException $exception) { $error = $exception->getMessage(); $status = 409; }
         }
-        try { $review = $publication->review($customer, $service); $context = array_merge($context, $review); }
+        try { $review = $publication->review($customer, $service, includeRestore: true); $context = array_merge($context, $review); }
         catch (RuntimeException) {
+            // A saved rule may no longer be valid after editing pages. Keep recovery available.
+            try { $context = $publication->context($customer, $service, includeRestore: true); }
+            catch (RuntimeException) { return new Response('The saved release workspace could not be displayed. Reopen it to check the saved state.', 503, ['Cache-Control' => 'private, no-store']); }
             $context['candidate'] = null;
             $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
         }
         $context['confirmed_candidate'] = $confirmedCandidate;
+        $context['restore_attempt'] = $restoreAttempt;
+        $context['missing_restore_confirmation'] = $missingRestoreConfirmation;
         $context['in_customer_support'] = $this->app->auth()->inCustomerSupport();
         if ($recheck && $submitted !== null) {
             $context['rechecked'] = true;
