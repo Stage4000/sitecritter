@@ -260,6 +260,28 @@ try {
 
     $reset();test_assert_same($baseline,$existing());test_assert_same($publicHash,hash_file('sha256',$publicFile));test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     $pass('domain DNS certificate queued-job Builder and public-file bytes stay unchanged across every workflow');
+
+    // No Builder row or prior network observation is required for a custom website.
+    test_assert_throws(fn () => $service()->phoneAddress(1, 10, 1), SiteConnectionConflict::class);
+    $pdo->exec("UPDATE domains SET status='ssl_active' WHERE id=30;
+        UPDATE certificates SET status='active',provider='acme-dns01-certbot',
+            issued_at='2026-12-02 00:00:00',expires_at='2027-01-02 00:00:00' WHERE id=42");
+    $saved = $existing();
+    $prior = $state();
+    test_assert_same(['serviceId' => 10, 'websiteId' => null, 'domainId' => 30, 'address' => 'https://example.com/'],
+        $service()->phoneAddress(1, 10, 1));
+    test_assert_same($saved, $existing());
+    $reader = new SiteConnectionService($peerApp, $observer, $clock);
+    $pdo->beginTransaction();
+    $pdo->exec("UPDATE certificates SET status='revoked' WHERE id=42");
+    // A concurrent reader must not fall back to the previous committed certificate.
+    test_assert_throws(fn () => $reader->phoneAddress(1, 10, 1), SiteConnectionUnavailable::class);
+    test_assert_true(!$peer->inTransaction());
+    $pdo->commit();
+    test_assert_throws(fn () => $reader->phoneAddress(1, 10, 1), SiteConnectionConflict::class);
+    test_assert_same($prior, $state());
+    test_assert_same(0, $observer->calls);
+    $pass('phone check reads the owner’s saved address and withholds it during and after certificate revocation');
     echo 'Passed: '.$passed."; Failed: 0\n";
 } finally {
     if(isset($pdo)&&$pdo->inTransaction()){$pdo->rollbackFault=false;$pdo->rollBack();}
