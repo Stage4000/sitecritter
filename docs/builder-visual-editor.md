@@ -585,6 +585,29 @@ your current settings. The block list shows exact matches, including moves.
 Choose **Hide matches** to focus on changed or missing blocks. You can
 use Tab and Enter to select blocks from the list.
 
+### Bring back just the words
+
+For example, you can bring back a saved headline and keep the new photo,
+button and body copy. Select a saved block, then choose **Recover text**.
+This action appears when a block of the same kind in the editor has
+different wording in a compatible field.
+
+1. If there are several possible destinations, choose the block to update.
+   For lists, check the item numbers. Items are compared by position.
+2. Check the fields to recover. **Show full text** expands a long passage.
+   Switch between **In editor** and **With edits** to compare on the page.
+   **Clear** starts over. **Blocks** or Escape leaves without applying.
+3. With the proposed text visible, choose **Apply**. The selected fields
+   change together in one undoable edit. Check any text from a draft-only
+   block before you publish it in a visible block.
+
+Recovery keeps the destination's layout, visibility, images, captions, image
+descriptions, links and contact form choices. Button labels are available
+only when both buttons have the same link. You can recover text into an
+empty field. To bring back a deleted list item, use the full block instead.
+
+### Bring back a whole block
+
 Choose a block and where it belongs. If a single block is missing between
 two matching neighbors, the editor suggests that position. Your own choice
 takes precedence. **Preview placement** lets you try it

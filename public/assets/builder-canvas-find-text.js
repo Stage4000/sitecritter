@@ -1,3 +1,5 @@
+import {textGroupError} from './builder-canvas-text-limits.js?v=1';
+
 // A block has several strings that are NOT copy (paths, layouts, asset
 // references, link destinations). Only visit the typed, editable text fields.
 // The inspector limits input length; BuilderBlockStack also checks UTF-8 bytes.
@@ -148,20 +150,8 @@ export function proposeChanges(original, selected, replacement) {
         changed.add(index);
     }
     for (const index of changed) {
-        const block = blocks[index];
-        if (block.type === 'form' && Array.isArray(block.choice?.options)) {
-            const names = block.choice.options.map(value => value.trim().replace(/\s+/g, ' ').toLowerCase());
-            if (new Set([...names, 'skip this question']).size !== names.length + 1) {
-                return {issue: 'Give each answer in block ' + (index + 1) + ' a different name.'};
-            }
-        }
-        if (block.type === 'features' && Array.isArray(block.items) && block.items.join('\n').length > 2000) {
-            return {issue: 'Shorten the bullet points in block ' + (index + 1) + ' to 2,000 characters.'};
-        }
-        if (block.type === 'pricing' && Array.isArray(block.plans)
-            && block.plans.some(plan => Array.isArray(plan?.features) && plan.features.join('\n').length > 4000)) {
-            return {issue: 'Shorten the package features in block ' + (index + 1) + ' to 4,000 characters.'};
-        }
+        const issue = textGroupError(blocks[index], index);
+        if (issue) return {issue};
     }
     return {blocks, count, changed};
 }
