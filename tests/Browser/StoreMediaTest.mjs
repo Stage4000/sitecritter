@@ -110,9 +110,25 @@ test('native Media returns to a saved product without JavaScript and No photo re
     const {page, context, control, origin} = env;
     const path = products + '/1';
     await page.goto(origin + path);
-    await page.getByLabel('Description (optional)', {exact: true}).fill('Saved before opening the native library.');
-    await page.getByRole('button', {name: 'Save draft', exact: true}).press('Enter');
-    await page.waitForFunction(() => document.querySelector('input[name=revision]')?.value === '2');
+    // A native POST redirects back to this same path. Observe it before pressing Enter,
+    // then wait for the new form instead of polling the outgoing document's animation frames.
+    async function saveRevision(tab, revision) {
+        const [response] = await Promise.all([
+            tab.waitForResponse(result => result.request().isNavigationRequest()
+                && result.request().method() === 'POST' && result.url() === origin + path),
+            tab.getByRole('button', {name: 'Save draft', exact: true}).press('Enter'),
+        ]);
+        assert.equal(response.status(), 302);
+        assert.equal(new URL(response.headers().location, origin).href, origin + path);
+        await tab.locator(`[data-store-product-form] input[name="revision"][value="${revision}"]`).waitFor({state: 'attached'});
+        const saved = await control({op: 'state'});
+        assert.equal(Number(saved.products[0].revision), revision);
+        return saved;
+    }
+    const description = 'Saved before opening the native library.';
+    await page.getByLabel('Description (optional)', {exact: true}).fill(description);
+    const initial = await saveRevision(page, 2);
+    assert.equal(initial.products[0].description, description);
     await page.getByText('Product photo (optional)', {exact: true}).press('Enter');
     const [library] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', {name: 'Choose or upload a photo (new tab)', exact: true}).press('Enter')]);
     await library.waitForLoadState(); assert.equal(new URL(library.url()).searchParams.get('native_product'), '1');
@@ -136,13 +152,13 @@ test('native Media returns to a saved product without JavaScript and No photo re
         await library.screenshot({path: resolve(process.env.STORE_MEDIA_SCREENSHOT_DIR, 'product-native-prefill-390.png'), fullPage: true});
     }
     assert.deepEqual(await control({op: 'state'}), beforeChoice, 'Native choice must only prefill; it must not save.');
-    await library.getByRole('button', {name: 'Save draft', exact: true}).press('Enter');
-    await library.waitForFunction(() => document.querySelector('input[name=revision]')?.value === '3');
+    const withPhoto = await saveRevision(library, 3);
+    assert.equal(Number(withPhoto.products[0].image_asset_id), Number(asset.id));
     assert.equal(new URL(library.url()).search, '');
     await library.getByLabel('Photo from this website', {exact: true}).selectOption('');
-    await library.getByRole('button', {name: 'Save draft', exact: true}).press('Enter');
-    await library.waitForFunction(() => document.querySelector('input[name=revision]')?.value === '4');
-    const after = await control({op: 'state'});
+    const after = await saveRevision(library, 4);
+    assert.equal(after.products[0].description, description);
+    assert.equal(after.product_audits, initial.product_audits + 2);
     assert.equal(after.products[0].image_asset_id, null); assert.equal(after.products[0].image_alt_text, '');
     assert.equal(after.assets.length, 1); assert.equal(after.files.length, 1); stableContent(beforeChoice, after);
     await fits(library);
