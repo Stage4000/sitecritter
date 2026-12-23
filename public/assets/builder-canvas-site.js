@@ -1,7 +1,7 @@
-import {sitePreview} from './builder-canvas-site-preview.js?v=5';
-import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=5';
+import {sitePreview} from './builder-canvas-site-preview.js?v=6';
+import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=6';
 import {designPages} from './builder-canvas-preview-pages.js?v=2';
-import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=1';
+import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=2';
 import {headerFields} from './builder-canvas-header.js?v=5';
 import {footerFields} from './builder-canvas-footer.js?v=1';
 import {connectAccent} from './builder-canvas-page.js?v=10';
@@ -21,6 +21,9 @@ export function connectSiteDesign(context) {
             opener.addEventListener('click', () => open(part, opener), {signal});
         }
     }
+    for (const opener of dialog.querySelectorAll('[data-site-icon]')) {
+        opener.addEventListener('click', () => open('styles', opener), {signal});
+    }
     return open;
 }
 
@@ -38,10 +41,10 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     const conflict = find('[data-design-conflict]');
     const custom = find('[data-design-custom]');
     const pageColor = (!styles && form.dataset.siteAccent) || form.elements.namedItem('accent_color').value;
-    const store = siteStore(form, panel.dataset.identity, part);
+    const store = siteStore(form, panel.dataset.identity, part, panel);
     const fields = ({header: headerFields, footer: footerFields, styles: styleFields})[part]({
         dialog, form, panel, signal: lifetime.signal, rememberUpload, store,
-        find, all, choose, edit, message, active: () => panel.open && !pending,
+        find, all, choose, edit, message, controls, active: () => panel.open && !pending,
     });
     const sample = styles && read().blocks.every(block => block.draft);
     const pages = designPages({panel, form, sample, signal: lifetime.signal, change: () => update(true)});
@@ -51,8 +54,9 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
             return target ? store.request(request, current, design, {target})
                 : render(request, {view: 'page', blocks: sample ? exampleBlocks : undefined, [part]: design});
         },
-        ready(value) {
+        ready(value, failed) {
             rendered = value;
+            fields.ready?.(value, failed);
             controls();
         },
     });
@@ -78,7 +82,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
 
     function controls() {
         const changed = dirty();
-        save.disabled = !rendered || !!invalid || (!changed && !current?.logoUnavailable) || pending || comparing || blocked;
+        save.disabled = !rendered || !!invalid || fields.busy?.() || (!changed && !current?.logoUnavailable) || pending || comparing || blocked;
         settings.disabled = pending || !current;
         pages.disable(pending || !current);
         find('[data-design-retry]').disabled = pending;
@@ -264,15 +268,16 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         }
     }
 
+    function selectTab(name) {
+        choose('[data-design-tab]', 'designTab', name);
+        for (const content of all('[data-design-content]')) content.hidden = content.dataset.designContent !== name;
+        if (styles) {
+            settings.scrollTop = 0;
+            settings.parentElement.scrollTop = 0;
+        }
+    }
     for (const tab of all('[data-design-tab]')) {
-        tab.addEventListener('click', () => {
-            choose('[data-design-tab]', 'designTab', tab.dataset.designTab);
-            for (const content of all('[data-design-content]')) content.hidden = content.dataset.designContent !== tab.dataset.designTab;
-            if (styles) {
-                settings.scrollTop = 0;
-                settings.parentElement.scrollTop = 0;
-            }
-        });
+        tab.addEventListener('click', () => selectTab(tab.dataset.designTab));
     }
     for (const button of all('[data-design-layout]')) {
         button.addEventListener('click', () => {
@@ -306,6 +311,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         event.returnValue = true;
     }, {signal: lifetime.signal});
     signal.addEventListener('abort', close, {once: true});
+    if (styles && opener.matches('[data-site-icon]')) selectTab('icon');
     panel.showModal();
     load();
 }

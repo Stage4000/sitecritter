@@ -2098,6 +2098,11 @@ class BuilderService
         $contentLanguage = htmlspecialchars(BuilderSiteSettings::documentLanguage($websiteTheme['content_language'] ?? null) ?? 'en', ENT_QUOTES, 'UTF-8');
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
         $siteAccent = ($websiteTheme['site_styles']['source'] ?? '') === 'site';
+        $siteIcon = BuilderSiteIcon::tag(
+            $websiteTheme['site_styles']['icon'] ?? null,
+            BuilderSiteSettings::fullAccent($websiteTheme['accent'] ?? null),
+            $this->accentTextColor(...)
+        );
         $accent = $siteAccent
             ? BuilderSiteSettings::fullAccent($websiteTheme['accent'])
             : BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
@@ -2373,7 +2378,7 @@ HTML;
 <head>
     <meta charset="utf-8">{$canvasHead}
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{$title}</title>
+    <title>{$title}</title>{$siteIcon}
     <meta name="description" content="{$description}">{$canonicalTag}{$searchVisibilityTag}
     <style>
         :root { --accent: {$accent}; --accent-text: {$accentText}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }

@@ -1,5 +1,5 @@
 import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=6';
-import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=6';
+import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=7';
 
 // Read only fixed area names and current page IDs. Keep this walk-through
 // local to the checked release. The editor uses the same viewer without it.
@@ -29,9 +29,10 @@ function changeTour(template, pages, visit, startId) {
     back.addEventListener('click', () => visit(steps[menu.selectedIndex > 1 ? menu.selectedIndex - 2 : steps.length - 1]));
     next.addEventListener('click', () => visit(steps[menu.selectedIndex % steps.length]));
 
-    function show({page, area, section, step}, doc) {
+    function show({page, area, section, step}, doc, iconUrl) {
         menu.selectedIndex = step || 0;
-        metadata.hidden = area !== 'details';
+        metadata.hidden = area !== 'details' && area !== 'icon';
+        metadata.querySelector('img')?.remove();
         if (!step) return;
         const selector = {header: 'body > header', content: 'body > main', footer: 'body > footer'}[area];
         let target = selector ? doc.querySelector(selector) : null;
@@ -40,6 +41,20 @@ function changeTour(template, pages, visit, startId) {
             target = target.querySelectorAll(':scope > section[data-builder-block]')[section - 1] || target;
             const heading = target.querySelector('h1,h2')?.textContent.trim();
             if (heading) detail = heading + ' · ' + page.title;
+        }
+        if (area === 'icon') {
+            detail = iconUrl === null ? 'Icon preview unavailable' : 'Site icon removed';
+            if (iconUrl) {
+                const icon = new Image(48, 48);
+                icon.alt = 'Site icon in the checked release';
+                icon.src = iconUrl;
+                metadata.prepend(icon);
+                detail = 'Updated site icon';
+            }
+            metadata.querySelector('small').textContent = detail;
+            metadata.querySelector('h3').textContent = doc.title || page.title;
+            metadata.querySelector('p').textContent = 'Shown in browser tabs and bookmarks.';
+            metadata.scrollTop = 0;
         }
         if (area === 'details') {
             // This information is normally invisible. Use the checked document,

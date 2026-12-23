@@ -35,6 +35,7 @@ function editorTools({dialog, showPage, pick}, {blocks, index}) {
     setting('Review page images', 'Replace photos, adjust crops and review descriptions', 'photo photos pictures media focal point alt text', 'photo', '[data-images-open]');
     setting('Header & menu', 'Set up site navigation and your logo', 'navbar links brand', 'header', '[data-site-header]');
     setting('Site styles', 'Colors and typography across the site', 'brand fonts color colors colour colours theme', 'style', '[data-site-styles]');
+    setting('Site icon', 'Create the icon visitors see in browser tabs', 'favicon bookmark browser monogram initials', 'style', '[data-site-icon]');
     add('Page layers', 'Find and reorder blocks', 'move drag order sections', 'layers', '[data-canvas-layers]');
     if (blocks.length) {
         add('Organize blocks', 'Work with several blocks together', 'move reorder group sections', 'layers', '[data-organize-open]', layers);

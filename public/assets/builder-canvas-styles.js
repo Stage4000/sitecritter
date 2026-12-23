@@ -1,6 +1,10 @@
+import {iconFields} from './builder-canvas-icon.js?v=1';
+
 // The controls edit a copy owned by the site dialog. No block or form
 // mutations, even when we preview an example on an empty page.
-export function styleFields({find, all, choose, edit}) {
+export function styleFields(context) {
+    const {find, all, choose, edit} = context;
+    const icon = iconFields(context);
     const looks = new Map([...all('[data-style-look]')].map(button => [button, JSON.parse(button.dataset.lookValues)]));
     const keys = ['palette', 'source', 'font', 'buttons', 'width'];
     const original = {palette: 'original', font: 'original', source: 'page', buttons: 'original', width: 'standard'};
@@ -43,11 +47,17 @@ export function styleFields({find, all, choose, edit}) {
     });
 
     return {
+        connect: icon.connect,
+        ready: icon.ready,
+        busy: icon.busy,
+        validation: icon.validation,
         install(snapshot, copy) {
+            icon.install(snapshot, copy);
             draft = copy;
             savedColor = pendingColor = snapshot.design.color;
         },
         sync() {
+            icon.sync();
             for (const key of keys) choose(...options(key), draft[key]);
             for (const [button, values] of looks) {
                 const matches = Object.keys(values).every(key => values[key] === draft[key]);

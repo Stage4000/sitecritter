@@ -200,3 +200,146 @@
     .site-look-art, .site-palette-list svg, .site-look-name svg { forced-color-adjust: none; }
     .site-shape-list span { border-color: ButtonText; }
 }
+
+/* The site icon follows the shared accent, even on a page with its own color. */
+.visual-page-group [data-site-icon] { width: 100%; }
+.site-styles-editor .site-design-tabs button { padding-inline: .25rem; font-size: .83rem; }
+.site-icon-preview {
+    display: grid;
+    grid-template-columns: 80px minmax(0,1fr);
+    align-items: center;
+    gap: .38rem .75rem;
+    padding: .75rem;
+    border: var(--canvas-rule);
+    border-radius: 1rem;
+    background: var(--studio-wash);
+}
+.site-icon-preview[aria-busy=true] { opacity: .58; }
+.site-icon-tile, .site-icon canvas {
+    background: repeating-conic-gradient(#eef0f5 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+    border-radius: .6rem;
+    box-shadow: 0 0 0 1px rgb(98 103 122 / .24);
+}
+.site-icon-tile {
+    grid-row: span 2;
+    height: 80px;
+    display: grid;
+    place-items: center;
+    color: #6a7284;
+}
+.site-icon-tab {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .6rem;
+    font-size: .79rem;
+    line-height: 1.2;
+    border-radius: .65rem .65rem .18rem .18rem;
+    box-shadow: 0 1px 3px rgb(18 22 38 / .12);
+}
+.site-icon-light { background: #fff; color: #272937; }
+.site-icon-dark { background: #292c37; color: #f6f7fa; }
+.site-icon-tab b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 520; }
+.site-icon-tab span { width: 16px; height: 16px; flex: none; }
+.site-icon-tab span:has([hidden]) { border: 1px dashed; border-radius: 50%; opacity: .6; }
+.site-icon-tab img { display: block; }
+.site-icon-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    align-items: center;
+    min-height: 44px;
+    margin-block: .4rem;
+    justify-content: space-between;
+}
+.site-icon .studio-field { flex: 1 1 9rem; min-width: 0; margin: 0; font-size: .82rem; }
+.site-icon .studio-field input { width: 100%; min-height: 44px; font-size: 1.2rem; font-weight: 700; }
+.site-icon .site-icon-action {
+    align-self: end;
+    border-color: var(--studio-line);
+    background: var(--studio-wash);
+    color: var(--studio-accent);
+}
+.site-icon :is([data-icon-remove],[data-icon-dismiss]) { font-size: .8rem; text-decoration: underline; text-underline-offset: .18rem; }
+.site-icon [data-icon-section] { margin-block: .85rem; }
+.site-icon-symbols { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px,1fr)); gap: .25rem; }
+.site-icon-symbols button { display: grid; place-items: center; padding: .4rem; border-color: var(--studio-line); }
+.site-icon :is([data-icon-symbol],[data-icon-accent],[data-icon-page])[aria-pressed=true],
+.site-icon-colors:not(:has([aria-pressed=true])) label {
+    color: var(--studio-accent);
+    background: var(--canvas-glow);
+    border-color: var(--studio-accent);
+    box-shadow: inset 0 0 0 1px var(--studio-accent);
+}
+.site-icon [data-icon-shape], .site-icon-colors :is(button,label) {
+    display: flex;
+    gap: .35rem;
+    align-items: center;
+    justify-content: center;
+    font-size: .82rem;
+}
+.site-icon i { display: inline-block; width: 1rem; height: 1rem; background: currentColor; }
+.site-icon [data-icon-shape=soft] i { border-radius: 24%; }
+.site-icon [data-icon-shape=circle] i { border-radius: 50%; }
+.site-icon-colors i { background: var(--page-color, var(--site-accent)); border: var(--canvas-rule); border-radius: 50%; }
+.site-icon-colors :is(button,label) {
+    flex: 1 1 auto;
+    border: var(--canvas-rule);
+    border-radius: .55rem;
+    cursor: pointer;
+    min-height: 44px;
+    font-weight: 630;
+}
+.site-icon [data-icon-color] { background: none; padding: 0; border: none; width: 2rem; height: 2rem; cursor: pointer; }
+.site-icon [data-icon-browse] { width: 100%; }
+.site-icon p:not([data-icon-status]) { margin-block: .6rem; }
+.site-icon canvas { display: block; margin: 1rem auto; width: min(100%,192px); height: auto; touch-action: none; cursor: move; }
+.site-icon-zoom { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }
+.site-icon-zoom input { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--studio-accent); }
+.site-icon-zoom output { color: inherit; font-variant-numeric: tabular-nums; }
+.site-icon [data-icon-error] { padding: .5rem; border-inline-start: 3px solid var(--studio-accent); color: var(--studio-ink); }
+@media (forced-colors: active) {
+    .site-icon-preview, .site-icon [data-icon-accent] i { forced-color-adjust: none; }
+    .site-icon canvas { outline: 1px solid CanvasText; }
+    .site-icon [aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -3px; }
+}
+.site-icon-colors button { padding-inline: .45rem; }
+.site-icon-colors label { padding-inline: .35rem; }
+.site-icon-colors [data-icon-accent] i { background: var(--site-accent); }
+
+/* Keep the actual tab visible while the controls scroll, including while
+   cropping on a phone. Share the page chooser's title on small screens. */
+.site-icon-pin { display: none; }
+.site-styles-editor:has([data-design-tab=icon][aria-pressed=true]) .site-icon-pin {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    min-width: 0;
+    max-width: 16rem;
+    padding: .6rem .7rem;
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    border: var(--canvas-rule);
+    border-radius: .6rem .6rem .2rem .2rem;
+    box-shadow: 0 1px 2px var(--studio-shadow);
+}
+.site-icon-pin b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 540; }
+.site-icon-pin img { flex: none; }
+.site-icon-pin[aria-busy=true] { opacity: .55; }
+.site-icon-pin:has(img[hidden])::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    flex: none;
+    border: 1px dashed currentColor;
+}
+@container design-canvas (max-width: 38rem) {
+    .site-icon-pin:has(+ .design-page-controls:not([hidden])) b { display: none; }
+    .site-styles-editor:has([data-design-tab=icon][aria-pressed=true]) .site-icon-pin { flex-shrink: 0; }
+    .site-styles-editor:has([data-design-tab=icon][aria-pressed=true]) .site-icon-pin:has(+ [hidden]) { flex-shrink: 1; }
+}
+@container design-canvas (max-width: 18rem) {
+    .site-styles-editor:has([data-design-tab=icon][aria-pressed=true]) .site-icon-pin { padding-inline: .25rem; }
+    .site-icon-pin b { display: none; }
+}

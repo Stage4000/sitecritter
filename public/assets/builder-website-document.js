@@ -1,3 +1,5 @@
+import {renderedIcon} from './builder-site-icon.js?v=1';
+
 // A checked release is visitor HTML. Parse it in an inactive document, never
 // the control panel. Only bundled files may be loaded by the sandboxed copy.
 const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob:; base-uri 'none'; form-action 'none'";
@@ -58,6 +60,7 @@ export function websiteSnapshot(data) {
     function documentFor(page) {
         const doc = parse(page);
         if (!doc.querySelector('main')) throw new Error('Missing preview page');
+        const icon = renderedIcon(doc);
         doc.querySelectorAll('script, noscript, link, base, meta[http-equiv], iframe, object, embed, source, video, audio').forEach(el => el.remove());
         const meta = doc.createElement('meta');
         meta.httpEquiv = 'Content-Security-Policy';
@@ -108,7 +111,7 @@ export function websiteSnapshot(data) {
                 anchor.style.cursor = 'not-allowed';
             }
         }
-        return {html: '<!doctype html>' + doc.documentElement.outerHTML, links};
+        return {html: '<!doctype html>' + doc.documentElement.outerHTML, links, icon};
     }
 
     return {

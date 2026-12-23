@@ -28,7 +28,7 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
         }
         if (url.origin === origin) {
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
-            if (/^\/assets\/(?:builder-(?:website-preview|release-pages)\.(?:css|js)|builder-website-(?:document|devices|blocks)\.js|builder-canvas-preview\.js)$/.test(url.pathname)) {
+            if (/^\/assets\/(?:builder-(?:website-preview|release-pages)\.(?:css|js)|builder-website-(?:document|devices|blocks)\.js|builder-(?:canvas-preview|site-icon)\.js)$/.test(url.pathname)) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript',
                     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }

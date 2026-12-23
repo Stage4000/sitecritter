@@ -189,7 +189,7 @@ final class BuilderPublicationView
     <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= self::escape($publication_error) ?></div><?php endif; ?>
     <?php if ($publication_notice !== null && !$selectionReceipt): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
     <?php if ($selected_error !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= self::escape($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
-    <?php if ($canPreviewWebsite): ?><link rel="stylesheet" href="/assets/builder-release-pages.css?v=4"><?php endif; ?>
+    <?php if ($canPreviewWebsite): ?><link rel="stylesheet" href="/assets/builder-release-pages.css?v=5"><?php endif; ?>
     <section class="site-builder-release-summary" aria-labelledby="builder-release-state"
         data-needs-review="<?= !$checked || $submitted !== null || $selected_error !== null ? 'true' : 'false' ?>">
         <div class="release-overview">
@@ -349,8 +349,8 @@ final class BuilderPublicationView
                     Preview website
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
-                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=3">
-                <script type="module" src="/assets/builder-release-pages.js?v=6"></script>
+                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=4">
+                <script type="module" src="/assets/builder-release-pages.js?v=7"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>

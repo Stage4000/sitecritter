@@ -319,6 +319,7 @@
     color: var(--view-muted);
     line-height: 1.4;
 }
+.wpv-metadata img { float: inline-start; margin: .25rem .8rem .25rem 0; }
 .website-preview .wpv-metadata h3 { margin-block: .2rem; color: var(--view-ink); }
 .wpv-metadata:focus-visible { outline: 3px solid var(--view-focus); outline-offset: -3px; }
 .wpv-changes select {

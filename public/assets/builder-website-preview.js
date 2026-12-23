@@ -1,7 +1,7 @@
 import {previewFrame} from './builder-canvas-preview.js?v=6';
 import {websiteBlocks} from './builder-website-blocks.js?v=2';
 import {websiteDevices} from './builder-website-devices.js?v=3';
-import {websiteSnapshot} from './builder-website-document.js?v=1';
+import {websiteSnapshot} from './builder-website-document.js?v=2';
 
 // The editor pins a saved revision. The release gallery and its full-screen
 // reader each recheck the exact candidate, including when a page is reopened.
@@ -153,7 +153,15 @@ export function openWebsitePreview(options) {
         }
         filter();
     }
-    function update(page) {
+    function update(page, icon) {
+        const address = find('.wpv-address');
+        address.querySelector('img')?.remove();
+        if (icon) {
+            const mark = new Image(16, 16);
+            mark.alt = 'Site icon';
+            mark.src = icon;
+            address.prepend(mark);
+        }
         const count = site.pages.length;
         visited.add(page.id);
         onView?.(page.id);
@@ -209,7 +217,7 @@ export function openWebsitePreview(options) {
         viewport.setAttribute('aria-busy', 'true');
         const incoming = previewFrame('Website preview · ' + page.title);
         try {
-            const {html, links} = site.documentFor(page);
+            const {html, links, icon} = site.documentFor(page);
             incoming.addEventListener('load', () => {
                 if (frame !== incoming || !dialog.open) return;
                 clearTimeout(timer);
@@ -219,9 +227,9 @@ export function openWebsitePreview(options) {
                 wire(doc, links);
                 viewport.setAttribute('aria-busy', 'false');
                 finish.hidden = false;
-                update(page);
+                update(page, icon);
                 const anchor = fragment && doc.getElementById(fragment);
-                const change = tour?.show(entry, doc);
+                const change = tour?.show(entry, doc, icon);
                 const target = change?.target || anchor || main;
                 let focusPhone = focus && devices.focusPhone(fromPhone);
                 if (focus && !focusPhone) {
@@ -232,7 +240,7 @@ export function openWebsitePreview(options) {
                 else if (anchor) anchor.scrollIntoView({block: 'start'});
                 devices.attach(incoming, mark, change?.target || anchor, (other, visible) => {
                     wire(other, links);
-                    const highlight = tour?.show(entry, other);
+                    const highlight = tour?.show(entry, other, icon);
                     if (focusPhone && visible) {
                         const mirror = highlight?.target || (fragment && other.getElementById(fragment)) || other.querySelector('main');
                         mirror.tabIndex = -1;
