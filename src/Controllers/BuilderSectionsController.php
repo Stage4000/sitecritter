@@ -8,6 +8,7 @@ use App\Support\CsrfToken;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderAuthoredCatalog;
+use App\Services\BuilderBlockStack;
 use App\Services\BuilderFooterEdit;
 use App\Services\BuilderPageHistory;
 use App\Services\BuilderReleasePreview;
@@ -343,6 +344,24 @@ final class BuilderSectionsController
         return new Response('Block preview unavailable.', 404, $headers);
     }
 
+    /** @return array<int,int> */
+    private function selectionRevisions(mixed $pins): array
+    {
+        if (!is_string($pins) || strlen($pins) > BuilderBlockStack::MAX_BLOCKS * 40) {
+            throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
+        }
+        $revisions = [];
+        foreach (explode(',', $pins) as $pair) {
+            [$id, $revision] = array_pad(explode(':', $pair, 2), 2, null);
+            $id = $this->id($id);
+            if (isset($revisions[$id]) || count($revisions) >= BuilderBlockStack::MAX_BLOCKS) {
+                throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
+            }
+            $revisions[$id] = $this->id($revision);
+        }
+        return $revisions;
+    }
+
     private function respond(Request $request,string $mode):Response
     {
         $service=null;$id=null;$identity=null;$authorize=null;$input=[];$base='/dashboard';$json=$request->input('format')==='json';
@@ -378,8 +397,34 @@ final class BuilderSectionsController
             }
             if($mode==='index') {
                 $search=$request->input('q','');if(!is_string($search))throw new BuilderSectionValidationException(BuilderSectionValidationReason::SearchNameRequired);
-                $context=$model->workspace($customer,$service,$actor,$search,$this->optionalId($request->input('before')),$authorize);
-                if($json)return $this->json(['ok'=>true,'sections'=>$context['sections'],'nextBefore'=>$context['nextBefore'],'websiteId'=>$context['website']['id']]);
+                /** @var mixed $pins Raw input; selectionRevisions validates its shape. */
+                $pins = $request->input('picks');
+                /** @var mixed $picker Raw input; compare strictly against the site-scoped key. */
+                $picker = $request->input('picker');
+                $before = $this->optionalId($request->input('before'));
+                $cues = null;
+                if ($pins !== null) {
+                    if (!$json || !is_string($picker) || $search !== '' || $before !== null) {
+                        throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
+                    }
+                    $context = $model->selection($customer, $service, $actor, $this->selectionRevisions($pins), $authorize);
+                } else {
+                    $context = $model->workspace($customer, $service, $actor, $search, $before, $authorize);
+                    $cues = $context['sectionCues'];
+                }
+                if ($json) {
+                    $website = $context['website']['id'];
+                    $data = ['ok' => true, 'sections' => $context['sections'], 'nextBefore' => $context['nextBefore'] ?? null, 'websiteId' => $website];
+                    // An editor left open across a session or website change must
+                    // never receive a different owner's entries into that draft.
+                    if ($picker !== null) {
+                        $expected = implode(':', [$actor, $customer, $service, $website]);
+                        if ($picker !== $expected) throw BuilderSectionAccessChanged::libraryAccessChanged();
+                        $data['picker'] = $expected;
+                        if ($cues !== null) $data['cues'] = $cues;
+                    }
+                    return $this->json($data);
+                }
                 return $this->page('builder-sections',$context,$base);
             }
             if($mode==='receipt') {

@@ -81,6 +81,80 @@ if(class_exists('Pdo\\Sqlite')) {class BuilderSectionsUnitPdo extends Pdo\Sqlite
 else {class BuilderSectionsUnitPdo extends PDO {use BuilderSectionsUnitFaults;}}
 
 return [
+    'Saved section picker reads one site and rejects an entire selection on a stale, missing or damaged pin' => static function (): void {
+        builder_sections_unit(static function ($f, $model): void {
+            $first = builder_sections_capture($f, 'A private photo', builder_sections_key('photo'))['receipt']['sectionId'];
+            $second = builder_sections_capture($f, 'Workflow', builder_sections_key('workflow'), 1)['receipt']['sectionId'];
+            $base = '/services/10/builder/sections';
+            $scope = '1:1:10:20';
+            $query = ['format' => 'json', 'picker' => $scope];
+            $get = static fn(array $input) => $f->dispatch('GET', $base, [], $input + $query);
+            $read = static fn(array $input) => json_decode($get($input)['body'], true, 32, JSON_THROW_ON_ERROR);
+            $state = builder_sections_rows($f->pdo);
+            $workspace = $read([]);
+            test_assert_same($scope, $workspace['picker']);
+            test_assert_same(false, isset($workspace['sections'][0]['block']));
+            test_assert_same(false, str_contains(json_encode($workspace), 'Authored planning details'));
+            test_assert_same(false, isset(json_decode($f->dispatch('GET', $base, [], ['format' => 'json'])['body'], true)['picker']));
+            $pins = ['picks' => "$second:1,$first:1"];
+            $response = $get($pins);
+            test_assert_same(200, $response['status']);
+            test_assert_same('private, no-store, max-age=0', $response['headers']['Cache-Control']);
+            $selected = $read($pins);
+            test_assert_same([$second, $first], array_column($selected['sections'], 'id'));
+            test_assert_same($model->load(1, 10, 1, $first, 1)['section'], $selected['sections'][1]);
+            $deny = static function (array $input, int $status) use ($get): void {
+                $result = $get($input);
+                test_assert_same($status, $result['status']);
+                test_assert_same(false, str_contains($result['body'], 'Workflow'));
+                test_assert_same(false, str_contains($result['body'], 'A private photo'));
+                test_assert_same(false, isset(json_decode($result['body'], true)['sections']));
+            };
+            foreach (['2:1:10:20', '1:2:10:20', '1:1:11:20', '1:1:10:21'] as $other) {
+                $deny(['picker' => $other], 403);
+                $deny(['picker' => $other] + $pins, 403);
+            }
+            foreach (['', [], '0:1', '01:1', '1:0', '1:1,', '1:1:2', '1:1,1:1', '1:1,1:2', '1:99999999999999999999',
+                implode(',', array_map(static fn(int $i): string => "$i:1", range(1, 31)))] as $invalid) {
+                $deny(['picks' => $invalid], 422);
+            }
+            $deny(['before' => '2'] + $pins, 422);
+            $deny(['q' => 'Workflow'] + $pins, 422);
+            $deny(['picks' => "$second:1,$first:2"], 409);
+            $deny(['picks' => "$second:1,99999:1"], 404);
+            test_assert_same(422, $f->dispatch('GET', $base, [], ['format' => 'json'] + $pins)['status']);
+            test_assert_same($state, builder_sections_rows($f->pdo));
+            unlink($f->photo);
+            $deny($pins, 422);
+            test_assert_same(200, $get(['picks' => "$second:1"])['status']);
+            $f->pdo->exec("UPDATE website_builder_sections SET block_sha256='wrong' WHERE id=" . $first);
+            $deny($pins, 503);
+            test_assert_same(false, $f->pdo->inTransaction());
+        });
+    },
+    'Saved section links never expose a private page or a destination unrelated to its buttons' => static function (): void {
+        builder_sections_unit(static function ($f, $model): void {
+            $pdo = $f->pdo;
+            $revision = (int) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id=1')->fetchColumn();
+            $schema = json_decode($pdo->query('SELECT content_json FROM website_page_revisions WHERE id=' . $revision)->fetchColumn(), true, 32, JSON_THROW_ON_ERROR);
+            $write = $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?');
+            $schema['sections'][0]['items'][0]['button']['url'] = '#contact';
+            $schema['sections'][1]['anchor'] = 'section-unrelated';
+            $write->execute([json_encode($schema, JSON_THROW_ON_ERROR), $revision]);
+            $id = builder_sections_capture($f, 'Nested button', builder_sections_key('nested'))['receipt']['sectionId'];
+            $targets = static fn() => $model->selection(1, 10, 1, [$id => 1])['sections'][0]['targets'];
+            test_assert_same(['#contact' => '/#contact'], $targets());
+            $disabled = $schema;
+            $disabled['sections'][2]['enabled'] = false;
+            foreach ([
+                ['page_access' => ['mode' => 'members', 'offer_id' => 1, 'offer_revision' => 1, 'visitor_copy' => 'Join']] + $schema,
+                $disabled, ['sections' => []] + $schema, [],
+            ] as $other) {
+                $write->execute([json_encode($other, JSON_THROW_ON_ERROR), $revision]);
+                test_assert_same([], $targets());
+            }
+        });
+    },
     'Section library routed capture management and private preview never change saved pages or approved output'=>static function():void {
         builder_sections_unit(static function($f,$model):void {
             $base='/services/10/builder/sections';$before=builder_sections_rows($f->pdo);$source=builder_sections_source($f);

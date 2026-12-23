@@ -8,7 +8,8 @@ $blockScope = [
     (int) ($service['id'] ?? 0),
     (int) ($website['id'] ?? 0),
 ];
-if ($sectionLibraryAllowed && ($access_policy ?? null) === null && min($blockScope) > 0) {
+$canReuse = $sectionLibraryAllowed && ($access_policy ?? null) === null && min($blockScope) > 0;
+if ($canReuse) {
     foreach (($website['pages'] ?? []) as $savedPage) {
         if ((int) ($savedPage['website_id'] ?? 0) !== (int) $website['id']) {
             continue;
@@ -39,6 +40,9 @@ if ($sectionLibraryAllowed && ($access_policy ?? null) === null && min($blockSco
             Copy blocks
         </button>
     <?php endif; ?>
+    <?php if ($canReuse): ?>
+        <button type="button" class="studio-button" data-select-saved aria-haspopup="dialog">Select multiple sections</button>
+    <?php endif; ?>
     <button type="button" class="studio-button" data-select-many title="Select multiple blocks" aria-label="Select multiple blocks" aria-haspopup="dialog">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
             <rect x="7" y="3" width="14" height="14" rx="3"/><path d="M3 8v10a3 3 0 0 0 3 3h10M10.5 10l2.4 2.5L17.5 8"/>
@@ -56,31 +60,82 @@ if ($sectionLibraryAllowed && ($access_policy ?? null) === null && min($blockSco
                 <h2 id="selection-title">Select blocks</h2>
             </div>
             <div role="group" aria-label="Selection views" class="selection-views">
-                <button type="button" data-selection-view="browse" aria-pressed="true">
+                <button type="button" data-selection-view="browse" title="Browse starter blocks" aria-pressed="true">
                     <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
                         <path d="M2 2h6v6H2zM12 2h6v6h-6zM2 12h6v6H2zM12 12h6v6h-6z"/>
                     </svg>
-                    Browse
+                    <span>Browse</span>
                 </button>
                 <?php if ($blockSources): ?>
-                    <button type="button" data-selection-view="pages" aria-pressed="false">
+                    <button type="button" data-selection-view="pages" title="My pages" aria-pressed="false">
                         <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
                             <path d="M4 2h8l4 4v12H4zM11 2v5h5M7 11h6m-6 3h4"/>
                         </svg>
                         <span>My pages</span>
                     </button>
                 <?php endif; ?>
-                <button type="button" data-selection-view="preview" aria-pressed="false" disabled>
+                <?php if ($canReuse): ?>
+                    <button type="button" data-selection-view="saved" title="My sections" aria-pressed="false">
+                        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 2.5h10v15L10 14l-5 3.5z"/>
+                        </svg>
+                        <span>My sections</span>
+                    </button>
+                <?php endif; ?>
+                <button type="button" data-selection-view="preview" title="Preview" aria-pressed="false" disabled>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
                     </svg>
-                    Preview
+                    <span>Preview</span>
                 </button>
-                <button type="button" data-selection-view="order" aria-pressed="false" aria-keyshortcuts="Control+Enter Meta+Enter">Review <span data-selection-count>0</span></button>
+                <button type="button" data-selection-view="order" title="Review selection" aria-pressed="false" aria-keyshortcuts="Control+Enter Meta+Enter"><span>Review</span> <span data-selection-count>0</span></button>
             </div>
             <p class="selection-context" data-selection-page></p>
         </header>
         <div class="selection-browser"></div>
+        <?php if ($canReuse): ?>
+            <section class="selection-saved" aria-label="Saved sections on this site" hidden
+                     data-identity="<?= e(implode(':', $blockScope)) ?>">
+                <header>
+                    <label>
+                        <span class="visually-hidden">Search saved sections by name, heading, type or page</span>
+                        <input type="search" maxlength="80" autocomplete="off" data-saved-search
+                               placeholder="Search" enterkeyhint="search">
+                    </label>
+                    <button type="button" class="studio-button" data-saved-refresh aria-label="Refresh saved sections" title="Refresh saved sections">
+                        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M17 3v5h-5m5 0a7.3 7.3 0 1 0-.4 5"/>
+                        </svg>
+                    </button>
+                    <a href="/services/<?= $blockScope[2] ?>/builder/sections" target="_blank" rel="noopener noreferrer"
+                       data-saved-manage>Manage library <span class="visually-hidden">in another tab</span><span aria-hidden="true">↗</span></a>
+                </header>
+                <div class="saved-page">
+                    <p role="status" data-saved-status></p>
+                    <button type="button" class="studio-button" data-saved-retry hidden>Try again</button>
+                    <button type="button" class="studio-button" data-saved-clear hidden>Clear search</button>
+                    <button type="button" class="studio-button" data-saved-newer hidden>Newer</button>
+                    <button type="button" class="studio-button" data-saved-older hidden>Older</button>
+                </div>
+                <div class="saved-grid" data-saved-list></div>
+                <div class="saved-empty" data-saved-empty hidden>
+                    <svg viewBox="0 0 116 80" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="9" y="21" width="77" height="49" rx="7" fill="var(--canvas-glow)" transform="rotate(-10 9 21)"/>
+                        <rect x="22" y="17" width="81" height="55" rx="7" fill="var(--studio-surface)"/>
+                        <path d="M35 32h25M35 41h39M35 49h30" stroke-linecap="round"/>
+                        <path d="M75 17v19l7-5 7 5V17zM35 57h19v6H35z" fill="var(--studio-accent)" stroke="var(--studio-accent)"/>
+                    </svg>
+                    <h3>Keep your best blocks handy</h3>
+                    <p>Choose a block from a saved page, then refresh here to add it to your selection.</p>
+                    <a href="/services/<?= $blockScope[2] ?>/builder/sections/capture" target="_blank" rel="noopener noreferrer">
+                        Save a section <span class="visually-hidden">in another tab</span><span aria-hidden="true">↗</span>
+                    </a>
+                </div>
+                <?php foreach (\App\Services\BuilderBlockStack::TYPES as $sectionType): ?>
+                    <template data-saved-mark="<?= e($sectionType) ?>"><?php require __DIR__ . '/builder-section-cue.php'; ?></template>
+                <?php endforeach; ?>
+            </section>
+        <?php endif; ?>
         <?php if ($blockSources): ?>
             <section class="selection-sources" aria-label="Copy blocks from saved pages" hidden
                      data-identity="<?= e(implode(':', $blockScope)) ?>">
