@@ -307,7 +307,12 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
                 <a class="site-link" href="/services/<?= e((string)$service['id']) ?>">Website overview</a>
             <?php endif; ?>
             <?php if ($inboxFilterCount > 1): ?>
-                <p class="mt-3 mb-0"><a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($messageResetUrl) ?>">Clear all filters</a></p>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <?php if ($messageAttention && $before === null): ?>
+                        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($messageListUrl($messageFolder, false)) ?>">Include any email alert status</a>
+                    <?php endif; ?>
+                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($messageResetUrl) ?>">Clear all filters</a>
+                </div>
             <?php endif; ?>
             </div>
         </section>
