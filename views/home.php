@@ -10,8 +10,8 @@ $mixedHosting = $hasBuilder && in_array(false, array_column($websitePlans, 'buil
 $capacities = array_unique(array_column($websitePlans, 'storage'));
 sort($capacities, SORT_NUMERIC);
 ?>
-<link rel="stylesheet" href="/assets/public-showcase.css?v=4">
-<script defer src="/assets/public-showcase.js?v=4"></script>
+<link rel="stylesheet" href="/assets/public-showcase.css?v=5">
+<script defer src="/assets/public-showcase.js?v=5"></script>
 <div class="site-home">
     <div class="container">
         <section class="site-home-hero" aria-labelledby="home-heading">

@@ -97,7 +97,7 @@ $designTitles = array_map(static fn (array $item): string => $item['title'], $ke
     }
     .kept-sample .kept-links button { font-size: .875rem; padding-inline: 0; }
     .kept-sample .kept-links :is([data-forget], a) { position: relative; font-size: .8125rem; }
-    .kept-sample [data-mix-design]:not([hidden]) ~ a { display: none; }
+    .kept-sample [data-mix-design]:not([hidden]) ~ a:not([data-resume-picks]) { display: none; }
     :is(.site-auth-plan, .site-catalog-plan) .kept-sample {
         margin: .625rem 0 0; padding: .75rem 0 0;
         border: 0; border-top: 1px solid var(--pick-line); border-radius: 0; background: transparent;
