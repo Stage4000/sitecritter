@@ -161,6 +161,9 @@ final class StatisticsController
     }
     private static function reportTable(mixed $table): ?string
     {
+        if (is_string($table) && preg_match('/\Aweekday-[1-7]\z/', $table) === 1) {
+            return $table;
+        }
         return match ($table) {
             'previous' => 'previous',
             'paired' => 'paired',
