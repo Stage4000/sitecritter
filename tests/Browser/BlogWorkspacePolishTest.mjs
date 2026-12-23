@@ -208,3 +208,22 @@ test('Blog draft navigation preserves scope and offers a direct return to websit
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');
     await fits(page);
 });
+
+test('a phone owner recovers an empty older Blog cursor without losing topic or search',async t=>{
+    const page=await open(t,320,'dark');
+    await page.goto(origin+list+'?q=Tip&topic=Tips%20%26%20Tools&before=1');
+    const empty=page.getByRole('region',{name:'Article results',exact:true});
+    await empty.getByRole('heading',{name:'No older matching drafts',exact:true}).waitFor();
+    const back=empty.getByRole('link',{name:'Back to newest drafts',exact:true});
+    const target=new URL(await back.getAttribute('href'),origin);
+    assert.equal(target.pathname,list);
+    assert.deepEqual(Object.fromEntries(target.searchParams),{topic:'Tips & Tools',q:'Tip'});
+    assert.equal(target.hash,'#draft-results');
+    await back.focus();
+    assert.equal(await back.evaluate(link=>document.activeElement===link),true);
+    await Promise.all([page.waitForURL(target.href),page.keyboard.press('Enter')]);
+    await page.getByRole('heading',{name:'Saved drafts for Tips & Tools',exact:true}).waitFor();
+    assert.ok(await page.locator('article.message-card').count()>0);
+    assert.equal(await page.locator('#draft-results').evaluate(el=>document.activeElement===el),true);
+    await fits(page);
+});
