@@ -162,6 +162,11 @@ for (const [width,colorScheme] of [[320,'dark'],[390,'light'],[1280,'dark']]) {
         const unavailableBoth='Neither period has a verified total for comparison';
         const unavailableSelected='Selected period unavailable; previous total is available';
         assert.deepEqual(await summaryComparison.allTextContents(),Array(2).fill('Previous period unavailable'));
+        const traffic=page.getByRole('region',{name:'Traffic over time',exact:true});
+        await activate(traffic.getByRole('link',{name:'See exact daily page views',exact:true}),url=>url.hash==='#statistics-traffic-table');
+        const trafficTable=page.locator('#statistics-traffic-table');
+        assert.equal(await trafficTable.evaluate(el=>el===document.activeElement),true);
+        assert.match(await trafficTable.locator('caption').textContent(),/Selected period: 01 Oct 2026 – 02 Oct 2026 · UTC[.] — means unavailable, not zero[.]/);
         const visitorChart=page.getByRole('region',{name:'Estimated visitors by day',exact:true});
         await activate(page.getByRole('link',{name:'See the daily visitor chart',exact:true}),url=>url.hash==='#statistics-estimated-visitors');
         assert.equal(await visitorChart.evaluate(el=>document.activeElement===el),true);
@@ -369,6 +374,7 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
         assert.equal(await page.locator('tbody tr').count(),7);
         assert.equal(await page.locator('.stats-chart,.stats-missing,#statistics-previous-daily').count(),0);
         assert.match(await page.locator('.stats-empty-chart').innerText(),/No traffic history to chart/);
+        assert.equal(await page.getByRole('link',{name:'See exact daily page views',exact:true}).count(),0);
         assert.match(await page.locator('table caption').innerText(),/means unavailable/);
         assert.equal(await page.getByText('Synthetic preview — not real traffic.',{exact:false}).count(),0);
         if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-unavailable-${width}-${colorScheme}.png`),fullPage:true});
