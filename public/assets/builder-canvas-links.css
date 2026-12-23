@@ -70,6 +70,69 @@
     box-shadow: inset 0 0 0 1px currentColor;
 }
 .visual-link-dialog .studio-field { margin-bottom: .55rem; }
+.visual-link-dialog:has([data-link-email]:not([hidden]) [data-email-fields]:not([hidden])) {
+    width: min(47rem, calc(100vw - 24px));
+}
+.visual-link-dialog [data-link-email] { container-type: inline-size; }
+.link-compose:not([hidden]) {
+    display: grid;
+    gap: .8rem;
+    margin-bottom: .8rem;
+    grid-template-columns: minmax(0,1fr);
+}
+.visual-link-dialog .link-compose label:last-child { margin-bottom: 0; }
+.link-compose .studio-label {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .15rem .5rem;
+    align-items: baseline;
+    justify-content: space-between;
+}
+.link-compose .studio-label small { color: var(--studio-muted); font-weight: 400; font-size: .78rem; }
+.link-compose textarea { min-height: 6rem; line-height: 1.5; width: 100%; }
+.link-envelope {
+    min-width: 0;
+    align-self: start;
+    overflow-wrap: anywhere;
+    border: var(--canvas-rule);
+    border-radius: .85rem;
+    background: var(--studio-wash);
+}
+.link-envelope h3 {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    font-size: .9rem;
+    font-weight: 650;
+    margin: 0;
+    padding: .85rem 1rem;
+    border-bottom: var(--canvas-rule);
+}
+.link-envelope h3 svg { color: var(--studio-accent); flex: none; }
+.link-envelope dl { margin: 0 1rem; }
+.link-envelope dl div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .15rem .6rem;
+    padding-block: .65rem;
+    border-bottom: var(--canvas-rule);
+    font-size: .85rem;
+}
+.link-envelope dt { color: var(--studio-muted); font-weight: 500; }
+.link-envelope dd { margin: 0; flex: 1 1 9rem; min-width: 0; }
+.link-envelope [data-email-title] { font-weight: 650; }
+.visual-link-dialog .link-envelope p {
+    margin: 0;
+    padding: 1rem;
+    white-space: pre-wrap;
+    line-height: 1.6;
+    color: var(--studio-ink);
+}
+.visual-link-dialog [data-email-existing] button { margin-block: .75rem; }
+@container (min-width: 35em) {
+    .link-compose:not([hidden]) { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1.25rem; }
+    .link-envelope { min-height: 100%; }
+}
 .visual-link-dialog [data-link-results] {
     display: grid;
     gap: .4rem;
