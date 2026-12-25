@@ -137,6 +137,19 @@ while (($line = fgets(STDIN)) !== false) {
             $app->db()->pdo()->prepare('UPDATE services SET parent_hold_service_id=?, suspension_reason=? WHERE id IN (10,11)')
                 ->execute([$hold ? 900 : null, $hold ? 'PRIVATE_INVOICE_HOLD_NOTE' : null]);
         }
+        if (isset($invoiceQuery['invoice_brand'])) {
+            $app->db()->pdo()->exec('CREATE TABLE IF NOT EXISTS platform_public_settings(singleton INTEGER PRIMARY KEY,display_name TEXT)');
+            $app->db()->pdo()->prepare('INSERT OR REPLACE INTO platform_public_settings VALUES(1,?)')->execute(['North & Field Studio']);
+        }
+        if (in_array($path, ['/billing/invoices/130', '/billing/invoices/132'], true)) {
+            $id = (int) basename($path);
+            $app->db()->pdo()->prepare('DELETE FROM payments WHERE invoice_id=?')->execute([$id]);
+            $app->db()->pdo()->prepare('UPDATE invoices SET paid_at=? WHERE id=?')->execute([
+                ($invoiceQuery['payment_review'] ?? null) === 'date' ? '2026-12-09' : null, $id]);
+            if (($invoiceQuery['payment_review'] ?? null) === 'record') {
+                $app->db()->pdo()->prepare('INSERT INTO payments VALUES(?,?,?,?)')->execute([$id,'stripe','2026-12-09',19.00]);
+            }
+        }
         if ($path === '/billing/invoices/130') {
             $amount = ($invoiceQuery['invoice_fixture'] ?? '') === 'difference' ? '8.99' : '9.00';
             $app->db()->pdo()->prepare('UPDATE invoice_items SET amount=? WHERE id=2')->execute([$amount]);

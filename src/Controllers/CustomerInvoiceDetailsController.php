@@ -81,6 +81,7 @@ final class CustomerInvoiceDetailsController
                     ? RawHostingCoverageSummary::forInvoice($this->app->db()->pdo(), $customer, $invoice) : null,
                 'quotedHostingCoverage'=>$linkedRenewal !== null && in_array($header['status'], ['unpaid','overdue'], true)
                     ? RawHostingCoverageSummary::openRenewalForInvoice($this->app->db()->pdo(), $customer, $invoice, $linkedRenewal['id']) : null,
+                'invoiceBrand'=>(new PlatformSuperAdmin($this->app))->configuredDisplayName() ?? 'SiteCritter',
                 'invoiceNumber'=>$invoice,
                 'invoiceStatus'=>$header['status'],
                 'invoiceTotal'=>(string) $header['total_amount'],

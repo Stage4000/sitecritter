@@ -2,7 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/invoice-details' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$back, $currency, $dueAt, $hasServiceContext, $hostingCoverage] = $scope('back', 'currency', 'dueAt', 'hasServiceContext', 'hostingCoverage');
-    [$initialService, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
+    [$initialService, $invoiceBrand, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceBrand', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
     [$lines, $linesLimited, $openRenewalService, $paidAt, $quotedHostingCoverage] = $scope('lines', 'linesLimited', 'openRenewalService', 'paidAt', 'quotedHostingCoverage');
     [$paymentNeedsReview] = $scope('paymentNeedsReview');
     [$recordedDifference, $renewalMessage, $renewalService, $statusLabel] = $scope('recordedDifference', 'renewalMessage', 'renewalService', 'statusLabel');
@@ -18,7 +18,7 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
     || isset($openRenewalService) || isset($renewalService);
 ?>
 <div class="site-workspace site-invoice">
-    <link rel="stylesheet" href="/assets/invoice-details.css?v=invoice-print-20261213">
+    <link rel="stylesheet" href="/assets/invoice-details.css?v=invoice-print-review-20261225">
     <div class="site-invoice-actions">
         <a class="site-workspace-home" href="<?= e($back) ?>">Back to this invoice on the dashboard</a>
         <button class="btn btn-outline-secondary" id="print-invoice" type="button" hidden>
@@ -29,8 +29,8 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
         </button>
         <noscript>Use your browser’s Print menu to keep a copy.</noscript>
     </div>
-    <script src="/assets/invoice-print.js" defer></script>
-    <div class="site-invoice-imprint"></div>
+    <script src="/assets/invoice-print.js?v=invoice-print-review-20261225" defer></script>
+    <div class="site-invoice-imprint"><?= e($invoiceBrand ?? 'SiteCritter') ?></div>
     <section class="site-invoice-hero" aria-labelledby="invoice-record-heading">
         <div class="site-invoice-hero-body">
             <div>
@@ -39,7 +39,7 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
                 <?php if ($invoiceStatus === 'waived'): ?>
                     <p>No payment was collected for this invoice.</p>
                 <?php elseif (!empty($paymentNeedsReview)): ?>
-                    <p class="site-invoice-help">This invoice still shows <?= e(strtolower($statusLabel)) ?>, but payment information is already recorded. Check with support before paying again.</p>
+                    <p class="site-invoice-payment-review">This invoice still shows <?= e(strtolower($statusLabel)) ?>, but payment information is already recorded. Check with support before paying again.</p>
                 <?php elseif (in_array($invoiceStatus, ['unpaid', 'overdue'], true)): ?>
                     <p class="site-invoice-help">Check this invoice on the dashboard for available payment options. Viewing this page does not take a payment.</p>
                 <?php endif; ?>
