@@ -228,7 +228,17 @@ export function registerReviewQueueCases({test, environment, startFixture, check
         await page.getByRole('heading', {name:'Message from Sample visitor 27'}).waitFor();
         const filters = {review:'needs', view:'archived', alerts:'attention'};
         assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), filters);
-        await page.getByRole('button', {name:'Mark reviewed & return to results'}).press('Enter');
+        // Native fragment focus may arrive after the review page is visible.
+        // Let it settle on the actual heading before focusing the return action.
+        const resultUrl = inbox + '?' + new URLSearchParams(filters);
+        await page.waitForURL(inbox + '/27?' + new URLSearchParams(filters) + '#website-message-heading');
+        await page.waitForLoadState('load');
+        const heading = page.getByRole('heading', {name:'Message from Sample visitor 27',exact:true});
+        await heading.and(page.locator(':focus')).waitFor({state:'attached'});
+        const returnToResults = page.getByRole('button', {name:'Mark reviewed & return to results',exact:true});
+        await returnToResults.focus();
+        await returnToResults.and(page.locator(':focus')).waitFor({state:'visible'});
+        await Promise.all([page.waitForURL(resultUrl),page.keyboard.press('Enter')]);
         await page.getByRole('heading', {name:'No matching messages', exact:true}).waitFor();
         assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), filters);
         assert.equal(await page.getByRole('link', {name:'Archive (2)', exact:true}).count(), 1);
