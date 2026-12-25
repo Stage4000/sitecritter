@@ -189,7 +189,7 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
             }
         } finally {release();}
         // Await the actual same module, rather than a timeout, before checking that the old launch is retired.
-        await page.evaluate(async()=>{await import('/assets/builder-website-preview.js?v=6');});
+        await page.evaluate(async()=>{await import('/assets/builder-website-preview.js?v=device-focus-4');});
         assert.equal(await dialog.count(),0);
         assert.equal(requests.filter(r=>r.path===endpoint).length,0);
         if(!reopenBeforeReady) await editor.locator('[data-canvas-publish]').press('Enter');
