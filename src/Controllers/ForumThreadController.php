@@ -119,14 +119,16 @@ final class ForumThreadController
                     $context['followupReturnQuery'] = http_build_query(['from'=>$returnScope] + $query,'','&',PHP_QUERY_RFC3986);
                 }
             }
-            if ($screen === 'move') {
-                $filters = ForumCategoryFilters::fromInput($request->input('q'), null, $request->input('before'));
+            $moveFilters = null;
+            if ($screen === 'move' && $threadId !== null) {
+                $moveFilters = ForumCategoryFilters::fromInput($request->input('q'), null, $request->input('before'));
                 $context['destinations'] = $this->app->forumCategories()->workspace(
-                    $customerId, $serviceId, null, null, $filters
+                    $customerId, $serviceId, null, null, $moveFilters
                 );
+                $context['moveFormPath'] = $moveFilters->moveUrl($serviceId, $threadId);
             }
 
-            return $this->editor($request, $screen, $customerId, $serviceId, $this->id($user['id'] ?? null), $threadId, $context);
+            return $this->editor($request, $screen, $customerId, $serviceId, $this->id($user['id'] ?? null), $threadId, $context, $moveFilters);
         } catch (DomainException) {
             return $this->unavailable(404);
         } catch (Throwable) {
@@ -135,7 +137,7 @@ final class ForumThreadController
     }
 
     /** @param array<string, mixed> $context */
-    private function editor(Request $request, string $screen, int $customerId, int $serviceId, int $actorId, ?int $threadId, array $context): Response
+    private function editor(Request $request, string $screen, int $customerId, int $serviceId, int $actorId, ?int $threadId, array $context, ?ForumCategoryFilters $moveFilters): Response
     {
         $action = $request->input('action');
         $showSubmitted = $request->method() === 'POST' && $action === 'save';
@@ -153,8 +155,7 @@ final class ForumThreadController
             'createKey' => $screen === 'new' ? bin2hex(random_bytes(16)) : '',
         ];
 
-        $moveFilters = $screen === 'move' ? ($context['destinations']['categoryFilters'] ?? null) : null;
-        $status = $moveFilters instanceof ForumCategoryFilters && $moveFilters->errors !== [] ? 422 : 200;
+        $status = $moveFilters !== null && $moveFilters->errors !== [] ? 422 : 200;
         $notice = '';
         if ($request->method() === 'POST' && $status === 200) {
             $followupAction = in_array($action, ['finish-followup','reopen-followup'], true);

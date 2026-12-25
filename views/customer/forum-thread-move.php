@@ -6,7 +6,7 @@ if (($template ?? null) === 'customer/forum-thread-move' && isset($scope) && $sc
     [$forumWorkspaceBack, $forumWorkspaceBase, $forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection] = $scope('forumWorkspaceBack', 'forumWorkspaceBase', 'forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection');
     [$forumWorkspaceSelected, $forumWorkspaceTab, $forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs] = $scope('forumWorkspaceSelected', 'forumWorkspaceTab', 'forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs');
     [$forumWorkspaceTitle, $forumWorkspaceTool, $forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection] = $scope('forumWorkspaceTitle', 'forumWorkspaceTool', 'forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection');
-    [$message, $movePath, $notice, $option, $reloadRequired] = $scope('message', 'movePath', 'notice', 'option', 'reloadRequired');
+    [$message, $moveFormPath, $movePath, $notice, $option, $reloadRequired] = $scope('message', 'moveFormPath', 'movePath', 'notice', 'option', 'reloadRequired');
     [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
     [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
     [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
@@ -18,6 +18,7 @@ if (($template ?? null) === 'customer/forum-thread-move' && isset($scope) && $sc
 $threadPath = '/services/' . (int) $service['id'] . '/forum/threads/' . (int) $thread['id'];
 $movePath = $threadPath . '/move';
 $moveFilters = $destinations['categoryFilters'] ?? \App\Services\ForumCategoryFilters::fromInput();
+$moveFormPath = $moveFormPath ?? $moveFilters->moveUrl((int)$service['id'], (int)$thread['id']);
 ?>
 <div class="site-workspace forum-workspace">
     <?php
@@ -67,7 +68,7 @@ $moveFilters = $destinations['categoryFilters'] ?? \App\Services\ForumCategoryFi
                         <span class="badge text-bg-secondary">Archived</span>
                     <?php else: ?>
                         <?php $canMoveOnPage = true; ?>
-                        <form method="post" action="<?= e($moveFilters->moveUrl((int)$service['id'], (int)$thread['id'])) ?>" class="m-0">
+                        <form method="post" action="<?= e($moveFormPath) ?>" class="m-0">
                             <?= csrf_input() ?>
                             <input type="hidden" name="action" value="move">
                             <input type="hidden" name="thread_revision" value="<?= (int) $thread['revision'] ?>">
