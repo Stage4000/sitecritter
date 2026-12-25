@@ -2,6 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/forum-reply-decision' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$action, $authUser, $available, $before, $canEdit] = $scope('action', 'authUser', 'available', 'before', 'canEdit');
+    [$category] = $scope('category');
     [$decision, $decisionCursorSeparator, $decisions, $forumBackToWebsiteTools, $forumCategoriesUrl] = $scope('decision', 'decisionCursorSeparator', 'decisions', 'forumBackToWebsiteTools', 'forumCategoriesUrl');
     [$forumReportsUrl, $forumThreadsUrl, $forumWorkspaceAction, $forumWorkspaceBack, $forumWorkspaceBase] = $scope('forumReportsUrl', 'forumThreadsUrl', 'forumWorkspaceAction', 'forumWorkspaceBack', 'forumWorkspaceBase');
     [$forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection, $forumWorkspaceSelected, $forumWorkspaceTab] = $scope('forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection', 'forumWorkspaceSelected', 'forumWorkspaceTab');
@@ -35,6 +36,12 @@ $decisionCursorSeparator = str_contains($moderationPath, '?') ? '&' : '?';
     <?php if($available): ?>
         <section class="card card-body my-4" aria-labelledby="moderation-saved-reply">
             <h2 class="h5" id="moderation-saved-reply">Saved reply for review</h2>
+            <dl class="row mb-3">
+                <dt class="col-sm-4">Thread</dt><dd class="col-sm-8 text-break"><?= e($thread['title']) ?> · Thread #<?= (int)$thread['id'] ?></dd>
+                <dt class="col-sm-4">Category</dt><dd class="col-sm-8 text-break"><?= e($category['name']) ?> · Category #<?= (int)$category['id'] ?></dd>
+                <dt class="col-sm-4">Reply reference</dt><dd class="col-sm-8">Reply #<?= (int)$reply['id'] ?></dd>
+                <dt class="col-sm-4">Recorded time</dt><dd class="col-sm-8"><?= e((string)$reply['created_at']) ?></dd>
+            </dl>
             <p>Status: <strong><?= $reply['is_hidden']?'Hidden':'Visible' ?></strong></p>
             <p class="forum-description mb-0"><?= e($reply['body_text']) ?></p>
         </section>
@@ -65,7 +72,8 @@ $decisionCursorSeparator = str_contains($moderationPath, '?') ? '&' : '?';
         <?php if($decisions===[]): ?><p>No saved decisions yet.</p><?php endif; ?>
         <ol class="list-unstyled d-grid gap-3" aria-label="Decision history">
             <?php foreach($decisions as $decision): ?><li class="card card-body">
-                <p class="fw-semibold"><?= $decision['is_hidden']?'Hidden':'Restored' ?> · Website owner · <?= e($decision['created_at']) ?></p>
+                <p class="fw-semibold mb-1"><?= $decision['is_hidden']?'Hidden':'Restored' ?> · Website owner · <?= e($decision['created_at']) ?></p>
+                <p class="small text-body-secondary mb-2">Decision version <?= (int)$decision['revision'] ?></p>
                 <p class="forum-description mb-0"><?= e($decision['reason']) ?></p>
             </li><?php endforeach; ?>
         </ol>
