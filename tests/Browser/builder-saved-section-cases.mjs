@@ -161,6 +161,55 @@ export function registerSavedSectionTests({environment, origin, base, builder, k
         assert.deepEqual((await fixture({path: base})).state, before);
     });
 
+    test('Compare responsive transition keeps focus visible and mounted frames', async t => {
+        const e = await environment(t, 1440, 'light', true);
+        const {page, fixture, responses} = e;
+        await capture(e, 'Planning cards');
+        await capture(e, 'Advice & next steps', 1);
+        await page.goto(origin + base + '?q=Home');
+        const prior=(await fixture({path:base})).state;
+        const links=await page.locator('.section-choice [data-section-detail]').evaluateAll(items=>items.map(a=>a.href));
+        const req=()=>responses.filter(row=>row.path?.includes('/preview?revision=')).length;
+        const initial=req();
+        await button(page, 'Quick preview of Advice & next steps').press('Enter');
+        const dialog=page.getByRole('dialog',{name:'Quick preview'});
+        await button(dialog,'Compare').press('Enter');
+        const panes=dialog.locator('.section-browser-sample');
+        const first=panes.first(), second=panes.nth(1);
+        await second.getByRole('link').waitFor();
+        const frameA=await first.locator('iframe').elementHandle(), frameB=await second.locator('iframe').elementHandle();
+        assert.equal(req(),initial+2);
+        const manage=link(first,'Manage section');
+        await manage.focus();
+        const active=()=>dialog.evaluate(el=>{const a=document.activeElement;return{inside:el.contains(a), visible:!!(a&&a.getClientRects().length&&getComputedStyle(a).visibility!=='hidden'),text:a?.textContent?.trim().slice(0,100),tag:a?.tagName}});
+        assert.equal(await manage.evaluate(el => el === document.activeElement), true);
+        await page.setViewportSize({width:320,height:950});
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const narrow=await active();
+        assert.ok(await first.isVisible());
+        assert.ok(await second.isHidden());
+        assert.equal(await manage.evaluate(el => el === document.activeElement), true);
+        const side=button(dialog,'Advice & next steps');
+        await side.focus();
+        assert.equal(await side.evaluate(el => el === document.activeElement), true);
+        await page.setViewportSize({width:1440,height:950});
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const wide=await active();
+        assert.ok(await second.isVisible());
+        assert.equal(await manage.evaluate(el => el === document.activeElement), true);
+        assert.ok(await frameA.evaluate(f=>f.isConnected));
+        assert.ok(await frameB.evaluate(f=>f.isConnected));
+        assert.equal(req(),initial+2);
+        assert.equal(await first.locator('[data-section-open]').evaluate(a=>a.href),links[0]);
+        assert.equal(await second.locator('[data-section-open]').evaluate(a=>a.href),links[1]);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('.section-browser iframe'));
+        const restored=await button(page,'Quick preview of Advice & next steps').evaluate(el=>el===document.activeElement);
+        assert.ok(restored);
+        assert.deepEqual((await fixture({path:base})).state,prior);
+        assert.ok(narrow.inside&&narrow.visible&&wide.inside&&wide.visible, 'focus must stay visible inside compare dialog at both breakpoint transitions');
+    });
+
     test('Compare saved sections withholds the alternative when the preview is stale', async t => {
         const e = await environment(t, 1200, 'dark', true);
         const {page, fixture} = e;

@@ -13,7 +13,29 @@
     const sides = dialog.querySelector('.section-browser-toggle');
     const steps = dialog.querySelector('[data-section-switch]');
     const hint = dialog.querySelector('[data-section-hint]');
-    let first, second, active;
+    let first, second, active, lastFocused;
+    const narrow = window.matchMedia('(width < 56rem)');
+
+    // A responsive layout can hide the focused pane or its side switch.
+    // Keep keyboard focus in the dialog without remounting either preview.
+    dialog.addEventListener('focusin', event => { lastFocused = event.target; });
+    narrow.addEventListener('change', () => {
+        if (!dialog.open || !second) return;
+        const visible = el => el && dialog.contains(el) && el.getClientRects().length > 0;
+        if (visible(document.activeElement)) return;
+        const previous = lastFocused;
+        if (narrow.matches) {
+            const slot = [first, second].find(item => item.root.contains(previous));
+            if (slot) show(slot);
+            if (visible(previous)) previous.focus();
+            else sides.querySelector('[aria-pressed="true"]').focus();
+        } else {
+            const slot = sides.contains(previous)
+                ? (previous.dataset.sectionShow === 'first' ? first : second)
+                : active;
+            (visible(slot.detail) ? slot.detail : compare).focus();
+        }
+    });
 
     // Keep a reference mounted while browsing alternatives. Moving an iframe
     // between parents reloads it, which can lose the visitor's reading position.
@@ -148,7 +170,7 @@
         if (dialog.open || !active) return;
         const trigger = buttons[active.index];
         pair.replaceChildren();
-        active = first = second = null;
+        active = first = second = lastFocused = null;
         trigger.focus();
     });
     dialog.hidden = false;
