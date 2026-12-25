@@ -73,6 +73,6 @@ if (($template ?? null) === 'customer/store-settings' && isset($scope) && $scope
         <?php require __DIR__ . '/partials/store-stock-guide.php'; ?>
     <?php endif; ?>
     <script type="application/json" data-store-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/store-settings-save.js?v=2" defer></script>
+    <script src="/assets/store-settings-save.js?v=3" defer></script>
     <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>

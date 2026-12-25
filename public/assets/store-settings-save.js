@@ -59,7 +59,19 @@
     let pending = null, paused = false, uncertain = false, generation = 0;
     const changed = () => retained || field.value !== saved.values.low_stock_threshold;
     const update = () => {
-        button.disabled = !!pending || paused;
+        // Keep Save in the keyboard sequence while awaiting an acknowledgement.
+        // A paused save remains unavailable, with an actionable recovery link.
+        const moveToRecovery = paused && document.activeElement === button;
+        button.disabled = paused;
+        button.classList.toggle('disabled', !!pending && !paused);
+        if (pending && !paused) {
+            button.setAttribute('aria-disabled', 'true');
+            form.setAttribute('aria-busy', 'true');
+        } else {
+            button.removeAttribute('aria-disabled');
+            form.removeAttribute('aria-busy');
+        }
+        if (moveToRecovery) recovery.querySelector('a[href]')?.focus();
         root.dataset.unsaved = changed() || uncertain || !!pending ? 'true' : 'false';
         root.dataset.savePaused = paused ? 'true' : 'false';
         updatePreview();
