@@ -5,7 +5,7 @@ if(PHP_SAPI==='cli-server'){
     $root=getenv('SC_MEDIA_DESCRIPTION_ROOT');$origin=getenv('SC_MEDIA_DESCRIPTION_ORIGIN');
     if(!is_string($root)||!is_string($origin)||!preg_match('~^http://127\.0\.0\.1:[0-9]+$~D',$origin)||($_SERVER['REMOTE_ADDR']??'')!=='127.0.0.1'||($_SERVER['HTTP_HOST']??'')!==substr($origin,7)){http_response_code(404);exit;}
     $app=MediaDescriptionsFixture::open($root,$origin);$path=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH);
-    $assets=['app.css','panel-product.css','media-library.css','media-descriptions.css','media-picker.js','block-studio.css','block-studio.js','builder-draft-save.js','article-draft.js','sitecritter-guide-mascot.webp'];
+    $assets=['app.css','panel-product.css','media-library.css','media-descriptions.css', 'media-descriptions-edit.js','media-picker.js','block-studio.css','block-studio.js','builder-draft-save.js','article-draft.js','sitecritter-guide-mascot.webp'];
     if(is_string($path)&&((str_starts_with($path,'/assets/')&&in_array(substr($path,8),$assets,true))||$path==='/assets/scenes/sitecritter-media-scene-v1-640.webp')){header('Content-Type: '.(str_ends_with($path,'.css')?'text/css':(str_ends_with($path,'.js')?'text/javascript':'image/webp')));readfile(dirname(__DIR__,2).'/public'.$path);exit;}
     if($path==='/favicon.ico'){http_response_code(204);exit;}
     session_start();$request=App\Http\Request::capture();$router=(static fn()=> (require dirname(__DIR__,2).'/bootstrap/app.php')->router())();$router->dispatch($request,$app)->send();exit;
