@@ -7,7 +7,7 @@
   "sheets": [
     {
       "file": "block-layouts-1.webp",
-      "sha256": "47a7748e9555b3caa5b2555c8ea9ba5940597c9dae4778f97e60e7f6335579ee",
+      "sha256": "1887e674d9931b9f7f9e3b8a65d3f5d6c727d85ccf55c84e24452cdc85cbab41",
       "designs": [
         [
           "hero-campaign-poster",
@@ -19,7 +19,7 @@
         ],
         [
           "hero-launch-three-zone",
-          "66cda6950090685d092a9e63de5e9a3184118212af3e1efef9a6266219edffbf"
+          "8ffabdc8b71d519eaef26f8776a4b0caafdb8418c9c3be459949a2696b8654af"
         ],
         [
           "hero-opening-letter",
@@ -75,7 +75,7 @@
         ],
         [
           "hero-captioned-reference",
-          "a81af10d4fb75d45232891fb3d227b2782f9139a92c00ea8a18cc33ee60d65ea"
+          "488855458f527ebca8eaf381b6143acbe415d5007b8103cba7fe29246894deaa"
         ],
         [
           "hero-checking-console",
@@ -87,23 +87,23 @@
         ],
         [
           "hero-reference-companion",
-          "1d8bec2a467eca853942c3ff89fbf753a36f94ba01513d01231f0f1d6caf824c"
+          "8877b31a574d65f1c8892666bef1facd34f2dde500efe7a1f78e917c7af12324"
         ],
         [
           "hero-inset-illustration",
-          "e3c97a2805cd025f72fd0391d9355bee1418c626f09da7bb6401de00abf1197a"
+          "99ef18298a427d8162771c23f2c9b66eabd5306f79f7af90bae939d3c5d164fd"
         ],
         [
           "hero-picture-action-stage",
-          "5cb484ac1b224f66e6da46e631fd93cfeebc4dd2d7f14ff6e20425b5c2a855b3"
+          "d62aa5db853168601d724dc102a9b5be5409f4c3ab77185d68f97622f76b5c6e"
         ],
         [
           "hero-enquiry-triptych",
-          "302bd91676a210ea2e396f82e349d6810c2f68eb03485c9e092466be45d6e59a"
+          "e67143e6dc4608a3864ce1987d8906be4eaa9520af6efd48e752cef86cf78d71"
         ],
         [
           "hero-frontispiece-brief",
-          "04d70490c9443c763fd52d9213cc9bba854c613a5dfe25cd110af5e448e47044"
+          "fc918c26531184215b96cfb79daf9348cf40704bcf0c2465964d49d1ba985eb5"
         ],
         [
           "hero-proposal-statement",

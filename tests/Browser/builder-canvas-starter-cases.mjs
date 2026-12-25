@@ -101,7 +101,7 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         assert.equal(new Set(covers).size, 19, 'every installed page set has its own cover');
         const buttons = chooser.locator('[data-starter-page]');
         const paths = await buttons.evaluateAll(nodes => nodes.map(node => node.dataset.starterPage));
-        assert.equal(paths.length, 73, '57 installed pages plus all 16 standalone designs');
+        assert.equal(paths.length, 76, '57 installed pages plus all 19 standalone designs');
         assert.equal(new Set(paths).size, paths.length, 'each preview destination is unique');
         assert.equal(paths.filter(path => path.startsWith(create + '?template_page_id=')).length, 57);
         assert.equal(requests.filter(r => r.path === create).length, 1, 'no preview until a page is chosen');

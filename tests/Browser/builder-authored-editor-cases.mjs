@@ -7,7 +7,10 @@ import {test} from 'node:test';
 
 const root=fileURLToPath(new URL('../..',import.meta.url));
 // Canonical application seeds, including curated replacements; never inject picker fixtures.
-const designs=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',"require 'tests/bootstrap.php';echo json_encode(App\\Services\\BuilderAuthoredCatalog::snapshot(),JSON_THROW_ON_ERROR);"],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024}));
+const [designs,libraryPaths]=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',
+ "require 'tests/bootstrap.php';echo json_encode([App\\Services\\BuilderAuthoredCatalog::snapshot(),App\\Services\\BuilderLibraryMedia::paths()],JSON_THROW_ON_ERROR);"
+],{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024}));
+export {libraryPaths};
 
 export function registerBuilderAuthoredEditorTests({environment,origin,builder,keyboard,tabTo,shot}){
  async function choose(e,d,insert=true){
@@ -29,7 +32,6 @@ export function registerBuilderAuthoredEditorTests({environment,origin,builder,k
       &&request.method()==='GET'&&request.resourceType()==='script'){
     return route.fulfill({contentType:'application/javascript',body:readFileSync(resolve(root,'public/assets/builder-form-attempt.js'))});
    }
-   if(u.origin===origin&&/^\/assets\/builder-demos\/(studio|advisory|table|stay|auto)-(hero|detail)\.webp$/.test(u.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+u.pathname))});
    if(u.origin===origin&&/^\/media\/[a-f0-9]{64}\.webp$/.test(u.pathname)){
     const response=await e.fixture({public:true,path:u.pathname,method:'GET'});assert.equal(response.status,200,'checked release serves captured media');
     return route.fulfill({status:response.status,headers:response.headers,body:Buffer.from(response.bodyBase64,'base64')});

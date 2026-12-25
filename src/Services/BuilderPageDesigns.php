@@ -140,6 +140,27 @@ final class BuilderPageDesigns
                 'description' => 'Walk through a residential garden design, compare services and invite a project brief.',
                 'accent' => '#355737',
             ],
+            'portraits' => [
+                'art' => 'photo',
+                'label' => 'Pet photography',
+                'title' => 'Dog portrait studio',
+                'description' => 'Show print options, help owners choose a session and ask what makes their dog perk up.',
+                'accent' => '#1a43be',
+            ],
+            'stoneware' => [
+                'art' => 'photo',
+                'label' => 'Ceramics shop',
+                'title' => 'The cobalt collection',
+                'description' => 'Tell the story of a pottery collection, list prices and take requests for the next kiln load.',
+                'accent' => '#233899',
+            ],
+            'courtyard' => [
+                'art' => 'photo',
+                'label' => 'Real estate',
+                'title' => 'Courtyard house',
+                'description' => 'Present a property for sale, share open house details and arrange a private viewing.',
+                'accent' => '#a23d20',
+            ],
         ];
 
         if ($includeSections) {
@@ -249,6 +270,9 @@ final class BuilderPageDesigns
         'bakery' => ['pricing' => 'Menu', 'content' => 'Our loaf', 'faq' => 'Pickup'],
         'pilates' => ['cards' => 'Classes', 'content' => 'The studio', 'facts' => 'First visit'],
         'gardens' => ['content' => 'A garden tour', 'features' => 'Services', 'process' => 'Our process'],
+        'portraits' => ['cards' => 'Sessions', 'content' => 'Prints', 'faq' => 'Before you come'],
+        'stoneware' => ['content' => 'The workshop', 'pricing' => 'Pieces', 'process' => 'Ordering'],
+        'courtyard' => ['facts' => 'At a glance', 'content' => 'Inside', 'features' => 'Open house'],
     ];
 
     public static function menuLabel(string $anchor): ?string
@@ -282,6 +306,9 @@ final class BuilderPageDesigns
             'bakery' => self::bakery(),
             'pilates' => self::pilates(),
             'gardens' => self::gardens(),
+            'portraits' => self::portraits(),
+            'stoneware' => self::stoneware(),
+            'courtyard' => self::courtyard(),
             default => throw new RuntimeException('That page design is unavailable.'),
         };
         foreach ($sections as $index => $section) {
@@ -1093,6 +1120,185 @@ final class BuilderPageDesigns
                     'choice' => [
                         'label' => 'What would you like help with?',
                         'options' => ['Garden visit', 'Planting plan', 'Design and installation', 'Still deciding'],
+                        'required' => false,
+                    ],
+                ],
+        ];
+    }
+
+    /** @return list<StarterSection> */
+    private static function portraits(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-captioned-reference'],
+                'heading' => 'All ears.',
+                'subheading' => 'Studio portraits for dogs with character.',
+                'body' => 'Bring a favourite toy. We’ll catch the head tilt, the lopsided ears and the look that means you said “walk”.',
+                'image_url' => '/assets/builder-demos/portraits-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/portraits-hero.webp'),
+                'button' => ['label' => 'Plan a session', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'cards',
+                'style' => ['layout' => 'section-cards-photo-session-brief-service-docket', 'tone' => 'tint'],
+                'heading' => 'Pick a pace',
+                'items' => [
+                    ['heading' => 'The quick sit', 'body' => 'A 20-minute visit for dogs with places to be. One backdrop, one favourite portrait to keep.'],
+                    ['heading' => 'Room to roam', 'body' => 'An hour to sniff around, play and take breaks. Choose three portraits from two backdrop colours.'],
+                    ['heading' => 'A pair of pals', 'body' => 'Bring two dogs from the same home. We’ll spend 75 minutes making a portrait of each and one together.'],
+                ],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-photography-selects-essay-cutout-plate'],
+                'heading' => 'Save a spot on the shelf.',
+                'body' => "A week after your visit, we’ll send a private gallery. Pick the expressions you know best. Your session includes a digital copy of each chosen portrait.\n\nFor a print, bring a photo of the room. We can try different sizes and frames with you before you order.",
+                'image_url' => '/assets/builder-demos/portraits-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/portraits-detail.webp'),
+            ],
+            [
+                'type' => 'faq',
+                'style' => ['layout' => 'section-faq-photo-studio-image-delivery-full-rail', 'tone' => 'dark'],
+                'heading' => 'Before you come',
+                'entries' => [
+                    ['question' => 'Does my dog need to sit on cue?', 'answer' => 'No. A stretch, a shake or a moment with a toy can make a wonderful portrait.'],
+                    ['question' => 'Can we have the studio to ourselves?', 'answer' => 'Yes. We see one household at a time and leave a gap between visits. Ask for the first session of the day if your dog likes a quiet start.'],
+                    ['question' => 'What should I pack?', 'answer' => 'Bring a lead, a favourite toy and a few treats your dog knows. We have water bowls and a quiet corner for breaks.'],
+                ],
+            ],
+            self::contact('section-form-pet-grooming-quiet-visit-intake', 'Who’s coming to the studio?',
+                'Introduce your dog. We’ll reply with session fees, available times and a colour suggestion for their coat.',
+                'Ask about a session', 'Thanks for the introduction. We’ll send prices and dates for you to choose from.',
+                'Tell us about your dog', 'What’s their name? What gets their ears up? Mention any space or quiet they need.') + [
+                    'choice' => [
+                        'label' => 'Which session sounds right?',
+                        'options' => ['The quick sit', 'Room to roam', 'A pair of pals', 'Help me choose'],
+                        'required' => false,
+                    ],
+                ],
+        ];
+    }
+
+    /** @return list<StarterSection> */
+    private static function stoneware(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-launch-three-zone'],
+                'heading' => 'Blue on clay.',
+                'subheading' => 'Stoneware, painted by hand.',
+                'body' => 'Breakfast bowls, generous jugs and a blue that runs a little differently each time we fire the kiln.',
+                'image_url' => '/assets/builder-demos/stoneware-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/stoneware-hero.webp'),
+                'button' => ['label' => 'Request a piece', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-first-collection-reading-break', 'tone' => 'tint'],
+                'heading' => 'Start with a handful of clay.',
+                'body' => "I throw each piece on the wheel in my back garden workshop. When the clay firms up, I trim a small foot into the base and pull the handles by hand.\n\nThree sweeps of a wide brush leave a band of cobalt around the jug. Where the brush doubles back, the blue fires almost black.",
+                'image_url' => '/assets/builder-demos/stoneware-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/stoneware-detail.webp'),
+            ],
+            [
+                'type' => 'pricing',
+                'style' => ['layout' => 'section-pricing-photo-print-edition-three-labels'],
+                'heading' => 'For the table',
+                'body' => 'Sizes vary a little. Prices are for collection at the workshop.',
+                'plans' => [
+                    [
+                        'heading' => 'Morning bowl', 'price' => '$32', 'unit' => 'each',
+                        'body' => 'A deep pool of blue for yoghurt and fruit.',
+                        'features' => ['14 cm across', 'Low foot'],
+                    ],
+                    [
+                        'heading' => 'Loop jug', 'price' => '$86', 'unit' => 'each',
+                        'body' => 'A wide handle and a narrow lip for an easy pour.',
+                        'features' => ['Holds about one litre', 'Painted on both sides'],
+                    ],
+                    [
+                        'heading' => 'Breakfast set', 'price' => '$144', 'unit' => 'per set',
+                        'body' => 'Two bowls and a jug, chosen from the same firing.',
+                        'features' => ['Three pieces', 'Packed in one gift box'],
+                    ],
+                ],
+            ],
+            [
+                'type' => 'process',
+                'style' => ['layout' => 'section-process-makers-market-foldout', 'tone' => 'dark'],
+                'heading' => 'From kiln to kitchen',
+                'steps' => [
+                    ['heading' => 'Make a wish list', 'body' => 'Tell me which pieces you like, how many you need and when you hope to collect them.'],
+                    ['heading' => 'See the actual pieces', 'body' => 'I’ll send a photo of what’s on the shelf, a total and a pickup window. If I need to make more, I’ll include the next firing date.'],
+                    ['heading' => 'Collect at the workshop', 'body' => 'Reply to confirm a time. You can compare the glazes in daylight before you pay and take your pieces home.'],
+                ],
+            ],
+            self::contact('section-form-special-order-ruled-request', 'What’s on your wish list?',
+                'I’ll check the shelf and let you know what’s ready. You decide after you see the pieces.',
+                'Check availability', 'Your request is in. Look for a reply with availability and pickup times.',
+                'Quantities and timing', 'For example, two morning bowls and a jug for a gift next month.') + [
+                    'choice' => [
+                        'label' => 'Choose a piece',
+                        'options' => ['Morning bowl', 'Loop jug', 'Breakfast set', 'A mix of pieces'],
+                        'required' => false,
+                    ],
+                ],
+        ];
+    }
+
+    /** @return list<StarterSection> */
+    private static function courtyard(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-frontispiece-brief'],
+                'heading' => 'Under the olive tree.',
+                'subheading' => 'A courtyard home in Palm Springs',
+                'body' => 'Slide back the glass doors and the living room opens onto the water. See the house in the morning, as the light moves across the terrace.',
+                'image_url' => '/assets/builder-demos/courtyard-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/courtyard-hero.webp'),
+                'button' => ['label' => 'Request a viewing', 'url' => '#contact'],
+            ],
+            [
+                'type' => 'facts',
+                'style' => ['layout' => 'section-facts-property-walkthrough-room-notes-reverse', 'tone' => 'dark'],
+                'heading' => 'The house at a glance',
+                'facts' => [
+                    ['value' => '$985,000', 'label' => 'Asking price'],
+                    ['value' => '1,840 sq ft', 'label' => 'Interior living space'],
+                    ['value' => '3 beds', 'label' => 'Two overlooking the courtyard'],
+                    ['value' => '2 baths', 'label' => 'One off the main bedroom'],
+                ],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-lighting-showroom-room-first-brief'],
+                'heading' => 'One room, two horizons.',
+                'body' => "From the sofa you can follow the line of the pool to the olive tree. Turn to the dining table and a high window frames the mountains.\n\nA deep overhang shades the glass in the afternoon. Pale terrazzo runs from the kitchen to the quiet end of the house, where the bedrooms face a walled garden.",
+                'image_url' => '/assets/builder-demos/courtyard-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/courtyard-detail.webp'),
+            ],
+            [
+                'type' => 'features',
+                'style' => ['layout' => 'section-features-heritage-guided-tour-group-cues', 'tone' => 'tint'],
+                'heading' => 'Saturday open house',
+                'items' => [
+                    'Visit between 10 am and noon. Request the address and we’ll send the next open date and parking directions.',
+                    'Allow half an hour to walk through the rooms and garden. A printed floor plan is available at the door.',
+                    'Prefer another time? Ask for a private appointment or a live video tour from the courtyard.',
+                ],
+            ],
+            self::contact('section-form-property-enquiry-workbench', 'Come and take a look.',
+                'Choose a way to visit. We’ll reply with the property address and confirm a date and time with you.',
+                'Request a visit', 'Thank you. We’ll be in touch to arrange your visit. Please wait for confirmation before travelling.',
+                'When would you like to visit?', 'Share a couple of times that work for you and any questions about the house.') + [
+                    'choice' => [
+                        'label' => 'How would you like to see the house?',
+                        'options' => ['Saturday open house', 'Private appointment', 'Live video tour'],
                         'required' => false,
                     ],
                 ],

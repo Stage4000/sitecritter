@@ -82,7 +82,7 @@ export function registerBuilderComparison({test, fixture, mount, origin, base, e
             assert.deepEqual(await shown(), []);
             await gallery.getByRole('button', {name: 'Show all designs'}).press('Enter');
             assert.ok(await focused(search));
-            assert.equal((await shown()).length, 16);
+            assert.equal((await shown()).length, 19);
             assert.equal(await pick('surf').getAttribute('aria-pressed'), 'true');
             await unchanged();
         });

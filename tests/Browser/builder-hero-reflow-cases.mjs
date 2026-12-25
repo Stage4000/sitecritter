@@ -17,7 +17,9 @@ export function registerHeroReflowTests(chromium) {
   $fixture=new Tests\Support\BuilderSectionLibraryFixture();
   $documents=new Tests\Support\BuilderFixtureDocuments();
   try {
-   $ids=['hero-invitation-running-start','hero-captioned-afterbrief','hero-product-stage','hero-cover-note','hero-practical-scene-note','hero-persistent-enquiry-margin','hero-table-medallion-masthead','hero-retreat-picture-poster','hero-studio-closing-signature'];
+   $ids=['hero-invitation-running-start','hero-captioned-afterbrief','hero-product-stage','hero-cover-note','hero-practical-scene-note','hero-persistent-enquiry-margin','hero-table-medallion-masthead','hero-retreat-picture-poster','hero-studio-closing-signature',
+    'hero-reference-companion','hero-inset-illustration','hero-picture-action-stage','hero-enquiry-triptych','hero-frontispiece-brief',
+    'hero-launch-three-zone','hero-captioned-reference'];
    $requested=array_filter(explode(',',getenv('BUILDER_HERO_IDS')?:''));
    if($requested!==[])$ids=array_values(array_intersect($ids,$requested));
    $rows=[];
@@ -60,12 +62,18 @@ export function registerHeroReflowTests(chromium) {
    if(row.image)await page.locator('.hero img').evaluate(image=>image.decode());
    const result=await page.locator('.hero').evaluate(hero=>{
     const failures=[];
+    const image=hero.querySelector('.hero-image img')?.getBoundingClientRect();
     for(const element of hero.querySelectorAll('h1,h2,.lead,.content-copy,.button')){
      const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);let text;
      while(text=walker.nextNode())for(const word of text.textContent.matchAll(/[\p{L}\p{N}]+/gu)){
       const range=document.createRange();range.setStart(text,word.index);range.setEnd(text,word.index+word[0].length);
       const boxes=[...range.getClientRects()].filter(box=>box.width>0&&box.height>0);
       if(boxes.length>1)failures.push('fractured word: '+word[0]);
+      // The textile inset shares a grid cell with the text. A normal overflow
+      // check still passes if the photo expands across the entire paragraph.
+      if(image&&hero.dataset.layout==='hero-inset-illustration'&&boxes.some(box=>
+       box.top<image.bottom&&box.bottom>image.top&&box.left<image.right&&box.right>image.left
+      ))failures.push('word behind the inset: '+word[0]);
       if(boxes.some(box=>box.left<-.5||box.right>innerWidth+.5))failures.push('word outside viewport: '+word[0]);
      }
     }
@@ -85,6 +93,14 @@ export function registerHeroReflowTests(chromium) {
     await page.locator('.hero').evaluate(hero=>{const box=hero.getBoundingClientRect();scrollTo({top:scrollY+box.top+box.height/2,behavior:'instant'});});
     const action=await page.locator('.hero .button').boundingBox();
     assert.ok(action&&action.y>=0&&action.y<=64&&action.y+action.height<=900,'the native enquiry stays visible while its long reading scrolls: '+label);
+   }
+   if(row.id==='hero-enquiry-triptych'&&width===1200&&textScale===1&&row.long){
+    const action=await page.locator('.hero .button').boundingBox();
+    assert.ok(action&&action.height>=44&&action.height<=720,'long workshop keeps an actionable, bounded link: '+label);
+    if(row.image){
+     const image=await page.locator('.hero img').boundingBox();
+     assert.ok(image&&image.height>100&&image.height<=720,'the workshop image retains a usable crop: '+label);
+    }
    }
    cases++;
   }

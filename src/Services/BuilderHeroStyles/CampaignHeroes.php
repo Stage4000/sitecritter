@@ -120,27 +120,100 @@ final class CampaignHeroes
 }
 
 /* Launch: text / optional media / a short orientation-and-action column. */
+.hero[data-layout="hero-launch-three-zone"] { container:launch / inline-size; }
+.hero[data-layout="hero-launch-three-zone"][data-tone="light"] { background:#fbf7ef; }
+.hero[data-layout="hero-launch-three-zone"] > .shell.row {
+    max-width:80rem;
+    padding:0 clamp(1rem,4cqi,3rem);
+    gap:clamp(1rem,2.25cqi,2rem);
+    margin:0 auto;
+}
 .hero[data-layout="hero-launch-three-zone"] :is(h1,h2) {
-    max-width:17ch;
-    font-size:clamp(2rem,4vw,3.65rem);
-    line-height:1.08;
-    letter-spacing:-.035em;
+    grid-row:1;
+    font-weight:650;
+    max-width:16ch;
+    font-size:clamp(1.2rem,8.75cqi,5rem);
+    line-height:1.06;
+    letter-spacing:-.052em;
+    text-wrap:balance;
+}
+.hero[data-layout="hero-launch-three-zone"] :is(h1,h2)::before {
+    content:"";
+    display:block;
+    width:1.15em;
+    height:.52em;
+    margin-bottom:.35em;
+    background:repeating-radial-gradient(ellipse 50% 100% at 50% 100%,transparent 0 12%,var(--accent) 13% 21%,transparent 22% 28%);
+    border-radius:50% 50% 0 0 / 100% 100% 0 0;
 }
 .hero[data-layout="hero-launch-three-zone"] .lead {
-    max-width:40ch;
-    font-size:1.2rem;
-    line-height:1.5;
+    grid-row:2;
+    max-width:38ch;
+    font-size:clamp(1.125rem,1.85cqi,1.5rem);
+    line-height:1.28;
+    font-weight:650;
+    letter-spacing:-.018em;
 }
-.hero[data-layout="hero-launch-three-zone"] .content-copy { max-width:55ch; }
-.hero[data-layout="hero-launch-three-zone"] :is(.hero-image img,.shell > img) {
-    display:block;
+.hero[data-layout="hero-launch-three-zone"] .content-copy {
+    max-width:52ch;
+    line-height:1.65;
+}
+.hero[data-layout="hero-launch-three-zone"] .button {
+    align-self:start;
+    padding:.9rem 1.25rem;
+    border-radius:0;
+    text-align:start;
+    font-weight:700;
+}
+.hero[data-layout="hero-launch-three-zone"] .button:focus-visible {
+    outline:3px solid var(--builder-ink);
+    outline-offset:4px;
+}
+.hero[data-layout="hero-launch-three-zone"] > .shell.row > .hero-image {
+    grid-row:3;
     width:100%;
-    max-width:100%;
-    height:auto;
-    max-height:30rem;
-    aspect-ratio:4 / 5;
+    position:relative;
+}
+.hero[data-layout="hero-launch-three-zone"] .hero-image > img {
+    aspect-ratio:3 / 2;
+    max-height:none;
     object-fit:cover;
     border-radius:0;
+}
+.hero[data-layout="hero-launch-three-zone"] .hero-image::after {
+    content:"";
+    position:absolute;
+    inset:0;
+    border:1px solid #fff9;
+    margin:clamp(.5rem,1cqi,1rem);
+    pointer-events:none;
+}
+@container launch (min-width:62em) {
+    .hero[data-layout="hero-launch-three-zone"] > .shell.row {
+        grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+        grid-template-rows:1fr auto 1fr;
+        column-gap:clamp(2rem,3cqi,3rem);
+        border-block:1px solid currentColor;
+        padding-block:clamp(1.5rem,3cqi,2.75rem);
+    }
+    .hero[data-layout="hero-launch-three-zone"] > .shell.row:has(> .hero-image) {
+        grid-template-columns:minmax(0,1.22fr) minmax(0,1.55fr) minmax(0,1.1fr);
+    }
+    .hero[data-layout="hero-launch-three-zone"] :is(h1,h2) {
+        grid-column:1;
+        grid-row:1 / -1;
+        align-self:center;
+        font-size:clamp(1.75rem,4.3cqi,3.5rem);
+    }
+    .hero[data-layout="hero-launch-three-zone"] > .shell.row > .hero-image {
+        grid-column:2;
+        grid-row:1 / -1;
+        align-self:center;
+    }
+    .hero[data-layout="hero-launch-three-zone"] .hero-image > img { aspect-ratio:1.14; }
+    .hero[data-layout="hero-launch-three-zone"] .lead { grid-column:-2 / -1; grid-row:1; align-self:end; }
+    .hero[data-layout="hero-launch-three-zone"] .content-copy { grid-column:-2 / -1; grid-row:2; }
+    .hero[data-layout="hero-launch-three-zone"] .button { grid-column:-2 / -1; grid-row:3; }
 }
 
 /* Letter: prose stays together; the action reads as a closing invitation. */
@@ -199,16 +272,6 @@ final class CampaignHeroes
     .hero[data-layout="hero-opening-letter"] > .shell.row:has(> .hero-image,> img) .builder-block-copy { justify-self:start; }
     .hero[data-layout="hero-opening-letter"] .builder-block-copy { grid-column:1; grid-row:1; }
     .hero[data-layout="hero-opening-letter"] > .shell > :is(.hero-image,img) { grid-column:2; grid-row:1; }
-}
-@media (min-width:1024px) {
-    .hero[data-layout="hero-launch-three-zone"] > .shell.row { grid-template-columns:repeat(12,minmax(0,1fr)); }
-    .hero[data-layout="hero-launch-three-zone"] :is(h1,h2) { grid-column:1 / 7; grid-row:1 / 4; }
-    .hero[data-layout="hero-launch-three-zone"] .lead { grid-column:8 / -1; grid-row:1; }
-    .hero[data-layout="hero-launch-three-zone"] .content-copy { grid-column:8 / -1; grid-row:2; }
-    .hero[data-layout="hero-launch-three-zone"] .button { grid-column:8 / -1; grid-row:3; }
-    .hero[data-layout="hero-launch-three-zone"] > .shell.row:has(> .hero-image,> img) :is(h1,h2) { grid-column:1 / 5; }
-    .hero[data-layout="hero-launch-three-zone"] > .shell.row:has(> .hero-image,> img) :is(.lead,.content-copy,.button) { grid-column:9 / -1; }
-    .hero[data-layout="hero-launch-three-zone"] > .shell > :is(.hero-image,img) { grid-column:5 / 9; grid-row:1 / 4; align-self:center; }
 }
 CSS;
     }

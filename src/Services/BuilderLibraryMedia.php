@@ -157,6 +157,45 @@ final class BuilderLibraryMedia
             'cover_sha256' => '0dde7aa3f0f265fcbd2460c250115f06056856bbc03840a2df591641da8727d6',
             'alternative' => 'Gloved hands settling a purple salvia into the soil.',
         ],
+        '/assets/builder-demos/portraits-hero.webp' => [
+            'file' => 'portraits-hero.webp',
+            'title' => 'Gold backdrop',
+            'sha256' => '0bf83816d2c50f3fdda9c41daaf1bef683dd536d2fb10eb856fd452e78e5f52f',
+            'alternative' => 'A terrier tilting its head in a blue bandana against a yellow backdrop.',
+        ],
+        '/assets/builder-demos/portraits-detail.webp' => [
+            'file' => 'portraits-detail.webp',
+            'title' => 'Framed whippet',
+            'sha256' => 'c28eb523be74255640e7ed1690cfcb836a9abdfe6b93aebc9b4db7cbd0c4f398',
+            'alternative' => 'A framed whippet portrait propped on a shelf beside a blue ball.',
+        ],
+        '/assets/builder-demos/stoneware-hero.webp' => [
+            'file' => 'stoneware-hero.webp',
+            'title' => 'Cobalt tableware',
+            'sha256' => '08630f722df17fb949140f876498ba21f140d158d2b3b839cfb634d257cd01b2',
+            'cover_sha256' => '58793867c751c3d197d18b27c8da2dec10bb848732a7b1b80a819051cd36c5b3',
+            'alternative' => 'A blue and white ceramic pitcher, a footed bowl and a mandarin in the sun.',
+        ],
+        '/assets/builder-demos/courtyard-hero.webp' => [
+            'file' => 'courtyard-hero.webp',
+            'title' => 'Desert courtyard',
+            'sha256' => 'd3f9b923ff993d427d2dffaee3c36000c3205e05d68a1aa66362911b53cb0e61',
+            'cover_sha256' => '0c66d4ec045a0c8763cdd6d716042a6ecee04f0ba911b0c299be53717168ac57',
+            'alternative' => 'An olive tree shading a terracotta house beside a long, narrow pool.',
+        ],
+        '/assets/builder-demos/stoneware-detail.webp' => [
+            'file' => 'stoneware-detail.webp',
+            'title' => 'Potter at the wheel',
+            'sha256' => '2945053353b7cba10205fe505b62bd11589ee450338d6e4a74c74a148f83a521',
+            'alternative' => 'Clay-covered hands shaping the rim of a bowl on a spinning wheel.',
+        ],
+        '/assets/builder-demos/courtyard-detail.webp' => [
+            'file' => 'courtyard-detail.webp',
+            'title' => 'Courtyard living room',
+            'sha256' => 'e26626f7b7e480da37df6cdc3c5e789a27678e5ed6ae40152b31d9a0d6144eb2',
+            'cover_sha256' => '7d468a9c7c1c468505892dd08f468c1367e6f286e371ef0fcb56e11719898382',
+            'alternative' => 'Sliding glass doors open from a sunlit living room to the pool and an olive tree.',
+        ],
     ];
 
     private static ?bool $admission = null;

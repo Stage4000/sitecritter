@@ -76,18 +76,18 @@
       "id": "hero-launch-three-zone",
       "name": "Three-zone launch",
       "industry": "Education and training",
-      "description": "A launch statement, optional central media and a separate orientation-and-action column.",
-      "task": "Introduce a learning space and help a prospective participant plan an informed first visit.",
+      "description": "Introduce a pottery class with a close look at the wheel and a brief for first-time students.",
+      "task": "Visit a ceramics studio and try a wheel",
       "hierarchy": "At wide sizes the launch title, optional image and supporting brief form separate zones. The enquiry action closes the brief. Without media, the title and brief become two complete text zones.",
       "content": {
         "type": "hero",
-        "heading": "A new home for hands-on learning",
-        "subheading": "Explore the workshop before choosing your first project.",
-        "body": "Start with the tools you want to understand and the work you hope to make. A first conversation can cover the space, starting skills and preparation needed to choose a suitable activity.",
-        "image_url": "",
-        "image_alt": "",
+        "heading": "Take a turn.",
+        "subheading": "Your first hour on the pottery wheel.",
+        "body": "Learn to centre the clay, open it with your thumbs and draw up the walls of a bowl. Choose a glaze before you go.",
+        "image_url": "/assets/builder-demos/stoneware-detail.webp",
+        "image_alt": "Clay-covered hands shaping the rim of a bowl on a spinning wheel.",
         "button": {
-          "label": "Plan a workshop visit",
+          "label": "Ask about classes",
           "url": "/contact/"
         },
         "style": {
