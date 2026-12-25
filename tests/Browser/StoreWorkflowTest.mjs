@@ -903,6 +903,37 @@ for (const [width,javascript] of [[390,true],[1280,true],[390,false]]) test('uns
     assert.equal(responses.at(-1).state.website_store_checkout_drafts.length,1);
 });
 
+for (const [width,value,expected] of [[390,'7','Unsaved item subtotal: 0.70 USD.'],[1280,'2147483648','Enter a positive whole number within the quantity limit to preview the subtotal.']]) {
+    test('Quote subtotal follows the native history-restored quantity at '+width+'px',async t=>{
+        const {page,fixture,responses}=await environment(t,width,true);
+        await fixture({method:'POST',path:base+'/products/new',form:{...productFields,price:'0.10'}});
+        const initial=await fixture({path:product+'/quote'});
+        const quoteUrl=origin+product+'/quote';
+        await page.goto(quoteUrl);
+        const quantity=page.getByLabel('Quantity',{exact:true});
+        const output=page.locator('[data-quote-subtotal]');
+        await output.waitFor();
+        assert.equal(await quantity.inputValue(),'1');
+        assert.equal(await output.innerText(),'Unsaved item subtotal: 0.10 USD.');
+        await quantity.fill(value);
+        assert.equal(await output.innerText(),expected);
+        page.on('dialog',async dialog=>await dialog.accept());
+        const back=page.getByRole('link',{name:'Back to source draft',exact:true});
+        const destination=origin+await back.getAttribute('href');
+        await Promise.all([page.waitForURL(destination),back.press('Enter')]);
+        await page.goBack();
+        await page.waitForURL(quoteUrl);
+        await page.waitForLoadState('load');
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0]?.type),'back_forward');
+        assert.equal(await quantity.inputValue(),value,'The native history entry restores the edited quantity');
+        assert.equal(await output.innerText(),expected,'The displayed subtotal must reflect the restored quantity, not the initial server value');
+        assert.deepEqual(responses.at(-1).state,initial.state);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+    });
+}
+
 test('quote subtotal arithmetic stays exact for zero cents maximum bounds and overflow',async t=>{
     const page=await browser.newPage();t.after(()=>page.close());
     const script=readFileSync(new URL('../../public/assets/store-quote-estimate.js',import.meta.url),'utf8');
