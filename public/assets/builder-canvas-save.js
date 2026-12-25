@@ -11,10 +11,9 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing,
     const message = dialog.querySelector('[data-canvas-save-message]');
     const review = dialog.querySelector('[data-canvas-review-save]');
     let typing = false;
-    let restoreFocus = false;
 
     function save() {
-        if (signal.aborted || !submit || submit.disabled || form.dataset.draftPaused === 'true') return;
+        if (signal.aborted || !submit || submit.disabled || form.getAttribute('aria-busy') === 'true' || form.dataset.draftPaused === 'true') return;
         commit();
         if (reviewInvalid()) return;
         const isNew = form.dataset.pageId === '0';
@@ -76,8 +75,12 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing,
 
     function update() {
         const {kind, label, disabled, paused, rejected, busy, notice} = snapshot();
-        if (disabled && button.matches(':focus')) restoreFocus = true;
-        button.disabled = disabled;
+        const focusedSave = button.matches(':focus');
+        // The real form still disables its submit while saving. The proxy
+        // remains keyboard-focusable, advertises unavailability and uses the same guard.
+        button.disabled = disabled && !busy;
+        if (disabled && busy) button.setAttribute('aria-disabled', 'true');
+        else button.removeAttribute('aria-disabled');
         state.dataset.state = kind;
         announce(state, label);
 
@@ -88,13 +91,10 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing,
             announce(message, reason?.textContent
                 || 'Saving could not be confirmed. Keep your edits here and compare with the saved page.');
         }
-        if (restoreFocus && !busy) {
-            restoreFocus = false;
-            // Don't steal focus from a customer already editing the next block.
-            if (dialog.open && document.activeElement === document.body) {
-                (issue.hidden ? button : review).focus();
-            }
-        }
+        // Only a still-focused Save receives the now-available recovery action.
+        // A customer who moved to another field keeps their chosen position.
+        if (focusedSave && !busy && !issue.hidden && dialog.open &&
+            (document.activeElement === button || document.activeElement === document.body)) review.focus();
     }
 
     review.addEventListener('click', () => {

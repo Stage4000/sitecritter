@@ -92,6 +92,60 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, base}) {
         assert.equal(next.releaseCount, preview.releaseCount);
     });
 
+    for(const [width,outcome,moved] of [[320,'saved',false],[1200,'saved',true],[320,'conflict',false],[1200,'conflict',true]])test('Canvas toolbar keyboard focus remains during '+outcome+' at '+width+'px, moved: '+moved,async t=>{
+        let release;
+        const gate=new Promise(resolve=>release=resolve);
+        t.after(()=>release());
+        const {page,dialog,open,call,save,heading,revision,waitFor,saves}=await session(t,{
+            width,reply:async result=>{await gate;return result;},
+        });
+        await open();
+        const initial=await revision.inputValue();
+        const before=await call({path:path+'/preview'});
+        await heading.fill('Keyboard submitted canvas heading');
+        if(outcome==='conflict')await saveElsewhere(call,initial);
+        await save.press('Enter');
+        await waitFor('saving');
+        assert.ok(await save.isDisabled());
+        assert.equal(await save.evaluate(el=>el===document.activeElement),true);
+        assert.equal(await save.getAttribute('aria-disabled'),'true');
+        assert.ok(await save.evaluate(el=>getComputedStyle(el).outlineStyle!=='none'&&parseFloat(getComputedStyle(el).outlineWidth)>=2));
+        assert.equal(await save.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+        assert.equal(await page.locator('#builder-save-button').isDisabled(),true);
+        await page.keyboard.press('Space');
+        await save.evaluate(el=>el.click());
+        await page.keyboard.press('Control+s');
+        if(moved){
+            await heading.focus();
+            await heading.fill('Newer keyboard canvas heading');
+            await heading.press('Control+s');
+        }
+        release();
+        await waitFor(outcome==='conflict'?'paused':moved?'dirty':'saved');
+        assert.deepEqual(saves().map(r=>r.result.status),[outcome==='conflict'?409:200]);
+        assert.equal(await heading.inputValue(),moved?'Newer keyboard canvas heading':'Keyboard submitted canvas heading');
+        assert.equal(await save.getAttribute('aria-disabled'),null);
+        const preview=await call({path:path+'/preview'});
+        assert.equal(preview.selectedId,before.selectedId);
+        assert.equal(preview.releaseCount,before.releaseCount);
+        if(outcome==='conflict'){
+            assert.match(preview.body,/Peer content/);
+            assert.doesNotMatch(preview.body,/Keyboard submitted canvas heading/);
+            const review=dialog.locator('[data-canvas-review-save]');
+            assert.equal(await revision.inputValue(),initial);
+            assert.ok(await save.isDisabled());
+            assert.equal(await (moved?heading:review).evaluate(el=>el===document.activeElement),true);
+        }else{
+            assert.notEqual(await revision.inputValue(),initial);
+            assert.ok(await save.isEnabled());
+            assert.equal(await (moved?heading:save).evaluate(el=>el===document.activeElement),true);
+            assert.match(preview.body,/Keyboard submitted canvas heading/);
+            assert.doesNotMatch(preview.body,/Newer keyboard canvas heading/);
+        }
+        assert.ok(await dialog.isVisible());
+        assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    });
+
     test('Canvas saves do not dismiss an unfinished on-page edit or announce it as saved', async t => {
         const {dialog, open, ready, heading, waitFor, saves, release} = await pendingSave(t);
         await open();
