@@ -282,6 +282,65 @@ test('Recovery keeps its instructions, generic acknowledgement and separate leng
     assert.deepEqual(posts, ['/forgot-password', '/forgot-password']);
 });
 
+for (const [width,theme] of [[320,'dark'],[1440,'light']]) {
+    test('Reset password keeps actionable mismatch feedback while correcting a native length error at '+width+'px', async t => {
+        const {page,posts,go,dispatch}=await visit(t,width,theme);
+        await go('/forgot-password');
+        await page.locator('#recovery-email').fill('existing@example.invalid');
+        await page.locator('.site-auth-submit').press('Enter');
+        await page.locator('.entry-notices [role=status]:focus').waitFor();
+        const {token}=await dispatch({control:'last-reset-token'});
+        await go('/reset-password?token='+token);
+        const first=page.locator('#reset-new-password'),second=page.locator('#reset-confirm-password');
+        const status=page.locator('#reset-match');
+        await first.fill('synthetic original phrase');
+        await second.fill('short');
+        await page.locator('.site-auth-submit').press('Enter');
+        assert.equal(await second.getAttribute('aria-invalid'),'true');
+        assert.match(await status.innerText(),/Passwords don’t match/);
+        await second.fill('synthetic different phrase');
+        assert.match(await status.innerText(),/Passwords don’t match/,'Correcting one rule must not hide the remaining mismatch');
+        assert.equal(await second.getAttribute('aria-invalid'),'true');
+        assert.equal(await second.getAttribute('aria-describedby'),'reset-match');
+        await second.fill('synthetic original phrase');
+        assert.equal(await status.innerText(),'Passwords match.');
+        assert.equal(await second.getAttribute('aria-invalid'),null);
+        assert.deepEqual(posts,['/forgot-password']);
+        await page.evaluate(()=>document.documentElement.style.setProperty('font-size','200%','important'));
+        await fits(page);
+    });
+}
+
+test('Reset password reveal buttons name the exact field and mask independently on page exit', async t => {
+    const {page,posts,go,dispatch}=await visit(t,320,'dark');
+    await go('/forgot-password');
+    await page.locator('#recovery-email').fill('existing@example.invalid');
+    await page.locator('.site-auth-submit').press('Enter');
+    await page.locator('.entry-notices [role=status]:focus').waitFor();
+    const {token}=await dispatch({control:'last-reset-token'});
+    await go('/reset-password?token='+token);
+    const first=page.locator('#reset-new-password'),second=page.locator('#reset-confirm-password');
+    await first.fill('synthetic original phrase');
+    await second.fill('synthetic original phrase');
+    const revealFirst=page.getByRole('button',{name:'Show new password',exact:true});
+    const revealSecond=page.getByRole('button',{name:'Show password confirmation',exact:true});
+    assert.equal(await revealFirst.getAttribute('aria-controls'),'reset-new-password');
+    assert.equal(await revealSecond.getAttribute('aria-controls'),'reset-confirm-password');
+    await revealFirst.press('Enter');
+    assert.equal(await first.getAttribute('type'),'text');
+    assert.equal(await second.getAttribute('type'),'password');
+    await revealSecond.press('Enter');
+    await page.getByRole('button',{name:'Hide new password',exact:true}).press('Enter');
+    assert.equal(await first.getAttribute('type'),'password');
+    assert.equal(await second.getAttribute('type'),'text');
+    await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+    assert.equal(await second.getAttribute('type'),'password');
+    assert.ok(await revealFirst.isVisible());
+    assert.ok(await revealSecond.isVisible());
+    assert.deepEqual(posts,['/forgot-password']);
+    await fits(page);
+});
+
 test('Without scripts, failed signup and expired recovery links retain native routes at double text size', async t => {
     const {page, posts, go} = await visit(t, 320, 'dark', false);
     await go('/register?plan=22');
