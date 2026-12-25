@@ -203,6 +203,17 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(response.headers()['cache-control'],'private, no-store');
     const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
     assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26','26','0']);
+    const folders=counts.getByRole('region',{name:'Where older messages are saved'});
+    const alerts=counts.getByRole('region',{name:'Email alert status'});
+    assert.equal(await folders.isVisible(),true);
+    assert.equal(await alerts.isVisible(),true);
+    assert.deepEqual(await folders.locator('dd').allTextContents(),['26','1']);
+    assert.deepEqual(await alerts.locator('dd').allTextContents(),['1','26','26','0']);
+    assert.match(await counts.innerText(),/Two views of the same older messages/);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await checkWidth(page);
+    await page.evaluate(()=>document.documentElement.style.fontSize='');
+
     assert.match(await counts.innerText(), /Alerts to review in the inbox\s+26\s+Alerts to review in the archive\s+0/);
     assert.match(await counts.innerText(), /show all older messages in each folder, not just alerts to review/);
     const inboxLink=counts.getByRole('link',{name:'View older inbox messages',exact:true});
@@ -1824,5 +1835,32 @@ test('public Forms never accepts contact details from a URL and receipts are not
     const owner = await fixture({method:'GET',path:'/services/10/forms/1',customer:1});
     assert.match(owner.body,/Browser body message/);
     assert.doesNotMatch(owner.body,/Fixture URL|url-only|555-0198/);
+    assert.deepEqual(unexpected,[]);
+});
+
+test('Retention preview groups the same total into two readable columns and shows explicit zeros',{timeout:30000},async t=>{
+    const {page,fixture,unexpected}=await environment(t,{width:1440,javascript:false});
+    const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.goto(inbox+'/retention-preview?before=2026-12-06');
+    const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
+    const folders=counts.getByRole('region',{name:'Where older messages are saved'});
+    const alerts=counts.getByRole('region',{name:'Email alert status'});
+    const [first,second]=await Promise.all([folders.boundingBox(),alerts.boundingBox()]);
+    assert.ok(first.x<second.x&&Math.abs(first.y-second.y)<=1&&Math.abs(first.width-second.width)<=2);
+    const contrast=await counts.evaluate(root=>{
+        const rgb=s=>{const n=s.match(/[\d.]+/g).map(Number);return [n[0],n[1],n[2],n[3]??1];};
+        const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
+        const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
+        const luminance=c=>{const a=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return a[0]*.2126+a[1]*.7152+a[2]*.0722;};
+        return [...root.querySelectorAll('h2,h3,h4,dt,dd,p')].map(el=>{const b=bg(el),x=luminance(b),y=luminance(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};});
+    });
+    for(const value of contrast)assert.ok(value.ratio>=4.5,JSON.stringify(value));
+    await checkWidth(page);
+    await page.goto(inbox+'/retention-preview?before=2026-11-01');
+    const empty=page.getByRole('region',{name:'Saved messages before 2026-11-01'});
+    assert.deepEqual(await empty.locator('dd').allTextContents(),['0','0','0','0','0','0','0']);
+    assert.equal(await empty.getByRole('link',{name:/View older/}).count(),0);
+    assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-11-01'})).state,seeded.state);
     assert.deepEqual(unexpected,[]);
 });
