@@ -106,7 +106,7 @@ for(const [width,theme] of [[360,'light'],[1200,'dark']]) test(`Explicit inline 
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
         const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
         const lum=c=>{const n=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
-        return [...document.querySelectorAll('.site-alert-settings h1,.email-settings-form label,.email-settings-form input[type=email],.email-settings-form button,.settings-notice:not([hidden]),#forms-settings-status')].map(el=>{const b=bg(el),a=lum(b),c=lum(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(a,c)+.05)/(Math.min(a,c)+.05)};});
+        return [...document.querySelectorAll('.site-alert-settings h1,.email-alert-summary span,.email-alert-summary strong,.email-settings-form label,.email-settings-form input[type=email],.email-settings-form button,.settings-notice:not([hidden]),#forms-settings-status')].map(el=>{const b=bg(el),a=lum(b),c=lum(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(a,c)+.05)/(Math.min(a,c)+.05)};});
     });
     for(const c of contrasts) assert.ok(c.ratio>=4.5,JSON.stringify(c));
 
@@ -271,7 +271,7 @@ test('A delayed required-address error cannot contradict returning alerts to the
     assert.equal(await e.save.isEnabled(),true);assert.equal(e.controls.posts.length,1);
     assert.equal(e.controls.posts[0].settingsAudits,0);assert.equal(e.controls.posts[0].state.jobs,0);
     const current=await e.fixture({});assert.deepEqual(current.settings,[]);assert.equal(current.settingsAudits,0);
-    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=5$/,'HTML requests the updated validation script');
+    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=6$/,'HTML requests the current receipt and validation script');
     if(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR){mkdirSync(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,{recursive:true});await e.page.screenshot({path:resolve(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,'delayed-checkbox-off-390.png'),fullPage:true});}
 });
 
@@ -320,4 +320,45 @@ test('A keyboard-only sample email preview is read-only and fits 320px with 200 
     assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await summary.press('Enter');
     assert.equal(await sample.isVisible(),false);
+});
+
+test('Saved alert address is distinct from pending edits and uncertain receipts',async t=>{
+    const e=await environment(t,{width:320,theme:'dark',textScale:2});
+    const summary=e.page.getByRole('region',{name:'Saved alert state'});
+    const address=summary.locator('[data-confirmed-alert-recipient]');
+    const heading=summary.locator('[data-confirmed-alert-heading]');
+    const first='a'.repeat(63)+'@example.invalid';
+    assert.equal(await address.innerText(),'No address saved');
+    await e.recipient.fill(first);
+    const checkbox=e.page.getByRole('checkbox',{name:'Request email alerts for new messages'});
+    await checkbox.check();
+    let release;e.controls.hold=new Promise(resolve=>release=resolve);
+    try {
+        await e.save.click();await waitPosts(e.controls,1);
+        assert.equal(await address.innerText(),'No address saved');
+        await e.recipient.fill('newer@example.invalid');
+    } finally {release();e.controls.hold=null;}
+    await e.saved('You have unsaved email settings. Choose Save email settings when ready.');
+    assert.equal(await address.innerText(),first);
+    assert.equal(await e.recipient.inputValue(),'newer@example.invalid');
+    assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    e.controls.mode='lost';await e.save.click();await paused(e.page);
+    assert.equal(await heading.textContent(),'Last confirmed in this tab');
+    assert.equal(await summary.locator('[data-confirmed-alert-recipient-heading]').textContent(),'Last confirmed recipient');
+    assert.equal(await address.innerText(),first);
+    assert.equal(await e.recipient.inputValue(),'newer@example.invalid');
+    assert.equal(e.controls.posts[1].state.jobs,0);
+    assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('Native alert summary retains the saved address until reloading after explicit save',async t=>{
+    const e=await environment(t,{width:320,theme:'light',javascript:false,textScale:2});
+    const address=e.page.locator('[data-confirmed-alert-recipient]');
+    assert.equal(await address.innerText(),'No address saved');
+    await e.recipient.fill('owner@example.invalid');
+    assert.equal(await address.innerText(),'No address saved');
+    const navigation=e.page.waitForEvent('framenavigated',frame=>frame===e.page.mainFrame()&&frame.url()===origin+path);
+    await e.save.click();await navigation;
+    await e.page.locator('[data-confirmed-alert-recipient]').filter({hasText:'owner@example.invalid'}).waitFor();
+    assert.equal(e.controls.posts[0].state.jobs,0);
 });
