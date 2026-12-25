@@ -305,7 +305,7 @@ if ($builderImageUsage !== null) {
                 <?php if ($asset['available'] && $asset['public_path'] !== null): ?>
                     <?php if (!$picker && $nativeProduct === null): ?>
                         <div class="media-card-tools">
-                        <a class="site-link" href="<?= e($mediaBase . '/' . (int) $asset['id'] . '/image?download=1') ?>" aria-label="Download image: <?= e((string) $asset['original_name']) ?>">Download image</a>
+                        <a class="site-link" data-media-download-link href="<?= e($mediaBase . '/' . (int) $asset['id'] . '/image?download=1') ?>" aria-label="Download image: <?= e((string) $asset['original_name']) ?>">Download image</a>
                         <a class="site-link" data-media-uses-link href="<?= e($mediaBase . '?' . http_build_query($usageQuery + ['used_in_builder' => (int) $asset['id']], '', '&', PHP_QUERY_RFC3986) . '#builder-image-placements') ?>" aria-label="Saved Builder uses: <?= e((string) $asset['original_name']) ?>">Saved Builder uses</a>
                         </div>
                     <?php endif; ?>
@@ -348,7 +348,10 @@ if ($builderImageUsage !== null) {
                 <p data-media-photo-status role="status"></p>
                 <div class="media-inspector-actions">
                     <?php if (!$picker && $nativeProduct === null): ?>
-                        <a data-media-inspect-uses hidden>Saved Builder uses</a>
+                        <div class="media-inspector-secondary">
+                            <a data-media-inspect-download hidden>Download image</a>
+                            <a data-media-inspect-uses hidden>Saved Builder uses</a>
+                        </div>
                     <?php endif; ?>
                     <button class="btn btn-outline-secondary" type="button" data-media-retry hidden>Retry preview</button>
                     <button class="btn btn-outline-secondary" type="button" data-media-zoom>Actual size</button>
@@ -358,8 +361,8 @@ if ($builderImageUsage !== null) {
         </dialog>
     <?php endif; ?>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=placements-3">
-<script src="/assets/media-picker.js?v=placements-3" defer></script>
+<link rel="stylesheet" href="/assets/media-library.css?v=inspect-download-20261225">
+<script src="/assets/media-picker.js?v=inspect-download-20261225" defer></script>
 <?php if (!$picker && $nativeProduct === null): ?>
     <link rel="stylesheet" href="/assets/media-photo-queue.css">
     <script type="module" src="/assets/media-batch-upload.js"></script>

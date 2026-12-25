@@ -256,16 +256,25 @@
 .media-inspector-body p { margin: .4rem 0 0; font-size: .92rem; }
 .media-inspector-body :empty { margin: 0; }
 .media-inspector-actions { justify-content: flex-end; margin-top: .9rem; }
-.media-inspector-actions [data-media-inspect-uses]:not([hidden]) {
+.media-inspector-secondary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .35rem .6rem;
+    margin-inline-end: auto;
+    max-inline-size: 100%;
+}
+.media-inspector-secondary a:not([hidden]) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-height: 44px;
-    margin-inline-end: auto;
+    max-inline-size: 100%;
     padding: .4rem .5rem;
     color: var(--media-accent);
     text-underline-offset: .2em;
     font-weight: 650;
+    overflow-wrap: anywhere;
 }
 @media (max-width: 38rem) {
     .media-inspector-header { padding: .55rem; }
