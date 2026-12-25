@@ -279,28 +279,40 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const finder=page.getByRole('search',{name:'Find a saved backup'}),status=page.locator('#backup-history').getByRole('status');
     const recovery=page.getByRole('search',{name:'Find a restore request'});
     const recoveryInput=recovery.getByRole('searchbox',{name:'Find by restore request number'});
+    // A native fragment navigation may focus the history after load. Finish
+    // that focus transition before sending real keyboard input to another control.
+    await page.waitForLoadState('load');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     await recoveryInput.fill('#006');
+    await recoveryInput.and(page.locator(':focus')).waitFor({state:'visible'});
     await Promise.all([
         page.waitForURL(origin+'/services/10?restore_reference=%23006#backup-history'),
-        recoveryInput.press('Enter'),
+        page.keyboard.press('Enter'),
     ]);
     assert.equal(await status.textContent(),'Showing restore request #6 on backup #38.');
     assert.equal(await page.locator('#backup-record-38').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
+    await page.waitForLoadState('load');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const jumpToMatch=page.getByRole('link',{name:'Jump to matching request',exact:true});
     assert.equal(await jumpToMatch.getAttribute('href'),'#restore-request-6');
+    await jumpToMatch.focus();
+    await jumpToMatch.and(page.locator(':focus')).waitFor({state:'visible'});
     await Promise.all([
         page.waitForURL(url=>url.hash==='#restore-request-6',{waitUntil:'commit'}),
-        jumpToMatch.press('Enter'),
+        page.keyboard.press('Enter'),
     ]);
     await page.locator('#restore-request-6:focus').waitFor({state:'visible'});
     await recoveryInput.fill('8');
+    await recoveryInput.and(page.locator(':focus')).waitFor({state:'visible'});
     await Promise.all([
         page.waitForURL(origin+'/services/10?restore_reference=8#backup-history'),
-        recoveryInput.press('Enter'),
+        page.keyboard.press('Enter'),
     ]);
     assert.match(await status.textContent(),/No saved restore request/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
+    await page.waitForLoadState('load');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const resetRestore=recovery.getByRole('link',{name:'Show all backups'});
     await followHistoryLink(page,resetRestore,'/services/10#backup-history');
     await page.locator('#backup-record-41').waitFor({state:'attached'});
