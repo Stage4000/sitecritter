@@ -79,20 +79,37 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
     }
 
     function preview(path, name, size) {
-        previewImage.hidden = !path;
+        previewImage.hidden = true;
         find('[data-media-name]').textContent = name || (uploading ? 'File preview' : 'Image preview');
         const dimensions = find('[data-media-size]');
         dimensions.textContent = size || '';
-        previewImage.onload = () => {
+        previewImage.onload = previewImage.onerror = null;
+        if (!path) {
+            previewImage.removeAttribute('src');
+            return;
+        }
+        const expected = new URL(path, document.baseURI).href;
+        dimensions.textContent = 'Loading preview…' + (size ? ' · ' + size : '');
+        const ready = () => {
+            if (previewImage.src !== expected || previewImage.currentSrc !== expected
+                || !previewImage.complete || !previewImage.naturalWidth) return;
+            previewImage.hidden = false;
             dimensions.textContent = previewImage.naturalWidth + ' × ' + previewImage.naturalHeight + ' px'
                 + (size ? ' · ' + size : '');
         };
-        previewImage.onerror = () => {
+        const unavailable = () => {
+            if (previewImage.src !== expected || !previewImage.complete || previewImage.naturalWidth) return;
             previewImage.hidden = true;
             dimensions.textContent = 'Preview unavailable';
         };
-        if (path) previewImage.src = path;
-        else previewImage.removeAttribute('src');
+        previewImage.onload = ready;
+        previewImage.onerror = unavailable;
+        if (previewImage.getAttribute('src') !== path) previewImage.src = path;
+        // A cached photo may already be decoded; an earlier request cannot confirm this selection.
+        if (previewImage.complete) {
+            if (previewImage.naturalWidth) ready();
+            else unavailable();
+        }
     }
 
     function paintSelection() {
