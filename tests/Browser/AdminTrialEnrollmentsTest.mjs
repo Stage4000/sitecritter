@@ -63,13 +63,22 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
         assert.equal(href.searchParams.get('q'), '100%_! Café');
         assert.equal(await cards.count(), 1);
         assert.match(await cards.innerText(), /100%_! Café <script>unsafe\(\)<\/script>/);
-        assert.equal(await cards.getByRole('link').getAttribute('href'), '/admin/customers/132');
+        assert.equal(await cards.getByRole('link',{name:/Open .* customer details/}).getAttribute('href'), '/admin/customers/132');
+        const serviceLink=cards.getByRole('link',{name:/Review saved website service #/});
+        assert.match(await serviceLink.getAttribute('href'),/^\/admin\/services\/[1-9]\d*$/);
+        assert.ok((await serviceLink.boundingBox()).height>=44);
         await page.getByLabel('Customer name or billing email').fill('');
         await page.getByLabel('Trial records', { exact: true }).selectOption('converted');
         await page.getByRole('button', { name: 'Filter trial records' }).click();
         assert.equal(await cards.count(), 2);
         assert.match(await page.locator('main').innerText(), /Original invoice unavailable; conversion remains recorded/);
         assert.match(await page.locator('main').innerText(), /Paid/);
+        const conversion=page.locator('section[aria-labelledby="trial-record-103"]');
+        const invoice=conversion.getByRole('link',{name:/Review recorded conversion invoice #/});
+        assert.match(await invoice.getAttribute('href'),/^\/admin\/customers\/103#invoice-[1-9]\d*$/);
+        assert.ok((await invoice.boundingBox()).height>=44);
+        assert.equal(await page.locator('section[aria-labelledby="trial-record-109"]').getByRole('link',{name:/Review recorded conversion invoice/}).count(),0);
+
 
         await page.getByLabel('Trial records', { exact: true }).selectOption('attention');
         await page.getByRole('button', { name: 'Filter trial records' }).click();
@@ -87,6 +96,11 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
         });
         assert.deepEqual(clipped, []);
         assert.match(await page.locator('main').innerText(), /Service missing or ownership changed/);
+        for(const id of [101,105])assert.equal(await page.locator('section[aria-labelledby="trial-record-'+id+'"]').getByRole('link',{name:/Review saved website service/}).count(),0);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+        await page.evaluate(()=>document.documentElement.style.fontSize='');
+
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
         if (process.env.ADMIN_TRIAL_SCREENSHOT_DIR) {
             await page.screenshot({ path: resolve(process.env.ADMIN_TRIAL_SCREENSHOT_DIR, `trial-records-${width}.png`), fullPage: true });
