@@ -106,6 +106,23 @@ final class BackupRecoveryScope
             && $completed->format('Y') !== '0000' ? $completed : null;
     }
 
+    /** @param array<mixed> $entry An already authorized saved backup record.
+     * @return array{recorded:?string,completed:?string}
+     */
+    public static function savedBackupTimes(array $entry, ?DateTimeImmutable $now = null): array
+    {
+        $now ??= new DateTimeImmutable('now');
+        $recorded = self::recordedInstant($entry['created_at'] ?? null, $now);
+        $completed = ($entry['status'] ?? null) === 'completed'
+            ? self::savedBackupCompletion($entry['created_at'] ?? null, $entry['completed_at'] ?? null, $now)
+            : null;
+
+        return [
+            'recorded' => $recorded === null ? null : self::utc($recorded),
+            'completed' => $completed === null ? null : self::utc($completed),
+        ];
+    }
+
     /** @param array<mixed> $service The already authorized service record. */
     public static function savedRecordNote(array $service, int $reference, ?DateTimeImmutable $now = null): ?string
     {
@@ -122,11 +139,15 @@ final class BackupRecoveryScope
                 default => 'Unavailable',
             };
             $lines = ['SiteCritter saved backup summary', 'Backup reference #' . $reference, 'Status: ' . $status];
-            $recorded = self::recordedInstant($entry['created_at'] ?? null, $now ?? new DateTimeImmutable('now'));
-            if ($recorded !== null) {
-                $lines[] = 'Recorded: ' . self::utc($recorded);
+            $times = self::savedBackupTimes($entry, $now);
+            if ($times['recorded'] !== null) {
+                $lines[] = 'Recorded: ' . $times['recorded'];
+            } else {
+                $lines[] = 'Record time unavailable.';
             }
             if ($status === 'Completed on record') {
+                $lines[] = $times['completed'] === null
+                    ? 'Completion time unavailable.' : 'Completed: ' . $times['completed'];
                 $lines[] = 'Recorded coverage: ' . self::savedCoverageLabel($entry['content_summary'] ?? null);
                 $pages = self::savedBuilderPageCount($entry['content_summary'] ?? null);
                 if ($pages !== null) {
