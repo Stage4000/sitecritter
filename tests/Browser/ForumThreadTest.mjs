@@ -937,3 +937,76 @@ test('an unconfirmed new report preserves the reason and offers a read-only owne
         assert.deepEqual(afterCheck[key], armed[key], key + ' unchanged by failed report and queue navigation');
     }
 });
+
+for(const [width,js,theme] of [[320,false,'light'],[1440,true,'dark']]) test(`find a saved destination across category pages, then explicitly move the same thread at ${width}px ${theme} JS ${js}`, {timeout:60000}, async t=>{
+    const {page,fixture,responses}=await environment(t,width,js,theme);
+    const csrf={_csrf:'forum-browser-token'};
+    const create=root+'/categories/1/threads/new';
+    assert.equal((await fixture({method:'POST',path:create,form:{...csrf,action:'save',category_revision:'1',
+        create_key:'c'.repeat(32),title:'Keep this discussion',body:'Original message'}})).status,303);
+    const thread=root+'/threads/1',move=thread+'/move';
+    assert.equal((await fixture({method:'POST',path:thread,form:{...csrf,action:'lock',thread_revision:'1',category_revision:'1'}})).status,303);
+    const add=async(name,description='Synthetic destination')=>assert.equal((await fixture({method:'POST',path:root+'/categories/new',form:{...csrf,action:'save',name,description}})).status,303);
+    await add('Oldest %_ destination','Saved <destination> description');
+    await add('Archived %_ destination');
+    assert.equal((await fixture({method:'POST',path:root+'/categories/3',form:{...csrf,action:'archive',revision:'1'}})).status,303);
+    for(let i=0;i<25;i++) await add('Other %_ category '+i);
+    await add('Unrelated wildcard decoy');
+    const snapshot=await fixture({path:thread});
+    await page.goto(origin+thread);
+    await keyboard(page,page.getByRole('link',{name:'Move to another category',exact:true}));
+    await page.waitForURL(origin+move);
+    assert.equal(await page.getByRole('button',{name:'Move here: Oldest %_ destination',exact:true}).count(),0);
+    const search=page.getByRole('searchbox',{name:'Category name'});
+    await search.fill('%_');await search.press('Enter');
+    await page.waitForURL(url=>url.pathname===move && url.searchParams.get('q')==='%_');
+    assert.equal(await page.getByRole('button',{name:'Move here: Unrelated wildcard decoy',exact:true}).count(),0);
+    const older=page.getByRole('link',{name:'Older categories',exact:true});
+    assert.equal(new URL(await older.getAttribute('href'),origin).searchParams.get('q'),'%_');
+    await keyboard(page,older);
+    await page.waitForURL(url=>url.pathname===move && url.searchParams.has('before'));
+    assert.equal(await search.inputValue(),'%_');
+    assert.equal(await page.getByRole('button',{name:'Move here: Archived %_ destination',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Move here: Questions <guide>',exact:true}).count(),0);
+    assert.ok((await page.locator('main').innerText()).includes('Saved <destination> description'));
+    assert.equal(await page.locator('main destination').count(),0);
+    assert.deepEqual(responses.at(-1).threads,snapshot.threads);
+    assert.deepEqual(responses.at(-1).audits,snapshot.audits);
+    if(theme==='dark') await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+    await page.goto(origin+move+'?q%5B%5D=broken');
+    await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Older categories',exact:true}).count(),0);
+    const invalidMove=await fixture({method:'POST',path:move+'?q%5B%5D=broken',form:{...csrf,action:'move',
+        thread_revision:'2',category_revision:'1',target_category:'2',target_revision:'1'}});
+    assert.equal(invalidMove.status,422);
+    assert.deepEqual(invalidMove.threads,snapshot.threads);
+    await page.goto(origin+move+'?q=No-such-category');
+    assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+    assert.match(await page.locator('main').innerText(),/No active destinations on this page/);
+    await page.goto(origin+move+'?q=%25_&before=4');
+    assert.equal((await fixture({method:'POST',path:root+'/categories/2',form:{...csrf,action:'save',revision:'1',
+        name:'Oldest %_ destination',description:'Updated destination description'}})).status,303);
+    await keyboard(page,page.getByRole('button',{name:'Move here: Oldest %_ destination',exact:true}));
+    await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,409);
+    assert.deepEqual(responses.at(-1).threads,snapshot.threads);
+    assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+    const review=page.getByRole('link',{name:'Review current categories',exact:true});
+    assert.equal(new URL(await review.getAttribute('href'),origin).searchParams.get('q'),'%_');
+    await keyboard(page,review);
+    await page.waitForURL(url=>url.pathname===move && !url.searchParams.has('before'));
+    await keyboard(page,page.getByRole('link',{name:'Older categories',exact:true}));
+    await page.waitForURL(url=>url.pathname===move && url.searchParams.has('before'));
+    await keyboard(page,page.getByRole('button',{name:'Move here: Oldest %_ destination',exact:true}));
+    await page.waitForURL(origin+thread);
+    const saved=responses.at(-1).threads[0];
+    assert.equal(saved.category_id,2);
+    assert.equal(saved.title,snapshot.threads[0].title);
+    assert.equal(saved.body,snapshot.threads[0].body);
+    assert.equal(saved.is_locked,snapshot.threads[0].is_locked);
+    assert.equal(responses.filter(r=>r.status===303).length,1);
+    assert.equal((await fixture({path:move+'?q=%25_',customer:2})).status,404);
+});

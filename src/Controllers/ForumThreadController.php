@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Support\FlashMessages;
+use App\Services\ForumCategoryFilters;
 use App\Services\ForumThreadChangeNotice;
 use App\Services\ForumThreadConflict;
 use App\Services\ForumThreadConflictReason;
@@ -119,8 +120,9 @@ final class ForumThreadController
                 }
             }
             if ($screen === 'move') {
+                $filters = ForumCategoryFilters::fromInput($request->input('q'), null, $request->input('before'));
                 $context['destinations'] = $this->app->forumCategories()->workspace(
-                    $customerId, $serviceId, null, $this->optionalId($request->input('before'))
+                    $customerId, $serviceId, null, null, $filters
                 );
             }
 
@@ -151,9 +153,10 @@ final class ForumThreadController
             'createKey' => $screen === 'new' ? bin2hex(random_bytes(16)) : '',
         ];
 
-        $status = 200;
+        $moveFilters = $screen === 'move' ? ($context['destinations']['categoryFilters'] ?? null) : null;
+        $status = $moveFilters instanceof ForumCategoryFilters && $moveFilters->errors !== [] ? 422 : 200;
         $notice = '';
-        if ($request->method() === 'POST') {
+        if ($request->method() === 'POST' && $status === 200) {
             $followupAction = in_array($action, ['finish-followup','reopen-followup'], true);
             $csrf = self::requestString($followupAction ? $request->bodyInput('_csrf') : $request->input('_csrf'));
             if ($followupAction && $request->bodyInput('action') !== $action) { $csrf = null; }
