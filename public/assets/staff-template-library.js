@@ -59,5 +59,16 @@
     filter.addEventListener('change', showMatches);
     window.addEventListener('pageshow', showMatches);
     showMatches();
+    // Native autofocus can run before the deferred toolbar is revealed.
+    // Preserve the visibility of that exact recovery message only if it was
+    // in view before this layout change; never pull back a newer focus or scroll.
+    const recovery = document.activeElement?.matches('[data-admin-catalog] [autofocus]') ? document.activeElement : null;
+    const before = recovery?.getBoundingClientRect();
     tools.hidden = false;
+    if (recovery && before.top >= 0 && before.top < innerHeight && document.activeElement === recovery) {
+        const after = recovery.getBoundingClientRect();
+        const displaced = after.top < 0 || after.top >= innerHeight
+            || (before.bottom <= innerHeight && after.bottom > innerHeight);
+        if (displaced) recovery.scrollIntoView({block: 'nearest', behavior: 'instant'});
+    }
 })();

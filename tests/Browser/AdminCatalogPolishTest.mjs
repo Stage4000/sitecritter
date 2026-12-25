@@ -117,6 +117,71 @@ test('native invalid and canceled submits keep the leave guard armed; unconfirme
     await fits(page);
 });
 
+for(const choice of ['focused recovery','new keyboard focus','already scrolled away'])test('A delayed template toolbar reveals without displacing '+choice,{timeout:30000},async t=>{
+    const {page,fixture,responses}=await environment(t,390);
+    await page.goto(origin+'/admin/templates#add-template');
+    const form=page.locator('form[action="/admin/templates"]');
+    const hostile='</textarea><script>window.catalogLeak=1</script>';
+    await form.getByLabel('Template name',{exact:true}).fill('Retained toolbar draft');
+    await form.getByLabel('Category',{exact:true}).fill('Business');
+    await form.getByLabel('Template pages JSON',{exact:true}).fill(hostile);
+    const before=(await fixture({fault:'unknown'})).state;
+    await page.addInitScript(()=>{
+        const nativeScroll=Element.prototype.scrollIntoView;
+        window.recoveryScrolls=0;
+        Element.prototype.scrollIntoView=function(...args){
+            if(this.matches('[autofocus]'))window.recoveryScrolls++;
+            return nativeScroll.apply(this,args);
+        };
+    });
+    let release,arrived;
+    const gate=new Promise(resolve=>release=resolve);
+    const waiting=new Promise(resolve=>arrived=resolve);
+    t.after(()=>release());
+    await page.route(/\/assets\/staff-template-library\.js(?:\?|$)/,async route=>{
+        arrived();await gate;
+        return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/staff-template-library.js',import.meta.url))});
+    },{times:1});
+    await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.status()===503),keyboard(form.getByRole('button',{name:'Create template',exact:true}))]);
+    await waiting;
+    const feedback=page.locator('[autofocus]');
+    await feedback.waitFor({state:'attached'});
+    await page.waitForFunction(()=>document.querySelector('[autofocus]')===document.activeElement);
+    const tools=page.locator('.staff-template-tools');
+    assert.equal(await tools.isHidden(),true);
+    assert.ok(await feedback.evaluate(el=>{const rect=el.getBoundingClientRect();return rect.top>=0&&rect.top<innerHeight;}));
+    const compare=feedback.getByRole('link',{name:'Open latest saved templates (new tab)',exact:true});
+    if(choice==='new keyboard focus'){
+        await page.keyboard.press('Tab');
+        assert.equal(await compare.evaluate(el=>el===document.activeElement),true);
+    }else if(choice==='already scrolled away'){
+        await page.mouse.wheel(0,4000);
+        await page.waitForFunction(()=>document.querySelector('[autofocus]').getBoundingClientRect().bottom<=0);
+        assert.equal(await feedback.evaluate(el=>el===document.activeElement),true);
+    }
+    release();
+    await page.waitForLoadState('load');
+    await tools.waitFor({state:'visible'});
+    if(choice==='focused recovery'){
+        await focusedRecovery(page);
+        assert.ok(await feedback.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1),'The whole recovery feedback remains visible');
+        assert.equal(await page.evaluate(()=>window.recoveryScrolls),1);
+    }else{
+        assert.equal(await page.evaluate(()=>window.recoveryScrolls),0);
+        assert.equal(await (choice==='new keyboard focus'?compare:feedback).evaluate(el=>el===document.activeElement),true);
+    }
+    const retained=page.getByRole('group',{name:'Retained template draft',exact:true});
+    assert.equal(await retained.getByLabel('Template pages JSON',{exact:true}).inputValue(),hostile);
+    assert.equal(await retained.getByLabel('Template name',{exact:true}).inputValue(),'Retained toolbar draft');
+    assert.equal(await retained.locator('form,button[type="submit"]').count(),0);
+    assert.equal(await page.evaluate(()=>window.catalogLeak),undefined);
+    assert.equal(responses.filter(r=>r.method==='POST').length,1);
+    assert.deepEqual(responses.at(-1).state,before);
+    await canceledLeave(page,page.getByRole('navigation',{name:'Catalog sections',exact:true}).getByRole('link',{name:'Products and plans',exact:true}));
+    await fits(page);
+});
+
+
 function renderCustomerDirectory(query={},empty=false) {
     const source='require "tests/bootstrap.php"; require "tests/Unit/AdminCustomerSearchTest.php"; [$app]=admin_customer_search_fixture(); $_SESSION=[]; if($argv[2]==="empty")$app->db()->pdo()->exec("DELETE FROM customers"); $response=admin_customer_search_request($app,json_decode($argv[1],true,32,JSON_THROW_ON_ERROR)); echo json_encode(["status"=>admin_customer_search_result($response,"status"),"body"=>admin_customer_search_result($response,"body")],JSON_THROW_ON_ERROR);';
     const result=spawnSync(process.env.PHP_BINARY||'php',['-r',source,JSON.stringify(query),empty?'empty':'full'],{cwd:fileURLToPath(new URL('../..',import.meta.url)),encoding:'utf8'});

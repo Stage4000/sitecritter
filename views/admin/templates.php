@@ -129,7 +129,7 @@ $validAccent = preg_match('/\A#[a-fA-F0-9]{6}\z/D', $accentValue) === 1;
                 <h3 class="h6">No matching templates</h3>
                 <p class="mb-0" data-template-empty-detail>Try a different keyword or clear the filters to see every design.</p>
             </div>
-            <script src="/assets/staff-template-library.js" defer></script>
+            <script src="/assets/staff-template-library.js?v=template-reference-recovery-1" defer></script>
         <?php endif; ?>
     </section>
     <details class="card table-card"<?= $recovering ? ' open' : '' ?>>
