@@ -74,7 +74,8 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
         clear.hidden = running || !queue.length;
         clear.textContent = count ? 'Clear remaining' : 'Clear queue';
         stop.hidden = !running;
-        stop.disabled = stopping;
+        if (stopping && running) stop.setAttribute('aria-disabled', 'true');
+        else stop.removeAttribute('aria-disabled');
         progress.hidden = !running && !count;
         progress.max = Math.max(rows.length, 1);
         progress.value = count;
@@ -191,9 +192,9 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
     }
 
     function pause() {
-        if (!running) return;
+        if (!running || stopping) return;
         stopping = true;
-        stop.disabled = true;
+        stop.setAttribute('aria-disabled', 'true');
         report('Finishing this photo. Remaining files will stay on your device.');
     }
 
@@ -205,6 +206,9 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
             report('Check the marked photos before uploading.');
             return;
         }
+        // Upload disables the queue controls. Keep a keyboard action available
+        // by handing focus to Stop, rather than dropping it onto the document.
+        let focusStop = document.activeElement === button || root.contains(document.activeElement);
         running = true;
         stopping = false;
         report('Uploading to this website’s public Media library.');
@@ -215,6 +219,10 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
             row.fail = '';
             paint();
             row.element.scrollIntoView({block: 'nearest'});
+            if (focusStop) {
+                stop.focus({preventScroll: true});
+                focusStop = false;
+            }
             try {
                 const receipt = await source.upload(row.file, row.field.value, signal);
                 if (signal.aborted) return;

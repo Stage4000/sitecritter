@@ -40,7 +40,7 @@
         <span><strong>Review page images</strong><small></small></span>
         <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg>
     </button>
-    <p data-release-note id="visual-release-note"></p>
+    <p data-release-note id="visual-release-note" role="status"></p>
     <?php if ($sectionLibraryAllowed): ?>
         <button type="button" class="visual-site-tour" data-release-website aria-haspopup="dialog" hidden>
             <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">

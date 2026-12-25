@@ -1,6 +1,6 @@
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
-import {photoPicker} from './builder-canvas-photo-picker.js?v=1';
+import {photoPicker} from './builder-canvas-photo-picker.js?v=2';
 import {previewPhotos} from './builder-canvas-photo-preview.js?v=1';
 import {focusControl} from './builder-canvas-photos.js?v=5';
 import {

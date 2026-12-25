@@ -1,7 +1,7 @@
 import {mediaSource} from './builder-canvas-media-source.js?v=1';
 import {mediaGrid} from './builder-canvas-media-grid.js?v=1';
 import {mediaUpload} from './builder-canvas-media-upload.js?v=1';
-import {photoQueue} from './media-photo-queue.js';
+import {photoQueue} from './media-photo-queue.js?v=2';
 
 export function openImageLibrary({dialog, form, signal, pick, upload, files, current, refresh}) {
     const source = mediaSource(form);

@@ -1,6 +1,6 @@
 <template data-media-dialog>
     <dialog class="visual-media" aria-labelledby="media-heading">
-        <link rel="stylesheet" href="/assets/media-photo-queue.css">
+        <link rel="stylesheet" href="/assets/media-photo-queue.css?v=2">
         <template data-gallery-queue>
             <?php require __DIR__ . '/media-photo-queue.php'; ?>
         </template>

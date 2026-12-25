@@ -364,6 +364,6 @@ if ($builderImageUsage !== null) {
 <link rel="stylesheet" href="/assets/media-library.css?v=inspect-download-20261225">
 <script src="/assets/media-picker.js?v=media-interaction-20261225" defer></script>
 <?php if (!$picker && $nativeProduct === null): ?>
-    <link rel="stylesheet" href="/assets/media-photo-queue.css">
-    <script type="module" src="/assets/media-batch-upload.js"></script>
+    <link rel="stylesheet" href="/assets/media-photo-queue.css?v=2">
+    <script type="module" src="/assets/media-batch-upload.js?v=2"></script>
 <?php endif; ?>
