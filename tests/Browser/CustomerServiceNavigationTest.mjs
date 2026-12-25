@@ -1926,6 +1926,45 @@ for (const width of [390, 1280]) test(`linked forwarding offers only the ready i
     assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });
 
+for (const [width, theme, javascript] of [[320,'dark',false],[1440,'light',true]]) {
+    test(`forwarder replacement stays legible and uses all eligible saved inboxes at ${width}px`, async t => {
+        const {page} = await environment(t,{width,theme,javascript});
+        await page.goto(origin+'/services/11?replacement_fixture=ready&mailbox_search=billing&forwarder_search=sales#forwarders');
+        const row = page.locator('#forwarder-address-71');
+        const summary = row.getByText('Change destination',{exact:true});
+        await summary.press('Enter');
+        const select = row.getByRole('combobox',{name:'New destination inbox'});
+        const target = 'a'.repeat(48)+'@first.example.invalid';
+        assert.deepEqual(await select.locator('option').evaluateAll(options=>options.map(option=>option.value)),['',target]);
+        assert.equal(await select.inputValue(),'');
+        assert.equal(await select.evaluate(el=>el.validity.valueMissing),true);
+        assert.match(await row.innerText(),/Currently forwards to info@first.example.invalid/);
+        assert.ok(await row.getByText('Paused',{exact:true}).isVisible());
+        await select.focus();
+        await page.keyboard.press('End');
+        const form = row.locator('form').filter({has:page.getByRole('combobox',{name:'New destination inbox'})});
+        assert.equal(await form.getAttribute('action'),'/services/11/forwarders/71/destination');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('saved_destination')),'info@first.example.invalid');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('destination_address')),target);
+        assert.equal(await form.evaluate(el=>new FormData(el).get('mailbox_search')),'billing');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('forwarder_search')),'sales');
+        assert.ok((await select.boundingBox()).height>=44);
+        assert.ok((await row.getByRole('button',{name:'Save destination'}).boundingBox()).height>=44);
+        await assertContrast(page,'#forwarder-address-71 details summary,#forwarder-address-71 details form p,#forwarder-address-71 details label,#forwarder-address-71 details select,#forwarder-address-71 details button',6);
+        await fits(page);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+        await page.goto(origin+'/services/11?replacement_fixture=none#forwarders');
+        await row.getByText('Change destination',{exact:true}).press('Enter');
+        assert.equal(await row.getByRole('combobox').count(),0);
+        assert.equal(await row.getByRole('button',{name:'Save destination'}).count(),0);
+        assert.ok(await row.getByText(/No other eligible saved inbox/).isVisible());
+        await row.getByRole('link',{name:'Review saved mailboxes'}).press('Enter');
+        await page.waitForURL(url=>url.hash==='#saved-mailboxes');
+        assert.equal(await page.locator(':focus').getAttribute('id'),'saved-mailboxes');
+    });
+}
+
 for (const [state,title] of [['queued','Email setup is in progress'], ['failed','Email setup needs attention']]) {
     test(`Email setup explains saved ${state} state without opening another order`, async t => {
         const {page} = await environment(t, {width:320, theme:'dark', javascript:false, emailSetupState:state});
