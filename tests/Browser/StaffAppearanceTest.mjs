@@ -480,6 +480,70 @@ test('Certificate review filters are named same-site GET links reachable by keyb
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('Certificate number lookup reaches an exact incomplete record with native keyboard access', async t => {
+    const entry = entries.find(e => e.view === 'admin/certificate-expiry');
+    const options = {width:320,theme:'dark',javascript:false,textScale:2};
+    const page = await open(t, entry, options);
+    const render = data => {
+        const fragment = execFileSync('php', ['-r',
+            'require "tests/bootstrap.php"; $data=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR); extract($data, EXTR_SKIP); require "views/admin/certificate-expiry.php";'],
+        {cwd:fileURLToPath(new URL('../..',import.meta.url)),input:JSON.stringify(data),encoding:'utf8'});
+        return `<!doctype html><html data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css"></head><body class="site-product-panel"><main id="sitecritter-app-main">${fragment}</main></body></html>`;
+    };
+    const base = {certificateFilter:'all',certificateLookupActive:true,certificateLookupId:55,
+        certificateLookupInvalid:false,records:[],total:0,page:1,lastPage:1};
+    const record = {id:55,serviceId:20,domain:'incomplete.example.invalid',expired:false,expiresAt:null,renewalJobId:null,renewalFailedAt:null};
+    const seen = [];
+    await page.route('**/admin/certificates/expiring*', async route => {
+        assert.equal(route.request().method(),'GET');
+        const url=new URL(route.request().url());
+        assert.equal(url.origin,'https://staff.example.test');
+        const id = url.searchParams.get('certificate');
+        seen.push(id);
+        const data = id === '#55' ? {...base,certificateFilter:'incomplete-dates',records:[record],total:1}
+            : id === '#999' ? {...base,certificateLookupId:999}
+            : {...base,certificateLookupId:null,certificateLookupInvalid:true};
+        return route.fulfill({contentType:'text/html',status:data.certificateLookupInvalid?422:200,body:render(data)});
+    });
+    const search = page.getByRole('search',{name:'Find a saved certificate'});
+    const field = search.getByRole('searchbox',{name:'Find by certificate number'});
+    for (let i=0;i<75 && !(await field.evaluate(el=>el===document.activeElement));i++) await page.keyboard.press('Tab');
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+    await field.fill('#55');
+    await field.press('Enter');
+    await page.waitForURL('https://staff.example.test/admin/certificates/expiring?certificate=%2355#certificate-results');
+    const results = page.getByRole('region',{name:'Certificates to review'});
+    assert.ok(await results.evaluate(el=>el===document.activeElement));
+    assert.equal(await results.locator('article').count(),1);
+    assert.match(await results.innerText(),/Certificate #55/);
+    assert.match(await results.innerText(),/Expiry unverified/);
+    assert.equal(await results.locator('time').count(),0);
+    assert.equal(await results.getByRole('link',{name:'Review service #20'}).getAttribute('href'),'/admin/services/20#certificate-55');
+    assert.equal(await page.getByRole('navigation',{name:'Certificate review filters'}).locator('[aria-current]').count(),0);
+    assert.equal(await field.inputValue(),'#55');
+    assert.deepEqual(await audit(page,options.theme),[]);
+    await field.fill('#999');
+    await field.press('Enter');
+    await page.waitForURL('**/*certificate=%23999#certificate-results');
+    assert.match(await results.innerText(),/No matching saved certificate in the review queues/);
+    assert.equal(await results.locator('article').count(),0);
+    assert.deepEqual(await audit(page,options.theme),[]);
+    await field.fill('invalid');
+    await field.press('Enter');
+    await page.waitForURL('**/*certificate=invalid#certificate-results');
+    assert.equal(await field.getAttribute('aria-invalid'),'true');
+    assert.match(await search.getByRole('alert').innerText(),/Enter a positive certificate number/);
+    assert.match(await results.innerText(),/No search was run/);
+    assert.equal(await search.getByRole('link',{name:'Clear lookup'}).getAttribute('href'),'/admin/certificates/expiring#certificate-results');
+    const correct = results.getByRole('link',{name:'Correct certificate number'});
+    await page.keyboard.press('Tab');
+    assert.ok(await correct.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Enter');
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+    assert.deepEqual(seen,['#55','#999','invalid']);
+    assert.deepEqual(await audit(page,options.theme),[]);
+});
+
 test('Audit log reads exact synthetic events without hiding details or overflowing on a phone', async t => {
     const rows = [
         {id:57, actor_name:'Owner <script>', action:'dns.authoritative_synced', entity_type:'service', entity_id:11,

@@ -115,11 +115,13 @@ final class CertificateExpiryQueue
     }
 
     /** @param 'all'|'expired'|'renewal-failed'|'next-10-days'|'incomplete-dates' $filter */
-    public static function count(PDO $pdo, DateTimeImmutable $now, string $filter = 'all'): int
+    public static function count(PDO $pdo, DateTimeImmutable $now, string $filter = 'all', ?int $certificateId = null): int
     {
         $statement = $pdo->prepare('SELECT COUNT(*) ' . self::FROM
-            . ($filter === 'renewal-failed' ? self::renewal(self::matchingTarget($pdo)) : '') . self::FILTER . self::narrowing($filter));
+            . ($filter === 'renewal-failed' ? self::renewal(self::matchingTarget($pdo)) : '') . self::FILTER . self::narrowing($filter)
+            . ($certificateId === null ? '' : ' AND c.id = ?'));
         $params = self::windowParams($now, $filter);
+        if ($certificateId !== null) { $params[] = (string) $certificateId; }
         if ($statement === false || !$statement->execute($params)) {
             throw new RuntimeException('The saved certificate count is unavailable.');
         }
@@ -128,9 +130,9 @@ final class CertificateExpiryQueue
 
     /** @param 'all'|'expired'|'renewal-failed'|'next-10-days'|'incomplete-dates' $filter
      * @return array{records:list<array{id:int,serviceId:int,domain:string,expiresAt:?string,expired:bool,deliveryHeld:bool,renewalJobId:?int,renewalFailedAt:?string,pendingRenewalJobId:?int,pendingRenewalStatus:'queued'|'running'|null}>,total:int,page:int,lastPage:int} */
-    public static function listing(PDO $pdo, DateTimeImmutable $now, int $page, string $filter = 'all'): array
+    public static function listing(PDO $pdo, DateTimeImmutable $now, int $page, string $filter = 'all', ?int $certificateId = null): array
     {
-        $total = self::count($pdo, $now, $filter);
+        $total = self::count($pdo, $now, $filter, $certificateId);
         $lastPage = min(self::MAX_PAGE, max(1, (int) ceil($total / self::PAGE_SIZE)));
         $page = max(1, min($lastPage, $page));
         $offset = ($page - 1) * self::PAGE_SIZE;
@@ -139,8 +141,10 @@ final class CertificateExpiryQueue
                 latest.job_id AS renewal_job_id, latest.finished_at AS renewal_failed_at, latest.status AS renewal_attempt_status,
                 pending.id AS pending_renewal_job_id, pending.status AS pending_renewal_status '
             . self::FROM . self::renewal($matches) . self::pendingRenewal($matches) . self::FILTER
-            . self::narrowing($filter) . ' ORDER BY c.expires_at ASC, c.id ASC LIMIT ? OFFSET ?');
+            . self::narrowing($filter) . ($certificateId === null ? '' : ' AND c.id = ?')
+            . ' ORDER BY c.expires_at ASC, c.id ASC LIMIT ? OFFSET ?');
         $params = self::windowParams($now, $filter);
+        if ($certificateId !== null) { $params[] = $certificateId; }
         $params[] = self::PAGE_SIZE;
         $params[] = $offset;
         if ($statement === false) { throw new RuntimeException('Saved certificate records are unavailable.'); }
