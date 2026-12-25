@@ -123,7 +123,7 @@ if (PHP_SAPI === 'cli') {
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $assets = ['/assets/app.css', '/assets/panel-product.css', '/assets/paid-member-workspace.css', '/assets/member-access.css'];
 if (in_array($path, $assets, true)) { header('Content-Type: text/css'); readfile(dirname(__DIR__, 2) . '/public' . $path); exit; }
-if ($path === '/assets/member-code-visibility.js') { header('Content-Type: text/javascript'); readfile(dirname(__DIR__, 2) . '/public' . $path); exit; }
+if (in_array($path, ['/assets/member-code-visibility.js', '/assets/paid-member-copy.js'], true)) { header('Content-Type: text/javascript'); readfile(dirname(__DIR__, 2) . '/public' . $path); exit; }
 $guide = [
     '/assets/scenes/sitecritter-guide-red-v2-512.webp',
     '/assets/scenes/sitecritter-guide-red-v2-1024.webp',
