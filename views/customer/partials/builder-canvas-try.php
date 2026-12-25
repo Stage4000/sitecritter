@@ -41,6 +41,10 @@
                     <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
                 </button>
                 <div role="status"><strong data-try-name id="try-name"></strong><span data-try-caption></span></div>
+                <button type="button" data-try-text aria-expanded="false" aria-controls="try-words" title="Edit preview text">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M12 5v15m-4 0h8"/></svg>
+                    <span>Edit text</span>
+                </button>
                 <button type="button" data-try-next title="Next block" aria-label="Next block">
                     <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
                 </button>
@@ -68,6 +72,33 @@
                     <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
                 </button>
             </div>
+        </section>
+        <section id="try-words" data-try-words hidden aria-labelledby="try-text-heading">
+            <div class="try-text-top">
+                <div>
+                    <span data-try-kind></span>
+                    <h3 id="try-text-heading">Preview text</h3>
+                </div>
+                <button type="button" class="studio-button" data-try-done>Done</button>
+            </div>
+            <div class="try-text-body">
+                <p>Compare layouts with your own words. Edits follow this block type until you leave the preview.</p>
+                <div data-try-fields></div>
+            </div>
+            <div class="try-text-actions">
+                <span data-try-summary role="status"></span>
+                <button type="button" data-try-reset>Restore samples</button>
+            </div>
+            <template data-try-field>
+                <div class="studio-field">
+                    <div class="try-text-label">
+                        <label></label>
+                        <button type="button">Restore</button>
+                    </div>
+                    <small data-try-length></small>
+                    <small aria-live="polite"></small>
+                </div>
+            </template>
         </section>
         <footer class="try-footer">
             <label class="studio-field"><span>Position</span><select data-try-position></select></label>
