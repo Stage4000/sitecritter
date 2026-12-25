@@ -126,6 +126,80 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
         assert.equal((await call({path: review})).releaseCount, 0);
     });
 
+    for (const moveFocus of [false, true]) test('Website preview module failure retains review focus ' + (moveFocus ? 'after moving to review' : 'on launcher'), {timeout:30000}, async t => {
+        const {call,page,requests,dialog}=await session(t,320);
+        await save(call);
+        await page.goto(origin + base + '/pages/2#design');
+        const editor=page.locator('.visual-editor[open]');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe').waitFor();
+        await editor.locator('[data-canvas-publish]').press('Enter');
+        const launch=editor.locator('[data-release-website]');
+        const reviewLink=editor.locator('[data-release-review]');
+        let began,release,modules=0;
+        const started=new Promise(resolve=>began=resolve);
+        const hold=new Promise(resolve=>release=resolve);
+        await page.route(url=>url.pathname==='/assets/builder-website-preview.js',async route=>{
+            modules++;began();await hold;await route.abort();
+        });
+        try {
+            await launch.press('Enter');
+            await started;
+            assert.equal(await launch.evaluate(el=>el===document.activeElement),true,'Pending module load preserves launcher focus.');
+            assert.equal(await launch.getAttribute('aria-disabled'),'true');
+            assert.equal(await launch.isDisabled(),true);
+            assert.match(await editor.locator('[data-release-note]').innerText(),/Opening saved website preview/);
+            await page.keyboard.press('Enter');
+            await launch.evaluate(button=>button.click());
+            assert.equal(modules,1);
+            if(moveFocus) await reviewLink.focus();
+        } finally {release();}
+        await editor.locator('[data-release-note]').filter({hasText:'Website preview is unavailable'}).waitFor();
+        assert.equal(await (moveFocus?reviewLink:launch).evaluate(el=>el===document.activeElement),true);
+        assert.equal(await launch.isEnabled(),true);
+        assert.equal(await launch.getAttribute('aria-disabled'),null);
+        assert.equal(await dialog.count(),0);
+        assert.equal(await reviewLink.getAttribute('href'),review);
+        assert.equal(requests.filter(r=>r.path===endpoint).length,0);
+        assert.equal((await call({path:review})).releaseCount,0);
+    });
+
+    for (const reopenBeforeReady of [false,true]) test('Closing a pending Website preview module retires that launch ' + (reopenBeforeReady?'when reopening before load':'before reopening'), {timeout:30000}, async t => {
+        const {call,page,requests,dialog,ready}=await session(t,320);
+        await save(call);
+        await page.goto(origin+base+'/pages/2#design');
+        const editor=page.locator('.visual-editor[open]');
+        const panel=editor.locator('[data-release-panel]');
+        const launch=editor.locator('[data-release-website]');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe').waitFor();
+        await editor.locator('[data-canvas-publish]').press('Enter');
+        let began,release;
+        const started=new Promise(resolve=>began=resolve);
+        const hold=new Promise(resolve=>release=resolve);
+        await page.route(url=>url.pathname==='/assets/builder-website-preview.js',async route=>{
+            began();await hold;await route.fallback();
+        });
+        try {
+            await launch.press('Enter');
+            await started;
+            await panel.locator('[data-release-close]').press('Enter');
+            await panel.waitFor({state:'hidden'});
+            if(reopenBeforeReady){
+                await editor.locator('[data-canvas-publish]').press('Enter');
+                assert.equal(await launch.isEnabled(),true,'A reopened review is not disabled by an old launch.');
+            }
+        } finally {release();}
+        // Await the actual same module, rather than a timeout, before checking that the old launch is retired.
+        await page.evaluate(async()=>{await import('/assets/builder-website-preview.js?v=6');});
+        assert.equal(await dialog.count(),0);
+        assert.equal(requests.filter(r=>r.path===endpoint).length,0);
+        if(!reopenBeforeReady) await editor.locator('[data-canvas-publish]').press('Enter');
+        assert.equal(await launch.isEnabled(),true);
+        await launch.press('Enter');
+        await ready('/contact');
+        assert.equal(requests.filter(r=>r.path===endpoint).length,1);
+        assert.equal((await call({path:review})).releaseCount,0);
+    });
+
     for (const width of [320, 768, 1200]) {
         test('Website preview at ' + width + 'px searches a larger site and changes device without losing the current page', async t => {
             const {call, page, dialog, control, frame, start, ready} = await session(t, width);

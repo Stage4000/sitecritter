@@ -19,6 +19,11 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
     const isNew = form.dataset.pageId === '0';
     const access = () => field('access_visibility')?.value === 'members';
     const missing = () => !field('title').value.trim() || !field('slug').value.trim();
+    let websiteLoad = null;
+    const clearWebsiteLoad = () => {
+        websiteLoad = null;
+        website?.removeAttribute('aria-disabled');
+    };
 
     // Recheck the authoritative form synchronously even if a state change
     // happened between keyboard focus and activation of the link.
@@ -31,6 +36,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
     }
 
     function back() {
+        clearWebsiteLoad();
         panel.close();
         if (!signal.aborted) start.focus({preventScroll: true});
     }
@@ -131,12 +137,13 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         // control. Follow the receipt only if the owner hasn't moved elsewhere.
         if (focused && busy) status.focus({preventScroll: true});
         action.disabled = busy || (command === 'save' && disabled);
-        note.textContent = detail;
+        note.textContent = websiteLoad ? 'Opening saved website preview…' : detail;
         if (focused && path) review.focus();
         else if (focused && !action.disabled) action.focus();
     }
 
     function open() {
+        clearWebsiteLoad();
         prepare();
         panel.showModal();
         omitted.open = false;
@@ -163,11 +170,16 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
     });
     website?.addEventListener('click', async () => {
         const base = destination();
+        if (websiteLoad) return;
         if (!base || !panel.open) return update();
-        website.disabled = true;
+        const operation = {};
+        websiteLoad = operation;
+        website.setAttribute('aria-disabled', 'true');
+        update();
+        let failed = false;
         try {
             const {openWebsitePreview} = await import('./builder-website-preview.js?v=6');
-            if (!panel.open || signal.aborted || base !== destination()) return;
+            if (websiteLoad !== operation || !panel.open || signal.aborted || base !== destination()) return;
             openWebsitePreview({
                 root: panel, trigger: website, base, signal,
                 pageId: form.dataset.pageId, revision: field('access_revision').value,
@@ -190,9 +202,16 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
                 },
             });
         } catch {
-            note.textContent = 'Website preview is unavailable. Choose Review website to check the pages individually.';
+            if (websiteLoad === operation && panel.open && !signal.aborted && base === destination()) {
+                failed = true;
+                note.textContent = 'Website preview is unavailable. Choose Review website to check the pages individually.';
+            }
         } finally {
-            website.disabled = false;
+            // Closing and reopening the review must not revive an old asynchronous launch.
+            if (websiteLoad === operation) {
+                clearWebsiteLoad();
+                if (!failed) update();
+            }
         }
     });
     review.addEventListener('click', event => {
@@ -228,6 +247,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
     const renders = new MutationObserver(() => { if (panel.open) blockSummary(); });
     renders.observe(find('[data-canvas-preview]'), {attributeFilter: ['aria-busy']});
     signal.addEventListener('abort', () => {
+        clearWebsiteLoad();
         changes.disconnect();
         renders.disconnect();
         if (panel.open) panel.close();

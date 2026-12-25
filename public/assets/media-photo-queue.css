@@ -222,7 +222,7 @@
     font: inherit;
     cursor: pointer;
 }
-.photo-queue button:disabled, .visual-media .gallery-choice button:disabled { opacity: .45; cursor: default; }
+.photo-queue button:is(:disabled,[aria-disabled=true]), .visual-media .gallery-choice button:disabled { opacity: .45; cursor: default; }
 .photo-queue button:enabled:hover, .visual-media .gallery-choice button:enabled:hover {
     color: var(--queue-accent, var(--studio-accent));
     border-color: currentColor;

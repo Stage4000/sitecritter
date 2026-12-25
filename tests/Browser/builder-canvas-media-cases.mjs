@@ -179,17 +179,27 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         });
         await browse('Add photos', true);
         await picker.locator('input[type=file]').setInputFiles([file, file]);
-        await choose('Upload 2 photos');
-        await picker.locator('.queue-row').last().scrollIntoViewIfNeeded();
         const stop = button(picker, 'Stop after this photo');
-        assert.ok(await stop.evaluate(el => {
-            const bounds = el.getBoundingClientRect();
-            return bounds.top >= 0 && document.elementFromPoint(bounds.x + 8, bounds.y + 8) === el;
-        }));
-        await choose('Stop after this photo');
-        finish();
+        try {
+            await choose('Upload 2 photos');
+            await stop.waitFor();
+            assert.equal(await stop.evaluate(el=>document.activeElement===el),true,'Keyboard upload hands focus to the actionable Stop control.');
+            await picker.locator('.queue-row').last().scrollIntoViewIfNeeded();
+            assert.ok(await stop.evaluate(el => {
+                const bounds = el.getBoundingClientRect();
+                return bounds.top >= 0 && document.elementFromPoint(bounds.x + 8, bounds.y + 8) === el;
+            }));
+            await page.keyboard.press('Enter');
+            assert.equal(await stop.evaluate(el=>document.activeElement===el),true);
+            assert.equal(await stop.getAttribute('aria-disabled'),'true');
+            assert.equal(await stop.isDisabled(),true);
+            await page.keyboard.press('Enter');
+            assert.equal(sent,1);
+        } finally {finish();}
+
         await picker.locator('.queue-notice').filter({hasText: 'Paused.'}).waitFor();
         assert.equal(sent, 1);
+        assert.equal(await button(picker,'Upload 1 photo').evaluate(el=>document.activeElement===el),true);
         await choose('Upload 1 photo');
         await button(picker, 'Add 1 photo').waitFor();
         assert.equal(sent, 2);
