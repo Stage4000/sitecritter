@@ -88,13 +88,16 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         assert.equal(await page.locator('article.message-card').count(),9);
         await topic.fill('Unlisted <topic>');
         await form.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
-        await page.waitForURL(url=>url.searchParams.get('topic')==='Unlisted <topic>');
+        await page.waitForURL(url=>url.searchParams.get('topic')==='Unlisted <topic>'&&url.hash==='#draft-results',{waitUntil:'load'});
         await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).waitFor();
         assert.equal(await topic.inputValue(),'Unlisted <topic>');
         assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
         const clear=form.getByRole('link',{name:'Clear filters',exact:true});
         assert.equal(await clear.getAttribute('href'),list);
-        // Check native focus before activating the link after the filter navigation.
+        // Native fragment focus can arrive after the filtered document's content.
+        // Wait for that focus before the keyboard takes over the Clear link.
+        await page.waitForLoadState('load');
+        await page.locator('#draft-results:focus').waitFor({state:'attached'});
         await clear.waitFor({state:'visible'});
         await clear.focus();
         assert.equal(await clear.evaluate(link=>link===document.activeElement),true);

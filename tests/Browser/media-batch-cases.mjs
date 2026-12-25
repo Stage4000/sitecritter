@@ -501,3 +501,27 @@ test('Photo queue rechecks access between files and leaves unfinished single upl
     assert.equal(await description.inputValue(), 'Keep my single upload.');
     assert.equal(await description.isVisible(), true);
 });
+
+for(const moved of [false,true])test('Standalone photo queue retains meaningful focus across pause and receipt, moved='+moved,async t=>{
+    const {page,origin,control,dialog,apply,choose}=await workspace(t,390);
+    let first,second;
+    const gates=[new Promise(resolve=>first=resolve),new Promise(resolve=>second=resolve)];t.after(()=>{first();second();});
+    let posts=0;
+    await page.route(origin+media+'/picker',async route=>{const i=posts++;assert.ok(i<gates.length);await gates[i];await route.continue();});
+    await choose.setInputFiles(photos.slice(0,2));await apply.press('Enter');
+    const stop=dialog.locator('[data-queue-stop]'),close=dialog.getByRole('button',{name:'Close',exact:true});
+    assert.ok(await stop.evaluate(el=>el===document.activeElement));
+    assert.equal(await apply.isDisabled(),true);
+    await page.keyboard.press('Enter');
+    assert.ok(await stop.evaluate(el=>el===document.activeElement&&!el.disabled&&el.getAttribute('aria-disabled')==='true'));
+    const pending=await dialog.locator('.queue-notice').innerText();
+    await page.keyboard.press('Enter');assert.equal(await dialog.locator('.queue-notice').innerText(),pending);assert.equal(posts,1);
+    if(moved)await close.focus();
+    first();await dialog.locator('.queue-notice').filter({hasText:'Paused.'}).waitFor();
+    assert.equal(posts,1);assert.ok(await (moved?close:apply).evaluate(el=>el===document.activeElement));
+    await apply.press('Enter');assert.ok(await stop.evaluate(el=>el===document.activeElement&&!el.disabled&&el.getAttribute('aria-disabled')===null));
+    if(moved)await close.focus();
+    second();await dialog.getByText('Done',{exact:true}).waitFor();
+    assert.equal(posts,2);assert.ok(await (moved?close:apply).evaluate(el=>el===document.activeElement));
+    assert.equal((await control({op:'state'})).assets.length,2);
+});

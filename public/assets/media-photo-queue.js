@@ -206,9 +206,6 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
             report('Check the marked photos before uploading.');
             return;
         }
-        // Upload disables the queue controls. Keep a keyboard action available
-        // by handing focus to Stop, rather than dropping it onto the document.
-        let focusStop = document.activeElement === button || root.contains(document.activeElement);
         running = true;
         stopping = false;
         report('Uploading to this website’s public Media library.');
@@ -217,12 +214,14 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
             if (stopping || !current() || capacity() < 1) break;
             row.sending = true;
             row.fail = '';
+            const focused = document.activeElement;
             paint();
-            row.element.scrollIntoView({block: 'nearest'});
-            if (focusStop) {
+            // A disabled or hidden queue control must yield focus to Stop.
+            if ((focused === button || root.contains(focused))
+                && (document.activeElement !== focused || focused.disabled || !focused.getClientRects().length)) {
                 stop.focus({preventScroll: true});
-                focusStop = false;
             }
+            row.element.scrollIntoView({block: 'nearest'});
             try {
                 const receipt = await source.upload(row.file, row.field.value, signal);
                 if (signal.aborted) return;
@@ -239,17 +238,20 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
         }
         running = false;
         if (signal.aborted) return;
+        const restoreFocus = document.activeElement === stop;
         paint();
         const left = pending();
         if (left.length) {
             const reason = left[0].fail || (stopping ? 'Paused.' : 'The destination changed. Reopen it before uploading.');
             report(reason + ' ' + (rows.length - left.length) + ' confirmed. No later files were sent.');
-            left[0].element.scrollIntoView({block: 'nearest'});
-            button.focus({preventScroll: true});
+            if (restoreFocus && !button.disabled && button.getClientRects().length) {
+                left[0].element.scrollIntoView({block: 'nearest'});
+                button.focus({preventScroll: true});
+            }
             return;
         }
         report('All photos confirmed in Media.');
-        complete(rows.map(row => row.receipt));
+        complete(rows.map(row => row.receipt), false, restoreFocus);
     }
 
     choose.addEventListener('change', () => {

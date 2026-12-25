@@ -223,7 +223,7 @@
     cursor: pointer;
 }
 .photo-queue button:is(:disabled,[aria-disabled=true]), .visual-media .gallery-choice button:disabled { opacity: .45; cursor: default; }
-.photo-queue button:enabled:hover, .visual-media .gallery-choice button:enabled:hover {
+.photo-queue button:enabled:not([aria-disabled="true"]):hover, .visual-media .gallery-choice button:enabled:hover {
     color: var(--queue-accent, var(--studio-accent));
     border-color: currentColor;
     background: var(--queue-tint, var(--studio-selected));
@@ -231,6 +231,7 @@
 .photo-queue [data-queue-remove] { color: var(--queue-accent); }
 .photo-queue .queue-actions button { min-width: 44px; min-height: 44px; }
 .photo-queue .queue-toolbar button { color: var(--queue-accent); padding-inline: .7rem; }
+.photo-queue [data-queue-stop][aria-disabled="true"] { color: var(--queue-muted); background: var(--queue-wash); border-color: var(--queue-muted); opacity: 1; cursor: default; }
 .visual-media .has-gallery-order .media-preview { display: none; }
 .visual-media .has-gallery-order [data-media-name] { font-size: 1.05rem; }
 .visual-media .has-gallery-order [data-media-help] { margin-block: .35rem 1rem; }
