@@ -30,9 +30,25 @@ for(const[width,javascript]of[[390,false],[1440,true]])test(`reviewed variant ba
  const e=await environment(t,width,javascript),{page,ids,posts}=e,product='/services/10/store/products/'+ids.product,base=product+'/variant-batches';
  await page.goto(origin+product+'/variants/new');await page.getByLabel('Variant name',{exact:true}).fill('Unsaved single option');const popup=page.waitForEvent('popup');await keyboard(page,page.getByRole('link',{name:'Add several variants (new tab)',exact:true}));const batch=await popup;e.page=batch;await batch.waitForLoadState();assert.equal(await page.getByLabel('Variant name',{exact:true}).inputValue(),'Unsaved single option');assert.equal(await batch.evaluate(()=>window.opener===null),true);
  if(javascript)await batch.evaluate(()=>document.documentElement.style.fontSize='200%');await fillRows(batch);await geometry(e,'entry');if(javascript){const dialogPromise=batch.waitForEvent('dialog');const leaving=batch.getByRole('link',{name:'Back to variants and stock',exact:true}).click();const dialog=await dialogPromise;assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();await leaving;assert.equal(await batch.locator('#batch-name-0').inputValue(),'Option 0 <authored>');}const before=await e.fixture({method:'GET',path:base+'/new'});await submit(batch,batch.getByRole('button',{name:'Review variants',exact:true}));assert.equal(posts.at(-1).status,200);assert.deepEqual(posts.at(-1).state,before.state);await geometry(e,'review');
+ const reviewed=batch.getByRole('region',{name:'Reviewed product and initial state'});
+ assert.match(await reviewed.innerText(),new RegExp('Product #'+ids.product));
+ assert.match(await reviewed.innerText(),/Workshop shirt/);
+ assert.match(await reviewed.innerText(),/SHIRT/);
+ assert.match(await reviewed.innerText(),/12\.50 USD per unit/);
+ assert.match(await reviewed.innerText(),/Product version\s+1/);
+ assert.match(await reviewed.innerText(),/Zero stock|0 units/);
+ assert.match(await reviewed.innerText(),/Unavailable/);
+ assert.match(await reviewed.innerText(),/later product price changes apply/);
  assert.equal(await batch.getByRole('button',{name:'Add these variants',exact:true}).count(),1);const countBeforeConfirm=posts.length;await keyboard(batch,batch.getByRole('button',{name:'Add these variants',exact:true}));assert.equal(await batch.locator('input[name=confirm]').evaluate(input=>input.validity.valueMissing),true);assert.equal(posts.length,countBeforeConfirm,'native confirmation blocks unconfirmed submission');await batch.getByLabel('I reviewed every row and want to add these unavailable variants.').check();await submit(batch,batch.getByRole('button',{name:'Add these variants',exact:true}));await batch.getByRole('heading',{name:'Saved variant batch',exact:true}).waitFor();assert.equal(posts.at(-1).status,303);await batch.getByRole('status').filter({hasText:/^6 variants were added at /}).waitFor({state:'visible',timeout:7000});await geometry(e,'receipt');
  const saved=posts.at(-1).state,newRows=saved.website_store_variants.filter(row=>row.sku.startsWith('BATCH-'));assert.equal(newRows.length,6);assert.ok(newRows.every(row=>Number(row.stock_quantity)===0&&Number(row.available)===0));assert.equal(Number(saved.website_store_variants.find(row=>Number(row.id)===ids.variant).stock_quantity),7);
- const receiptPath=new URL(batch.url()).pathname;await batch.goto(origin+base+'/new');await keyboard(batch,batch.getByRole('link',{name:/6 variants ·/}));await batch.waitForURL(origin+receiptPath);assert.equal(new URL(batch.url()).pathname,receiptPath);
+ const receiptPath=new URL(batch.url()).pathname,receiptId=receiptPath.split('/').at(-1);
+ const evidence=batch.getByRole('region',{name:'Receipt details'});
+ assert.match(await evidence.innerText(),new RegExp('Batch receipt #'+receiptId));
+ assert.match(await evidence.innerText(),new RegExp('Product #'+ids.product));
+ assert.match(await evidence.innerText(),/Reviewed product version\s+1/);
+ assert.match(await evidence.innerText(),/not a saved price record/);
+ assert.doesNotMatch(await evidence.innerText(),/12\.50 USD/);
+ await batch.goto(origin+base+'/new');await keyboard(batch,batch.getByRole('link',{name:new RegExp('6 variants ·.*Receipt #'+receiptId)}));await batch.waitForURL(origin+receiptPath);assert.equal(new URL(batch.url()).pathname,receiptPath);
  await keyboard(batch,batch.getByRole('link',{name:'Open saved variant Option 0 <authored>',exact:true}));await batch.getByLabel('Stock on hand',{exact:true}).fill('2');await batch.getByLabel('Availability',{exact:true}).selectOption('1');await submit(batch,batch.getByRole('button',{name:'Save variant draft',exact:true}));await batch.getByRole('link',{name:'Prepare quote',exact:true}).waitFor();const quoteLink=batch.getByRole('link',{name:'Prepare quote',exact:true});
  const quotePath=product+'/variants/'+newRows.find(row=>row.sku==='BATCH-0').id+'/quote';
  assert.equal(await quoteLink.getAttribute('href'),quotePath);
@@ -47,8 +63,31 @@ test('stale batch keeps every original row baseline and key without adding optio
 });
 test('actual lost commit acknowledgement offers original receipt and exact replay after later edits',{timeout:45000},async t=>{
  const e=await environment(t),base='/services/10/store/products/'+e.ids.product+'/variant-batches/new';await e.page.goto(origin+base);await fillRows(e.page);await submit(e.page,e.page.getByRole('button',{name:'Review variants',exact:true}));await e.page.getByLabel('I reviewed every row and want to add these unavailable variants.').check();await e.fixture({control:'lose-create-commit'});await submit(e.page,e.page.getByRole('button',{name:'Add these variants',exact:true}));const uncertain=e.posts.at(-1);assert.equal(uncertain.status,503);assert.match(await e.page.locator('main').innerText(),/Do not assume nothing was added/);assert.equal(uncertain.state.website_store_variant_batch_operations.length,1);await geometry(e,'unknown');
- const original=uncertain.form;await e.fixture({control:'edit-created'});const before=await e.fixture({method:'GET',path:base});const retry=await e.fixture({method:'POST',path:base,formEncoded:original});assert.equal(retry.status,303);assert.deepEqual(retry.state,before.state);await submit(e.page,e.page.getByRole('button',{name:'Check original batch receipt',exact:true}));await e.page.getByRole('heading',{name:'Saved variant batch',exact:true}).waitFor();const receipt=e.page.getByRole('main');const originalName=receipt.getByText('Option 0 <authored>',{exact:true});await originalName.waitFor({state:'visible',timeout:7000});await originalName.scrollIntoViewIfNeeded();assert.match(await receipt.innerText(),/Option 0 <authored>/);assert.doesNotMatch(await receipt.innerText(),/Later saved name/);
+ const original=uncertain.form;await e.fixture({control:'edit-created'});await e.fixture({control:'edit-product-after-batch'});const before=await e.fixture({method:'GET',path:base});const retry=await e.fixture({method:'POST',path:base,formEncoded:original});assert.equal(retry.status,303);assert.deepEqual(retry.state,before.state);await submit(e.page,e.page.getByRole('button',{name:'Check original batch receipt',exact:true}));await e.page.getByRole('heading',{name:'Saved variant batch',exact:true}).waitFor();const receipt=e.page.getByRole('main');const originalName=receipt.getByText('Option 0 <authored>',{exact:true});await originalName.waitFor({state:'visible',timeout:7000});await originalName.scrollIntoViewIfNeeded();assert.match(await receipt.innerText(),/Option 0 <authored>/);assert.doesNotMatch(await receipt.innerText(),/Later saved name/);
+ const evidence=e.page.getByRole('region',{name:'Receipt details'});
+ assert.match(await evidence.innerText(),/Current product name\s+Renamed source/);
+ assert.match(await evidence.innerText(),/Reviewed product version\s+1/);
+ assert.doesNotMatch(await evidence.innerText(),/99\.99 USD|12\.50 USD/);
 });
 test('invalid native row retains text and role revocation prevents even a prepared request',{timeout:45000},async t=>{
  const e=await environment(t),base='/services/10/store/products/'+e.ids.product+'/variant-batches/new';await e.page.goto(origin+base);await e.page.locator('#batch-name-0').fill('Keep this authored name');await e.page.locator('#batch-sku-0').fill('bad code');await submit(e.page,e.page.getByRole('button',{name:'Review variants',exact:true}));assert.equal(e.posts.at(-1).status,422);assert.equal(await e.page.locator('#batch-name-0').inputValue(),'Keep this authored name');assert.equal(await e.page.locator('#batch-sku-0').getAttribute('aria-invalid'),'true');await e.page.locator('#batch-sku-0').fill('SAFE-1');await submit(e.page,e.page.getByRole('button',{name:'Review variants',exact:true}));await e.page.getByLabel('I reviewed every row and want to add these unavailable variants.').check();const before=await e.fixture({control:'revoke-role'});await submit(e.page,e.page.getByRole('button',{name:'Add these variants',exact:true}));assert.equal(e.posts.at(-1).status,403);assert.deepEqual(e.posts.at(-1).state,before.state);await geometry(e,'access-unavailable');
+});
+
+test('reviewed variant source evidence remains readable at 320px and in forced colors',{timeout:45000},async t=>{
+    const e=await environment(t,320,false),base='/services/10/store/products/'+e.ids.product+'/variant-batches/new';
+    await e.page.goto(origin+base);
+    await fillRows(e.page,1);
+    const before=await e.fixture({method:'GET',path:base});
+    await submit(e.page,e.page.getByRole('button',{name:'Review variants',exact:true}));
+    assert.deepEqual(e.posts.at(-1).state,before.state);
+    const evidence=e.page.getByRole('region',{name:'Reviewed product and initial state'});
+    await evidence.waitFor();
+    assert.match(await evidence.innerText(),/12\.50 USD per unit/);
+    assert.match(await evidence.innerText(),/0 units in stock/);
+    await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await e.page.emulateMedia({forcedColors:'active'});
+    await geometry(e,'narrow-review');
+    assert.equal(await evidence.isVisible(),true);
+    assert.equal(await e.page.getByRole('button',{name:'Add these variants',exact:true}).isEnabled(),true);
+    assert.equal(await e.page.locator('input[name=confirm]').isChecked(),false);
 });
