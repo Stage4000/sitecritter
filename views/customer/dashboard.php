@@ -621,28 +621,35 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
             </div>
 
             <?php if (!$inCustomerSupport): ?>
-            <div class="card table-card mt-4">
+            <section class="card table-card mt-4 site-dashboard-updates" aria-labelledby="updates">
                 <div class="card-body">
                     <div class="site-dashboard-service-head mb-3">
                         <h2 class="h5 mb-0" id="updates" tabindex="-1">Recent updates</h2>
                         <a class="site-link" href="/account">Account settings</a>
                     </div>
-                    <div class="vstack gap-3">
-                        <?php if (!$notifications): ?>
-                            <p class="text-muted mb-0">No recent notifications.</p>
-                        <?php endif; ?>
-                        <?php foreach ($notifications as $notification): ?>
-                            <div class="border rounded p-3 site-dashboard-record">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div class="fw-semibold"><?= e($notification['subject']) ?></div>
-                                    <div class="small text-muted"><?= e((string) $notification['created_at']) ?></div>
-                                </div>
-                                <div class="small text-muted"><?= e($notification['message']) ?></div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <?php if (!$notifications): ?>
+                        <p class="text-muted mb-0">No recent notifications.</p>
+                    <?php else: ?>
+                        <ul class="list-unstyled vstack gap-3 mb-0" role="list">
+                            <?php foreach ($notifications as $notification): ?>
+                                <?php $notificationTime = \App\Support\SavedTimestamp::parse($notification['created_at'] ?? null)
+                                    ?->setTimezone(new DateTimeZone('UTC')); ?>
+                                <li class="border rounded p-3 site-dashboard-record">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2" style="overflow-wrap:anywhere">
+                                        <h3 class="h6 mb-0" style="min-width:0"><bdi><?= e($notification['subject']) ?></bdi></h3>
+                                        <?php if ($notificationTime !== null): ?>
+                                            <time class="small text-muted" datetime="<?= e($notificationTime->format(DATE_ATOM)) ?>"><?= e($notificationTime->format('M j, Y · g:i:s A') . ' UTC') ?></time>
+                                        <?php else: ?>
+                                            <span class="small text-muted">Time not recorded</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <p class="small text-muted mb-0" style="white-space:pre-wrap;overflow-wrap:anywhere"><?= e($notification['message']) ?></p>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
                 </div>
-            </div>
+            </section>
             <?php endif; ?>
         </div>
         <?php endif; ?>

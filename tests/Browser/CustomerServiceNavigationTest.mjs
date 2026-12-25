@@ -2445,3 +2445,30 @@ test('failed or pending certificate requests do not present saved dates as issua
         await fits(page);
     }
 });
+
+for(const [width,theme,javascript] of [[320,'dark',false],[1440,'light',true]]) test(`Recent updates show exact saved times and readable long notifications at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme,javascript});
+    await page.goto(origin+'/dashboard?updates_fixture=1#updates');
+    const region=page.getByRole('region',{name:'Recent updates'});
+    const items=region.getByRole('listitem');
+    assert.equal(await items.count(),3);
+    assert.deepEqual(await items.getByRole('heading').allTextContents(),['First '+'x'.repeat(100),'Second saved update','Unknown timestamp update']);
+    assert.equal(await items.nth(0).locator('time').getAttribute('datetime'),'2026-12-25T10:03:04+00:00');
+    assert.equal(await items.nth(0).locator('time').innerText(),'Dec 25, 2026 · 10:03:04 AM UTC');
+    assert.equal(await items.nth(1).locator('time').getAttribute('datetime'),'2026-12-24T12:01:02+00:00');
+    assert.equal(await items.nth(2).locator('time').count(),0);
+    assert.equal(await items.nth(2).getByText('Time not recorded',{exact:true}).isVisible(),true);
+    assert.doesNotMatch(await region.innerText(),/invalid-internal-record/);
+    assert.equal(await items.nth(0).locator('img').count(),0);
+    assert.ok((await items.nth(0).textContent()).includes('Literal <img src=missing>\n'+'z'.repeat(150)));
+    await fits(page);await assertContrast(page,'.site-dashboard-updates h3,.site-dashboard-updates time,.site-dashboard-updates p,.site-dashboard-updates li span',9);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');await fits(page);
+    await region.getByRole('link',{name:'Account settings'}).focus();
+    assert.equal(await region.getByRole('link',{name:'Account settings'}).and(page.locator(':focus')).count(),1);
+    await page.goto(origin+'/dashboard#updates');
+    assert.equal(await region.getByText('No recent notifications.',{exact:true}).isVisible(),true);
+    assert.equal(await region.getByRole('listitem').count(),0);
+    await page.goto(origin+'/dashboard?updates_fixture=1&empty_websites_fixture=support');
+    assert.equal(await region.count(),0);
+    assert.equal(await page.getByText('Unknown timestamp update',{exact:true}).count(),0);
+});

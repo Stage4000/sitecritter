@@ -181,6 +181,15 @@ while (($line = fgets(STDIN)) !== false) {
         ? array_replace($website, ['status'=>$websiteHoldState, 'suspension_reason'=>'Internal hold fixture: /private/hold/customer-record'])
         : null;
     if ($path === '/dashboard') {
+        if (($query['updates_fixture'] ?? null) === '1') {
+            $data['notifications'] = [
+                ['subject'=>'First ' . str_repeat('x', 100), 'created_at'=>'2026-12-25T02:03:04-08:00',
+                    'message'=>"Literal <img src=missing>
+" . str_repeat('z', 150)],
+                ['subject'=>'Second saved update', 'created_at'=>'2026-12-24 12:01:02', 'message'=>'Saved in a separate system.'],
+                ['subject'=>'Unknown timestamp update', 'created_at'=>'invalid-internal-record', 'message'=>'The update itself remains readable.'],
+            ];
+        }
         $emailCatalogState = $query['email_catalog_fixture'] ?? null;
         if (in_array($emailCatalogState, ['eligible','no-parent','support','filtered','missing'], true)) {
             $pdo = $app->db()->pdo();
