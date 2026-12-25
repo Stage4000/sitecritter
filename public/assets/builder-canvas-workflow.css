@@ -1,3 +1,11 @@
+/* Pending Save stays keyboard-focusable; keep the focus outline visible. */
+.visual-editor .visual-top [data-canvas-save][aria-disabled=true] {
+    pointer-events: none;
+    cursor: default;
+    background: var(--studio-surface);
+    color: var(--studio-muted);
+    border-color: var(--studio-line);
+}
 .visual-editor .visual-tools [data-canvas-review] { display: none; }
 .visual-editor .visual-finish [data-canvas-review] {
     margin-inline-start: .3rem;
