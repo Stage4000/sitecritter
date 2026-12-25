@@ -1122,6 +1122,53 @@ test('saved DNS copy copies the exact filtered value and offers a keyboard fallb
     await fits(page);
 });
 
+test('saved DNS controls stay hidden without JavaScript and records stay legible in dark mode',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,dnsZones:true});
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
+    const records=page.getByRole('list',{name:'Saved DNS records'});
+    assert.equal(await records.getByRole('listitem').count(),2);
+    assert.equal(await records.getByRole('button',{name:/Copy DNS/}).count(),0);
+    assert.equal(await records.locator('[data-dns-copy]').count(),4);
+    assert.equal(await records.locator('[data-dns-copy]:visible').count(),0);
+    await assertContrast(page,'[data-dns-copy-list] dt,[data-dns-copy-list] code',8);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+});
+
+test('saved DNS copy identifies duplicate hosts and does not steal focus after a delayed denial',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',dnsZones:true});
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
+    const records=page.getByRole('list',{name:'Saved DNS records'});
+    const first=records.getByRole('listitem').filter({hasText:'first.example.invalid'});
+    const second=records.getByRole('listitem').filter({hasText:'second.example.invalid'});
+    const copyFirst=first.getByRole('button',{name:/Copy DNS value for TXT selector.*first.example.invalid/});
+    const copySecond=second.getByRole('button',{name:/Copy DNS value for TXT selector.*second.example.invalid/});
+    const status=page.locator('[data-dns-copy-status]');
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+        writeText:value=>new Promise((resolve,reject)=>{
+            (window.copyRequests??=[]).push({value,resolve,reject});
+        })
+    }}));
+    await copyFirst.press('Enter');
+    await page.waitForFunction(()=>window.copyRequests?.length===1);
+    await copySecond.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(()=>window.copyRequests.length),1,'Cannot overlap clipboard operations');
+    assert.match(await status.innerText(),/Copy in progress/);
+    await page.evaluate(()=>window.copyRequests[0].reject(new DOMException('denied','NotAllowedError')));
+    await status.filter({hasText:'not copied'}).waitFor();
+    assert.equal(await copySecond.evaluate(el=>el===document.activeElement),true);
+    assert.match(await status.innerText(),/first.example.invalid/);
+    await copySecond.press('Enter');
+    await page.waitForFunction(()=>window.copyRequests?.length===2);
+    assert.equal(await page.evaluate(()=>window.copyRequests[1].value),'SECOND-ZONE-TXT');
+    await page.evaluate(()=>window.copyRequests[1].resolve());
+    await status.filter({hasText:'Value copied.'}).waitFor();
+    assert.match(await status.innerText(),/second.example.invalid/);
+    assert.equal(await copySecond.evaluate(el=>el===document.activeElement),true);
+    await fits(page);
+});
+
 test('saved DNS zone selection keeps same-host records and both downloads scoped without JavaScript',async t=>{
     const {page}=await environment(t,{width:390,javascript:false,dnsZones:true});
     await page.goto(origin+'/services/10#dns-records');

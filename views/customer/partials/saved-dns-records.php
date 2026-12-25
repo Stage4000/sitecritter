@@ -49,10 +49,17 @@
                 to keep your other filters.</p>
         <?php endif; ?>
     <?php endif; ?>
-    <p class="small text-muted" role="status" data-dns-copy-status hidden></p>
+    <p class="small text-muted text-break" role="status" data-dns-copy-status hidden></p>
     <ul class="vstack gap-3 list-unstyled mb-0" aria-label="Saved DNS records" role="list" data-dns-copy-list>
-        <?php foreach ($savedDnsFilter['records'] as $record): ?>
-            <li class="border rounded p-3 bg-white">
+        <?php
+        $recordNumber = 0;
+        foreach ($savedDnsFilter['records'] as $record):
+            $recordNumber++;
+            $copyContext = $record['type'] . ' ' . $record['host'] . ' in zone ' . $record['zone_name']
+                . ' (shown record ' . $recordNumber . ' of ' . count($savedDnsFilter['records']) . ')';
+        ?>
+            <li class="border rounded p-3 bg-body text-body" data-dns-record-context="<?= e($copyContext) ?>">
+                <p class="small text-muted mb-2">Shown record <?= $recordNumber ?> of <?= count($savedDnsFilter['records']) ?></p>
                 <dl class="row g-2 mb-0">
                     <div class="col-12 col-sm-8">
                         <dt>Zone</dt>
@@ -66,18 +73,18 @@
                         <dt>Host</dt>
                         <dd class="mb-0" data-dns-copy-field>
                             <code class="text-break" style="white-space:pre-wrap" tabindex="-1"><?= e($record['host']) ?></code>
-                            <button class="btn btn-outline-secondary btn-sm d-inline-block mw-100 text-break ms-2" type="button" style="min-height:44px"
+                            <button class="btn btn-outline-secondary btn-sm mw-100 text-break ms-2" type="button" style="min-height:44px"
                                     data-dns-copy="host" data-dns-value="<?= e(json_encode($record['host'], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)) ?>"
-                                    aria-label="Copy DNS host for <?= e($record['type']) ?> <?= e($record['host']) ?>" hidden>Copy host</button>
+                                    aria-label="Copy DNS host for <?= e($copyContext) ?>" hidden>Copy host</button>
                         </dd>
                     </div>
                     <div class="col-12">
                         <dt>Value</dt>
                         <dd class="mb-0" data-dns-copy-field>
                             <code class="text-break" style="white-space:pre-wrap" tabindex="-1"><?= e($record['value']) ?></code>
-                            <button class="btn btn-outline-secondary btn-sm d-inline-block mw-100 text-break ms-2" type="button" style="min-height:44px"
+                            <button class="btn btn-outline-secondary btn-sm mw-100 text-break ms-2" type="button" style="min-height:44px"
                                     data-dns-copy="value" data-dns-value="<?= e(json_encode($record['value'], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)) ?>"
-                                    aria-label="Copy DNS value for <?= e($record['type']) ?> <?= e($record['host']) ?>" hidden>Copy value</button>
+                                    aria-label="Copy DNS value for <?= e($copyContext) ?>" hidden>Copy value</button>
                         </dd>
                     </div>
                     <?php if (isset($record['ttl'])): ?>
