@@ -49,6 +49,7 @@
     // Native validation still blocks submission. Collect its invalid events
     // before moving focus once, even if several fields need attention.
     let pending;
+    let attempted = false;
     function summarize(focus) {
         const invalid = fields.filter(field => field.hasAttribute('data-entry-invalid'));
         if (invalid.length < 2) {
@@ -116,6 +117,7 @@
 
         updates.push(() => { if (field.hasAttribute('data-entry-invalid')) update(); });
         field.addEventListener('invalid', event => {
+            attempted = true;
             update();
             event.preventDefault();
             clearTimeout(pending);
@@ -128,9 +130,13 @@
             if (event.relatedTarget?.type !== 'submit' && !field.validity.valueMissing) update();
         });
         field.addEventListener('input', () => {
-            if (!field.hasAttribute('data-entry-invalid')) return;
+            const wasInvalid = field.hasAttribute('data-entry-invalid');
+            if (!attempted && !wasInvalid) return;
             update();
-            if (!summary.hidden && field.validity.valid) summarize(false);
+            // After a validation attempt, a corrected field may become
+            // invalid again. Keep the existing summary truthful without
+            // moving focus or recreating its shortcuts on every keystroke.
+            if ((attempted || !summary.hidden) && wasInvalid !== field.hasAttribute('data-entry-invalid')) summarize(false);
         });
         // Only check retained nonempty details after a server-side error.
         if (notices?.querySelector('[role="alert"]') && !field.validity.valueMissing) update();
