@@ -1124,7 +1124,7 @@ class AdminController
     {
         $private = ['Cache-Control' => 'private, no-store, max-age=0', 'Referrer-Policy' => 'no-referrer'];
         try {
-            $history = $this->app->audit()->history($request->only(['q', 'entity', 'entity_id', 'actor', 'before', 'after']));
+            $history = $this->app->audit()->history($request->only(['q', 'entity', 'entity_id', 'actor', 'recorded_from', 'recorded_through', 'before', 'after']));
         } catch (RuntimeException) {
             return $this->app->render('admin/audit', ['auditUnavailable' => true, 'entries' => []], 503)->withHeaders($private);
         }
