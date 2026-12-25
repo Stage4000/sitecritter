@@ -161,3 +161,48 @@ test('Category inline save keeps native text at 200% inside a 320px screen', { t
     const e = await environment(t, { width: 320, theme: 'dark', textScale: 2 }); await e.name.fill('Larger type'); await e.description.press('Tab'); await e.save.press('Enter'); await e.saved(); await readable(e.page);
     assert.equal(await e.save.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle !== 'none'), true);
 });
+
+
+for (const outcome of ['saved','validation','conflict','lost','lost while editing']) test(`Forum category keyboard focus stays useful during held ${outcome} save`, {timeout:30000}, async t => {
+    const e = await environment(t, {width:320, theme:'dark'});
+    await e.name.fill('Updated category');
+    if (outcome === 'validation') e.controls.mode='validation';
+    if (outcome === 'conflict') await e.fixture({method:'POST',form:{_csrf:'forum-browser-token',action:'save',revision:'1',name:'Saved elsewhere',description:'Other details'}});
+    if (outcome.startsWith('lost')) e.controls.mode='lost';
+    let release;
+    e.controls.hold = new Promise(resolve => release=resolve);
+    const archive=e.page.getByRole('button',{name:'Archive category',exact:true});
+    try {
+        await e.save.focus();
+        await e.page.keyboard.press('Enter');
+        await until(()=>e.controls.posts.length===1);
+        assert.equal(await e.save.evaluate(button=>document.activeElement===button),true,'Pending Save retains keyboard focus.');
+        assert.equal(await e.save.getAttribute('aria-disabled'),'true');
+        assert.equal(await e.save.isDisabled(),true);
+        assert.equal(await archive.isDisabled(),true);
+        assert.match(await e.page.locator('#forum-editor-status').innerText(),/Saving category/);
+        assert.notEqual(await e.save.evaluate(button=>getComputedStyle(button).outlineWidth),'0px');
+        await e.page.keyboard.press('Enter');
+        await e.page.locator('[data-forum-editor-fields]').evaluate(form=>form.requestSubmit());
+        await e.page.locator('[data-category-state]').evaluate(form=>form.requestSubmit());
+        assert.equal(e.controls.posts.length,1);
+        if(outcome==='lost while editing') await e.name.fill('Newer category');
+    } finally {release();}
+    if(outcome==='saved'){
+        await e.saved();
+        assert.equal(await e.save.evaluate(button=>document.activeElement===button),true);
+        assert.equal(await archive.isEnabled(),true);
+        assert.equal(await e.page.locator('[data-category-state] [name=revision]').inputValue(),'2');
+    } else if(outcome==='validation'){
+        await e.page.locator('[data-category-feedback]:not([hidden])').waitFor();
+        assert.equal(await e.save.evaluate(button=>document.activeElement===button),true);
+        assert.equal(await archive.isEnabled(),true);
+    } else {
+        await paused(e);
+        const recovery=e.page.locator('[data-category-recovery]');
+        assert.equal(await (outcome==='lost while editing'?e.name:recovery).evaluate(control=>document.activeElement===control),true);
+        if(outcome==='lost while editing') assert.equal(await e.name.inputValue(),'Newer category');
+    }
+    assert.equal(e.controls.posts.length,1);
+    assert.equal(await e.save.getAttribute('aria-disabled'),null);
+});
