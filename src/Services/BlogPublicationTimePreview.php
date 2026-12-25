@@ -14,6 +14,39 @@ use DomainException;
 final class BlogPublicationTimePreview
 {
     /**
+     * Derive the offset from the original saved clock pair, without consulting
+     * present-day named timezone rules or changing the stored UTC instant.
+     */
+    public static function recordedOffsetSeconds(mixed $localTime, mixed $checkedUtc): ?int
+    {
+        if (!is_string($localTime) || !is_string($checkedUtc)
+            || preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/D', $localTime) !== 1
+            || preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/D', $checkedUtc) !== 1
+            || substr($localTime, 0, 4) === '0000' || substr($checkedUtc, 0, 4) === '0000') {
+            return null;
+        }
+
+        $zone = new DateTimeZone('UTC');
+        $wall = self::recordedClock($localTime, 'Y-m-d\TH:i', $zone);
+        $instant = self::recordedClock($checkedUtc, 'Y-m-d\TH:i:s\Z', $zone);
+        if ($wall === null || $instant === null) {
+            return null;
+        }
+
+        $offset = $wall->getTimestamp() - $instant->getTimestamp();
+        // A whole-day difference is not a possible civil clock offset.
+        return $offset > -86400 && $offset < 86400 ? (int) $offset : null;
+    }
+
+    private static function recordedClock(string $value, string $format, DateTimeZone $zone): ?DateTimeImmutable
+    {
+        $date = DateTimeImmutable::createFromFormat('!' . $format, $value, $zone);
+        $errors = DateTimeImmutable::getLastErrors();
+        return $date !== false && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+            && $date->format($format) === $value ? $date : null;
+    }
+
+    /**
      * The caller must supply the intended named timezone and an explicit reference clock.
      * No browser, server or implicit site timezone is used.
      *

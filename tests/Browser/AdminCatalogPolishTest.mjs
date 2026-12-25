@@ -117,6 +117,71 @@ test('native invalid and canceled submits keep the leave guard armed; unconfirme
     await fits(page);
 });
 
+for(const choice of ['focused recovery','new keyboard focus','already scrolled away'])test('A delayed template toolbar reveals without displacing '+choice,{timeout:30000},async t=>{
+    const {page,fixture,responses}=await environment(t,390);
+    await page.goto(origin+'/admin/templates#add-template');
+    const form=page.locator('form[action="/admin/templates"]');
+    const hostile='</textarea><script>window.catalogLeak=1</script>';
+    await form.getByLabel('Template name',{exact:true}).fill('Retained toolbar draft');
+    await form.getByLabel('Category',{exact:true}).fill('Business');
+    await form.getByLabel('Template pages JSON',{exact:true}).fill(hostile);
+    const before=(await fixture({fault:'unknown'})).state;
+    await page.addInitScript(()=>{
+        const nativeScroll=Element.prototype.scrollIntoView;
+        window.recoveryScrolls=0;
+        Element.prototype.scrollIntoView=function(...args){
+            if(this.matches('[autofocus]'))window.recoveryScrolls++;
+            return nativeScroll.apply(this,args);
+        };
+    });
+    let release,arrived;
+    const gate=new Promise(resolve=>release=resolve);
+    const waiting=new Promise(resolve=>arrived=resolve);
+    t.after(()=>release());
+    await page.route(/\/assets\/staff-template-library\.js(?:\?|$)/,async route=>{
+        arrived();await gate;
+        return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/staff-template-library.js',import.meta.url))});
+    },{times:1});
+    await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.status()===503),keyboard(form.getByRole('button',{name:'Create template',exact:true}))]);
+    await waiting;
+    const feedback=page.locator('[autofocus]');
+    await feedback.waitFor({state:'attached'});
+    await page.waitForFunction(()=>document.querySelector('[autofocus]')===document.activeElement);
+    const tools=page.locator('.staff-template-tools');
+    assert.equal(await tools.isHidden(),true);
+    assert.ok(await feedback.evaluate(el=>{const rect=el.getBoundingClientRect();return rect.top>=0&&rect.top<innerHeight;}));
+    const compare=feedback.getByRole('link',{name:'Open latest saved templates (new tab)',exact:true});
+    if(choice==='new keyboard focus'){
+        await page.keyboard.press('Tab');
+        assert.equal(await compare.evaluate(el=>el===document.activeElement),true);
+    }else if(choice==='already scrolled away'){
+        await page.mouse.wheel(0,4000);
+        await page.waitForFunction(()=>document.querySelector('[autofocus]').getBoundingClientRect().bottom<=0);
+        assert.equal(await feedback.evaluate(el=>el===document.activeElement),true);
+    }
+    release();
+    await page.waitForLoadState('load');
+    await tools.waitFor({state:'visible'});
+    if(choice==='focused recovery'){
+        await focusedRecovery(page);
+        assert.ok(await feedback.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+1),'The whole recovery feedback remains visible');
+        assert.equal(await page.evaluate(()=>window.recoveryScrolls),1);
+    }else{
+        assert.equal(await page.evaluate(()=>window.recoveryScrolls),0);
+        assert.equal(await (choice==='new keyboard focus'?compare:feedback).evaluate(el=>el===document.activeElement),true);
+    }
+    const retained=page.getByRole('group',{name:'Retained template draft',exact:true});
+    assert.equal(await retained.getByLabel('Template pages JSON',{exact:true}).inputValue(),hostile);
+    assert.equal(await retained.getByLabel('Template name',{exact:true}).inputValue(),'Retained toolbar draft');
+    assert.equal(await retained.locator('form,button[type="submit"]').count(),0);
+    assert.equal(await page.evaluate(()=>window.catalogLeak),undefined);
+    assert.equal(responses.filter(r=>r.method==='POST').length,1);
+    assert.deepEqual(responses.at(-1).state,before);
+    await canceledLeave(page,page.getByRole('navigation',{name:'Catalog sections',exact:true}).getByRole('link',{name:'Products and plans',exact:true}));
+    await fits(page);
+});
+
+
 function renderCustomerDirectory(query={},empty=false) {
     const source='require "tests/bootstrap.php"; require "tests/Unit/AdminCustomerSearchTest.php"; [$app]=admin_customer_search_fixture(); $_SESSION=[]; if($argv[2]==="empty")$app->db()->pdo()->exec("DELETE FROM customers"); $response=admin_customer_search_request($app,json_decode($argv[1],true,32,JSON_THROW_ON_ERROR)); echo json_encode(["status"=>admin_customer_search_result($response,"status"),"body"=>admin_customer_search_result($response,"body")],JSON_THROW_ON_ERROR);';
     const result=spawnSync(process.env.PHP_BINARY||'php',['-r',source,JSON.stringify(query),empty?'empty':'full'],{cwd:fileURLToPath(new URL('../..',import.meta.url)),encoding:'utf8'});
@@ -245,7 +310,7 @@ test('template search respects availability, resets by keyboard and opens the or
     await search.fill('cafe weekend');
     assert.equal(await entries.count(), 1);
     const chosen = initial.templates.find(row => row.name === 'Café <weekend> & Co.');
-    const preview = entries.getByRole('link', {name:'Preview ' + chosen.name + ' (opens in a new tab)', exact:true});
+    const preview = entries.getByRole('link', {name:'Preview ' + chosen.name + ' · Template #' + chosen.id + ' (opens in a new tab)', exact:true});
     const [popup] = await Promise.all([page.waitForEvent('popup'), keyboard(preview)]);
     await popup.waitForLoadState();
     assert.equal(popup.url(), origin + '/templates/' + chosen.id + '/preview');
@@ -256,6 +321,50 @@ test('template search respects availability, resets by keyboard and opens the or
     assert.ok(responses.every(r => r.method === 'GET'));
 });
 
+test('exact template references distinguish same-name designs without touching the draft',async t=>{
+    const {page,fixture,responses}=await environment(t,390);
+    const initial=(await fixture({control:'duplicate-templates'})).state;
+    const duplicates=initial.templates.filter(row=>row.name==='Same saved design');
+    assert.equal(duplicates.length,2);
+    const active=duplicates.find(row=>Number(row.is_active)===1);
+    const inactive=duplicates.find(row=>Number(row.is_active)===0);
+    await page.goto(origin+'/admin/templates');
+    const search=page.getByRole('searchbox',{name:'Find a template'});
+    const filter=page.getByLabel('Availability',{exact:true});
+    const entries=page.locator('.staff-template:visible');
+    await keyboard(page.getByRole('link',{name:'Add template',exact:true}));
+    const draft=page.getByLabel('Template name',{exact:true});
+    await draft.fill('Keep this unsaved design');
+    await search.fill('Same saved design');
+    assert.equal(await entries.count(),2);
+    for(const row of [active,inactive]) {
+        assert.equal(await entries.getByText('Template #'+row.id,{exact:true}).count(),1);
+        assert.equal(await entries.getByRole('link',{name:'Preview Same saved design · Template #'+row.id+' (opens in a new tab)',exact:true}).getAttribute('href'),'/templates/'+row.id+'/preview');
+    }
+    await search.fill('#'+inactive.id);
+    assert.equal(await entries.count(),1);
+    assert.match(await entries.innerText(),/Studio/i);
+    await filter.selectOption('active');
+    assert.equal(await entries.count(),0);
+    assert.match(await page.locator('[data-template-no-results]').innerText(),/outside the selected availability/);
+    await filter.selectOption('');
+    assert.equal(await entries.count(),1);
+    await search.fill('#'+inactive.id+'0000000');
+    assert.equal(await entries.count(),0);
+    assert.match(await page.locator('[data-template-no-results]').innerText(),/No saved template with that reference/);
+    await search.fill('Template #'+active.id);
+    assert.equal(await entries.count(),1);
+    const preview=entries.getByRole('link',{name:'Preview Same saved design · Template #'+active.id+' (opens in a new tab)',exact:true});
+    const [popup]=await Promise.all([page.waitForEvent('popup'),keyboard(preview)]);
+    await popup.waitForLoadState();
+    assert.equal(popup.url(),origin+'/templates/'+active.id+'/preview');
+    assert.equal(await draft.inputValue(),'Keep this unsaved design');
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+    assert.deepEqual((await fixture({})).state,initial);
+    assert.ok(responses.every(response=>response.method==='GET'));
+});
+
 test('the native template library shows every saved record and preview without scripts', async t => {
     const {page, fixture} = await environment(t, 320, false);
     await fixture({control:'starter-library'});
@@ -264,6 +373,13 @@ test('the native template library shows every saved record and preview without s
     assert.equal(await page.locator('.staff-template-tools').isVisible(), false);
     assert.equal(await page.locator('.staff-template:visible').count(), initial.templates.length);
     assert.equal(await page.locator('.staff-template a:visible').count(), initial.templates.length - 1);
+    for (const row of initial.templates) {
+        const card=page.locator('[data-template-reference="'+row.id+'"]');
+        assert.equal(await card.getByText('Template #'+row.id,{exact:true}).isVisible(),true);
+        if (await card.getByRole('link').count()) {
+            assert.equal(await card.getByRole('link',{name:'Preview '+row.name+' · Template #'+row.id+' (opens in a new tab)',exact:true}).getAttribute('href'),'/templates/'+row.id+'/preview');
+        }
+    }
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await fits(page);
 });

@@ -403,7 +403,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         if ($view === 'admin/platform-settings') {
             $state = ['label'=>'Not configured · synthetic fixture','canReplace'=>true];
-            $data = array_merge($data, ['platformName'=>'Synthetic SiteCritter','platformEnvironment'=>'fixture','namesiloMarkup'=>'','namesiloExampleRates'=>[],
+            $data = array_merge($data, ['platformName'=>'Synthetic SiteCritter','platformEnvironment'=>'fixture','namesiloMarkup'=>'10.00','namesiloExampleRates'=>[
+                'Registration'=>['cost'=>'10.05','estimate'=>'11.06','fetched_at'=>'2026-12-01 11:00 UTC'],
+                'Renewal'=>['cost'=>'11.95','estimate'=>'13.15','fetched_at'=>'2026-12-01 11:00 UTC'],
+                'Transfer'=>['cost'=>'10.40','estimate'=>'11.44','fetched_at'=>'2026-12-01 11:00 UTC'],
+            ],
                 'canManageGrants'=>true,'pixabayCredential'=>$state,'namesiloCredential'=>$state,'stripePaymentsCredential'=>$state,'stripeWebhookCredential'=>$state]);
         }
         if ($view === 'admin/support-inbox') {
