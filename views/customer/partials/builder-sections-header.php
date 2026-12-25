@@ -2,7 +2,7 @@
 $sectionBase=$basePath;
 $sectionBack='/services/'.(int)$service['id'].'/builder';
 ?>
-<link rel="stylesheet" href="/assets/builder-sections.css?v=2">
+<link rel="stylesheet" href="/assets/builder-sections.css?v=3">
 <header class="site-module-header">
     <div>
         <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>
