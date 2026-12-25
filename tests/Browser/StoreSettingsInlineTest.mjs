@@ -74,7 +74,7 @@ async function readable(page){
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
         const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
         const lum=c=>{const n=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
-        return [...document.querySelectorAll('.site-store-settings h1,.site-store-settings input,.site-store-settings label,.site-store-settings button,#store-save-status,[data-store-settings-feedback]:not([hidden])')].map(el=>{const b=bg(el),a=lum(b),c=lum(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(a,c)+.05)/(Math.min(a,c)+.05)};});
+        return [...document.querySelectorAll('.site-store-settings h1,.site-store-settings input,.site-store-settings label,.site-store-settings button,[data-stock-preview] h2,[data-stock-preview] p,[data-stock-preview] dt,[data-stock-preview] dd,#store-save-status,[data-store-settings-feedback]:not([hidden])')].map(el=>{const b=bg(el),a=lum(b),c=lum(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(a,c)+.05)/(Math.min(a,c)+.05)};});
     });
     for(const value of ratios)assert.ok(value.ratio>=4.5,JSON.stringify(value));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -143,4 +143,61 @@ for(const options of [{javascript:false,width:320,theme:'dark',textScale:2},{enh
 });
 test('Forced colors retain a named input and visible large keyboard action',{timeout:30000},async t=>{
     const e=await environment(t,{width:390});await e.page.emulateMedia({forcedColors:'active'});await e.field.focus();assert.notEqual(await e.field.evaluate(el=>getComputedStyle(el).outlineStyle),'none');await e.save.focus();assert.notEqual(await e.save.evaluate(el=>getComputedStyle(el).outlineStyle),'none');assert.equal(await e.save.evaluate(el=>el.getBoundingClientRect().height>=44),true);
+});
+
+test('Illustrative stock labels follow the entered threshold without changing products or saving', {timeout:30000}, async t=>{
+    const e=await environment(t,{width:320,theme:'dark',textScale:2});
+    const preview=e.page.getByRole('region',{name:'Preview stock labels'});
+    const labels=()=>preview.locator('[data-stock-preview-label]').allTextContents();
+    const expected=async(value,values)=>{
+        await e.field.fill(value);
+        assert.deepEqual(await labels(),values);
+        assert.equal(e.controls.posts.length,0);
+        assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    };
+    assert.match(await preview.innerText(),/Illustrative.*not.*products/);
+    await readable(e.page);
+    await expected('0',['Out of stock','Available','Available']);
+    await expected('3',['Out of stock','Low stock','Available']);
+    await expected('10',['Out of stock','Low stock','Low stock']);
+    await expected('0003',['Out of stock','Low stock','Available']);
+    await expected('2147483647',['Out of stock','Low stock','Low stock']);
+    await e.field.fill('2147483648');
+    assert.equal(await preview.locator('[data-stock-preview-examples]').isVisible(),false);
+    assert.match(await preview.getByRole('status').innerText(),/Enter a whole number/);
+    await e.field.fill('');
+    assert.equal(await preview.locator('[data-stock-preview-examples]').isVisible(),false);
+    await expected('2',['Out of stock','Available','Available']);
+    await e.field.fill('3');
+    await e.save.click();await e.saved();
+    assert.equal(e.controls.posts.length,1);privateState(e.controls.posts[0].state);
+    await e.page.goto(origin+'/services/10/store/products/1/variants');
+    assert.equal(await e.page.getByRole('listitem').getByText('Low stock',{exact:true}).isVisible(),true);
+});
+
+test('Native settings show honest rendered examples and refresh only after saving', {timeout:30000}, async t=>{
+    const e=await environment(t,{javascript:false,width:320,theme:'dark',textScale:2});
+    const preview=e.page.getByRole('region',{name:'Preview stock labels'});
+    assert.match(await preview.innerText(),/after saving and reloading/);
+    const labels=()=>preview.locator('[data-stock-preview-label]').allTextContents();
+    assert.deepEqual(await labels(),['Out of stock','Available','Available']);
+    await e.field.fill('3');
+    assert.deepEqual(await labels(),['Out of stock','Available','Available']);
+    assert.equal(e.controls.posts.length,0);
+    await e.save.click();await until(async()=>await e.page.locator('[name=revision]').inputValue()==='1');
+    assert.deepEqual(await labels(),['Out of stock','Low stock','Available']);
+    assert.equal(e.controls.posts.length,1);privateState(e.controls.posts[0].state);
+});
+
+test('A paused receipt keeps the illustrative preview distinct from saved settings', {timeout:30000}, async t=>{
+    const e=await environment(t,{width:1440,theme:'light'});
+    const preview=e.page.getByRole('region',{name:'Preview stock labels'});
+    e.controls.mode='lost';await e.field.fill('0003');await e.save.click();await paused(e.page);
+    assert.match(await preview.innerText(),/Compare fresh settings before saving/);
+    assert.deepEqual(await preview.locator('[data-stock-preview-label]').allTextContents(),['Out of stock','Low stock','Available']);
+    await e.field.fill('10');
+    assert.deepEqual(await preview.locator('[data-stock-preview-label]').allTextContents(),['Out of stock','Low stock','Low stock']);
+    assert.equal(e.controls.posts.length,1);
+    assert.equal(await e.field.inputValue(),'10');privateState(e.controls.posts[0].state);
+    await readable(e.page);
 });

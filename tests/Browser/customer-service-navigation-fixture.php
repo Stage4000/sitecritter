@@ -432,7 +432,12 @@ while (($line = fgets(STDIN)) !== false) {
                 if ($fixtureId === 19) {
                     $service['certificates'][0]['issued_at'] = '2000-01-01 00:00:00';
                     $service['certificates'][0]['expires_at'] = '2099-01-01 00:00:00';
-                    if (($query['ssl_fixture'] ?? null) === 'expired-primary') {
+                    if (in_array($query['ssl_fixture'] ?? null,['near-expiry','far-expiry','former-near-expiry'],true)) {
+                        $service['certificates'][0]['issued_at'] = gmdate('Y-m-d H:i:s',time()-30*86400);
+                        $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()+($query['ssl_fixture']==='far-expiry'?11:5)*86400+3600);
+                        $service['certificates'][0]['last_error'] = null;
+                        if ($query['ssl_fixture']==='former-near-expiry') $service['certificates'][0]['common_name']='previous.example.invalid';
+                    } elseif (($query['ssl_fixture'] ?? null) === 'expired-primary') {
                         $service['certificates'][0]['expires_at'] = '2000-02-01 00:00:00';
                     } elseif (($query['ssl_fixture'] ?? null) === 'former-primary') {
                         $service['certificates'][0]['common_name'] = 'previous.example.invalid';

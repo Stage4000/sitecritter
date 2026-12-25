@@ -88,7 +88,9 @@
             if (validity.valid) {
                 if (!field.hasAttribute('data-entry-invalid')) return;
                 field.removeAttribute('data-entry-invalid');
-                field.removeAttribute('aria-invalid');
+                // A corrected native rule must not clear a separate password
+                // confirmation mismatch owned by the recovery form.
+                if (!field.hasAttribute('data-auth-password-mismatch')) field.removeAttribute('aria-invalid');
                 if (original) field.setAttribute('aria-describedby', original);
                 else field.removeAttribute('aria-describedby');
                 hint.textContent = '';

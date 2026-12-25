@@ -42,6 +42,26 @@ if (($template ?? null) === 'customer/store-settings' && isset($scope) && $scope
         <label class="form-label fw-semibold" for="store-low-stock-threshold">Low-stock threshold</label>
         <input class="form-control" style="min-height:48px;max-width:18rem" id="store-low-stock-threshold" name="low_stock_threshold" value="<?= e($threshold) ?>" inputmode="numeric" maxlength="10" pattern="[0-9]{1,10}" aria-describedby="store-low-stock-help store-settings-error" required>
         <p class="form-text" id="store-low-stock-help">Available variants at or below this count show Low stock in your store panel. Set to 0 to turn the label off.</p>
+        <?php
+        $previewThreshold = preg_match('/^[0-9]{1,10}$/D', (string) $threshold) === 1
+            && (int) $threshold <= 2147483647 ? (int) $threshold : null;
+        ?>
+        <section class="border rounded-3 px-3 py-3 my-3" aria-labelledby="store-stock-preview-heading" data-stock-preview>
+            <h2 class="h6 fw-semibold mb-1" id="store-stock-preview-heading">Preview stock labels</h2>
+            <p class="small text-muted mb-2">Illustrative quantities, not actual products. Each example assumes the variant is marked available.</p>
+            <p class="small mb-3" data-stock-preview-note><?= $recovery ? 'Examples reflect the retained entry only. Compare fresh settings before saving.' : 'These examples refresh after saving and reloading this page.' ?></p>
+            <p class="small mb-2" role="status" data-stock-preview-status><?= $previewThreshold === null
+                ? 'Enter a whole number from 0 to 2147483647 to see example labels.'
+                : ($previewThreshold === 0 ? 'Low-stock labels are off.' : e('Low-stock labels apply to 1 through ' . $previewThreshold . ' units.')) ?></p>
+            <dl class="mb-0" data-stock-preview-examples <?= $previewThreshold === null ? 'hidden' : '' ?>>
+                <?php foreach ([0, 3, 10] as $exampleQuantity): ?>
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 py-2 border-top" data-stock-preview-quantity="<?= $exampleQuantity ?>">
+                        <dt class="small fw-normal">Stock on hand: <?= $exampleQuantity ?></dt>
+                        <dd class="fw-semibold small mb-0" data-stock-preview-label><?= $exampleQuantity === 0 ? 'Out of stock' : ($previewThreshold !== null && $exampleQuantity <= $previewThreshold ? 'Low stock' : 'Available') ?></dd>
+                    </div>
+                <?php endforeach; ?>
+            </dl>
+        </section>
         <?php if ($recovery): ?>
             <p class="mb-0">Keep this tab open while you review the saved setting.</p>
         </div>
@@ -53,6 +73,6 @@ if (($template ?? null) === 'customer/store-settings' && isset($scope) && $scope
         <?php require __DIR__ . '/partials/store-stock-guide.php'; ?>
     <?php endif; ?>
     <script type="application/json" data-store-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/store-settings-save.js?v=1" defer></script>
+    <script src="/assets/store-settings-save.js?v=2" defer></script>
     <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>
