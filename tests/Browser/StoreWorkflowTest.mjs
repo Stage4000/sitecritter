@@ -1232,13 +1232,19 @@ test('copying a private quote reference requires keyboard intent and clipboard a
     const requests=responses.length;
     await keyboard(page,copy);
     await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true,'Pending clipboard acknowledgement retains keyboard focus.');
+    assert.equal(await copy.getAttribute('aria-disabled'),'true');
     assert.equal(await copy.isDisabled(),true);
+    assert.notEqual(await copy.evaluate(el=>getComputedStyle(el).outlineWidth),'0px');
+    await page.keyboard.press('Enter');
     await copy.evaluate(el=>el.click());
     assert.deepEqual(await page.evaluate(()=>window.quoteCopies),['#1']);
     assert.equal(await status.innerText(),'Copying quote reference...');
     await page.evaluate(()=>window.finishQuoteCopy());
     await status.filter({hasText:'Quote reference copied.'}).waitFor();
     assert.equal(await copy.isEnabled(),true);
+    assert.equal(await copy.getAttribute('aria-disabled'),null);
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
     assert.equal(page.url(),origin+base+'/quotes/1?q=MUG-01&before=2');
     assert.equal(responses.length,requests);assert.deepEqual(responses.at(-1).state,before);
     await fits(page);
@@ -1268,10 +1274,17 @@ test('quote reference copy denial selects manual text, permits retry and keeps a
     assert.equal(await page.evaluate(()=>window.copiedQuote),'#1');
     await page.evaluate(()=>navigator.clipboard.writeText=()=>new Promise((resolve,reject)=>window.rejectQuoteCopy=reject));
     await copy.click();await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
     const back=page.getByRole('link',{name:'Back to checkout drafts',exact:true});await back.focus();
     await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
     await status.filter({hasText:'Select the reference above'}).waitFor();
     assert.equal(await back.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await copy.isEnabled(),true);
+    await copy.press('Enter');await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    await copy.evaluate(el=>el.blur());
+    await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
+    await status.filter({hasText:'Select the reference above'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
     assert.equal(await copy.isEnabled(),true);
     assert.deepEqual(responses.at(-1).state,before);await fits(page);
 });
@@ -1449,4 +1462,43 @@ test('Stock history downloads the page viewed before another saved count',{timeo
     assert.deepEqual(responses.at(-1).state,state);
     assert.equal(page.url(),historyURL);
     await fits(page);
+});
+
+for(const width of [390,1440])for(const moved of [false,true])test('Quote reference pointer denial respects '+(moved?'newer':'untouched')+' focus at '+width+'px',async t=>{
+ const {page,context,fixture,responses}=await environment(t,width);
+ const before=await referenceQuote(fixture);
+ await context.addInitScript(()=>{
+  window.quoteCopies=[];
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:value=>{
+   window.quoteCopies.push(value);return new Promise((resolve,reject)=>window.rejectQuoteCopy=reject);
+  }}});
+ });
+ await page.goto(origin+base+'/quotes/1?q=MUG-01&before=2');
+ const input=page.getByRole('textbox',{name:'Quote reference',exact:true});
+ const copy=page.getByRole('button',{name:'Copy quote reference',exact:true});
+ const status=page.locator('[data-quote-reference-status]');
+ const requests=responses.length;
+ await copy.evaluate(el=>el.addEventListener('mousedown',event=>event.preventDefault()));
+ await page.evaluate(()=>document.activeElement.blur());
+ await copy.click();
+ await status.filter({hasText:'Copying quote reference...'}).waitFor();
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'actual pointer may leave focus on the document');
+ if(moved){
+  const back=page.getByRole('link',{name:'Back to checkout drafts',exact:true});
+  await back.focus();await back.evaluate(el=>el.blur());
+  assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ }
+ await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
+ await page.waitForFunction(()=>document.querySelector('[data-quote-reference-status]').textContent!=='Copying quote reference...');
+ if(moved){
+  assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'late denial must not displace newer focus');
+  assert.match(await status.innerText(),/Select the reference above/);
+ }else{
+  assert.deepEqual(await input.evaluate(el=>({focused:el===document.activeElement,selected:el.value.slice(el.selectionStart,el.selectionEnd)})),{focused:true,selected:'#1'});
+  assert.match(await status.innerText(),/The reference is selected/);
+ }
+ assert.deepEqual(await page.evaluate(()=>window.quoteCopies),['#1']);
+ assert.equal(await copy.isEnabled(),true);
+ assert.equal(page.url(),origin+base+'/quotes/1?q=MUG-01&before=2');
+ assert.equal(responses.length,requests);assert.deepEqual(responses.at(-1).state,before);await fits(page);
 });
