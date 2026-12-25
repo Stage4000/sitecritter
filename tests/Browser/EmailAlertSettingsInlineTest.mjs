@@ -271,7 +271,7 @@ test('A delayed required-address error cannot contradict returning alerts to the
     assert.equal(await e.save.isEnabled(),true);assert.equal(e.controls.posts.length,1);
     assert.equal(e.controls.posts[0].settingsAudits,0);assert.equal(e.controls.posts[0].state.jobs,0);
     const current=await e.fixture({});assert.deepEqual(current.settings,[]);assert.equal(current.settingsAudits,0);
-    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=6$/,'HTML requests the current receipt and validation script');
+    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=7$/,'HTML requests the current receipt and validation script');
     if(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR){mkdirSync(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,{recursive:true});await e.page.screenshot({path:resolve(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,'delayed-checkbox-off-390.png'),fullPage:true});}
 });
 
@@ -361,4 +361,51 @@ test('Native alert summary retains the saved address until reloading after expli
     await e.save.click();await navigation;
     await e.page.locator('[data-confirmed-alert-recipient]').filter({hasText:'owner@example.invalid'}).waitFor();
     assert.equal(e.controls.posts[0].state.jobs,0);
+});
+
+
+for (const outcome of ['saved','validation','conflict','lost','lost while editing']) test(`Email alert keyboard focus stays useful during held ${outcome} save`, async t => {
+    const e = await environment(t, {width:320, theme:'dark'});
+    if (outcome === 'validation') {
+        await e.page.getByLabel('Request email alerts for new messages').check();
+    } else {
+        await e.recipient.fill('owner@example.invalid');
+    }
+    if (outcome === 'conflict') await e.fixture({method:'POST',form:{_csrf:'fixture-forms-token',settings_identity:'1:1:10:20',revision:'0',recipient:'other-tab@example.invalid'}});
+    if (outcome.startsWith('lost')) e.controls.mode='lost';
+    let release;
+    e.controls.hold = new Promise(resolve => release=resolve);
+    try {
+        await e.save.focus();
+        await e.page.keyboard.press('Enter');
+        await waitPosts(e.controls,1);
+        assert.equal(await e.save.evaluate(button => document.activeElement === button),true,'Pending Save retains keyboard focus.');
+        assert.equal(await e.save.getAttribute('aria-disabled'),'true');
+        assert.equal(await e.save.isDisabled(),true);
+        assert.match(await e.status.innerText(),/Saving email settings/);
+        assert.notEqual(await e.save.evaluate(button=>getComputedStyle(button).outlineWidth),'0px');
+        await e.page.keyboard.press('Enter');
+        await e.page.locator('.email-settings-form').evaluate(form => form.requestSubmit());
+        assert.equal(e.controls.posts.length,1);
+        if (outcome === 'lost while editing') {
+            await e.recipient.fill('newer@example.invalid');
+            await e.recipient.focus();
+        }
+    } finally { release(); }
+    if (outcome === 'saved') {
+        await e.saved();
+        assert.equal(await e.save.evaluate(button=>document.activeElement===button),true);
+        assert.equal(await e.save.isDisabled(),false);
+    } else if (outcome === 'validation') {
+        await e.page.waitForSelector('#alert-recipient[aria-invalid=true]');
+        assert.equal(await e.save.evaluate(button=>document.activeElement===button),true);
+        assert.equal(await e.save.isDisabled(),false);
+    } else {
+        await paused(e.page);
+        const link=e.page.getByRole('link',{name:'Open a fresh copy in a new tab'});
+        assert.equal(await (outcome==='lost while editing'?e.recipient:link).evaluate(control=>document.activeElement===control),true);
+        if(outcome==='lost while editing') assert.equal(await e.recipient.inputValue(),'newer@example.invalid');
+    }
+    assert.equal(e.controls.posts.length,1);
+    assert.equal(await e.save.getAttribute('aria-disabled'),null);
 });
