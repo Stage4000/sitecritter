@@ -536,6 +536,10 @@ test('Certificate number lookup reaches an exact incomplete record with native k
     assert.match(await results.innerText(),/No search was run/);
     assert.equal(await search.getByRole('link',{name:'Clear lookup'}).getAttribute('href'),'/admin/certificates/expiring#certificate-results');
     const correct = results.getByRole('link',{name:'Correct certificate number'});
+    // The 422 document can render the recovery link before the browser finishes
+    // its native fragment focus. Tab must start at that actual focused region.
+    await page.waitForLoadState('load');
+    await page.locator('#certificate-results:focus').waitFor();
     await page.keyboard.press('Tab');
     assert.ok(await correct.evaluate(el=>el===document.activeElement));
     await page.keyboard.press('Enter');
