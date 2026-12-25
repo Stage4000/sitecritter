@@ -89,6 +89,38 @@ async function keyboard(page, target) {
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
 registerForumReportSearchCases({test,assert,environment,keyboard,fits,origin,root});
+test('Forum moderation navigation releases an exactly reverted fresh reason', async t => {
+    const {page,fixture} = await environment(t,1280);
+    const csrf = {_csrf:'forum-browser-token'};
+    const repliesPath = root+'/threads/1/replies';
+    const path = repliesPath+'/1/moderation';
+    assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+        ...csrf,action:'save',category_revision:'1',create_key:'a'.repeat(32), title:'Private moderation',body:'Opening message'
+    }})).status,303);
+    assert.equal((await fixture({method:'POST',path:repliesPath,form:{...csrf,thread_revision:'1',category_revision:'1',
+        create_key:'b'.repeat(32),body:'Protected follow-up'}})).status,303);
+    const baseline = await fixture({path});
+    await page.goto(origin+path);
+    const reason = page.getByLabel('Decision reason',{exact:true});
+    const status = page.locator('#forum-decision-status');
+    const initialStatus = await status.innerText();
+    await reason.click();
+    await reason.fill('Temporary decision');
+    assert.match(await status.innerText(), /unsaved reason/);
+    await reason.fill('');
+    const restoredStatus = await status.innerText();
+    const dialogs = [];
+    const accept = async dialog => {dialogs.push(dialog.type()); await dialog.accept();};
+    page.on('dialog',accept);
+    await Promise.all([page.waitForURL(origin+repliesPath),page.getByRole('link',{name:'Cancel and return to replies',exact:true}).click()]);
+    page.off('dialog',accept);
+    assert.deepEqual(dialogs,[]);
+    assert.equal(restoredStatus,initialStatus);
+    const after = await fixture({path});
+    for (const key of ['categories','threads','replies','audits','versions','decisions','reports']) assert.deepEqual(after[key],baseline[key],key);
+    await fits(page);
+});
+
 for (const width of [390, 1280]) {
     test(`owner hide/restore, stale and interrupted decisions at ${width}px`, { timeout: 90000 }, async t => {
         const { page, context, fixture, responses } = await environment(t, width);
