@@ -80,10 +80,13 @@ final class BuilderProjectPreviewController
         }
         try {
             $bytes = $source->captureArchive($customer,$service,$actor);
-        } catch (BuilderProjectUnsupportedBlock) {
+        } catch (BuilderProjectUnsupportedBlock $blocker) {
             // The request passed the pilot gate, and capture rechecked the owner before throwing.
+            // Share only the eligible route and ordinal, never raw section data or internal identifiers.
             return new Response($this->app->view()->render('customer/builder-project-download-blocked', [
                 'serviceId' => $service,
+                'blockedRoute' => $blocker->route,
+                'blockedPosition' => $blocker->blockPosition,
             ]),422,self::HEADERS);
         } catch (DomainException) {
             return new Response('Project download is not available for this website.',404,self::HEADERS);
