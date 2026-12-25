@@ -507,4 +507,43 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         assert.deepEqual(await stack(), after);
         assert.deepEqual(writes(), []);
     });
+
+    for (const moved of [false, true]) test('Gallery upload retains meaningful focus across pause and receipt, moved=' + moved, async t => {
+        const {page, call, stack, writes, browse, picker, choose} = await setup(t, [{type:'gallery',heading:'Workshops',items:[studio]}], 320);
+        const before = await stack(), {bytes} = await call({photo:true});
+        const file = {name:asset.original_name,mimeType:'image/png',buffer:bytes};
+        let first, second;
+        const gates = [new Promise(resolve=>first=resolve),new Promise(resolve=>second=resolve)];
+        t.after(()=>{first();second();});
+        let sent=0;
+        await page.route(endpoint,async route=>{
+            if(route.request().method()!=='POST')return route.fallback();
+            const i=sent++;assert.ok(i<gates.length);
+            await gates[i];return route.fulfill({json:{service:10,asset,reused:true}});
+        });
+        await browse('Add photos',true);
+        await picker.locator('input[type=file]').setInputFiles([file,file]);
+        await choose('Upload 2 photos');
+        const stop=button(picker,'Stop after this photo'),apply=picker.locator('[data-media-apply]');
+        assert.ok(await stop.evaluate(el=>el===document.activeElement));
+        assert.equal(await apply.isDisabled(),true);
+        await page.keyboard.press('Enter');
+        assert.ok(await stop.evaluate(el=>el===document.activeElement&&!el.disabled&&el.getAttribute('aria-disabled')==='true'));
+        const pending=await picker.locator('.queue-notice').innerText();
+        await page.keyboard.press('Enter');assert.equal(await picker.locator('.queue-notice').innerText(),pending);
+        assert.equal(sent,1);
+        const cancel=picker.locator('[data-media-cancel]');
+        if(moved)await cancel.focus();
+        first();await picker.locator('.queue-notice').filter({hasText:'Paused.'}).waitFor();
+        assert.equal(sent,1);
+        assert.ok(await (moved?cancel:apply).evaluate(el=>el===document.activeElement));
+        await choose('Upload 1 photo');
+        assert.ok(await stop.evaluate(el=>el===document.activeElement&&!el.disabled&&el.getAttribute('aria-disabled')===null));
+        if(moved)await cancel.focus();
+        second();await button(picker,'Add 1 photo').waitFor();
+        assert.ok(await (moved?cancel:apply).evaluate(el=>el===document.activeElement));
+        assert.equal(sent,2);assert.equal(await picker.locator('.gallery-choice').count(),1);
+        await page.keyboard.press('Escape');await picker.waitFor({state:'hidden'});
+        assert.deepEqual(await stack(),before);assert.deepEqual(writes(),[]);
+    });
 }

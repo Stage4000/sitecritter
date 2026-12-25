@@ -1,7 +1,7 @@
 import {mediaSource} from './builder-canvas-media-source.js?v=1';
-import {mediaGrid} from './builder-canvas-media-grid.js?v=1';
+import {mediaGrid} from './builder-canvas-media-grid.js?v=2';
 import {mediaUpload} from './builder-canvas-media-upload.js?v=1';
-import {photoQueue} from './media-photo-queue.js?v=2';
+import {photoQueue} from './media-photo-queue.js?v=3';
 
 export function openImageLibrary({dialog, form, signal, pick, upload, files, current, refresh}) {
     const source = mediaSource(form);
@@ -61,14 +61,14 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
                 selected.set(asset.public_path, asset);
                 return reused ? 'Found in Media' : 'Saved to Media';
             },
-            complete(receipts, cleared = false) {
+            complete(receipts, cleared = false, restoreFocus = true) {
                 const reused = receipts.filter(item => item.reused).length;
-                chooseSource('site');
+                chooseSource('site', false);
                 const result = reused ? reused + ' already in Media. ' : 'Upload complete. ';
                 const next = pick.match ? 'Review your selection before matching.' : 'Review your selection before adding it.';
                 const used = pick.match ? 'These photos are already in use.' : 'These photos are already in your gallery.';
                 message((cleared ? 'Remaining files cleared. ' : result) + (selected.size ? next : used));
-                (selected.size ? apply : find('input[type="search"]')).focus();
+                if (restoreFocus) (selected.size ? apply : find('input[type="search"]')).focus();
             },
         });
         return {
@@ -201,7 +201,7 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
         paintSelection();
     }
 
-    function chooseSource(key) {
+    function chooseSource(key, focusSearch = true) {
         for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.source === key));
         uploading = key === 'upload';
         find('.media-browser').hidden = uploading;
@@ -216,7 +216,7 @@ export function openImageLibrary({dialog, form, signal, pick, upload, files, cur
             uploader.paint();
             uploader.focus();
         } else {
-            grid.show(key === 'art');
+            grid.show(key === 'art', focusSearch);
             paintSelection();
         }
     }

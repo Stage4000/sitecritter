@@ -1,5 +1,5 @@
 import {mediaSource} from './builder-canvas-media-source.js?v=1';
-import {photoQueue} from './media-photo-queue.js?v=2';
+import {photoQueue} from './media-photo-queue.js?v=3';
 
 const workspace = document.querySelector('[data-media-library]');
 const batch = workspace?.querySelector('.media-batch');
@@ -85,11 +85,11 @@ function enable(source) {
                 showReceipt();
                 return result.reused ? 'Already in Media' : 'Saved to Media';
             },
-            complete() {
+            complete(_receipts, _cleared = false, restoreFocus = true) {
                 apply.disabled = false;
                 apply.textContent = 'Done';
                 summary.textContent = 'Ready to use in Builder, articles and products.';
-                if (dialog.open) apply.focus();
+                if (dialog.open && restoreFocus) apply.focus();
             },
         });
         dialog.querySelector('[data-batch-close]').addEventListener('click', () => dialog.close());
