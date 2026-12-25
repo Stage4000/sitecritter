@@ -76,7 +76,14 @@ final class PaidAccessMemberWorkspace
             $members[]=['id'=>(int)$row['id'],'name'=>$row['name'],
                 'removedAt'=>$row['revoked_at']===null?null:(int)$row['revoked_at'],'currentAccessCount'=>(int)$row['access_count']];
         }
-        return$ctx+['search'=>$search,'state'=>$state,'before'=>$before,'nextBefore'=>$next,'members'=>$members];
+        // The default empty active directory is not necessarily a new site.
+        // Probe only its own removed history; no names, counts or other sites'
+        // records are needed to offer the recovery link.
+        $hasRemovedHistory=$members===[] && $search==='' && $state==='active' && $before===null
+            && $this->query->rows('SELECT 1 FROM paid_access_members WHERE website_id=:website AND revoked_at IS NOT NULL LIMIT 1',
+                ['website'=>$websiteId])!==[];
+        return$ctx+['search'=>$search,'state'=>$state,'before'=>$before,'nextBefore'=>$next,'members'=>$members,
+            'hasRemovedHistory'=>$hasRemovedHistory];
     }
     /**
      * @return array<string,mixed>
