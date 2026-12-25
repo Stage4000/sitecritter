@@ -53,4 +53,4 @@ require __DIR__ . '/partials/entry-style.php';
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
 <script src="/assets/auth-password-visibility.js?v=entry-20261214" defer></script>
-<script src="/assets/registration.js?v=entry-20261214" defer></script>
+<script src="/assets/registration.js?v=entry-review-20261225" defer></script>

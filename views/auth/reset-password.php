@@ -47,4 +47,4 @@ require __DIR__ . '/partials/entry-style.php';
     </section>
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
-<script src="/assets/registration.js?v=recovery-feedback-20261225" defer></script>
+<script src="/assets/registration.js?v=entry-review-20261225" defer></script>

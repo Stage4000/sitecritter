@@ -142,6 +142,53 @@ for (const width of [1024, 1200]) for (const scripts of [false, true]) {
     });
 }
 
+for (const [width, scheme] of [[320,'dark'], [1440,'light']]) {
+    test('Registration error summary follows corrected fields that become invalid again at ' + width + 'px', async t => {
+        const {page, posts, go} = await visit(t, width, scheme);
+        await go('/register?plan=22');
+        const submit = page.getByRole('button', {name:'Create account', exact:true});
+        const company = page.getByLabel('Business name', {exact:true});
+        const fullName = page.getByLabel('Full name', {exact:true});
+        const email = page.getByLabel('Email', {exact:true});
+        const password = page.getByLabel('Password', {exact:true});
+        const summary = page.locator('.entry-summary');
+        await company.fill('   ');
+        await fullName.fill('   ');
+        await email.fill('owner@invalid');
+        await password.fill('short');
+        await company.fill('Juniper Grove');
+        assert.equal(await summary.isHidden(), true, 'Field feedback before submit does not introduce a summary');
+        await company.fill('   ');
+        await submit.press('Enter');
+        await page.locator('.entry-summary:focus').waitFor();
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Business name','Full name','Email','Password']);
+        await company.fill('Juniper Grove');
+        await fullName.fill('River Brooks');
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Email','Password']);
+        await company.fill('');
+        assert.equal(await company.getAttribute('aria-invalid'), 'true');
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Business name','Email','Password']);
+        assert.equal(await company.evaluate(el => el === document.activeElement), true);
+        await summary.getByRole('button', {name:'Business name'}).press('Enter');
+        assert.equal(await company.evaluate(el => el === document.activeElement), true);
+        await company.fill('Juniper Grove');
+        await email.fill('owner@example.invalid');
+        assert.equal(await summary.isHidden(), true);
+        await email.fill('owner@invalid');
+        assert.equal(await email.getAttribute('aria-invalid'), 'true');
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Email','Password']);
+        await email.fill('owner@example.invalid');
+        await password.fill('synthetic corrected phrase');
+        assert.equal(await summary.isHidden(), true);
+        assert.equal(await page.locator('input[aria-invalid=true]').count(), 0);
+        assert.equal(await page.locator('form [name=plan]').inputValue(), '22');
+        await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        await page.emulateMedia({forcedColors:'active'});
+        await fits(page);
+        assert.deepEqual(posts, []);
+    });
+}
+
 for (const [width, scheme] of [[320,'light'], [390,'dark'], [768,'light'], [1200,'dark'], [1440,'light']]) {
     test('Registration errors offer keyboard shortcuts and preserve the plan at ' + width + 'px', async t => {
         const {page, posts, go, state} = await visit(t, width, scheme);
