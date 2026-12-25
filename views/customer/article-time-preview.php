@@ -5,7 +5,7 @@ if (($template ?? null) === 'customer/article-time-preview' && isset($scope) && 
     [$cancel, $instant, $localTime, $message, $name] = $scope('cancel', 'instant', 'localTime', 'message', 'name');
     [$notice, $plan, $planActionsAllowed, $planElapsed, $planPath] = $scope('notice', 'plan', 'planActionsAllowed', 'planElapsed', 'planPath');
     [$planVersion, $plannerHandoff, $plannerHidden, $plannerReturnPath, $publicationPlan] = $scope('planVersion', 'plannerHandoff', 'plannerHidden', 'plannerReturnPath', 'publicationPlan');
-    [$releaseReviewPath, $revision, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('releaseReviewPath', 'revision', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
+    [$recordedOffset, $releaseReviewPath, $revision, $service, $siteNavCurrentAttribute, $siteNavDescendant] = $scope('recordedOffset', 'releaseReviewPath', 'revision', 'service', 'siteNavCurrentAttribute', 'siteNavDescendant');
     [$siteNavGroup, $siteNavGroupKey, $siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule] = $scope('siteNavGroup', 'siteNavGroupKey', 'siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule');
     [$siteNavPath, $siteNavRequiresBuilder, $siteNavSection, $siteNavigationBase, $siteNavigationCurrent] = $scope('siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent');
     [$siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems, $siteNavigationLinks, $siteNavigationSection] = $scope('siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection');
@@ -50,7 +50,10 @@ $timeOffset = static function (int $seconds): string {
 <section class="article-notice" aria-labelledby="publication-plan-heading">
 <h2 id="publication-plan-heading"><?= $plan['cancelled'] ? 'Cancelled publication plan' : 'Saved publication plan' ?></h2>
 <p><strong><?= e(str_replace('T', ' ', $plan['localTime'])) ?></strong> in <strong><?= e($plan['timezone']) ?></strong>
- (<time datetime="<?= e($plan['utc']) ?>"><?= e($plan['utc']) ?></time>) for article version <?= (int) $plan['articleRevision'] ?>.</p>
+ (<time datetime="<?= e($plan['utc']) ?>" style="overflow-wrap:anywhere"><?= e($plan['utc']) ?></time>) for article version <?= (int) $plan['articleRevision'] ?>.</p>
+<?php if (($recordedOffset ?? null) !== null): ?>
+<p>Clock offset when checked: <strong data-recorded-time-offset><?= e($timeOffset($recordedOffset)) ?></strong>.</p>
+<?php endif; ?>
 <?php if (!$plan['cancelled']): ?>
 <?php if ($planElapsed ?? false): ?><p>The planned time has passed. Check another time to replace it.</p><?php endif; ?>
 <?php if ($plan['articleRevision'] !== $revision): ?><p>A newer article version is saved. Review it and check a time to replace this plan.</p><?php endif; ?>

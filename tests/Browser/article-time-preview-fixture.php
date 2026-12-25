@@ -39,7 +39,22 @@ try {
         }
     };
     $controller = new App\Controllers\BlogController($app, new DateTimeImmutable('2026-01-01T00:00:00Z'));
-    if (($argv[1] ?? '') === 'plan-journey') {
+    if (in_array($argv[1] ?? '', ['saved-pair-drift','saved-pair-invalid'], true)) {
+        // Persist a valid plan in the isolated fixture, then emulate a previously checked
+        // UTC/local pair whose former zone rules differ (or whose local value is malformed).
+        $real->blog()->savePublicationPlan(1, 10, 1, 1, 0, [
+            'localTime'=>'2099-12-01T17:00','timezone'=>'Asia/Kathmandu','checkedUtc'=>'2099-12-01T11:15:00Z',
+        ], 1, new DateTimeImmutable('2026-01-01T00:00:00Z'));
+        $local = ($argv[1] ?? '') === 'saved-pair-invalid' ? '2099-02-30T17:00' : '2099-12-01T17:00';
+        $pdo->prepare('UPDATE website_blog_publication_plans SET planned_at_utc=?, local_time=? WHERE article_id=1')
+            ->execute(['2099-12-01 11:30:00', $local]);
+        $before = (int) $pdo->query('SELECT total_changes()')->fetchColumn();
+        $response = $controller->timePreview(new App\Http\Request('GET', '/synthetic', ['article'=>'1'], [], '', [], [], ['id'=>'10']));
+        if ((int) $pdo->query('SELECT total_changes()')->fetchColumn() !== $before) {
+            throw new RuntimeException('Viewing a saved offset changed the plan.');
+        }
+        $response->send();
+    } elseif (($argv[1] ?? '') === 'plan-journey') {
         $router = $app->router();
         $router->get('/services/{id}/articles/time-preview', [$controller, 'timePreview']);
         $router->get('/services/{id}/articles/{articleId}/preview', [$controller, 'preview']);
