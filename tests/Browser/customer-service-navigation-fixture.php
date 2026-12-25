@@ -572,6 +572,24 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 72, 'source_address' => 'orders@first.example.invalid', 'destination_address' => 'second-destination@example.invalid'],
             ];
         }
+        if ($path === '/services/11' && in_array($query['replacement_fixture'] ?? null, ['ready', 'none'], true)) {
+            $service['parent_service']['status'] = 'active';
+            $service['domains'][0]['status'] = 'dns_ready';
+            foreach ($service['mailboxes'] as &$savedInbox) {
+                $savedInbox['domain_id'] = 21;
+                $savedInbox['local_part'] = strstr($savedInbox['email_address'], '@', true);
+            }
+            unset($savedInbox);
+            if ($query['replacement_fixture'] === 'ready') {
+                $service['mailboxes'][] = array_replace($service['mailboxes'][0], [
+                    'id'=>33,'email_address'=>str_repeat('a', 48).'@first.example.invalid',
+                    'local_part'=>str_repeat('a', 48),'last_error'=>null]);
+            }
+            $service['email_accounts'] = count($service['mailboxes']);
+            $service['mail_forwarders'][0] = [
+                'id'=>71,'service_id'=>11,'domain_id'=>21,'source_address'=>'sales@first.example.invalid',
+                'destination_address'=>'info@first.example.invalid','status'=>'paused'];
+        }
         if ($path === '/services/25') {
             $service['id'] = 25;
             $service['mailboxes'][1]['email_address'] = 'billing@second.example.invalid';

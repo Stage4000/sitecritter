@@ -95,6 +95,46 @@ final class WebsiteForwarderDestination
         ksort($choices, SORT_STRING);
         return array_values($choices);
     }
+    /**
+     * A saved forwarder can be changed only to another eligible inbox.
+     * The mutation still rechecks ownership, domain state and the saved destination.
+     * @param array<mixed> $service
+     * @param array<mixed> $forwarder
+     * @return list<string>
+     * @psalm-api Used by the customer forwarder directory.
+     */
+    public static function replacementOptions(array $service, array $forwarder): array
+    {
+        $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+        $source = $forwarder['source_address'] ?? null;
+        $current = $forwarder['destination_address'] ?? null;
+        if ($serviceId === null || CustomerSupportGrants::id($forwarder['service_id'] ?? null) !== $serviceId
+            || CustomerSupportGrants::id($forwarder['id'] ?? null) === null
+            || !in_array($forwarder['status'] ?? null, ['active', 'paused'], true)
+            || !is_string($source) || !is_string($current)) {
+            return [];
+        }
+
+        $domainId = CustomerSupportGrants::id($forwarder['domain_id'] ?? null);
+        $sourceReady = false;
+        foreach (array_filter((array) ($service['domains'] ?? []), 'is_array') as $domain) {
+            if ($domainId !== null && CustomerSupportGrants::id($domain['id'] ?? null) === $domainId
+                && in_array($domain['status'] ?? null, ['dns_ready', 'ssl_active', 'active'], true)
+                && is_string($domain['domain_name'] ?? null)
+                && str_ends_with($source, '@' . $domain['domain_name'])) {
+                $sourceReady = true;
+                break;
+            }
+        }
+        if (!$sourceReady) {
+            return [];
+        }
+
+        return array_values(array_filter(self::savedOptions($service),
+            static fn (string $address): bool => strcasecmp($address, $source) !== 0
+                && strcasecmp($address, $current) !== 0));
+    }
+
     /** @param array<mixed> $service */
     private static function hasRecordedHold(array $service): bool
     {
