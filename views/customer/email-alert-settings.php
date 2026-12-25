@@ -29,9 +29,14 @@ $sourceMessagePath = $sourceMessagePath ?? null;
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <section class="email-alert-summary" aria-label="Saved alert state">
         <div>
-            <span class="email-alert-summary__label">Saved preference</span>
+            <span class="email-alert-summary__label" data-confirmed-alert-heading><?= $savePaused ? 'Last confirmed in this tab' : 'Saved preference' ?></span>
             <strong data-confirmed-alert-preference><?= $enabled ? 'Email alerts requested' : 'Email alerts off' ?></strong>
             <span>Changes below take effect after you save.</span>
+        </div>
+        <div>
+            <span class="email-alert-summary__label" data-confirmed-alert-recipient-heading><?= $savePaused ? 'Last confirmed recipient' : 'Saved recipient' ?></span>
+            <strong data-confirmed-alert-recipient><?= e($recipient !== '' ? $recipient : 'No address saved') ?></strong>
+            <span>Applies only when alerts are requested and sending is active.</span>
         </div>
     </section>
     <p class="settings-notice" data-sending-inactive<?= $platform_enabled ? ' hidden' : '' ?>><strong>Email sending is not active on this platform.</strong> You can save your preferences now; no alert emails are sent while sending is off.</p>
@@ -87,7 +92,7 @@ $sourceMessagePath = $sourceMessagePath ?? null;
     </aside>
     </div>
     <script type="application/json" data-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/email-alert-save.js?v=5" defer></script>
+    <script src="/assets/email-alert-save.js?v=6" defer></script>
     <script src="/assets/forms-settings.js?v=inline-1" defer></script>
 </div>
 <style>
@@ -95,7 +100,7 @@ $sourceMessagePath = $sourceMessagePath ?? null;
 .site-alert-settings [hidden] { display:none !important; }
 .site-alert-settings .site-module-header { margin-block-end:1rem; }
 .site-alert-settings .site-module-header .btn { align-self:flex-start; min-height:44px; }
-.site-alert-settings .email-alert-summary { display:grid; grid-template-columns:minmax(0,30rem); gap:.75rem; margin-block:1rem 1.25rem; }
+.site-alert-settings .email-alert-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:65rem; gap:.75rem; margin-block:1rem 1.25rem; }
 .site-alert-settings .email-alert-summary > div { display:grid; align-content:start; gap:.25rem; min-width:0; padding:1rem 1.2rem; border:1px solid var(--dash-edge); border-radius:.8rem; background:var(--dash-surface); }
 .site-alert-settings .email-alert-summary > div:first-child { border-inline-start:4px solid var(--dash-action); }
 .site-alert-settings .email-alert-summary__label { color:var(--dash-muted); font-size:.78rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; }
