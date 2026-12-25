@@ -63,14 +63,18 @@ final class RegistrarOperationLedger
      * Read-only triage for retained holds, including operations whose job or site disappeared.
      * @return array{rows:list<array{operationId:int,state:string,jobId:?int,domain:?string}>,nextBefore:?int}
      */
-    public function unresolvedPage(?int $before): array
+    public function unresolvedPage(?int $before, ?int $holdId = null): array
     {
         $sql = "SELECT id,job_id FROM domain_registrar_operations WHERE state IN ('held','uncertain')";
-        if ($before !== null) {
+        if ($holdId !== null) {
+            $sql .= ' AND id = :hold';
+        } elseif ($before !== null) {
             $sql .= ' AND id < :before';
         }
         $query = $this->pdo->prepare($sql . ' ORDER BY id DESC LIMIT 13');
-        if ($before !== null) {
+        if ($holdId !== null) {
+            $query->bindValue('hold', $holdId, PDO::PARAM_INT);
+        } elseif ($before !== null) {
             $query->bindValue('before', $before, PDO::PARAM_INT);
         }
         $query->execute();
