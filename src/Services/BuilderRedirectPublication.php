@@ -16,6 +16,7 @@ use RuntimeException;
  *     service:array<mixed>,website:array<mixed>,support_widget_enabled:bool,
  *     redirect_state:array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string},
  *     releases:array<mixed>,suggestions:list<string>,suggestion_tokens:array<string,string>,
+ *     restore_draft?:array{rules:string,omitted:list<int>}|null,
  *     selected_error:?string,selected_page_bindings:array<int,array{path:string,revision:int}>|null,
  *     selected_only_page_paths:list<string>,
  *     selected_routing:array{origin:string,redirects:list<array{from:non-empty-string,to:string}>}|null
@@ -36,9 +37,9 @@ final class BuilderRedirectPublication
 
 
     /** @return Workspace */
-    public function context(int $customer, int $service): array
+    public function context(int $customer, int $service, bool $includeRestore = false): array
     {
-        return $this->workspace($customer, $service)[0];
+        return $this->workspace($customer, $service, $includeRestore)[0];
     }
 
     /**
@@ -46,7 +47,7 @@ final class BuilderRedirectPublication
      * Keep those out of the public context even when preparing a new review.
      * @return array{Workspace,array<int,string>|null}
      */
-    private function workspace(int $customer, int $service): array
+    private function workspace(int $customer, int $service, bool $includeRestore = false): array
     {
         $selectedHtml = null;
         $websiteContext = $this->app->builder()->websiteForCustomerService($customer, $service);
@@ -121,6 +122,14 @@ final class BuilderRedirectPublication
             } catch (RuntimeException | \JsonException) {
                 // Keep recovery reachable without exposing backend exception details.
                 $context['selected_error'] = 'The saved release record or files could not be verified.';
+            }
+        }
+        if ($includeRestore && $state['selected_release_id'] !== null && $context['selected_error'] === null) {
+            $context['restore_draft'] = null;
+            try {
+                $context['restore_draft'] = $this->checkedRestoreDraft($site, $state['selected_release_id'], $context);
+            } catch (RuntimeException) {
+                // Incompatible historical settings must not block editing or publishing the current draft.
             }
         }
         return [$context, $selectedHtml];
@@ -208,16 +217,31 @@ final class BuilderRedirectPublication
             if ($id === null) {
                 throw new RuntimeException('There is no selected release to restore from. Your saved redirect draft was not changed.');
             }
-            $draft = $this->releaseDraft($site, $id);
-            $this->validateDraft($context, $draft['rules'], $draft['omitted']);
+            if ($context['selected_error'] !== null) {
+                throw new RuntimeException('The selected release could not be verified. Nothing was restored.');
+            }
+            $draft = $this->checkedRestoreDraft($site, $id, $context);
             $this->updateDraft($site, $draft['rules'], $draft['omitted']);
         });
     }
 
-    /** @return array<mixed> */
-    public function review(int $customer, int $service): array
+    /**
+     * Read the original draft, including intentional exclusions. A page
+     * missing from a release might simply have been created later.
+     * @param array<mixed> $context
+     * @return array{rules:string,omitted:list<int>}
+     */
+    private function checkedRestoreDraft(int $site, string $id, array $context): array
     {
-        [$context, $selectedHtml] = $this->workspace($customer, $service);
+        $draft = $this->releaseDraft($site, $id);
+        $this->validateDraft($context, $draft['rules'], $draft['omitted']);
+        return $draft;
+    }
+
+    /** @return array<mixed> */
+    public function review(int $customer, int $service, bool $includeRestore = false): array
+    {
+        [$context, $selectedHtml] = $this->workspace($customer, $service, $includeRestore);
         $state = $context['redirect_state'];
         $omitted = self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
         $report = $this->validateDraft($context, $state['rules_text'], $omitted);
@@ -661,8 +685,12 @@ final class BuilderRedirectPublication
         $q = $this->app->db()->prepare('SELECT draft_json FROM website_builder_releases WHERE website_id = :site AND id = :id');
         $q->execute(['site' => $site, 'id' => $id]); $raw = $q->fetchColumn();
         if (!is_string($raw)) { throw new RuntimeException('Release unavailable.'); }
-        /** @var mixed $draft */
-        $draft = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        try {
+            /** @var mixed $draft */
+            $draft = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $exception) {
+            throw new RuntimeException('The saved release redirect draft is invalid.', 0, $exception);
+        }
         if (!is_array($draft) || !is_string($draft['rules'] ?? null)) {
             throw new RuntimeException('The saved release redirect draft is invalid.');
         }

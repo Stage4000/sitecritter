@@ -57,6 +57,8 @@ final class BuilderPublicationView
         $suggestions = self::strings($context['suggestions'] ?? null);
         $suggestionChoices = self::choices($context['suggestion_tokens'] ?? null);
         $selected_error = self::text($context['selected_error'] ?? null);
+        $restoreAttempt = ($context['restore_attempt'] ?? false) === true
+            && !$stale && $selectedId !== null && $selected_error === null;
         $release_error = self::text($context['release_error'] ?? null);
         $releases = self::releases($context['releases'] ?? null);
         $report = self::report($context['report'] ?? null);
@@ -186,8 +188,8 @@ final class BuilderPublicationView
         </div>
         <img src="/assets/scenes/sitecritter-release-scene-v1-640.webp" width="640" height="427" alt="" loading="lazy">
     </header>
-    <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= self::escape($publication_error) ?></div><?php endif; ?>
-    <?php if ($publication_notice !== null && !$selectionReceipt): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
+    <?php if ($publication_error !== null && !$restoreAttempt): ?><div role="alert" class="alert alert-danger"><?= self::escape($publication_error) ?></div><?php endif; ?>
+    <?php if ($publication_notice !== null && !$selectionReceipt && !$restoreAttempt): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
     <?php if ($selected_error !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= self::escape($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
     <?php if ($canPreviewWebsite): ?><link rel="stylesheet" href="/assets/builder-release-pages.css?v=4"><?php endif; ?>
     <section class="site-builder-release-summary" aria-labelledby="builder-release-state"
@@ -620,7 +622,7 @@ final class BuilderPublicationView
             <button form="release-edit" type="submit" name="action" value="publish" class="btn <?= $alreadySelected ? 'btn-outline-secondary' : 'btn-primary' ?>">Publish checked release</button>
         </div>
     </section><?php endif; ?>
-    <details class="release-review-advanced" id="redirect-draft-options" <?= $submitted !== null || $suggestions !== [] ? 'open' : '' ?>>
+    <details class="release-review-advanced" id="redirect-draft-options" <?= $submitted !== null || $suggestions !== [] || $restoreAttempt ? 'open' : '' ?>>
         <summary>Redirect draft and page exclusions</summary>
         <p>Use these settings when a page address changes or a page should be left out. Changes apply only after you save the draft and select a fresh reviewed release.</p>
     <?php if ($suggestions !== [] && $suggestionChoices === []): ?><section><h2>Changed page addresses</h2><p>No current verified suggestions are available. Review saved addresses before entering a redirect.</p></section><?php endif; ?>
@@ -673,12 +675,7 @@ final class BuilderPublicationView
         <?php if (!$stale): ?>
         <button class="btn btn-primary" type="submit" name="action" value="save" formnovalidate>Save redirect draft</button>
         <?php if (($selectedId ?? null) !== null && $selected_error === null): ?>
-            <details class="mt-2" id="redirect-restore-options">
-                <summary>Restore settings from the selected release</summary>
-                <p>This replaces your saved redirect draft, any unsaved edits, and your page exclusions with the settings from the selected release. It does not change what is published.</p>
-                <label class="d-block"><input type="checkbox" name="restore_confirm" value="1"> Replace my current redirect draft and page exclusions.</label>
-                <button class="btn btn-outline-secondary" type="submit" name="action" value="revert" formnovalidate formaction="/services/<?= $serviceId ?>/builder/releases#redirect-draft">Restore selected redirect draft</button>
-            </details>
+            <?php require __DIR__ . '/../../views/customer/partials/builder-redirect-restore.php'; ?>
         <?php else: ?>
             <p class="text-muted small mb-0">There is no verified selected release to restore from. Your saved redirect draft is still editable.</p>
         <?php endif; ?>
