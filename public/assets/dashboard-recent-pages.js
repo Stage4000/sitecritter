@@ -2,7 +2,10 @@ import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=2026122
 
 const root = document.querySelector('.dashboard-recent');
 const dialog = document.querySelector('.directory-dialog');
-if (root && dialog?.showModal && window.IntersectionObserver && window.ResizeObserver && !navigator.connection?.saveData) {
+// A delayed enhancement must not replace a native list that a customer
+// is already using. Keep its original links and disclosure for this visit.
+if (root && dialog?.showModal && window.IntersectionObserver && window.ResizeObserver && !navigator.connection?.saveData
+    && !root.contains(document.activeElement) && !root.querySelector('details[open]')) {
     enableRecentPages(root, dialog);
 }
 
