@@ -120,6 +120,12 @@
 .contact-test-bar button { font-size: .86rem; border-color: transparent; padding-inline: .65rem; }
 .contact-test-bar button[aria-pressed=true] { color: var(--studio-accent); border-color: currentColor; }
 .contact-test-bar [data-test-back] { background: var(--studio-wash); }
+.contact-test-bar [data-test-retry][aria-disabled=true] {
+    background: var(--studio-wash);
+    color: var(--studio-muted);
+    cursor: default;
+}
+
 .contact-test-paper {
     display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); justify-items: center;
     background: radial-gradient(var(--studio-line) 1px, transparent 1px) 0 0/14px 14px, var(--studio-wash);
