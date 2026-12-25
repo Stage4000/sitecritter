@@ -331,14 +331,28 @@ test('native product and option searches keep older choice context after a quant
     assert.equal(await page.getByLabel('Quantity for Office mug · Finish 2',{exact:true}).inputValue(),'1');await fits(page);noCommerce(responses.at(-1).state);
 });
 
-test('a fixed copy recovers removed lines into a new private estimate without changing either original',async t=>{
-    const {page,fixture,responses}=await environment(t,1440,false);await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');await add(page,'Pen',null,'3');
+for(const [width,javascript,dark] of [[320,false,false],[1440,true,true]]) test(`a fixed copy recovers removed lines into a new private estimate without changing either original at ${width}px`,async t=>{
+    const {page,fixture,responses,posts}=await environment(t,width,javascript,dark);await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');await add(page,'Pen',null,'3');
     await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));await page.getByRole('heading',{name:'Fixed estimate copy 1'}).waitFor();
     const fixed=responses.at(-1).state.website_store_estimate_copy_lines;
     await keyboard(page,page.getByRole('link',{name:'Back to working estimate',exact:true}));await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();
     await keyboard(page,page.getByRole('link',{name:/^Remove item\s*:\s*Pen$/}));await keyboard(page,page.getByRole('button',{name:'Remove item from working estimate'}));await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();
+    assert.equal((await fixture({method:'POST',path:base+'/products/2',form:{...product,name:'Pen',sku:'PEN',price:'0.20',revision:'1'}})).status,302);
+    const beforeReuse=posts.length;
     await page.goto(origin+estimates+'/1/copies/1');await keyboard(page,page.getByRole('link',{name:'Use this copy for a new estimate',exact:true}));
     await page.getByRole('heading',{name:'Use a fixed copy for a new estimate'}).waitFor();
+    const recorded=page.getByRole('region',{name:'Recorded items from this fixed copy',exact:true});
+    await recorded.waitFor();
+    assert.deepEqual(await recorded.locator('li h3').allInnerTexts(),['Office mug · Blue','Pen']);
+    assert.deepEqual(await recorded.locator('li').first().locator('dd').allInnerTexts(),['BLUE','2','19.90 USD','39.80 USD']);
+    assert.deepEqual(await recorded.locator('li').nth(1).locator('dd').allInnerTexts(),['PEN','3','0.10 USD','0.30 USD']);
+    const disclosure=recorded.locator('summary');
+    await keyboard(page,disclosure);assert.equal(await recorded.locator('details').evaluate(el=>el.open),false);
+    await keyboard(page,disclosure);assert.equal(await recorded.locator('details').evaluate(el=>el.open),true);
+    assert.equal(posts.length,beforeReuse,'opening or collapsing this review never creates a copy');
+    assert.deepEqual(responses.at(-1).state.website_store_estimate_copy_lines,fixed);
+    if(dark) await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
     await page.getByLabel('New estimate name',{exact:true}).fill('Recovered office kit');
     await keyboard(page,page.getByRole('button',{name:'Create separate working estimate',exact:true}));await page.getByRole('heading',{name:'Working estimate 2'}).waitFor();
     assert.equal(await page.getByLabel('Estimate name',{exact:true}).inputValue(),'Recovered office kit');assert.equal(await page.getByLabel('Quantity for Pen',{exact:true}).inputValue(),'3');
@@ -473,4 +487,28 @@ test('uncertain creation keeps private entries and checks the estimates list wit
     assert.equal(posts.length,count);
     assert.deepEqual(responses.at(-1).state,committed);
     noCommerce(committed);
+});
+
+test('a longer fixed copy keeps the new estimate form easy to reach while every recorded line remains available',{timeout:90000},async t=>{
+    const {page,fixture,posts}=await environment(t,320,false);
+    await seed(fixture);
+    for(let n=1;n<=4;n++) assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...product,name:'Part <saved> '+n,sku:'PART-'+n,price:'1.01'}})).status,302);
+    await create(page);await add(page,'Office mug','Blue','1');await add(page,'Pen',null,'1');
+    for(let n=1;n<=4;n++) await add(page,'Part <saved> '+n,null,'1');
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));
+    await page.getByRole('heading',{name:'Fixed estimate copy 1'}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Use this copy for a new estimate',exact:true}));
+    await page.getByRole('heading',{name:'Use a fixed copy for a new estimate',exact:true}).waitFor();
+    const review=page.getByRole('region',{name:'Recorded items from this fixed copy',exact:true});
+    const disclosure=review.locator('summary');
+    assert.equal(await review.locator('details').evaluate(el=>el.open),false);
+    assert.equal(await page.getByLabel('New estimate name',{exact:true}).isVisible(),true);
+    const count=posts.length;
+    await keyboard(page,disclosure);
+    assert.equal(await review.locator('details').evaluate(el=>el.open),true);
+    assert.equal(await review.locator('li').count(),6);
+    assert.equal(await review.getByRole('heading',{name:'Part <saved> 4',exact:true}).count(),1);
+    assert.equal(await review.locator('saved').count(),0);
+    assert.equal(posts.length,count);
+    await fits(page);
 });
