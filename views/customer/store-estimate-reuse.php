@@ -22,6 +22,24 @@ if (($template ?? null) === 'customer/store-estimate-reuse' && isset($scope) && 
         <p>Fixed copy <?= e((string) $savedEstimate['id']) ?> has <?= e((string) count($lines)) ?> item lines and a recorded item total of <?= e(\App\Services\StoreCheckoutDrafts::formatAmount($totalMinor)) ?> USD.</p>
         <p class="mb-0">This creates a separate working estimate with those recorded terms. The original copy and working estimate stay unchanged. Current prices are not adopted automatically; review changed or unavailable items before saving a new fixed copy.</p>
     </section>
+    <section class="card card-body mb-3" aria-labelledby="estimate-reuse-items-heading">
+        <h2 class="h5" id="estimate-reuse-items-heading">Recorded items from this fixed copy</h2>
+        <p>These are the exact saved item terms that will be carried into the new working estimate, not current catalog terms.</p>
+        <details<?= count($lines) <= 5 ? ' open' : '' ?>>
+            <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Review <?= count($lines) ?> recorded item <?= count($lines) === 1 ? 'line' : 'lines' ?></summary>
+            <ol class="list-unstyled estimate-list mt-2 mb-0">
+                <?php foreach ($lines as $line): ?><li class="border rounded p-3 estimate-line">
+                    <h3 class="h6"><?= e($line['product_name']) ?><?= $line['variant_name'] === null ? '' : ' · ' . e($line['variant_name']) ?></h3>
+                    <dl class="mb-0">
+                        <dt>Recorded SKU</dt><dd><?= e($line['sku']) ?></dd>
+                        <dt>Quantity</dt><dd><?= e((string) $line['quantity']) ?></dd>
+                        <dt>Saved unit price</dt><dd><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($line['unit_price_minor'])) ?> USD</dd>
+                        <dt>Saved line subtotal</dt><dd class="mb-0"><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($line['subtotal_minor'])) ?> USD</dd>
+                    </dl>
+                </li><?php endforeach; ?>
+            </ol>
+        </details>
+    </section>
     <form class="card card-body" method="post" action="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id'] . '/reuse') ?>"<?= $notice !== '' ? ' aria-describedby="estimate-notice"' : '' ?>>
         <?php require __DIR__ . '/partials/store-estimate-fields.php'; ?>
         <label class="form-label fw-semibold" for="estimate-reuse-title">New estimate name</label>

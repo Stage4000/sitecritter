@@ -124,10 +124,15 @@ async function apply(e){
     await keyboard(e.page,e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}));
 }
 
-for(const[width,dark]of[[390,false],[1440,true]])test(`native count review confirmation receipt and history ${width}px ${dark?'dark':'light'}`,async t=>{
+for(const[width,dark]of[[320,false],[390,false],[1440,true]])test(`native count review confirmation receipt and history ${width}px ${dark?'dark':'light'}`,async t=>{
     const e=await environment(t,width,dark),before=await enter(e);assert.deepEqual(stock(before),[[1,7,1,1],[2,3,1,1],[3,0,1,0]]);
     assert.equal(await e.page.getByLabel('Counted units for Option 3',{exact:true}).inputValue(),'');
     await review(e);assert.deepEqual(e.responses.at(-1).response.state,before,'review saves no quantities, audits or receipt');
+    const reviewSummary=e.page.getByRole('region',{name:'Reviewed count overview'});
+    assert.deepEqual(await reviewSummary.locator('dt').allTextContents(),['Counted options','Increases','Decreases','Unchanged']);
+    assert.deepEqual(await reviewSummary.locator('dd').allTextContents(),['2','1','1','0']);
+    assert.match(await reviewSummary.innerText(),/option records, not total units/);
+
     assert.match(await e.page.locator('main').innerText(),/Saved 7\s*→\s*Counted 0\s*·\s*Difference -7/);
     assert.equal(await e.page.getByRole('heading',{name:'Option 3',exact:true}).count(),0,'blank option is absent from the reviewed change list');
     assert.ok((await e.page.locator('main').innerText()).includes(note));
@@ -139,6 +144,10 @@ for(const[width,dark]of[[390,false],[1440,true]])test(`native count review confi
     const operation=e.posts.at(-1);assert.equal(operation.response.status,302);assert.match(operation.response.headers.Location,/\/receipts\/[a-f0-9]{64}$/);
     const after=e.responses.at(-1).response.state;assert.deepEqual(stock(after),[[1,0,2,1],[2,5,2,1],[3,0,1,0]]);
     assert.equal(after.operations,1);assert.equal(after.stockAudits.length-before.stockAudits.length,2);unchangedSideEffects(before,after);
+    const receiptSummary=e.page.getByRole('region',{name:'Recorded count overview'});
+    assert.deepEqual(await receiptSummary.locator('dd').allTextContents(),['2','1','1','0']);
+    assert.equal(await reviewSummary.count(),0);
+
     assert.ok((await e.page.locator('main').innerText()).includes(note));assert.equal(await e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}).count(),0);
     if(dark)await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');await fits(e.page);await capture(e,'receipt');
     const history=e.page.getByRole('link',{name:'View this option’s saved stock history',exact:true}).first();assert.equal(await history.getAttribute('href'),variants+'/1/stock-history');
@@ -158,10 +167,13 @@ test('native blank-count validation retains the note and explicit unchanged zero
     await e.page.locator('#count-note').fill(note);await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));await e.page.getByRole('alert').waitFor();
     assert.equal(e.responses.at(-1).response.status,422);assert.deepEqual(e.responses.at(-1).response.state,before);
     assert.equal(await e.page.locator('#count-note').inputValue(),note);assert.match(await e.page.getByRole('alert').innerText(),/Zero is a valid count/);
-    const boundaryNote='界'.repeat(500);await review(e,{3:'0'},boundaryNote);assert.ok((await e.page.locator('main').innerText()).includes(boundaryNote));await keyboard(e.page,e.page.getByRole('button',{name:'Edit these counts',exact:true}));
+    const boundaryNote='界'.repeat(500);await review(e,{3:'0'},boundaryNote);
+    assert.deepEqual(await e.page.getByRole('region',{name:'Reviewed count overview'}).locator('dd').allTextContents(),['1','0','0','1']);
+    assert.ok((await e.page.locator('main').innerText()).includes(boundaryNote));await keyboard(e.page,e.page.getByRole('button',{name:'Edit these counts',exact:true}));
     await e.page.getByRole('heading',{name:'Enter stock counts',exact:true}).waitFor();assert.equal(await e.page.getByLabel('Counted units for Option 3',{exact:true}).inputValue(),'0');assert.equal(await e.page.locator('#count-note').inputValue(),boundaryNote);
     await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));await apply(e);await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
     const after=e.responses.at(-1).response.state;assert.deepEqual(stock(after),stock(before));assert.equal(after.stockAudits.length,before.stockAudits.length);assert.equal(after.operations,1);unchangedSideEffects(before,after);
+    assert.deepEqual(await e.page.getByRole('region',{name:'Recorded count overview'}).locator('dd').allTextContents(),['1','0','0','1']);
     assert.match(await e.page.locator('main').innerText(),/Unchanged; no stock edit was needed/);assert.ok((await e.page.locator('main').innerText()).includes(boundaryNote),'all500 Unicode note characters survive the native entry, review and receipt');await fits(e.page);
 });
 

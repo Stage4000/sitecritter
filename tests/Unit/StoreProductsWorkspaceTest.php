@@ -41,9 +41,17 @@ return [
             test_assert_true(str_contains($searchedEdit['body'], 'href="' . $variants . '?stock=low&amp;q=option-2"'));
             $literal = $send('GET', $variants . '?q=option%25');
             test_assert_true(str_contains($literal['body'], 'No matching variants'));
-            test_assert_same(422, $send('GET', $variants . '?q%5B%5D=blue')['status']);
+            foreach (['q%5B%5D=blue', 'stock%5B%5D=low', 'q=Option&stock=invalid&before=99',
+                'q=' . str_repeat('a',81), 'q=%0AOption'] as $invalidQuery) {
+                $rejected=$send('GET', $variants . '?' . $invalidQuery);
+                test_assert_same(422,$rejected['status']);
+                test_assert_true(str_contains($rejected['body'],'Correct the variant filters'));
+                test_assert_true(!str_contains($rejected['body'],'Option 27'));
+                test_assert_true(!str_contains($rejected['body'],'Disabled option'));
+                test_assert_true(!str_contains($rejected['body'],'Older variants'));
+                test_assert_true(!str_contains($rejected['body'],'Download stock count worksheet (CSV)'));
+            }
             test_assert_same(404, $send('GET', $variants . '?q=Option', [], 2)['status']);
-            test_assert_same(422, $send('GET', $variants . '?stock%5B%5D=low')['status']);
             test_assert_same(404, $send('GET', $variants . '?stock=out', [], 2)['status']);
             test_assert_same($before, $db->query('SELECT id,stock_quantity,available FROM website_store_variants ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
         });
@@ -74,8 +82,15 @@ return [
             $disabled = $send('GET', $base . '?availability=unavailable');
             test_assert_true(str_contains($disabled['body'], 'DRAFT-HIDDEN') && str_contains($disabled['body'], 'Availability setting: Unavailable'));
             test_assert_true(str_contains($send('GET', $base . '?q=OTHER&availability=unavailable')['body'], 'No matching drafts'));
-            foreach (['availability=stock', 'availability%5B%5D=available'] as $query) {
-                test_assert_same(422, $send('GET', $base . '?' . $query)['status']);
+            foreach (['availability=stock', 'availability%5B%5D=available', 'q%5B%5D=sample',
+                'q=sample&option_stock=invalid&before=99', 'q=' . str_repeat('a',81), 'q=%0Asample'] as $query) {
+                $rejected=$send('GET', $base . '?' . $query);
+                test_assert_same(422, $rejected['status']);
+                test_assert_true(str_contains($rejected['body'],'Correct the product filters'));
+                test_assert_true(!str_contains($rejected['body'],'Unavailable sample'));
+                test_assert_true(!str_contains($rejected['body'],'Available sample 26'));
+                test_assert_true(!str_contains($rejected['body'],'Older drafts'));
+                test_assert_true(!str_contains($rejected['body'],'Download matching product drafts (CSV)'));
             }
             test_assert_same(404, $send('GET', $base . '?availability=available', [], 2)['status']);
             test_assert_same($before, $db->query('SELECT id,revision,available FROM website_store_products ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));

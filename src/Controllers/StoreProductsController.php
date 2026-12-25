@@ -198,10 +198,14 @@ final class StoreProductsController
             $rawOptionStock = $productListQuery ? $request->input('option_stock') : null;
             $invalidOptionStock = $rawOptionStock !== null && !StoreProducts::allowsProductStockFilter($rawOptionStock);
             $optionStock = !$invalidOptionStock && is_string($rawOptionStock) ? $rawOptionStock : '';
+            // An invalid list filter must not fall back to a wider set of saved items.
+            // Still read the owned site so the correction screen preserves normal scope.
+            $list = $action === 'list' && !$invalidSearch && !$invalidAvailability && !$invalidOptionStock;
+            if ($action === 'list' && !$list) { $before = null; }
             $products = $this->app->storeProducts();
             $context = $action === 'preview'
                 ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
-                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list',
+                : $products->workspace($customerId, $serviceId, $productId, $before, $list,
                     $action === 'list' ? $search : '', $action === 'list' ? $availability : '', $action === 'list' ? $optionStock : '');
             /** @var mixed $website */
             $website = $context['website'] ?? null;
@@ -620,8 +624,10 @@ final class StoreProductsController
                 && (!is_string($rawVariantSearch) || !mb_check_encoding($rawVariantSearch, 'UTF-8')
                     || mb_strlen($rawVariantSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawVariantSearch) === 1);
             $variantSearch = $action === 'list' && !$invalidVariantSearch && is_string($rawVariantSearch) ? trim($rawVariantSearch) : '';
+            $list = $action === 'list' && !$invalidStock && !$invalidVariantSearch;
+            if ($action === 'list' && !$list) { $before = null; }
             $products = $this->app->storeProducts();
-            $context = $products->variantWorkspace($customerId, $serviceId, $productId, $variantId, $before, $action === 'list', false, $stockFilter, $variantSearch);
+            $context = $products->variantWorkspace($customerId, $serviceId, $productId, $variantId, $before, $list, false, $stockFilter, $variantSearch);
             $context['stockFilter'] = $stockFilter;
             $context['stockFilterInvalid'] = $invalidStock;
             $context['variantSearch'] = $variantSearch;

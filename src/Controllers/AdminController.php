@@ -541,24 +541,41 @@ class AdminController
         /** @var mixed $rawBefore */
         $rawBefore = $request->input('before', '');
         $before = \App\Services\CustomerSupportGrants::id($rawBefore);
-        if ($rawBefore !== '' && $before === null) {
+        $invalidCursor = $rawBefore !== '' && $before === null;
+        /** @var mixed $rawSearch */
+        $rawSearch = $request->input('q', '');
+        $search = is_string($rawSearch) && strlen($rawSearch) <= 1016 && mb_check_encoding($rawSearch, 'UTF-8')
+            ? trim($rawSearch) : '';
+        $invalidSearch = !is_string($rawSearch) || strlen($rawSearch) > 1016 || !mb_check_encoding($rawSearch, 'UTF-8')
+            || mb_strlen($search, 'UTF-8') > 254 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1;
+        if ($invalidCursor || $invalidSearch) {
             return $this->app->render('admin/failed-mailboxes', [
-                'rows' => [], 'nextBefore' => null, 'before' => null, 'invalidCursor' => true,
+                'rows' => [], 'nextBefore' => null, 'before' => null, 'invalidCursor' => $invalidCursor,
+                'search' => $invalidSearch ? '' : $search, 'invalidSearch' => $invalidSearch,
             ], 422)->withHeaders($headers);
         }
         $rows = [];
         $nextBefore = null;
         $hasOlder = $before !== null ? ' AND m.id < :before' : '';
+        $matchesSearch = $search !== ''
+            ? " AND (m.email_address LIKE :address ESCAPE '!' OR s.name LIKE :service ESCAPE '!' OR c.name LIKE :customer ESCAPE '!')"
+            : '';
         $statement = $this->app->db()->pdo()->prepare(
             "SELECT m.id, m.email_address, m.updated_at, s.id AS service_id, s.name AS service_name, c.name AS customer_name
                FROM mailboxes m
                INNER JOIN services s ON s.id = m.service_id AND s.service_type = 'email_service'
                INNER JOIN customers c ON c.id = s.customer_id
-              WHERE m.status = 'failed'$hasOlder
+              WHERE m.status = 'failed'$hasOlder$matchesSearch
               ORDER BY m.id DESC LIMIT 31"
         );
         if ($before !== null) {
             $statement->bindValue('before', $before, \PDO::PARAM_INT);
+        }
+        if ($search !== '') {
+            $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            foreach (['address', 'service', 'customer'] as $field) {
+                $statement->bindValue($field, $pattern, \PDO::PARAM_STR);
+            }
         }
         $statement->execute();
         while (($row = $statement->fetch(\PDO::FETCH_ASSOC)) !== false) {
@@ -580,6 +597,7 @@ class AdminController
         }
         return $this->app->render('admin/failed-mailboxes', [
             'rows' => $rows, 'nextBefore' => $nextBefore, 'before' => $before, 'invalidCursor' => false,
+            'search' => $search, 'invalidSearch' => false,
         ])->withHeaders($headers);
     }
 
@@ -1106,7 +1124,7 @@ class AdminController
     {
         $private = ['Cache-Control' => 'private, no-store, max-age=0', 'Referrer-Policy' => 'no-referrer'];
         try {
-            $history = $this->app->audit()->history($request->only(['q', 'entity', 'entity_id', 'actor', 'before', 'after']));
+            $history = $this->app->audit()->history($request->only(['q', 'entity', 'entity_id', 'actor', 'recorded_from', 'recorded_through', 'before', 'after']));
         } catch (RuntimeException) {
             return $this->app->render('admin/audit', ['auditUnavailable' => true, 'entries' => []], 503)->withHeaders($private);
         }
