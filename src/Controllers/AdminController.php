@@ -1169,22 +1169,32 @@ class AdminController
             return $this->app->redirect('/dashboard')->withHeaders($private);
         }
         $before = \App\Services\CustomerSupportGrants::id($request->input('before'));
+        /** @var mixed $rawHold */
+        $rawHold = $request->input('hold');
+        $lookupActive = $rawHold !== null && (!is_string($rawHold) || trim($rawHold) !== '');
+        $searchValue = is_string($rawHold) && mb_check_encoding($rawHold, 'UTF-8') ? mb_substr(trim($rawHold), 0, 24, 'UTF-8') : '';
+        $holdId = is_string($rawHold) ? \App\Services\CustomerSupportGrants::id(preg_replace('/\A#/', '', trim($rawHold))) : null;
         $status = 200;
         $notice = '';
         $holds = ['rows'=>[], 'nextBefore'=>null];
-        if ($request->input('before') !== null && $before === null) {
+        if ($lookupActive && $holdId === null) {
+            $status = 422;
+            $notice = 'Enter one valid hold number, such as #123, to find its unresolved record.';
+        } elseif ($request->input('before') !== null && $before === null) {
             $status = 422;
             $notice = 'That page link is invalid. Open the newest registrar holds.';
         } else {
+            if ($holdId !== null) { $before = null; }
             try {
-                $holds = (new RegistrarOperationLedger($this->app->db()->pdo()))->unresolvedPage($before);
+                $holds = (new RegistrarOperationLedger($this->app->db()->pdo()))->unresolvedPage($before, $holdId);
             } catch (\RuntimeException) {
                 $status = 503;
                 $notice = 'Saved registrar holds are unavailable. Try again later before relying on this list.';
             }
         }
         return $this->app->render('admin/registrar-holds', ['registrarHolds'=>$holds,
-            'registrarHoldBefore'=>$before, 'registrarHoldNotice'=>$notice], $status)
+            'registrarHoldBefore'=>$before, 'registrarHoldNotice'=>$notice, 'registrarHoldSearch'=>$searchValue,
+            'registrarHoldLookupActive'=>$lookupActive, 'registrarHoldReference'=>$holdId], $status)
             ->withHeaders($private);
     }
 
