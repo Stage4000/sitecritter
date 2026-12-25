@@ -1955,7 +1955,17 @@ for (const [width, theme, javascript] of [[320,'dark',false],[1440,'light',true]
         await page.goto(origin+'/services/11?replacement_fixture=ready&mailbox_search=billing&forwarder_search=sales#forwarders');
         const row = page.locator('#forwarder-address-71');
         const summary = row.getByText('Change destination',{exact:true});
-        await summary.press('Enter');
+        const openDestination = async () => {
+            // Chromium can finish document load before native fragment focus
+            // lands. Wait for that focus before activating the details summary.
+            await page.waitForLoadState('load');
+            await page.locator('#forwarders').and(page.locator(':focus')).waitFor({state:'attached'});
+            await summary.focus();
+            await summary.and(page.locator(':focus')).waitFor({state:'visible'});
+            await page.keyboard.press('Enter');
+            await row.locator('details[open]').waitFor({state:'visible'});
+        };
+        await openDestination();
         const select = row.getByRole('combobox',{name:'New destination inbox'});
         const target = 'a'.repeat(48)+'@first.example.invalid';
         assert.deepEqual(await select.locator('option').evaluateAll(options=>options.map(option=>option.value)),['',target]);
@@ -1978,7 +1988,7 @@ for (const [width, theme, javascript] of [[320,'dark',false],[1440,'light',true]
         await page.evaluate(()=>document.documentElement.style.fontSize='200%');
         await fits(page);
         await page.goto(origin+'/services/11?replacement_fixture=none#forwarders');
-        await row.getByText('Change destination',{exact:true}).press('Enter');
+        await openDestination();
         assert.equal(await row.getByRole('combobox').count(),0);
         assert.equal(await row.getByRole('button',{name:'Save destination'}).count(),0);
         assert.ok(await row.getByText(/No other eligible saved inbox/).isVisible());
