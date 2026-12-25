@@ -640,8 +640,10 @@ test('offline visitor reply stays visible and reconnect never silently resends i
 
 test('disabled remembered sessions refuse an otherwise valid device cookie after platform sign-out', { timeout: 60000 }, async t => {
     const { context, visitor, agent, origin, fixture } = await environment(t, 1280);
-    await create(visitor); await open(agent, origin);
+    // Issue the synthetic device before inbox polling starts a competing
+    // SQLite write. The browser still receives its cookie only after sign-in.
     const token = fixture('device');
+    await create(visitor); await open(agent, origin);
     await context.addCookies([{ name: '__Secure-sc-support', value: token, domain: 'localhost', path: '/support-api.php', secure: true, httpOnly: true, sameSite: 'Strict' }]);
     fixture('signout');
     await agent.reload();
@@ -1112,8 +1114,11 @@ test('a read-only customer support session cannot use the separate direct agent 
 
 test('remembered-device controls remain useful while enrollment is disabled and do not disclose credentials', { timeout: 60000 }, async t => {
     const { context, visitor, agent, origin, fixture } = await environment(t, 1280);
-    fixture('long-workspace');await create(visitor); await open(agent, origin);
-    const token=fixture('device');fixture('device');fixture('device');
+    fixture('long-workspace');
+    const token = fixture('device');
+    fixture('device');
+    fixture('device');
+    await create(visitor); await open(agent, origin);
     await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).click();
     await agent.getByText(/Device .*Created/).first().waitFor();
     assert.equal(await agent.getByRole('button',{name:'Confirm remember device'}).isDisabled(),true);
