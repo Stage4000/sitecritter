@@ -982,5 +982,5 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=5" defer></script>
+<script src="/assets/settings-save.js?v=6" defer></script>
 <script src="/assets/builder-font-catalog.js?v=2" defer></script>

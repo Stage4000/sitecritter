@@ -85,7 +85,7 @@ $previewArticle = $articles[0] ?? null;
         <?php endif; ?>
     </div>
     <script type="application/json" data-blog-snapshot><?= json_encode($layoutSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/blog-layout-save.js?v=3" defer></script>
+    <script src="/assets/blog-layout-save.js?v=4" defer></script>
 </section>
 <style>
 .site-blog-layout { overflow-wrap: anywhere; }

@@ -55,6 +55,42 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website 
  const dialogs=[];page.on('dialog',async d=>{dialogs.push(d.type());await d.dismiss();});await page.goto(origin+path);assert.deepEqual(dialogs,[]);assert.equal(documents(),2);
 });
 
+for(const outcome of ['saved','validation','conflict','unconfirmed'])test('Builder settings keyboard Save retains focus while '+outcome+' acknowledgement is pending',async t=>{
+ let release;const held=new Promise(resolve=>release=resolve);t.after(()=>release());
+ const {page,fixture,posts,responses}=await environment(t,{width:390,theme:'dark',intercept:async(route,r)=>{
+  await held;
+  return outcome==='unconfirmed'?route.abort('failed'):deliver(route,r);
+ }});
+ const form=page.locator('#builder-site-settings');
+ const button=form.getByRole('button',{name:'Save settings',exact:true});
+ const name=page.getByLabel('Website name',{exact:true});
+ if(outcome==='validation'){
+  await form.evaluate(el=>el.noValidate=true);
+  await name.fill('');
+ }else await name.fill('Keyboard saved website');
+ if(outcome==='conflict')await fixture({control:'peer'});
+ await button.press('Enter');
+ await waitStatus(page,'Saving settings');
+ assert.equal(await form.getAttribute('aria-busy'),'true');
+ assert.equal(await button.isDisabled(),true,'Save is unavailable while the server acknowledges');
+ assert.equal(await button.evaluate(el=>el===document.activeElement),true,'Starting Save must retain keyboard focus');
+ assert.equal(await button.getAttribute('aria-disabled'),'true');
+ assert.ok(await button.evaluate(el=>getComputedStyle(el).outlineStyle!=='none' && parseFloat(getComputedStyle(el).outlineWidth)>=2),'Visible keyboard focus while pending');
+ await page.keyboard.press('Enter');
+ await button.evaluate(el=>el.click());
+ assert.equal(posts.length,1,'Repeated keyboard or programmatic activation cannot post again');
+ release();
+ const expected={saved:'No unsaved settings',validation:'settings edits are unsaved',conflict:'Compare before retrying',unconfirmed:'Save unconfirmed'}[outcome];
+ await waitStatus(page,expected);
+ await button.waitFor();
+ assert.equal(await form.getAttribute('aria-busy'),null);
+ assert.equal(await button.getAttribute('aria-disabled'),null);
+ assert.equal(await button.isDisabled(),false);
+ assert.equal(await button.evaluate(el=>el===document.activeElement),true,'Acknowledgement must not lose or steal focus');
+ assert.equal(posts.length,1);
+ assert.equal(responses.at(-1).status,{saved:200,validation:422,conflict:409,unconfirmed:200}[outcome]);
+});
+
 test('pending settings save blocks duplicate submission, retains newer typing and leave protection',async t=>{
  let release;const held=new Promise(r=>release=r);t.after(()=>release());
  const {page,posts}=await environment(t,{intercept:async(route,r,form,count)=>{if(count===1)await held;return deliver(route,r);}});
@@ -96,14 +132,14 @@ test('credential-bearing links are redacted on validation and never echoed in a 
 });
 
 test('CSRF rejection and form identity tampering preserve a draft without writes',async t=>{
- const {page,responses}=await environment(t);await page.getByLabel('Website name',{exact:true}).fill('Scoped draft');await page.locator('#builder-site-settings [name=_csrf]').evaluate(el=>el.value='expired');await save(page);await waitStatus(page,'settings edits are unsaved');assert.equal(responses.at(-1).status,419);await page.locator('#builder-site-settings [name=_csrf]').evaluate(el=>el.value='synthetic-browser-token');await page.locator('[name=settings_identity]').evaluate(el=>el.value='8:2:10:20');await save(page);await page.waitForFunction(()=>!document.querySelector('#builder-site-settings button[type=submit]').disabled);assert.equal(responses.at(-1).status,403);assert.equal(responses.at(-1).state.events,0);
+ const {page,responses}=await environment(t);await page.getByLabel('Website name',{exact:true}).fill('Scoped draft');await page.locator('#builder-site-settings [name=_csrf]').evaluate(el=>el.value='expired');await save(page);await waitStatus(page,'settings edits are unsaved');assert.equal(responses.at(-1).status,419);await page.locator('#builder-site-settings [name=_csrf]').evaluate(el=>el.value='synthetic-browser-token');await page.locator('[name=settings_identity]').evaluate(el=>el.value='8:2:10:20');await save(page);await page.waitForFunction(()=>!document.querySelector('#builder-site-settings button[type=submit]').matches(':disabled,[aria-disabled=true]') && document.getElementById('builder-site-settings').getAttribute('aria-busy')===null);assert.equal(responses.at(-1).status,403);assert.equal(responses.at(-1).state.events,0);
 });
 
 test('simulated restored settings page ignores an earlier pending acknowledgement and preserves newer edits',async t=>{
  let release;const held=new Promise(resolve=>release=resolve);t.after(()=>release());
  const {page}=await environment(t,{intercept:async(route,r,form,count)=>{if(count===1){await held;try{return await deliver(route,r);}catch{return;}}return deliver(route,r);}});
  const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Earlier save');await save(page);
- await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));await page.getByLabel('Website name',{exact:true}).fill('Restored newer draft');release();await page.waitForFunction(()=>!document.querySelector('#builder-site-settings button').disabled);
+ await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));await page.getByLabel('Website name',{exact:true}).fill('Restored newer draft');release();await page.waitForFunction(()=>!document.querySelector('#builder-site-settings button[type=submit]').matches(':disabled,[aria-disabled=true]') && document.getElementById('builder-site-settings').getAttribute('aria-busy')===null);
  assert.equal(await page.locator('[name=settings_version]').inputValue(),version);assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Restored newer draft');await save(page);await waitStatus(page,'Compare before retrying');
 });
 
@@ -324,4 +360,52 @@ test('unbound Builder still offers the private site import form',async t=>{
  assert.equal(await form.getAttribute('enctype'),'multipart/form-data');
  await form.getByRole('button',{name:'Queue import',exact:true}).waitFor();
  assert.equal(posts.length,0);
+});
+
+for (const width of [390,1440]) test('Keyboard focus survives a pending settings save at '+width+'px', async t=>{
+ let release;const held=new Promise(resolve=>release=resolve);t.after(()=>release());
+ const {page,posts,responses,documents}=await environment(t,{width,intercept:async(route,r,form,count)=>{if(count===1)await held;return deliver(route,r);}});
+ const button=page.locator('#builder-site-settings button[type=submit]');
+ const name=page.getByLabel('Website name',{exact:true});
+ const version=page.locator('[name=settings_version]');
+ const original=await version.inputValue();
+ await page.evaluate(()=>{window.settingInvalid=0;document.querySelector('#builder-site-settings').addEventListener('invalid',()=>++window.settingInvalid,true);});
+ await name.fill('First keyboard draft');
+ await button.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('#builder-site-settings').getAttribute('aria-busy')==='true');
+ assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+ assert.equal(await button.getAttribute('aria-disabled'),'true');
+ assert.equal(await button.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+ await page.keyboard.press('Space');
+ await name.focus();
+ await name.fill('');
+ await name.press('Enter');
+ assert.equal(await page.evaluate(()=>window.settingInvalid),0);
+ await name.fill('Newer keyboard draft');
+ await name.press('Enter');
+ release();
+ await waitStatus(page,'newer edits are unsaved');
+ assert.equal(await name.evaluate(el=>el===document.activeElement),true);
+ assert.equal(await name.inputValue(),'Newer keyboard draft');
+ assert.equal(posts.length,1);
+ assert.equal(posts[0].website_name,'First keyboard draft');
+ assert.equal(responses.at(-1).state.events,1);
+ assert.equal(responses.at(-1).state.audits,1);
+ assert.notEqual(await version.inputValue(),original);
+ assert.equal(await button.getAttribute('aria-disabled'),null);
+ assert.notEqual(await button.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+ await name.fill('');
+ await button.press('Space');
+ assert.equal(await name.evaluate(el=>el.validity.valueMissing&&el===document.activeElement),true);
+ assert.equal(await page.evaluate(()=>window.settingInvalid),1);
+ assert.equal(posts.length,1);
+ await name.fill('Newer keyboard draft');
+ await button.press('Space');
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+ assert.equal(posts.length,2);
+ assert.equal(posts[1].website_name,'Newer keyboard draft');
+ assert.equal(responses.at(-1).state.events,2);
+ assert.equal(responses.at(-1).state.audits,2);
+ assert.equal(documents(),1);
 });
