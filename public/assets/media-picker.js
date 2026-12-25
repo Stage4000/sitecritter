@@ -236,7 +236,7 @@
             preview.hidden = true;
             previewCaption.textContent = '';
         };
-        fileField.addEventListener('change', async () => {
+        const reviewSelection = async () => {
             clearPreview();
             const current = selection;
             fileField.setCustomValidity('');
@@ -281,7 +281,10 @@
                 clearPreview();
                 uploadFeedback.textContent = 'This image could not be previewed. The upload will be checked after submission.';
             }
-        });
+        };
+        fileField.addEventListener('change', reviewSelection);
+        // A native file choice may precede the deferred enhancement.
+        if (fileField.files?.length) reviewSelection();
         window.addEventListener('pagehide', clearPreview);
     }
     // Keep the first upload and failed-upload recovery visible in the native form.
@@ -316,21 +319,34 @@
         });
     }
     // Copy only the displayed address after an explicit action; manual copying remains available.
-    for (const address of library.querySelectorAll('.media-address')) {
+    // A slower copy must not overwrite a newer image address on the single clipboard.
+    const mediaAddresses = [...library.querySelectorAll('.media-address')];
+    let pendingAddress = null;
+    for (const address of mediaAddresses) {
         const input = address.querySelector('input[readonly]');
         const copy = address.querySelector('[data-media-copy]');
         const feedback = address.querySelector('[data-media-copy-status]');
         if (!input || !copy || !feedback || typeof navigator.clipboard?.writeText !== 'function') continue;
         copy.hidden = false;
         copy.addEventListener('click', async () => {
-            if (copy.disabled) return;
-            copy.disabled = true;
+            if (pendingAddress !== null) {
+                if (pendingAddress !== address) {
+                    feedback.textContent = 'Copy not started because another image address was pending. Choose Copy image address again once it finishes.';
+                }
+                return;
+            }
+            pendingAddress = address;
+            copy.setAttribute('aria-disabled', 'true');
+            for (const other of mediaAddresses) {
+                const previous = other.querySelector('[data-media-copy-status]');
+                if (other !== address && previous) previous.textContent = '';
+            }
             feedback.textContent = 'Copying image address...';
             try {
                 await navigator.clipboard.writeText(input.value);
                 feedback.textContent = 'Image address copied. Your drafts have not changed.';
             } catch (_) {
-                if (document.activeElement === copy || document.activeElement === document.body) {
+                if (address.open && document.activeElement === copy) {
                     input.focus();
                     input.select();
                     feedback.textContent = "Could not copy automatically. The address is selected. Use your browser's Copy command.";
@@ -338,7 +354,8 @@
                     feedback.textContent = "Could not copy automatically. Select the address above and use your browser's Copy command.";
                 }
             } finally {
-                copy.disabled = false;
+                pendingAddress = null;
+                copy.removeAttribute('aria-disabled');
             }
         });
     }
