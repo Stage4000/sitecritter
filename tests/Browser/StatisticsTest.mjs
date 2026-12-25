@@ -485,7 +485,7 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             // No provider or collector is loaded into the report.
             assert.equal(await page.locator('form[method="post"]').count(),0);
             assert.deepEqual(await page.locator('script[src]').evaluateAll(scripts => scripts.map(script => script.getAttribute('src'))),
-                ['/assets/statistics-filters.js']);
+                ['/assets/statistics-filters.js?v=traffic-focus-20261225']);
             assert.equal(await page.locator('script:not([data-workspace-navigation]):not([src])').count(),0);
             assert.equal(await page.locator('script[data-workspace-navigation]').count(),1);
             if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-${state}-${width}-${colorScheme}.png`),fullPage:true});

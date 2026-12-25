@@ -101,7 +101,7 @@ $trend = static function (array $daily, string $metric, ?int $total): ?string {
 };
 require __DIR__ . '/partials/statistics-style.php';
 ?>
-<script src="/assets/statistics-filters.js" defer></script>
+<script src="/assets/statistics-filters.js?v=traffic-focus-20261225" defer></script>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <header class="stats-head">
