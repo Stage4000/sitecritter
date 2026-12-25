@@ -1,7 +1,41 @@
 (() => {
     'use strict';
     const root = document.querySelector('[data-store-settings]');
-    if (!root || root.dataset.savePaused === 'true' || !window.fetch || !window.AbortController || !window.FormData || !window.URLSearchParams) return;
+    if (!root) return;
+    const canonical = value => {
+        if (typeof value !== 'string' || !/^[0-9]{1,10}$/.test(value)) return null;
+        const digits = value.replace(/^0+(?=\d)/, '');
+        return digits.length < 10 || digits <= '2147483647' ? digits : null;
+    };
+    const preview = root.querySelector('[data-stock-preview]');
+    const previewField = root.querySelector('#store-low-stock-threshold');
+    const updatePreview = () => {
+        if (!preview || !previewField) return;
+        const value = canonical(previewField.value);
+        const examples = preview.querySelector('[data-stock-preview-examples]');
+        const message = preview.querySelector('[data-stock-preview-status]');
+        const note = preview.querySelector('[data-stock-preview-note]');
+        if (!examples || !message || !note) return;
+        examples.hidden = value === null;
+        const content = value === null ? 'Enter a whole number from 0 to 2147483647 to see example labels.'
+            : value === '0' ? 'Low-stock labels are off.' : 'Low-stock labels apply to 1 through ' + value + ' units.';
+        if (message.textContent !== content) message.textContent = content;
+        const explanation = root.dataset.savePaused === 'true'
+            ? 'Examples reflect your entry only. Compare fresh settings before saving.'
+            : 'Examples follow your entry only. Saving is required to change the labels in your Store workspace.';
+        if (note.textContent !== explanation) note.textContent = explanation;
+        if (value === null) return;
+        for (const example of examples.querySelectorAll('[data-stock-preview-quantity]')) {
+            const quantity = Number(example.dataset.stockPreviewQuantity);
+            const label = example.querySelector('[data-stock-preview-label]');
+            const content = quantity === 0 ? 'Out of stock' : quantity <= Number(value) ? 'Low stock' : 'Available';
+            if (label && label.textContent !== content) label.textContent = content;
+        }
+    };
+    previewField?.addEventListener('input', updatePreview);
+    previewField?.addEventListener('change', updatePreview);
+    updatePreview();
+    if (root.dataset.savePaused === 'true' || !window.fetch || !window.AbortController || !window.FormData || !window.URLSearchParams) return;
     const form = root.querySelector('[data-store-settings-form]');
     const field = form?.elements.namedItem('low_stock_threshold');
     const revision = form?.elements.namedItem('revision');
@@ -13,11 +47,6 @@
     const recovery = root.querySelector('[data-store-settings-recovery]');
     const current = root.querySelector('[data-store-settings-current]');
     if (!form || !field || !revision || !identity || !button || !status || !feedback || !error || !recovery || !current) return;
-    const canonical = value => {
-        if (typeof value !== 'string' || !/^[0-9]{1,10}$/.test(value)) return null;
-        const digits = value.replace(/^0+(?=\d)/, '');
-        return digits.length < 10 || digits <= '2147483647' ? digits : null;
-    };
     const valid = value => value && typeof value === 'object' && value.identity === identity.value
         && typeof value.revision === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value.revision)
         && (value.revision.length < 19 || value.revision <= '9223372036854775807')
@@ -33,6 +62,7 @@
         button.disabled = !!pending || paused;
         root.dataset.unsaved = changed() || uncertain || !!pending ? 'true' : 'false';
         root.dataset.savePaused = paused ? 'true' : 'false';
+        updatePreview();
         status.textContent = paused ? 'Saving is paused. Keep this copy open while you compare fresh settings.'
             : pending ? 'Saving settings… You can keep typing.'
                 : changed() ? 'You have an unsaved threshold. Choose Save settings when ready.'

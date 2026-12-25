@@ -36,7 +36,7 @@ require __DIR__ . '/partials/entry-style.php';
                 </div>
                 <button class="btn site-auth-submit w-100" type="submit">Save new password</button>
             </form>
-            <script src="/assets/auth-password-visibility.js?v=entry-20261214" defer></script>
+            <script src="/assets/auth-password-visibility.js?v=recovery-feedback-20261225" defer></script>
         <?php else: ?>
             <?php if (empty($reset_error)): ?>
                 <p class="site-auth-intro">This link has expired or was already used. Request a new reset link to continue.</p>
@@ -47,4 +47,4 @@ require __DIR__ . '/partials/entry-style.php';
     </section>
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
-<script src="/assets/registration.js?v=entry-20261214" defer></script>
+<script src="/assets/registration.js?v=recovery-feedback-20261225" defer></script>

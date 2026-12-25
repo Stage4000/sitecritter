@@ -251,6 +251,42 @@ test('owner finds an exact member number among duplicate names and returns from 
  await capture(e,'member-reference');
 });
 
+for (const [width,theme,js] of [[320,'dark',false],[1440,'light',true]]) {
+ test('member directory retains removed history after the final active member is removed at '+width+'px', {timeout:45000}, async t=>{
+  const e=await environment(t,width,theme,js),{page,origin,fixture,context}=e;
+  await page.goto(origin+base);
+  assert.ok(await page.getByRole('heading',{name:'Add your first member',exact:true}).isVisible());
+  assert.equal(await page.getByRole('link',{name:'Review removed members',exact:true}).count(),0);
+  const path=await add(e,'Last active member');
+  await page.goto(origin+path+'/remove');
+  await page.getByLabel('I confirm removing this member’s access.',{exact:true}).check();
+  await keyboard(page,page.getByRole('button',{name:'Remove member',exact:true}));
+  await page.getByRole('heading',{name:'This member has been removed',exact:true}).waitFor();
+  const before=JSON.parse(fixture('stats'));
+  const postCount=e.responses.length;
+  await page.goto(origin+base);
+  assert.ok(await page.getByRole('heading',{name:'No active members',exact:true}).isVisible());
+  assert.equal(await page.getByRole('heading',{name:'Add your first member',exact:true}).count(),0);
+  const removed=page.getByRole('link',{name:'Review removed members',exact:true});
+  assert.equal(await removed.getAttribute('href'),base+'?state=removed');
+  await keyboard(page,removed);
+  await page.waitForURL(origin+base+'?state=removed');
+  assert.equal(await page.getByLabel('Members shown',{exact:true}).inputValue(),'removed');
+  const rows=page.getByRole('list',{name:'Members',exact:true});
+  assert.equal(await rows.getByRole('link',{name:'Last active member',exact:true}).getAttribute('href'),path);
+  assert.match(await rows.innerText(),/Removed/);
+  assert.equal(await page.getByRole('button',{name:'Add member',exact:true}).count(),1);
+  await keyboard(page,rows.getByRole('link',{name:'Last active member',exact:true}));
+  await page.getByRole('heading',{name:'This member has been removed',exact:true}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'Review sign-in code',exact:true}).count(),0);
+  assert.equal(e.responses.length,postCount);
+  assert.deepEqual(JSON.parse(fixture('stats')),before);
+  assert.equal((await context.request.get(origin+base.replace('/services/10/','/services/11/')+'?state=removed')).status(),404);
+  await page.goto(origin+base);
+  await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+  await capture(e,'removed-history-recovery');
+ });
+}
 test('Native member downloads distinguish identical member names and PDF titles before granting access',{timeout:45000},async t=>{
  const e=await environment(t,320,'dark',false),{page,origin,fixture}=e;
  const first=await add(e,'Same member'),second=await add(e,'Same member');

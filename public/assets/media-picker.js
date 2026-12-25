@@ -107,6 +107,7 @@
         const zoom = inspector.querySelector('[data-media-zoom]');
         const use = inspector.querySelector('[data-media-use]');
         const placements = inspector.querySelector('[data-media-inspect-uses]');
+        const download = inspector.querySelector('[data-media-inspect-download]');
         let index = 0;
         let returnToPhoto = true;
 
@@ -120,11 +121,15 @@
             index = (next + photos.length) % photos.length;
             const card = photos[index].closest('.media-card');
             position.textContent = (index + 1) + ' / ' + photos.length;
-            if (placements) {
-                const link = card.querySelector('[data-media-uses-link]');
-                placements.hidden = !link;
-                if (link) placements.href = link.href;
-                else placements.removeAttribute('href');
+            // A preview never invents a public URL or an attachment route. Reuse
+            // the current authorized card's native link, including its service ID.
+            for (const [action, selector] of [[placements, '[data-media-uses-link]'], [download, '[data-media-download-link]']]) {
+                if (!action) continue;
+                const link = card.querySelector(selector);
+                if (!link && document.activeElement === action) close.focus();
+                action.hidden = !link;
+                if (link) action.href = link.href;
+                else action.removeAttribute('href');
             }
             title.textContent = card.querySelector('h2').textContent;
             caption.textContent = card.querySelector('.media-caption').textContent;
