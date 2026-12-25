@@ -21,7 +21,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-completion',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark'],['completed-filtered',320,'dark'],['restore-chronology-filtered',320,'dark']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-completion',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-order',1280,'light'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark'],['completed-filtered',320,'dark'],['restore-chronology-filtered',320,'dark']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const filtered = scenario.endsWith('-filtered');
         const fixtureScenario = filtered ? scenario.slice(0, -'-filtered'.length) : scenario;
@@ -74,7 +74,7 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-comple
             const reference = ordered ? 41 : 44;
             assert.match(await summary.innerText(), ordered
                 ? /Last recorded backup completion\s+Completed 2026-12-02 06:15:00/
-                : /Last recorded backup completion\s+Recorded 2026-12-03 05:00:00; completion time not recorded/);
+                : /Last recorded backup completion\s+Recorded 2026-12-03 05:00:00 UTC; completion time not recorded/);
             assert.match(await summary.innerText(), /Latest entry\s+Failed/);
             assert.doesNotMatch(await summary.innerText(), /9999-01-01|9999-12-31|2026-02-30|2026-12-02 06:20:00/);
             const coverage = summary.locator('[data-backup-completion-coverage]');
@@ -84,6 +84,26 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-comple
             assert.doesNotMatch(await coverage.innerText(), /unverified|Builder content and settings only|\/private\//);
             await summary.getByRole('link',{name:`View last completed backup (#${reference})`,exact:true}).press('Enter');
             await page.locator(`#backup-record-${reference}:focus`).waitFor();
+            const exact = page.locator('#backup-record-41');
+            assert.match(await exact.innerText(), /Recorded: 2026-12-01 04:30:00 UTC/);
+            assert.match(await exact.innerText(), ordered
+                ? /Completed: 2026-12-02 06:15:00 UTC/
+                : /Completion time unavailable/);
+            const other = page.locator('#backup-record-42');
+            assert.match(await other.innerText(), ordered
+                ? /Completed: 2026-12-02 05:16:00 UTC/
+                : /Completion time unavailable/);
+            for (const [id,invalid] of [[43,/2026-12-02 06:20:00/],[44,/2026-02-30/],[40,/9999-12-31/]]) {
+                const record = page.locator('#backup-record-'+id);
+                assert.match(await record.innerText(), /Completion time unavailable/);
+                assert.doesNotMatch(await record.innerText(),invalid);
+            }
+            const invalidRecord = page.locator('#backup-record-39');
+            assert.match(await invalidRecord.innerText(), /Record time unavailable/);
+            assert.match(await invalidRecord.innerText(), /Completion time unavailable/);
+            assert.doesNotMatch(await invalidRecord.innerText(), /private diagnostic|not-a-date|2026-12-01 07:00:00/);
+            const failed = page.locator('#backup-record-45');
+            assert.doesNotMatch(await failed.innerText(), /9999-01-01|Completed:|Completion time unavailable/);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
             assert.deepEqual(unexpected,[]);
             return;

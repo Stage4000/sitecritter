@@ -87,6 +87,7 @@ if ($scenario === 'completion-order' || $scenario === 'completion-unrecorded') {
         ['id'=>41, 'created_at'=>'2026-12-01 04:30:00', 'completed_at'=>$scenario === 'completion-order' ? '2026-12-02 06:15:00' : null,
             'content_summary'=>$serviceOnly['content_summary']] + $older,
         ['id'=>40, 'created_at'=>'2026-12-01 03:00:00', 'completed_at'=>'9999-12-31 12:00:00'] + $older,
+        ['id'=>39, 'created_at'=>'private diagnostic /not-a-date', 'completed_at'=>'2026-12-01 07:00:00'] + $older,
     ];
     $service['backup_restores'] = [];
 }
