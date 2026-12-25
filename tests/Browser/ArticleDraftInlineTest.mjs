@@ -369,3 +369,56 @@ test('Article keeps the discard pointer target stable when newer body edits outl
     await page.waitForFunction(()=>document.querySelector('form[data-article-draft]').dataset.unsaved==='false');
     assert.equal(await body.inputValue(),'Submitted saved body');assert.equal(await version(page).inputValue(),'2');assert.equal(posts.length,1);
 });
+
+
+for (const outcome of ['saved','validation','conflict','lost','lost while editing']) test(`Article keyboard Save retains focus through held ${outcome} acknowledgement`, {timeout:30000}, async t=>{
+    let release,arrived;
+    const gate=new Promise(resolve=>release=resolve);
+    const started=new Promise(resolve=>arrived=resolve);
+    const {page,fixture,posts,responses}=await environment(t,{width:320,theme:'dark',intercept:async(route,r,_,count)=>{
+        if(count===1){arrived();await gate;}
+        if(outcome.startsWith('lost')) return route.abort();
+        return deliver(route,r);
+    }});
+    const primary=page.getByRole('button',{name:'Save draft',exact:true});
+    const implicit=form(page).locator('.article-implicit-save');
+    await title(page).fill('Held article draft');
+    if(outcome==='validation'){
+        await page.getByText('Web address and search appearance',{exact:true}).click();
+        await page.getByLabel('Article web address',{exact:true}).fill('../invalid');
+    }
+    if(outcome==='conflict') await fixture({control:'peer'});
+    try{
+        await primary.press('Enter');
+        await started;
+        assert.equal(await primary.evaluate(el=>document.activeElement===el),true,'Pending Save retains focus on the visible primary action.');
+        assert.equal(await primary.getAttribute('aria-disabled'),'true');
+        assert.equal(await primary.isDisabled(),true);
+        assert.equal(await implicit.evaluate(el=>el.disabled),true);
+        assert.match(await page.locator('#article-save-status').innerText(),/Saving draft/);
+        await page.keyboard.press('Enter');
+        await form(page).evaluate(el=>el.requestSubmit());
+        assert.equal(posts.length,1);
+        if(outcome==='lost while editing') await title(page).fill('Newer article text');
+    }finally{release();}
+    if(outcome==='saved'){
+        await waitIdle(page);
+        assert.equal(await version(page).inputValue(),'2');
+        assert.equal(await primary.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await primary.isEnabled(),true);
+    }else if(outcome==='validation'){
+        await waitIdle(page);
+        assert.equal(responses.at(-1).status,422);
+        assert.equal(await primary.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await primary.isEnabled(),true);
+    }else{
+        await waitPaused(page);
+        const recovery=page.locator('[data-article-recovery]');
+        assert.equal(await(primary.isDisabled()),true);
+        assert.equal(await(outcome==='lost while editing'?title(page):recovery).evaluate(el=>document.activeElement===el),true);
+        if(outcome==='lost while editing') assert.equal(await title(page).inputValue(),'Newer article text');
+        assert.equal(await version(page).inputValue(),'1');
+    }
+    assert.equal(posts.length,1);
+    assert.equal(await primary.getAttribute('aria-disabled'),null);
+});

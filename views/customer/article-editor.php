@@ -124,6 +124,6 @@ Review the copied text, title, web address and search details, then choose Save 
 </nav>
 </details>
 <?php endif; ?>
-</div><script src="/assets/article-draft.js?v=structured-article-1" defer></script>
+</div><script src="/assets/article-draft.js?v=structured-article-2" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>
