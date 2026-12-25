@@ -194,11 +194,42 @@ test('a mobile keyboard owner can save and cancel a private publication plan wit
     const saved = page.getByRole('region', { name: 'Saved publication plan' });
     await saved.waitFor();
     assert.equal(await saved.locator('time').innerText(), checkedTime);
+    assert.equal(await saved.locator('[data-recorded-time-offset]').innerText(), 'UTC+05:45');
+    assert.match(await saved.innerText(), /Clock offset when checked/);
     assert.match(await saved.innerText(), /2099-12-01 17:00.*Asia\/Kathmandu.*article version 1/s);
     await activate('button', 'Cancel saved plan');
     const cancelled = page.getByRole('region', { name: 'Cancelled publication plan' });
     await cancelled.waitFor();
     assert.equal(await cancelled.locator('time').innerText(), checkedTime);
+    assert.equal(await cancelled.locator('[data-recorded-time-offset]').innerText(), 'UTC+05:45');
     assert.equal(await page.getByRole('button', { name: 'Cancel saved plan', exact: true }).count(), 0);
     assert.deepEqual(posts, ['save', 'cancel'].map(action => ({ action, status: 303, location: `${checkPath}?article=1` })));
+});
+
+test('saved plan shows the persisted offset even when it differs from current zone rules',async t=>{
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
+    t.after(()=>browser.close());
+    const context=await browser.newContext({viewport:{width:320,height:950},javaScriptEnabled:false,colorScheme:'dark'});
+    const page=await context.newPage();
+    const origin='https://saved-offset.example.test';
+    let mode='saved-pair-drift';
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(request.method(),'GET');
+        assert.equal(url.origin,origin);
+        if (url.pathname==='/favicon.ico') return route.fulfill({status:204});
+        assert.equal(url.pathname,'/services/10/articles/time-preview');
+        return route.fulfill({contentType:'text/html',body:render(mode,{article:'1'}).replace('</head>','<style>'+css+'</style></head>')});
+    });
+    await page.goto(origin+'/services/10/articles/time-preview?article=1');
+    const saved=page.getByRole('region',{name:'Saved publication plan'});
+    assert.equal(await saved.locator('time').getAttribute('datetime'),'2099-12-01T11:30:00Z');
+    assert.equal(await saved.locator('[data-recorded-time-offset]').innerText(),'UTC+05:30');
+    assert.doesNotMatch(await saved.innerText(),/UTC\+05:45/);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    mode='saved-pair-invalid';
+    await page.reload();
+    assert.equal(await saved.locator('[data-recorded-time-offset]').count(),0);
+    assert.equal(await saved.locator('time').getAttribute('datetime'),'2099-12-01T11:30:00Z');
 });
