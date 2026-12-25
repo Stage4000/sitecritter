@@ -101,6 +101,18 @@
     line-height: 1.5;
 }
 
+.site-invoice-hero-body > div:first-child > .site-invoice-payment-review {
+    max-inline-size: 50ch;
+    margin-block-start: .75rem;
+    padding: .8rem 1rem;
+    border: 1px solid var(--dash-warning-ink);
+    border-inline-start-width: 4px;
+    border-radius: .5rem;
+    background: var(--dash-warning-paper);
+    color: var(--dash-warning-ink);
+    font-weight: 600;
+}
+
 .site-invoice-total {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -350,6 +362,10 @@
         margin-block-end: 1rem;
     }
     .site-invoice h1 { font-size: 21pt; }
+    .site-invoice-hero-body > div:first-child > .site-invoice-payment-review {
+        border-color: black !important;
+        break-inside: avoid;
+    }
     .site-invoice-hero-body { grid-template-columns: minmax(0, 1fr) minmax(17rem, 1fr); gap: .75rem; }
     .site-invoice-total { padding: .7rem; }
     .site-invoice-total .site-invoice-amount + dd { font-size: 13pt; }

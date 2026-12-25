@@ -2147,6 +2147,38 @@ for (const [width, theme, path, expected] of [
     });
 }
 
+test('printed invoice keeps the saved payment review warning with both evidence types', async t => {
+    const {page} = await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    for (const [path,status] of [['130?payment_review=record','unpaid'],['132?payment_review=date','overdue']]) {
+        await page.goto(origin+'/billing/invoices/'+path);
+        const notice = page.getByText('This invoice still shows '+status+', but payment information is already recorded. Check with support before paying again.',{exact:true});
+        assert.equal(await notice.isVisible(),true);
+        await page.emulateMedia({media:'print'});
+        assert.equal(await notice.isVisible(),true,'A printed copy must not omit the warning about existing payment evidence');
+        assert.match(await page.locator('body').innerText(),/Check with support before paying again/);
+        assert.equal(await page.locator('main form').count(),0);
+        const pdf = await page.pdf({format:'A4'});
+        assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+        await page.emulateMedia({media:'screen'});
+        assert.equal(await notice.isVisible(),true);
+    }
+    await page.goto(origin+'/billing/invoices/130');
+    assert.equal(await page.getByText(/Check with support before paying again/).count(),0);
+});
+
+test('browser printing without JavaScript retains the configured platform identity and no account chrome', async t => {
+    const {page} = await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/billing/invoices/130?invoice_brand=1');
+    const imprint = page.locator('.site-invoice-imprint');
+    assert.equal(await imprint.isVisible(),false);
+    await page.emulateMedia({media:'print'});
+    assert.equal(await imprint.isVisible(),true,'Printed invoice must identify its configured platform without running script');
+    assert.equal(await imprint.innerText(),'North & Field Studio');
+    assert.match(await page.locator('body').innerText(),/Invoice #130/);
+    assert.doesNotMatch(await page.locator('body').innerText(),/Synthetic Owner|Sign out/);
+    assert.equal((await page.pdf({format:'A4'})).subarray(0,5).toString(),'%PDF-');
+});
+
 test('a saved invoice total stays unchanged when recorded charges differ by a cent',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
     await page.goto(origin+'/billing/invoices/130?invoice_fixture=difference');
