@@ -54,6 +54,9 @@ final class StoreCatalogRenderer
         $position=$product===null?false:array_search($id,array_column($filtered,'id'),true);
         $positionQuery=static fn(int $offset):array=>array_replace($query,['page'=>intdiv($offset,StoreCatalogQuery::PAGE_SIZE)+1]);
         $returnQuery=$position===false?$query:$positionQuery($position);
+        // The estimate uses the public revision behind these results. A private
+        // preview has no corresponding public shopping list.
+        $canEstimate = $preview === null && $shoppingListRevision !== null && $shoppingListRevision > 0;
         $accent=$site['accent'];
         $escape=static fn(mixed $value):string=>htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
         $url=static fn(string $view,?int $item=null,array $search=[]):string=>$escape($link($view,$item,$search));
@@ -110,6 +113,85 @@ final class StoreCatalogRenderer
         .options-section{padding:1.3rem;border:1px solid var(--line);border-radius:1rem;background:var(--surface)}
         @media(max-width:30rem){.masthead p{flex-basis:100%;order:2}.masthead .action{margin-left:0}.reading-intro::before{right:-5rem;opacity:.5}.shell{padding-inline:.9rem}}
         @media(forced-colors:active){.reading-intro::before,.reading-intro::after,.reading-kicker::before,.brand::before{display:none}.card h2 a{text-decoration:underline}}
+        .plan-switch {
+            display: inline-flex;
+            gap: .7rem;
+            align-items: center;
+            min-height: 44px;
+            max-width: 100%;
+            padding: .6rem .9rem;
+            margin-bottom: 1rem;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: .75rem;
+            font-weight: 660;
+            cursor: pointer;
+        }
+        .plan-switch input { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; accent-color: var(--link); }
+        .plan-switch:focus-within { outline: 3px solid var(--link); outline-offset: 3px; }
+        .plan-switch:has(:checked) { border-color: var(--link); color: var(--link); }
+        .results-plan { container: estimate / inline-size; }
+        .results-plan .plan-control { display: none; }
+        .plan-switch:has(:checked) + .results-plan .plan-control { display: flex; }
+        .plan-intro { margin: 0 0 1rem; color: var(--muted); max-width: 65ch; }
+        .results-plan .card { display: flex; flex-direction: column; }
+        .plan-switch:has(:checked) + .results-plan .card:has(input:not(:placeholder-shown):valid) { border-color: var(--link); box-shadow: 0 0 0 1px var(--link); }
+        .plan-fields {
+            flex-wrap: wrap;
+            align-items: end;
+            margin-top: auto;
+            gap: .75rem;
+            padding: 1.2rem;
+            border-top: 1px solid var(--line);
+            background: color-mix(in srgb, var(--link) 4%, var(--surface));
+        }
+        .plan-fields label { flex: 1 1 10.5rem; min-width: 0; font-size: .85rem; font-weight: 650; }
+        .plan-fields label:first-child { flex: 0 1 5.5rem; }
+        .plan-fields :is(input,select) {
+            display: block;
+            min-width: 0;
+            width: 100%;
+            min-height: 44px;
+            border: 1px solid var(--muted);
+            border-radius: .5rem;
+            padding: .5rem;
+            margin-top: .35rem;
+            color: var(--ink);
+            background: var(--surface);
+            font: inherit;
+            font-size: 1rem;
+            font-weight: 500;
+            text-overflow: ellipsis;
+        }
+        .plan-actions {
+            gap: .75rem;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-top: 1rem;
+            padding: 1rem;
+            border-radius: .85rem;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            box-shadow: 0 .45rem 2rem rgba(12,25,40,.11);
+        }
+        .plan-actions p { flex: 1 1 15rem; margin: 0; font-size: .9rem; color: var(--muted); }
+        .plan-actions button { flex: 1 1 auto; }
+        .plan-actions button[type=submit] { color: var(--surface); background: var(--link); }
+        @media (min-width: 52rem) { .plan-actions button { flex-grow: 0; } }
+        @media (max-width: 51.999rem) {
+            .plan-actions { padding: .65rem; gap: .5rem; }
+            .plan-actions button { padding-inline: .55rem; font-size: .9rem; }
+            .plan-actions p { flex-basis: 100%; font-size: .84rem; }
+        }
+        @media (min-width: 19rem) and (min-height: 38rem) {
+            /* Enlarged text can turn a short action bar into a full panel. */
+            @container estimate (min-width: 17rem) {
+                .plan-actions { position: sticky; bottom: .4rem; }
+            }
+            html:has(.plan-switch input:checked) { scroll-padding-bottom: 10rem; }
+        }
+        /* Without selector support the existing full shopping list remains available. */
+        @supports not selector(:has(:checked)) { .plan-switch { display: none; } }
     </style>
 </head>
 <body>
@@ -131,7 +213,7 @@ final class StoreCatalogRenderer
         <div class="product-layout"<?= $product['photo']===null?' style="grid-template-columns:minmax(0,1fr)"':'' ?>>
             <?php if($product['photo']!==null): ?><img class="photo" src="<?= $photo($product['photo']) ?>" alt="<?= $escape($product['photo']['alt']) ?>" width="640" height="480" loading="lazy" decoding="async"><?php endif; ?>
             <article class="panel" aria-label="Published product details"><p class="price"><?= $escape($product['price']) ?> USD</p><?php if($product['description']!==''): ?><p class="description"><?= $escape($product['description']) ?></p><?php endif; ?><p class="muted">Catalog information only. This page does not accept orders or confirm current stock.</p>
-                <?php if($preview===null&&$shoppingListRevision!==null): ?>
+                <?php if ($canEstimate): ?>
                     <form class="search product-estimate" method="get" action="<?= $url('shopping-list') ?>" aria-label="Estimate this product">
                         <input type="hidden" name="version" value="<?= $escape($shoppingListRevision) ?>">
                         <?php if($product['options']!==[]): ?>
@@ -183,10 +265,48 @@ final class StoreCatalogRenderer
                     <a class="action" href="<?= $url('index',null,['q'=>$query['q'],'sort'=>$query['sort'],'page'=>1]) ?>">First page</a>
                 <?php endif; ?>
             </section>
-        <?php else: ?><ul class="grid" aria-label="Published products"><?php foreach($visible as $entry): ?><li class="card">
+        <?php else: ?>
+            <?php if ($canEstimate): ?>
+                <label class="plan-switch">
+                    <input type="checkbox" autocomplete="off" aria-controls="results-plan">
+                    Estimate this page
+                </label>
+                <form class="results-plan" id="results-plan" method="get" action="<?= $url('shopping-list') ?>"
+                      aria-label="Estimate products on this page" autocomplete="off">
+                    <input type="hidden" name="version" value="<?= $escape($shoppingListRevision) ?>">
+                    <p class="plan-intro plan-control">Enter quantities and choose options. Review your estimate before you search again or change pages.</p>
+            <?php endif; ?>
+            <ul class="grid" aria-label="Published products"><?php foreach($visible as $entry): ?><li class="card">
             <?php if($entry['photo']!==null): ?><img class="photo" src="<?= $photo($entry['photo']) ?>" alt="<?= $escape($entry['photo']['alt']) ?>" width="640" height="480" loading="lazy" decoding="async"><?php endif; ?>
             <div class="card-content"><h2><a href="<?= $url('product',$entry['id'],$query) ?>"><?= $escape($entry['name']) ?></a></h2><p class="price"><?= $escape($entry['price']) ?> USD</p><?php if(isset($matchingOptions[$entry['id']])): ?><p class="muted" style="margin-top:.5rem;margin-bottom:0">Matching option: <?= $escape($matchingOptions[$entry['id']]) ?></p><?php elseif($entry['options']!==[]): ?><p class="muted" style="margin-top:.5rem;margin-bottom:0"><?= count($entry['options']) ?> published options</p><?php endif; ?></div>
-        </li><?php endforeach; ?></ul><?php endif; ?>
+            <?php if ($canEstimate): ?>
+                <div class="plan-fields plan-control">
+                    <label>Quantity
+                        <input type="number" name="qty[<?= $entry['id'] ?>]" min="1" max="99" step="1" inputmode="numeric"
+                               placeholder="–" aria-label="Quantity for <?= $escape($entry['name']) ?>">
+                    </label>
+                    <?php if ($entry['options'] !== []): ?>
+                        <label>Option
+                            <select name="choice[<?= $entry['id'] ?>]" aria-label="Option for <?= $escape($entry['name']) ?>">
+                                <option value="">Choose an option</option>
+                                <?php foreach ($entry['options'] as $option): ?>
+                                    <option value="<?= $option['id'] ?>"><?= $escape($option['name']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </label>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+            </li><?php endforeach; ?></ul>
+            <?php if ($canEstimate): ?>
+                    <div class="plan-actions plan-control">
+                        <p>Starts a new list. No order is placed.</p>
+                        <button type="reset" class="action" aria-label="Clear all quantities and options">Clear all</button>
+                        <button type="submit" class="action">Review estimate</button>
+                    </div>
+                </form>
+            <?php endif; ?>
+        <?php endif; ?>
         <?php if($query['page']>1||$query['page']<$pages): ?><nav class="pages" aria-label="Catalog pages"><?php if($query['page']<=$pages): ?><p class="reading-count">Page <?= $query['page'] ?> of <?= $pages ?></p><?php endif; ?><?php if($query['page']>1): ?><a href="<?= $url('index',null,['q'=>$query['q'],'sort'=>$query['sort'],'page'=>$query['page']-1]) ?>">Previous products</a><?php endif; ?><?php if($query['page']<$pages): ?><a href="<?= $url('index',null,['q'=>$query['q'],'sort'=>$query['sort'],'page'=>$query['page']+1]) ?>">More products</a><?php endif; ?></nav><?php endif; ?>
     <?php endif; ?>
 </main></div>
