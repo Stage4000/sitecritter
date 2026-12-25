@@ -66,7 +66,8 @@ $validAccent = preg_match('/\A#[a-fA-F0-9]{6}\z/D', $accentValue) === 1;
                 <div class="staff-template-search">
                     <label for="staff-template-query">Find a template</label>
                     <input class="form-control" type="search" id="staff-template-query" maxlength="150" autocomplete="off"
-                           placeholder="Name, category or description" aria-controls="staff-template-results">
+                           placeholder="Name, category or #reference" aria-controls="staff-template-results" aria-describedby="staff-template-search-help">
+                    <p class="small text-muted mb-0 mt-1" id="staff-template-search-help">Search name, category or description, or use an exact reference such as #42.</p>
                 </div>
                 <div class="staff-template-filter">
                     <label for="staff-template-status">Availability</label>
@@ -98,8 +99,8 @@ $validAccent = preg_match('/\A#[a-fA-F0-9]{6}\z/D', $accentValue) === 1;
                     $starterPages = (int) $starter['page_count'];
                     $starterActive = (int) $starter['is_active'] === 1;
                 ?>
-                    <article class="staff-template" aria-labelledby="staff-template-<?= $starterId ?>"
-                             data-availability="<?= $starterActive ? 'active' : 'inactive' ?>" data-pages="<?= $starterPages ?>">
+                    <article class="staff-template" aria-labelledby="staff-template-<?= $starterId ?> staff-template-reference-<?= $starterId ?>"
+                             data-template-reference="<?= $starterId ?>" data-availability="<?= $starterActive ? 'active' : 'inactive' ?>" data-pages="<?= $starterPages ?>">
                         <?php require __DIR__ . '/../customer/partials/builder-starter-art.php'; ?>
                         <div class="staff-template-copy">
                             <p class="staff-template-category"><?= e($starter['category']) ?></p>
@@ -112,10 +113,11 @@ $validAccent = preg_match('/\A#[a-fA-F0-9]{6}\z/D', $accentValue) === 1;
                             <div class="staff-template-facts">
                                 <span><?= $starterActive ? 'Active' : 'Inactive' ?></span>
                                 <span><?= $starterPages ?> <?= $starterPages === 1 ? 'page' : 'pages' ?></span>
+                                <span id="staff-template-reference-<?= $starterId ?>">Template #<?= $starterId ?></span>
                             </div>
                             <?php if ($starterPages > 0): ?>
                                 <a class="btn btn-outline-secondary" href="/templates/<?= $starterId ?>/preview" target="_blank" rel="noopener noreferrer"
-                                   aria-label="Preview <?= e($starter['name']) ?> (opens in a new tab)">Preview <span aria-hidden="true">↗</span></a>
+                                   aria-label="Preview <?= e($starter['name']) ?> · Template #<?= $starterId ?> (opens in a new tab)">Preview <span aria-hidden="true">↗</span></a>
                             <?php else: ?>
                                 <span class="staff-template-empty">No pages to preview</span>
                             <?php endif; ?>
@@ -125,7 +127,7 @@ $validAccent = preg_match('/\A#[a-fA-F0-9]{6}\z/D', $accentValue) === 1;
             </div>
             <div class="site-empty-state" data-template-no-results hidden>
                 <h3 class="h6">No matching templates</h3>
-                <p class="mb-0">Try a different keyword or clear the filters to see every design.</p>
+                <p class="mb-0" data-template-empty-detail>Try a different keyword or clear the filters to see every design.</p>
             </div>
             <script src="/assets/staff-template-library.js" defer></script>
         <?php endif; ?>

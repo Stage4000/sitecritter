@@ -245,7 +245,7 @@ test('template search respects availability, resets by keyboard and opens the or
     await search.fill('cafe weekend');
     assert.equal(await entries.count(), 1);
     const chosen = initial.templates.find(row => row.name === 'Café <weekend> & Co.');
-    const preview = entries.getByRole('link', {name:'Preview ' + chosen.name + ' (opens in a new tab)', exact:true});
+    const preview = entries.getByRole('link', {name:'Preview ' + chosen.name + ' · Template #' + chosen.id + ' (opens in a new tab)', exact:true});
     const [popup] = await Promise.all([page.waitForEvent('popup'), keyboard(preview)]);
     await popup.waitForLoadState();
     assert.equal(popup.url(), origin + '/templates/' + chosen.id + '/preview');
@@ -256,6 +256,50 @@ test('template search respects availability, resets by keyboard and opens the or
     assert.ok(responses.every(r => r.method === 'GET'));
 });
 
+test('exact template references distinguish same-name designs without touching the draft',async t=>{
+    const {page,fixture,responses}=await environment(t,390);
+    const initial=(await fixture({control:'duplicate-templates'})).state;
+    const duplicates=initial.templates.filter(row=>row.name==='Same saved design');
+    assert.equal(duplicates.length,2);
+    const active=duplicates.find(row=>Number(row.is_active)===1);
+    const inactive=duplicates.find(row=>Number(row.is_active)===0);
+    await page.goto(origin+'/admin/templates');
+    const search=page.getByRole('searchbox',{name:'Find a template'});
+    const filter=page.getByLabel('Availability',{exact:true});
+    const entries=page.locator('.staff-template:visible');
+    await keyboard(page.getByRole('link',{name:'Add template',exact:true}));
+    const draft=page.getByLabel('Template name',{exact:true});
+    await draft.fill('Keep this unsaved design');
+    await search.fill('Same saved design');
+    assert.equal(await entries.count(),2);
+    for(const row of [active,inactive]) {
+        assert.equal(await entries.getByText('Template #'+row.id,{exact:true}).count(),1);
+        assert.equal(await entries.getByRole('link',{name:'Preview Same saved design · Template #'+row.id+' (opens in a new tab)',exact:true}).getAttribute('href'),'/templates/'+row.id+'/preview');
+    }
+    await search.fill('#'+inactive.id);
+    assert.equal(await entries.count(),1);
+    assert.match(await entries.innerText(),/Studio/i);
+    await filter.selectOption('active');
+    assert.equal(await entries.count(),0);
+    assert.match(await page.locator('[data-template-no-results]').innerText(),/outside the selected availability/);
+    await filter.selectOption('');
+    assert.equal(await entries.count(),1);
+    await search.fill('#'+inactive.id+'0000000');
+    assert.equal(await entries.count(),0);
+    assert.match(await page.locator('[data-template-no-results]').innerText(),/No saved template with that reference/);
+    await search.fill('Template #'+active.id);
+    assert.equal(await entries.count(),1);
+    const preview=entries.getByRole('link',{name:'Preview Same saved design · Template #'+active.id+' (opens in a new tab)',exact:true});
+    const [popup]=await Promise.all([page.waitForEvent('popup'),keyboard(preview)]);
+    await popup.waitForLoadState();
+    assert.equal(popup.url(),origin+'/templates/'+active.id+'/preview');
+    assert.equal(await draft.inputValue(),'Keep this unsaved design');
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+    assert.deepEqual((await fixture({})).state,initial);
+    assert.ok(responses.every(response=>response.method==='GET'));
+});
+
 test('the native template library shows every saved record and preview without scripts', async t => {
     const {page, fixture} = await environment(t, 320, false);
     await fixture({control:'starter-library'});
@@ -264,6 +308,13 @@ test('the native template library shows every saved record and preview without s
     assert.equal(await page.locator('.staff-template-tools').isVisible(), false);
     assert.equal(await page.locator('.staff-template:visible').count(), initial.templates.length);
     assert.equal(await page.locator('.staff-template a:visible').count(), initial.templates.length - 1);
+    for (const row of initial.templates) {
+        const card=page.locator('[data-template-reference="'+row.id+'"]');
+        assert.equal(await card.getByText('Template #'+row.id,{exact:true}).isVisible(),true);
+        if (await card.getByRole('link').count()) {
+            assert.equal(await card.getByRole('link',{name:'Preview '+row.name+' · Template #'+row.id+' (opens in a new tab)',exact:true}).getAttribute('href'),'/templates/'+row.id+'/preview');
+        }
+    }
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await fits(page);
 });

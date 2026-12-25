@@ -37,6 +37,13 @@ try {
             $fixture->pdo->prepare('INSERT INTO templates (name, category, description, theme_json, is_active) VALUES (?, ?, ?, ?, 0)')
                 ->execute([str_repeat('WideWord', 25), 'Other', '<img src=x onerror="alert(1)">', '{}']);
         }
+        if (($input['control'] ?? '') === 'duplicate-templates') {
+            foreach ([['Workshop', 1], ['Studio', 0]] as [$category, $active]) {
+                $fixture->app->templates()->createTemplate([
+                    'name' => 'Same saved design', 'category' => $category, 'is_active' => $active,
+                ] + Tests\Support\AdminCatalogFixture::template(), 1);
+            }
+        }
         if(array_key_exists('fault',$input))$fixture->app->fault=(string)$input['fault'];
         if(array_key_exists('actor',$input))$fixture->identity->actorId=$input['actor'];
         $response=isset($input['path'])?$fixture->send((string)($input['method']??'GET'),(string)$input['path'],(array)($input['form']??[])):['state'=>$fixture->state()];

@@ -11,6 +11,8 @@
     const results = library.querySelector('#staff-template-results');
     const status = library.querySelector('[role="status"]');
     const empty = library.querySelector('[data-template-no-results]');
+    const emptyDetail = empty.querySelector('[data-template-empty-detail]');
+    const defaultEmptyDetail = emptyDetail.textContent;
     const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
     const templates = [...results.querySelectorAll('.staff-template')].map(card => ({
         card,
@@ -18,14 +20,23 @@
     }));
 
     function showMatches() {
-        const terms = normalize(query.value).trim().split(/\s+/).filter(Boolean);
+        const normalized = normalize(query.value).trim();
+        const reference = normalized.match(/^(?:template\s+)?#([0-9]+)$/)?.[1].replace(/^0+(?=\d)/, '') ?? null;
+        const terms = normalized.split(/\s+/).filter(Boolean);
         const show = filter.value;
         let visible = 0;
+        let referenceExists = false;
         for (const {card, text} of templates) {
             const inScope = show === 'empty' ? card.dataset.pages === '0' : !show || show === card.dataset.availability;
-            card.hidden = !inScope || !terms.every(term => text.includes(term));
+            const matches = reference === null ? terms.every(term => text.includes(term))
+                : card.dataset.templateReference === reference;
+            if (reference !== null && matches) referenceExists = true;
+            card.hidden = !inScope || !matches;
             if (!card.hidden) visible++;
         }
+        emptyDetail.textContent = reference === null ? defaultEmptyDetail
+            : referenceExists ? 'That saved template is outside the selected availability. Choose All to see it.'
+                : 'No saved template with that reference was found in this library.';
         clear.hidden = !show && !query.value;
         empty.hidden = visible !== 0;
         const count = clear.hidden ? visible : visible + ' of ' + templates.length;
