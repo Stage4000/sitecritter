@@ -425,3 +425,41 @@ test('a changed reported thread links only to its verified saved opening',async 
     assert.match(await page.locator('main').innerText(),/No verified saved opening is available for the reported version/);
     await fits(page);
 });
+
+for(const [width,js] of [[320,false],[1440,true]]) test(`reply moderation identifies the exact saved discussion and reply even when text matches at ${width}px`, {timeout:30000}, async t=>{
+    const {page,fixture,responses}=await environment(t,width,js);
+    const csrf={_csrf:'forum-browser-token'};
+    const title='Repeated <private> discussion';
+    for(let i=1;i<=2;i++){
+        assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+            ...csrf,action:'save',category_revision:'1',create_key:String(i).repeat(32),title,body:'Opening message '+i
+        }})).status,303);
+        assert.equal((await fixture({method:'POST',path:root+'/threads/'+i+'/replies',form:{
+            ...csrf,thread_revision:'1',category_revision:'1',create_key:String(i+2).repeat(32),body:'Identical saved reply'
+        }})).status,303);
+    }
+    const other=root+'/threads/1/replies',selected=root+'/threads/2/replies',path=selected+'/2/moderation';
+    const prior=await fixture({path});
+    await page.goto(origin+selected);
+    await keyboard(page,page.getByRole('link',{name:'Review reply visibility',exact:true}));
+    await page.waitForURL(origin+path);
+    const record=page.getByRole('region',{name:'Saved reply for review',exact:true});
+    assert.deepEqual(await record.locator('dt').allTextContents(),['Thread','Category','Reply reference','Recorded time']);
+    assert.deepEqual(await record.locator('dd').allInnerTexts(),[
+        title+' · Thread #2','Questions <guide> · Category #1','Reply #2',prior.replies[1].created_at
+    ]);
+    assert.equal(await record.locator('private,guide').count(),0);
+    assert.match(await record.innerText(),/Identical saved reply/);
+    if(js) await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+    assert.deepEqual(responses.at(-1).decisions,prior.decisions);
+    await page.getByLabel('Decision reason',{exact:true}).fill('Hide only this exact reply');
+    await keyboard(page,page.getByRole('button',{name:'Hide reply',exact:true}));
+    await page.getByText('Hidden',{exact:true}).waitFor();
+    assert.deepEqual(responses.at(-1).decisions.map(row=>Number(row.reply_id)),[2]);
+    assert.match(await page.getByRole('list',{name:'Decision history',exact:true}).innerText(),/Decision version 1/);
+    await page.goto(origin+other);
+    await page.getByText('Identical saved reply',{exact:true}).waitFor();
+    assert.equal(await page.getByText(/Hidden reply. The saved text/).count(),0);
+    assert.equal((await fixture({path,customer:2})).status,404);
+});
