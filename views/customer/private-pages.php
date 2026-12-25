@@ -26,6 +26,7 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
 <div class="site-workspace" data-workspace-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>">
     <p class="text-body-secondary mb-1"><?= e((string) $website['name']) ?></p>
     <h1><?= $existing ? 'Edit private page' : 'Private pages' ?></h1>
+    <?php if ($existing): ?><p class="text-muted">Page #<?= (int) $page['id'] ?> · Saved draft revision <?= $draft ?></p><?php endif; ?>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <a class="site-link mb-3" href="/services/<?= (int) $service['id'] ?>/paid-access/members">Manage members and access</a>
     <?php if ($existing): ?><a class="site-link mb-3" href="<?= e($indexPath) ?>">All private pages</a><?php endif; ?>
@@ -43,8 +44,16 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
             <ul class="list-unstyled d-grid gap-2">
                 <?php foreach ($pages as $row): ?>
                     <li class="card card-body">
-                        <h3 class="h5 mb-1"><a href="<?= e($indexPath) ?>/<?= (int) $row['id'] ?>"><?= e((string) $row['title']) ?></a></h3>
-                        <p class="mb-0"><?= (bool) $row['is_published'] ? 'Published to My access' : 'Private draft' ?></p>
+                        <h3 class="h5 mb-1" style="overflow-wrap:anywhere"><a class="d-inline-flex flex-wrap align-items-center gap-1" style="min-height:44px" href="<?= e($indexPath) ?>/<?= (int) $row['id'] ?>">Page #<?= (int) $row['id'] ?> · <?= e((string) $row['title']) ?></a></h3>
+                        <p class="mb-1">Saved draft<?= isset($row['draft_revision']) ? ' revision ' . (int) $row['draft_revision'] : '' ?></p>
+                        <?php if ((bool) $row['is_published'] && isset($row['published_revision'], $row['published_title'])): ?>
+                            <p class="mb-1" style="overflow-wrap:anywhere">Published revision <?= (int) $row['published_revision'] ?> · <strong><?= e((string) $row['published_title']) ?></strong></p>
+                            <p class="small text-muted mb-0"><?= (int) $row['published_revision'] !== (int) $row['draft_revision'] ? 'Draft changes are not published.' : 'Saved draft matches the current publication.' ?></p>
+                        <?php elseif ((bool) $row['is_published']): ?>
+                            <p class="mb-0">Current publication details are unavailable. Open the saved page to review.</p>
+                        <?php else: ?>
+                            <p class="mb-0">Private draft · Not published</p>
+                        <?php endif; ?>
                     </li>
                 <?php endforeach; ?>
             </ul>
@@ -72,10 +81,10 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
             <?php if (($attachments ?? []) !== []): ?>
                 <div>
                     <label class="form-label" for="private-page-attachment">Private PDF (optional)</label>
-                    <select id="private-page-attachment" class="form-select" name="attachment_id" aria-describedby="private-page-attachment-help">
+                    <select id="private-page-attachment" class="form-select" style="min-height:44px;min-width:0" name="attachment_id" aria-describedby="private-page-attachment-help">
                         <option value=""<?= $selectedAttachment === '' ? ' selected' : '' ?>>No PDF</option>
                         <?php foreach ($attachments as $attachment): ?>
-                            <option value="<?= (int) $attachment['id'] ?>"<?= $selectedAttachment === (string) $attachment['id'] ? ' selected' : '' ?>><?= e((string) $attachment['label']) ?></option>
+                            <option value="<?= (int) $attachment['id'] ?>"<?= $selectedAttachment === (string) $attachment['id'] ? ' selected' : '' ?>><?= e('PDF #' . (int) $attachment['id'] . ' · ' . $attachment['label']) ?></option>
                         <?php endforeach; ?>
                     </select>
                     <p class="form-text mb-0" id="private-page-attachment-help">Members with access to this published version can download its PDF. Changes to the draft take effect the next time you publish.</p>
@@ -83,17 +92,20 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
             <?php elseif (isset($attachments)): ?>
                 <p class="form-text mb-0">To attach a PDF, first add one in <a href="/services/<?= (int) $service['id'] ?>/paid-access/member-downloads">Member downloads</a>.</p>
             <?php endif; ?>
-            <div><button class="btn btn-primary py-2" type="submit"<?= $reloadRequired ? ' disabled' : '' ?>>Save draft</button></div>
+            <div><button class="btn btn-primary py-2" style="min-height:44px" type="submit"<?= $reloadRequired ? ' disabled' : '' ?>>Save draft</button></div>
         </form>
     <?php endif; ?>
     <?php if ($existing): ?>
         <section class="card card-body mb-4" aria-labelledby="page-publication-heading">
             <h2 class="h5" id="page-publication-heading">Publication</h2>
-            <?php if ($published): ?>
-                <p>Published to My access as <strong><?= e((string) $page['published_title']) ?></strong>.</p>
+            <?php if ($published && isset($page['published_revision'], $page['published_title'])): ?>
+                <p style="overflow-wrap:anywhere">Published revision <?= (int) $page['published_revision'] ?> · <strong><?= e((string) $page['published_title']) ?></strong>.</p>
                 <?php if (is_string($publishedAttachment) && $publishedAttachment !== ''): ?>
-                    <p>This publication includes the PDF <strong><?= e($publishedAttachment) ?></strong>.</p>
+                    <p style="overflow-wrap:anywhere">This publication includes <strong><?= isset($page['published_attachment_id']) ? 'PDF #' . (int) $page['published_attachment_id'] . ' · ' : 'PDF: ' ?><?= e($publishedAttachment) ?></strong>.</p>
                 <?php endif; ?>
+                <p class="small text-muted"><?= $hasNewDraft ? 'Draft changes are not published. Members still see the current publication if they have access.' : 'Saved draft matches the current publication.' ?></p>
+            <?php elseif ($published): ?>
+                <p>Current publication details are unavailable. Reopen the saved page to review.</p>
             <?php else: ?>
                 <p>This page is available to the owner as a draft.</p>
             <?php endif; ?>
@@ -108,7 +120,7 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
                                 <?= csrf_input() ?>
                                 <input type="hidden" name="draft" value="<?= $draft ?>">
                                 <input type="hidden" name="generation" value="<?= $generation ?>">
-                                <button class="btn btn-primary py-2" type="submit" name="action" value="<?= $action ?>"<?= $reloadRequired ? ' disabled' : '' ?>><?= $action === 'publish' ? 'Confirm publication' : 'Confirm unpublishing' ?></button>
+                                <button class="btn btn-primary py-2" style="min-height:44px" type="submit" name="action" value="<?= $action ?>"<?= $reloadRequired ? ' disabled' : '' ?>><?= $action === 'publish' ? 'Confirm publication' : 'Confirm unpublishing' ?></button>
                             </form>
                         </details>
                     <?php endforeach; ?>
@@ -125,19 +137,19 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
                         <div class="row g-3 mb-3">
                             <div class="col-sm-7">
                                 <label class="form-label" for="private-page-member">Member</label>
-                                <select id="private-page-member" class="form-select" name="member" required>
+                                <select id="private-page-member" class="form-select" style="min-height:44px;min-width:0" name="member" required>
                                     <option value="">Choose a member</option>
-                                    <?php foreach ($members as $member): ?><option value="<?= (int) $member['id'] ?>"><?= e((string) $member['name']) ?></option><?php endforeach; ?>
+                                    <?php foreach ($members as $member): ?><option value="<?= (int) $member['id'] ?>"><?= e('Member #' . (int) $member['id'] . ' · ' . $member['name']) ?></option><?php endforeach; ?>
                                 </select>
                             </div>
                             <div class="col-sm-5">
                                 <label class="form-label" for="private-page-duration">Access duration</label>
-                                <select id="private-page-duration" class="form-select" name="days" required>
+                                <select id="private-page-duration" class="form-select" style="min-height:44px" name="days" required>
                                     <option value="0">Until removed</option><option value="7">7 days</option><option value="30">30 days</option>
                                 </select>
                             </div>
                         </div>
-                        <div><button class="btn btn-primary py-2" type="submit" name="action" value="grant"<?= $reloadRequired ? ' disabled' : '' ?>>Give page access</button></div>
+                        <div><button class="btn btn-primary py-2" style="min-height:44px" type="submit" name="action" value="grant"<?= $reloadRequired ? ' disabled' : '' ?>>Give page access</button></div>
                     </form>
                 <?php endif; ?>
                 <?php if ($grants === []): ?><p>No members have access to this publication.</p><?php endif; ?>
@@ -146,11 +158,13 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
                         <?php $active = $grant['revoked_at'] === null && ($grant['expires_at'] === null || (int) $grant['expires_at'] > time()); ?>
                         <li class="card card-body d-flex flex-lg-row gap-2 justify-content-between">
                             <div>
-                                <h3 class="h5 mb-1"><?= e((string) $grant['name']) ?></h3>
+                                <h3 class="h5 mb-1" style="overflow-wrap:anywhere"><?= e((string) $grant['name']) ?></h3>
+                                <p class="small text-muted mb-1">Member #<?= (int) $grant['member_id'] ?></p>
                                 <p class="mb-0"><?php if ($grant['revoked_at'] !== null): ?>Access removed<?php elseif (!$active): ?>Access expired<?php elseif ($grant['expires_at'] === null): ?>Until removed<?php else: ?>Ends <?= e(gmdate('M j, Y H:i', (int) $grant['expires_at'])) ?> UTC<?php endif; ?></p>
                             </div>
                             <details>
-                                <summary class="btn btn-outline-secondary py-2"><?= $active ? 'Remove page access' : 'Restore page access' ?></summary>
+                                <summary class="btn btn-outline-secondary py-2" style="min-height:44px" aria-label="<?= e(($active ? 'Remove page access' : 'Restore page access') . ' to page #' . (int) $page['id'] . ' for member #' . (int) $grant['member_id']) ?>"><?= $active ? 'Remove page access' : 'Restore page access' ?></summary>
+                                <p class="mt-2 mb-0" style="overflow-wrap:anywhere">Page #<?= (int) $page['id'] ?> · Member #<?= (int) $grant['member_id'] ?> · <?= e((string) $grant['name']) ?></p>
                                 <form class="mt-2" method="post" action="<?= e($pagePath) ?>">
                                     <?= csrf_input() ?>
                                     <input type="hidden" name="generation" value="<?= $generation ?>">
@@ -161,7 +175,7 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
                                             <select class="form-select" name="days"><option value="0">Until removed</option><option value="7">7 days</option><option value="30">30 days</option></select>
                                         </label>
                                     <?php endif; ?>
-                                    <div><button class="btn btn-primary py-2" type="submit" name="action" value="<?= $active ? 'revoke' : 'restore' ?>"<?= $reloadRequired ? ' disabled' : '' ?>><?= $active ? 'Confirm removal' : 'Confirm restoration' ?></button></div>
+                                    <div><button class="btn btn-primary py-2" style="min-height:44px" type="submit" name="action" value="<?= $active ? 'revoke' : 'restore' ?>"<?= $reloadRequired ? ' disabled' : '' ?>><?= $active ? 'Confirm removal' : 'Confirm restoration' ?></button></div>
                                 </form>
                             </details>
                         </li>

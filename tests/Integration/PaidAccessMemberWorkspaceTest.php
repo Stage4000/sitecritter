@@ -120,6 +120,24 @@ try {
     test_assert_true(str_contains($schema,'ascii_bin'));test_assert_true(str_contains($schema,'operation_id'));
     $pass('full actual086 schema and existing039040042 identities install on real MariaDB with binary operation keys');
 
+    $ownerPages=$fixture->app->paidAccessPages();$ownerBefore=$fixture->state();
+    $db->exec('START TRANSACTION READ ONLY');
+    try {
+        $ownerIndex=$ownerPages->workspace(1,10,null)['pages'];
+        test_assert_same([102,101,100],array_map('intval',array_column($ownerIndex,'id')));
+        $attached=$ownerIndex[2];
+        test_assert_same([2,1],[(int)$attached['draft_revision'],(int)$attached['published_revision']]);
+        test_assert_same(['PRIVATE_NEW_DRAFT_TITLE','Approved <lesson>'],[$attached['title'],$attached['published_title']]);
+        test_assert_true(!str_contains(json_encode($ownerIndex,JSON_THROW_ON_ERROR),'PRIVATE_OTHER_WEBSITE_TITLE'));
+        test_assert_true(!str_contains(json_encode($ownerIndex,JSON_THROW_ON_ERROR),'PRIVATE_NEW_DRAFT_BODY'));
+        $ownerDetail=$ownerPages->workspace(1,10,100)['page'];
+        test_assert_same([100,101],[(int)$ownerDetail['attachment_id'],(int)$ownerDetail['published_attachment_id']]);
+        test_assert_same('Published attachment',$ownerDetail['published_attachment_label']);
+    } finally { $db->rollBack(); }
+    test_assert_same($ownerBefore,$fixture->state());
+    $pass('owner private-page directory distinguishes exact draft and published revisions and attachment identities in read-only scope');
+
+
     $directory=$service()->directory(1,10,1);$before=(int)$db->query('SELECT MAX(id) FROM paid_access_members')->fetchColumn();$operation=paid_member_native_key();
     $created=$service()->createMember(1,10,1,'Duplicate display name',$directory['siteToken'],$operation);$id=$created['receipt']['memberId'];
     test_assert_same($before+1,$id);test_assert_true($id<9000);$unchanged=$fixture->state();
