@@ -66,6 +66,13 @@ return [
             test_assert_throws(fn () => $pages->save(1, 10, 1, 1, 2, null, 'Bad selection', 'Private draft', 3), DomainException::class);
             test_assert_same(2, (int) $pages->workspace(1, 10, 1)['page']['draft_revision']);
             $pages->save(1, 10, 1, 1, 2, null, 'New workshop', 'New notes', 2);
+            $listing = $pages->workspace(1, 10, null)['pages'];
+            test_assert_count(1, $listing);
+            test_assert_same([1,3,1], [(int) $listing[0]['id'],(int) $listing[0]['draft_revision'],(int) $listing[0]['published_revision']]);
+            test_assert_same(['New workshop','Workshop'], [$listing[0]['title'],$listing[0]['published_title']]);
+            test_assert_true(!array_key_exists('body',$listing[0]));
+            $detail = $pages->workspace(1, 10, 1)['page'];
+            test_assert_same([2,1], [(int) $detail['attachment_id'],(int) $detail['published_attachment_id']]);
             test_assert_same($pdf, $send('GET', $firstLink)['body']);
             $pages->publish(1, 10, 1, 1, 3, 1, true);
             test_assert_same(404, $send('HEAD', $secondLink)['status']);
