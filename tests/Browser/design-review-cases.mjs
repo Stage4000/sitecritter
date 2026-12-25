@@ -248,6 +248,65 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         assert.equal(await stored(page), null);
     });
 
+    for (const direction of ['wide to compact','compact to wide']) {
+        test('Shared layout comparison preserves keyboard context resizing ' + direction, async t => {
+            const compact = direction === 'compact to wide';
+            const {page, requests} = await environment(t,{width:compact?390:1440,theme:'dark'});
+            await page.goto(mixed(botanical));
+            await ready(page);
+            await pick(page,'surf');
+            const outline=page.locator('[data-review-section]');
+            const compare=page.locator('[data-compare-sizes]');
+            const phoneWidth=page.locator('[data-sample-width=phone]');
+            const phoneSwitch=page.locator('[data-screen-choice=phone]');
+            const wideWidth=page.locator('[data-sample-width=wide]');
+            const stage=page.locator('.review-stage');
+            if(compact) await page.getByLabel('Jump to section').selectOption('2');
+            else await outline.nth(2).press('Enter');
+            await compare.press('Enter');
+            await page.locator('.review-phone[aria-busy=false] iframe').waitFor({state:'attached'});
+            if(compact) await phoneSwitch.press('Enter');
+            else await phoneWidth.selectOption('320');
+            const disappearing=compact?phoneSwitch:phoneWidth;
+            const replacement=compact?phoneWidth:phoneSwitch;
+            const count=requests.length;
+            const side=await stage.getAttribute('data-side');
+            await disappearing.focus();assert.ok(await focused(disappearing));
+            await page.setViewportSize({width:compact?1440:390,height:850});
+            await disappearing.waitFor({state:'hidden'});await replacement.waitFor({state:'visible'});
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            assert.equal(await replacement.evaluate(node=>document.activeElement===node),true,
+                'Focus follows the visible corresponding control instead of '+await page.evaluate(()=>document.activeElement?.tagName));
+            assert.equal(await stage.getAttribute('data-side'),side);
+            assert.equal(await outline.nth(2).getAttribute('aria-current'),'location');
+            assert.equal(await page.locator('iframe').count(),2);
+            assert.equal(await phoneWidth.inputValue(),compact?'390':'320');
+            if(!compact) {
+                await wideWidth.waitFor({state:'visible'});
+                await wideWidth.focus();
+                await page.setViewportSize({width:1440,height:850});
+                await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+                assert.ok(await focused(wideWidth),'A control that stays visible keeps focus');
+                await phoneWidth.focus();
+                await page.evaluate(()=>document.activeElement.blur());
+                await page.setViewportSize({width:390,height:850});
+                await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+                assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,
+                    'An intentional blur does not become a focus restoration request');
+                await page.setViewportSize({width:1440,height:850});
+
+            }
+            await compare.focus();
+            await page.setViewportSize({width:390,height:850});
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            assert.ok(await focused(compare),'Resizing never steals focus from a visible toolbar control');
+            assert.equal(await compare.getAttribute('aria-pressed'),'true');
+            assert.equal(await stored(page),'surf');
+            assert.equal(requests.length,count);
+            await noOverflow(page);
+        });
+    }
+
     test('Shared layout abandons an unavailable phone preview and can compare again without changing a prior pick', async t => {
         const {page} = await environment(t, {width: 1440});
         await page.goto(flowers);

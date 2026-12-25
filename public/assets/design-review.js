@@ -106,6 +106,33 @@ const phone = find('.review-phone');
 const wideWidth = find('[data-sample-width=wide]');
 const phoneWidth = find('[data-sample-width=phone]');
 const sideButtons = controls.querySelectorAll('[data-screen-choice]');
+let lastComparisonControl = null;
+const visiblyRendered = control => control?.isConnected && control.getClientRects().length > 0;
+
+document.addEventListener('focusin', event => {
+    lastComparisonControl = controls.contains(event.target) ? event.target : null;
+});
+controls.addEventListener('focusout', event => {
+    // A real move or explicit blur retires the old control. Chromium may
+    // instead blur a control after a container query makes it disappear.
+    if (event.relatedTarget || visiblyRendered(event.target)) lastComparisonControl = null;
+});
+
+function recoverComparisonFocus() {
+    if (!twin || !document.hasFocus()) return;
+    const active = document.activeElement;
+    const previous = controls.contains(active) ? active
+        : active === document.body ? lastComparisonControl : null;
+    if (!previous || visiblyRendered(previous)) return;
+    let replacement;
+    if (previous === wideWidth || previous === phoneWidth) {
+        replacement = [...sideButtons].find(button => button.dataset.screenChoice === previous.dataset.sampleWidth);
+    } else if (previous.matches('[data-screen-choice]')) {
+        replacement = previous.dataset.screenChoice === 'phone' ? phoneWidth : wideWidth;
+    }
+    (visiblyRendered(replacement) ? replacement : compare).focus({preventScroll: true});
+}
+
 const offsets = new WeakMap();
 let mark = {index: 0, fraction: 0};
 let twin, twinBlocks, deadline;
@@ -155,6 +182,7 @@ function fit() {
         fitPreview(phone, phoneWidth.value);
         align(twinBlocks);
     }
+    recoverComparisonFocus();
 }
 
 function setSide(side) {
@@ -167,6 +195,7 @@ function standalone() {
     clearTimeout(deadline);
     delete stage.dataset.side;
     twinBlocks = twin = null;
+    lastComparisonControl = null;
     controls.hidden = phone.hidden = true;
     phone.replaceChildren();
     phone.removeAttribute('aria-busy');
