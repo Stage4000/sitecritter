@@ -291,14 +291,105 @@
     .review-page .review-actions button { font-size: .85rem; padding-inline: .45rem; }
     .review-page .review-actions button svg { display: none; }
 }
-@media (max-width: 31rem) {
-    .review-bar { padding: 6px; gap: 3px; }
-    .review-page .review-bar button { padding: 5px; min-width: 33px; font-size: .8rem; }
-    .review-page .review-bar button svg { width: 18px; height: 18px; }
-    .review-bar .review-share svg { display: none; }
-    .review-stage { padding: 8px; }
-    .review-bar .review-sizes { gap: 0; }
-}
 @media (forced-colors: active) {
     .review-page button:is([aria-pressed=true],[aria-current]) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/* The same sample follows the reader in both panes. Compact layouts keep
+   the width controls and the selected section while showing one pane. */
+.review-stage {
+    container: sample / inline-size;
+    --phone-column: clamp(min(16rem, 36%), 29%, 26rem);
+}
+.review-stage[data-side] {
+    grid-template: auto minmax(0,1fr) / minmax(0,1fr) var(--phone-column);
+    padding: clamp(8px,1.6vw,1.6rem);
+    gap: min(12px, 1rem);
+}
+.review-stage[data-side] > .review-screen { grid-area: 2 / 1; }
+.review-stage[data-side] > .review-phone { grid-column: 2; }
+.review-stage[data-side]:has([aria-busy=true])::after { grid-area: 2 / 2; }
+.review-stage .review-comparison {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem;
+    grid-area: 1 / 1 / 2 / -1;
+    width: 100%;
+}
+.review-comparison :is(label,.review-linked) {
+    display: inline-flex;
+    gap: .5rem;
+    align-items: center;
+    font-size: .9rem;
+    font-weight: 640;
+}
+.review-comparison .review-linked { color: var(--muted); font-size: .82rem; font-weight: 500; }
+.review-linked svg { color: var(--red); }
+.review-comparison select {
+    color: var(--ink);
+    background: var(--paper);
+    min-height: 42px;
+    max-width: 100%;
+    padding: .38rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: .62rem;
+    font-variant-numeric: tabular-nums;
+}
+.review-switch,.review-switch svg { display: none; }
+@media (max-width: 67rem) {
+    .review-sizes button span { display: none; }
+    .review-page .review-sizes button { padding-inline: .5rem; }
+}
+@media (max-width: 42rem) {
+    .review-page .review-bar { flex-wrap: wrap; padding-block: 6px; }
+    .review-page .review-sizes button { padding-inline: 5px; }
+    .review-page .review-bar button svg { width: 20px; height: 20px; }
+    .review-bar .review-share svg { display: none; }
+    .review-page .review-bar button { font-size: .8rem; }
+}
+@media (max-width: 31rem) {
+    .review-page .review-bar { padding: 6px; gap: 3px; }
+    .review-page .review-bar .review-sizes { gap: 0; }
+    .review-page .review-bar button { padding: 5px; min-width: 33px; }
+    .review-page .review-bar .review-sizes button { min-width: 30px; padding: 4px; }
+    .review-page .review-bar button svg { width: 18px; height: 18px; }
+    .review-stage { padding: 8px; }
+}
+@media (min-width: 535px) and (max-height: 520px) {
+    .review-main:has(.review-stage[data-side]) { grid-template-rows: minmax(224px,1fr); }
+}
+@media (max-width: 534px) {
+    .review-main:has(.review-stage[data-side]) { grid-template-rows: minmax(232px,1fr) auto; }
+}
+@container sample (width < 46rem) {
+    .review-comparison :is(label span,.review-linked) { display: none; }
+    .review-switch { display: flex; gap: .2rem; }
+    .review-page .review-switch button {
+        font-size: .85rem;
+        font-weight: 610;
+        padding: .4rem .55rem;
+        min-height: 42px;
+    }
+    .review-switch button[aria-pressed=true] {
+        color: var(--red);
+        border-color: currentColor;
+        background: var(--wash);
+    }
+    .review-stage[data-side=wide] :is(.review-phone,label:has([data-sample-width=phone])),
+    .review-stage[data-side=phone] :is(.review-screen:not(.review-phone),label:has([data-sample-width=wide])) {
+        display: none;
+    }
+    .review-stage[data-side] > .review-screen { grid-column: 1 / -1; }
+    .review-stage[data-side] .review-comparison { gap: .25rem; }
+    .review-comparison label { min-width: 0; max-width: 100%; }
+}
+@container sample (width < 18rem) {
+    .review-comparison,.review-switch { min-width: 0; }
+    .review-switch button span { display: none; }
+    .review-page .review-switch button { padding: 4px; min-width: 42px; }
+    .review-page .review-switch button svg { display: block; width: 23px; height: 23px; }
+    .review-comparison select { padding-inline: .2rem; font-size: .79rem; }
+    .review-switch { flex-wrap: wrap; }
 }
