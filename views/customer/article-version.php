@@ -14,8 +14,46 @@ if (($template ?? null) === 'customer/article-version' && isset($scope) && $scop
     [$workspaceProductsIndex, $workspaceSection] = $scope('workspaceProductsIndex', 'workspaceSection');
 }
 ?><?php $content=(array)$article['content'];$base='/services/'.(int)$service['id'].'/articles/'.(int)$article['id'];$photo=$selectedAsset??null;$photoPath=is_array($photo)?(string)($photo['public_path']??''):'';if(!preg_match('~^/[A-Za-z0-9/_.,-]+$~D',$photoPath)||str_starts_with($photoPath,'//')||str_contains($photoPath,'..')){$photoPath='';} ?>
-<div class="site-workspace"><p><?= e($website['name']) ?></p><h1>Review saved version <?= e((string)$sourceRevision) ?></h1>
+<div class="site-workspace article-version-review"><p><?= e($website['name']) ?></p><h1>Review saved version <?= e((string)$sourceRevision) ?></h1>
+<p class="text-muted mb-1">Article #<?= (int) $article['id'] ?></p>
+<p class="fw-semibold text-break"><?= e((string) $content['title']) ?></p>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
+<style>
+.article-version-review .article-version-comparison { overflow-wrap: anywhere; }
+.article-version-review .article-version-index,
+.article-version-review .article-version-field {
+    border: 1px solid var(--dash-edge, var(--bs-border-color));
+    border-radius: .75rem;
+    background: var(--dash-surface, var(--bs-body-bg));
+    color: var(--dash-ink, var(--bs-body-color));
+}
+.article-version-review .article-version-index { padding: 1rem; }
+.article-version-review .article-version-index .site-link,
+.article-version-review .article-version-field .site-link {
+    display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding-block: .35rem;
+}
+.article-version-review .article-version-index ul { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.article-version-review .article-version-values {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-bottom: 1rem;
+}
+.article-version-review .article-version-values > div {
+    min-width: 0; padding: .85rem; border-radius: .5rem;
+    background: var(--dash-subtle, var(--bs-tertiary-bg));
+}
+.article-version-review .article-version-values dd { margin-bottom: 0; }
+.article-version-review .article-version-values img { max-width: 100%; height: auto; }
+.article-version-review :is(.article-version-field, #article-version-changes) { scroll-margin-top: 1rem; }
+.article-version-review :is(.article-version-comparison summary, .article-version-comparison a, .article-version-field, #article-version-changes):focus-visible,
+.article-version-review :is(.article-version-field, #article-version-changes):target {
+    outline: 3px solid var(--dash-action, var(--bs-emphasis-color)); outline-offset: 3px;
+}
+@media (min-width: 48rem) {
+    .article-version-review .article-version-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (forced-colors: active) {
+    .article-version-review :is(.article-version-index, .article-version-field, .article-version-values > div) { border: 1px solid CanvasText; }
+}
+</style>
 <?php if(is_array($content['body']??null)||is_array($currentArticleContent['body']??null)): ?><link rel="stylesheet" href="/assets/article-body.css?v=structured-body-1"><?php endif; ?>
 <p><strong>Private saved-version review.</strong> Opening this page does not change your current draft or verify what is published.</p>
 <?php if($sourceRevision===$currentRevision): ?><p><strong>This is your current saved draft.</strong> There is nothing to restore from this version.</p><?php endif; ?>
@@ -28,21 +66,34 @@ $comparisonLabels=['title'=>'Title','body'=>'Article text','summary'=>'Summary',
 $changedFields=[];
 foreach($comparisonLabels as $field=>$label){if(($content[$field]??null)!==($currentArticleContent[$field]??null)){$changedFields[$field]=$label;}}
 ?>
-<details class="my-4" aria-labelledby="article-version-comparison-heading">
+<details class="my-4 article-version-comparison" aria-labelledby="article-version-comparison-heading">
     <summary id="article-version-comparison-heading" style="min-height:48px">Compare with current saved draft</summary>
     <p>Compared with saved draft version <?= (int)$currentRevision ?> loaded when you opened this page. Unsaved editor changes are not included. Reviewing this comparison does not restore or publish anything.</p>
     <?php if($changedFields===[]): ?><p>No saved field differences were found.</p><?php else: ?>
+        <nav class="article-version-index mb-3" aria-label="Changed saved fields">
+            <h2 class="h5 mb-1" id="article-version-changes" tabindex="-1"><?= count($changedFields) ?> saved <?= count($changedFields) === 1 ? 'field differs' : 'fields differ' ?></h2>
+            <p class="small mb-1">Jump to a change, then return here to review the rest.</p>
+            <ul class="list-unstyled mb-0">
+                <?php foreach($changedFields as $field=>$label): ?>
+                    <li><a class="site-link" href="#version-field-<?= e($field) ?>"><?= e($label) ?></a></li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
         <?php foreach($changedFields as $field=>$label): ?>
-            <section class="border rounded p-3 mb-3" aria-labelledby="version-difference-<?= e($field) ?>">
-                <h3 class="h6" id="version-difference-<?= e($field) ?>"><?= e($label) ?></h3>
+            <section class="article-version-field p-3 mb-3" id="version-field-<?= e($field) ?>" tabindex="-1" aria-labelledby="version-difference-<?= e($field) ?>">
+                <h3 class="h5 mb-3" id="version-difference-<?= e($field) ?>"><?= e($label) ?></h3>
                 <?php if($field==='body'&&(is_array($content['body'])||is_array($currentArticleContent['body']))): ?>
-                    <dl><dt>Saved version <?= (int)$sourceRevision ?></dt><dd class="<?= is_array($content['body'])?'article-body-structured':'article-preview-body' ?>"><?= \App\Services\BlogArticleBody::html($content['body'],$inlinePhotos??[]) ?></dd><dt>Current saved draft <?= (int)$currentRevision ?></dt><dd class="<?= is_array($currentArticleContent['body'])?'article-body-structured':'article-preview-body' ?>"><?= \App\Services\BlogArticleBody::html($currentArticleContent['body'],$inlinePhotos??[]) ?></dd></dl>
+                    <dl class="article-version-values">
+                        <div><dt>Saved version <?= (int)$sourceRevision ?></dt><dd class="<?= is_array($content['body'])?'article-body-structured':'article-preview-body' ?>"><?= \App\Services\BlogArticleBody::html($content['body'],$inlinePhotos??[]) ?></dd></div>
+                        <div><dt>Current saved draft <?= (int)$currentRevision ?></dt><dd class="<?= is_array($currentArticleContent['body'])?'article-body-structured':'article-preview-body' ?>"><?= \App\Services\BlogArticleBody::html($currentArticleContent['body'],$inlinePhotos??[]) ?></dd></div>
+                    </dl>
                 <?php elseif($field==='asset_id'): ?><p>The saved image choices differ. Review each version’s image before restoring.</p><?php else: ?>
-                    <dl class="mb-0">
-                        <dt>Saved version <?= (int)$sourceRevision ?></dt><dd class="article-preview-body"><?= e(($content[$field]??'')!==''?(string)$content[$field]:'No text saved') ?></dd>
-                        <dt>Current saved draft <?= (int)$currentRevision ?></dt><dd class="article-preview-body"><?= e(($currentArticleContent[$field]??'')!==''?(string)$currentArticleContent[$field]:'No text saved') ?></dd>
+                    <dl class="article-version-values">
+                        <div><dt>Saved version <?= (int)$sourceRevision ?></dt><dd class="article-preview-body"><?= e(($content[$field]??'')!==''?(string)$content[$field]:'No text saved') ?></dd></div>
+                        <div><dt>Current saved draft <?= (int)$currentRevision ?></dt><dd class="article-preview-body"><?= e(($currentArticleContent[$field]??'')!==''?(string)$currentArticleContent[$field]:'No text saved') ?></dd></div>
                     </dl>
                 <?php endif; ?>
+                <a class="site-link" href="#article-version-changes">Back to changed fields</a>
             </section>
         <?php endforeach; ?>
     <?php endif; ?>
