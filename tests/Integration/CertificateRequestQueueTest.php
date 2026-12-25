@@ -321,6 +321,10 @@ try {
         test_assert_same([$certificate], array_column($listing['records'], 'id'));
         test_assert_same([$failedJob], array_column($listing['records'], 'renewalJobId'));
         test_assert_same([$correctJob], array_column($listing['records'], 'pendingRenewalJobId'));
+        $exact = App\Services\CertificateExpiryQueue::listing($pdo, $now, 99, 'all', $certificate);
+        test_assert_same([1,1,1], [$exact['total'],$exact['page'],$exact['lastPage']]);
+        test_assert_same($listing['records'], $exact['records']);
+        test_assert_same([], App\Services\CertificateExpiryQueue::listing($pdo, $now, 1, 'all', PHP_INT_MAX)['records']);
     } finally {
         $pdo->rollBack();
     }
@@ -360,6 +364,10 @@ try {
         test_assert_same([null,false,$failedJob,$correctJob],[$found[0]['expiresAt'],$found[0]['expired'],
             $found[0]['renewalJobId'],$found[0]['pendingRenewalJobId']]);
         test_assert_true(!in_array($certificate,array_column(App\Services\CertificateExpiryQueue::listing($pdo,$now,1)['records'],'id'),true));
+        test_assert_same([], App\Services\CertificateExpiryQueue::listing($pdo,$now,1,'all',$certificate)['records']);
+        $exact = App\Services\CertificateExpiryQueue::listing($pdo,$now,1,'incomplete-dates',$certificate);
+        test_assert_same([1,1,1],[$exact['total'],$exact['page'],$exact['lastPage']]);
+        test_assert_same($found,$exact['records']);
     } finally {
         $pdo->rollBack();
     }

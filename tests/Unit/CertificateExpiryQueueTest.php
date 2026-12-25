@@ -263,7 +263,13 @@ return [
         $pdo->exec("INSERT INTO job_attempts VALUES (1,33,'failed','2002-02-01 00:00:00','PRIVATE DIAGNOSTIC')");
         $pdo->prepare('INSERT INTO jobs VALUES (?,?,?,?)')->execute([34,'ssl.renew_certificate','{"certificate_id":9}','running']);
         $pdo->prepare('INSERT INTO jobs VALUES (?,?,?,?)')->execute([35,'ssl.renew_certificate','{"certificate_id":9,"service_id":2,"domain_id":13}','running']);
-        $pdo->exec("INSERT INTO certificates VALUES(10,1,11,'right.example','active','acme-dns01-certbot',NULL,NULL,'PRIVATE DETAILS')");
+        $pdo->exec("INSERT INTO certificates VALUES
+            (10,1,11,'right.example','active','acme-dns01-certbot',NULL,NULL,'PRIVATE DETAILS'),
+            (11,1,12,'foreign.example','active','acme-dns01-certbot',NULL,NULL,'PRIVATE FOREIGN'),
+            (12,1,11,'right.example','active','internal-simulated',NULL,NULL,'PRIVATE SIMULATED'),
+            (13,1,11,'right.example','active','acme-dns01-certbot','2002-01-01 00:00:00','2099-01-01 00:00:00',NULL)");
+        $insert=$pdo->prepare("INSERT INTO certificates VALUES (?,1,11,'right.example','active','acme-dns01-certbot','2002-01-01 00:00:00','2002-02-01 00:00:00',NULL)");
+        foreach (range(100,145) as $id) { $insert->execute([$id]); }
         $pdo->exec('PRAGMA query_only=ON');
         $auth=new class extends App\Services\AuthService {
             public bool $admin=false;
@@ -283,6 +289,9 @@ return [
             public function render(string $template, array $data=[], int $status=200): App\Http\Response {
                 test_assert_same('admin/certificate-expiry',$template);
                 ['records'=>$records,'total'=>$total,'page'=>$page,'lastPage'=>$lastPage,'certificateFilter'=>$certificateFilter]=$data;
+                $certificateLookupActive = $data['certificateLookupActive'] ?? false;
+                $certificateLookupId = $data['certificateLookupId'] ?? null;
+                $certificateLookupInvalid = $data['certificateLookupInvalid'] ?? false;
                 ob_start();
                 try {
                     require dirname(__DIR__,2).'/views/admin/certificate-expiry.php';
@@ -316,7 +325,7 @@ return [
             $filteredHtml=(new ReflectionProperty($filtered,'body'))->getValue($filtered);
             test_assert_true(str_contains($filteredHtml,'view=renewal-failed" aria-current="page">Latest renewal failed'));
             test_assert_true(str_contains($filteredHtml,'/admin/jobs/33'));
-            test_assert_true(!str_contains($html,'PRIVATE DIAGNOSTIC') && !str_contains($html,'<form'));
+            test_assert_true(!str_contains($html,'PRIVATE DIAGNOSTIC') && !str_contains(strtolower($html),'method="post"'));
             $urgent = $controller->index(new App\Http\Request('GET','/admin/certificates/expiring',['view'=>'next-10-days'],[],'',[],[],[]));
             $urgentHtml = (new ReflectionProperty($urgent,'body'))->getValue($urgent);
             test_assert_true(str_contains($urgentHtml,'view=next-10-days" aria-current="page">Expiring within 10 days'));
@@ -330,6 +339,32 @@ return [
             test_assert_true(str_contains($missingHtml,'/admin/services/1#certificate-10'));
             test_assert_true(!str_contains($missingHtml,'/admin/services/1#certificate-9'));
             test_assert_true(!str_contains($missingHtml,'<time') && !str_contains($missingHtml,'PRIVATE DETAILS'));
+            $lookup=static fn (mixed $value): App\Http\Response => $controller->index(new App\Http\Request('GET','/admin/certificates/expiring',['certificate'=>$value,'page'=>'99','view'=>'expired'],[],'',[],[],[]));
+            $body=static fn (App\Http\Response $response): string => (string) (new ReflectionProperty($response,'body'))->getValue($response);
+            $status=static fn (App\Http\Response $response): int => (int) (new ReflectionProperty($response,'status'))->getValue($response);
+            $exact=$lookup('#145');
+            test_assert_same(200,$status($exact));
+            test_assert_true(str_contains($body($exact),'Certificate #145') && str_contains($body($exact),'/admin/services/1#certificate-145'));
+            test_assert_true(!str_contains($body($exact),'/admin/services/1#certificate-9') && !str_contains($body($exact),'Page 2'));
+            $incomplete=$lookup('10');
+            test_assert_true(str_contains($body($incomplete),'Expiry unverified.') && str_contains($body($incomplete),'/admin/services/1#certificate-10'));
+            test_assert_true(!str_contains($body($incomplete),'<time') && !str_contains($body($incomplete),'PRIVATE DETAILS'));
+            foreach (['11','12','13','999'] as $unavailable) {
+                $read=$lookup($unavailable);
+                test_assert_same(200,$status($read));
+                test_assert_true(str_contains($body($read),'No matching saved certificate in the review queues.'));
+                test_assert_true(!str_contains($body($read),'PRIVATE') && !str_contains($body($read),'foreign.example') && !str_contains($body($read),'right.example'));
+            }
+            $reads=$app->reads;
+            foreach (['0','-1','001','12a','#','99999999999999999999',['7']] as $invalid) {
+                $read=$lookup($invalid);
+                test_assert_same(422,$status($read));
+                test_assert_true(str_contains($body($read),'Enter a positive certificate number'));
+            }
+            test_assert_same($reads,$app->reads);
+            $auth->admin=false;
+            $lookup('#145');
+            test_assert_same($reads,$app->reads);
             test_assert_same('private, no-store',(new ReflectionProperty($response,'headers'))->getValue($response)['Cache-Control']);
         } finally {
             if ($original===null) {unset($_SESSION);}
