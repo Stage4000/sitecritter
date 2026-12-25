@@ -13,7 +13,7 @@
         </div>
         <div class="reader-workspace">
             <div class="reader-toolbar">
-                <button type="button" data-list aria-expanded="false" aria-controls="reader-list">List</button>
+                <button type="button" data-list aria-expanded="false" aria-controls="reader-list" hidden>List</button>
                 <span data-position></span>
                 <button type="button" data-previous aria-label="Previous message"><span aria-hidden="true">←</span></button>
                 <button type="button" data-next aria-label="Next message"><span aria-hidden="true">→</span></button>
@@ -68,4 +68,4 @@
         </form>
     </dialog>
 </template>
-<script src="/assets/forms-inbox-reader.js?v=2" defer></script>
+<script src="/assets/forms-inbox-reader.js?v=3" defer></script>
