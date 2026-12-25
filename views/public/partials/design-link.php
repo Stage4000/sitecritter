@@ -55,6 +55,7 @@
 <script<?= isset($reviewNonce) ? ' nonce="' . e($reviewNonce) . '"' : '' ?>>
 (() => {
     const template = document.currentScript.previousElementSibling;
+    let pending = false;
     document.addEventListener('click', event => {
         const opener = event.target.closest('button[data-design-review-link]');
         const link = opener?.dataset.designReviewLink;
@@ -67,6 +68,11 @@
         const status = panel.querySelector('[role=status]');
         copy.addEventListener('click', async () => {
             if (copy.hasAttribute('aria-busy')) return;
+            if (pending) {
+                status.textContent = 'A previous copy is still in progress. Try again in a moment.';
+                return;
+            }
+            pending = true;
             copy.setAttribute('aria-busy', 'true');
             status.textContent = 'Copying…';
             try {
@@ -74,10 +80,15 @@
                 status.textContent = 'Layout link copied.';
             } catch {
                 if (!panel.open) return;
-                address.focus();
-                address.select();
-                status.textContent = 'Link selected. Use Copy on your device.';
+                if (document.activeElement === copy) {
+                    address.focus();
+                    address.select();
+                    status.textContent = 'Link selected. Use Copy on your device.';
+                } else {
+                    status.textContent = 'Copy unavailable. Select the link to copy it.';
+                }
             } finally {
+                pending = false;
                 copy.removeAttribute('aria-busy');
             }
         });

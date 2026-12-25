@@ -128,6 +128,57 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         assert.ok(requests.every(r => r.method === 'GET'));
     });
 
+    test('Shared layout does not allow a dismissed copy to overwrite a newly opened design', async t => {
+        const {page, requests} = await environment(t, {width: 390});
+        await page.addInitScript(() => {
+            window.pendingDesignCopies = [];
+            Object.defineProperty(navigator, 'clipboard', {value: {writeText: value => new Promise((resolve, reject) => {
+                window.pendingDesignCopies.push({
+                    value,
+                    finish: () => { window.copiedDesign = value; resolve(); },
+                    deny: () => reject(new DOMException('Denied')),
+                });
+            })}});
+        });
+        await page.goto(origin);
+        await page.locator('[data-start-design=flowers]').press('Enter');
+        const viewer = page.locator('.gallery-viewer');
+        const opener = viewer.locator('[data-design-review-link]:enabled');
+        await opener.press('Enter');
+        let share = page.getByRole('dialog', {name: 'Share this layout'});
+        await share.locator('[data-copy]').press('Enter');
+        await share.getByText('Copying…').waitFor();
+        await page.keyboard.press('Escape');
+        await share.waitFor({state: 'hidden'});
+        await viewer.getByRole('button', {name: 'Next design'}).press('Enter');
+        await opener.press('Enter');
+        share = page.getByRole('dialog', {name: 'Share this layout'});
+        const target = await share.getByRole('textbox').inputValue();
+        assert.notEqual(target, flowers);
+        const copy = share.locator('[data-copy]');
+        await copy.press('Enter');
+        assert.equal(await page.evaluate(() => window.pendingDesignCopies.length), 1, 'only one clipboard write across reopened dialogs');
+        assert.match(await share.locator('[role=status]').innerText(), /previous copy.*progress/i);
+        assert.ok(await focused(copy));
+        await page.evaluate(() => window.pendingDesignCopies[0].finish());
+        await copy.press('Enter');
+        await share.getByText('Copying…').waitFor();
+        assert.equal(await page.evaluate(() => window.pendingDesignCopies.length), 2);
+        const open = share.getByRole('link', {name: 'Open review'});
+        await open.focus();
+        await page.evaluate(() => window.pendingDesignCopies[1].deny());
+        await share.getByText('Copy unavailable. Select the link to copy it.').waitFor();
+        assert.ok(await focused(open), 'late denial must not move focus from the visitor’s chosen action');
+        assert.equal(await share.getByRole('textbox').inputValue(), target);
+        await copy.press('Enter');
+        await page.evaluate(() => window.pendingDesignCopies[2].finish());
+        await share.getByText('Layout link copied.').waitFor();
+        assert.equal(await page.evaluate(() => window.copiedDesign), target);
+        assert.ok(await focused(copy));
+        assert.ok(requests.every(r => r.method === 'GET'));
+        await noOverflow(page);
+    });
+
     test('Shared layout allows manual copying if clipboard and tab storage are blocked', async t => {
         const {page} = await environment(t, {width: 320});
         await page.addInitScript(() => {
