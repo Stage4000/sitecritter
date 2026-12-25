@@ -91,8 +91,15 @@ export function registerReviewQueueCases({test, environment, startFixture, check
             await back.press('Enter');
             await page.waitForURL(inbox+'?'+query);
             await page.getByRole('link', {name:'Form pages', exact:true}).press('Enter');
-            await contact.getByRole('link', {name:'Messages from Contact'}).press('Enter');
-            await page.waitForURL(u => u.searchParams.get('source_page') === id);
+            // The committed document can be observable before Chromium transfers native
+            // fragment focus to Back to messages. Wait for that focus before activating
+            // a different destination by keyboard.
+            await page.waitForURL(u => u.hash === '#form-pages');
+            await back.and(page.locator(':focus')).waitFor({state:'attached'});
+            const messages = contact.getByRole('link', {name:'Messages from Contact'});
+            await messages.focus();
+            await messages.and(page.locator(':focus')).waitFor({state:'visible'});
+            await Promise.all([page.waitForURL(u => u.searchParams.get('source_page') === id), page.keyboard.press('Enter')]);
             const expected = new URLSearchParams(query);
             expected.delete('before');
             expected.set('source_page', id);
