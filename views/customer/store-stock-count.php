@@ -38,6 +38,22 @@ $renderRetained=static function(array $value,array $options):void {
     }
     ?></ul><h3 class="h6">Private count note</h3><p class="text-break" style="white-space:pre-wrap"><?= e((string)($value['note']??'')) ?></p></section><?php
 };
+$renderCountOverview=static function(array $countRows,string $label):void {
+    $totals=['Counted options'=>count($countRows),'Increases'=>0,'Decreases'=>0,'Unchanged'=>0];
+    foreach($countRows as $r) {
+        $category=$r['delta']==='0'?'Unchanged':(str_starts_with($r['delta'],'-')?'Decreases':'Increases');
+        ++$totals[$category];
+    }
+    ?><section class="mb-4" aria-labelledby="stock-count-overview-heading">
+        <h2 class="h5" id="stock-count-overview-heading"><?= e($label) ?></h2>
+        <p>These totals describe option records, not total units.</p>
+        <dl class="stock-count-overview mb-0">
+            <?php foreach($totals as $category=>$total): ?><div class="card"><div class="card-body">
+                <dt><?= e($category) ?></dt><dd class="fs-4 fw-semibold mb-0"><?= $total ?></dd>
+            </div></div><?php endforeach; ?>
+        </dl>
+    </section><?php
+};
 $hiddenIntent=static function(array $value)use($countSearch,$countStock):void {
     foreach(['website_id','product_revision','operation_key','note'] as $field) { ?><input type="hidden" name="<?= e($field) ?>" value="<?= e((string)($value[$field]??'')) ?>"><?php }
     foreach(($value['rows']??[]) as $id=>$r) {
@@ -48,7 +64,7 @@ $hiddenIntent=static function(array $value)use($countSearch,$countStock):void {
 };
 ?>
 <div class="site-workspace store-stock-count">
-    <style>.store-stock-count .site-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;overflow-wrap:anywhere}.store-stock-count :is(input.form-control,.form-select){min-height:44px}.store-stock-count summary{min-height:44px;cursor:pointer;padding-block:.5rem}</style>
+    <style>.store-stock-count .site-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;overflow-wrap:anywhere}.store-stock-count :is(input.form-control,.form-select){min-height:44px}.store-stock-count summary{min-height:44px;cursor:pointer;padding-block:.5rem}.store-stock-count .stock-count-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.75rem}.store-stock-count .stock-count-overview dt{overflow-wrap:anywhere}</style>
     <?php require __DIR__.'/partials/store-workspace.php'; ?>
     <p><a class="site-link" href="<?= e($variantsPath) ?>">Back to variants and stock</a></p>
     <?php if($notice!==''): ?><section class="alert alert-warning" role="alert" tabindex="-1" autofocus><h2 class="h5">Keep these counts</h2><p><?= e($notice) ?></p><a class="site-link" href="<?= e($countBase) ?>" target="_blank" rel="noopener noreferrer">Compare fresh saved stock in another tab</a></section><?php endif; ?>
@@ -58,12 +74,14 @@ $hiddenIntent=static function(array $value)use($countSearch,$countStock):void {
         <?php if(isset($receiptId)): ?><p><strong>Stock count #<?= e($receiptId) ?></strong></p><?php endif; ?>
         <p role="status">This receipt records a completed count. Current stock may have changed since it was recorded.</p>
         <dl><dt>Product</dt><dd><?= e($receipt['productName']) ?></dd><dt>Recorded at UTC</dt><dd><?= e($receipt['recordedAt']) ?></dd><dt>Private count note</dt><dd class="text-break" style="white-space:pre-wrap"><?= e($receipt['note']) ?></dd></dl>
+        <?php $renderCountOverview($receipt['rows'],'Recorded count overview'); ?>
         <ul class="list-unstyled vstack gap-3">
             <?php foreach($receipt['rows'] as $r): ?><li class="card"><div class="card-body"><h2 class="h5"><?= e($r['name']) ?></h2><p>SKU <?= e($r['sku']) ?></p><p>Recorded before <?= e($r['before']) ?> → Counted <?= e($r['count']) ?> · Difference <?= e($r['delta']) ?></p><p>Saved revision <?= e($r['newRevision']) ?><?= $r['before']===$r['count']?' · Unchanged; no stock edit was needed.':'' ?></p><a class="site-link" href="<?= e($variantsPath.'/'.$r['id'].'/stock-history') ?>">View this option’s saved stock history</a></div></li><?php endforeach; ?>
         </ul><a class="btn btn-outline-primary" href="<?= e($countBase) ?>">Start a separate stock count</a>
     <?php elseif($countMode==='review'): ?>
         <p><strong>Nothing has been changed.</strong> Review these counts for <?= e($product['name']) ?>. Blank options remain untouched. The counts below will be applied together, or none will be applied if saved stock changes.</p>
         <dl><dt>Private count note</dt><dd class="text-break" style="white-space:pre-wrap"><?= e($note) ?></dd></dl>
+        <?php $renderCountOverview($countRows,'Reviewed count overview'); ?>
         <ul class="list-unstyled vstack gap-3">
             <?php foreach($countRows as $r): ?><li class="card"><div class="card-body"><h2 class="h5"><?= e($r['name']) ?></h2><p>SKU <?= e($r['sku']) ?></p><p>Saved <?= e($r['before']) ?> → Counted <?= e($r['count']) ?> · Difference <?= e($r['delta']) ?></p></div></li><?php endforeach; ?>
         </ul>
