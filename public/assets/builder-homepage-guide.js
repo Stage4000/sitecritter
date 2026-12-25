@@ -323,7 +323,7 @@ export async function openGuide(opener) {
         }
     }
     function beforeLeave(event) {
-        if (!dirty || leaving) return;
+        if (!dialog.open || !dirty || leaving) return;
         event.preventDefault();
         event.returnValue = '';
     }
