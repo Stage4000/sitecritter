@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Support\FlashMessages;
+use App\Services\ForumCategoryFilters;
 use App\Services\ForumThreadChangeNotice;
 use App\Services\ForumThreadConflict;
 use App\Services\ForumThreadConflictReason;
@@ -118,13 +119,16 @@ final class ForumThreadController
                     $context['followupReturnQuery'] = http_build_query(['from'=>$returnScope] + $query,'','&',PHP_QUERY_RFC3986);
                 }
             }
-            if ($screen === 'move') {
+            $moveFilters = null;
+            if ($screen === 'move' && $threadId !== null) {
+                $moveFilters = ForumCategoryFilters::fromInput($request->input('q'), null, $request->input('before'));
                 $context['destinations'] = $this->app->forumCategories()->workspace(
-                    $customerId, $serviceId, null, $this->optionalId($request->input('before'))
+                    $customerId, $serviceId, null, null, $moveFilters
                 );
+                $context['moveFormPath'] = $moveFilters->moveUrl($serviceId, $threadId);
             }
 
-            return $this->editor($request, $screen, $customerId, $serviceId, $this->id($user['id'] ?? null), $threadId, $context);
+            return $this->editor($request, $screen, $customerId, $serviceId, $this->id($user['id'] ?? null), $threadId, $context, $moveFilters);
         } catch (DomainException) {
             return $this->unavailable(404);
         } catch (Throwable) {
@@ -133,7 +137,7 @@ final class ForumThreadController
     }
 
     /** @param array<string, mixed> $context */
-    private function editor(Request $request, string $screen, int $customerId, int $serviceId, int $actorId, ?int $threadId, array $context): Response
+    private function editor(Request $request, string $screen, int $customerId, int $serviceId, int $actorId, ?int $threadId, array $context, ?ForumCategoryFilters $moveFilters): Response
     {
         $action = $request->input('action');
         $showSubmitted = $request->method() === 'POST' && $action === 'save';
@@ -151,9 +155,9 @@ final class ForumThreadController
             'createKey' => $screen === 'new' ? bin2hex(random_bytes(16)) : '',
         ];
 
-        $status = 200;
+        $status = $moveFilters !== null && $moveFilters->errors !== [] ? 422 : 200;
         $notice = '';
-        if ($request->method() === 'POST') {
+        if ($request->method() === 'POST' && $status === 200) {
             $followupAction = in_array($action, ['finish-followup','reopen-followup'], true);
             $csrf = self::requestString($followupAction ? $request->bodyInput('_csrf') : $request->input('_csrf'));
             if ($followupAction && $request->bodyInput('action') !== $action) { $csrf = null; }

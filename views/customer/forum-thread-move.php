@@ -6,7 +6,7 @@ if (($template ?? null) === 'customer/forum-thread-move' && isset($scope) && $sc
     [$forumWorkspaceBack, $forumWorkspaceBase, $forumWorkspaceDescription, $forumWorkspaceHeadingId, $forumWorkspaceSection] = $scope('forumWorkspaceBack', 'forumWorkspaceBase', 'forumWorkspaceDescription', 'forumWorkspaceHeadingId', 'forumWorkspaceSection');
     [$forumWorkspaceSelected, $forumWorkspaceTab, $forumWorkspaceTabLabel, $forumWorkspaceTabUrl, $forumWorkspaceTabs] = $scope('forumWorkspaceSelected', 'forumWorkspaceTab', 'forumWorkspaceTabLabel', 'forumWorkspaceTabUrl', 'forumWorkspaceTabs');
     [$forumWorkspaceTitle, $forumWorkspaceTool, $forumWorkspaceTools, $hasMessage, $isolatedSiteNavigationSection] = $scope('forumWorkspaceTitle', 'forumWorkspaceTool', 'forumWorkspaceTools', 'hasMessage', 'isolatedSiteNavigationSection');
-    [$message, $movePath, $notice, $option, $reloadRequired] = $scope('message', 'movePath', 'notice', 'option', 'reloadRequired');
+    [$message, $moveFormPath, $movePath, $notice, $option, $reloadRequired] = $scope('message', 'moveFormPath', 'movePath', 'notice', 'option', 'reloadRequired');
     [$service, $siteNavCurrentAttribute, $siteNavDescendant, $siteNavGroup, $siteNavGroupKey] = $scope('service', 'siteNavCurrentAttribute', 'siteNavDescendant', 'siteNavGroup', 'siteNavGroupKey');
     [$siteNavGroupMarkup, $siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder] = $scope('siteNavGroupMarkup', 'siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder');
     [$siteNavSection, $siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups] = $scope('siteNavSection', 'siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups');
@@ -17,6 +17,8 @@ if (($template ?? null) === 'customer/forum-thread-move' && isset($scope) && $sc
 ?><?php
 $threadPath = '/services/' . (int) $service['id'] . '/forum/threads/' . (int) $thread['id'];
 $movePath = $threadPath . '/move';
+$moveFilters = $destinations['categoryFilters'] ?? \App\Services\ForumCategoryFilters::fromInput();
+$moveFormPath = $moveFormPath ?? $moveFilters->moveUrl((int)$service['id'], (int)$thread['id']);
 ?>
 <div class="site-workspace forum-workspace">
     <?php
@@ -30,22 +32,43 @@ $movePath = $threadPath . '/move';
     <?php if ($notice !== ''): ?>
         <div class="alert alert-warning" role="alert">
             <p class="mb-0"><?= e($notice) ?></p>
-            <?php if ($reloadRequired): ?><a class="site-link mt-2" href="<?= e($movePath) ?>">Review current categories</a><?php endif; ?>
+            <?php if ($reloadRequired): ?><a class="site-link mt-2" href="<?= e($moveFilters->moveUrl((int)$service['id'], (int)$thread['id'], null, false)) ?>">Review current categories</a><?php endif; ?>
         </div>
     <?php endif; ?>
 
-    <?php if (!$reloadRequired): $canMoveOnPage = false; ?>
+    <?php if (!$reloadRequired): ?>
+        <form method="get" action="<?= e($movePath) ?>" class="card card-body mb-4" role="search" aria-label="Find move destinations">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-sm">
+                    <label for="forum-move-search" class="form-label">Category name</label>
+                    <input class="form-control" type="search" name="q" id="forum-move-search" maxlength="80" value="<?= e($moveFilters->searchValue) ?>" aria-describedby="forum-move-search-help<?= isset($moveFilters->errors['q'])?' forum-move-errors':'' ?>"<?= isset($moveFilters->errors['q'])?' aria-invalid="true"':'' ?>>
+                </div>
+                <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Find categories</button></div>
+                <?php if ($moveFilters->active() || $moveFilters->errors !== []): ?><div class="col-auto"><a class="site-link" href="<?= e($movePath) ?>">Clear search</a></div><?php endif; ?>
+            </div>
+            <p class="small mb-0 mt-2" id="forum-move-search-help">Search saved category names, including older pages. Only active destinations other than the current category can be selected.</p>
+        </form>
+        <?php if ($moveFilters->errors !== []): ?>
+            <div class="alert alert-warning" role="alert" id="forum-move-errors">
+                <p class="mb-1"><strong>Correct the search to see category choices.</strong> No destination was selected or moved.</p>
+                <?php foreach ($moveFilters->errors as $filterError): ?><p class="mb-1"><?= e($filterError) ?></p><?php endforeach; ?>
+            </div>
+        <?php else: $canMoveOnPage = false; ?>
+        <p class="small"><?= count($destinations['categories']) ?> <?= count($destinations['categories']) === 1?'category':'categories' ?> on this page</p>
         <ul class="list-unstyled d-grid gap-2">
             <?php foreach ($destinations['categories'] as $option): ?>
                 <li class="card card-body d-flex flex-row flex-wrap justify-content-between align-items-center gap-2">
-                    <span><?= e($option['name']) ?></span>
+                    <div class="flex-grow-1 text-break" style="min-width:0">
+                        <h2 class="h6 mb-1"><?= e($option['name']) ?></h2>
+                        <?php if (($option['description'] ?? '') !== ''): ?><p class="mb-0" style="white-space:pre-wrap"><?= e($option['description']) ?></p><?php endif; ?>
+                    </div>
                     <?php if ($option['id'] === $category['id']): ?>
                         <span class="badge text-bg-secondary">Current category</span>
                     <?php elseif ($option['archived']): ?>
                         <span class="badge text-bg-secondary">Archived</span>
                     <?php else: ?>
                         <?php $canMoveOnPage = true; ?>
-                        <form method="post" action="<?= e($movePath) ?>" class="m-0">
+                        <form method="post" action="<?= e($moveFormPath) ?>" class="m-0">
                             <?= csrf_input() ?>
                             <input type="hidden" name="action" value="move">
                             <input type="hidden" name="thread_revision" value="<?= (int) $thread['revision'] ?>">
@@ -58,10 +81,11 @@ $movePath = $threadPath . '/move';
                 </li>
             <?php endforeach; ?>
         </ul>
-        <?php if (!$canMoveOnPage): ?><p>No active destinations on this page. Browse other categories or <a href="/services/<?= (int) $service['id'] ?>/forum">manage categories</a>.</p><?php endif; ?>
+        <?php if (!$canMoveOnPage): ?><p>No active destinations on this page. <?= $moveFilters->active()?'Try another category name or clear the search.':'Browse other categories.' ?> You can also <a href="/services/<?= (int) $service['id'] ?>/forum">manage categories</a>.</p><?php endif; ?>
+        <nav aria-label="Category choices" class="d-flex flex-wrap gap-3">
+            <?php if ($destinations['before'] !== null): ?><a class="site-link" href="<?= e($moveFilters->moveUrl((int)$service['id'], (int)$thread['id'], null, false)) ?>">Newest categories</a><?php endif; ?>
+            <?php if ($destinations['nextBefore'] !== null): ?><a class="site-link" href="<?= e($moveFilters->moveUrl((int)$service['id'], (int)$thread['id'], $destinations['nextBefore'])) ?>">Older categories</a><?php endif; ?>
+        </nav>
+        <?php endif; ?>
     <?php endif; ?>
-    <nav aria-label="Category choices">
-        <?php if (!$reloadRequired && $destinations['before'] !== null): ?><a class="site-link" href="<?= e($movePath) ?>">Newest categories</a><?php endif; ?>
-        <?php if (!$reloadRequired && $destinations['nextBefore'] !== null): ?><a class="site-link" href="<?= e($movePath) ?>?before=<?= (int) $destinations['nextBefore'] ?>">Older categories</a><?php endif; ?>
-    </nav>
 </div>
