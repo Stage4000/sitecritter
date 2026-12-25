@@ -59,10 +59,27 @@ for (const [width, javaScriptEnabled] of [[390, true], [1440, true], [390, false
             assert.equal(await preview.locator('#publication-timezone').inputValue(), zone);
         };
         await check('2026-03-08T02:30', 'America/New_York', /does not exist/);
+        assert.equal(await preview.locator('[data-time-offset]').count(),0);
         await check('2026-11-01T01:30', 'America/New_York', /happens more than once/);
         assert.equal(await preview.locator('[role="status"] time').count(), 2);
+        assert.deepEqual(await preview.locator('[data-time-offset]').allTextContents(),['UTC-04:00','UTC-05:00']);
+        assert.deepEqual(await preview.locator('[role="status"] time').evaluateAll(rows=>rows.map(row=>row.dateTime)),['2026-11-01T05:30:00Z','2026-11-01T06:30:00Z']);
+        assert.match(await preview.locator('[role="status"]').innerText(),/Occurrence 1.*?UTC-04:00/s);
+        assert.match(await preview.locator('[role="status"]').innerText(),/Occurrence 2.*?UTC-05:00/s);
+        await preview.evaluate(()=>document.documentElement.style.fontSize='200%');
+        assert.equal(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await preview.evaluate(()=>document.documentElement.style.fontSize='');
+        await check('2026-04-05T01:45','Australia/Lord_Howe',/happens more than once/);
+        assert.deepEqual(await preview.locator('[data-time-offset]').allTextContents(),['UTC+11:00','UTC+10:30']);
+        assert.equal(await preview.locator('form[method="post"]').count(),0);
+
         await check('2099-12-01T17:00', 'UTC', /2099-12-01T17:00:00Z/);
+        assert.equal(await preview.locator('[data-time-offset]').innerText(),'UTC+00:00');
+        await check('1890-01-01T12:00','Europe/Paris',/1890-01-01T11:50:39Z/);
+        assert.equal(await preview.locator('[data-time-offset]').innerText(),'UTC+00:09:21');
+
         await check('2099-12-01T17:00', 'Asia/Kathmandu', /2099-12-01T11:15:00Z/);
+        assert.equal(await preview.locator('[data-time-offset]').innerText(),'UTC+05:45');
         await Promise.all([preview.waitForNavigation(), preview.getByRole('link', { name: 'Cancel time check', exact: true }).press('Enter')]);
         await preview.waitForFunction(() => !location.search.includes('check='));
         assert.equal(await preview.locator('[role="status"]').count(), 0);
