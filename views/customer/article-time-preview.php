@@ -26,6 +26,12 @@ $plan = $publicationPlan ?? null;
 $planVersion = $plan['version'] ?? 0;
 $revision = $article['revision'] ?? null;
 $planPath = '/services/' . (int) $service['id'] . '/articles/' . $articleId . '/publication-plan';
+$timeOffset = static function (int $seconds): string {
+    $absolute = abs($seconds);
+    $label = sprintf('UTC%s%02d:%02d', $seconds < 0 ? '-' : '+', intdiv($absolute, 3600), intdiv($absolute % 3600, 60));
+    return $absolute % 60 === 0 ? $label : $label . sprintf(':%02d', $absolute % 60);
+};
+
 ?>
 <div class="site-workspace">
 <p><?= e($website['name']) ?></p><h1>Check a publication time</h1>
@@ -68,7 +74,10 @@ $planPath = '/services/' . (int) $service['id'] . '/articles/' . $articleId . '/
 <h2 id="time-result-heading">Time check result</h2>
 <p>Entered time: <strong><?= e($localTime) ?></strong> in <strong><?= e($timezone) ?></strong>.</p>
 <?php if ($timeResult['status'] === 'unique'): ?>
-<p>This time has one UTC interpretation: <time datetime="<?= e($timeResult['instants'][0]['utc']) ?>"><?= e($timeResult['instants'][0]['utc']) ?></time>.</p>
+<p>This time has one UTC interpretation: <time datetime="<?= e($timeResult['instants'][0]['utc']) ?>" style="overflow-wrap:anywhere"><?= e($timeResult['instants'][0]['utc']) ?></time>.</p>
+<?php if (is_int($timeResult['instants'][0]['offsetSeconds'] ?? null)): ?>
+<p>Clock offset at this time: <strong data-time-offset><?= e($timeOffset($timeResult['instants'][0]['offsetSeconds'])) ?></strong>.</p>
+<?php endif; ?>
 <p><?= e(match ($timeResult['relativeToNow']) {
     'past' => 'This time is in the past.',
     'present' => 'This time matches the reference clock.',
@@ -78,7 +87,14 @@ $planPath = '/services/' . (int) $service['id'] . '/articles/' . $articleId . '/
 <p><strong>This local time does not exist because the clocks change.</strong> Choose another time and check again. We have not moved your time forward.</p>
 <?php else: ?>
 <p><strong>This local time happens more than once because the clocks change.</strong> No occurrence has been selected. Choose a time outside the repeated period and check again.</p>
-<ul><?php foreach ($timeResult['instants'] as $instant): ?><li><time datetime="<?= e($instant['utc']) ?>"><?= e($instant['utc']) ?></time></li><?php endforeach; ?></ul>
+<ol class="list-unstyled d-grid gap-2 mb-0">
+<?php foreach ($timeResult['instants'] as $occurrence=>$instant): ?>
+    <li class="border rounded p-3" style="overflow-wrap:anywhere">
+        <p class="fw-semibold mb-1">Occurrence <?= (int) $occurrence + 1 ?><?php if (is_int($instant['offsetSeconds'] ?? null)): ?> · <span data-time-offset><?= e($timeOffset($instant['offsetSeconds'])) ?></span><?php endif; ?></p>
+        <time datetime="<?= e($instant['utc']) ?>"><?= e($instant['utc']) ?></time>
+    </li>
+<?php endforeach; ?>
+</ol>
 <?php endif; ?>
 </section>
 <?php if ($revision !== null && ($planActionsAllowed ?? false) && $timeResult['status'] === 'unique' && $timeResult['relativeToNow'] === 'future'): ?>
