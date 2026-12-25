@@ -61,15 +61,24 @@ $credentialRows = [
                 <input class="form-control" type="number" id="namesilo-markup" name="namesilo_markup" min="0" max="100" step="0.01" value="<?= e($namesiloMarkup ?? '') ?>" placeholder="Not set" aria-describedby="namesilo-markup-help">
                 <p class="form-text mb-0" id="namesilo-markup-help">Applies to standard domain price estimates. It does not change existing subscriptions or start the pricing sync.</p>
                 <?php if (!empty($namesiloExampleRates)): ?>
-                    <details class="mt-3">
+                    <details class="mt-3" data-markup-preview data-saved-markup="<?= e($namesiloMarkup) ?>">
                         <summary class="fw-semibold py-2">Standard .com example from the latest price sync</summary>
-                        <dl class="mb-0">
+                        <p class="fw-semibold mb-1">Saved markup: <?= e($namesiloMarkup) ?>%</p>
+                        <p class="small text-muted mb-3">Saved estimates use the last loaded standard .com costs and saved markup. They do not change until settings are saved and this page reloads. These are examples, not live quotes or existing subscription prices.</p>
+                        <p class="small fw-semibold" data-markup-draft-note role="status" hidden></p>
+                        <dl class="d-flex flex-wrap gap-2 mb-0">
                             <?php foreach ($namesiloExampleRates as $operation => $rate): ?>
-                                <dt><?= e($operation) ?></dt>
-                                <dd>Cost: $<?= e($rate['cost']) ?>. Estimate: $<?= e($rate['estimate']) ?>. Updated <?= e($rate['fetched_at']) ?>.</dd>
+                                <div class="border rounded bg-body p-3 flex-grow-1" style="min-width:min(100%,13rem)" data-markup-rate data-cost="<?= e($rate['cost']) ?>">
+                                    <dt class="mb-2"><?= e($operation) ?></dt>
+                                    <dd class="small mb-1">Cached cost: $<?= e($rate['cost']) ?></dd>
+                                    <dd class="mb-1">Saved estimate: <strong data-markup-saved-estimate>$<?= e($rate['estimate']) ?></strong></dd>
+                                    <dd class="mb-1" data-markup-draft-row hidden>Draft estimate: <strong data-markup-draft-estimate></strong></dd>
+                                    <dd class="small text-muted mb-0">Updated <?= e($rate['fetched_at']) ?></dd>
+                                </div>
                             <?php endforeach; ?>
                         </dl>
                     </details>
+                    <script src="/assets/platform-markup-preview.js" defer></script>
                 <?php endif; ?>
             </fieldset>
 

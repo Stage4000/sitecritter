@@ -53,6 +53,7 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
             return route.fulfill({contentType:'text/html',body:readFileSync(resolve(directory,invoiceDestination.file),'utf8')});
         if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: html });
         // Dedicated inbox scripts and all action endpoints stay unavailable.
+        if (url.pathname==='/assets/platform-markup-preview.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/platform-markup-preview.js',import.meta.url))});
         if (url.pathname.endsWith('.js')) return route.abort();
         return route.fulfill({ status: 204 });
     });
@@ -234,6 +235,52 @@ test('Staff domain expiry links to the exact saved record and retains paging on 
     assert.equal(await record.evaluate(el => el === document.activeElement), true);
     assert.equal(await page.locator('.site-admin form').count(), 0);
     assert.deepEqual(await audit(page, 'dark'), []);
+});
+
+for (const [width,theme,javascript] of [[320,'dark',false],[390,'dark',true],[1440,'light',true]]) test('saved and unsaved domain markup estimates remain distinct at '+width+'px',async t=>{
+    const entry=entries.find(e=>e.view==='admin/platform-settings');
+    const page=await open(t,entry,{width,theme,javascript});
+    const input=page.getByRole('spinbutton',{name:'NameSilo markup (%)'});
+    const details=page.locator('details').filter({hasText:'Standard .com example from the latest price sync'});
+    await details.locator('summary').press('Enter');
+    assert.match(await details.innerText(),/Saved markup: 10\.00%/);
+    assert.match(await details.innerText(),/Saved estimate: \$11\.06/);
+    const saved=await details.locator('[data-markup-saved-estimate]').allTextContents();
+    assert.deepEqual(saved,['$11.06','$13.15','$11.44']);
+    const draft=details.locator('[data-markup-draft-estimate]');
+    await input.fill('12.50');
+    if(javascript){
+        assert.deepEqual(await draft.allTextContents(),['$11.31','$13.44','$11.70']);
+        assert.equal(await draft.filter({visible:true}).count(),3);
+        assert.match(await details.locator('[data-markup-draft-note]').innerText(),/Unsaved preview.*12\.50%/);
+        await input.fill('0');
+        assert.deepEqual(await draft.allTextContents(),['$10.05','$11.95','$10.40']);
+        await input.fill('100');
+        assert.deepEqual(await draft.allTextContents(),['$20.10','$23.90','$20.80']);
+        for(const invalid of ['101','1e1','12.345','']){
+            await input.fill(invalid);
+            assert.equal(await draft.filter({visible:true}).count(),0);
+            assert.match(await details.locator('[data-markup-draft-note]').innerText(),/No draft estimate/);
+        }
+        // Synthetic upper-bound and malformed cached-cost pairs; never rewrite real saved data.
+        const lastRate=details.locator('[data-markup-rate]').last();
+        await lastRate.evaluate(el=>el.dataset.cost='600000.00');
+        await input.fill('100');
+        assert.equal(await draft.last().innerText(),'Unavailable at this markup');
+        await lastRate.evaluate(el=>el.dataset.cost='invalid');
+        await input.fill('50');
+        assert.equal(await draft.last().innerText(),'Unavailable');
+        await lastRate.evaluate(el=>el.dataset.cost='10.40');
+        await input.fill('10.00');
+        assert.equal(await draft.filter({visible:true}).count(),0);
+    }else{
+        assert.equal(await draft.filter({visible:true}).count(),0);
+    }
+    assert.deepEqual(await details.locator('[data-markup-saved-estimate]').allTextContents(),saved);
+    assert.equal(await page.locator('input[name=current_password]').inputValue(),'');
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(await audit(page,theme),[]);
 });
 
 test('Forced colors preserve staff form focus and named scroll regions', async t => {
