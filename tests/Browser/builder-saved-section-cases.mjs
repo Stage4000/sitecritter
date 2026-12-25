@@ -163,7 +163,7 @@ export function registerSavedSectionTests({environment, origin, base, builder, k
 
     test('Compare responsive transition keeps focus visible and mounted frames', async t => {
         const e = await environment(t, 1440, 'light', true);
-        const {page, fixture, responses} = e;
+        const {page, fixture, responses, controls} = e;
         await capture(e, 'Planning cards');
         await capture(e, 'Advice & next steps', 1);
         await page.goto(origin + base + '?q=Home');
@@ -171,11 +171,27 @@ export function registerSavedSectionTests({environment, origin, base, builder, k
         const links=await page.locator('.section-choice [data-section-detail]').evaluateAll(items=>items.map(a=>a.href));
         const req=()=>responses.filter(row=>row.path?.includes('/preview?revision=')).length;
         const initial=req();
-        await button(page, 'Quick preview of Advice & next steps').press('Enter');
+        // The first preview must be verified before Compare becomes actionable.
+        // Hold that response deliberately so a fast local fixture cannot hide the race.
+        let releaseFirst;
+        const gate = new Promise(resolve => { releaseFirst = resolve; });
+        controls.previewGate = gate;
+        t.after(() => releaseFirst());
         const dialog=page.getByRole('dialog',{name:'Quick preview'});
-        await button(dialog,'Compare').press('Enter');
+        const compareButton=button(dialog,'Compare');
         const panes=dialog.locator('.section-browser-sample');
         const first=panes.first(), second=panes.nth(1);
+        try {
+            await keyboard(page, button(page, 'Quick preview of Advice & next steps'));
+            await compareButton.waitFor({state:'visible'});
+            assert.equal(await compareButton.isDisabled(), true, 'first preview has not verified');
+            assert.equal(await first.getByRole('link').count(), 0, 'unverified preview has no destination action');
+        } finally {
+            releaseFirst();
+        }
+        await first.getByRole('link').waitFor();
+        await compareButton.and(dialog.locator(':enabled')).waitFor({state:'visible'});
+        await keyboard(page, compareButton);
         await second.getByRole('link').waitFor();
         const frameA=await first.locator('iframe').elementHandle(), frameB=await second.locator('iframe').elementHandle();
         assert.equal(req(),initial+2);

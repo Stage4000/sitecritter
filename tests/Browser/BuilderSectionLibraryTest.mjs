@@ -12,7 +12,7 @@ before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROM
 async function environment(t,width=390,theme='light',javascript=false,syntheticCatalog=false){
  const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/builder-section-library-fixture.php')]);const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='',pending=Promise.resolve();child.stderr.on('data',v=>stderr+=v);const complete=once(child,'exit');const ready=JSON.parse((await lines.next()).value);assert.equal(ready.ready,true);
  const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);const result=JSON.parse(line.value);return{...result,body:Buffer.from(result.bodyBase64,'base64').toString('utf8')};});pending=next.catch(()=>{});return next;};
- const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript}),responses=[],posts=[],errors=[],unexpected=[];
+ const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript}),responses=[],posts=[],errors=[],unexpected=[],controls={previewGate:null};
  t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await complete)[0],0,stderr);assert.equal(stderr,'');assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);});
  await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
  if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
@@ -28,11 +28,14 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
  if(/^\/assets\/builder-demos\/(?:(?:studio|advisory|table|stay|auto)-(?:hero|detail)|block-layouts-[1-9]\d*)\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
  if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/download|\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
+ if(controls.previewGate && url.pathname.endsWith('/preview') && url.searchParams.has('revision')){
+  const gate=controls.previewGate;controls.previewGate=null;await gate;
+ }
  const input=url.pathname===ready.photo?{photo:true}:{method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||'',headers:{HTTP_ACCEPT:request.headers().accept||'',HTTP_X_REQUESTED_WITH:request.headers()['x-requested-with']||''}};
  const response=await fixture(input),record={...input,response};responses.push(record);if(request.method()==='POST')posts.push(record);
  if(response.headers.Location){const next=new URL(response.headers.Location,url);assert.equal(next.origin,origin);return route.fulfill({status:200,headers:{refresh:'0; url='+next.href},body:''});}
  return route.fulfill({status:response.status,headers:response.headers,body:Buffer.from(response.bodyBase64,'base64')});});
- const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(7000);return{page,context,fixture,responses,posts,ready,width,theme};
+ const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(7000);return{page,context,fixture,responses,posts,ready,width,theme,controls};
 }
 async function tabTo(page,target,large=true){await target.scrollIntoViewIfNeeded();for(let n=0;n<180&&!await target.evaluate(e=>e===document.activeElement);n++)await page.keyboard.press('Tab');assert.equal(await target.evaluate(e=>e===document.activeElement),true,'native keyboard reaches task control');if(large)assert.ok((await target.boundingBox()).height>=44,'task target at least44px');}
 async function keyboard(page,target,large=true){await tabTo(page,target,large);await page.keyboard.press('Enter');}
