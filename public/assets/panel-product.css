@@ -97,7 +97,8 @@
 }
 .site-dashboard-group + .site-dashboard-group { margin-top: 1.75rem; }
 .site-dashboard-group > h3 { color: var(--dash-muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .035em; }
-.site-product-panel .site-navigation .site-navigation-wide { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+/* Keep four equal slots in a normal work area, and fewer when text grows. */
+.site-product-panel .site-navigation .site-navigation-wide { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8.5rem, (100% - 3.75rem) / 4)), 1fr)); width: 100%; }
 .site-product-panel .site-navigation { border-block: 1px solid var(--dash-edge); padding-block: .85rem; }
 .site-service-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 1rem 0; margin-bottom: 1.5rem; border-block: 1px solid var(--dash-edge); gap: 1rem; }
 .site-service-summary dt { margin: 0; font-size: .75rem; font-weight: 500; color: var(--dash-muted); }
