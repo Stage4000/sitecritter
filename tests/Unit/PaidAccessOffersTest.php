@@ -86,6 +86,28 @@ return [
             test_assert_same($writes,(int)$db->query('SELECT total_changes()')->fetchColumn());
         });
     },
+    'Offer page references distinguish duplicate titles and preserve only the saved reference after removal' => static function (): void {
+        with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $base='/services/10/paid-access';
+            $db->prepare('UPDATE website_pages SET title=? WHERE id IN (?,?)')
+                ->execute(['Shared lesson title',$fixture->homePageId,$fixture->contactPageId]);
+            $new=$send('GET',$base.'/new')['body'];
+            test_assert_true(str_contains($new,'/ · Page #'.$fixture->homePageId));
+            test_assert_true(str_contains($new,'/contact · Page #'.$fixture->contactPageId));
+            test_assert_true(!str_contains($new,'/external · Page #134'));
+            $input=paid_access_offer_input($fixture->homePageId,['pages'=>[(string)$fixture->homePageId,(string)$fixture->contactPageId]]);
+            test_assert_same(302,$send('POST',$base.'/new',$input)['status']);
+            $review=$send('GET',$base.'/1/review')['body'];
+            test_assert_true(str_contains($review,'/contact · Page #'.$fixture->contactPageId));
+            $db->prepare('DELETE FROM website_pages WHERE id=?')->execute([$fixture->contactPageId]);
+            $before=$db->query('SELECT total_changes()')->fetchColumn();
+            $removed=$send('GET',$base.'/1/review')['body'];
+            test_assert_true(str_contains($removed,'Saved page #'.$fixture->contactPageId));
+            test_assert_true(!str_contains($removed,'/contact · Page #'.$fixture->contactPageId));
+            test_assert_same(404,$send('GET',$base.'/1/review',[],2)['status']);
+            test_assert_same($before,$db->query('SELECT total_changes()')->fetchColumn());
+        });
+    },
     'Paid Access keeps offers and page choices scoped to the enrolled site' => static function (): void {
         with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $base = '/services/10/paid-access';

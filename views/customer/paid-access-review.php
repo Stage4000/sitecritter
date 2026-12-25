@@ -15,6 +15,12 @@ if (($template ?? null) === 'customer/paid-access-review' && isset($scope) && $s
 use App\Services\PaidAccessOffers;
 
 $pageTitles = array_column($pages, 'title', 'id');
+$pagePaths = array_column($pages, 'slug', 'id');
+$renderPageReference = static function (int $pageId) use ($pageTitles, $pagePaths): void {
+    $available = array_key_exists($pageId, $pageTitles);
+    ?><span class="d-block text-break"><?= e((string) ($pageTitles[$pageId] ?? 'Unavailable page')) ?></span>
+    <span class="d-block small text-body-secondary text-break"><?php if ($available && !empty($pagePaths[$pageId])): ?><?= e((string)$pagePaths[$pageId]) ?> · <?php endif; ?><?= $available ? 'Page' : 'Saved page' ?> #<?= $pageId ?></span><?php
+};
 $missingPageCount = count(array_diff($offer['pages'], array_keys($pageTitles)));
 $previousOffer = $previousOffer ?? null;
 $addedPages = $previousOffer === null ? [] : array_diff($offer['pages'], $previousOffer['pages']);
@@ -40,9 +46,9 @@ if ($previousOffer !== null) {
         <p class="h4"><?= e(PaidAccessOffers::formatPrice((int) $offer['amount_minor']) . ' ' . $offer['currency']) ?></p>
         <p><?= e(PaidAccessOffers::TERMS[$offer['term']]) ?></p>
         <h3 class="h5">Pages included</h3>
-        <ul class="mb-0">
+        <ul class="list-unstyled vstack gap-2 mb-0" aria-label="Included saved pages">
             <?php foreach ($offer['pages'] as $pageId): ?>
-                <li><?= e((string) ($pageTitles[$pageId] ?? 'Unavailable page')) ?></li>
+                <li class="border rounded px-3 py-2"><?php $renderPageReference((int)$pageId); ?></li>
             <?php endforeach; ?>
         </ul>
     </article>
@@ -69,10 +75,10 @@ if ($previousOffer !== null) {
                 <?php foreach (['Added pages'=>$addedPages,'Removed pages'=>$removedPages] as $label=>$ids): ?>
                     <?php if ($ids !== []): ?>
                         <h3 class="h6 mt-3"><?= e($label) ?></h3>
-                        <ul><?php foreach ($ids as $id): ?><li><?= e((string)($pageTitles[$id] ?? 'Unavailable page')) ?></li><?php endforeach; ?></ul>
+                        <ul class="list-unstyled vstack gap-2" aria-label="<?= e($label) ?>"><?php foreach ($ids as $id): ?><li class="border rounded px-3 py-2"><?php $renderPageReference((int)$id); ?></li><?php endforeach; ?></ul>
                     <?php endif; ?>
                 <?php endforeach; ?>
-                <?php if ($addedPages !== [] || $removedPages !== []): ?><p class="text-muted small mb-0">Page names reflect what is currently saved on this website.</p><?php endif; ?>
+                <?php if ($addedPages !== [] || $removedPages !== []): ?><p class="text-muted small mb-0">Page names and paths reflect what is currently saved on this website. An unavailable page retains only its saved reference.</p><?php endif; ?>
             <?php endif; ?>
         </details>
     <?php elseif (($comparisonAllowed ?? false) && (int)$offer['revision'] > 1): ?>

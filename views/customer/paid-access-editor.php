@@ -75,11 +75,14 @@ $cancelPath = $copiedOffer !== null ? $offersPath . '/' . (int) $copiedOffer['id
         <?php if ($pages !== []): ?>
             <fieldset class="mb-4" id="paid-offer-pages" tabindex="-1" aria-describedby="paid-offer-pages-hint">
                 <legend class="h5">Pages included</legend>
-                <p id="paid-offer-pages-hint">Choose at least one page, up to <?= PaidAccessOffers::MAX_PAGES ?>.</p>
+                <p id="paid-offer-pages-hint">Choose at least one page, up to <?= PaidAccessOffers::MAX_PAGES ?>. The saved path and page reference distinguish pages with the same name.</p>
                 <?php foreach ($pages as $row): ?>
                     <label class="border rounded p-2 px-3 mb-2 d-flex gap-3 align-items-start" style="min-height:44px">
                         <input type="checkbox" name="pages[]" class="form-check-input flex-shrink-0" value="<?= e((string) $row['id']) ?>" <?= in_array((string) $row['id'], $selectedPages, true) ? 'checked' : '' ?>>
-                        <span><?= e((string) $row['title']) ?></span>
+                        <span class="text-break">
+                            <span class="d-block fw-semibold"><?= e((string) $row['title']) ?></span>
+                            <span class="d-block small text-body-secondary"><?= !empty($row['slug']) ? e((string)$row['slug']) . ' · ' : '' ?>Page #<?= (int)$row['id'] ?></span>
+                        </span>
                     </label>
                 <?php endforeach; ?>
             </fieldset>
