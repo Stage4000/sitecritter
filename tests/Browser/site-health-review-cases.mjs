@@ -293,3 +293,210 @@ test('The launch guide fits short screens, doubled text and forced colors', asyn
     }
     await finish();
 });
+
+const savedPhone = {serviceId: 48, domainId: 2, websiteId: null, address: 'https://custom.example.test/'};
+
+async function phoneCheck(browser, width, height, theme, allowCode = true, record = savedPhone) {
+    const view = await open(browser, record.serviceId, width, height, theme);
+    const {page, panel} = view;
+    const requests = [];
+    const phone = panel.getByRole('dialog', {name: 'Test on your phone'});
+    const trigger = button(panel, 'Test on phone');
+    const path = origin + '/services/' + record.serviceId + '/connection?phone=1';
+    await page.route(origin + '/assets/site-health-qr.js?v=1', route => {
+        requests.push('code');
+        if (!allowCode) return route.abort();
+        return route.fulfill({contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/site-health-qr.js', import.meta.url))});
+    });
+    await page.route(path, route => {
+        const request = route.request();
+        requests.push([request.method(), request.headers().accept, request.headers().referer]);
+        return route.fulfill({json: record});
+    });
+    return {...view, phone, trigger, path, requests};
+}
+
+test('Phone check renders the saved public address locally, supports touch and keyboard and clears on close', async t => {
+    const browser = await launch(t);
+    for (const [width, height, theme] of [[320, 568, 'light'], [390, 844, 'dark'], [768, 960, 'light'],
+        [1200, 720, 'dark'], [1440, 900, 'light']]) {
+        const {page, panel, trigger, phone, requests, finish} = await phoneCheck(browser, width, height, theme);
+        await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+            value: {writeText: async text => { window.copied = text; }},
+        }));
+        await fits(page, 'before phone check at ' + width);
+        assert.deepEqual(requests, []);
+        if (width < 500) await trigger.tap();
+        else await trigger.press('Enter');
+        const canvas = phone.locator('canvas');
+        await phone.locator('.phone-scan:not([hidden])').waitFor({state: 'attached'});
+        assert.ok(await focused(button(phone, 'Close phone check')));
+        if (width < 500) {
+            assert.ok(await canvas.isHidden());
+            await button(phone, 'Show QR code').tap();
+            await button(phone, 'Close phone check').focus();
+        }
+        await canvas.waitFor();
+        assert.ok(await phone.evaluate(el => el.matches(':modal')));
+        assert.deepEqual(requests, [['GET', 'application/json', undefined], 'code']);
+        await fits(page, 'phone check at ' + width);
+        const link = phone.getByRole('link', {name: savedPhone.address});
+        assert.equal(await link.getAttribute('href'), savedPhone.address);
+        assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+        assert.equal(await link.getAttribute('target'), '_blank');
+        // Reference bitmap decoded independently with jsQR 1.4.0 to the exact saved address.
+        const pixels = await canvas.evaluate(async el => {
+            const rgba = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
+            const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', rgba));
+            return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        });
+        assert.equal(pixels, 'd298c93eadd2af838429813984e1db8321b6f462e37921e45b41905e441b840b');
+        await page.keyboard.press('Tab');
+        assert.ok(await focused(link));
+        await page.keyboard.press('Tab');
+        assert.ok(await focused(button(phone, 'Copy address')));
+        await page.keyboard.press('Enter');
+        await phone.getByText('Address copied.').waitFor();
+        assert.equal(await page.evaluate(() => window.copied), savedPhone.address);
+        await page.keyboard.press('Tab');
+        if (width < 500) {
+            assert.ok(await focused(button(phone, 'Hide QR code')));
+            await page.keyboard.press('Enter');
+            assert.ok(await canvas.isHidden());
+            await page.keyboard.press('Tab');
+        }
+        const tasks = phone.getByRole('checkbox');
+        assert.ok(await focused(tasks.first()));
+        await page.keyboard.press('Space');
+        assert.equal(await phone.locator('legend span').innerText(), '1 of 3');
+        if (width < 500) await tasks.last().tap();
+        else await tasks.last().press('Space');
+        assert.equal(await phone.locator('legend span').innerText(), '2 of 3');
+        await page.keyboard.press('Escape');
+        await phone.waitFor({state: 'hidden'});
+        assert.ok(await focused(trigger));
+        await trigger.press('Enter');
+        await phone.locator('.phone-scan:not([hidden])').waitFor({state: 'attached'});
+        assert.equal(await canvas.isVisible(), width >= 500);
+        assert.equal(await phone.locator('legend span').innerText(), '0 of 3');
+        assert.ok(!(await tasks.first().isChecked()));
+        assert.doesNotMatch(await phone.innerText(), /copied/);
+        await key(phone, 'Close phone check');
+        assert.ok(await focused(trigger));
+        assert.equal(requests.length, 3, 'each visit reads fresh records');
+        assert.doesNotMatch(await panel.locator('#site-launch-share-text').inputValue(), /https:|custom\.example/);
+        await finish();
+    }
+});
+
+test('Phone check withholds stale destinations and only retries on request', async t => {
+    const browser = await launch(t);
+    const {page, trigger, phone, path, requests, finish} = await phoneCheck(browser, 390, 760, 'dark');
+    await trigger.press('Enter');
+    await button(phone, 'Show QR code').waitFor();
+    await page.keyboard.press('Escape');
+    const failures = [
+        {status: 403, json: savedPhone}, {status: 409, json: {}},
+        {json: {...savedPhone, address: 'https://another.example.test/'}},
+        {json: {...savedPhone, serviceId: 49}}, {json: {...savedPhone, domainId: 3}},
+        {json: {...savedPhone, websiteId: 4}},
+    ];
+    for (const failure of failures) {
+        await page.route(path, route => route.fulfill(failure), {times: 1});
+        await trigger.press('Enter');
+        await button(phone, 'Reload checklist').waitFor();
+        assert.match(await phone.innerText(), /may have changed/);
+        assert.equal(await phone.getByRole('link').getAttribute('href'), '/services/48/connection');
+        assert.equal(await phone.locator('canvas:visible, .phone-address[href], input:visible').count(), 0);
+        assert.equal(await phone.locator('canvas').evaluate(c => c.width), 0);
+        assert.equal(await button(phone, 'Copy address').count(), 0);
+        assert.equal(requests.length, 2);
+        await page.keyboard.press('Escape');
+    }
+    for (const failure of [{status: 503, json: {}}, {contentType: 'text/html', body: '<p>Sign in</p>'},
+        {contentType: 'application/json', body: 'broken'}, null]) {
+        await page.route(path, route => failure ? route.fulfill(failure) : route.abort(), {times: 1});
+        if (await phone.isVisible()) await key(phone, 'Try again');
+        else await trigger.press('Enter');
+        await button(phone, 'Try again').waitFor();
+        assert.equal(await phone.locator('.phone-address[href]').count(), 0);
+    }
+    await key(phone, 'Try again');
+    await button(phone, 'Show QR code').waitFor();
+    assert.equal(requests.length, 3);
+    await finish();
+});
+
+test('Phone check leaves a selectable address if the encoder or clipboard is unavailable', async t => {
+    const browser = await launch(t);
+    const {page, trigger, phone, finish} = await phoneCheck(browser, 320, 568, 'dark', false);
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {value: undefined}));
+    await trigger.press('Enter');
+    await phone.getByText(/QR code unavailable/).waitFor();
+    await key(phone, 'Copy address');
+    await phone.getByText(/Copy command/).waitFor();
+    assert.equal(await page.evaluate(() => window.getSelection().toString()), savedPhone.address);
+    await fits(page, 'manual copy fallback');
+    await finish();
+});
+
+test('Phone check stays absent when the checklist withholds a visit or the customer is ineligible', async t => {
+    const browser = await launch(t);
+    for (const mode of [30, 40, 45, 52, 'held', 'changed']) {
+        const {panel, finish} = await open(browser, mode, 768, 960);
+        assert.equal(await button(panel, 'Test on phone').count(), 0);
+        assert.equal(await panel.locator('#launch-phone').count(), 0);
+        await finish();
+    }
+});
+
+test('Phone check preserves whole QR modules at the longest supported address on a narrow screen', async t => {
+    const browser = await launch(t);
+    const address = 'https://' + ('z'.repeat(63) + '.').repeat(3) + 'a'.repeat(56) + '.test/';
+    const record = {...savedPhone, serviceId: 53, address};
+    const {page, phone, trigger, finish} = await phoneCheck(browser, 320, 740, 'dark', true, record);
+    await page.emulateMedia({forcedColors: 'active'});
+    await page.addStyleTag({content: 'html {font-size: 150% !important}'});
+    await trigger.press('Enter');
+    await key(phone, 'Show QR code');
+    const canvas = phone.locator('canvas');
+    await canvas.waitFor();
+    assert.equal(await phone.locator('.phone-address').innerText(), address);
+    assert.deepEqual(await canvas.evaluate(el => [
+        el.width, el.clientWidth, el.clientHeight, getComputedStyle(el).forcedColorAdjust,
+    ]), [219, 219, 219, 'none']);
+    const overflow = await phone.evaluate(dialog => [...dialog.querySelectorAll('div,a,button,label'), dialog]
+        .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.className));
+    assert.deepEqual(overflow, []);
+    await finish();
+});
+
+test('Phone check ignores a delayed lookup and an old clipboard prompt after dismissal', async t => {
+    const browser = await launch(t);
+    const {page, phone, trigger, path, requests, finish} = await phoneCheck(browser, 768, 840, 'light');
+    let release;
+    const paused = new Promise(resolve => { release = resolve; });
+    await page.route(path, async route => {
+        await paused;
+        await route.fulfill({status: 409, json: {}}).catch(() => {});
+    }, {times: 1});
+    await Promise.all([page.waitForRequest(path), trigger.press('Enter')]);
+    await page.keyboard.press('Escape');
+    await trigger.press('Enter');
+    await phone.locator('canvas').waitFor();
+    release();
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+        value: {writeText: () => new Promise(resolve => { window.finishCopy = resolve; })},
+    }));
+    await key(phone, 'Copy address');
+    await page.waitForFunction(() => typeof window.finishCopy === 'function');
+    await page.keyboard.press('Escape');
+    await trigger.press('Enter');
+    await phone.locator('canvas').waitFor();
+    await page.evaluate(() => window.finishCopy());
+    assert.ok(await focused(button(phone, 'Close phone check')));
+    assert.equal(await phone.locator('.phone-details [role=status]').innerText(), '');
+    assert.equal(await phone.locator('.phone-address').innerText(), savedPhone.address);
+    assert.equal(requests.length, 3);
+    await finish();
+});

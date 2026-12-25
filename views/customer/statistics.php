@@ -280,6 +280,9 @@ require __DIR__ . '/partials/statistics-style.php';
                 <div>
                     <h2 id="statistics-trend">Traffic over time</h2>
                     <p>Page views by local date.</p>
+                    <?php if (!$blankChart): ?>
+                        <a href="#statistics-traffic-table">See exact daily page views</a>
+                    <?php endif; ?>
                 </div>
                 <?php if ($inspectDays): ?>
                     <div class="stats-day-controls" data-day-controls hidden>
@@ -412,7 +415,7 @@ require __DIR__ . '/partials/statistics-style.php';
                         <?php if ($isPrevious): ?>
                             <caption><?= e($period->previousStart->format('d M Y')) ?> – <?= e($previousEnd->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
                         <?php else: ?>
-                            <caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption>
+                            <caption>Selected period: <?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?>. — means unavailable, not zero.</caption>
                         <?php endif; ?>
                         <thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead>
                         <tbody>

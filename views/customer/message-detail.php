@@ -1,6 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/message-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$sourceForm] = $scope('sourceForm');
     [$alertAttention, $archiveView, $authUser, $before, $canChangeInbox] = $scope('alertAttention', 'archiveView', 'authUser', 'before', 'canChangeInbox');
     [$canEdit, $canExportMessages, $delivery_settings, $emailAlertFailedBeforeSending, $message] = $scope('canEdit', 'canExportMessages', 'delivery_settings', 'emailAlertFailedBeforeSending', 'message');
     [$messageArchiveView, $messageCanCall, $messageCanReplyByEmail, $messageDates, $messageDialNumber] = $scope('messageArchiveView', 'messageCanCall', 'messageCanReplyByEmail', 'messageDates', 'messageDialNumber');
@@ -190,6 +191,9 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         <p>To reply, copy a valid email address into your usual email app. Replying to the visitor is separate from a form alert.</p>
     <?php endif; ?>
     <div class="site-message-links">
+        <?php if (isset($sourceForm['position']) && empty($message['page_removed']) && $sourceForm['id'] === (int) ($message['recorded_page_id'] ?? 0)): ?>
+            <a href="<?= e($sourceForm['edit']) ?>">Edit current form in Builder</a>
+        <?php endif; ?>
         <?php if ((int)($message['recorded_page_id'] ?? 0) > 0): ?>
             <?php $samePageQuery = http_build_query(array_replace($messageListParameters, [
                 'before'=>null, 'source_page'=>(int)$message['recorded_page_id'],

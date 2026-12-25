@@ -12,6 +12,8 @@ export function registerReviewQueueCases({test, environment, startFixture, check
         const welcome = page.getByRole('region', {name:'No messages yet'});
         assert.ok((await welcome.boundingBox()).y < 560);
         assert.match(await welcome.innerText(), /Contact form/);
+        assert.doesNotMatch(await welcome.innerText(), /publish a page/);
+        assert.equal(await welcome.getByRole('link', {name:'View form pages'}).getAttribute('href'), list.path+'?form_pages=1#form-pages');
         assert.equal(await welcome.getByRole('link', {name:'Open Builder'}).getAttribute('href'), '/services/10/builder');
         assert.equal(await welcome.getByRole('link', {name:'Manage email alerts'}).getAttribute('href'), list.path+'/email-settings');
         assert.equal(await page.getByRole('link', start).count(), 0);
@@ -31,6 +33,110 @@ export function registerReviewQueueCases({test, environment, startFixture, check
         await welcome.getByRole('link', {name:'Manage email alerts'}).press('Enter');
         await page.waitForURL(inbox+'/email-settings');
         assert.deepEqual(unexpected, []);
+    });
+
+    test('The first message guide distinguishes a saved, published and subsequently paused form', async t => {
+        const {page, fixture, unexpected} = await environment(t, {width:390, javascript:true});
+        const initial = await fixture({...list, oneFormDraft:true});
+        const welcome = page.getByRole('region', {name:'No messages yet'});
+        const review = welcome.getByRole('link', {name:'Review saved website'});
+        const edit = welcome.getByRole('link', {name:'Edit form'});
+        await page.goto(inbox);
+        assert.match(await welcome.innerText(), /form is saved in Builder/);
+        assert.equal(await review.getAttribute('href'), '/services/10/builder/releases');
+        const target = await edit.getAttribute('href');
+        assert.match(target, /#design-5-review-\d+$/);
+        await fixture({...list, publishFixture:true});
+        await page.reload();
+        assert.match(await welcome.innerText(), /on the published page/);
+        assert.equal(await review.count(), 0);
+        assert.equal(await edit.getAttribute('href'), target);
+        await fixture({...list, pausedDraft:true});
+        await page.reload();
+        assert.match(await welcome.innerText(), /published page still includes this form/);
+        assert.match(await edit.getAttribute('href'), /#design-2-review-\d+$/);
+        await fixture({...list, publishFixture:true});
+        await page.reload();
+        assert.match(await welcome.innerText(), /form is paused/);
+        assert.equal(await review.count(), 0);
+        await checkWidth(page);
+        assert.deepEqual((await fixture(list)).state, initial.state);
+        assert.deepEqual(unexpected, []);
+    });
+
+    for (const [width, javascript] of [[320, false], [768, true], [1440, true]]) {
+        test('Form pages preserve the queue and open the exact saved block at '+width+'px', {timeout:30000}, async t => {
+            const {page, fixture, controls, unexpected} = await environment(t, {width, javascript});
+            await page.emulateMedia({colorScheme:width === 320 ? 'dark' : 'light'});
+            const seeded = await fixture({...list, seedInbox:true, seedInboxDates:true, seedAlertAttention:true, pausedDraft:true});
+            const writes = [];
+            page.on('request', req => { if (req.method() !== 'GET') writes.push(req.url()); });
+            const query = 'before=27&alerts=attention&q=Sample&received_from=2026-12-04&received_through=2026-12-06&review=needs&organize=1';
+            await page.goto(inbox+'?'+query);
+            await page.getByRole('link', {name:'Form pages', exact:true}).press('Enter');
+            const pages = page.getByRole('region', {name:'Form pages'});
+            await pages.waitFor();
+            const back = pages.getByRole('link', {name:'Back to messages'});
+            assert.equal(await back.getAttribute('href'), list.path+'?'+query);
+            assert.doesNotMatch(await page.content(), /Unpublished sample text|LongMessageWord|sample-visitor@example.test/);
+            const contact = pages.getByRole('listitem').filter({has:page.getByRole('heading', {name:'Contact'})});
+            assert.deepEqual(await contact.locator('dd').allInnerTexts(), ['Paused', 'Enabled']);
+            assert.deepEqual(await contact.locator('.form-page-counts strong').allTextContents(), ['27', '1']);
+            assert.deepEqual(await pages.locator('.form-page-counts strong').allTextContents(), ['0', '0', '27', '1']);
+            const edit = contact.getByRole('link', {name:'Edit form on Contact'});
+            const href = await edit.getAttribute('href');
+            const [, id, revision] = href.match(/^\/services\/10\/builder\/pages\/(\d+)#design-2-review-(\d+)$/);
+            assert.ok((await edit.boundingBox()).height >= 44);
+            await checkWidth(page);
+            await back.press('Enter');
+            await page.waitForURL(inbox+'?'+query);
+            await page.getByRole('link', {name:'Form pages', exact:true}).press('Enter');
+            await contact.getByRole('link', {name:'Messages from Contact'}).press('Enter');
+            await page.waitForURL(u => u.searchParams.get('source_page') === id);
+            const expected = new URLSearchParams(query);
+            expected.delete('before');
+            expected.set('source_page', id);
+            assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), Object.fromEntries(expected));
+            await page.locator('.site-inbox-page-filter').getByText('Contact', {exact:true}).waitFor();
+            await page.locator('#website-message-27').press('Enter');
+            const current = page.getByRole('link', {name:'Edit current form in Builder'});
+            assert.equal(await current.getAttribute('href'), href);
+            if (!javascript) {
+                await current.press('Enter');
+                await page.waitForURL(platformOrigin+href);
+                assert.equal(await page.locator('input[name=access_revision]').inputValue(), revision);
+            }
+            controls.enlargeText = true;
+            await page.goto(inbox+'?form_pages=1');
+            await checkWidth(page);
+            for (const text of [pages.getByRole('heading', {name:'Form pages'}), page.getByRole('link', {name:'Back to website tools'})]) {
+                assert.ok(await text.evaluate(el => el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) * 2.1),
+                    'With enlarged text, the heading and return link wrap by word.');
+            }
+            assert.deepEqual(writes, []);
+            assert.deepEqual((await fixture(list)).state, seeded.state);
+            assert.deepEqual(unexpected, []);
+        });
+    }
+
+    test('Form pages stay private and never point removed receipts at a replacement', async t => {
+        const fixture = startFixture(t);
+        const directory = {...list, queryString:'form_pages=1'};
+        const initial = await fixture({...directory, seedInbox:true});
+        assert.match(initial.headers['Cache-Control'], /private, no-store/);
+        assert.equal(initial.headers['Referrer-Policy'], 'no-referrer');
+        assert.match(initial.body, /#design-5-review-/);
+        assert.equal((await fixture({...directory, customer:2})).status, 404);
+        const detail = {...list, path:list.path+'/27'};
+        const past = await fixture({...detail, removedSource:true});
+        assert.match(past.body, /Previous page/);
+        assert.match(past.body, /Messages from this page in this folder/);
+        assert.doesNotMatch(past.body, /Edit current form|#design-/);
+        for (const authority of [{supportSession:true}, {builderEnrolled:false}]) {
+            assert.doesNotMatch((await fixture({...directory, ...authority})).body, /#design-|View form pages|id="form-pages"/);
+            assert.doesNotMatch((await fixture({...detail, path:list.path+'/26', ...authority})).body, /Edit current form|#design-/);
+        }
+        assert.deepEqual((await fixture(list)).state, initial.state);
     });
 
     for (const [width, javascript] of [[320, false], [1200, true]]) {

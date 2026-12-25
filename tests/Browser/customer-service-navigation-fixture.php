@@ -137,6 +137,19 @@ while (($line = fgets(STDIN)) !== false) {
             $app->db()->pdo()->prepare('UPDATE services SET parent_hold_service_id=?, suspension_reason=? WHERE id IN (10,11)')
                 ->execute([$hold ? 900 : null, $hold ? 'PRIVATE_INVOICE_HOLD_NOTE' : null]);
         }
+        if (isset($invoiceQuery['invoice_brand'])) {
+            $app->db()->pdo()->exec('CREATE TABLE IF NOT EXISTS platform_public_settings(singleton INTEGER PRIMARY KEY,display_name TEXT)');
+            $app->db()->pdo()->prepare('INSERT OR REPLACE INTO platform_public_settings VALUES(1,?)')->execute(['North & Field Studio']);
+        }
+        if (in_array($path, ['/billing/invoices/130', '/billing/invoices/132'], true)) {
+            $id = (int) basename($path);
+            $app->db()->pdo()->prepare('DELETE FROM payments WHERE invoice_id=?')->execute([$id]);
+            $app->db()->pdo()->prepare('UPDATE invoices SET paid_at=? WHERE id=?')->execute([
+                ($invoiceQuery['payment_review'] ?? null) === 'date' ? '2026-12-09' : null, $id]);
+            if (($invoiceQuery['payment_review'] ?? null) === 'record') {
+                $app->db()->pdo()->prepare('INSERT INTO payments VALUES(?,?,?,?)')->execute([$id,'stripe','2026-12-09',19.00]);
+            }
+        }
         if ($path === '/billing/invoices/130') {
             $amount = ($invoiceQuery['invoice_fixture'] ?? '') === 'difference' ? '8.99' : '9.00';
             $app->db()->pdo()->prepare('UPDATE invoice_items SET amount=? WHERE id=2')->execute([$amount]);
@@ -312,6 +325,18 @@ while (($line = fgets(STDIN)) !== false) {
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
         if ($websiteStates) $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        if (isset($query['work_fixture'])) {
+            require_once dirname(__DIR__) . '/Support/DashboardWorkQueuesFixture.php';
+            $work = new Tests\Support\DashboardWorkQueuesFixture();
+            unset($work->services[19]);
+            if ($query['work_fixture'] === 'partial') {
+                $work->pdo->exec('DROP TABLE forum_thread_reports');
+            }
+            $data['services'] = $work->services;
+            $data['workQueues'] = $work->queues($data['serviceSearch'], $data['websiteStatus']);
+            $data['inCustomerSupport'] = $query['work_fixture'] === 'support';
+            $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        }
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? ($heldWebsite ?? $website) : $email;
@@ -559,6 +584,24 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 71, 'source_address' => 'sales@first.example.invalid', 'destination_address' => 'first-destination@example.invalid'],
                 ['id' => 72, 'source_address' => 'orders@first.example.invalid', 'destination_address' => 'second-destination@example.invalid'],
             ];
+        }
+        if ($path === '/services/11' && in_array($query['replacement_fixture'] ?? null, ['ready', 'none'], true)) {
+            $service['parent_service']['status'] = 'active';
+            $service['domains'][0]['status'] = 'dns_ready';
+            foreach ($service['mailboxes'] as &$savedInbox) {
+                $savedInbox['domain_id'] = 21;
+                $savedInbox['local_part'] = strstr($savedInbox['email_address'], '@', true);
+            }
+            unset($savedInbox);
+            if ($query['replacement_fixture'] === 'ready') {
+                $service['mailboxes'][] = array_replace($service['mailboxes'][0], [
+                    'id'=>33,'email_address'=>str_repeat('a', 48).'@first.example.invalid',
+                    'local_part'=>str_repeat('a', 48),'last_error'=>null]);
+            }
+            $service['email_accounts'] = count($service['mailboxes']);
+            $service['mail_forwarders'][0] = [
+                'id'=>71,'service_id'=>11,'domain_id'=>21,'source_address'=>'sales@first.example.invalid',
+                'destination_address'=>'info@first.example.invalid','status'=>'paused'];
         }
         if ($path === '/services/25') {
             $service['id'] = 25;

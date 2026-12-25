@@ -604,6 +604,25 @@ test('an owner can filter saved messages with failed or unconfirmed alerts witho
     assert.deepEqual(unexpected, []);
 });
 
+test('a phone owner broadens alert status from an empty Forms search without losing the search', { timeout: 30000 }, async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:390,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true});
+    await page.goto(inbox+'?q=Sample+visitor+26&alerts=attention');
+    const empty=page.getByRole('region',{name:'No matching messages',exact:true});
+    await empty.waitFor();
+    const include=empty.getByRole('link',{name:'Include any email alert status',exact:true});
+    const target=new URL(await include.getAttribute('href'),platformOrigin);
+    assert.equal(target.pathname,'/services/10/forms');
+    assert.deepEqual(Object.fromEntries(target.searchParams),{q:'Sample visitor 26'});
+    await include.focus();
+    assert.equal(await include.evaluate(link=>document.activeElement===link),true);
+    await Promise.all([page.waitForURL(target.href),page.keyboard.press('Enter')]);
+    await page.getByRole('link',{name:/Sample visitor 26/}).waitFor();
+    assert.equal(await page.getByRole('searchbox',{name:'Search sender or message',exact:true}).inputValue(),'Sample visitor 26');
+    assert.equal(await page.getByRole('link',{name:/Sample visitor 27/}).count(),0);
+    assert.deepEqual(unexpected,[]);
+});
+
 test('failed email alerts explain the saved message and link to settings without sending on a phone', { timeout: 30000 }, async t => {
     const { page, fixture, controls, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
     const seeded = await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, siteAlerts: true,

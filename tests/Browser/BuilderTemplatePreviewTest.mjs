@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {guesthouseJourney, starterJourney} from './builder-starter-journey.mjs';
+import {homepageGuideCases} from './builder-homepage-guide-cases.mjs';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -187,6 +188,8 @@ async function inspect(page, fixture, profile, tone) {
 const variants = [
     ['automotive', 'auto'], ['lodging', 'stay'], ['consulting', 'advisory'], ['restaurant', 'table'], ['portfolio', 'studio'],
 ];
+homepageGuideCases({getBrowser: () => browser, root, origin});
+
 test('a registered owner edits, previews and publishes a starter after fixture activation', async t => {
     await starterJourney(t, browser, root, origin, output);
 });

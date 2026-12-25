@@ -538,6 +538,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $save('state-builder-project-download-blocked',
         $render('customer/builder-project-download-blocked', ['serviceId' => (int) $service['id']], 'customer'),
         ['kind' => 'error', 'view' => 'customer/builder-project-download-blocked', 'role' => 'customer']);
+    $save('state-builder-first-visit', screenshot_empty_builder(),
+        ['kind' => 'state', 'view' => 'customer/builder-index', 'role' => 'customer',
+            'renderer' => 'direct owner with an active Builder service and no pages']);
     $designStates = screenshot_builder_design_states();
     $save('state-builder-design-website', $designStates['overview'],
         ['kind' => 'state', 'view' => 'customer/service-detail', 'role' => 'customer',
@@ -700,6 +703,19 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         'back' => '/services/10/forms?received_from=2026-12-01',
         'notice' => 'This selection is too large. Narrow it by date or search, then download again. No messages were downloaded.',
     ], 'customer'), ['kind' => 'error', 'view' => $formsExportUnavailable, 'role' => 'customer']);
+    $inboxView = 'customer/messages-index';
+    $formPages = \App\Services\FormInboxSources::read($pdo, 1, 10, 20, withTotals: true);
+    if (!$formPages?->pages) {
+        throw new RuntimeException('Missing synthetic form pages.');
+    }
+    $newInbox = array_replace(screenshot_workspace_context($inboxView, '', $base), [
+        'messages' => [], 'folderCounts' => ['inbox' => 0, 'archive' => 0],
+        'canBrowseForms' => true, 'formSources' => $formPages,
+    ]);
+    foreach (['welcome' => null, 'pages' => 1] as $state => $start) {
+        $save('state-forms-' . $state, $render($inboxView, ['formPageStart' => $start] + $newInbox, 'customer'),
+            ['kind' => 'state', 'view' => $inboxView, 'role' => 'customer']);
+    }
     $templateInventory = [];
     foreach ($app->templates()->activeTemplates() as $template) {
         $id = (int) $template['id'];$builder->applyTemplate(1, 10, $id, null);

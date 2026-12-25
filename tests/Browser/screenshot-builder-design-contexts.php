@@ -7,9 +7,28 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderPageDesigns;
 use Tests\Support\BuilderPublicationFixture;
+use Tests\Support\BuilderSectionLibraryFixture;
 
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderSectionLibraryFixture.php';
+
+/** Render the signed-in owner's first visit without replacing the saved-page fixture. */
+function screenshot_empty_builder(): string
+{
+    $fixture = new BuilderSectionLibraryFixture();
+    try {
+        $fixture->pdo->exec('DELETE FROM website_page_revisions; DELETE FROM website_pages');
+        $response = $fixture->dispatch('GET', '/services/10/builder');
+        if ($response['status'] !== 200 || !str_contains($response['body'], 'data-homepage-guide')
+            || !str_contains($response['body'], 'data-start-blank')) {
+            throw new RuntimeException('The empty Builder must offer guided setup and direct page creation.');
+        }
+        return $response['body'];
+    } finally {
+        $fixture->close();
+    }
+}
 
 /**
  * Follow a public sample through a checked release and a subsequent shared edit.

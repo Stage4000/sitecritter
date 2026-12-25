@@ -13,7 +13,7 @@ async function reveal(locator) {
     }
 }
 
-async function openStarter(t, browser, root, origin, business, starter) {
+export async function registerBuilderOwner(t, browser, root, origin, business) {
     const child = spawn(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/builder-starter-journey.php')]);
     const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
     const completion = once(child, 'close');
@@ -71,6 +71,11 @@ async function openStarter(t, browser, root, origin, business, starter) {
     await page.getByText('Synthetic Builder Plan', {exact: false}).first().waitFor();
     assert.equal((await call({activate: true})).status, 204);
     await page.goto(origin + base);
+    return {page, call, base};
+}
+
+async function openStarter(t, browser, root, origin, business, starter) {
+    const {page, call, base} = await registerBuilderOwner(t, browser, root, origin, business);
     const design = page.locator('.site-builder-inset, .starter-design').filter({has: page.getByText(starter, {exact: true})}).last();
     await reveal(design);
     const confirm = design.locator('[name=confirm_replace]');
@@ -98,7 +103,7 @@ async function openStarter(t, browser, root, origin, business, starter) {
     return {page, editor, heading, save, call};
 }
 
-async function publish(page, call, origin) {
+export async function publish(page, call, origin) {
     assert.notEqual((await call({public: true, path: '/'})).status, 200);
     await page.goto(origin + '/services/10/builder/releases');
     await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();

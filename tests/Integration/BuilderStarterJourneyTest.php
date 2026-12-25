@@ -172,6 +172,13 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
         test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
 
         $session(2);
+        $dashboard = $visit('/dashboard')['body'];
+        test_assert_true(str_contains($dashboard, 'href="/services/1/forms?review=needs"'));
+        test_assert_true(str_contains($dashboard, '1 message'));
+        foreach (['Example Visitor', 'reader@example.invalid', 'Could we arrange a visit?'] as $private) {
+            test_assert_true(!str_contains($dashboard, $private));
+        }
+        test_assert_true(str_contains($visit('/services/1/forms?review=needs')['body'], 'Example Visitor'));
         test_assert_true(str_contains($visit('/services/1/forms')['body'], 'Example Visitor'));
         $message = '/services/1/forms/1';
         $detail = $visit($message)['body'];
@@ -182,6 +189,7 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
         test_assert_same(1, preg_match('/name="revision" value="([0-9]+)"/', $detail, $revision));
         $visit($message . '/review-status', $token + ['action' => 'reviewed', 'revision' => $revision[1]], 302);
         test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions WHERE inbox_reviewed_at IS NOT NULL')->fetchColumn());
+        test_assert_true(!str_contains($visit('/dashboard')['body'], 'data-work-queues'));
         test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
         echo "[PASS] $design from signup through publication, exact media, retry and inbox review\n";
     } finally {

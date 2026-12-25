@@ -420,7 +420,7 @@ test('saved DNS values and priority fit a 320px screen without changing the copy
     const scope='?dns_type=TXT&dns_host=selector._domainkey&dns_zone=first.example.invalid#dns-records';
     await page.goto(origin+'/services/11'+scope);
     assert.equal(await parent().getAttribute('href'),'/services/10'+scope);
-    await Promise.all([page.waitForURL(origin+'/services/10'+scope,{waitUntil:'commit'}),parent().press('Enter')]);
+    await clearFromFocusedFragment(page,dns,parent(),origin+'/services/10'+scope);
     await rows.first().waitFor();
     assert.equal(await rows.count(),1);
     assert.equal(await dns.locator('#saved-dns-host').inputValue(),'selector._domainkey');
@@ -1502,7 +1502,7 @@ test('forwarder opens only its exact saved destination inbox across mailbox page
     await page.waitForURL(path+'?mailbox_reference=128&mailbox_search=team101&forwarder_search=support#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
-    await follow(page,forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
+    await clearFromFocusedFragment(page,page.locator('#forwarders'),forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
     await fits(page);
@@ -1926,6 +1926,45 @@ for (const width of [390, 1280]) test(`linked forwarding offers only the ready i
     assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });
 
+for (const [width, theme, javascript] of [[320,'dark',false],[1440,'light',true]]) {
+    test(`forwarder replacement stays legible and uses all eligible saved inboxes at ${width}px`, async t => {
+        const {page} = await environment(t,{width,theme,javascript});
+        await page.goto(origin+'/services/11?replacement_fixture=ready&mailbox_search=billing&forwarder_search=sales#forwarders');
+        const row = page.locator('#forwarder-address-71');
+        const summary = row.getByText('Change destination',{exact:true});
+        await summary.press('Enter');
+        const select = row.getByRole('combobox',{name:'New destination inbox'});
+        const target = 'a'.repeat(48)+'@first.example.invalid';
+        assert.deepEqual(await select.locator('option').evaluateAll(options=>options.map(option=>option.value)),['',target]);
+        assert.equal(await select.inputValue(),'');
+        assert.equal(await select.evaluate(el=>el.validity.valueMissing),true);
+        assert.match(await row.innerText(),/Currently forwards to info@first.example.invalid/);
+        assert.ok(await row.getByText('Paused',{exact:true}).isVisible());
+        await select.focus();
+        await page.keyboard.press('End');
+        const form = row.locator('form').filter({has:page.getByRole('combobox',{name:'New destination inbox'})});
+        assert.equal(await form.getAttribute('action'),'/services/11/forwarders/71/destination');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('saved_destination')),'info@first.example.invalid');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('destination_address')),target);
+        assert.equal(await form.evaluate(el=>new FormData(el).get('mailbox_search')),'billing');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('forwarder_search')),'sales');
+        assert.ok((await select.boundingBox()).height>=44);
+        assert.ok((await row.getByRole('button',{name:'Save destination'}).boundingBox()).height>=44);
+        await assertContrast(page,'#forwarder-address-71 details summary,#forwarder-address-71 details form p,#forwarder-address-71 details label,#forwarder-address-71 details select,#forwarder-address-71 details button',6);
+        await fits(page);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+        await page.goto(origin+'/services/11?replacement_fixture=none#forwarders');
+        await row.getByText('Change destination',{exact:true}).press('Enter');
+        assert.equal(await row.getByRole('combobox').count(),0);
+        assert.equal(await row.getByRole('button',{name:'Save destination'}).count(),0);
+        assert.ok(await row.getByText(/No other eligible saved inbox/).isVisible());
+        await row.getByRole('link',{name:'Review saved mailboxes'}).press('Enter');
+        await page.waitForURL(url=>url.hash==='#saved-mailboxes');
+        assert.equal(await page.locator(':focus').getAttribute('id'),'saved-mailboxes');
+    });
+}
+
 for (const [state,title] of [['queued','Email setup is in progress'], ['failed','Email setup needs attention']]) {
     test(`Email setup explains saved ${state} state without opening another order`, async t => {
         const {page} = await environment(t, {width:320, theme:'dark', javascript:false, emailSetupState:state});
@@ -2146,6 +2185,38 @@ for (const [width, theme, path, expected] of [
         await fits(page);
     });
 }
+
+test('printed invoice keeps the saved payment review warning with both evidence types', async t => {
+    const {page} = await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    for (const [path,status] of [['130?payment_review=record','unpaid'],['132?payment_review=date','overdue']]) {
+        await page.goto(origin+'/billing/invoices/'+path);
+        const notice = page.getByText('This invoice still shows '+status+', but payment information is already recorded. Check with support before paying again.',{exact:true});
+        assert.equal(await notice.isVisible(),true);
+        await page.emulateMedia({media:'print'});
+        assert.equal(await notice.isVisible(),true,'A printed copy must not omit the warning about existing payment evidence');
+        assert.match(await page.locator('body').innerText(),/Check with support before paying again/);
+        assert.equal(await page.locator('main form').count(),0);
+        const pdf = await page.pdf({format:'A4'});
+        assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+        await page.emulateMedia({media:'screen'});
+        assert.equal(await notice.isVisible(),true);
+    }
+    await page.goto(origin+'/billing/invoices/130');
+    assert.equal(await page.getByText(/Check with support before paying again/).count(),0);
+});
+
+test('browser printing without JavaScript retains the configured platform identity and no account chrome', async t => {
+    const {page} = await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/billing/invoices/130?invoice_brand=1');
+    const imprint = page.locator('.site-invoice-imprint');
+    assert.equal(await imprint.isVisible(),false);
+    await page.emulateMedia({media:'print'});
+    assert.equal(await imprint.isVisible(),true,'Printed invoice must identify its configured platform without running script');
+    assert.equal(await imprint.innerText(),'North & Field Studio');
+    assert.match(await page.locator('body').innerText(),/Invoice #130/);
+    assert.doesNotMatch(await page.locator('body').innerText(),/Synthetic Owner|Sign out/);
+    assert.equal((await page.pdf({format:'A4'})).subarray(0,5).toString(),'%PDF-');
+});
 
 test('a saved invoice total stays unchanged when recorded charges differ by a cent',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
