@@ -124,6 +124,37 @@ for (const width of [390, 1440]) {
     });
 }
 
+for (const outcome of ['confirmed','invalid']) {
+    test('Keyboard save remains focused and unavailable during '+outcome+' acknowledgement', async t => {
+        let release; const held = new Promise(resolve=>{release=resolve;});
+        let entered; const started = new Promise(resolve=>{entered=resolve;});
+        const {page,posts,documents}=await inlineProfile(t,async(route,values)=>{
+            entered(); await held;
+            return outcome==='confirmed' ? jsonReply(route,200,{ok:true,profile:receipt(values)})
+                : jsonReply(route,422,{ok:false,errors:{full_name:'Use a valid name.'}});
+        }, {width:320});
+        await page.locator('[name=full_name]').fill('Edited Owner');
+        const button=page.getByRole('button',{name:'Save names',exact:true});
+        try {
+            await button.press('Enter');
+            await waitStatus(page,'Saving names');
+            await started;
+            assert.equal(await button.evaluate(el=>el===document.activeElement),true,'Keyboard focus must not jump back to the document while saving');
+            assert.equal(await button.isDisabled(),true);
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Space');
+            assert.equal(posts.length,1,'Pending saves never issue duplicate requests');
+        } finally {release();}
+        await waitStatus(page,outcome==='confirmed'?'Account names saved.':'Your edits are unsaved.');
+        await page.waitForFunction(()=>document.getElementById('account-profile').getAttribute('aria-busy')===null);
+        assert.equal(await button.isDisabled(),false);
+        assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+        assert.equal(documents(),1);
+        assert.equal(posts.length,1);
+        assert.equal(await page.locator('[name=full_name]').inputValue(),'Edited Owner');
+    });
+}
+
 test('one in-flight save preserves newer typing, focus and navigation warning until a later explicit save', async t => {
     let release; const held = new Promise(resolve => { release = resolve; });
     const { page, posts } = await inlineProfile(t, async (route, values, count) => {
@@ -184,7 +215,7 @@ for (const failure of ['401', '403', '419', '503', 'network', 'html', 'wrong-ide
             return jsonReply(route, Number(failure), { ok: false, message: 'PRIVATE DATABASE DETAIL' });
         });
         await page.locator('[name=full_name]').fill('Retained Draft'); await save(page);
-        await page.waitForFunction(() => !document.querySelector('#account-profile button').disabled);
+        await page.waitForFunction(() => !document.getElementById('account-profile').hasAttribute('aria-busy'));
         assert.equal(await page.locator('[name=full_name]').inputValue(), 'Retained Draft');
         assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
         assert.equal(await page.locator('#profile-feedback').isVisible(), true);
@@ -212,7 +243,7 @@ test('simulated persisted pageshow cannot adopt a delayed acknowledgement from b
     await page.locator('[name=full_name]').fill('Pending Owner'); await save(page);
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await page.locator('[name=full_name]').fill('Restored Draft'); release();
-    await page.waitForFunction(() => !document.querySelector('#account-profile button').disabled);
+    await page.waitForFunction(() => !document.getElementById('account-profile').hasAttribute('aria-busy'));
     assert.equal(await page.locator('[name=full_name]').inputValue(), 'Restored Draft');
     assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
     assert.equal((await statusText(page)).includes('Unsaved'), true);

@@ -102,6 +102,19 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
     let controller;
     let canDiscard = form.dataset.discardSafe === 'true';
     let confirmedVersion = form.dataset.savedProfileVersion;
+    // Keep the submit control in the keyboard sequence while the request is
+    // pending. The submit handler below prevents every additional submission,
+    // including Enter from a field, until the current acknowledgement arrives.
+    const setSavePending = busy => {
+        button.classList.toggle('disabled', busy);
+        if (busy) {
+            button.setAttribute('aria-disabled', 'true');
+            form.setAttribute('aria-busy', 'true');
+        } else {
+            button.removeAttribute('aria-disabled');
+            form.removeAttribute('aria-busy');
+        }
+    };
     const syncDiscard = () => {
         discard.hidden = !dirty;
         discard.disabled = pending || !canDiscard || !dirty;
@@ -131,8 +144,7 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
         const timer = setTimeout(() => requestController.abort(), 30000);
         pending = true;
         syncDiscard();
-        button.disabled = true;
-        form.setAttribute('aria-busy', 'true');
+        setSavePending(true);
         feedback.hidden = true;
         comparison.hidden = true;
         for (const field of fields) {
@@ -192,8 +204,7 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
             clearTimeout(timer);
             if (requestGeneration === generation) {
                 pending = false;
-                button.disabled = false;
-                form.removeAttribute('aria-busy');
+                setSavePending(false);
                 updateDirty();
             }
         }
@@ -220,7 +231,7 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
         ++generation;
         controller?.abort();
         pending = false; uncertain = true; canDiscard = false;
-        button.disabled = false; form.removeAttribute('aria-busy');
+        setSavePending(false);
         showFeedback('Saving could not be confirmed after returning to this page. Review your account before retrying.');
         markDirty();
     });
