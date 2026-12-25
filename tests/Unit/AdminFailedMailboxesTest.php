@@ -2,52 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Application;
-use App\Controllers\AdminController;
-use App\Http\Request;
-use App\Http\Response;
-use App\Services\AuthService;
-
-/** @return array{Application, AuthService} */
-function admin_failed_mailboxes_fixture(?string $role): array
-{
-    $identity = new class($role) extends AuthService {
-        public function __construct(private readonly ?string $role) {}
-        public function user(): ?array { return $this->role === null ? null : ['id' => 7, 'roles' => [$this->role]]; }
-    };
-    $app = new class($identity) extends Application {
-        public function __construct(private readonly AuthService $identity)
-        {
-            parent::__construct(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
-                'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]);
-        }
-        public function auth(): AuthService { return $this->identity; }
-        public function render(string $template, array $data = [], int $status = 200): Response
-        {
-            test_assert_same('admin/failed-mailboxes', $template);
-            extract($data, EXTR_SKIP);
-            ob_start();
-            try {
-                require dirname(__DIR__, 2) . '/views/admin/failed-mailboxes.php';
-                return new Response((string) ob_get_contents(), $status);
-            } finally {
-                ob_end_clean();
-            }
-        }
-    };
-    return [$app, $identity];
-}
-
-/** @param array<mixed> $query */
-function admin_failed_mailboxes_request(Application $app, array $query = []): Response
-{
-    return $app->resolve(AdminController::class)->failedMailboxes(new Request('GET', '/admin/mail/failed-mailboxes', $query, [], '', []));
-}
-
-function admin_failed_mailboxes_value(Response $response, string $property): mixed
-{
-    return (new ReflectionProperty(Response::class, $property))->getValue($response);
-}
+require_once dirname(__DIR__) . '/Support/AdminFailedMailboxesFixture.php';
 
 return [
     'staff mailbox failure queue enforces the admin guard before reading mailbox records' => static function (): void {
@@ -103,5 +58,43 @@ return [
         $pdo->exec("UPDATE mailboxes SET status='active'");
         $empty = admin_failed_mailboxes_value(admin_failed_mailboxes_request($app), 'body');
         test_assert_true(str_contains($empty, 'No failed mailboxes are currently recorded.'));
+    },
+    'failed mailbox search matches across all pages and treats punctuation literally without reading credentials' => static function (): void {
+        $_SESSION = [];
+        [$app] = admin_failed_mailboxes_fixture('admin');
+        admin_failed_mailbox_search_seed($app);
+        $pdo = $app->db()->pdo();
+        $before = $pdo->query('SELECT total_changes()')->fetchColumn();
+        $literal = admin_failed_mailboxes_request($app, ['q'=>'literal%_!']);
+        $html = admin_failed_mailboxes_value($literal, 'body');
+        test_assert_same(200, admin_failed_mailboxes_value($literal,'status'));
+        test_assert_same(1, substr_count($html,'#staff-mailbox-'));
+        test_assert_true(str_contains($html,'/admin/services/21#staff-mailbox-1'));
+        foreach (['active@fixture','wrong@fixture','hidden-secret','hidden-error'] as $excluded) {
+            test_assert_true(!str_contains($html,$excluded));
+        }
+        $first = admin_failed_mailboxes_value(admin_failed_mailboxes_request($app,['q'=>'Team workshop']), 'body');
+        test_assert_same(30,substr_count($first,'#staff-mailbox-'));
+        test_assert_true(str_contains($first,'q=Team%20workshop&amp;before=7'));
+        $older = admin_failed_mailboxes_value(admin_failed_mailboxes_request($app,['q'=>'Team workshop','before'=>'7']), 'body');
+        test_assert_same(5,substr_count($older,'#staff-mailbox-'));
+        test_assert_true(str_contains($older,'q=Team%20workshop'));
+        test_assert_true(!str_contains($older,'literal%_!'));
+        $byService=admin_failed_mailboxes_value(admin_failed_mailboxes_request($app,['q'=>'Legacy inbox service']), 'body');
+        test_assert_same(1,substr_count($byService,'#staff-mailbox-'));
+        $none=admin_failed_mailboxes_value(admin_failed_mailboxes_request($app,['q'=>'No matching synthetic name']), 'body');
+        test_assert_true(str_contains($none,'No saved failures match this search.'));
+        test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
+    },
+    'failed mailbox query rejects malformed search before reading unavailable storage' => static function (): void {
+        $_SESSION = [];
+        [$app] = admin_failed_mailboxes_fixture('admin');
+        foreach ([['x'], str_repeat('ü',255),"x\ny",str_repeat('a',1017)] as $bad) {
+            $response = admin_failed_mailboxes_request($app,['q'=>$bad]);
+            test_assert_same(422,admin_failed_mailboxes_value($response,'status'));
+            $body = admin_failed_mailboxes_value($response,'body');
+            test_assert_true(str_contains($body,'That mailbox search could not be run.'));
+            test_assert_same(0,substr_count($body,'#staff-mailbox-'));
+        }
     },
 ];

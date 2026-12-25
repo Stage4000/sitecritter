@@ -21,7 +21,21 @@ after(async () => { await browser?.close(); });
 function documentFor(url, paged, resolved) {
     const key = [paged, resolved, url.pathname, url.search].join('|');
     if (!documents.has(key)) {
-        const source = `
+        const source = url.pathname === '/admin/mail/failed-mailboxes' ? `
+            require 'tests/bootstrap.php';
+            require 'tests/Support/AdminFailedMailboxesFixture.php';
+            $_SESSION = [];
+            [$app] = admin_failed_mailboxes_fixture('admin');
+            admin_failed_mailbox_search_seed($app);
+            $app->db()->pdo()->exec('PRAGMA query_only=ON');
+            parse_str($argv[2], $query);
+            $response = admin_failed_mailboxes_request($app, $query);
+            $status = admin_failed_mailboxes_value($response, 'status');
+            $headers = admin_failed_mailboxes_value($response, 'headers');
+            $body = '<!doctype html><html lang="en" data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"></head><body>'
+                . admin_failed_mailboxes_value($response, 'body') . '</body></html>';
+            echo json_encode(compact('status', 'headers', 'body'), JSON_THROW_ON_ERROR);
+        ` : `
             require 'tests/bootstrap.php';
             require 'tests/Support/AdminServiceReviewFixture.php';
             $fixture = admin_service_review_fixture($argv[3] === 'true', $argv[4] === 'true');
@@ -58,7 +72,7 @@ async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark
                 return route.fulfill({contentType: 'text/css', body: bootstrap});
             }
             if (url.origin === origin && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
-            if (url.origin === origin && /^\/admin\/(services|customers)(?:\/[1-9]\d*)?$/.test(url.pathname)) {
+            if (url.origin === origin && (url.pathname === '/admin/mail/failed-mailboxes' || /^\/admin\/(services|customers)(?:\/[1-9]\d*)?$/.test(url.pathname))) {
                 const {status, headers, body} = documentFor(url, paged, resolved);
                 return route.fulfill({status, headers: {'content-type': 'text/html', ...headers}, body});
             }
@@ -228,3 +242,44 @@ for (const width of [320, 390, 768, 1200, 1440]) {
         });
     }
 }
+
+for(const [width,scale,theme] of [[320,2,'dark'],[1440,1,'light']]) test(`Failed mailbox search reaches older literal matches and keeps filtered pages at ${width}px`,async t=>{
+    const {page}=await session(t,{width,scale,scripts:false,theme});
+    const url=origin+'/admin/mail/failed-mailboxes';
+    await page.goto(url);
+    await page.evaluate(theme=>document.documentElement.dataset.bsTheme=theme,theme);
+    const search=page.getByRole('searchbox',{name:'Mailbox address, customer or service'});
+    const submit=page.getByRole('button',{name:'Search',exact:true});
+    const table=page.getByRole('table');
+    assert.equal(await table.getByRole('row').count(),31);
+    assert.equal(await page.getByRole('link',{name:'literal%_!@fixture.invalid',exact:true}).count(),0);
+    await search.fill('literal%_!');
+    await Promise.all([page.waitForURL(u=>u.searchParams.get('q')==='literal%_!'),submit.press('Enter')]);
+    assert.equal(await table.getByRole('row').count(),2);
+    const match=page.getByRole('link',{name:'literal%_!@fixture.invalid',exact:true});
+    assert.equal(await match.getAttribute('href'),'/admin/services/21#staff-mailbox-1');
+    assert.ok(await page.getByText('Matching saved failures on this page',{exact:true}).isVisible());
+    assert.ok((await search.boundingBox()).height>=44);
+    await search.fill('Team workshop');
+    await Promise.all([page.waitForURL(u=>u.searchParams.get('q')==='Team workshop'),submit.press('Enter')]);
+    const older=page.getByRole('link',{name:'Older mailbox records'});
+    assert.equal(await older.getAttribute('href'),'/admin/mail/failed-mailboxes?q=Team%20workshop&before=7');
+    await follow(page,older,'/admin/mail/failed-mailboxes?q=Team%20workshop&before=7');
+    assert.equal(await table.getByRole('row').count(),6);
+    assert.equal(await search.inputValue(),'Team workshop');
+    await follow(page,page.getByRole('link',{name:'Newest mailbox records'}),'/admin/mail/failed-mailboxes?q=Team%20workshop');
+    await search.fill('No matching name');
+    await Promise.all([page.waitForURL(u=>u.searchParams.get('q')==='No matching name'),submit.press('Enter')]);
+    assert.ok(await page.getByText('No saved failures match this search.',{exact:true}).isVisible());
+    assert.equal(await table.count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const invalid=await page.goto(url+'?q%5B%5D=invalid');
+    assert.equal(invalid.status(),422);
+    assert.equal(await search.getAttribute('aria-invalid'),'true');
+    assert.match(await page.getByRole('alert').innerText(),/That mailbox search could not be run/);
+    assert.equal(await table.count(),0);
+    await follow(page,page.getByRole('link',{name:'Clear search'}),'/admin/mail/failed-mailboxes');
+    assert.equal(await search.inputValue(),'');
+    assert.equal(await table.getByRole('row').count(),31);
+    assert.doesNotMatch(await page.locator('body').innerText(),/hidden-secret|hidden-error|literal%_!active|literal%_!wrong/);
+});
