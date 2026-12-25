@@ -349,8 +349,11 @@ try {
                 if (!(int)$page) { throw new RuntimeException('Synthetic download fixture homepage missing.'); }
                 if (($command['addForm'] ?? false) === true) {
                     $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?')->execute([
-                        json_encode(['version'=>2,'sections'=>[['type'=>'form','enabled'=>true,
-                            'heading'=>'Synthetic form text must not appear in download recovery']]],JSON_THROW_ON_ERROR),
+                        json_encode(['version'=>2,'sections'=>[
+                            ['type'=>'features','heading'=>'Synthetic preceding features','items'=>['One']],
+                            ['type'=>'content','heading'=>'Synthetic preceding content'],
+                            ['type'=>'form','enabled'=>true,'heading'=>'Synthetic form text must not appear in download recovery'],
+                        ]],JSON_THROW_ON_ERROR),
                         (int)$page,
                     ]);
                 }

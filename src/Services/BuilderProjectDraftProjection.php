@@ -95,13 +95,13 @@ final class BuilderProjectDraftProjection
             }
                 return $result;
             };
-            foreach ($saved['sections'] as $section) {
+            foreach ($saved['sections'] as $position => $section) {
                 if (is_array($section) && ($section['type'] ?? null) === 'facts') {
                     $sections[] = self::projectFacts($section);
                     continue;
                 }
                 if (!is_array($section) || !in_array($section['type'] ?? null, ['hero','content','image','cards','faq','gallery'], true)) {
-                    throw new BuilderProjectUnsupportedBlock('A saved page contains a block that this editable project format does not support yet.');
+                    throw new BuilderProjectUnsupportedBlock($page['route'], $position + 1);
                 }
                 $block = ['type'=>$section['type']];
                 $textFields = ['eyebrow','heading','subheading','body','caption'];
