@@ -91,7 +91,7 @@ $supportQuestion = match ($stage) {
                 <button hidden class="btn btn-outline-secondary" type="button">Copy message</button>
                 <p class="small" role="status" aria-live="polite"></p>
             </details>
-            <script src="/assets/dashboard-order-progress.js?v=1" defer></script>
+            <script src="/assets/dashboard-order-progress.js?v=2" defer></script>
         <?php endif; ?>
     </div>
     <?php if (\App\Services\DashboardDesignTarget::canReviewOrderSample($orderServices[(int) $invoice['billed_service_id']] ?? null, $stage)): ?>
