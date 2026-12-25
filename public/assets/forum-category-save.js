@@ -28,7 +28,13 @@
     let pending = null, paused = false, uncertain = false, leaving = false, generation = 0;
     const changed = () => retained || name.value !== saved.values.name || description.value !== saved.values.description;
     const update = () => {
-        button.disabled = !!pending || paused;
+        // Keep keyboard focus on Save while the receipt is pending. Archive/restore remain blocked.
+        const moveToRecovery = paused && document.activeElement === button;
+        button.disabled = paused;
+        button.classList.toggle('disabled', !!pending && !paused);
+        if (pending && !paused) button.setAttribute('aria-disabled', 'true');
+        else button.removeAttribute('aria-disabled');
+        if (moveToRecovery) recovery.focus();
         for (const action of stateForms) for (const control of action.querySelectorAll('button')) control.disabled = !!pending || paused;
         root.dataset.unsaved = changed() || uncertain || !!pending ? 'true' : 'false';
         root.dataset.paused = paused ? 'true' : 'false';
@@ -48,7 +54,7 @@
         if (pending || paused || !form.reportValidity()) return;
         const raw = { name: name.value, description: description.value };
         const sentRevision = revision.value;
-        const operation = { controller: new AbortController(), generation: ++generation, restoreFocus: document.activeElement === button };
+        const operation = { controller: new AbortController(), generation: ++generation };
         const body = new URLSearchParams(new FormData(form));
         const timer = setTimeout(() => operation.controller.abort(), 30000);
         pending = operation; clearError(); update();
@@ -78,7 +84,6 @@
             clearTimeout(timer);
             if (operation.generation === generation) {
                 pending = null; update();
-                if (operation.restoreFocus && document.activeElement === document.body) (paused ? recovery : button).focus({ preventScroll: true });
             }
         }
     });
