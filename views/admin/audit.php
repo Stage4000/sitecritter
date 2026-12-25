@@ -45,7 +45,7 @@ $auditPager = static function () use ($auditPages): void {
 };
 ?>
 <div class="container py-4 site-admin site-audit">
-    <link rel="stylesheet" href="/assets/admin-audit.css?v=history-20261213">
+    <link rel="stylesheet" href="/assets/admin-audit.css?v=dates-20261225">
     <header class="site-audit-hero">
         <div class="site-audit-hero-copy">
             <p class="site-module-eyebrow">Platform activity</p>
@@ -83,6 +83,20 @@ $auditPager = static function () use ($auditPages): void {
                            value="<?= e($auditFilters[$field] ?? '') ?>"<?php if (isset($auditErrors[$field])): ?> aria-invalid="true" aria-describedby="audit-error-<?= e($field) ?>"<?php endif; ?>>
                 </div>
             <?php endforeach; ?>
+            <div class="site-audit-date-range" role="group" aria-labelledby="audit-date-heading">
+                <p class="fw-semibold mb-1" id="audit-date-heading">Recorded date <span class="fw-normal text-muted">(optional)</span></p>
+                <div class="site-audit-date-fields">
+                    <?php foreach (['recorded_from'=>'From date','recorded_through'=>'Through date'] as $field=>$label): ?>
+                        <div>
+                            <label for="audit-<?= e($field) ?>"><?= e($label) ?></label>
+                            <input class="form-control" id="audit-<?= e($field) ?>" name="<?= e($field) ?>" type="date"
+                                   min="1000-01-01" max="9998-12-31" value="<?= e($auditFilters[$field] ?? '') ?>"
+                                   aria-describedby="audit-date-help<?= isset($auditErrors[$field]) ? ' audit-error-' . e($field) : '' ?>"<?= isset($auditErrors[$field]) ? ' aria-invalid="true"' : '' ?>>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <p class="small text-muted mt-2 mb-0" id="audit-date-help">Includes both selected saved calendar dates. No timezone conversion is applied.</p>
+            </div>
             <button type="submit" class="btn btn-primary">Find events</button>
         </form>
 
@@ -112,7 +126,7 @@ $auditPager = static function () use ($auditPages): void {
                     <a href="<?= e($auditUrl($auditFilters)) ?>">Show newest events</a>
                 <?php elseif ($auditFilters !== []): ?>
                     <h3>No matching events</h3>
-                    <p>Try a different action or remove an ID to include more events.</p>
+                    <p>Try a different action, widen the recorded date range or remove an ID to include more events.</p>
                 <?php else: ?>
                     <h3>No events recorded yet</h3>
                     <p>Actions recorded by the platform will appear here. This does not confirm that every operation succeeded.</p>

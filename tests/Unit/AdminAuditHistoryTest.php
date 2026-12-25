@@ -176,4 +176,40 @@ return [
             $fixture->close();
         }
     },
+
+    'Recorded date filters include exact saved calendar boundaries before pagination and fail closed' => static function (): void {
+        $fixture = adminAuditHistoryFixture();
+        try {
+            $fixture->pdo->exec("UPDATE audit_logs SET created_at='2026-12-12 23:59:59' WHERE id=1;
+                UPDATE audit_logs SET created_at='2026-12-13 00:00:00' WHERE id=2;
+                UPDATE audit_logs SET created_at='2026-12-13 23:59:59' WHERE id=204;
+                UPDATE audit_logs SET created_at='2026-12-14 00:00:00' WHERE id=207");
+            $before = $fixture->rows('audit_logs');
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            $dates = ['recorded_from'=>'2026-12-13','recorded_through'=>'2026-12-13'];
+            $service = $fixture->app->audit();
+            $first = $service->history($dates);
+            test_assert_same(range(206,157),array_column($first['entries'],'id'));
+            test_assert_same($dates,$first['auditFilters']);
+            $older = $service->history($dates+['before'=>'157']);
+            test_assert_same(range(156,107),array_column($older['entries'],'id'));
+            test_assert_same($dates,$older['auditFilters']);
+            foreach ([[1,false],[2,true],[204,true],[207,false]] as [$id,$included]) {
+                $result = $service->history($dates+['q'=>'#'.$id]);
+                test_assert_same($included ? [$id] : [],array_column($result['entries'],'id'));
+            }
+            test_assert_same([1],array_column($service->history(['recorded_through'=>'2026-12-12'])['entries'],'id'));
+            test_assert_same([207],array_column($service->history(['recorded_from'=>'2026-12-14'])['entries'],'id'));
+            foreach ([['recorded_from'=>'2026-02-30'],['recorded_through'=>['2026-12-13']],['recorded_from'=>'2026-12-14','recorded_through'=>'2026-12-13'],['recorded_through'=>'9999-12-31'],['recorded_from'=>'INVALID_MARKER']] as $bad) {
+                [$status,$headers,$html]=$fixture->dispatch('GET','/admin/audit',[],$bad);
+                test_assert_same(422,$status);
+                test_assert_same('no-referrer',$headers['Referrer-Policy']);
+                test_assert_true(!str_contains($html,'class="site-audit-event"'));
+                test_assert_true(!str_contains($html,'INVALID_MARKER'));
+            }
+            test_assert_same($before,$fixture->rows('audit_logs'));
+        } finally {
+            $fixture->close();
+        }
+    },
 ];
