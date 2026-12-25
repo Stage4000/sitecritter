@@ -200,6 +200,50 @@ test('missing saved image bytes are reported and explicit removal does not delet
     assert.equal(after.assets.length, 1); stableContent(before, after);
 });
 
+for (const outcome of ['failed image','cleared selection']) test(`Product photo preview reconciles ${outcome} before deferred enhancement is available`, {timeout:30000}, async t=>{
+    const env=await environment(t,{viewport:{width:320,height:950}});
+    const {page,control,origin}=env;
+    const asset=await control({op:'seed',service:10});
+    const saved=await save(env,{image_asset_id:String(asset.id),image_alt_text:'Authored image description'});
+    assert.equal(saved.status(),302);
+    const before=await control({op:'state'});
+    let arrived,release;
+    const started=new Promise(resolve=>arrived=resolve);
+    const hold=new Promise(resolve=>release=resolve);
+    await page.route(url=>url.pathname==='/assets/store-product-media.js',async route=>{arrived();await hold;await route.continue();});
+    if(outcome==='failed image') await page.route(url=>url.pathname===`/services/10/media/${asset.id}/image`,route=>route.fulfill({status:404,body:'Not available'}));
+    const image=page.locator('[data-product-photo-preview]');
+    const status=page.locator('[data-product-photo-status]');
+    const select=page.getByLabel('Photo from this website',{exact:true});
+    try{
+        await page.goto(origin+products+'/2',{waitUntil:'commit'});
+        await started;
+        await select.waitFor();
+        assert.equal(await select.inputValue(),String(asset.id));
+        if(outcome==='failed image'){
+            await page.waitForFunction(()=>{const image=document.querySelector('[data-product-photo-preview]');return image?.complete&&image.naturalWidth===0;});
+            assert.equal(await image.isVisible(),true,'Saved markup loaded before enhancement.');
+        } else {
+            await select.selectOption('');
+            assert.equal(await select.inputValue(),'');
+        }
+    } finally {release();}
+    await page.waitForLoadState('load');
+    if(outcome==='failed image'){
+        await status.filter({hasText:'Photo preview unavailable'}).waitFor();
+        assert.equal(await select.inputValue(),String(asset.id),'Preview failure does not silently remove the saved selection.');
+    } else {
+        await status.filter({hasText:'No photo selected. Save the draft to keep this change.'}).waitFor();
+        assert.equal(await image.getAttribute('src'),null);
+        assert.equal(await select.inputValue(),'');
+    }
+    assert.equal(await image.isHidden(),true);
+    assert.equal(await page.getByLabel('Product name',{exact:true}).inputValue(),fields.name);
+    assert.equal(await page.getByLabel('Description (optional)',{exact:true}).inputValue(),fields.description);
+    assert.deepEqual(await control({op:'state'}),before,'Preview and selection remain unsaved.');
+    await fits(page);
+});
+
 if (process.env.SITECRITTER_MEDIA_MYSQL === '1') {
     test('the native schema itself denies a photo bound across two same-owner websites', {timeout: 30000}, async t => {
         const env = await environment(t);
@@ -220,3 +264,29 @@ if (process.env.SITECRITTER_MEDIA_MYSQL === '1') {
         assert.deepEqual(after.files, before.files); stableContent(before, after);
     });
 }
+test('Product photo preview waits for the actual initially saved image before showing it', {timeout:30000}, async t=>{
+    const env=await environment(t,{viewport:{width:320,height:950}});
+    const {page,control,origin}=env;
+    const asset=await control({op:'seed',service:10});
+    assert.equal((await save(env,{image_asset_id:String(asset.id),image_alt_text:'Authored image description'})).status(),302);
+    const before=await control({op:'state'});
+    let arrived,release;
+    const started=new Promise(resolve=>arrived=resolve);
+    const hold=new Promise(resolve=>release=resolve);
+    await page.route(url=>url.pathname===`/services/10/media/${asset.id}/image`,async route=>{arrived();await hold;await route.continue();});
+    const image=page.locator('[data-product-photo-preview]');
+    const status=page.locator('[data-product-photo-status]');
+    try{
+        await page.goto(origin+products+'/2',{waitUntil:'domcontentloaded'});
+        await started;
+        assert.equal(await image.evaluate(el=>el.complete),false);
+        assert.equal(await image.isHidden(),true,'The saved photo is not shown before its actual response.');
+        assert.match(await status.innerText(),/Loading the selected photo/);
+    } finally {release();}
+    await image.waitFor({state:'visible'});
+    assert.ok(await image.evaluate(el=>el.complete&&el.naturalWidth>0));
+    assert.equal(await image.getAttribute('alt'),'Authored image description');
+    assert.equal(await status.innerText(),'');
+    assert.deepEqual(await control({op:'state'}),before);
+    await fits(page);
+});
