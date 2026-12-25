@@ -105,5 +105,5 @@ if (($template ?? null) === 'customer/forum-replies' && isset($scope) && $scope 
             <p id="forum-reply-status" role="status"><?= $posted ? 'Your reply is not confirmed saved. Keep this page open while you review it.' : 'Save to keep this reply. Nothing is published.' ?></p>
         </form>
     <?php endif; ?>
-    <script src="/assets/forum-reply.js" defer></script>
+    <script src="/assets/forum-reply.js?v=draft-continuity-20261225" defer></script>
 </div>

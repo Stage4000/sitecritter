@@ -82,5 +82,5 @@ $decisionCursorSeparator = str_contains($moderationPath, '?') ? '&' : '?';
             <?php if($nextBefore!==null): ?><a class="site-link" href="<?= e($moderationPath.$decisionCursorSeparator.'before='.(int)$nextBefore) ?>">Older decisions</a><?php endif; ?>
         </nav><?php endif; ?>
     <?php endif; ?>
-    <script src="/assets/forum-reply.js" defer></script>
+    <script src="/assets/forum-reply.js?v=draft-continuity-20261225" defer></script>
 </div>
