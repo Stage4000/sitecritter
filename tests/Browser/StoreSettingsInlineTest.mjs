@@ -83,6 +83,34 @@ async function readable(page){
 const unsaved='You have an unsaved threshold. Choose Save settings when ready.';
 async function paused(page){await page.waitForSelector('[data-store-settings][data-save-paused=true]');assert.equal(await page.getByRole('button',{name:'Save settings',exact:true}).isDisabled(),true);assert.equal(await page.locator('[data-store-settings-recovery]').isVisible(),true);}
 async function posts(e,n){await until(()=>e.controls.posts.length===n,'Expected '+n+' save requests');}
+
+for(const outcome of ['saved','paused','paused-while-editing'])test('Store settings preserves pending keyboard focus and intentional recovery: '+outcome,{timeout:30000},async t=>{
+    const e=await environment(t,{width:390,theme:'dark'});let release;e.controls.hold=new Promise(r=>release=r);
+    if(outcome!=='saved')e.controls.mode='lost';
+    try{
+        await e.field.fill('5');
+        await e.save.press('Enter');await posts(e,1);
+        assert.equal(await e.save.isDisabled(),true);
+        assert.equal(await e.save.evaluate(el=>el===document.activeElement),true,'Pending Save retains focus');
+        assert.equal(await e.save.getAttribute('aria-disabled'),'true');
+        assert.ok(await e.save.evaluate(el=>getComputedStyle(el).outlineStyle!=='none'));
+        await e.page.keyboard.press('Enter');
+        await e.page.locator('[data-store-settings-form]').evaluate(form=>form.requestSubmit());
+        assert.equal(e.controls.posts.length,1);
+        if(outcome==='paused-while-editing')await e.field.focus();
+    }finally{release();}
+    if(outcome==='saved'){
+        await e.saved();assert.equal(await e.save.isDisabled(),false);
+        assert.equal(await e.save.evaluate(el=>el===document.activeElement),true);
+    }else{
+        await paused(e.page);
+        const expected=outcome==='paused-while-editing'?e.field:e.page.locator('[data-store-settings-recovery] a');
+        assert.equal(await expected.evaluate(el=>el===document.activeElement),true,'Recovery follows only the Save control, not a later edit');
+        await e.page.locator('[data-store-settings-form]').evaluate(form=>form.requestSubmit());
+        assert.equal(e.controls.posts.length,1);
+    }
+    assert.equal(e.controls.posts.length,1);
+});
 function privateState(state){assert.equal(state.website_store_products.length,1);assert.equal(state.website_store_variants[0].stock_quantity,3);assert.equal(state.website_store_checkout_drafts.length,0);assert.equal(state.jobs,0);assert.deepEqual(state.published,['.','..']);}
 for(const [width,theme] of [[360,'light'],[1440,'dark']])test(`Store settings explicit save and stock labels at ${width}px ${theme}`,{timeout:30000},async t=>{
     const e=await environment(t,{width,theme});const token=await e.page.evaluate(()=>window.settingsDocumentToken=crypto.randomUUID());
