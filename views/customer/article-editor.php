@@ -40,7 +40,7 @@ $savedTopic = $article['content']['category'] ?? '';
     <a class="site-link" href="<?= e($base.'/topics') ?>">Topics</a>
     <a class="site-link" href="<?= e('/services/'.(int)$service['id'].'/builder/blog-layout') ?>">Blog layout</a>
 </nav>
-<script src="/assets/article-text-limits.js?v=article-text-limits-1" defer></script>
+<script src="/assets/article-text-limits.js?v=article-text-limits-2" defer></script>
 <div class="blog-editor-workspace__draft-note"><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></div>
 <?php if (!empty($articleSourcePreview)): ?>
 <div class="article-notice">

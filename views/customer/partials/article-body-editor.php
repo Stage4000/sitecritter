@@ -45,5 +45,5 @@ $bodyLabels=['paragraph'=>'Paragraph','h2'=>'Section heading','h3'=>'Subheading'
 <?php if($bodyUndo!==''): ?><p><button type="submit" name="body_action" value="undo" formnovalidate>Undo last section removal</button> This returns that section while keeping your newer edits.</p><?php endif; ?>
 <details class="article-body-add"><summary>Add an article section</summary><p>Adding or arranging sections keeps every field on this page. It does not save a revision or change a publication plan.</p><div class="article-body-controls"><?php foreach($bodyLabels as $bodyType=>$bodyLabel): ?><button type="submit" name="body_action" value="add:<?= e($bodyType) ?>" formnovalidate>Add <?= e(strtolower($bodyLabel)) ?></button><?php endforeach; ?></div></details>
 <?php endif; ?>
-</section><script src="/assets/article-body.js?v=structured-body-1" defer></script>
+</section><script src="/assets/article-body.js?v=structured-body-2" defer></script>
 <?php endif; ?>
