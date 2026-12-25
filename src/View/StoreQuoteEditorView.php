@@ -80,7 +80,7 @@ final class StoreQuoteEditorView
     <?php endif; ?>
 </div>
 
-<?php if (!$recovery && $source !== null): ?><script src="/assets/store-quote-estimate.js?v=1" defer></script><?php endif; ?>
+<?php if (!$recovery && $source !== null): ?><script src="/assets/store-quote-estimate.js?v=2" defer></script><?php endif; ?>
 <?php
             return (string) ob_get_contents();
         } finally {
