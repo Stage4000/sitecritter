@@ -1914,6 +1914,45 @@ test('keyboard copy uses the real Clipboard API and falls back to manual selecti
     await fits(page);
 });
 
+test('mail connection and mailbox notes cannot overlap clipboard writes or report a superseded copy',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark'});
+    await page.goto(origin+'/services/11#mail-connection');
+    const generic=page.locator('#mail-connection');
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    await generic.getByText('Copy mail app settings',{exact:true}).press('Enter');
+    await active.getByText('Set up this mailbox in a mail app',{exact:true}).press('Enter');
+    const genericButton=generic.getByRole('button',{name:'Copy settings',exact:true});
+    const mailboxButton=active.getByRole('button',{name:'Copy settings',exact:true});
+    const genericFeedback=generic.locator('[data-mail-copy-status]');
+    const mailboxFeedback=active.locator('[data-mail-copy-status]');
+    const genericValue=await generic.getByRole('textbox',{name:'Mail app setup note'}).inputValue();
+    const mailboxValue=await active.getByRole('textbox',{name:'Mail app setup note'}).inputValue();
+    assert.doesNotMatch(genericValue,/@/);
+    assert.match(mailboxValue,/Username: info@first.example.invalid/);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+        writeText:value=>new Promise((resolve,reject)=>(window.mailCopyRequests??=[]).push({value,resolve,reject}))
+    }}));
+    await genericButton.press('Enter');
+    await page.waitForFunction(()=>window.mailCopyRequests?.length===1);
+    await mailboxButton.press('Enter');
+    assert.equal(await page.evaluate(()=>window.mailCopyRequests.length),1);
+    assert.match(await mailboxFeedback.innerText(),/Copy not started/);
+    await page.evaluate(()=>window.mailCopyRequests[0].resolve());
+    await genericFeedback.filter({hasText:'Mail app settings copied.'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.mailCopyRequests[0].value),genericValue);
+    await mailboxButton.press('Enter');
+    await page.waitForFunction(()=>window.mailCopyRequests?.length===2);
+    assert.equal(await genericFeedback.innerText(),'');
+    assert.equal(await page.evaluate(()=>window.mailCopyRequests[1].value),mailboxValue);
+    await active.getByText('Set up this mailbox in a mail app',{exact:true}).press('Enter');
+    await page.evaluate(()=>window.mailCopyRequests[1].reject(new DOMException('denied','NotAllowedError')));
+    assert.equal(await active.getByText('Set up this mailbox in a mail app',{exact:true}).evaluate(el=>el===document.activeElement),true);
+    await active.getByText('Set up this mailbox in a mail app',{exact:true}).press('Enter');
+    assert.match(await mailboxFeedback.innerText(),/Could not copy automatically/);
+    assert.equal(await genericFeedback.innerText(),'');
+    await fits(page);
+});
+
 test('mailbox domain filter selects the exact saved domain at 320px without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/25#business-email');
