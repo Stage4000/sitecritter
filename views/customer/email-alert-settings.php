@@ -92,7 +92,7 @@ $sourceMessagePath = $sourceMessagePath ?? null;
     </aside>
     </div>
     <script type="application/json" data-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/email-alert-save.js?v=6" defer></script>
+    <script src="/assets/email-alert-save.js?v=7" defer></script>
     <script src="/assets/forms-settings.js?v=inline-1" defer></script>
 </div>
 <style>
@@ -125,7 +125,7 @@ $sourceMessagePath = $sourceMessagePath ?? null;
 .site-alert-settings .email-checkbox { display:flex; align-items:center; gap:.75rem; min-height:48px; padding:.7rem .8rem; border:1px solid var(--dash-edge); border-radius:.65rem; cursor:pointer; }
 .site-alert-settings .email-checkbox input { width:24px; height:24px; flex-shrink:0; accent-color:var(--dash-action); }
 .site-alert-settings .email-settings-form button { justify-self:start; min-height: 48px; padding:.6rem 1rem; border:2px solid var(--dash-action); border-radius:.55rem; background:var(--dash-action); color:var(--dash-on-action); font:inherit; font-weight:650; cursor:pointer; }
-.site-alert-settings .email-settings-form button:disabled { opacity:.65; cursor:default; }
+.site-alert-settings .email-settings-form button:is(:disabled,[aria-disabled=true]) { opacity:.65; cursor:default; }
 .site-alert-settings .email-settings-form .email-settings-discard { border-color:var(--dash-muted); background:var(--dash-surface); color:var(--dash-ink); }
 .site-alert-settings #forms-settings-status { margin:0; padding:.65rem .8rem; border-radius:.55rem; background:var(--dash-next); color:var(--dash-ink); }
 .site-alert-settings .email-alert-help { flex:1 1 18rem; display:grid; gap:1.25rem; }

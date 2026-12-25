@@ -44,7 +44,12 @@
     };
     const changed = () => !equal(read(), saved.values);
     const update = () => {
-        button.disabled = !!pending || paused;
+        // A pending acknowledgement must not remove the focused Save from the keyboard sequence.
+        const moveToRecovery = paused && document.activeElement === button;
+        button.disabled = paused;
+        if (pending && !paused) button.setAttribute('aria-disabled', 'true');
+        else button.removeAttribute('aria-disabled');
+        if (moveToRecovery) recovery.querySelector('a[href]')?.focus();
         if (discard) discard.hidden = !!pending || paused || uncertain || !changed();
         root.dataset.unsaved = changed() || uncertain || !!pending ? 'true' : 'false';
         root.dataset.savePaused = paused ? 'true' : 'false';
