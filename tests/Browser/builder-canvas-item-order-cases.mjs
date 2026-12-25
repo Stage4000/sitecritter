@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import {registerListEditorCases} from './builder-canvas-list-cases.mjs';
 
 export function registerItemOrderCases({test, open, samples, origin, publicOrigin, base}) {
+    registerListEditorCases({test, open, samples, origin, publicOrigin, base});
     const groups = [
         {question: 'When is check-in?', answer: 'At noon for early arrivals.'},
         {value: '6', label: 'Harbour suites'},

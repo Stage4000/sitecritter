@@ -47,3 +47,4 @@
         </footer>
     </dialog>
 </template>
+<?php require __DIR__ . '/builder-canvas-list.php'; ?>
