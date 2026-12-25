@@ -1046,6 +1046,29 @@ test('primary HTTPS heading does not treat expired or former-host certificates a
     }
 });
 
+for (const [width,theme,javascript] of [[320,'dark',false],[1440,'light',true]]) {
+    test('customer certificate records identify only matched saved expiry approaching at '+width+'px',async t=>{
+        const {page}=await environment(t,{width,theme,javascript});
+        const record=page.locator('#saved-certificate-41');
+        await page.goto(origin+'/services/19?ssl_fixture=near-expiry#ssl');
+        const review=record.getByRole('region',{name:'Recorded expiry review',exact:true});
+        assert.ok(await review.isVisible());
+        assert.match(await review.innerText(),/Within 6 days of the saved expiry/);
+        assert.match(await review.innerText(),/does not verify live HTTPS or confirm that renewal is scheduled/);
+        assert.equal(await record.getByText('Recorded active',{exact:true}).count(),1);
+        const dns=record.getByRole('link',{name:'Review DNS for first.example.invalid',exact:true});
+        assert.equal(await dns.getAttribute('href'),'/services/19#connected-domain-21');
+        assert.ok((await dns.boundingBox()).height>=44);
+        await assertContrast(page,'#saved-certificate-41 [aria-label="Recorded expiry review"] strong,#saved-certificate-41 [aria-label="Recorded expiry review"] p',2);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+        for(const kind of ['far-expiry','former-near-expiry','expired-primary','unknown-date']){
+            await page.goto(origin+'/services/19?ssl_fixture='+kind+'#ssl');
+            assert.equal(await review.count(),0);
+        }
+    });
+}
+
 for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])test('saved DNS type filter keeps values and service context at '+width+'px',async t=>{
     const {page}=await environment(t,{width,theme,javascript});
     await page.goto(origin+'/services/10#dns-records');
