@@ -142,7 +142,7 @@ for (const width of [1024, 1200]) for (const scripts of [false, true]) {
     });
 }
 
-for (const [width, scheme] of [[320,'light'], [390,'dark'], [768,'light'], [1200,'dark'], [1440,'light']]) {
+for (const [width, scheme] of [[320,'light'], [360,'dark'], [375,'light'], [390,'dark'], [768,'light'], [1200,'dark'], [1440,'light']]) {
     test('Registration errors offer keyboard shortcuts and preserve the plan at ' + width + 'px', async t => {
         const {page, posts, go, state} = await visit(t, width, scheme);
         await go('/register?plan=22');
@@ -151,7 +151,13 @@ for (const [width, scheme] of [[320,'light'], [390,'dark'], [768,'light'], [1200
         const fullName = page.getByLabel('Full name', {exact:true});
         const email = page.getByLabel('Email', {exact:true});
         const password = page.getByLabel('Password', {exact:true});
-        if (width <= 390) assert.ok(await submit.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+        if (width <= 390) {
+            assert.ok(await submit.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+            const compare = page.getByRole('button', {name:'Compare plans', exact:true});
+            const [left, right] = await Promise.all([page.locator('.site-auth-plan summary').boundingBox(), compare.boundingBox()]);
+            assert.ok(left.height >= 44 && right.height >= 44);
+            assert.ok(left.x + left.width <= right.x && right.x + right.width <= width);
+        }
         assert.equal(await page.locator('form[action="/register"]').evaluate(el => el.noValidate), false);
         await company.fill('   ');
         await email.fill('owner@invalid');

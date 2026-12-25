@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
 export function registerPlanChoiceCases({ environment, origin }) {
@@ -64,6 +66,120 @@ export function registerPlanChoiceCases({ environment, origin }) {
             assert.deepEqual(requests.map(r => r.method + ' ' + r.path), ['GET ' + entry, 'GET ' + entry]);
         });
     }
+
+    for (const entry of ['/register', '/login']) {
+        test(entry + ' compares monthly plan differences locally and rechecks the selected rate at account entry', async t => {
+            const { page, requests, fixture } = await account(t);
+            await page.goto(origin + entry + '?plan=23');
+            if (entry === '/register') {
+                await page.getByLabel('Business name').fill('Synthetic Business');
+                await page.getByLabel('Full name').fill('Synthetic Owner');
+            }
+            const email = entry === '/register' ? 'new@example.invalid' : 'existing@example.invalid';
+            await page.getByLabel('Email', {exact: true}).fill(email);
+            const password = page.getByLabel('Password', {exact: true});
+            await password.fill('SYNTHETIC-FUNNEL-PASSWORD');
+            const count = requests.length;
+            const open = page.getByRole('button', {name: 'Compare plans', exact: true});
+            await open.press('Enter');
+            const panel = page.getByRole('dialog', {name: 'Compare plans'});
+            await panel.waitFor();
+            assert.deepEqual(await panel.locator('h3').allTextContents(), ['Your own site', 'Starter']);
+            assert.deepEqual(await panel.locator('[data-price]').allTextContents(), ['$20.00', '$12.00']);
+            assert.deepEqual(await panel.locator('[data-capacity]').allTextContents(), ['25 GB storage', '10 GB storage']);
+            assert.equal(await panel.locator('.signup-meter i').last().evaluate(el => el.style.width), '40%');
+            assert.match(await panel.getByRole('status').innerText(), /\$8.00 less per month · 15 GB less storage · adds Page Builder/);
+            assert.ok(await panel.getByRole('button', {name: 'Selected plan Your own site'}).isDisabled());
+            assert.equal(await panel.locator('form, input, a').count(), 0);
+            await page.keyboard.press('Escape');
+            assert.ok(await open.evaluate(el => el === document.activeElement));
+            assert.equal(page.url(), origin + entry + '?plan=23');
+            await open.press('Enter');
+            await panel.getByRole('button', {name: 'Use plan Starter'}).press('Enter');
+            assert.equal(await page.locator('form [name=plan]').inputValue(), '22');
+            assert.equal(page.url(), origin + entry + '?plan=22');
+            assert.equal(await password.inputValue(), 'SYNTHETIC-FUNNEL-PASSWORD');
+            assert.equal(await page.getByLabel('Email', {exact:true}).inputValue(), email);
+            assert.ok(await page.locator('.site-auth-plan summary').evaluate(el => el === document.activeElement));
+            await open.press('Enter');
+            assert.match(await panel.getByRole('status').innerText(), /\$8.00 more per month · 15 GB more storage · doesn’t include Page Builder/);
+            await panel.getByRole('button', {name: 'Go back'}).press('Enter');
+            assert.equal(requests.length, count, 'no account data or price requests while comparing');
+            await fixture({control: 'price'});
+            await page.locator('.site-auth-submit').click();
+            await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+            assert.match(await page.locator('#plan-22[data-signup-choice]').innerText(), /\$19.25/);
+            assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => [r.path, r.form.plan]), [[entry, '22']]);
+        });
+    }
+
+    test('Plan comparison can choose beyond the first three plans without duplicating the public hint', async t => {
+        const {page} = await account(t);
+        const body = execFileSync(process.env.PHP_BINARY || 'php', [
+            fileURLToPath(new URL('./signup-plan-comparison.php', import.meta.url)),
+        ]);
+        await page.route('**/register?plan=1', route => route.fulfill({contentType: 'text/html; charset=utf-8', body}));
+        await page.goto(origin + '/register?plan=1');
+        const panel = page.locator('.signup-compare');
+        const open = page.locator('[data-plan-compare]');
+        const first = panel.getByRole('combobox', {name: 'First plan'});
+        const second = panel.getByRole('combobox', {name: 'Second plan'});
+        await open.press('Enter');
+        assert.equal(await first.locator('option').count(), 5);
+        assert.ok(await second.locator('[value="1"]').isDisabled());
+        assert.ok(!(await panel.textContent()).includes('Invitation only'));
+        assert.match(await panel.getByRole('status').innerText(), /same monthly price · the same storage/);
+        await first.selectOption('3');
+        assert.ok(await second.locator('[value="3"]').isDisabled());
+        await second.selectOption('4');
+        assert.match(await panel.getByRole('status').innerText(), /\$0.80 more per month/);
+        assert.ok(!(await panel.getByRole('status').innerText()).includes('storage'));
+        assert.equal(await panel.locator('.signup-meter:visible').count(), 0);
+        await first.selectOption('1');
+        await second.selectOption('5');
+        assert.match(await panel.getByRole('status').innerText(), /\$0.01 more per month · 8 GB more storage/);
+        assert.equal(await panel.locator('b').count(), 0);
+        assert.equal(page.url(), origin + '/register?plan=1');
+        await panel.getByRole('button', {name: 'Use plan Studio <b>Plus</b>'}).click();
+        assert.equal(await page.locator('[name=plan]').inputValue(), '5');
+        assert.equal(await page.locator('.site-auth-plan-name').innerText(), 'Studio <b>Plus</b>');
+        await page.locator('.site-auth-plan summary').click();
+        assert.equal(await page.locator('.plan-option:visible').count(), 3);
+        await page.locator('.plan-option').filter({hasText: 'First'}).click();
+        assert.equal(await page.locator('[name=plan]').inputValue(), '1');
+        await open.press('Enter');
+        await second.selectOption('5');
+        assert.equal(await panel.locator('h3').last().innerText(), 'Studio <b>Plus</b>');
+    });
+
+    test('Plan comparison handles unconfirmed hints, long text and offer withdrawal at phone to desktop widths', async t => {
+        const {page, fixture} = await account(t);
+        await fixture({control: 'long-name'});
+        await fixture({control: 'approval-plan'});
+        await page.goto(origin + '/register?plan=29');
+        const open = page.locator('[data-plan-compare]');
+        const panel = page.locator('.signup-compare');
+        await open.click();
+        assert.equal(await panel.locator('[data-selected],script').count(), 0);
+        assert.ok(!(await panel.textContent()).includes('Private team name'));
+        for (const [width, scale] of [[320, 1], [320, 2], [768, 1], [1200, 1]]) {
+            await page.setViewportSize({width, height: 640});
+            await page.evaluate(scale => document.documentElement.style.fontSize = scale * 100 + '%', scale);
+            await page.emulateMedia({forcedColors: scale === 2 ? 'active' : 'none'});
+            const issues = await panel.evaluate(root => [root, ...root.querySelectorAll('section,button,h3,p,div')].filter(el =>
+                el.scrollWidth > el.clientWidth + 1 || el.matches('button') && el.offsetHeight < 44
+            ).map(el => el.outerHTML.slice(0, 80)));
+            assert.deepEqual(issues, [], width + ' / ' + scale);
+        }
+        assert.equal(await page.evaluate(() => window.badPlan), undefined);
+        await panel.locator('[data-pick-plan]').first().click();
+        await fixture({control: 'remove-plan'});
+        await page.reload();
+        await page.getByText('That plan can’t be confirmed right now.').waitFor();
+        assert.equal(await open.count(), 0);
+        assert.equal(await panel.count(), 0);
+        assert.doesNotMatch(await page.locator('.site-auth-plan').textContent(), /\$12.00|A very long/);
+    });
 
     test('failed sign-in after changing the plan clears the password and rechecks the selected price', async t => {
         const { page, fixture } = await account(t);
