@@ -507,6 +507,81 @@ for (const width of [320, 390, 768, 1440]) {
     });
 }
 
+for (const [width, colorScheme] of [[320, 'light'], [390, 'dark'], [1440, 'light']]) {
+    test('task questions keep their search across website and account tools at ' + width, async t => {
+        const {page} = await environment(t, {surface: 'website', builder: true, width, colorScheme, path: '/services/10'});
+        const menu = page.getByRole('navigation', {name: 'Website navigation'});
+        const icons = await menu.locator('.site-navigation-wide .site-link').evaluateAll(links => links.map(link =>
+            link.querySelector('svg[aria-hidden="true"] path')?.getAttribute('d')));
+        assert.ok(icons.length > 10 && icons.every(Boolean));
+        assert.equal(new Set(icons).size, icons.length);
+        if (width === 320) await page.addStyleTag({content: 'html { font-size: 200% }'});
+        const trigger = page.getByRole('button', {name: 'Find a tool', exact: true});
+        await trigger.press('Enter');
+        const dialog = page.getByRole('dialog');
+        const search = dialog.getByRole('searchbox');
+        const scope = dialog.getByRole('group', {name: 'Search in'});
+        const checkSize = async () => {
+            assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+            assert.ok(await dialog.locator('a:visible, button:visible').evaluateAll(elements =>
+                elements.every(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height >= 44)));
+            await widthCheck(page);
+        };
+        for (const [query, name, destination] of [
+            ['How do I see who visited my website?', 'Statistics', '/statistics'],
+            ['Where can I write a blog post?', 'Articles', '/articles'],
+            ['How do I change my primary domain?', 'Connect domain', '#primary-domain'],
+            ['How can I publish my site?', 'Publish & redirects', '/builder/releases'],
+            ['Where do I add a picture?', 'Media', '/media'],
+        ]) {
+            await search.fill(query);
+            const match = dialog.getByRole('link', {name, exact: true});
+            assert.equal(await dialog.getByRole('link').count(), 1, query);
+            assert.equal(await match.getAttribute('href'), '/services/10' + destination);
+            assert.ok(await match.evaluate(el => document.getElementById(el.getAttribute('aria-describedby'))?.innerText.length > 8));
+            await checkSize();
+        }
+        const query = await search.inputValue();
+        const workspace = scope.getByRole('button', {name: 'Workspace', exact: true});
+        await workspace.press('Enter');
+        assert.equal(await dialog.getByRole('link').count(), 0);
+        assert.match(await dialog.getByRole('status').innerText(), /No matching tools in .*Workspace/);
+        const recover = dialog.getByRole('button', {name: /Show 1 match in .*This website/});
+        await checkSize();
+        await search.press('Enter');
+        assert.equal(page.url(), origin + '/services/10');
+        await recover.press('Enter');
+        assert.equal(await search.inputValue(), query);
+        assert.ok(await search.evaluate(el => el === document.activeElement));
+        assert.equal(await scope.getByRole('button', {name: 'This website'}).getAttribute('aria-pressed'), 'true');
+        await search.press('ArrowDown');
+        assert.ok(await dialog.getByRole('link', {name: 'Media'}).evaluate(el => el === document.activeElement));
+        await page.keyboard.press('ArrowUp');
+        await search.fill('How do I change my password?');
+        await dialog.getByRole('button', {name: /Show 1 match in .*Workspace/}).press('Enter');
+        assert.equal(await dialog.getByRole('link').getAttribute('href'), '/account');
+        await search.fill('unpublished changes');
+        assert.equal(await dialog.getByRole('link', {name: 'Saved pages', exact: true}).count(), 1);
+        await search.fill('no such destination');
+        assert.equal(await dialog.getByRole('button', {name: /match in/}).count(), 0);
+        await search.press('Escape');
+        await dialog.waitFor({state: 'detached'});
+        assert.ok(await trigger.evaluate(el => el === document.activeElement));
+    });
+}
+
+test('search recovery cannot offer website tools omitted from this account', async t => {
+    const {page} = await environment(t, {surface: 'website', path: '/services/10', builder: false});
+    await page.getByRole('button', {name: 'Find a tool'}).press('Enter');
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', {name: 'Workspace', exact: true}).press('Enter');
+    for (const query of ['How do I add a photo?', 'How can I publish my site?', 'Where can I write a blog post?']) {
+        await dialog.getByRole('searchbox').fill(query);
+        assert.equal(await dialog.getByRole('link').count(), 0, query);
+        assert.equal(await dialog.getByRole('button', {name: /match in/}).count(), 0, query);
+    }
+});
+
 test('tool finder aliases respect customer, staff, owner and Builder availability', async t => {
     for (const [options, queries, missing] of [
         [{mode: 'staff', path: '/admin/services'}, [['tickets','/admin/support'],['clients','/admin/customers']], ['photos','plans','team','password']],
