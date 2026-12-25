@@ -124,6 +124,96 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         assert.deepEqual(writes(), []);
     });
 
+    test('Canvas image library waits for the actual current photo rather than showing an incomplete preview', {timeout:30000}, async t=>{
+        const {page,stack,writes,browse,picker,choose}=await setup(t,[hero],320);
+        const before=await stack();
+        await browse();
+        await choose(asset.original_name);
+        const preview=picker.locator('.media-preview img');
+        const dimensions=picker.locator('[data-media-size]');
+        await preview.waitFor({state:'visible'});
+        await preview.evaluate(image=>image.decode());
+        assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,sample);
+        let arrived,release;
+        const started=new Promise(resolve=>arrived=resolve);
+        const hold=new Promise(resolve=>release=resolve);
+        await page.route(url=>url.pathname===cabin,async route=>{arrived();await hold;await route.fallback();});
+        try {
+            await choose('Illustrations');
+            await choose('Forest cabin');
+            await started;
+            assert.equal(await preview.getAttribute('src'),cabin);
+            assert.equal(await preview.evaluate(image=>image.complete),false);
+            assert.equal(await preview.isHidden(),true,'Do not show an incomplete or previous preview while the latest selection is loading.');
+            assert.match(await dimensions.innerText(),/Loading preview/);
+        }finally{release();}
+        await preview.waitFor({state:'visible'});
+        assert.ok(await preview.evaluate(image=>image.complete&&image.naturalWidth>0));
+        assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,cabin);
+        assert.match(await picker.locator('[data-media-name]').innerText(),/Forest cabin/);
+        assert.match(await dimensions.innerText(),/px/);
+        await choose('Cancel');
+        assert.deepEqual(await stack(),before);
+        assert.deepEqual(writes(),[]);
+    });
+
+    test('Canvas image library keeps a newer ready photo when an earlier preview fails, and recovers a current error', {timeout:30000}, async t=>{
+        const {page,stack,writes,browse,picker,choose}=await setup(t,[hero],390);
+        const before=await stack();
+        await browse();
+        const unavailable='/assets/builder-demos/table-hero.webp';
+        // A tile and its preview may share the browser's decoded image or
+        // pending HTTP request. Hold the actual first requests before the
+        // grid exists, rather than expecting a second fetch after tile decode.
+        const holdFailure=async path=>{
+            let arrived,release,settled;
+            const started=new Promise(resolve=>arrived=resolve);
+            const hold=new Promise(resolve=>release=resolve);
+            const finished=new Promise(resolve=>settled=resolve);
+            await page.route(url=>url.pathname===path,async route=>{
+                arrived();await hold;
+                try {await route.fulfill({status:404,body:'Photo unavailable'});}
+                catch { /* The browser may cancel the stale request. */ }
+                finally {settled();}
+            });
+            return {started,release,finished};
+        };
+        const stale=await holdFailure(cabin);
+        const current=await holdFailure(unavailable);
+        const preview=picker.locator('.media-preview img');
+        const dimensions=picker.locator('[data-media-size]');
+        try{
+            await choose('Illustrations');
+            await choose('Forest cabin');
+            await stale.started;
+            assert.equal(await preview.getAttribute('src'),cabin);
+            assert.equal(await preview.evaluate(image=>image.complete),false);
+            assert.equal(await preview.isHidden(),true);
+            await choose('Planning desk');
+            await preview.waitFor({state:'visible'});
+            assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,desk);
+            stale.release();
+            await stale.finished;
+            assert.equal(await preview.isVisible(),true);
+            assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,desk);
+            assert.match(await dimensions.innerText(),/px/);
+            await choose('Dining room');
+            await current.started;
+            assert.equal(await preview.getAttribute('src'),unavailable);
+            assert.equal(await preview.isHidden(),true);
+            current.release();
+            await current.finished;
+            await dimensions.filter({hasText:'Preview unavailable'}).waitFor();
+            assert.equal(await preview.isHidden(),true);
+            await choose('Planning desk');
+            await preview.waitFor({state:'visible'});
+            assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,desk);
+        }finally{stale.release();current.release();}
+        await choose('Cancel');
+        assert.deepEqual(await stack(),before);
+        assert.deepEqual(writes(),[]);
+    });
+
     test('Gallery upload stops at a wrong-site receipt and retains only confirmed photos for explicit placement', async t => {
         const gallery = {type: 'gallery', heading: 'Workshops', items: [studio]};
         const {page, call, stack, ready, writes, browse, picker, choose} = await setup(t, [gallery], 390);
