@@ -85,10 +85,10 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
                             <form method="post" action="<?= $post ?>">
                                 <?= csrf_input() ?>
                                 <input type="hidden" name="member" value="<?= (int) $member['id'] ?>">
-                                <button class="btn btn-outline-primary py-2" type="submit" name="action" value="issue_code" aria-label="Issue sign-in code for <?= e((string) $member['name']) ?>">Issue sign-in code</button>
+                                <button class="btn btn-outline-primary py-2" type="submit" name="action" value="issue_code" aria-label="<?= e('Issue sign-in code for ' . $member['name'] . ', member #' . (int) $member['id']) ?>">Issue sign-in code</button>
                             </form>
                             <details>
-                                <summary class="btn btn-outline-secondary py-2">Remove member</summary>
+                                <summary class="btn btn-outline-secondary py-2" aria-label="<?= e('Remove ' . $member['name'] . ', member #' . (int) $member['id']) ?>">Remove member</summary>
                                 <p class="mt-2">Remove all of this member’s downloads and invalidate their sign-in.</p>
                                 <form method="post" action="<?= $post ?>">
                                     <?= csrf_input() ?>
@@ -106,26 +106,27 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
         <section class="mb-4" aria-labelledby="grant-download-heading">
             <form class="card card-body" method="post" action="<?= $post ?>">
                 <h2 id="grant-download-heading" class="h5">Give download access</h2>
+                <p class="small text-muted">Check the member and PDF numbers when names or titles are similar.</p>
                 <?= csrf_input() ?>
                 <input type="hidden" name="action" value="grant">
                 <div class="row g-3 mb-3">
                     <div class="col-sm-4">
                         <label class="form-label" for="grant-download-member">Member</label>
-                        <select class="form-select" name="member" id="grant-download-member" required>
+                        <select class="form-select" style="min-height:44px;min-width:0" name="member" id="grant-download-member" required>
                             <option value="">Choose a member</option>
-                            <?php foreach ($activeMembers as $member): ?><option value="<?= (int) $member['id'] ?>"><?= e((string) $member['name']) ?></option><?php endforeach; ?>
+                            <?php foreach ($activeMembers as $member): ?><option value="<?= (int) $member['id'] ?>"><?= e('Member #' . (int) $member['id'] . ' · ' . $member['name']) ?></option><?php endforeach; ?>
                         </select>
                     </div>
                     <div class="col-sm-4">
                         <label class="form-label" for="grant-download-file">Download</label>
-                        <select class="form-select" name="asset" id="grant-download-file" required>
+                        <select class="form-select" style="min-height:44px;min-width:0" name="asset" id="grant-download-file" required>
                             <option value="">Choose a PDF</option>
-                            <?php foreach ($assets as $asset): ?><option value="<?= (int) $asset['id'] ?>"><?= e((string) $asset['label']) ?></option><?php endforeach; ?>
+                            <?php foreach ($assets as $asset): ?><option value="<?= (int) $asset['id'] ?>"><?= e('PDF #' . (int) $asset['id'] . ' · ' . $asset['label']) ?></option><?php endforeach; ?>
                         </select>
                     </div>
                     <div class="col-sm-4">
                         <label class="form-label" for="grant-download-days">Access duration</label>
-                        <select class="form-select" name="days" id="grant-download-days" required>
+                        <select class="form-select" style="min-height:44px" name="days" id="grant-download-days" required>
                             <option value="0">Until removed</option><option value="7">7 days</option><option value="30">30 days</option>
                         </select>
                     </div>
@@ -142,11 +143,12 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
                 <?php $active = $grant['revoked_at'] === null && ($grant['expires_at'] === null || (int) $grant['expires_at'] > time()); ?>
                 <li class="card card-body d-flex flex-lg-row gap-2 justify-content-between">
                     <div>
-                        <h3 class="h5 mb-1"><?= e((string) $grant['label']) ?></h3>
-                        <p class="mb-0"><?= e((string) $grant['name']) ?> · <?php if ($grant['revoked_at'] !== null): ?>Access removed<?php elseif (!$active): ?>Access expired<?php elseif ($grant['expires_at'] === null): ?>Until removed<?php else: ?>Ends <?= e(gmdate('M j, Y H:i', (int) $grant['expires_at'])) ?> UTC<?php endif; ?></p>
+                        <h3 class="h5 mb-1" style="overflow-wrap:anywhere"><?= e((string) $grant['label']) ?></h3>
+                        <p class="small text-muted mb-1"><span>PDF #<?= (int) $grant['asset_id'] ?></span> · <span>Member #<?= (int) $grant['member_id'] ?></span></p>
+                        <p class="mb-0" style="overflow-wrap:anywhere"><?= e((string) $grant['name']) ?> · <?php if ($grant['revoked_at'] !== null): ?>Access removed<?php elseif (!$active): ?>Access expired<?php elseif ($grant['expires_at'] === null): ?>Until removed<?php else: ?>Ends <?= e(gmdate('M j, Y H:i', (int) $grant['expires_at'])) ?> UTC<?php endif; ?></p>
                     </div>
                     <details>
-                        <summary class="btn btn-outline-secondary py-2"><?= $active ? 'Remove access' : 'Restore access' ?></summary>
+                        <summary class="btn btn-outline-secondary py-2" aria-label="<?= e(($active ? 'Remove access' : 'Restore access') . ' to PDF #' . (int) $grant['asset_id'] . ' for member #' . (int) $grant['member_id']) ?>"><?= $active ? 'Remove access' : 'Restore access' ?></summary>
                         <form method="post" action="<?= $post ?>">
                             <?= csrf_input() ?>
                             <input type="hidden" name="member" value="<?= (int) $grant['member_id'] ?>">
