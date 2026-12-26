@@ -1,3 +1,4 @@
+import { localUiResponse, snapshotUiAssets } from './screenshot-local-assets.mjs';
 import { registerAuditHistoryCases } from './admin-audit-history-cases.mjs';
 import {test, before, after} from 'node:test';
 import {spawnSync} from 'node:child_process';
@@ -494,3 +495,120 @@ for(const theme of ['light','dark'])test('registrar hold lookup preserves the in
     assert.equal(await field.inputValue(),'');
     assert.equal(await page.getByRole('link',{name:'Inspect job #13',exact:true}).getAttribute('href'),'/admin/jobs/13');
 });
+
+// Use the real private route and a fresh query-only database for each request.
+function renderStaffDirectory(query, actor = 4) {
+    const source = String.raw`
+        require 'tests/bootstrap.php';
+        require 'tests/Support/SiteConnectionFixture.php';
+        $fixture = new Tests\Support\SiteConnectionFixture();
+        $fixture->actor = (int) $argv[2];
+        $fixture->pdo->exec("CREATE TABLE platform_owner(singleton INTEGER,user_id INTEGER);
+            INSERT INTO platform_owner VALUES(1,4);
+            CREATE TABLE platform_super_admin_grants(user_id INTEGER);
+            INSERT INTO platform_super_admin_grants VALUES(6);
+            UPDATE users SET name='Original operator',email='operator@example.invalid' WHERE id=4;
+            INSERT INTO users VALUES(6,NULL,'Backup operator','backup@example.invalid',0),(7,NULL,'Office administrator','office@example.invalid',1);
+            INSERT INTO user_roles VALUES(6,2),(7,2);
+            PRAGMA query_only=ON");
+        parse_str($argv[1], $query);
+        $before = $fixture->pdo->query('SELECT total_changes()')->fetchColumn();
+        [$status,$headers,$body] = $fixture->dispatch('GET','/admin/staff',query:$query);
+        test_assert_same($before,$fixture->pdo->query('SELECT total_changes()')->fetchColumn());
+        echo json_encode(compact('status','headers','body'), JSON_THROW_ON_ERROR);
+    `;
+    const response = spawnSync(process.env.PHP_BINARY || 'php', ['-r', source, query, String(actor)],
+        {cwd: fileURLToPath(new URL('../..', import.meta.url)), encoding: 'utf8'});
+    assert.equal(response.status, 0, response.stderr);
+    assert.equal(response.stderr, '');
+    return JSON.parse(response.stdout);
+}
+
+for (const theme of ['light', 'dark']) {
+    test('Private staff directory keeps complete ordinary words at constrained content widths, ' + theme, async t => {
+        const origin = 'https://staff-directory.example.invalid';
+        const assets = snapshotUiAssets(fileURLToPath(new URL('../..', import.meta.url)));
+        const responses = new Map();
+        for (const [width, scale] of [[320, 2], [390, 2], [768, 2], [1024, 2], [320, 1], [390, 1], [1440, 1]]) {
+            const context = await browser.newContext({viewport: {width, height: 950}, javaScriptEnabled: false,
+                colorScheme: theme, serviceWorkers: 'block'});
+            const unexpected = [];
+            t.after(async () => { await context.close(); assert.deepEqual(unexpected, []); });
+            await context.route('**/*', route => {
+                const request = route.request(), url = new URL(request.url());
+                if (request.method() === 'GET') {
+                    if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')
+                        return route.fulfill({contentType: 'text/css', body: bootstrap});
+                    if (url.origin === origin && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+                    if (url.origin === origin && url.pathname === '/admin/staff') {
+                        if (!responses.has(url.search)) responses.set(url.search, renderStaffDirectory(url.search.slice(1)));
+                        const {status,headers,body} = responses.get(url.search);
+                        assert.equal(status, 200);
+                        assert.equal(headers['Cache-Control'], 'private, no-store, max-age=0');
+                        return route.fulfill({status,headers,body});
+                    }
+                    const asset = localUiResponse(assets, origin, url, request.resourceType());
+                    if (asset && url.pathname === '/assets/app.css') {
+                        return route.fulfill({...asset, body: Buffer.concat([asset.body,
+                            Buffer.from('\nhtml{font-size:' + scale * 100 + '%!important}')])});
+                    }
+                    if (asset) return route.fulfill(asset);
+                }
+                unexpected.push([request.method(), url.href]);
+                return route.abort();
+            });
+            const page = await context.newPage();
+            for (const query of ['', '?after=7']) {
+                await page.goto(origin + '/admin/staff' + query);
+                const directory = page.locator('.site-staff-directory');
+                const issues = await directory.evaluate(root => {
+                    const issues = [];
+                    for (const element of root.querySelectorAll('h1,h2,h3,.site-staff-status,.site-staff-facts dt,.site-staff-facts dd,.btn')) {
+                        if (!element.getClientRects().length) continue;
+                        const edge = (element.closest('.site-staff-hero,.site-staff-heading,.site-staff-person,.site-staff-state,.site-staff-pages') || root).getBoundingClientRect();
+                        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                        let node;
+                        while ((node = walker.nextNode())) {
+                            for (const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)) {
+                                const range = document.createRange();
+                                range.setStart(node, match.index);
+                                range.setEnd(node, match.index + match[0].length);
+                                const rects = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+                                if (new Set(rects.map(rect => Math.round(rect.y))).size > 1
+                                    || rects.some(rect => rect.left < edge.left - 1 || rect.right > edge.right + 1))
+                                    issues.push(match[0]);
+                            }
+                        }
+                    }
+                    if (document.documentElement.scrollWidth > innerWidth) issues.push('document overflow');
+                    return issues;
+                });
+                assert.deepEqual(issues, [], width + 'px / ' + scale + ' / ' + query);
+                if (scale === 2) assert.ok(await page.getByRole('heading', {name: 'Staff directory'}).evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 52));
+                const people = page.locator('.site-staff-person');
+                assert.equal(await people.count(), query ? 0 : 3);
+                if (!query) {
+                    for (const [index, expected] of [[0, ['Original operator','operator@example.invalid','Active','Original owner','#4']], [1, ['Backup operator','backup@example.invalid','Inactive','Super admin','#6']], [2, ['Office administrator','office@example.invalid','Active','Administrator','#7']]]) {
+                        const person = people.nth(index);
+                        assert.deepEqual(await person.locator('h3,.site-staff-email,.site-staff-status,.site-staff-facts dd').allTextContents(), expected);
+                    }
+                    assert.equal(await directory.getByText('foreign@example.invalid', {exact: true}).count(), 0);
+                    assert.equal(await directory.getByRole('link', {name: 'Customer organizations'}).getAttribute('href'), '/admin/customers');
+                } else {
+                    assert.ok(await page.getByRole('heading', {name: 'No administrator accounts on this page'}).isVisible());
+                    const first = page.getByRole('link', {name: 'Return to first page'});
+                    await first.focus();
+                    assert.ok(await first.evaluate(el => document.activeElement === el && el.getBoundingClientRect().height >= 44));
+                    await Promise.all([page.waitForURL(origin + '/admin/staff'), first.press('Enter')]);
+                    assert.equal(await people.count(), 3);
+                }
+            }
+            await context.close();
+        }
+        const denied = renderStaffDirectory('', 2);
+        assert.equal(denied.status, 403);
+        assert.equal(denied.headers['Cache-Control'], 'private, no-store, max-age=0');
+        assert.equal(denied.body, 'This admin page is not available to your account.');
+        assert.ok(!denied.body.includes('operator@example.invalid'));
+    });
+}

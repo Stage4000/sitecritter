@@ -5,7 +5,7 @@ if (($template ?? null) === 'admin/staff' && isset($scope) && $scope instanceof 
     [$unavailable] = $scope('unavailable');
 }
 ?><div class="container py-4 site-admin site-staff-directory">
-    <link rel="stylesheet" href="/assets/staff-directory.css">
+    <link rel="stylesheet" href="/assets/staff-directory.css?v=2">
     <header class="site-staff-hero">
         <div class="site-staff-hero-copy">
             <p class="site-module-eyebrow">Administration</p>
