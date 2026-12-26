@@ -424,3 +424,73 @@ test('staff directory gives a safe next step when empty or unavailable', {timeou
     assert.equal(await unavailable.getByRole('link',{name:'Try again'}).getAttribute('href'),'/admin/staff');
     assert.equal(await unavailable.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for(const theme of ['light','dark'])test('registrar hold lookup preserves the invalid reference at enlarged text '+theme,async t=>{
+    const origin='https://registrar-hold-geometry.example.test';
+    const context=await browser.newContext({viewport:{width:320,height:950},javaScriptEnabled:false,colorScheme:theme});
+    t.after(()=>context.close());
+    const entry=manifest.entries.find(row=>row.view==='admin/registrar-holds'&&row.role==='admin');
+    const shell=readFileSync(resolve(directory,entry.file),'utf8');
+    const start=shell.indexOf('<div class="container py-4 site-admin site-exception-queue">');
+    const end=shell.indexOf('</main>',start);
+    assert.ok(start>0&&end>start);
+    const phpSource='require "tests/bootstrap.php"; require "tests/Unit/RegistrarIntentVisibilityTest.php"; [$app,$pdo]=registrar_hold_queue_fixture(); $before=$pdo->query("SELECT total_changes()")->fetchColumn(); $response=registrar_hold_queue_request($app,json_decode($argv[1],true,32,JSON_THROW_ON_ERROR)); test_assert_same($before,$pdo->query("SELECT total_changes()")->fetchColumn()); echo json_encode($response,JSON_THROW_ON_ERROR);';
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(request.method(),'GET');
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({body:bootstrap,contentType:'text/css'});
+        assert.equal(url.origin,origin);
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'application/javascript':'image/webp'});
+        assert.equal(url.pathname,'/admin/registrar-holds');
+        const result=spawnSync(process.env.PHP_BINARY||'php',['-r',phpSource,JSON.stringify({...Object.fromEntries(url.searchParams),view:'registrar-holds'})],{encoding:'utf8'});
+        assert.equal(result.status,0,result.stderr);assert.equal(result.stderr,'');const response=JSON.parse(result.stdout);
+        return route.fulfill({status:response.status,contentType:'text/html',body:shell.slice(0,start)+response.body+shell.slice(end)});
+    });
+    const page=await context.newPage();
+    const field=page.getByRole('searchbox',{name:'Hold number',exact:true});
+    const clear=page.getByRole('link',{name:'Clear hold lookup',exact:true});
+    const find=page.getByRole('button',{name:'Find hold',exact:true});
+    const rows=page.getByRole('list',{name:'Unresolved registrar holds'}).getByRole('listitem');
+    await page.goto(origin+'/admin/registrar-holds?hold=broken');
+    assert.equal(await field.inputValue(),'broken');
+    assert.equal(await field.getAttribute('aria-invalid'),'true');
+    assert.ok(await page.getByRole('alert').filter({hasText:/Enter one valid hold number/i}).isVisible());
+    assert.equal(await rows.count(),0);
+    for(const [width,scale] of [[320,100],[390,100],[768,100],[1440,100],[320,200],[390,200],[768,200],[1440,200]]){
+        await page.setViewportSize({width,height:950});
+        await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        const geometry=await field.evaluate(input=>{
+            const canvas=document.createElement('canvas').getContext('2d');
+            canvas.font=getComputedStyle(input).font;
+            const label=input.labels[0];
+            const clear=input.form.querySelector('a');
+            const button=input.form.querySelector('button');
+            return {width:input.clientWidth,text:canvas.measureText(input.value).width,scroll:input.scrollWidth,
+                labelY:label.getBoundingClientRect().y,clearY:clear.getBoundingClientRect().y,
+                buttonY:button.getBoundingClientRect().y,clearBottom:clear.getBoundingClientRect().bottom,buttonBottom:button.getBoundingClientRect().bottom,over:document.documentElement.scrollWidth>innerWidth};
+        });
+        assert.ok(geometry.width>=geometry.text,'The retained invalid reference must remain readable: '+JSON.stringify(geometry));
+        assert.ok(geometry.scroll<=geometry.width+1,'The input must not hide part of the saved reference');
+        assert.equal(geometry.over,false);
+        assert.ok((await find.boundingBox()).height>=44);
+        assert.ok((await clear.boundingBox()).height>=44);
+        if(width>=768&&scale===100||width===1440&&scale===200)assert.ok(Math.abs(geometry.clearBottom-geometry.buttonBottom)<3,'Wide actions should remain on one row: '+JSON.stringify(geometry));
+        if(width===768&&scale===200)assert.ok(geometry.clearY>geometry.buttonY,'Clear wraps rather than compressing the reference');
+    }
+    await page.setViewportSize({width:768,height:950});
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    await field.fill('#15');
+    await field.press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('hold')==='#15');
+    assert.equal(await rows.count(),1);
+    assert.match(await rows.first().innerText(),/Hold #15.*Could not verify/s);
+    assert.equal(await rows.first().getByRole('link').count(),0);
+    assert.doesNotMatch(await page.locator('.site-exception-queue').innerText(),/hold-15\.example\.test|raw-fixture-provider-body/);
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    await clear.press('Enter');
+    await page.waitForURL(origin+'/admin/registrar-holds');
+    assert.equal(await rows.count(),12);
+    assert.equal(await field.inputValue(),'');
+    assert.equal(await page.getByRole('link',{name:'Inspect job #13',exact:true}).getAttribute('href'),'/admin/jobs/13');
+});

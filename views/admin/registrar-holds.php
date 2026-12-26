@@ -19,7 +19,7 @@ $registrarHoldReference = $registrarHoldReference ?? null;
     </header>
     <form class="card card-body mb-4" method="get" action="/admin/registrar-holds" role="search" aria-label="Find a saved registrar hold">
         <div class="row g-2 align-items-end">
-            <div class="col-12 col-sm">
+            <div class="col-12 col-sm" style="min-inline-size:min(100%,8rem)">
                 <label for="registrar-hold-search" class="form-label fw-semibold">Hold number</label>
                 <input type="search" id="registrar-hold-search" name="hold" inputmode="numeric" maxlength="24" class="form-control" style="min-height:44px" value="<?= e($registrarHoldSearch) ?>" aria-describedby="registrar-hold-search-help<?= $registrarHoldLookupActive && $registrarHoldReference === null ? ' registrar-hold-notice' : '' ?>"<?= $registrarHoldLookupActive && $registrarHoldReference === null ? ' aria-invalid="true"' : '' ?>>
             </div>
