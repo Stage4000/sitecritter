@@ -25,13 +25,19 @@
                 return;
             }
             copying = true;
+            const startedWithoutFocus = document.activeElement === document.body;
+            let focusMoved = false;
+            const noteFocus = () => { focusMoved = true; };
+            document.addEventListener('focusin', noteFocus);
+            window.addEventListener('blur', noteFocus);
             for (const item of feedback) item.textContent = '';
             status.textContent = 'Copying…';
             try {
                 await navigator.clipboard.writeText(field.value);
                 status.textContent = message.success;
             } catch {
-                if (document.activeElement === button || document.activeElement === document.body) {
+                const untouchedPointer = startedWithoutFocus && !focusMoved && document.activeElement === document.body;
+                if (document.hasFocus() && (document.activeElement === button || untouchedPointer)) {
                     field.focus();
                     field.select();
                     status.textContent = message.selected;
@@ -39,6 +45,10 @@
                     status.textContent = message.manual;
                 }
             } finally {
+                document.removeEventListener('focusin', noteFocus);
+                window.removeEventListener('blur', noteFocus);
+                // A request settled; no sibling action is still waiting.
+                for (const item of feedback) if (item !== status) item.textContent = '';
                 copying = false;
             }
         });
