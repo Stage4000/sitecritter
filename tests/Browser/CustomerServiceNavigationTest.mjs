@@ -2746,3 +2746,49 @@ test('the full saved service workspace keeps native backup status inside its enl
  assert.deepEqual(await panel.locator('[id^="backup-record-"]').evaluateAll(rows=>rows.map(row=>row.id)),['backup-record-42','backup-record-41']);
  assert.doesNotMatch(await panel.innerHTML(),/Synthetic private backup diagnostic/);
 });
+
+for(const [width,scale,theme] of [[320,'200%','dark'],[390,'200%','light'],[320,'100%','light'],[390,'100%','dark'],[768,'200%','dark'],[1200,'100%','light']])test('Saved subscription card keeps plan and service status words readable at '+width+'px '+scale,async t=>{
+ const {page}=await environment(t,{width,theme,javascript:false,invoiceHistory:true});
+ await page.goto(origin+'/dashboard?subscription_fixture=1#subscriptions');
+ await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+ await page.evaluate(()=>document.fonts.ready);
+ const subscription=page.locator('.site-billing-subscription');
+ assert.equal(await subscription.count(),1);
+ assert.match(await subscription.innerText(),/Studio subscription/);
+ assert.match(await subscription.innerText(),/Owned website plan \/ Service status active/);
+ assert.match(await subscription.innerText(),/Saved billing rate:\s*\$19\.00 each month/);
+ assert.match(await subscription.innerText(),/Saved period end:\s*2026-12-15 00:00 UTC/);
+ assert.match(await subscription.innerText(),/Next invoice date on record:\s*2026-12-15 00:00 UTC/);
+ assert.equal(await subscription.getByRole('link',{name:'Review invoice #105',exact:true}).getAttribute('href'),'/dashboard?invoice_search=%23105#invoice-105');
+ assert.equal(await subscription.getByRole('link',{name:'Open billed service #10',exact:true}).getAttribute('href'),'/services/10');
+ assert.equal(await subscription.locator('form').count(),0);
+ const measures=await subscription.evaluate(card=>{
+  const head=card.firstElementChild,content=head.firstElementChild,bounds=head.getBoundingClientRect();
+  const words=[];
+  for(const el of content.children) {
+   const node=el.firstChild;
+   for(const word of node.textContent.matchAll(/[a-zA-Z]+/g)){
+    const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+    const rects=[...range.getClientRects()].map(r=>({width:r.width,left:r.left,right:r.right,top:r.top}));
+    const total=rects.reduce((sum,r)=>sum+r.width,0);
+    words.push({word:word[0],rects,total});
+   }
+  }
+  const badge=head.lastElementChild,pill=badge.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(badge);
+  return {headerWidth:head.clientWidth,contentWidth:content.clientWidth,left:bounds.left,right:bounds.right,pillLeft:pill.left,pillRight:pill.right,badgeText:badge.textContent,badgeRects:[...range.getClientRects()].map(r=>({left:r.left,right:r.right,width:r.width})),layout:getComputedStyle(head).flexDirection,words};
+ });
+ assert.equal(measures.layout,scale==='200%'&&width<=390?'column':'row','only constrained text-scaled cards stack');
+ for(const word of measures.words){
+  assert.equal(word.rects.length,1,'Do not crush ordinary saved plan words into fragments: '+JSON.stringify(measures));
+  for(const rect of word.rects)assert.ok(rect.left>=measures.left-1&&rect.right<=measures.right+1,'Plan text remains inside the card: '+JSON.stringify(measures));
+ }
+ assert.ok(measures.pillLeft>=measures.left-1&&measures.pillRight<=measures.right+1);
+ assert.equal(measures.badgeText,'active');assert.equal(measures.badgeRects.length,1);
+ assert.ok(measures.badgeRects.every(r=>r.width>0&&r.left>=measures.pillLeft-1&&r.right<=measures.pillRight+1));
+ for(const link of await subscription.getByRole('link').all()){
+  assert.ok(await link.evaluate(el=>{const r=el.getBoundingClientRect(),card=el.closest('.site-billing-subscription').getBoundingClientRect();return r.height>=44&&r.left>=card.left-1&&r.right<=card.right+1;}));
+  await link.focus();assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+ }
+ assert.equal(await page.locator('#invoice-130').getByRole('link',{name:'Review charges for invoice #130'}).getAttribute('href'),'/billing/invoices/130');
+ await fits(page);
+});
