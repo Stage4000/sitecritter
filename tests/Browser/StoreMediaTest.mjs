@@ -34,7 +34,10 @@ for (const width of [320, 390, 768, 1440]) for (const colorScheme of ['light', '
         await picker.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');
         await picker.getByRole('heading', {name: 'New product photo.webp', exact: true}).waitFor();
         const asset = (await control({op: 'state'})).assets[0];
-        await picker.getByRole('button', {name: /^Choose this image/}).press('Enter');
+        // The uploaded image heading can appear before the deferred picker connects to its opener.
+        const choose = picker.getByRole('button', {name: /^Choose this image/});
+        await choose.and(picker.locator('[data-media-select]:enabled')).waitFor();
+        await choose.press('Enter');
         await picker.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
         assert.equal(await page.getByLabel('Photo from this website', {exact: true}).inputValue(), String(asset.id));
         assert.equal(await page.getByLabel('Photo description (optional)', {exact: true}).inputValue(), 'A ceramic mug on a wooden table.');
