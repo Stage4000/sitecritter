@@ -96,7 +96,7 @@ $isNewWorkspace = !$inCustomerSupport && $services === [] && $invoices === [] &&
     && empty($notifications) && $invoiceParams === [] && $invoiceFilter['notice'] === '' && $serviceParams === []
     && empty($checkoutReturn['payment']);
 ?>
-<link rel="stylesheet" href="/assets/dashboard-billing.css">
+<link rel="stylesheet" href="/assets/dashboard-billing.css?v=subscription-reflow-20261225">
 <?php
 if (!$inCustomerSupport) {
     require __DIR__ . '/partials/dashboard-home-style.php';
