@@ -127,6 +127,11 @@ for(const theme of ['light','dark']) test('Native article source chooser retains
     const {page,context,control,origin,csrf}=await environment(t,{
         javaScriptEnabled:false,viewport:{width:320,height:950},colorScheme:theme,
     });
+    // File chooser interception is subscribed asynchronously by Playwright.
+    // Keep it registered before navigation so the first native Space press
+    // cannot race the browser's interception acknowledgement.
+    const chooserEvents=[];
+    page.on('filechooser',chooser=>chooserEvents.push(chooser));
     const token=await csrf();
     const seeded=await context.request.post(origin+path+'/new',{form:{
         _csrf:token,revision:'0',title:'Synthetic original article',slug:'synthetic-original',
@@ -163,7 +168,10 @@ for(const theme of ['light','dark']) test('Native article source chooser retains
         await page.evaluate(()=>document.documentElement.style.fontSize='200%');
         for(let i=0;i<100&&!await file.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
         assert.ok(await file.evaluate(el=>el===document.activeElement),'native tab order reaches the chooser');
+        const chooserCount=chooserEvents.length;
         const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.keyboard.press('Space')]);
+        assert.equal(chooserEvents.length,chooserCount+1);
+        assert.equal(chooserEvents.at(-1),chooser);
         await chooser.setFiles({name:'draft.json',mimeType:'application/json',buffer:Buffer.from('{}')});
         assert.equal(await file.evaluate(el=>el.files[0].name),'draft.json');
         assert.equal(await file.evaluate(el=>el.validity.valueMissing),false);
@@ -220,5 +228,6 @@ for(const theme of ['light','dark']) test('Native article source chooser retains
     await back.press('Enter');await page.waitForURL(origin+path);
     assert.deepEqual(await (await context.request.get(originalUrl)).body(),original);
     assert.deepEqual(await control({op:'state'}),before);
+    assert.equal(chooserEvents.length,2,'exactly one native file chooser per Space press');
     assert.ok(methods.every(method=>method==='GET'),'browser chooser and recovery navigation do not submit or upload');
 });
