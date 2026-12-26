@@ -23,7 +23,7 @@ $historyUrl = static function (?int $cursor = null) use ($historyPath, $historyQ
     return $historyPath . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
 };
 ?>
-<div class="site-workspace">
+<div class="site-workspace stock-history-workspace">
     <?php
     $storePageTitle = 'Saved stock history';
     $storePageAction = null;
@@ -65,3 +65,14 @@ $historyUrl = static function (?int $cursor = null) use ($historyPath, $historyQ
     <?php endif; ?>
     <?php if ($historyNextBefore !== null): ?><nav aria-label="Stock history pages"><a class="site-link" href="<?= e($historyUrl((int) $historyNextBefore)) ?>">Older stock records</a></nav><?php endif; ?>
 </div>
+
+<style>
+/* Keep the recorded count and its labels together at larger text sizes. */
+.stock-history-workspace { container: stock-history / inline-size; }
+@container stock-history (max-width: 15rem) {
+    .stock-history-workspace .card dl.row > :is(dt, dd) { width: 100%; }
+}
+@container stock-history (max-width: 8rem) {
+    .stock-history-workspace .card.card-body.p-4 { padding-inline: 8px !important; }
+}
+</style>
