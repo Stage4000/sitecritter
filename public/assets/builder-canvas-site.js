@@ -4,7 +4,7 @@ import {designPages} from './builder-canvas-preview-pages.js?v=2';
 import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=1';
 import {headerFields} from './builder-canvas-header.js?v=8';
 import {footerFields} from './builder-canvas-footer.js?v=1';
-import {connectAccent} from './builder-canvas-page.js?v=10';
+import {connectAccent} from './builder-canvas-page.js?v=11';
 
 export function connectSiteDesign(context) {
     const {dialog, signal, commit} = context;
