@@ -439,6 +439,17 @@
     border-color: var(--backup-edge);
 }
 .site-backup-panel .site-backup-record { background: var(--backup-record); border: 1px solid var(--backup-edge); }
+/* A long native option must not widen the page; keep its full label in
+   the native choice list and the saved-filter summary. */
+.site-backup-panel #backup-status { min-inline-size: 0; max-inline-size: 100%; }
+/* The panel is nested in the service workspace. Leave useful word
+   widths at enlarged text sizes without changing ordinary card spacing. */
+.site-backup-panel { container: backup-panel / inline-size; }
+@container backup-panel (max-width: 9.5rem) {
+    #backups > .card-body { padding-inline: 8px; }
+    .site-backup-panel .site-backup-record { padding-inline: 8px !important; }
+}
+
 .site-backup-panel .site-backup-muted { color: var(--backup-muted); }
 .site-backup-panel .site-backup-error { color: var(--backup-error); }
 .site-backup-panel .site-backup-jump { display: inline-block; min-height: 44px; max-width: 100%; padding-block: .5rem; overflow-wrap: anywhere; }

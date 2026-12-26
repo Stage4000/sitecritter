@@ -466,6 +466,16 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/10') {
             $data['domain_check_feedback'] = ['domain_id' => 21, 'type' => 'success', 'message' => 'DNS check queued. The last recorded result stays visible until the new check finishes.'];
         }
+        if ($path === '/services/10' && ($query['backup_layout_fixture'] ?? '') === '1') {
+            $commonBackup = ['backup_type'=>'manual','size_bytes'=>null,'last_error'=>null,'storage_path'=>null];
+            $service['backups'] = [
+                ['id'=>42,'status'=>'failed','created_at'=>'2026-12-02 05:00:00','completed_at'=>null,'last_error'=>'Synthetic private backup diagnostic'] + $commonBackup,
+                ['id'=>41,'status'=>'completed','created_at'=>'2026-12-01 05:00:00','completed_at'=>'2026-12-01 05:16:00','content_summary'=>['coverage'=>App\Services\BackupRecoveryScope::coverage(true)]] + $commonBackup,
+            ];
+            $service['backup_restores'] = [
+                ['id'=>7,'backup_id'=>41,'status'=>'failed','created_at'=>'2026-12-01 06:00:00','started_at'=>'2026-12-01 06:15:00','completed_at'=>'2026-12-01 06:18:21','last_error'=>'Synthetic private backup diagnostic'],
+            ];
+        }
         if ($path === '/services/20' || $path === '/services/21') {
             $service['id'] = (int) basename($path);
             $service['domains'][0]['status'] = 'dns_ready';
