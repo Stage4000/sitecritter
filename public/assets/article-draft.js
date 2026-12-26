@@ -156,7 +156,9 @@
         window.addEventListener('pagehide',() => { ++generation; pending?.controller.abort(); });
         window.addEventListener('pageshow',event => {
             composing = false;
-            if (!event.persisted) return;
+            // A fresh history document can restore authored controls after scripts run.
+            // Recompute against the current rendered baseline without changing the revision.
+            if (!event.persisted) { update(); return; }
             ++generation; pending?.controller.abort(); pending = null;
             pause('This editor was restored from browser history. Keep your edits and compare the latest saved draft before saving again.'); update();
         });
