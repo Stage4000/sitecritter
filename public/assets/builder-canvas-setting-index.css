@@ -1,0 +1,210 @@
+.visual-editor .visual-tabs:has([data-setting-index]:not([hidden])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 44px;
+    gap: 2px;
+}
+.visual-editor .visual-tabs [data-setting-index] {
+    border-radius: 8px;
+    padding: 0;
+    color: var(--studio-muted);
+}
+.visual-editor .visual-tabs [data-setting-index][hidden] { display: none; }
+.visual-editor :is([data-setting-index], .setting-index) svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.visual-editor .setting-index {
+    --inset: 16px;
+    position: fixed;
+    inset: 12px 12px 12px auto;
+    margin: 0;
+    height: auto;
+    max-height: none;
+    width: clamp(340px, var(--setting-width), 480px);
+    max-width: calc(100% - 24px);
+    color: var(--studio-ink);
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    padding: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 12px 48px #1b151f29;
+}
+.visual-editor .setting-index[open] {
+    display: flex;
+    flex-direction: column;
+}
+.visual-editor .setting-index::backdrop { background: rgb(24 15 24 / 23%); }
+.setting-index > div:first-child {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 16px 8px 14px var(--inset);
+}
+.setting-index > div:first-child > div, .setting-results button span { min-width: 0; }
+.setting-index :is(strong, small, h3) {
+    display: block;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    text-align: start;
+    line-height: 1.4;
+}
+.setting-index > div:first-child strong { font-size: 1.1rem; }
+.setting-index small {
+    color: var(--studio-muted);
+    font-size: .81rem;
+    font-weight: 450;
+    margin-top: 2px;
+}
+.visual-editor .setting-index button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: var(--studio-ink);
+    background: transparent;
+    font: inherit;
+    font-size: .88rem;
+}
+.setting-index > div:first-child button { min-width: 44px; }
+.setting-index > label {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    margin: 0 var(--inset);
+    padding-inline: 12px;
+    border-radius: 9px;
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    color: var(--studio-muted);
+}
+.setting-index > label:focus-within {
+    border-color: var(--studio-accent);
+    outline: 3px solid var(--canvas-glow);
+    color: var(--studio-accent);
+}
+.visual-editor .setting-index input[type=search] {
+    font: inherit;
+    font-size: 1rem;
+    min-height: 44px;
+    min-width: 0;
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--studio-ink);
+    box-shadow: none;
+    padding: 0;
+    outline: none;
+}
+.setting-index input::placeholder { color: var(--studio-muted); }
+.setting-index > [role=group] {
+    display: flex;
+    gap: 4px;
+    margin: 12px var(--inset);
+    padding: 3px;
+    background: var(--studio-wash);
+    border-radius: 10px;
+}
+.visual-editor .setting-index > [role=group] button {
+    font-weight: 600;
+    font-size: .82rem;
+    flex: 1 1 auto;
+    padding-inline: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.visual-editor .setting-index button:hover { background: var(--canvas-glow); }
+.visual-editor .setting-index button[aria-pressed=true] {
+    border: var(--canvas-rule);
+    background: var(--studio-surface);
+    color: var(--studio-accent);
+    box-shadow: 0 2px 4px #1911250c;
+}
+.setting-results {
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+    overflow-y: auto;
+    padding: 0 8px 16px;
+    border-top: var(--canvas-rule);
+    scroll-padding: 6px;
+}
+.setting-results h3 {
+    font-size: .8rem;
+    font-weight: 700;
+    margin: 14px 8px 5px;
+    color: var(--studio-muted);
+}
+.visual-editor .setting-results button {
+    width: 100%;
+    padding: 9px 8px;
+    gap: 10px;
+    min-width: 0;
+    justify-content: flex-start;
+}
+.setting-results button :is(canvas, .setting-tone) {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 9px;
+    border: var(--canvas-rule);
+    background: white;
+}
+.setting-results button .setting-tone[data-tone=tint] {
+    background: color-mix(in srgb, var(--site-accent, #c53b54) 14%, white);
+}
+.setting-results button .setting-tone[data-tone=dark] { background: #28252f; }
+.setting-index .setting-results button svg:first-child {
+    box-sizing: content-box;
+    padding: 8px;
+    border-radius: 9px;
+    background: var(--studio-wash);
+    color: var(--studio-muted);
+}
+.setting-index .setting-results button svg:last-child {
+    margin-inline-start: auto;
+    color: var(--studio-muted);
+    width: 15px;
+}
+.visual-editor .setting-results button:is(:hover, :focus-visible) svg {
+    color: var(--studio-accent);
+}
+.setting-results > div { padding: 24px 8px; }
+.setting-results > div strong { text-align: center; white-space: normal; }
+.visual-editor .setting-results > div button {
+    justify-content: center;
+    color: var(--studio-accent);
+    font-weight: 650;
+}
+@media (max-width: 735px) {
+    .visual-editor .setting-index {
+        --inset: 12px;
+        inset: auto 0 0;
+        width: 100%;
+        max-width: none;
+        max-height: 86dvh;
+        height: 86dvh;
+        border-radius: 18px 18px 0 0;
+    }
+    .setting-results { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+@media (max-height: 475px), (max-width: 380px) {
+    .visual-editor .setting-index { max-height: 100dvh; }
+    .setting-index > div:first-child { padding-block: 4px; }
+    .setting-index > [role=group] { margin-block: 8px; }
+}
+@media (max-height: 420px) {
+    .setting-index > div:first-child small { display: none; }
+    .setting-index > [role=group] { display: none; }
+}
+@media (forced-colors: active) {
+    .setting-index button[aria-pressed=true], .setting-index > label:focus-within { outline: 2px solid Highlight; }
+}
