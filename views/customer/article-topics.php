@@ -28,7 +28,7 @@ $topicName = static fn(string $label): string=>$label === '' ? 'No topic' : $lab
 <p><?= e($website['name']) ?></p>
 <h1>Organize article topics</h1>
 <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
-<link rel="stylesheet" href="/assets/article-topics.css?v=article-topics-1">
+<link rel="stylesheet" href="/assets/article-topics.css?v=article-topics-2">
 <p class="article-notice"><strong>Group your saved drafts.</strong> Choose drafts, review their new topic, then confirm.
 Every changed draft gets a new saved version. Active private time plans are cancelled and pending release approvals need a fresh review.
 Your published articles stay as they are.</p>
