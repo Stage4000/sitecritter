@@ -4,7 +4,22 @@ if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) 
     [$counts, $cutoff, $folder, $historyThrough, $label] = $scope('counts', 'cutoff', 'folder', 'historyThrough', 'label');
     [$notice, $query, $serviceId, $dateShortcuts] = $scope('notice', 'query', 'serviceId', 'dateShortcuts');
 }
-?><div class="site-workspace site-messages">
+?><div class="site-workspace site-messages forms-retention-preview">
+    <style>
+        .forms-retention-preview { container: retention-preview / inline-size; }
+        /* Give the heading a useful minimum before the Back action wraps. */
+        .site-product-panel .forms-retention-preview .site-module-header > div:first-child {
+            flex-basis: min(100%, 7.6rem);
+        }
+        @container retention-preview (max-width: 16rem) {
+            .forms-retention-preview .retention-count-groups > div { width: 100%; }
+        }
+        @container retention-preview (max-width: 8rem) {
+            .site-product-panel .forms-retention-preview .card-body { padding-inline: 8px; }
+            .forms-retention-preview .border.rounded-3 { padding-inline: 8px !important; }
+            .site-product-panel .forms-retention-preview .btn { max-width: 100%; padding-inline: 8px; white-space: normal; }
+        }
+    </style>
     <header class="site-module-header">
         <div>
             <p class="site-module-eyebrow">Website messages</p>
@@ -43,7 +58,7 @@ if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) 
             <dd class="h3 fw-semibold mb-0" style="overflow-wrap:anywhere;font-variant-numeric:tabular-nums"><?= (int) $counts['older'] ?></dd>
         </dl>
         <p class="small text-muted mb-3">Two views of the same older messages: where they are saved and their email alert status. Do not add the groups together.</p>
-        <div class="row g-3 mb-3">
+        <div class="row g-3 mb-3 retention-count-groups">
             <div class="col-lg-6">
                 <section class="border rounded-3 p-3 h-100" aria-labelledby="retention-folder-counts">
                     <h3 class="h6 mb-3" id="retention-folder-counts">Where older messages are saved</h3>
