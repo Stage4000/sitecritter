@@ -461,3 +461,202 @@ test('widget never persists a new bearer if browser cookies are unavailable',asy
  assert.equal(await reopened.getByText('You: Still sent safely',{exact:true}).isVisible(),false);
  assert.equal(JSON.parse(e.fixture('counts')).messages,1);
 });
+
+for(const [width,scale,color] of [[320,'200%','dark'],[390,'200%','light'],[768,'200%','dark'],[1280,'200%','light'],[320,'100%','light'],[390,'100%','dark'],[1280,'100%','light']])test('Embedded support privacy guidance and native controls remain readable at '+width+'px '+scale,{timeout:45000},async t=>{
+ const e=await environment(t,width,color),{page}=await e.client(),launcher=page.getByRole('button',{name:'Contact support',exact:true});
+ await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+ await launcher.focus();await page.keyboard.press('Enter');
+ const frame=page.frameLocator('dialog iframe');await frame.getByLabel('Topic',{exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('.sitecritter-support-status').textContent==='');
+ await frame.locator('body').evaluate((_,scale)=>document.documentElement.style.fontSize=scale,scale);
+ await frame.locator('body').evaluate(()=>document.fonts.ready);
+ const measureFrame=()=>frame.locator('body').evaluate(root=>{
+  const fragments=[],clipped=[],shortControls=[];
+  for(const section of root.querySelectorAll('header,#status,main>section')){
+   const box=section.getBoundingClientRect(),style=getComputedStyle(section),capacity=section.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd),walk=document.createTreeWalker(section,NodeFilter.SHOW_TEXT);
+   while(walk.nextNode()){
+    const node=walk.currentNode,el=node.parentElement;
+    if(!el?.closest('h1,h2,label,p,button,summary')||!el.checkVisibility()||el.closest('[hidden],script,style'))continue;
+    for(const word of node.textContent.matchAll(/[A-Za-z]+/g)){
+     const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+     const rects=[...range.getClientRects()].filter(r=>r.width>0),wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+     if(rects.length>1&&wordWidth<=innerWidth-24)fragments.push({word:word[0],lines:rects.length,wordWidth,capacity,owner:el.id||el.tagName});
+     if(rects.some(r=>r.left<box.left-1||r.right>box.right+1||r.left<0||r.right>innerWidth))clipped.push(word[0]);
+    }
+   }
+   for(const el of section.querySelectorAll('button,input,textarea,summary')){
+    if(!el.checkVisibility()||el.type==='hidden')continue;
+    const rect=el.getBoundingClientRect();
+    if(rect.width<24||rect.height<44)shortControls.push({id:el.id,w:rect.width,h:rect.height});
+   }
+  }
+  const rootFont=parseFloat(getComputedStyle(document.documentElement).fontSize),submit=root.querySelector('#message-form button[type=submit]'),main=root.querySelector('main');
+  return {fragments,clipped,shortControls,viewport:innerWidth,rootFont,
+   submitFont:parseFloat(getComputedStyle(submit).fontSize),
+   submitPad:parseFloat(getComputedStyle(submit).paddingInlineStart),mainPad:parseFloat(getComputedStyle(main).paddingInlineStart),
+   submitColor:getComputedStyle(submit).backgroundColor,headerColor:getComputedStyle(root.querySelector('header')).backgroundColor};
+ });
+ const measure=await measureFrame();
+ const outer=await page.getByRole('dialog').evaluate(root=>{
+  const box=root.getBoundingClientRect(),fragments=[],clipped=[];
+  for(const el of root.querySelectorAll('h2,button,a,p')){
+   if(!el.checkVisibility()||el.closest('[hidden]'))continue;
+   const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+   while(walk.nextNode()){
+    const node=walk.currentNode;
+    for(const word of node.textContent.matchAll(/[A-Za-z]+/g)){
+     const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+     const rects=[...range.getClientRects()].filter(r=>r.width>0),wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+     if(rects.length>1&&wordWidth<=root.clientWidth-24)fragments.push({word:word[0],lines:rects.length,wordWidth,owner:el.tagName});
+     if(rects.some(r=>r.left<box.left-1||r.right>box.right+1))clipped.push(word[0]);
+    }
+   }
+  }
+  const heading=root.querySelector('.sitecritter-support-heading'),title=heading.querySelector('h2'),close=heading.querySelector('button');
+  return {fragments,clipped,width:root.clientWidth,viewport:innerWidth,rootFont:parseFloat(getComputedStyle(document.documentElement).fontSize),
+    titleFont:parseFloat(getComputedStyle(title).fontSize),wrap:getComputedStyle(heading).flexWrap,closeHeight:close.getBoundingClientRect().height,
+    titleBottom:title.getBoundingClientRect().bottom,closeTop:close.getBoundingClientRect().top};
+ });
+ assert.deepEqual({outer:outer.fragments,inner:measure.fragments},{outer:[],inner:[]},'Ordinary embedded support words should not fragment: '+JSON.stringify({outer,measure}));
+ assert.deepEqual({outer:outer.clipped,inner:measure.clipped},{outer:[],inner:[]},'No clipped embedded support words: '+JSON.stringify({outer,measure}));
+ assert.deepEqual(measure.shortControls,[]);
+ assert.equal(measure.submitFont,measure.rootFont);
+ assert.equal(measure.submitColor,measure.headerColor);
+ assert.equal(outer.titleFont,outer.rootFont);
+ assert.ok(outer.closeHeight>=44);
+ if(width<=390&&scale==='200%'){
+  assert.equal(outer.wrap,'wrap');assert.ok(outer.closeTop>=outer.titleBottom);
+  assert.ok(measure.mainPad<.65*measure.rootFont&&measure.submitPad<1.15*measure.rootFont);
+ }else{
+  assert.equal(outer.wrap,'nowrap');assert.ok(outer.closeTop<outer.titleBottom);
+  assert.ok(Math.abs(measure.submitPad-1.15*measure.rootFont)<.1);
+ }
+ const recovery=frame.locator('#recovery-details');
+ await recovery.locator('summary').focus();await page.keyboard.press('Enter');
+ assert.equal(await recovery.evaluate(el=>el.open),true);
+ const expanded=await measureFrame();
+ assert.deepEqual(expanded.fragments,[],'Recovery guidance stays whole: '+JSON.stringify(expanded));
+ assert.deepEqual(expanded.clipped,[]);
+ assert.deepEqual(expanded.shortControls,[]);
+ await recovery.locator('summary').focus();await page.keyboard.press('Enter');
+ assert.equal(await recovery.evaluate(el=>el.open),false);
+ assert.equal(await frame.locator('#support-message-note').innerText(),'Describe what you need help with. Don’t include passwords or send payment details.');
+ assert.ok(await frame.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ const message=frame.getByLabel('Message',{exact:true});
+ await message.fill('Synthetic unsent layout check');
+ await message.focus();await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-expanded')==='false');
+ assert.equal(await launcher.evaluate(el=>el===document.activeElement),true);
+ await launcher.focus();await page.keyboard.press('Enter');
+ assert.equal(await message.inputValue(),'Synthetic unsent layout check');
+ assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,1);
+ assert.equal(e.traffic.filter(x=>['start','visitor-send','recover'].includes(x.action)).length,0);
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+ await frame.getByRole('button',{name:'Close support',exact:true}).click();
+ await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-expanded')==='false');
+ assert.equal(await launcher.evaluate(el=>el===document.activeElement),true);
+});
+
+for (const theme of ['light', 'dark']) {
+ test('Visitor controls have discernible boundaries across all site brands in '+theme,{timeout:45000},async t=>{
+  const e=await environment(t,390,theme);
+  for(let i=0;i<3;i++){
+   const {page}=await e.client(i),launcher=page.getByRole('button',{name:'Contact support',exact:true});
+   await launcher.focus();await page.keyboard.press('Enter');
+   const frame=page.frameLocator('dialog iframe');
+   await frame.getByLabel('Topic',{exact:true}).waitFor();
+   async function boundaries(controls){
+    for(const control of controls){
+     const colors=await control.evaluate(el=>{
+      const rgb=value=>{
+       const match=value.match(/^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/);
+       if(!match)throw new Error('Expected RGB color: '+value);
+       return [Number(match[1]),Number(match[2]),Number(match[3]),Number(match[4]??1)];
+      };
+      const s=getComputedStyle(el);
+      let parent=el.parentElement,outer=rgb(getComputedStyle(parent).backgroundColor);
+      while(outer[3]===0&&parent.parentElement){parent=parent.parentElement;outer=rgb(getComputedStyle(parent).backgroundColor);}
+      return {outer,inner:rgb(s.backgroundColor),border:rgb(s.borderTopColor),name:el.id||el.textContent.trim(),filled:el.matches('#message-form button[type=submit]')};
+     });
+     assert.ok(contrast(colors.border,colors.outer)>=3,JSON.stringify(colors));
+     if(!colors.filled)assert.ok(contrast(colors.border,colors.inner)>=3,JSON.stringify(colors));
+    }
+   }
+   const topic=frame.getByLabel('Topic',{exact:true}),message=frame.getByLabel('Message',{exact:true});
+   const send=frame.getByRole('button',{name:'Send message',exact:true});
+   await boundaries([topic,message,send,frame.getByRole('button',{name:'Start a different conversation',exact:true})]);
+   const brand=await send.evaluate(button=>{
+    const s=getComputedStyle(button);
+    return {background:s.backgroundColor,header:getComputedStyle(document.querySelector('header')).backgroundColor,
+     foreground:s.color};
+   });
+   assert.equal(brand.background,brand.header);
+   const rgb=value=>value.match(/[\d.]+/g).map(Number);
+   assert.ok(contrast(rgb(brand.foreground),rgb(brand.background))>=4.5);
+   await topic.focus();assert.ok(await topic.evaluate(el=>el===document.activeElement&&getComputedStyle(el).outlineWidth==='3px'));
+   const recovery=frame.locator('#recovery-details');
+   await recovery.locator('summary').focus();await page.keyboard.press('Enter');
+   assert.ok(await recovery.evaluate(el=>el.open));
+   await boundaries([frame.getByLabel('Your saved recovery code',{exact:true}),
+    frame.getByRole('button',{name:'Prepare a recovery code before the first message',exact:true}),
+    frame.getByRole('button',{name:'Recover this conversation',exact:true}),
+    frame.getByRole('button',{name:'Discard pending recovery retry',exact:true})]);
+   await recovery.locator('summary').focus();await page.keyboard.press('Enter');assert.equal(await recovery.evaluate(el=>el.open),false);
+   // The user's forced color palette still supplies its own visible field boundary.
+   await page.emulateMedia({forcedColors:'active'});
+   await boundaries([topic,message]);
+   await page.emulateMedia({forcedColors:'none'});
+   await message.fill('Synthetic unsent accessibility check');
+   await message.focus();await page.keyboard.press('Escape');
+   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-expanded')==='false');
+   assert.ok(await launcher.evaluate(el=>el===document.activeElement));
+   await launcher.focus();await page.keyboard.press('Enter');
+   assert.equal(await message.inputValue(),'Synthetic unsent accessibility check');
+   await frame.getByRole('button',{name:'Close support',exact:true}).click();
+   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-expanded')==='false');
+   assert.ok(await launcher.evaluate(el=>el===document.activeElement));
+  }
+  assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,3);
+  assert.equal(e.traffic.filter(x=>['start','visitor-send','recover'].includes(x.action)).length,0);
+  assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+ });
+}
+
+for(const theme of ['light','dark']){
+ test('Outer launcher keyboard focus contrasts with independent client surfaces in '+theme,{timeout:30000},async t=>{
+  const e=await environment(t,390,theme),{page}=await e.client();
+  const launcher=page.getByRole('button',{name:'Contact support',exact:true});
+  await launcher.waitFor();
+  for(const hostBackground of theme==='light'?['#101923','#ffffff','#767676']:['#ffffff','#101923','#767676']){
+   // Client authors choose the surface independently of browser preference.
+   await page.evaluate(color=>{document.body.style.backgroundColor=color},hostBackground);
+   const hostLink=page.getByRole('link',{name:'Outside dialog link',exact:true});await hostLink.focus();
+   for(let i=0;i<15&&!await launcher.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+   const ring=await launcher.evaluate(el=>{
+    const s=getComputedStyle(el),rect=el.getBoundingClientRect();
+    return {active:el===document.activeElement,host:getComputedStyle(document.body).backgroundColor,
+     outline:s.outlineColor,width:parseFloat(s.outlineWidth),offset:parseFloat(s.outlineOffset),
+     shadow:s.boxShadow,contained:rect.left>=6&&rect.right<=innerWidth-6&&rect.top>=6&&rect.bottom<=innerHeight-6};
+   });
+   assert.ok(ring.active&&ring.contained);
+   const rgb=value=>value.match(/[\d.]+/g).map(Number);
+   const shadow=ring.shadow.match(/^(rgb\([^)]+\)) 0px 0px 0px ([\d.]+)px$/);
+   const outerContrast=contrast(rgb(ring.outline),rgb(ring.host));
+   const innerContrast=shadow?contrast(rgb(shadow[1]),rgb(ring.host)):0;
+   assert.ok(Math.max(outerContrast,innerContrast)>=3,JSON.stringify({theme,hostBackground,ring,outerContrast,innerContrast}));
+   assert.ok(ring.width>=3&&ring.offset>=3&&shadow&&Number(shadow[2])>=3);
+  }
+  await page.emulateMedia({forcedColors:'active'});
+  const forced=await launcher.evaluate(el=>{const s=getComputedStyle(el);return {active:el===document.activeElement,style:s.outlineStyle,width:parseFloat(s.outlineWidth),shadow:s.boxShadow};});
+  assert.ok(forced.active&&forced.style==='solid'&&forced.width>=3&&forced.shadow==='none');
+  await page.emulateMedia({forcedColors:'none'});
+  await page.keyboard.press('Enter');const frame=page.frameLocator('dialog iframe');
+  await frame.getByLabel('Topic',{exact:true}).waitFor();
+  await frame.getByRole('button',{name:'Close support',exact:true}).click();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-expanded')==='false');
+  assert.ok(await launcher.evaluate(el=>el===document.activeElement));
+  assert.equal(e.traffic.filter(x=>['start','visitor-send','recover'].includes(x.action)).length,0);
+  assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+ });
+}
