@@ -665,3 +665,56 @@ for(const theme of ['light','dark']){
   assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
  });
 }
+
+for(const [width,scale,color] of [[320,'200%','dark'],[390,'200%','light'],[768,'200%','dark'],[1024,'200%','light'],[1280,'200%','dark'],[320,'100%','light'],[390,'100%','dark'],[1280,'100%','light']])test('Agent inbox intro and workspace controls remain readable at '+width+'px '+scale,{timeout:45000},async t=>{
+ const e=await environment(t,width,color),agent=await e.context(1),page=await agent.newPage();
+ await page.goto(e.support+'/support/?workspace=1');
+ const workspace=page.getByLabel('Support workspace',{exact:true});
+ await page.waitForFunction(()=>document.querySelector('#workspace')?.options.length===2);
+ assert.deepEqual(await workspace.locator('option').allTextContents(),['Choose a support workspace','Synthetic client']);
+ assert.equal(await workspace.inputValue(),'1');
+ await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+ await page.evaluate(()=>document.fonts.ready);
+ await page.locator('.support-mascot').evaluate(img=>img.decode());
+ const measure=await page.locator('main').evaluate(root=>{
+  const fragments=[],clipped=[],invalidControls=[];
+  for(const card of root.querySelectorAll('.support-intro,.support-toolbar,.support-grid>.support-panel')){
+   const box=card.getBoundingClientRect(),style=getComputedStyle(card),capacity=card.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd);
+   const walk=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+   while(walk.nextNode()){
+    const node=walk.currentNode,el=node.parentElement;
+    if(!el?.closest('h1,h2,h3,p,a,label,button,summary')||!el.checkVisibility()||el.closest('[hidden],script,style,svg'))continue;
+    for(const word of node.textContent.matchAll(/[A-Za-z]+/g)){
+     const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+     const rects=[...range.getClientRects()].filter(r=>r.width>0),wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+     if(rects.length>1&&wordWidth<=innerWidth-32)fragments.push({word:word[0],lines:rects.length,wordWidth,capacity,owner:el.id||el.className||el.tagName});
+     if(rects.some(r=>r.left<box.left-1||r.right>box.right+1||r.left<0||r.right>innerWidth))clipped.push({word:word[0],owner:el.id||el.className||el.tagName});
+    }
+   }
+   for(const el of card.querySelectorAll('button,select,input:not([type="checkbox"]):not([type="radio"]),textarea')){
+    if(!el.checkVisibility()||el.type==='hidden')continue;
+    const rect=el.getBoundingClientRect();
+    if(rect.width<24||rect.height<44||rect.left<box.left-1||rect.right>box.right+1)invalidControls.push({control:el.id||el.textContent,w:rect.width,h:rect.height});
+   }
+  }
+  const intro=root.querySelector('.support-intro'),art=intro.querySelector('.support-mascot'),title=intro.querySelector('h1');
+  return {fragments,clipped,invalidControls,viewport:innerWidth,grid:getComputedStyle(intro).gridTemplateColumns,artWidth:art.clientWidth,headingFont:parseFloat(getComputedStyle(title).fontSize),rootFont:parseFloat(getComputedStyle(document.documentElement).fontSize),introPadding:parseFloat(getComputedStyle(intro).paddingInlineStart),titleBottom:title.getBoundingClientRect().bottom,artTop:art.getBoundingClientRect().top};
+ });
+ assert.deepEqual(measure.fragments,[],'Ordinary inbox wording should not fragment: '+JSON.stringify(measure));
+ assert.deepEqual(measure.clipped,[],'Inbox wording should not clip: '+JSON.stringify(measure));
+ assert.deepEqual(measure.invalidControls,[],'Inbox controls remain contained and usable: '+JSON.stringify(measure));
+ if(width<=390){
+  assert.equal(measure.headingFont,2*measure.rootFont);
+  assert.ok(measure.artTop>=measure.titleBottom);
+  if(scale==='200%')assert.ok(measure.introPadding<measure.rootFont);
+  else assert.ok(measure.introPadding>=measure.rootFont);
+ }
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.equal(await page.getByRole('heading',{name:'Support inbox',exact:true}).count(),1);
+ assert.equal(await page.getByRole('navigation',{name:'Support tickets',exact:true}).count(),1);
+ assert.equal(await page.getByRole('heading',{name:'Select a ticket',exact:true}).count(),1);
+ assert.equal(await page.getByText('Notifications are off for this window.',{exact:true}).count(),1);
+ assert.equal(await page.evaluate(async()=>{const r=await fetch('/support-api.php?action=inbox&workspace=2');return r.status}),403);
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+ assert.equal(e.traffic.filter(x=>['start','visitor-send','recover','reply','assign','close'].includes(x.action)).length,0);
+});
