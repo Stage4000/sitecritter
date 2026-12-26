@@ -24,6 +24,7 @@ $versionKinds=['created'=>'Thread started','edited'=>'Opening edited','locked'=>
     $forumWorkspaceDescription='Review earlier saved titles and messages for '.$thread['title'].'.';
     $forumWorkspaceSection='threads';$forumWorkspaceBack=['href'=>$versionThreadPath,'label'=>'Back to saved thread'];
     require __DIR__.'/partials/forum-workspace.php';
+    require __DIR__.'/partials/forum-opening-history-style.php';
     ?>
     <p>Only the opening title and message can be restored. The current category, lock, replies, reports and approved public copy stay as they are.</p>
     <p>Current version <?= (int)$currentVersion['revision'] ?> · <?= e($category['name']) ?> · <?= $thread['locked']?'Locked':'Unlocked' ?></p>

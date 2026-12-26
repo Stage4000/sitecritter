@@ -1010,3 +1010,85 @@ for(const [width,js,theme] of [[320,false,'light'],[1440,true,'dark']]) test(`fi
     assert.equal(responses.filter(r=>r.status===303).length,1);
     assert.equal((await fixture({path:move+'?q=%25_',customer:2})).status,404);
 });
+
+for(const theme of ['light','dark'])test('Native opening history and restore review keep exact saved text readable at enlarged type '+theme,async t=>{
+ const {page,fixture,responses}=await environment(t,320,false,theme);
+ const csrf={_csrf:'forum-browser-token'},path=root+'/threads/1';
+ const title='Professional workshop opening',body='Original <script>private()</script>\nA second authored line with configuration and publication details';
+ const currentTitle='Replacement workshop message',currentBody='Current message with important information';
+ assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{...csrf,action:'save',category_revision:'1',create_key:'9'.repeat(32),title,body}})).status,303);
+ assert.equal((await fixture({method:'POST',path,form:{...csrf,action:'save',thread_revision:'1',category_revision:'1',title:currentTitle,body:currentBody}})).status,303);
+ const before=await fixture({method:'GET',path}),posts=[];
+ page.on('request',req=>{if(req.method()==='POST')posts.push(Object.fromEntries(new URLSearchParams(req.postData()||'')));});
+ const problems=[];
+ const inspect=async stage=>{
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await page.locator('.forum-workspace').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent?.getClientRects().length||parent.closest('[hidden],script,style,option,nav,code'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+      const edge=(parent.closest('.card,details,.alert,button,a')||root).getBoundingClientRect();
+      if(rects.some(r=>r.left<edge.left-1||r.right>edge.right+1))outside.push(m[0]);
+     }
+    }
+    for(const control of root.querySelectorAll('.card :is(a,button,input:not([type=hidden])), details summary')){
+     if(!control.getClientRects().length)continue;
+     const r=control.getBoundingClientRect(),edge=control.closest('.card,details').getBoundingClientRect();
+     if(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1)outside.push(control.tagName);
+    }
+    const card=root.querySelector('.card.card-body'),heading=card.querySelector('h2.h5.text-break,h3.h5.text-break'),details=root.querySelector('#forum-thread-version > details');
+    return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth,
+      titleSize:parseFloat(getComputedStyle(heading).fontSize),padding:parseFloat(getComputedStyle(card).paddingInlineStart),
+      cardMargin:parseFloat(getComputedStyle(card).marginInlineStart),detailsPadding:details&&parseFloat(getComputedStyle(details).paddingInlineStart),
+      detailsMargin:details&&parseFloat(getComputedStyle(details).marginInlineStart)};
+   });
+   if(report.words.length||report.outside.length||report.overflow>1)problems.push({stage,width,scale,...report});
+   assert.equal(report.titleSize,scale===200?40:20);
+   if(scale===100){
+    assert.ok(Math.abs(report.padding-(width<768?17.6:22.4))<.1);assert.equal(report.cardMargin,0);
+    if(stage!=='history'){assert.equal(report.detailsPadding,16);assert.equal(report.detailsMargin,0);}
+   }
+  }
+ };
+ await page.goto(origin+path+'?view=versions');
+ await page.getByRole('heading',{name:'Saved opening-message versions',exact:true}).waitFor();
+ assert.deepEqual(await page.locator('ol[aria-label="Saved opening-message versions"] h2').allTextContents(),[currentTitle,title]);
+ await inspect('history');assert.equal(posts.length,0);
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await keyboard(page,page.getByRole('link',{name:'Review version 1',exact:true}));
+ await page.locator('[data-saved-opening-body]').waitFor();
+ assert.equal(await page.locator('[data-saved-opening-title]').innerText(),title);
+ assert.equal(await page.locator('[data-saved-opening-body]').innerText(),body);
+ assert.equal(await page.locator('[data-saved-opening-body] script,[data-saved-opening-body] img').count(),0);
+ await keyboard(page,page.locator('#forum-thread-version summary').filter({hasText:'Compare with current opening'}));
+ assert.equal(await page.locator('[data-current-opening-title]').innerText(),currentTitle);
+ assert.equal(await page.locator('[data-current-opening-body]').innerText(),currentBody);
+ await inspect('saved');assert.equal(posts.length,0);
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await keyboard(page,page.getByRole('button',{name:'Review restoring this opening',exact:true}));
+ await page.getByRole('heading',{name:'Review restoring this opening',exact:true}).waitFor();
+ assert.equal(posts.length,1);assert.equal(posts[0].action,'review-version');assert.equal(responses.at(-1).status,200);
+ const hiddenFields=()=>page.locator('#forum-thread-version form input[type=hidden]').evaluateAll(fields=>Object.fromEntries(fields.map(el=>[el.name,el.value])));
+ const approval=await hiddenFields();
+ assert.equal(approval.source_revision,'1');assert.equal(approval.thread_revision,'2');assert.equal(approval.category_revision,'1');
+ assert.equal(approval.action,'restore-version');assert.ok(approval.fingerprint);
+ assert.match(await page.locator('#opening-restore-effect').locator('..').innerText(),/Replies, reply visibility decisions and reports are kept/);
+ await inspect('review');assert.deepEqual(await hiddenFields(),approval);
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const consent=page.getByRole('checkbox',{name:/I have reviewed both openings/});
+ assert.equal(await consent.isChecked(),false);
+ await keyboard(page,page.getByRole('button',{name:'Restore title and message',exact:true}));
+ assert.equal(await consent.evaluate(el=>el===document.activeElement&&!el.validity.valid),true);
+ assert.deepEqual(await hiddenFields(),approval);assert.equal(posts.length,1);
+ const after=await fixture({method:'GET',path});for(const key of ['threads','versions','reports','reportDecisions','replies','decisions','audits'])assert.deepEqual(after[key],before[key]);
+ for(const input of [{customer:2},{roles:['support']},{signedOut:true}]){
+  const denied=await fixture({path:path+'?view=versions&version=1',...input});
+  assert.ok([302,403,404].includes(denied.status));assert.doesNotMatch(denied.body,/Professional workshop opening|Replacement workshop message/);
+ }
+ assert.deepEqual(problems,[]);
+});
