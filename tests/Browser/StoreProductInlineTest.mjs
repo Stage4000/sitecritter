@@ -252,3 +252,90 @@ test('Store product sheet checks exact rows and conflicts without saving or expo
     assert.ok([302,403,404].includes(wrongRole.status()));
     assert.equal((await wrongRole.text()).includes('Product sheet (CSV text)'),false);
 });
+
+for(const [width,outcome,moved] of [[390,'saved',false],[1440,'saved',true],[390,'conflict',false],[1440,'unconfirmed',true],[390,'validation',false]])test('Store product keyboard focus survives pending '+outcome+' at '+width+'px, moved: '+moved,async t=>{
+    let release;
+    const gate=new Promise(resolve=>release=resolve);
+    t.after(()=>release());
+    const e=await environment(t,{width,intercept:async(route,response)=>{
+        await gate;
+        if(outcome==='unconfirmed')return route.abort('failed');
+        return route.fulfill({response});
+    }});
+    const {page,posts,requests,context,origin,control}=e;
+    const button=page.getByRole('button',{name:'Save draft',exact:true});
+    const recovery=page.locator('[data-product-recovery]');
+    const oldRevision=await version(page).inputValue();
+    if(outcome==='conflict'){
+        const csrf=await form(page).locator('[name=_csrf]').inputValue();
+        const result=await context.request.post(origin+path,{maxRedirects:0,form:{_csrf:csrf,revision:'1',name:'Peer saved item',sku:'PEER',price:'25.00',description:'Peer details',available:'0'}});
+        assert.equal(result.status(),302);
+    }
+    const before=await control({op:'state'});
+    await form(page).evaluate(el=>{window.productInvalid=0;el.addEventListener('invalid',()=>++window.productInvalid,true);});
+    const submitted='Keyboard submitted product';
+    await name(page).fill(submitted);
+    if(outcome==='validation')await page.getByLabel('Price in USD',{exact:true}).fill('1.001');
+    await button.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('[data-store-product-form]').getAttribute('aria-busy')==='true');
+    await until(()=>requests.length===1);
+    assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await button.getAttribute('aria-disabled'),'true');
+    assert.equal(await button.isDisabled(),true);
+    assert.ok(await button.evaluate(el=>getComputedStyle(el).outlineStyle!=='none'));
+    assert.equal(await button.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+    await page.keyboard.press('Space');
+    await button.evaluate(el=>el.click());
+    if(moved){
+        await name(page).focus();
+        await name(page).fill('');
+        await name(page).press('Enter');
+        assert.equal(await page.evaluate(()=>window.productInvalid),0);
+        await name(page).fill('Newer keyboard edit');
+        await name(page).press('Enter');
+    }
+    release();
+    await idle(page);
+    assert.equal(posts.length,1);
+    assert.equal(requests.length,1);
+    assert.equal(posts[0].submitted.name,submitted);
+    assert.equal(await button.getAttribute('aria-disabled'),null);
+    assert.equal(await name(page).inputValue(),moved?'Newer keyboard edit':submitted);
+    const state=await control({op:'state'});
+    stable(e.initial,state);
+    assert.equal(state.product_audits,before.product_audits+(['saved','unconfirmed'].includes(outcome)?1:0));
+    if(outcome==='conflict'||outcome==='unconfirmed'){
+        await paused(page);
+        assert.equal(await version(page).inputValue(),oldRevision);
+        assert.equal(await button.isDisabled(),true);
+        assert.equal(await (moved?name(page):recovery).evaluate(el=>el===document.activeElement),true);
+        await form(page).evaluate(el=>el.requestSubmit());
+        assert.equal(requests.length,1);
+        assert.equal(state.products[0].name,outcome==='conflict'?'Peer saved item':submitted);
+    }else{
+        assert.equal(await button.isEnabled(),true);
+        assert.equal(await (moved?name(page):button).evaluate(el=>el===document.activeElement),true);
+        assert.equal(posts[0].status,outcome==='validation'?422:200);
+        assert.equal(await version(page).inputValue(),outcome==='validation'?oldRevision:'2');
+        assert.equal(state.products[0].name,outcome==='validation'?before.products[0].name:submitted);
+        if(outcome==='validation'){
+            await name(page).fill('');
+            await button.press('Enter');
+            assert.equal(await name(page).evaluate(el=>el===document.activeElement&&el.validity.valueMissing),true);
+            assert.equal(requests.length,1);
+            assert.equal(await page.evaluate(()=>window.productInvalid),1);
+            await name(page).fill('Corrected keyboard draft');
+            await page.getByLabel('Price in USD',{exact:true}).fill('19.90');
+            await button.press('Enter');
+            await idle(page);
+            assert.equal(posts.length,2);
+            assert.equal(await version(page).inputValue(),'2');
+            assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+            const corrected=await control({op:'state'});
+            assert.equal(corrected.product_audits,before.product_audits+1);
+            assert.equal(corrected.products[0].name,'Corrected keyboard draft');
+            stable(before,corrected);
+        }
+    }
+    assert.equal(e.documents(),1);
+});
