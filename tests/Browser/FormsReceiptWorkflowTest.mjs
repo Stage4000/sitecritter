@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerReaderCases } from './forms-reader-cases.mjs';
 import { registerReviewQueueCases } from './forms-review-queue-cases.mjs';
+import { registerMessageDetailCases } from './forms-message-detail-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -318,6 +319,7 @@ async function openMessageNavigation(page) {
 
 registerReaderCases({test, environment, startFixture, checkWidth, inbox});
 registerReviewQueueCases({test, environment, startFixture, checkWidth, checkMessageReturn, inbox, platformOrigin});
+registerMessageDetailCases({test, environment, inbox, platformOrigin});
 
 async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
