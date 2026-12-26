@@ -49,6 +49,98 @@ async function add(e,name='Maya <member>'){await e.page.goto(e.origin+base);awai
 async function choose(e,path,ids=['page:100:1','pdf:101']){await e.page.goto(e.origin+path+'/access');for(const id of ids)await e.page.locator(`input[name="picked[]"][value="${id}"]`).check();await keyboard(e.page,e.page.getByRole('button',{name:'Review changes',exact:true}));await e.page.getByRole('heading',{name:'Review access changes',exact:true}).waitFor();}
 async function confirm(e){await e.page.getByLabel(/I confirm these access changes/).check();await keyboard(e.page,e.page.getByRole('button',{name:'Confirm access changes',exact:true}));await e.page.getByRole('heading',{name:'Maya <member>',exact:true}).waitFor();assert.equal(e.responses.at(-1).status,303);}
 async function formData(page,selector='form'){return page.locator(selector).first().evaluate(form=>Object.fromEntries(new FormData(form)));}
+for(const js of [false,true]) test('Member access choices and review remain readable and keyboard-visible with doubled text (JS '+js+')',{timeout:60000},async t=>{
+    const e=await environment(t,320,js?'dark':'light',js),{page,origin,fixture}=e;
+    const member=await add(e,'Synthetic review member');
+    const before=JSON.parse(fixture('stats'));
+    await page.goto(origin+member+'/access');
+    await page.getByText('Find pages and PDFs',{exact:true}).press('Enter');
+    const failures=[];
+    const measure=async label=>{
+        for(const scale of [1,2])for(const width of [320,390,768,1440]){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>document.documentElement.style.fontSize=scale*100+'%',scale);
+            const result=await page.locator('.paid-member-workspace').evaluate(root=>{
+                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+                let node,count=0;
+                const broken=[];
+                while(node=walker.nextNode()){
+                    const parent=node.parentElement;
+                    if(!parent.getClientRects().length||getComputedStyle(parent).visibility==='hidden'
+                        ||parent.closest('script,style,select,option,code,.visually-hidden,.site-navigation'))continue;
+                    if(parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+                    for(const word of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();
+                        range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+                        const boxes=[...range.getClientRects()];
+                        if(!boxes.length)continue;
+                        count++;
+                        if(new Set(boxes.map(box=>Math.round(box.y))).size>1)broken.push(word[0]);
+                    }
+                }
+                const row=root.querySelector('.pm-row'),panel=root.querySelector('.pm-panel'),toolbar=root.querySelector('.pm-selection-toolbar');
+                const controls=[...root.querySelectorAll('button,a,input:not([type=hidden]),select,summary')].filter(el=>el.getClientRects().length&&!el.closest('.site-navigation'));
+                return {count,broken,width:document.documentElement.scrollWidth,
+                    font:parseFloat(getComputedStyle(root).fontSize),
+                    rowPadding:parseFloat(getComputedStyle(row).paddingInlineStart),
+                    panelPadding:parseFloat(getComputedStyle(panel).paddingInlineStart),
+                    sticky:toolbar?getComputedStyle(toolbar).position:null,
+                    clipped:controls.filter(el=>{const box=el.getBoundingClientRect();return box.left<-1||box.right>innerWidth+1;}).length};
+            });
+            const labelAt=label+' '+width+'px at '+scale*100+'%';
+            assert.ok(result.count>=50,labelAt);
+            if(result.broken.length)failures.push([labelAt,result.broken]);
+            assert.ok(result.width<=width,labelAt);
+            assert.equal(result.clipped,0,labelAt);
+            assert.equal(result.font,16*scale,labelAt);
+            if(!result.broken.length&&width===320&&scale===2){
+                // The already-shipped confirmation-specific gutter is narrower than the choice list.
+                assert.equal(result.rowPadding,label==='review'?8:12,labelAt);
+                assert.equal(result.panelPadding,label==='review'?8:16,labelAt);
+            }
+            if(width===1440){assert.equal(result.rowPadding,16*scale,labelAt);assert.equal(result.panelPadding,20*scale,labelAt);}
+            if(label==='choices')assert.equal(result.sticky,'sticky',labelAt);
+        }
+    };
+    await measure('choices');
+    const toolbar=page.locator('.pm-selection-toolbar');
+    await page.setViewportSize({width:320,height:568});
+    await page.evaluate(()=>document.documentElement.style.fontSize='100%');
+    assert.equal(await toolbar.evaluate(el=>getComputedStyle(el).position),'sticky');
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await page.getByRole('button',{name:'Review changes',exact:true}).focus();
+    let fields=0;
+    // Real native keyboard traversal through Cancel and three choices, each
+    // checkbox and duration control. Check the entire painted field, not just its centre.
+    for(let i=0;i<7;i++){
+        await page.keyboard.press('Tab');
+        const focus=await page.evaluate(()=>{
+            const el=document.activeElement;
+            if(!el.matches('input[name="picked[]"],select[name^="rows["]'))return null;
+            const box=el.getBoundingClientRect(),x=box.left+box.width/2;
+            return {name:el.name,visible:box.top>=0&&box.bottom<=innerHeight,
+                obstructed:[box.top+1,box.top+box.height/2,box.bottom-1].some(y=>!!document.elementFromPoint(x,y)?.closest('.pm-selection-toolbar'))};
+        });
+        if(!focus)continue;
+        fields++;
+        assert.ok(focus.visible,focus.name);
+        if(focus.obstructed)failures.push(['short focused field',focus.name]);
+    }
+    assert.equal(fields,6);
+    if(!failures.length)assert.equal(await toolbar.evaluate(el=>getComputedStyle(el).position),'static');
+    assert.equal(await page.locator('input[name="picked[]"]:checked').count(),0);
+    await page.setViewportSize({width:390,height:950});
+    await page.evaluate(()=>document.documentElement.style.fontSize='100%');
+    await page.locator('input[name="picked[]"][value="page:100:1"]').check();
+    await page.getByRole('button',{name:'Review changes',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Review access changes',exact:true}).waitFor();
+    await measure('review');
+    assert.deepEqual(failures,[]);
+    assert.deepEqual(JSON.parse(fixture('stats')),before);
+    assert.equal(await page.getByLabel(/I confirm these access changes/).isChecked(),false);
+    assert.equal(e.responses.length,2);
+});
+
 test('owner can search a member’s current and past access without changing it at 320px',{timeout:45000},async t=>{
  const e=await environment(t,320,'light',false),{page,origin,fixture}=e;
  const path=await add(e);await choose(e,path);await confirm(e);
@@ -611,4 +703,100 @@ for(const theme of ['light','dark'])test('Native member access and removal revie
  }
  assert.deepEqual(JSON.parse(fixture('stats')),before);
  assert.deepEqual(problems,[]);
+});
+
+for (const theme of ['light','dark']) test('Native member downloads keep exact grant identities readable at enlarged text '+theme,{timeout:45000},async t=>{
+    const e=await environment(t,320,theme,false),{page,origin,fixture,context}=e;
+    const first=await add(e),second=await add(e);
+    const firstId=first.split('/').at(-1),secondId=second.split('/').at(-1);
+    // Seed one explicitly reviewed disposable grant before the read-only geometry audit.
+    await choose(e,first,['pdf:101']);await confirm(e);fixture('duplicate-pdf');
+    const baseline=JSON.parse(fixture('stats')),postCount=e.responses.length;
+    const path='/services/10/paid-access/member-downloads';
+    await page.goto(origin+path);await page.waitForLoadState('load');
+    await page.getByRole('heading',{name:'Member downloads',exact:true}).waitFor();
+    const form=page.getByRole('region',{name:'Give download access',exact:true});
+    const member=form.getByLabel('Member',{exact:true}),pdf=form.getByLabel('Download',{exact:true}),duration=form.getByLabel('Access duration',{exact:true});
+    const memberOptions=await member.locator('option').allTextContents(),pdfOptions=await pdf.locator('option').allTextContents();
+    assert.deepEqual(memberOptions,['Choose a member','Member #'+secondId+' · Maya <member>','Member #'+firstId+' · Maya <member>']);
+    assert.ok(pdfOptions.includes('PDF #101 · Standalone practice guide'));
+    assert.ok(pdfOptions.includes('PDF #102 · Standalone practice guide'));
+    assert.deepEqual(await duration.locator('option').allTextContents(),['Until removed','7 days','30 days']);
+    await member.focus();await page.keyboard.press('Home');await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');
+    assert.equal(await member.inputValue(),firstId,'native keyboard retains the chosen exact member number');
+    await pdf.selectOption('102');await duration.selectOption('0');
+    const verify=async()=>{
+        for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[1280,200],[320,100],[390,100],[768,100],[1280,100]]){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+            const measure=await page.evaluate(()=>{
+                const root=document.querySelector('.site-workspace');
+                const words=[],cards=[...root.querySelectorAll('.card-body')];
+                for(const card of cards){
+                    const bounds=card.getBoundingClientRect(),walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+                    while(walker.nextNode()){
+                        const node=walker.currentNode,el=node.parentElement;
+                        if(!el?.getClientRects().length||el.closest('script,style,.visually-hidden,option,textarea')||
+                            (el.closest('details:not([open])')&&!el.closest('summary')))continue;
+                        for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                            const range=document.createRange();
+                            range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                            const rects=[...range.getClientRects()];
+                            if(new Set(rects.map(r=>Math.round(r.top))).size>1||rects.some(r=>r.left<bounds.left-1||r.right>bounds.right+1))words.push(match[0]);
+                        }
+                    }
+                }
+                const selects=[...root.querySelectorAll('#grant-download-member,#grant-download-file,#grant-download-days')].map(el=>{
+                    const style=getComputedStyle(el),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+                    ctx.font=style.font;
+                    const text=el.selectedOptions[0].text,identity=text.split(' · ')[0];
+                    return {text,identity,available:el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),
+                        full:ctx.measureText(text).width,minimum:ctx.measureText(identity).width,
+                        arrow:parseFloat(style.backgroundSize),reserve:parseFloat(style.paddingRight),
+                        font:parseFloat(style.fontSize),height:el.getBoundingClientRect().height};
+                });
+                const setup=[...root.querySelectorAll('h2')].filter(el=>['Add a member','Add a private PDF'].includes(el.innerText)).map(el=>el.closest('.card-body').getBoundingClientRect());
+                const grantCard=root.querySelector('#grant-download-heading').closest('form');
+                return{words,selects,scroll:document.documentElement.scrollWidth,
+                    setupStacked:setup[1].top>=setup[0].bottom-1,
+                    padding:parseFloat(getComputedStyle(grantCard).paddingInlineStart),
+                    sheet:!!document.querySelector('link[href="/assets/member-downloads.css?v=1"]')?.sheet};
+            });
+            const label=theme+' '+width+'/'+scale;
+            // The full label in the native popup is never shortened, and the
+            // selected identity prefix/duration must fit before the arrow.
+            assert.ok(measure.scroll<=width,label+' page fits');
+            assert.equal(measure.selects.length,3);
+            for(const select of measure.selects){
+                assert.ok(select.available>=select.minimum,label+' '+select.identity+' fits before arrow: '+select.available+'/'+select.minimum);
+                assert.ok(select.reserve>=select.arrow,label+' chooser arrow has reserved space');
+                assert.equal(select.font,scale===200?32:16,label+' full typography');
+                assert.ok(select.height>=44,label+' native target');
+                if(scale===100&&width>=390)assert.ok(select.available>=select.full,label+' full synthetic labels fit when space permits');
+            }
+            assert.deepEqual(measure.words,[],label+' ordinary card words fit intact');
+            assert.equal(measure.setupStacked,width<992||(scale===200&&width===1024),label+' setup cards stack only at constrained width');
+            if(scale===100)assert.ok(Math.abs(measure.padding-(width<=430?17.6:22.4))<.15,label+' normal card spacing');
+            assert.ok(measure.sheet,label+' real local stylesheet');
+            assert.equal(await member.inputValue(),firstId);
+            assert.equal(await pdf.inputValue(),'102');
+            assert.equal(await duration.inputValue(),'0');
+            assert.deepEqual(await member.locator('option').allTextContents(),memberOptions);
+            assert.deepEqual(await pdf.locator('option').allTextContents(),pdfOptions);
+        }
+    };
+    await verify();
+    const grants=page.getByRole('region',{name:'Download access',exact:true});
+    assert.ok(await grants.getByText('PDF #101',{exact:true}).isVisible());
+    assert.ok(await grants.getByText('Member #'+firstId,{exact:true}).isVisible());
+    assert.ok(await grants.getByText('Until removed',{exact:false}).isVisible());
+    assert.deepEqual(JSON.parse(fixture('stats')),baseline);
+    assert.equal(e.responses.length,postCount,'choosing exact native values and resizing never submits a grant');
+    const link=page.getByRole('link',{name:'Review saved access for Maya <member>, member #'+firstId,exact:true});
+    assert.equal(await link.getAttribute('href'),first);
+    await keyboard(page,link);await page.waitForURL(origin+first);
+    assert.ok(await page.getByRole('region',{name:'Standalone PDFs',exact:true}).getByText('Standalone practice guide',{exact:true}).isVisible());
+    const denied=await context.request.get(origin+path.replace('/services/10/','/services/11/'));
+    assert.equal(denied.status(),404);assert.doesNotMatch(await denied.text(),/Maya|Standalone practice guide/);
+    assert.deepEqual(JSON.parse(fixture('stats')),baseline);assert.equal(e.responses.length,postCount);
 });

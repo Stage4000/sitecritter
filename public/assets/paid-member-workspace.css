@@ -29,3 +29,16 @@
 .paid-member-workspace>.site-link{justify-self:start;width:fit-content}
 .paid-member-workspace .pm-selection-toolbar{position:sticky;top:.5rem;z-index:2;background:var(--bs-body-bg,#fff);padding:.65rem;border:1px solid var(--pm-line);border-radius:.65rem;box-shadow:0 3px 10px #00000012}
 .paid-member-workspace .pm-selection-toolbar>.btn{width:auto;flex:1 1 auto}.paid-member-workspace .pm-selection-toolbar>.site-link{flex:0 0 auto}
+
+/* Preserve full-size content titles and access choices inside nested panels. */
+.paid-member-workspace { container: member-workspace / inline-size; }
+@container member-workspace (max-width: 9rem) {
+    .paid-member-workspace .pm-panel { padding-inline: .5rem; }
+    .paid-member-workspace .pm-row { padding-inline: .375rem; }
+}
+@media (max-height: 42rem) {
+    @container member-workspace (max-width: 12rem) {
+        /* A tall sticky review toolbar would hide the focused native fields. */
+        .paid-member-workspace .pm-selection-toolbar { position: static; }
+    }
+}

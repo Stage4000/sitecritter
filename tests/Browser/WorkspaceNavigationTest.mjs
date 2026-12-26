@@ -62,6 +62,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         }
         if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|forms-inbox-tools|forms-inbox-reader|media-picker|builder-starter-reset|statistics-filters)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
+        if (url.pathname === '/assets/member-downloads.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/member-downloads.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/paid-access-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/paid-access-workspace.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/media-library.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-library.css',import.meta.url),'utf8')});
         if (url.pathname === '/assets/forum-home.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-home.css',import.meta.url),'utf8')});

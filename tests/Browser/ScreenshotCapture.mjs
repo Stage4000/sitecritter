@@ -135,6 +135,7 @@ try {
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/media-descriptions.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/media-descriptions.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/site-connection.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/site-connection.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/article-body.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/article-body.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/member-downloads.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/member-downloads.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/paid-member-workspace.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/forum-home.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/forum-home.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/public-showcase.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});

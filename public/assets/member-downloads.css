@@ -1,0 +1,47 @@
+.member-downloads {
+    container: member-downloads / inline-size;
+}
+
+/* Leave room for the identifying number and option text before the chooser arrow.
+   Full native option names remain available in the chooser even when very long. */
+.member-downloads__grant-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+    gap: .75rem;
+    margin-inline: 0;
+}
+.member-downloads__grant-fields > * {
+    width: auto;
+    min-inline-size: 0;
+    padding-inline: 0;
+    margin-top: 0;
+}
+.member-downloads__grant-fields .form-select {
+    padding-inline: .5rem 1.75rem;
+}
+
+@container member-downloads (max-width: 15rem) {
+    .member-downloads__setup > section {
+        width: 100%;
+    }
+    /* Override the viewport-based Bootstrap utility only when this workspace is narrow. */
+    .member-downloads__entries > li {
+        flex-direction: column !important;
+    }
+}
+
+@container member-downloads (max-width: 10rem) {
+    .member-downloads__grant-fields .form-select {
+        padding-inline: .0625rem .625rem;
+        background-position: right .125rem center;
+    }
+}
+
+@container member-downloads (max-width: 9rem) {
+    .site-product-panel .member-downloads .card-body {
+        padding-inline: .1875rem;
+    }
+    .site-product-panel .member-downloads .btn {
+        padding-inline: .5rem;
+    }
+}
