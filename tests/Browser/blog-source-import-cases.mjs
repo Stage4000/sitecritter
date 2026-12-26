@@ -122,3 +122,103 @@ test('portable Blog import rejects invalid source, destination and authority wit
     assert.equal((await send(good,'valid-slug')).status(),302);
     assert.deepEqual(await control({op:'state'}),before);
 });
+
+for(const theme of ['light','dark']) test('Native article source chooser retains a readable selected filename at enlarged text '+theme,{timeout:45000},async t=>{
+    const {page,context,control,origin,csrf}=await environment(t,{
+        javaScriptEnabled:false,viewport:{width:320,height:950},colorScheme:theme,
+    });
+    const token=await csrf();
+    const seeded=await context.request.post(origin+path+'/new',{form:{
+        _csrf:token,revision:'0',title:'Synthetic original article',slug:'synthetic-original',
+        summary:'Synthetic summary',author_name:'Example author',category:'Field notes',seo_title:'',seo_description:'',asset_id:'',alt_text:'',body_mode:'structured',
+        'body_blocks[0][type]':'paragraph','body_blocks[0][text]':'This existing draft must never be replaced.',
+    },maxRedirects:0});
+    assert.equal(seeded.status(),302);
+    const originalUrl=origin+seeded.headers().location+'/download?format=json';
+    const original=await (await context.request.get(originalUrl)).body();
+    const before=await control({op:'state'});
+    // An actual missing-file rejection. Mount its exact response for the
+    // no-JavaScript review; no actual article source is uploaded or imported.
+    const rejected=await context.request.post(origin+importPath,{form:{
+        _csrf:token,destination_slug:'copied-planning-guide',
+    },maxRedirects:0});
+    assert.equal(rejected.status(),422);
+    assert.match(rejected.headers()['cache-control'],/private, no-store/);
+    assert.match(await rejected.text(),/Nothing was saved or published/);
+    assert.deepEqual(await control({op:'state'}),before);
+    const methods=[];page.on('request',request=>methods.push(request.method()));
+    const audit=async(label)=>{
+        const form=page.locator('form[action$="/import-source"]');
+        const file=form.getByLabel('SiteCritter article source file',{exact:true});
+        const slug=form.getByLabel('Destination article web address ending',{exact:true});
+        assert.equal(await form.getAttribute('enctype'),'multipart/form-data');
+        assert.equal(await form.getAttribute('method'),'post');
+        assert.equal(await form.getAttribute('action'),importPath);
+        assert.equal(await file.getAttribute('accept'),'.json,application/json');
+        assert.equal(await file.getAttribute('required'),'');
+        assert.equal(await file.evaluate(el=>el.validity.valueMissing),true);
+        assert.equal(await slug.inputValue(),label==='recovery'?'copied-planning-guide':'');
+        if(label==='library') await slug.fill('copied-planning-guide');
+        await page.setViewportSize({width:320,height:950});
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        for(let i=0;i<100&&!await file.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+        assert.ok(await file.evaluate(el=>el===document.activeElement),'native tab order reaches the chooser');
+        const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.keyboard.press('Space')]);
+        await chooser.setFiles({name:'draft.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+        assert.equal(await file.evaluate(el=>el.files[0].name),'draft.json');
+        assert.equal(await file.evaluate(el=>el.validity.valueMissing),false);
+        for(const [width,scale,stacked] of [[320,200,true],[390,200,true],[768,200,false],[1024,200,true],[1280,200,false],
+            [320,100,false],[390,100,false],[768,100,false],[1280,100,false]]){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+            const geometry=await form.evaluate(form=>{
+                const file=form.querySelector('input[type=file]'),button=getComputedStyle(file,'::file-selector-button');
+                const bounds=form.getBoundingClientRect(),words=[],walker=document.createTreeWalker(form,NodeFilter.SHOW_TEXT);
+                while(walker.nextNode()){
+                    const node=walker.currentNode,el=node.parentElement;
+                    if(!el?.getClientRects().length||el.closest('.visually-hidden,script,style'))continue;
+                    for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();
+                        range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                        const rects=[...range.getClientRects()];
+                        if(new Set(rects.map(r=>Math.round(r.top))).size>1||rects.some(r=>r.left<bounds.left-1||r.right>bounds.right+1))words.push(match[0]);
+                    }
+                }
+                return{width:file.clientWidth,scroll:file.scrollWidth,display:button.display,height:file.clientHeight,font:parseFloat(button.fontSize),
+                    page:document.documentElement.scrollWidth,words};
+            });
+            const hint=theme+' '+label+' '+width+'/'+scale;
+            assert.ok(geometry.scroll<=geometry.width,hint+' selected short filename fits intact: '+geometry.scroll+'/'+geometry.width);
+            assert.equal(geometry.display,stacked?'block':'inline-block',hint+' native chooser layout');
+            assert.equal(geometry.font,scale===200?32:16,hint+' full native type');
+            assert.ok(geometry.page<=width,hint+' viewport fits');
+            assert.deepEqual(geometry.words,[],hint+' ordinary form text fits');
+            assert.ok(scale===200?geometry.height>=44:geometry.height>=32&&geometry.height<=44,hint+' preserved native control height');
+            assert.equal(await file.evaluate(el=>el.files[0].name),'draft.json');
+            assert.equal(await slug.inputValue(),'copied-planning-guide');
+            assert.ok(await form.getByRole('button',{name:'Open in new draft editor',exact:true}).isEnabled());
+        }
+        // Reset the native choice without touching the typed address or saving.
+        await file.setInputFiles([]);
+        assert.equal(await file.evaluate(el=>el.validity.valueMissing),true);
+        assert.equal(await slug.inputValue(),'copied-planning-guide');
+        assert.deepEqual(await control({op:'state'}),before);
+    };
+    await page.goto(origin+path);await page.waitForLoadState('load');
+    const opener=page.getByText('Import draft',{exact:true});
+    await opener.press('Enter');await page.getByText('Open a saved article source as a new draft.',{exact:true}).waitFor();
+    await audit('library');
+    await page.route(origin+importPath,route=>route.fulfill({response:rejected}));
+    assert.equal((await page.goto(origin+importPath)).status(),422);
+    await page.waitForLoadState('load');
+    await page.getByRole('heading',{name:'Open an article source',exact:true}).waitFor();
+    assert.match(await page.getByRole('alert').innerText(),/Nothing was saved or published/);
+    await audit('recovery');
+    await page.unroute(origin+importPath);
+    const back=page.getByRole('link',{name:'Back to saved drafts',exact:true});
+    assert.equal(await back.getAttribute('href'),path);
+    await back.press('Enter');await page.waitForURL(origin+path);
+    assert.deepEqual(await (await context.request.get(originalUrl)).body(),original);
+    assert.deepEqual(await control({op:'state'}),before);
+    assert.ok(methods.every(method=>method==='GET'),'browser chooser and recovery navigation do not submit or upload');
+});

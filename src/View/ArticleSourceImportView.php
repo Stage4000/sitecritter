@@ -80,7 +80,7 @@ final class ArticleSourceImportView
     {
         ob_start();
         try {
-?><form method="post" enctype="multipart/form-data" action="/services/<?= $serviceId ?>/articles/import-source">
+?><form data-article-source-import method="post" enctype="multipart/form-data" action="/services/<?= $serviceId ?>/articles/import-source">
     <?= CsrfToken::input() ?>
     <div class="mb-3">
         <label class="form-label" for="article-source-file">SiteCritter article source file</label>
