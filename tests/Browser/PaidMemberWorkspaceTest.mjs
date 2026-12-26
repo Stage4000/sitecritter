@@ -525,3 +525,90 @@ test('Private pages distinguish saved and published revisions and exact duplicat
  assert.equal(denied.status(),404);
  assert.doesNotMatch(await denied.text(),/Published drawing lesson|Same member|Standalone practice guide/);
 });
+
+for(const theme of ['light','dark'])test('Native member access and removal review keep exact consent readable at enlarged text '+theme,async t=>{
+ const e=await environment(t,320,theme,false),{page,origin,fixture,responses,context}=e;
+ const memberName='Professional workshop member';
+ const path=await add(e,memberName);
+ const before=JSON.parse(fixture('stats')),start=responses.length;
+ await choose(e,path);
+ assert.equal(responses.length,start+1);assert.deepEqual(JSON.parse(fixture('stats')),before);
+ const rows=page.locator('.pm-list .pm-row');
+ assert.deepEqual(await rows.getByRole('heading').allTextContents(),['Published drawing lesson','Standalone practice guide']);
+ assert.equal(await rows.getByText('Add access',{exact:true}).count(),2);
+ assert.equal(await rows.getByText('Until removed',{exact:true}).count(),2);
+ assert.match(await rows.first().innerText(),/Private page · Publication 1 · Saved revision 1[\s\S]*Includes PDF: Lesson worksheet/);
+ assert.doesNotMatch(await page.locator('main').innerText(),/UNPUBLISHED PRIVATE DRAFT|PRIVATE DRAFT MUST STAY PRIVATE/);
+ const problems=[];
+ const inspect=async stage=>{
+  const fingerprint=page.locator('input[name="fingerprint"]'),operation=page.locator('input[name="operation"]');
+  const prior=[await fingerprint.inputValue(),await operation.inputValue()];
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});
+   await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await page.locator('.paid-member-workspace').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent?.getClientRects().length||parent.closest('[hidden],script,style,option,nav,code'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+      const edge=(parent.closest('.pm-row,.pm-panel,button,a')||root).getBoundingClientRect();
+      if(rects.some(r=>r.left<edge.left-1||r.right>edge.right+1))outside.push(m[0]);
+     }
+    }
+    for(const control of root.querySelectorAll('form :is(button,input:not([type=hidden]),a)')){
+     if(!control.getClientRects().length)continue;
+     const r=control.getBoundingClientRect(),edge=(control.closest('.pm-panel')||root).getBoundingClientRect();
+     if(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1)outside.push(control.tagName);
+    }
+    const panel=root.querySelector('.pm-panel'),row=root.querySelector('.pm-row'),label=root.querySelector('.pm-check');
+    return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth,
+     panelPadding:parseFloat(getComputedStyle(panel).paddingInlineStart),
+     rowPadding:row&&parseFloat(getComputedStyle(row).paddingInlineStart),
+     labelSize:parseFloat(getComputedStyle(label).fontSize),
+     labelGap:parseFloat(getComputedStyle(label).gap),
+     checkboxMargin:parseFloat(getComputedStyle(label.querySelector('input')).marginInlineEnd),
+     checkboxWidth:label.querySelector('input').getBoundingClientRect().width};
+   });
+   if(report.words.length||report.outside.length||report.overflow>1)problems.push({stage,width,scale,...report});
+   assert.equal(report.labelSize,scale===200?32:16);
+   assert.ok(report.checkboxWidth===(scale===200?40:20));
+   if(scale===100){
+    assert.equal(report.panelPadding,width<=450?16:20);
+    if(stage==='review')assert.equal(report.rowPadding,16);
+    assert.ok(Math.abs(report.labelGap-2.4)<.1);
+    assert.ok(Math.abs(report.checkboxMargin-9.6)<.1);
+   }
+   assert.deepEqual([await fingerprint.inputValue(),await operation.inputValue()],prior);
+  }
+ };
+ await inspect('review');
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const reviewConsent=page.getByRole('checkbox',{name:'I confirm these access changes for '+memberName+'.',exact:true});
+ assert.equal(await reviewConsent.isChecked(),false);
+ await keyboard(page,page.getByRole('button',{name:'Confirm access changes',exact:true}));
+ assert.equal(await reviewConsent.evaluate(el=>el===document.activeElement&&!el.validity.valid),true);
+ assert.equal(responses.length,start+1);assert.deepEqual(JSON.parse(fixture('stats')),before);
+ await page.goto(origin+path+'/remove');
+ await page.getByRole('heading',{name:'Review member removal',exact:true}).waitFor();
+ assert.match(await page.locator('.pm-panel').innerText(),/Removing Professional workshop member stops their sign-in code and denies protected pages and PDFs, including in an existing member session\./);
+ assert.match(await page.locator('.pm-panel').innerText(),/There is no restore-member action\./);
+ await inspect('remove');
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const removeConsent=page.getByRole('checkbox',{name:'I confirm removing this member’s access.',exact:true});
+ assert.equal(await removeConsent.isChecked(),false);
+ await keyboard(page,page.getByRole('button',{name:'Remove member',exact:true}));
+ assert.equal(await removeConsent.evaluate(el=>el===document.activeElement&&!el.validity.valid),true);
+ await keyboard(page,page.getByRole('link',{name:'Cancel',exact:true}));
+ await page.waitForURL(origin+path);
+ assert.equal(responses.length,start+1);assert.deepEqual(JSON.parse(fixture('stats')),before);
+ for(const route of ['/access','/remove']){
+  const foreign=await context.request.get(origin+path.replace('/services/10/','/services/11/')+route);
+  assert.equal(foreign.status(),404);
+  assert.doesNotMatch(await foreign.text(),/Professional workshop member|Published drawing lesson/);
+ }
+ assert.deepEqual(JSON.parse(fixture('stats')),before);
+ assert.deepEqual(problems,[]);
+});
