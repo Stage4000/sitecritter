@@ -32,7 +32,12 @@
         message.textContent = text; feedback.hidden = false;
     };
     const update = () => {
-        for (const button of buttons) button.disabled = !!pending || paused;
+        for (const button of buttons) {
+            button.disabled = paused;
+            button.classList.toggle('disabled', Boolean(pending));
+            if (pending) button.setAttribute('aria-disabled', 'true');
+            else button.removeAttribute('aria-disabled');
+        }
         form.setAttribute('aria-busy',pending ? 'true' : 'false');
         form.dataset.unsaved = dirty() || !!pending || uncertain ? 'true' : 'false';
         form.dataset.savePaused = paused ? 'true' : 'false';
@@ -45,6 +50,9 @@
     const pause = text => { paused = true; uncertain = true; recovery.hidden = false; notice(text); };
     const changed = () => { if (!pending && !paused && dirty()) feedback.hidden = true; update(); };
     form.addEventListener('input',changed); form.addEventListener('change',changed);
+    // Keep keyboard focus during acknowledgement but stop duplicate activation
+    // before native validation can interrupt newer edits.
+    for (const button of buttons) button.addEventListener('click', event => { if (pending || paused) event.preventDefault(); });
     const validValues = value => value && typeof value === 'object' && !Array.isArray(value)
         && Object.keys(value).length === fields.length && fields.every(field => typeof value[field] === 'string' && value[field].length <= 4000)
         && value.name !== '' && /^[A-Z0-9][A-Z0-9_-]*$/.test(value.sku) && /^(?:0|[1-9][0-9]{0,7})\.[0-9]{2}$/.test(value.price)
@@ -54,7 +62,7 @@
         event.preventDefault();
         if (pending || paused || !form.reportValidity()) return;
         const id = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2,'0')).join('');
-        const operation = {generation:++generation,controller:new AbortController(),revision:revision.value,identity:identity.value,values:values(),id,focus:buttons.includes(document.activeElement)};
+        const operation = {generation:++generation,controller:new AbortController(),revision:revision.value,identity:identity.value,values:values(),id};
         const body = new URLSearchParams(new FormData(form)); body.set('draft_request_id',id);
         for (const nativeNotice of form.parentElement.querySelectorAll('[data-product-native-notice]')) nativeNotice.hidden = true;
         pending = operation; recovery.hidden = true; notice('Saving your draft. Newer typing or photo choices will remain unsaved.','info'); update();
@@ -86,8 +94,9 @@
         } finally {
             clearTimeout(timer);
             if (operation.generation === generation) {
+                const focusRecovery = paused && buttons.includes(document.activeElement);
                 pending = null; update();
-                if (operation.focus && document.activeElement === document.body) (paused ? recovery : buttons[0]).focus();
+                if (focusRecovery && (document.activeElement === document.body || buttons.includes(document.activeElement))) recovery.focus();
             }
         }
     });
