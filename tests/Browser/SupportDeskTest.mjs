@@ -321,6 +321,117 @@ for (const width of [320,1280]) test(`durable unread activity spans queue filter
     assert.equal(api.status(),200);
     assert.deepEqual((await api.json()).unread_activity.items,[]);
 });
+for(const width of [320,1280])test('Polling the final filtered ticket out of the inbox recovers keyboard focus without opening a ticket at '+width+'px',{timeout:30000},async t=>{
+    const {context,visitor,agent,origin,fixture}=await environment(t,width);
+    await create(visitor);
+    await agent.addInitScript(()=>{
+        const normal=window.setInterval.bind(window);
+        window.setInterval=(callback,delay,...args)=>{
+            if(delay===5000){window.fixtureInboxPoll=callback;return 0}
+            return normal(callback,delay,...args);
+        };
+    });
+    await agent.goto(origin+'/support/?workspace=1');
+    const ticket=agent.getByRole('button',{name:/Synthetic browser ticket/});
+    await ticket.waitFor();
+    const status=agent.getByLabel('Ticket status',{exact:true});
+    await status.selectOption('open');
+    await agent.getByRole('button',{name:'Filter tickets',exact:true}).press('Enter');
+    await agent.waitForFunction(()=>document.getElementById('ticket-filter-status').value==='open');
+    const peer=await context.newPage();
+    await open(peer,origin);
+    await peer.getByLabel('Status',{exact:true}).selectOption('resolved');
+    await peer.getByRole('button',{name:'Update ticket'}).click();
+    await peer.getByRole('button',{name:/Synthetic browser ticket · resolved/}).waitFor();
+    const before=fixture('counts');
+    await agent.bringToFront();
+    await ticket.focus();
+    assert.equal(await ticket.evaluate(el=>el===document.activeElement),true);
+    await agent.evaluate(()=>window.fixtureInboxPoll());
+    await agent.locator('#inbox-empty:visible').waitFor();
+    assert.equal(await ticket.count(),0);
+    assert.equal(await status.inputValue(),'open');
+    assert.equal(await agent.getByRole('heading',{name:'Select a ticket'}).count(),1);
+    assert.equal(fixture('counts'),before);
+    const search=agent.getByLabel('Search by subject or ticket number',{exact:true});
+    assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+    await agent.keyboard.type('#999999');
+    await agent.keyboard.press('Enter');
+    await agent.locator('#empty-inbox:visible').waitFor();
+    assert.match(await agent.locator('#empty-inbox').textContent(),/No ticket matches this number/);
+    assert.equal(await status.inputValue(),'open');
+    assert.equal(fixture('counts'),before);
+});
+
+test('Polling focus remains on another queue control and uses a remaining ticket only when the focused row is gone',{timeout:30000},async t=>{
+    const {context,visitor,agent,origin,fixture}=await environment(t,390);
+    await create(visitor);
+    const second=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin},data:{
+        action:'start',site:'browser-site-000001',capability:'b'.repeat(64),client_id:'queue-focus-second-01',
+        subject:'Other open ticket',body:'A separate synthetic message',
+    }});
+    assert.equal(second.status(),201);
+    await agent.addInitScript(()=>{
+        const normal=window.setInterval.bind(window);
+        window.setInterval=(callback,delay,...args)=>{
+            if(delay===5000){window.fixtureInboxPoll=callback;return 0}
+            return normal(callback,delay,...args);
+        };
+    });
+    const peer=await context.newPage();
+    await agent.goto(origin+'/support/?workspace=1');
+    const first=agent.getByRole('button',{name:/Synthetic browser ticket/});
+    const other=agent.getByRole('button',{name:/Other open ticket/});
+    await first.waitFor();
+    await other.waitFor();
+    const status=agent.getByLabel('Ticket status',{exact:true});
+    await status.selectOption('open');
+    await Promise.all([
+        agent.waitForResponse(r=>new URL(r.url()).searchParams.get('action')==='inbox'&&new URL(r.url()).searchParams.get('status')==='open'),
+        agent.getByRole('button',{name:'Filter tickets',exact:true}).press('Enter'),
+    ]);
+    await open(peer,origin);
+    await peer.getByLabel('Status',{exact:true}).selectOption('resolved');
+    await peer.getByRole('button',{name:'Update ticket'}).click();
+    await peer.getByRole('button',{name:/Synthetic browser ticket · resolved/}).waitFor();
+    const before=fixture('counts');
+    await first.focus();
+    await agent.evaluate(()=>window.fixtureInboxPoll());
+    assert.equal(await first.count(),0);
+    assert.equal(await other.evaluate(el=>el===document.activeElement),true);
+    assert.equal(fixture('counts'),before);
+    await peer.getByRole('button',{name:/Other open ticket/}).click();
+    await peer.getByRole('heading',{name:'Other open ticket'}).waitFor();
+    await peer.getByLabel('Status',{exact:true}).selectOption('resolved');
+    await peer.getByRole('button',{name:'Update ticket'}).click();
+    await peer.getByRole('button',{name:/Other open ticket · resolved/}).waitFor();
+    const afterPeer=fixture('counts');
+    let release,requested;
+    const held=new Promise(resolve=>release=resolve);
+    const waiting=new Promise(resolve=>requested=resolve);
+    t.after(()=>release());
+    await agent.route('**/support-api.php?**',async route=>{
+        const url=new URL(route.request().url());
+        if(url.searchParams.get('action')!=='inbox'||url.searchParams.get('status')!=='open')return route.continue();
+        const response=await route.fetch();
+        requested();
+        await held;
+        return route.fulfill({response});
+    });
+    await other.focus();
+    const refresh=agent.evaluate(()=>window.fixtureInboxPoll());
+    await waiting;
+    const assignment=agent.getByLabel('Ticket assignment',{exact:true});
+    await assignment.focus();
+    release();
+    await refresh;
+    assert.equal(await other.count(),0);
+    assert.equal(await assignment.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await status.inputValue(),'open');
+    assert.equal(await agent.getByRole('heading',{name:'Select a ticket'}).count(),1);
+    assert.equal(fixture('counts'),afterPeer);
+});
+
 test('activity feeds keep keyboard focus when an earlier row disappears during polling',{timeout:30000},async t=>{
     const {context,visitor,agent,origin}=await environment(t,320);
     agent.setDefaultTimeout(5000);
@@ -1139,6 +1250,103 @@ test('remembered-device controls remain useful while enrollment is disabled and 
     const overflow=await agent.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>({id:e.id,tag:e.tagName,text:e.innerText?.slice(0,70),right:e.getBoundingClientRect().right})));
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,JSON.stringify(overflow));
     if(process.env.SUPPORT_SCREENSHOT_DIR)await agent.screenshot({path:resolve(process.env.SUPPORT_SCREENSHOT_DIR,'support-device-controls-390.png'),fullPage:true});
+});
+
+for(const width of [320,1280])test('Keyboard device sign-out returns to the device heading rather than another sign-out at '+width+'px',{timeout:30000},async t=>{
+    const {context,visitor,agent,origin,fixture}=await environment(t,width);
+    const token=fixture('device');
+    const id=token.split('.')[0].slice(-8);
+    const retained=width===1280?fixture('device').split('.')[0].slice(-8):null;
+    const total=retained?2:1;
+    await create(visitor);await open(agent,origin);
+    await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).press('Enter');
+    const revoke=agent.getByRole('button',{name:'Sign out device '+id,exact:true});
+    await revoke.waitFor();
+    const password=agent.getByLabel('Current password',{exact:true});
+    const status=agent.locator('#device-status');
+    const heading=agent.getByRole('heading',{name:'Your remembered support devices',exact:true});
+    await password.fill('wrong-password');
+    await revoke.press('Enter');
+    await status.filter({hasText:'Current password was not accepted'}).waitFor();
+    assert.equal(await revoke.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await password.inputValue(),'');
+    assert.deepEqual(JSON.parse(fixture('device-counts')),{total,revoked:0});
+    await password.fill('synthetic-device-password');
+    await revoke.press('Enter');
+    await status.filter({hasText:'Remembered support device signed out'}).waitFor();
+    assert.equal(await revoke.count(),0);
+    assert.equal(await password.inputValue(),'');
+    assert.deepEqual(JSON.parse(fixture('device-counts')),{total,revoked:1});
+    assert.equal(await heading.evaluate(el=>el===document.activeElement),true);
+    if(retained)assert.equal(await agent.getByRole('button',{name:'Sign out device '+retained,exact:true}).count(),1);
+    assert.equal((await context.request.get(origin+'/support-api.php?workspace=1')).status(),200);
+});
+
+test('A delayed device-list acknowledgement preserves newer exact device and outside focus',{timeout:30000},async t=>{
+    const {visitor,agent,origin,fixture}=await environment(t,390);
+    const ids=Array.from({length:3},()=>fixture('device').split('.')[0].slice(-8));
+    await create(visitor);await open(agent,origin);
+    await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).press('Enter');
+    const device=id=>agent.getByRole('button',{name:'Sign out device '+id,exact:true});
+    await device(ids[0]).waitFor();
+    const password=agent.getByLabel('Current password',{exact:true});
+    const status=agent.locator('#device-status');
+    let hold;
+    await agent.route('**/support-api.php?**',async route=>{
+        const url=new URL(route.request().url());
+        if(!hold||url.searchParams.get('action')!=='devices')return route.continue();
+        const operation=hold;
+        const response=await route.fetch();
+        operation.requested();
+        await operation.gate;
+        return route.fulfill({response});
+    });
+    function pauseRead(){
+        let resolve,requested;
+        const gate=new Promise(r=>resolve=r);
+        const waiting=new Promise(r=>requested=r);
+        t.after(()=>resolve());
+        hold={gate,requested};
+        return {waiting,release(){hold=null;resolve()}};
+    }
+    const first=pauseRead();
+    await password.fill('synthetic-device-password');
+    await device(ids[0]).press('Enter');
+    await first.waiting;
+    await device(ids[1]).focus();
+    first.release();
+    await status.filter({hasText:'Remembered support device signed out'}).waitFor();
+    assert.equal(await device(ids[0]).count(),0);
+    assert.equal(await device(ids[1]).evaluate(el=>el===document.activeElement),true);
+    assert.deepEqual(JSON.parse(fixture('device-counts')),{total:3,revoked:1});
+    assert.equal(await password.inputValue(),'');
+    const second=pauseRead();
+    await password.fill('synthetic-device-password');
+    await device(ids[1]).press('Enter');
+    await second.waiting;
+    const close=agent.getByRole('button',{name:'Close device controls',exact:true});
+    await close.focus();
+    second.release();
+    await status.filter({hasText:'Remembered support device signed out'}).waitFor();
+    assert.equal(await device(ids[1]).count(),0);
+    assert.equal(await device(ids[2]).count(),1);
+    assert.equal(await close.evaluate(el=>el===document.activeElement),true);
+    assert.deepEqual(JSON.parse(fixture('device-counts')),{total:3,revoked:2});
+    assert.equal(await password.inputValue(),'');
+    const third=pauseRead();
+    await password.fill('synthetic-device-password');
+    await device(ids[2]).press('Enter');
+    await third.waiting;
+    await close.press('Enter');
+    assert.equal(await agent.locator('#devices').isHidden(),true);
+    third.release();
+    await agent.waitForFunction(()=>!document.getElementById('device-expiry').disabled);
+    const manage=agent.getByRole('button',{name:'Manage remembered devices',exact:true});
+    assert.equal(await manage.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await agent.locator('#devices').isHidden(),true);
+    assert.equal(await agent.locator('#device-list li').count(),0);
+    assert.equal(await password.inputValue(),'');
+    assert.deepEqual(JSON.parse(fixture('device-counts')),{total:3,revoked:3});
 });
 
 test('remembered devices can be filtered by date without changing sign-in on a 320px screen', { timeout: 60000 }, async t => {
