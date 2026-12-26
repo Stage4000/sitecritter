@@ -330,3 +330,58 @@ for (const [width, scale, tone, accent] of [[1440, 200, 'dark', '#ffff00'], [320
 test('a new owner publishes a guesthouse with the edited headline and both packaged images', async t => {
     await guesthouseJourney(t, browser, root, origin, output);
 });
+
+test('Basic Builder rendered headings and actions retain ordinary words at enlarged phone widths',async t=>{
+ const findings=[];
+ for(const category of ['automotive','lodging','consulting','restaurant','portfolio']){
+  const fixture=render(category,'light','normal');
+  const {page}=await mount(t,fixture,320,'light');
+  await page.goto(origin+'/templates/12/preview?page=33');
+  const exactContent=await page.locator('main').evaluate(main=>({text:main.textContent,links:Array.from(main.querySelectorAll('a[href]')).map(anchor=>anchor.getAttribute('href'))}));
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[1200,100]]){
+   await page.setViewportSize({width,height:950});
+   await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   await page.evaluate(()=>document.fonts.ready);
+   const results=await page.evaluate(()=>{
+    const hits=[];
+    for(const el of document.querySelectorAll('main h1, main h2, main h3, .builder-entry-action, .builder-cta-button, .hero .button, nav .brand, .contact-form label')){
+     if(!el.getClientRects().length)continue;
+     const block=el.closest('[data-builder-block]')||el.closest('nav')||el.parentElement;
+     const blockStyle=getComputedStyle(block),blockWidth=block.clientWidth-parseFloat(blockStyle.paddingLeft)-parseFloat(blockStyle.paddingRight);
+     const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+     for(let node=walker.nextNode();node;node=walker.nextNode()){
+      for(const word of node.textContent.matchAll(/\b[a-zA-Z]{3,10}\b/g)){
+       const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+       const rects=[...range.getClientRects()];
+       const actualWidth=rects.reduce((sum,r)=>sum+r.width,0),box=el.getBoundingClientRect();
+       const clipped=rects.some(rect=>rect.left<box.left-1||rect.right>box.right+1||rect.left<0||rect.right>innerWidth+1);
+       if(clipped||(rects.length>1&&actualWidth<=blockWidth))hits.push({block:block.dataset.layout||block.dataset.builderBlock||block.className,tag:el.tagName,classes:el.className,word:word[0],font:getComputedStyle(el).fontSize,elWidth:box.width,blockWidth,actualWidth,lines:rects.length,clipped});
+      }
+     }
+    }
+    return hits;
+   });
+   if(results.length)findings.push({category,width,scale,results:results.slice(0,8),count:results.length});
+   const geometry=await page.evaluate(()=>({
+    root:parseFloat(getComputedStyle(document.documentElement).fontSize),
+    basic:[...document.querySelectorAll('main section[data-builder-block]:is([data-layout=split],[data-layout=stacked]) > .shell')].map(el=>parseFloat(getComputedStyle(el).paddingLeft)),
+    header:parseFloat(getComputedStyle(document.querySelector('header .shell')).paddingLeft),
+    footer:parseFloat(getComputedStyle(document.querySelector('footer .shell')).paddingLeft),
+    h1:parseFloat(getComputedStyle(document.querySelector('.hero h1')).fontSize),
+    h2:parseFloat(getComputedStyle(document.querySelector('main h2')).fontSize),
+    action:parseFloat(getComputedStyle(document.querySelector('.builder-entry-action')).fontSize),
+    actions:[...document.querySelectorAll('.builder-entry-action,.builder-cta-button,.hero .button')].map(el=>{const r=el.getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,right:r.right};}),
+    overflow:document.documentElement.scrollWidth>innerWidth
+   }));
+   assert.equal(geometry.basic.length,11);
+   assert.ok(geometry.basic.every(value=>value===(width===320?16:geometry.root*1.25)),'only the basic narrow block gutters change '+JSON.stringify(geometry));
+   assert.equal(geometry.header,geometry.root*1.25);assert.equal(geometry.footer,geometry.root*1.25);
+   assert.ok(Math.abs(geometry.h1-Math.min(geometry.root*4,Math.max(geometry.root*2,width*.05)))<.1,'heading size retained');
+   assert.ok(Math.abs(geometry.h2-geometry.root*1.8)<.1);assert.equal(geometry.action,geometry.root);
+   assert.equal(geometry.overflow,false);
+   assert.ok(geometry.actions.every(box=>box.width>=44&&box.height>=44&&box.left>=0&&box.right<=width+1),'all native action rectangles remain usable');
+   assert.deepEqual(await page.locator('main').evaluate(main=>({text:main.textContent,links:Array.from(main.querySelectorAll('a[href]')).map(anchor=>anchor.getAttribute('href'))})),exactContent);
+  }
+ }
+ assert.deepEqual(findings,[]);
+});
