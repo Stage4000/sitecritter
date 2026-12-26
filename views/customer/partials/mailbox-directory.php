@@ -1,3 +1,11 @@
+<style>
+#business-email:has(.site-mailbox, .site-mailbox-storage-review) { container: mailbox-panel / inline-size; }
+@container mailbox-panel (max-width: 10rem) {
+    #business-email > .card-body { padding-inline: 8px; }
+    .site-mailbox.p-3, .site-mailbox-storage-review.p-3 { padding-inline: 8px !important; }
+    .site-mailbox .alert[aria-label="Recorded mailbox capacity"], .site-mailbox-storage-review .btn { padding-inline: 8px; }
+}
+</style>
 <p class="small text-muted mb-3">
     <strong><?= count($service['mailboxes']) ?> of <?= (int) $service['email_accounts'] ?> mailbox slots used</strong>.
     Existing mailboxes count toward this limit even when suspended.
@@ -16,7 +24,7 @@
     $storageUrl = static fn (array $params): string => $storagePath
         . ($params === [] ? '' : '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986)) . '#saved-mailboxes';
     ?>
-    <section class="border rounded p-3 mb-3" aria-labelledby="mailbox-storage-review-heading">
+    <section class="site-mailbox-storage-review border rounded p-3 mb-3" aria-labelledby="mailbox-storage-review-heading">
         <h3 class="h6" id="mailbox-storage-review-heading">Mailbox storage to review</h3>
         <p class="small mb-1"><?= (int) $emailDirectory['storageWarnings'] ?> <?= (int) $emailDirectory['storageWarnings'] === 1 ? 'mailbox has' : 'mailboxes have' ?> a recent saved storage warning. Unmeasured and older readings are not counted. This is not a live delivery check.</p>
         <?php if ($hasMailboxFilters): ?>

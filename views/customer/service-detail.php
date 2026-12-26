@@ -919,19 +919,19 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                             <?php endif; ?>
                                         </div>
                                         <details class="site-mailbox-action">
-                                            <summary aria-label="Autoresponder for <?= e($mailbox['email_address']) ?>">Autoresponder</summary>
+                                            <summary aria-label="Automatic reply for <?= e($mailbox['email_address']) ?>">Automatic reply</summary>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/responder">
                                                 <?= csrf_input() ?>
                                                 <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <div class="form-check mb-2">
                                                     <input class="form-check-input" type="checkbox" name="responder_enabled" id="responder_<?= e((string) $mailbox['id']) ?>" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" value="1" <?= (int) $mailbox['responder_enabled'] === 1 ? 'checked' : '' ?>>
-                                                    <label class="form-check-label" for="responder_<?= e((string) $mailbox['id']) ?>">Enable autoresponder</label>
+                                                    <label class="form-check-label" for="responder_<?= e((string) $mailbox['id']) ?>">Enable automatic reply</label>
                                                 </div>
                                                 <label class="form-label small" for="mail-subject-<?= (int) $mailbox['id'] ?>">Reply subject</label>
                                                 <input class="form-control form-control-sm mb-2" id="mail-subject-<?= (int) $mailbox['id'] ?>" type="text" name="responder_subject" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" value="<?= e((string) ($mailbox['responder_subject'] ?? '')) ?>">
                                                 <label class="form-label small" for="mail-message-<?= (int) $mailbox['id'] ?>">Reply message</label>
                                                 <textarea class="form-control form-control-sm mb-3" id="mail-message-<?= (int) $mailbox['id'] ?>" name="responder_message" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" rows="3"><?= e((string) ($mailbox['responder_message'] ?? '')) ?></textarea>
-                                                <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Save autoresponder for ' . $mailbox['email_address']) ?>">Save autoresponder</button>
+                                                <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Save automatic reply for ' . $mailbox['email_address']) ?>">Save automatic reply</button>
                                             </form>
                                         </details>
                                     </div>
