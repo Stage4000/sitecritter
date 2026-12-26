@@ -1,7 +1,7 @@
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=2';
 import {createInspector} from './builder-canvas-inspector.js?v=18';
-import {connectFormTest} from './builder-canvas-form-test.js?v=1';
+import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=9';
