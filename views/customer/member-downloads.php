@@ -19,7 +19,8 @@ $activeMembers = array_filter($members, static fn (array $member): bool => $memb
 $portalPath = $portalKey === null ? null : '/my-access/' . $portalKey;
 $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '/') . $portalPath;
 ?>
-<div class="site-workspace">
+<link rel="stylesheet" href="/assets/member-downloads.css?v=1">
+<div class="site-workspace member-downloads">
     <p class="text-body-secondary mb-1"><?= e((string) $website['name']) ?></p>
     <h1>Member downloads</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -41,7 +42,7 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
             <?php endif; ?>
         </section>
     <?php endif; ?>
-    <div class="row g-4 mb-4">
+    <div class="row g-4 mb-4 member-downloads__setup">
         <section class="col-lg-6" aria-labelledby="add-download-member">
             <form class="card card-body h-100" method="post" action="<?= $post ?>">
                 <h2 id="add-download-member" class="h5">Add a member</h2>
@@ -71,7 +72,7 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
     <section class="mb-4" aria-labelledby="download-members-heading">
         <h2 id="download-members-heading" class="h4">Members</h2>
         <?php if ($members === []): ?><p>No members yet.</p><?php endif; ?>
-        <ul class="list-unstyled d-grid gap-2">
+        <ul class="list-unstyled d-grid gap-2 member-downloads__entries">
             <?php foreach ($members as $member): ?>
                 <li class="card card-body d-flex flex-lg-row gap-2 justify-content-between">
                     <div>
@@ -109,7 +110,7 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
                 <p class="small text-muted">Check the member and PDF numbers when names or titles are similar.</p>
                 <?= csrf_input() ?>
                 <input type="hidden" name="action" value="grant">
-                <div class="row g-3 mb-3">
+                <div class="row g-3 mb-3 member-downloads__grant-fields">
                     <div class="col-sm-4">
                         <label class="form-label" for="grant-download-member">Member</label>
                         <select class="form-select" style="min-height:44px;min-width:0" name="member" id="grant-download-member" required>
@@ -138,7 +139,7 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
     <section aria-labelledby="download-grants-heading">
         <h2 id="download-grants-heading" class="h4">Download access</h2>
         <?php if ($grants === []): ?><p>No download access has been granted.</p><?php endif; ?>
-        <ul class="list-unstyled d-grid gap-2">
+        <ul class="list-unstyled d-grid gap-2 member-downloads__entries">
             <?php foreach ($grants as $grant): ?>
                 <?php $active = $grant['revoked_at'] === null && ($grant['expires_at'] === null || (int) $grant['expires_at'] > time()); ?>
                 <li class="card card-body d-flex flex-lg-row gap-2 justify-content-between">
