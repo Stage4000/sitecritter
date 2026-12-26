@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { localUiResponse, snapshotUiAssets } from './screenshot-local-assets.mjs';
 import { registerStatisticsDayCases } from './statistics-day-cases.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -698,3 +699,99 @@ test('saved page views reconcile to the site total without exposing paths or req
 });
 
 registerStatisticsDayCases(chromium);
+
+const geometryRoot=fileURLToPath(new URL('../../',import.meta.url)),assets=snapshotUiAssets(geometryRoot),origin='https://statistics.example.test',path='/services/10/statistics';
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+for(const colorScheme of ['light','dark'])test('Responsive saved statistics rows keep exact values and whole labels ('+colorScheme+')',{timeout:120000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});t.after(()=>browser.close());
+ for(const [width,scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]){
+  const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,colorScheme,serviceWorkers:'block'});
+  const unexpected=[],requests=[];
+  t.after(async()=>{await context.close();assert.deepEqual(unexpected,[]);});
+  let mode='custom-hosting';
+  await context.route('**/*',async route=>{
+   const request=route.request(),url=new URL(request.url());
+   if(request.method()==='GET'){
+    if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+    if(url.origin===origin&&url.pathname==='/favicon.ico')return route.fulfill({status:204});
+    if(url.origin===origin&&url.pathname===path){
+     const result=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),url.pathname+url.search,mode],{encoding:'utf8'});
+     assert.equal(result.status,0,result.stderr);assert.equal(result.stderr,'');
+     const value=JSON.parse(result.stdout);
+     assert.equal(value.writes,0);assert.equal(value.observations,0);
+     requests.push([mode,url.search]);
+     return route.fulfill({status:value.status,headers:value.headers??{},contentType:value.headers?.['Content-Type']??'text/html',body:value.html});
+    }
+    const asset=localUiResponse(assets,origin,url,request.resourceType());
+    if(asset)return route.fulfill(asset);
+   }
+   unexpected.push([request.method(),url.href]);return route.abort();
+  });
+  const page=await context.newPage();
+  for(const [stage,fixture,query,expected] of [
+   ['not-connected','custom-hosting','',['—','—']],
+   ['complete','saved-compare','?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',['12','18']],
+   ['gap','saved-compare','?period=custom&start=2026-10-01&end=2026-10-03&timezone=UTC',['—','—']],
+   ['zero','saved-prior-zero','?period=custom&start=2026-10-01&end=2026-10-02&timezone=UTC',['0','0']],
+   ['zone','saved-pacific','?timezone=UTC',['—','—']],
+   ['invalid','custom-hosting','?timezone[]=bad',['—','—']]
+  ]){
+   mode=fixture;assert.equal((await page.goto(origin+path+query)).status(),stage==='invalid'||stage==='zone'?422:200,stage);
+   await page.evaluate(scale=>document.documentElement.style.fontSize=scale*100+'%',scale);
+   assert.deepEqual(await page.locator('.stats-value').allTextContents(),expected);
+   for(const summary of await page.locator('#statistics details > summary').all()){
+    if(!await summary.isVisible()||await summary.locator('..').evaluate(el=>el.open))continue;
+    await summary.press('Enter');
+    assert.equal(await summary.evaluate(el=>el===document.activeElement),true);
+   }
+   const data=await page.locator('#statistics').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const p=node.parentElement;if(!p?.getClientRects().length||p.closest('[hidden],script,style,option,.visually-hidden,nav,svg')||p.closest('thead')?.getBoundingClientRect().width<=1)continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const token=node.textContent.slice(0,m.index).match(/\S*$/)[0]+node.textContent.slice(m.index).match(/^\S*/)[0];if(token.includes('/')||token.includes('@'))continue;
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      const edge=(p.closest('h1,h2,h3,button,a,.stats-card,.stats-state,label')||root).getBoundingClientRect();
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1||rects.some(r=>r.left<edge.left-1||r.right>edge.right+1||r.left<0||r.right>innerWidth))words.push([m[0],p.tagName,p.className,Math.round(p.getBoundingClientRect().width),parseFloat(getComputedStyle(p).fontSize),Math.round(edge.width)]);
+     }
+    }
+    for(const el of root.querySelectorAll('input:not([type=hidden]),select,button,a,summary')){
+     if(el.closest('nav'))continue;
+     const r=el.getBoundingClientRect(),edge=root.getBoundingClientRect();
+     if(r.width&&(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1))outside.push([el.id||el.className,Math.round(r.width),Math.round(edge.width)]);
+    }
+    const pseudo=[];
+    for(const cell of root.querySelectorAll('td')){
+     if(!cell.getClientRects().length)continue;
+     const style=getComputedStyle(cell,'::before');
+     if(style.content==='none'||style.content==='normal')continue;
+     const canvas=document.createElement('canvas').getContext('2d');
+     canvas.font=style.font;
+     const inner=cell.clientWidth-parseFloat(getComputedStyle(cell).paddingInlineStart)-parseFloat(getComputedStyle(cell).paddingInlineEnd);
+     for(const word of style.content.replace(/^"|"$/g,'').matchAll(/[A-Za-z]{5,}/g)){
+      if(canvas.measureText(word[0]).width>inner+1)pseudo.push([word[0],canvas.measureText(word[0]).width,inner]);
+     }
+    }
+    const rowWidths=[...root.querySelectorAll('table tbody tr')].filter(row=>row.getClientRects().length && getComputedStyle(row).display==='grid').map(row=>{
+     const header=row.querySelector('th[scope=row]');
+     return header?{row:row.getBoundingClientRect().width,header:header.getBoundingClientRect().width}:null;
+    }).filter(Boolean);
+    return {words,outside,pseudo,rowWidths,overflow:document.documentElement.scrollWidth-innerWidth};
+   });
+   assert.deepEqual(data.words,[],JSON.stringify({stage,width,scale,colorScheme}));
+   assert.deepEqual(data.outside,[]);
+   assert.deepEqual(data.pseudo,[]);
+   assert.equal(data.overflow,0);
+   for(const row of data.rowWidths)assert.ok(Math.abs(row.row-row.header)<=1,'Responsive row header must use its full width: '+JSON.stringify(row));
+   if(stage==='zone'){
+    const recover=page.getByRole('link',{name:'Show the last 7 days in America/Los_Angeles',exact:true});
+    await recover.focus();assert.equal(await recover.evaluate(el=>el===document.activeElement),true);
+    await Promise.all([page.waitForURL(url=>url.searchParams.get('timezone')==='America/Los_Angeles'),page.keyboard.press('Enter')]);
+    assert.deepEqual(await page.locator('.stats-value').allTextContents(),['1','2']);
+   }
+  }
+  assert.equal(requests.length,7);
+  await context.close();
+ }
+});
