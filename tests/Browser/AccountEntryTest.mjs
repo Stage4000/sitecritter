@@ -410,3 +410,89 @@ test('Without scripts, failed signup and expired recovery links retain native ro
     await fits(page);
     assert.deepEqual(posts, ['/register']);
 });
+
+for(const [width,scale,theme,scripts] of [[320,'200%','dark',true],[320,'200%','light',false],[390,'200%','light',false],[640,'200%','dark',true],[768,'200%','light',false],[1024,'200%','dark',true],[1200,'200%','light',false],[320,'100%','light',true],[390,'100%','dark',false],[1440,'100%','light',true]])test('Account entry keeps ordinary form, plan and recovery words legible at '+width+'px '+scale+' '+theme+' JS '+scripts,{timeout:30000},async t=>{
+ const {page,posts,go,dispatch}=await visit(t,width,theme,scripts);
+ const geometry=async route=>{
+  await page.evaluate(scale=>document.documentElement.style.setProperty('font-size',scale,'important'),scale);
+  await page.evaluate(()=>document.fonts.ready);
+  const result=await page.locator('.site-auth-entry').evaluate(root=>{
+   const fragments=[],clipped=[],shortControls=[];
+   for(const card of root.querySelectorAll('.site-auth-card,.site-auth-story')){
+    if(!card.checkVisibility())continue;
+    const box=card.getBoundingClientRect(),style=getComputedStyle(card),capacity=card.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd);
+    const walk=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+    while(walk.nextNode()){
+     const node=walk.currentNode,el=node.parentElement;
+     if(!el?.closest('h1,h2,p,label,button,a,li,summary,legend,.form-text,.entry-summary,.site-auth-plan')||!el.checkVisibility())continue;
+     if(el.closest('script,style,svg,[hidden],[aria-hidden=true],.visually-hidden'))continue;
+     for(const word of node.textContent.matchAll(/\$[\d,]+\.\d{2}|[A-Za-z]+/g)){
+      const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0),wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+      const token=node.textContent.slice(0,word.index).match(/\S*$/)[0]+node.textContent.slice(word.index).match(/^\S*/)[0];
+      if(rects.length>1&&wordWidth<=capacity&&!token.includes('@'))fragments.push({word:word[0],lines:rects.length,capacity,owner:el.closest('button,a,li,label,p,h1,h2,summary,legend,.form-text')?.className});
+      if(rects.some(r=>r.left<box.left-1||r.right>box.right+1||r.left<0||r.right>innerWidth))clipped.push(word[0]);
+     }
+    }
+    for(const el of card.querySelectorAll('button,summary,input')){
+     if(!el.checkVisibility()||el.type==='hidden')continue;
+     const box=el.getBoundingClientRect();if(box.width<24||box.height<44)shortControls.push({control:el.id||el.className,w:box.width,h:box.height});
+    }
+   }
+   return {fragments,clipped,shortControls,viewport:innerWidth};
+  });
+  assert.deepEqual(result.fragments,[],'Ordinary words should not fragment in '+route+': '+JSON.stringify(result));
+  assert.deepEqual(result.clipped,[],'No clipped account-entry words in '+route+': '+JSON.stringify(result));
+  assert.deepEqual(result.shortControls,[],'Visible native controls remain usable in '+route+': '+JSON.stringify(result));
+  await fits(page);
+ };
+ await go('/register?plan=22');
+ assert.equal(await page.locator('form[action="/register"] [name=plan]').inputValue(),'22');
+ assert.match(await page.locator('.site-auth-plan').innerText(),/Starter.*\$12\.00/s);
+ await geometry('registration');
+ if(scripts){
+  await page.locator('#register-company-name').fill('   ');
+  await page.locator('#register-email').fill('owner@invalid');
+  await page.locator('.site-auth-submit').press('Enter');
+  await page.locator('.entry-summary:focus').waitFor();
+  await geometry('registration errors');
+  assert.equal(await page.locator('#register-password').getAttribute('type'),'password');
+ }
+ await go('/login?plan=22');
+ assert.equal(await page.locator('form[action="/login"] [name=plan]').inputValue(),'22');
+ await geometry('sign-in');
+ if(scripts){
+  const password=page.locator('input[type=password]');
+  await password.fill('synthetic example');
+  await page.getByRole('button',{name:'Show password',exact:true}).press('Enter');
+  assert.equal(await page.locator('#login-password').getAttribute('type'),'text');
+  await geometry('revealed sign-in');
+  await page.getByRole('button',{name:'Hide password',exact:true}).press('Enter');
+ }
+ await go('/forgot-password');
+ await geometry('recovery');
+ await page.locator('#recovery-email').fill('existing@example.invalid');
+ await page.locator('.site-auth-submit').press('Enter');
+ await page.locator('.site-notice--success').waitFor();
+ const {token}=await dispatch({control:'last-reset-token'});
+ assert.ok(token);
+ await go('/reset-password?token='+token);
+ await geometry('active reset');
+ const resetSubmit=page.getByRole('button',{name:'Save new password',exact:true});
+ const submitStyle=await resetSubmit.evaluate(el=>{
+  const style=getComputedStyle(el),arrow=getComputedStyle(el,'::after'),font=parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return {font,buttonFont:parseFloat(style.fontSize),padding:parseFloat(style.paddingInlineStart),gap:parseFloat(style.gap),arrow:parseFloat(arrow.width)};
+ });
+ assert.equal(submitStyle.buttonFont,submitStyle.font);
+ assert.ok(Math.abs(submitStyle.arrow-.5*submitStyle.font)<.1);
+ if(width===320&&scale==='200%')assert.ok(submitStyle.padding<.9*submitStyle.font&&submitStyle.gap<.75*submitStyle.font);
+ else{
+  assert.ok(Math.abs(submitStyle.padding-.9*submitStyle.font)<.1);
+  assert.ok(Math.abs(submitStyle.gap-.75*submitStyle.font)<.1);
+ }
+ assert.equal(await page.locator('#reset-new-password').getAttribute('type'),'password');
+ assert.equal(await page.locator('#reset-confirm-password').getAttribute('type'),'password');
+ await go('/reset-password?token=expired');
+ await geometry('expired reset');
+ assert.deepEqual(posts,['/forgot-password']);
+});
