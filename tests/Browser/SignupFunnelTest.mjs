@@ -765,3 +765,84 @@ test('without scripts the design is a static example and plan links stay usable'
  assert.equal(await page.locator('.site-home-plan:visible a').count(), 2);
  await noOverflow(page);
 });
+
+for(const theme of ['light','dark']) test('Public Builder sample transfers focus when responsive preview controls disappear in '+theme,async t=>{
+ const {page,requests}=await environment(t,{width:1440,theme});
+ await page.goto(origin);
+ await page.getByRole('link',{name:'Try a design'}).press('Enter');
+ await page.waitForURL(origin+'/#builder-sample');
+ const sample=page.locator('#builder-sample'),canvas=sample.locator('.sample-screen');
+ const device=sample.locator('[name=example-device]:checked'),preview=sample.getByRole('link',{name:'Preview',exact:true});
+ const title=sample.getByLabel('Edit the headline'),name=sample.getByLabel('Site name',{exact:true});
+ await sample.locator('[name=example][value=table]').check();
+ await title.fill('Terrace tasting menu');await name.fill('Real estate sample');
+ await sample.locator('[name=example-layout][value=cover]').check();
+ await sample.getByRole('checkbox',{name:'Show quick facts'}).uncheck();
+ await device.focus();
+ await page.keyboard.press('ArrowRight');
+ assert.equal(await device.inputValue(),'phone');
+ assert.equal(await device.evaluate(el=>el===document.activeElement),true);
+ await page.setViewportSize({width:320,height:950});
+ await sample.locator('.sample-devices').waitFor({state:'hidden'});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await canvas.evaluate(el=>el===document.activeElement),true,'device control hidden by its actual container must transfer to visible preview');
+ assert.equal(await device.inputValue(),'phone');
+ assert.equal(await title.inputValue(),'Terrace tasting menu');
+ assert.equal(await name.inputValue(),'Real estate sample');
+ assert.equal(await canvas.getAttribute('data-scene'),'table');
+ assert.equal(await canvas.getAttribute('data-layout'),'cover');
+ assert.equal(await sample.getByRole('checkbox',{name:'Show quick facts'}).isChecked(),false);
+ assert.equal(await canvas.locator('[data-sample-heading]').textContent(),'Terrace tasting menu');
+ await page.keyboard.press('Tab');
+ assert.equal(await sample.locator('[name=example]:checked').evaluate(el=>el===document.activeElement),true,'next Tab enters the existing sample choices');
+ await preview.focus();
+ assert.equal(await preview.evaluate(el=>el===document.activeElement),true);
+ await page.setViewportSize({width:1440,height:950});
+ await preview.waitFor({state:'hidden'});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await device.evaluate(el=>el===document.activeElement),true,'compact Preview link hidden by studio container must transfer to selected visible device');
+ assert.equal(await device.inputValue(),'phone');
+ await page.keyboard.press('ArrowLeft');
+ assert.equal(await device.inputValue(),'desktop');
+ await title.focus();await page.setViewportSize({width:320,height:950});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await title.evaluate(el=>el===document.activeElement),true,'unrelated active editing focus must be preserved');
+ assert.equal(await title.inputValue(),'Terrace tasting menu');
+ await page.setViewportSize({width:1440,height:950});
+ await device.focus();await device.evaluate(el=>el.blur());
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ await page.setViewportSize({width:320,height:950});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'ordinary prior blur cannot cause later focus theft');
+ // Exercise newer focus within the same real container transition before the
+ // deferred recovery callback runs, even if that focus then returns to BODY.
+ await page.setViewportSize({width:1440,height:950});
+ await device.focus();
+ await sample.evaluate(root=>root.addEventListener('focusout',event=>{
+  if(!event.target.matches('[name=example-device]'))return;
+  const input=root.querySelector('#sample-title');
+  input.focus();input.blur();
+ },{once:true}));
+ await page.setViewportSize({width:320,height:950});
+ await sample.locator('.sample-devices').waitFor({state:'hidden'});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'newer focus during responsive loss must not be replaced');
+ await noOverflow(page);
+ assert.deepEqual(requests.map(r=>[r.method,r.path]),[['GET','/']]);
+});
+
+test('Public Builder sample transfers focus from compact Preview on expansion',async t=>{
+ const {page,requests}=await environment(t,{width:320,theme:'dark'});
+ await page.goto(origin);
+ const sample=page.locator('#builder-sample'),preview=sample.getByRole('link',{name:'Preview',exact:true});
+ const title=sample.getByLabel('Edit the headline'),device=sample.locator('[name=example-device]:checked');
+ await title.fill('A compact preview');
+ await preview.focus();assert.equal(await preview.evaluate(el=>el===document.activeElement),true);
+ await page.setViewportSize({width:1440,height:950});
+ await preview.waitFor({state:'hidden'});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await device.evaluate(el=>el===document.activeElement),true,'the selected desktop preview size is the newly visible equivalent');
+ assert.equal(await device.inputValue(),'desktop');
+ assert.equal(await title.inputValue(),'A compact preview');
+ assert.deepEqual(requests.map(r=>[r.method,r.path]),[['GET','/']]);
+});
