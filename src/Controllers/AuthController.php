@@ -11,6 +11,7 @@ use App\Support\CsrfToken;
 use App\Support\FlashMessages;
 use App\Services\RegistrationConflict;
 use App\Services\CatalogService;
+use App\Services\PublicPlanComparison;
 
 class AuthController
 {
@@ -96,7 +97,18 @@ class AuthController
     {
         sanitize_old_input();
         if (($signedIn = $this->signedInDestination($request)) !== null) return $signedIn;
-        return $this->app->render('auth/register', $this->signupContext($request));
+        $context = $this->signupContext($request);
+        if ($context['signup_plan_id'] === null) {
+            // Direct signup has no choice yet. Keep it usable if rates cannot be loaded.
+            try {
+                $plans = PublicPlanComparison::fromPlans($this->app->catalog()->listPlans());
+                $context['signup_guide'] = ['websites' => $plans['websites'], 'approval' => $plans['approval']];
+            } catch (\Throwable) {
+                $context['signup_guide'] = null;
+            }
+        }
+
+        return $this->app->render('auth/register', $context);
     }
 
     public function register(Request $request): Response

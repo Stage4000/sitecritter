@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'auth/register' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$signup_plan, $signup_plan_id] = $scope('signup_plan', 'signup_plan_id');
+    [$signup_plan, $signup_plan_id, $signup_guide] = $scope('signup_plan', 'signup_plan_id', 'signup_guide');
 }
 require __DIR__ . '/partials/entry-style.php';
 ?>
@@ -13,7 +13,11 @@ require __DIR__ . '/partials/entry-style.php';
             <li aria-current="step"><strong>Create account</strong><span class="visually-hidden">Current step</span></li>
             <li><strong>Review plans</strong><span class="visually-hidden">Next, no order yet</span></li>
         </ol>
-        <?php require __DIR__ . '/partials/plan-choice.php'; ?>
+        <?php if (isset($signup_plan_id)): ?>
+            <?php require __DIR__ . '/partials/plan-choice.php'; ?>
+        <?php else: ?>
+            <?php require __DIR__ . '/partials/register-plans.php'; ?>
+        <?php endif; ?>
         <form class="site-auth-form" method="post" action="/register">
             <?= csrf_input() ?>
             <?php if (isset($signup_plan_id)): ?><input type="hidden" name="plan" value="<?= e($signup_plan_id) ?>"><?php endif; ?>
