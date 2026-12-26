@@ -2925,6 +2925,11 @@ HTML;
         .builder-entry .content-copy { max-width: 65ch; }
         .builder-entry-image { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
         .builder-entry-action { display: inline-flex; margin-top: 1.25rem; min-height: 44px; align-items: center; max-width: 100%; white-space: normal; padding: .65rem 1.25rem; border: 1px solid transparent; border-radius: .75rem; background: var(--accent); text-decoration: none; font-weight: 700; }
+        @media (max-width: 24rem) {
+            /* Basic layouts keep their type size as text grows; use fluid
+               phone gutters instead of spending enlarged rems on whitespace. */
+            main section[data-builder-block]:is([data-layout="split"],[data-layout="stacked"]) > .shell { padding-inline: min(1.25rem, 5vw); }
+        }
         .builder-process .builder-structured-list { list-style: none; counter-reset: builder-step; }
         .builder-process .builder-entry { display: flex; align-items: flex-start; gap: 1rem; padding: clamp(1.25rem, 3vw, 2rem); counter-increment: builder-step; }
         .builder-process .builder-entry::before { content: counter(builder-step, decimal-leading-zero); font-size: 1.5rem; font-weight: 700; line-height: 1.35; flex: 0 0 2ch; }
