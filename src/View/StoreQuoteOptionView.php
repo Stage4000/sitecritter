@@ -41,7 +41,8 @@ $choiceFormQuery = array_filter(['choices_before'=>$before, 'choices_q'=>$choice
 $choiceQuery = $choiceFormQuery === [] ? '' : '?' . http_build_query($choiceFormQuery, '', '&', PHP_QUERY_RFC3986);
 $newestChoices = $productPath . '/quote' . ($choiceSearchQuery === [] ? '' : '?' . http_build_query($choiceSearchQuery, '', '&', PHP_QUERY_RFC3986));
 ?>
-<div class="site-workspace">
+<link rel="stylesheet" href="/assets/store-quote-options.css?v=1">
+<div class="site-workspace store-quote-options">
     <p class="text-muted mb-1"><?= self::escape($websiteName) ?></p>
     <h1>Choose a variant for your quote</h1>
     <?= SiteNavigationView::render($serviceId, $serviceType, $actor, 'products', $canEdit, false, false, false, false, false, null, false) ?>
