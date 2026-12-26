@@ -24,6 +24,7 @@
     box-shadow: 0 .5rem 1.5rem -.8rem var(--home-shadow);
 }
 .home-plan-head {
+    container: plan-heading / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 32%);
     align-items: center;
@@ -36,6 +37,14 @@
     justify-self: end;
     color: var(--home-ink);
     background: radial-gradient(circle, var(--home-edge) 1px, transparent 1.4px) 0 0 / .7rem .7rem;
+}
+/* Let the complete plan title and price lead when the decorative art would crowd the copy. */
+@container plan-heading (max-width: 8.5rem) {
+    .home-plan-head > div, .home-plan-head > .home-plan-art { grid-column: 1 / -1; }
+    .home-plan-head > .home-plan-art { max-inline-size: 4.5rem; justify-self: start; }
+}
+@container offers (max-width: 9rem) {
+    .site-home .site-home-plan { padding-inline: .5rem; }
 }
 .home-plan-art .plan-paper { fill: var(--home-surface); }
 .home-plan-art .plan-accent { fill: var(--home-soft); stroke: var(--home-accent); }
