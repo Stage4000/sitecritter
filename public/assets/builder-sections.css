@@ -8,6 +8,7 @@
     --section-tint: var(--dash-next, #fff0f1);
     color: var(--section-ink);
     overflow-wrap: anywhere;
+    container: section-library / inline-size;
 }
 .section-library [hidden],
 .section-library .section-browser:not([open]) { display: none !important; }
@@ -346,6 +347,15 @@
     .section-library .section-steps { gap: .15rem .6rem; margin-bottom: .5rem; font-size: .82rem; }
     .section-library .section-card { padding: .95rem; }
     .section-library .section-grid { gap: .8rem; }
+}
+/* Enlarged text can leave just one narrow card beside site navigation. */
+@container section-library (max-width: 9rem) {
+    .section-library .section-card,
+    .section-library .section-link,
+    .section-library .section-form .form-control { padding-inline: 8px; }
+    .section-library .section-confirm { gap: 8px; }
+    .section-library .section-reuse ol { padding-inline: 0; padding-inline-start: 1.1rem; }
+    .section-library .section-reuse li { padding-inline-start: 4px; }
 }
 @media (forced-colors: active) {
     .section-library .section-steps [aria-current]::before { outline: 2px solid Highlight; }
