@@ -752,3 +752,65 @@ for(const theme of ['light','dark'])test('Printed public merchandise estimate ke
  assert.equal(await estimate.getByRole('link',{name:'Download estimate (text)'}).isVisible(),true);
  const saved=responses.at(-1);assert.deepEqual(saved.publications,before.publications);assert.deepEqual(saved.audit,before.audit);assert.deepEqual(posts,priorPosts);
 });
+
+for (const theme of ['light', 'dark']) {
+    test('Public catalog estimate controls have discernible boundaries in ' + theme, async t => {
+        const {page, context, responses, posts} = await environment(t, 390, false, theme);
+        await page.goto(origin + path);
+        for (const id of [100, 101, 102]) await page.locator('input[name="checked[]"][value="' + id + '"]').check();
+        await activate(page, page.getByRole('button', {name: 'Review public copy', exact: true}));
+        const key = responses.at(-1).publications[0].public_key;
+        await confirmPublish(page);
+        const visitor = await context.newPage(), url = origin + '/store/' + key;
+        const originalPosts = [...posts], baseline = responses.at(-1);
+        await visitor.goto(url);
+        await publicPrivacy(visitor);
+        async function boundaries(ids) {
+            const metrics = await visitor.evaluate(ids => {
+                const luminance = css => {
+                    const rgb = css.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+                    if (!rgb) throw new Error('Expected an opaque RGB color: ' + css);
+                    return rgb.slice(1).map(Number).map(x => x / 255)
+                        .map(x => x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4))
+                        .reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i], 0);
+                };
+                const ratio = (a, b) => {
+                    const [x, y] = [a, b].map(luminance);
+                    return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+                };
+                return ids.map(id => {
+                    const el = document.getElementById(id), style = getComputedStyle(el);
+                    if (!el.getBoundingClientRect().width) throw new Error('Missing visible control: ' + id);
+                    const panel = el.closest('.search, .card');
+                    const outside = getComputedStyle(panel).backgroundColor;
+                    return {id, inner: ratio(style.borderTopColor, style.backgroundColor),
+                        outer: ratio(style.borderTopColor, outside)};
+                });
+            }, ids);
+            assert.equal(metrics.length, ids.length);
+            assert.ok(metrics.every(x => x.inner >= 3 && x.outer >= 3), JSON.stringify(metrics));
+        }
+        await boundaries(['catalog-search', 'catalog-sort']);
+        await activate(visitor, visitor.getByRole('link', {name: 'Handmade <bowl>', exact: true}));
+        await boundaries(['estimate-option', 'estimate-quantity']);
+        await visitor.goto(url + '/list');
+        const listIds = ['choice-100', 'qty-100', 'qty-101', 'qty-102'];
+        await boundaries(listIds);
+        await visitor.locator('#qty-100').fill('1');
+        await activate(visitor, visitor.getByRole('button', {name: 'Calculate list', exact: true}));
+        await visitor.getByRole('alert').waitFor();
+        await boundaries(listIds);
+        const recovery = visitor.getByRole('alert').getByRole('link', {name: 'Choose an option for Handmade <bowl>'});
+        await recovery.focus();
+        await visitor.keyboard.press('Enter');
+        const option = visitor.getByLabel('Option', {exact: true});
+        assert.ok(await option.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineWidth === '3px'));
+        await option.selectOption('200');
+        await activate(visitor, visitor.getByRole('button', {name: 'Calculate list', exact: true}));
+        await visitor.getByRole('region', {name: 'Your merchandise estimate'}).waitFor();
+        await boundaries(listIds);
+        assert.deepEqual(posts, originalPosts);
+        assert.deepEqual(responses.at(-1).publications, baseline.publications);
+        assert.deepEqual(responses.at(-1).audit, baseline.audit);
+    });
+}
