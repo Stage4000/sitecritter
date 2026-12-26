@@ -409,3 +409,68 @@ for (const width of [390,1440]) test('Keyboard focus survives a pending settings
  assert.equal(responses.at(-1).state.audits,2);
  assert.equal(documents(),1);
 });
+
+for(const theme of ['light','dark']) test('Google Fonts catalog keeps ordinary words and role controls intact at enlarged text '+theme,async t=>{
+ const {page,posts,responses}=await environment(t,{width:320,theme,fontCatalog:true});
+ const panel=page.getByText('Reusable text styles',{exact:true});
+ await panel.press('Enter');
+ const catalog=page.locator('[data-builder-font-catalog]');
+ const display=page.getByLabel('Display font',{exact:true});
+ const trigger=page.getByRole('button',{name:'Choose a Google font for Display',exact:true});
+ const search=catalog.getByRole('searchbox');
+ const requests=[];page.on('request',r=>requests.push(r.url()));
+ await trigger.press('Enter');
+ await catalog.getByRole('status').getByText('1–20 of 1,961 font families').waitFor();
+ const failures=[];
+ for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[390,100],[1440,100]]){
+  await page.setViewportSize({width,height:950});
+  await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+  for(const needle of ['', 'noto naskh arabic','atkinson hyperlegible']){
+   await search.fill(needle);
+   if(needle==='atkinson hyperlegible')await catalog.getByRole('button',{name:'Use Atkinson Hyperlegible',exact:true}).waitFor();
+   if(needle==='noto naskh arabic')await catalog.getByText('Not installed for use on this site').first().waitFor();
+   const report=await catalog.evaluate(root=>{
+    const words=[],controls=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,option'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+     }
+    }
+    const outer=root.getBoundingClientRect();
+    for(const el of root.querySelectorAll('button,input,select,summary,a')){
+     if(!el.getClientRects().length||el.closest('[hidden]'))continue;
+     const r=el.getBoundingClientRect();if(r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth+1)controls.push({text:el.innerText||el.id,left:r.left,right:r.right});
+    }
+    return {cardWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      padding:parseFloat(getComputedStyle(root).paddingInlineStart),
+      buttonPadding:parseFloat(getComputedStyle(root.querySelector('[data-font-previous]')).paddingInlineStart),
+      buttonFont:parseFloat(getComputedStyle(root.querySelector('[data-font-previous]')).fontSize)};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({width,scale,needle,...report});
+   if(scale===100){
+    assert.ok(Math.abs(report.padding-(width<768?10.4:16))<.1,'Ordinary card gutter stays unchanged');
+    assert.equal(report.buttonPadding,15.2,'Ordinary button padding stays unchanged');
+    assert.equal(report.buttonFont,14,'Ordinary button font stays unchanged');
+   }else assert.equal(report.buttonFont,28,'Enlarged labels retain full size');
+  }
+ }
+ assert.equal(await display.inputValue(),'');
+ await page.setViewportSize({width:320,height:950});
+ await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await search.fill('atkinson hyperlegible');
+ const use=catalog.getByRole('button',{name:'Use Atkinson Hyperlegible',exact:true});
+ await use.press('Enter');
+ assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+ assert.equal(await display.inputValue(),'google-atkinson-hyperlegible');
+ assert.equal(await page.getByLabel('Body font',{exact:true}).inputValue(),'');
+ assert.equal(await catalog.evaluate(el=>el.open),false);
+ await waitStatus(page,'Unsaved settings changes');
+ assert.equal(posts.length,0);
+ assert.equal(responses.at(-1).state.events,0);
+ assert.ok(requests.every(url=>new URL(url).origin===origin));
+ assert.equal(requests.filter(url=>url.endsWith('/assets/builder-google-fonts.json')).length,1);
+ assert.deepEqual(failures,[]);
+});
