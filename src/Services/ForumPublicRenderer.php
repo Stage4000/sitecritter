@@ -115,13 +115,14 @@ final class ForumPublicRenderer
         .reading-intro h1{margin:.25rem 0 .6rem}.reading-intro p:last-child{margin-bottom:0}.reading-kicker{margin:0;color:var(--link);font-size:.8rem;font-weight:720;letter-spacing:.07em;text-transform:uppercase}
         .reading-count{color:var(--muted);font-size:.88rem;font-weight:550}.reading-list>li+li{border-top:1px solid var(--line);padding-top:.65rem}
         @media(forced-colors:active){.reading-intro{border-color:CanvasText}}
-        .reading-search{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.65rem 1rem;margin:0 0 1.25rem;padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--line);border-radius:.85rem}.reading-search label{display:block;font-weight:650}.reading-search div{flex:1 1 15rem;min-width:0}.reading-search input,.reading-search button{min-height:44px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;padding:.5rem .75rem;border-radius:.35rem}.reading-search input{width:100%}.reading-search button{border-color:var(--link);color:var(--link);font-weight:650}.reading-search a{display:inline-flex;align-items:center;min-height:44px}.reading-error{border-inline-start:.25rem solid var(--link);padding:.55rem .85rem;background:var(--surface)}
+        .reading-search{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.65rem 1rem;margin:0 0 1.25rem;padding:1rem 1.25rem;background:var(--surface);border:1px solid var(--line);border-radius:.85rem}.reading-search label{display:block;font-weight:650}.reading-search div{flex:1 1 15rem;min-width:0}.reading-search input,.reading-search button{min-height:44px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;padding:.5rem .75rem;border-radius:.35rem}.reading-search input{width:100%;border-color:var(--muted)}.reading-search button{border-color:var(--link);color:var(--link);font-weight:650}.reading-search a{display:inline-flex;align-items:center;min-height:44px}.reading-error{border-inline-start:.25rem solid var(--link);padding:.55rem .85rem;background:var(--surface)}
         .reading-pagination{align-items:center;margin:1.1rem 0 0}.reading-pagination span{color:var(--muted)}
         .thread-topline{margin:0 0 .7rem}.panel .reading-count{margin:0 0 .7rem}.threads h2{margin:0}
         @media(prefers-color-scheme:dark){:root{--paper:#10222c;--surface:#182f3b;--ink:#f1f6fa;--muted:#c1d0da;--line:#506a79;--link:#9ce8db}}
         @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
         /* The accent is decorative; reading text keeps its own contrast-safe ink. */
         :root{--soft-line:color-mix(in srgb,var(--line) 55%,transparent)}
+        body{container:forum-reading / inline-size}
         .masthead{border-bottom:0;box-shadow:0 1px 0 var(--line)}
         .masthead .shell{display:flex;align-items:center;justify-content:space-between;gap:1rem}
         .masthead p{margin:0;text-align:right}
@@ -160,6 +161,17 @@ final class ForumPublicRenderer
         .reading-pagination a:hover{text-decoration:underline}
         @media(min-width:52rem){.grid{grid-template-columns:minmax(15rem,1fr) minmax(0,1.8fr)}.thread-page{max-width:56rem}}
         @media(max-width:24rem){.shell{padding-inline:.85rem}.panel{padding:1.05rem}.masthead p{font-size:.77rem}.reading-intro::before{right:-5rem;opacity:.5}.category-row,.discussion-row{grid-template-columns:2rem minmax(0,1fr);gap:.45rem}.row-number{width:1.8rem;height:1.8rem}}
+        @container forum-reading (max-width:13rem){
+            .shell{padding-inline:min(.85rem,2.5cqi)}
+            .masthead .shell{flex-wrap:wrap;gap:.25rem;align-items:flex-start}
+            .masthead .site-name,.masthead p{flex-basis:100%;text-align:left}
+            .site-name{gap:min(.7rem,2cqi)}
+            .site-name::before{flex:none;width:min(1.8rem,8cqi);height:min(1.8rem,8cqi)}
+            .reading-intro{padding-inline:min(1.05rem,2cqi)}
+            .panel,.reading-search,.thread-page .panel{padding-inline:min(1.05rem,2.5cqi)}
+            .category-row,.discussion-row{grid-template-columns:min(2rem,12cqi) minmax(0,1fr);gap:min(.45rem,2cqi)}
+            .row-number{width:min(1.8rem,12cqi);height:auto;min-height:1.7em;align-self:start}
+        }
         @media(forced-colors:active){.reading-intro::before,.reading-intro::after,.reading-kicker::before,.site-name::before{display:none}.category-link,.thread-link{text-decoration:underline}}
         <?php if ($typeStyles !== ''): ?>
         <?= $typeStyles ?>

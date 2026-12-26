@@ -349,3 +349,132 @@ test('a fifty-first native choice is rejected while the prior fifty and private 
     assert.equal(await page.locator('input[name="selected[]"]').count(), 50);
     assert.deepEqual(responses.at(-1).publications, []); await fits(page);
 });
+
+for(const fontPair of ['original','editorial'])for(const [width,scale,theme,js] of [[320,'200%','dark',false],[390,'200%','light',true],[768,'200%','dark',false],[1280,'200%','light',true],[320,'100%','light',true],[390,'100%','dark',false],[1440,'100%','light',false]])test('Anonymous Forum reader keeps directory, search and discussion words readable at '+width+'px '+scale+' '+fontPair,{timeout:45000},async t=>{
+ const {page,fixture,responses,posts}=await environment(t,width,js,theme);
+ await fixture({fontPair});
+ const setup=await fixture({seedMany:true,publishPaginationFixture:true});
+ const key=setup.publications[0].public_key,publicUrl=origin+'/community/'+key,measured=[];
+ const measure=async state=>{
+  await page.evaluate(scale=>document.documentElement.style.setProperty('font-size',scale,'important'),scale);
+  await page.evaluate(()=>document.fonts.ready);
+  const result=await page.locator('body').evaluate(root=>{
+   const fragments=[],clipped=[],controls=[];
+   for(const card of root.querySelectorAll('.masthead .shell,.reading-intro,.reading-search,.panel')){
+    if(!card.checkVisibility())continue;
+    const box=card.getBoundingClientRect(),style=getComputedStyle(card),capacity=card.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd);
+    const walk=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+    while(walk.nextNode()){
+     const node=walk.currentNode,el=node.parentElement;
+     if(!el?.closest('h1,h2,h3,p,a,label,button,.row-number,.reading-kicker,.thread-meta')||!el.checkVisibility()||el.closest('[hidden],script,style,svg,[aria-hidden=true]'))continue;
+     for(const word of node.textContent.matchAll(/[A-Za-z]+/g)){
+      const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0),wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+      if(rects.length>1&&wordWidth<=innerWidth-24)fragments.push({word:word[0],lines:rects.length,wordWidth,capacity,owner:el.id||el.className||el.tagName});
+      if(rects.some(r=>r.left<box.left-1||r.right>box.right+1||r.left<0||r.right>innerWidth))clipped.push({word:word[0],owner:el.id||el.className||el.tagName});
+     }
+    }
+    for(const el of card.querySelectorAll('button,input')){
+     if(!el.checkVisibility()||el.type==='hidden')continue;
+     const rect=el.getBoundingClientRect();
+     if(rect.width<24||rect.height<44||rect.left<box.left-1||rect.right>box.right+1)controls.push({control:el.id||el.textContent,w:rect.width,h:rect.height});
+    }
+   }
+   const heading=root.querySelector('h1'),mast=root.querySelector('.masthead .shell'),mark=root.querySelector('.site-name');
+   const marks=[...root.querySelectorAll('.row-number')].map(el=>{
+    const box=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);
+    return el.checkVisibility()&&[...range.getClientRects()].every(r=>r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1);
+   });
+   return {fragments,clipped,controls,marks,viewport:innerWidth,font:getComputedStyle(heading).fontFamily,
+    rootFont:parseFloat(getComputedStyle(document.documentElement).fontSize),headingFont:parseFloat(getComputedStyle(heading).fontSize),
+    shellPadding:parseFloat(getComputedStyle(mast).paddingInlineStart),mastWrap:getComputedStyle(mast).flexWrap,
+    brandMark:getComputedStyle(mark,'::before').display};
+  });
+  measured.push({state,...result});
+  await fits(page);await publicPrivacy(page);
+ };
+ await page.goto(publicUrl);await measure('index');
+ assert.equal(await page.getByRole('heading',{name:'Community',exact:true}).count(),1);
+ await page.goto(publicUrl+'/categories/30');
+ await page.getByLabel('Search published discussions',{exact:true}).fill('Paged discussion');
+ await activate(page,page.getByRole('button',{name:'Search',exact:true}));
+ await activate(page,page.getByRole('link',{name:'Next page',exact:true}));
+ await page.getByText('Page 2 of 3',{exact:true}).waitFor();
+ const second=await page.locator('.thread-link').allTextContents();
+ await measure('category results');
+ await activate(page,page.locator('.thread-link').first());
+ await page.getByRole('heading',{name:second[0],exact:true}).waitFor();
+ await measure('thread');
+ const back=page.getByRole('link',{name:'Back to discussions, page 2',exact:true});
+ assert.equal(await back.getAttribute('href'),'/community/'+key+'/categories/30?q=Paged%20discussion&page=2#discussion-results');
+ await activate(page,back);
+ assert.deepEqual(await page.locator('.thread-link').allTextContents(),second);
+ assert.equal(await page.locator('#discussion-results').evaluate(el=>el===document.activeElement),true);
+ assert.deepEqual(posts,[]);
+ assert.deepEqual(responses.at(-1).publications,setup.publications);
+ for(const result of measured){
+  assert.deepEqual(result.fragments,[],'Ordinary reading words should not fragment: '+JSON.stringify(measured));
+  assert.deepEqual(result.clipped,[],'Public reading words stay within their cards: '+JSON.stringify(measured));
+  assert.deepEqual(result.controls,[],'Search controls stay contained and usable: '+JSON.stringify(measured));
+  assert.match(result.font,fontPair==='editorial'?/Georgia/:/system-ui/);
+  assert.ok(Math.abs(result.headingFont-Math.min(3.7*result.rootFont,Math.max(2*result.rootFont,width*.055)))<.1);
+  assert.notEqual(result.brandMark,'none');
+  assert.ok(result.marks.every(Boolean),'Numbered reading entries retain their visible marks');
+  if(result.state!=='thread')assert.ok(result.marks.length>0);
+  if(width<=390&&scale==='200%'){
+   assert.equal(result.mastWrap,'wrap');
+   assert.ok(result.shellPadding<.85*result.rootFont);
+  }else{
+   assert.equal(result.mastWrap,'nowrap');
+   assert.ok(Math.abs(result.shellPadding-(width<=384?.85:1.25)*result.rootFont)<.1);
+  }
+ }
+});
+
+for (const theme of ['light', 'dark']) {
+    test('Published discussion search field has a discernible boundary in ' + theme, async t => {
+        const {page, fixture, responses, posts} = await environment(t, 390, false, theme);
+        const setup = await fixture({seedMany: true, publishPaginationFixture: true});
+        const key = setup.publications[0].public_key, url = origin + '/community/' + key;
+        const search = page.getByLabel('Search published discussions', {exact: true});
+        async function boundary() {
+            const result = await search.evaluate(el => {
+                const luminance = css => {
+                    const rgb = css.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+                    if (!rgb) throw new Error('Expected an opaque RGB color: ' + css);
+                    return rgb.slice(1).map(Number).map(x => x / 255)
+                        .map(x => x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4))
+                        .reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i], 0);
+                };
+                const ratio = (a, b) => {
+                    const [x, y] = [a, b].map(luminance);
+                    return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+                };
+                const s = getComputedStyle(el), surface = getComputedStyle(el.closest('form')).backgroundColor;
+                return {inside: ratio(s.borderTopColor, s.backgroundColor), outside: ratio(s.borderTopColor, surface)};
+            });
+            assert.ok(result.inside >= 3 && result.outside >= 3, JSON.stringify(result));
+        }
+        await page.goto(url);
+        await publicPrivacy(page);
+        await boundary();
+        await page.goto(url + '/categories/30');
+        await boundary();
+        await search.focus();
+        assert.ok(await search.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineWidth === '3px'));
+        await search.fill('Paged discussion');
+        await activate(page, page.getByRole('button', {name: 'Search', exact: true}));
+        await activate(page, page.getByRole('link', {name: 'Next page', exact: true}));
+        await page.getByText('Page 2 of 3', {exact: true}).waitFor();
+        await boundary();
+        const second = await page.locator('.thread-link').allTextContents();
+        await activate(page, page.locator('.thread-link').first());
+        const back = page.getByRole('link', {name: 'Back to discussions, page 2', exact: true});
+        await activate(page, back);
+        assert.deepEqual(await page.locator('.thread-link').allTextContents(), second);
+        assert.ok(await page.locator('#discussion-results').evaluate(el => el === document.activeElement));
+        await publicPrivacy(page);
+        assert.deepEqual(posts, []);
+        assert.deepEqual(responses.at(-1).publications, setup.publications);
+    });
+}
