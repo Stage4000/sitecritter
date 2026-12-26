@@ -20,7 +20,14 @@ $movePath = $threadPath . '/move';
 $moveFilters = $destinations['categoryFilters'] ?? \App\Services\ForumCategoryFilters::fromInput();
 $moveFormPath = $moveFormPath ?? $moveFilters->moveUrl((int)$service['id'], (int)$thread['id']);
 ?>
-<div class="site-workspace forum-workspace">
+<div class="site-workspace forum-workspace forum-thread-move">
+    <style>
+    .forum-thread-move { container: thread-move / inline-size; }
+    @container thread-move (max-width: 8rem) {
+        .forum-thread-move > form[role=search], .forum-thread-move > ul > li.card { padding-inline: .25rem !important; }
+        .forum-thread-move > ul .badge { max-inline-size: 100%; white-space: normal; }
+    }
+    </style>
     <?php
     $forumWorkspaceTitle = 'Move thread';
     $forumWorkspaceDescription = 'Choose an active destination for this saved discussion.';
