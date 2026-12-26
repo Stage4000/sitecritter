@@ -20,15 +20,18 @@ async function launch(t) {
 
 async function open(browser, mode, width, height, colorScheme = 'light', init) {
     const connection = typeof mode === 'number';
-    const path = '/services/' + (connection ? mode : 10);
-    const source = connection ? 'site-health-connection-evidence-fixture.php' : 'site-health-selection-fixture.php';
+    const nativeHeld = mode === 'native-held';
+    const path = '/services/' + (connection ? mode : nativeHeld ? 73 : 10);
+    const source = connection ? 'site-health-connection-evidence-fixture.php'
+        : nativeHeld ? 'site-health-held-delivery-fixture.php' : 'site-health-selection-fixture.php';
     const fixture = fileURLToPath(new URL(source, import.meta.url));
-    const markup = execFileSync(process.env.PHP_BINARY || 'php', [fixture, String(mode)], {encoding: 'utf8'});
+    const markup = execFileSync(process.env.PHP_BINARY || 'php', [fixture, nativeHeld ? 'held' : String(mode)], {encoding: 'utf8'});
     assert.doesNotMatch(markup, /Warning:|Notice:|Fatal error:/);
     const body = connection ? '<!doctype html><html lang="en" data-site-panel><meta charset="utf-8">'
         + '<link rel="stylesheet" href="/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css">'
         + '<link rel="stylesheet" href="/assets/panel-product.css"><body class="site-product-panel">'
-        + '<main id="sitecritter-app-main">' + markup + '</main></body></html>' : markup;
+        + '<main id="sitecritter-app-main">' + markup + '</main></body></html>'
+        : nativeHeld ? markup.replace('</head>', '<link rel="stylesheet" href="/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css"></head>').replace('<body>', '<body class="site-product-panel" data-site-panel>') : markup;
     const page = await browser.newPage({viewport: {width, height}, colorScheme, hasTouch: width < 500, reducedMotion: 'reduce'});
     page.setDefaultTimeout(7000);
     const unexpected = [];
@@ -596,4 +599,90 @@ for(const width of [320,1280])test('A denied pending phone address copy never st
     assert.deepEqual(await page.evaluate(()=>window.phoneCopies),[savedPhone.address,savedPhone.address]);
     assert.deepEqual(requests,[['GET','application/json',undefined],'code']);
     await finish();
+});
+
+async function measureLaunchGuide(dialog, {stage,width,scale,theme,forcedColors}) {
+   const data=await dialog.evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const p=node.parentElement;if(!p?.getClientRects().length||p.closest('[hidden],script,style,option,.visually-hidden,.review-steps'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      if(p.matches('bdi') && m[0]==='LongTitle'.repeat(12))continue;
+      const token=node.textContent.slice(0,m.index).match(/\S*$/)[0]+node.textContent.slice(m.index).match(/^\S*/)[0];if(token.includes('/')||token.includes('@'))continue;
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      const edge=(p.closest('h1,h2,h3,button,a,.health-record,.review-lead,.review-top')||root).getBoundingClientRect();
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1||rects.some(r=>r.left<edge.left-1||r.right>edge.right+1||r.left<0||r.right>innerWidth))words.push([m[0],p.tagName,p.className,Math.round(p.getBoundingClientRect().width),parseFloat(getComputedStyle(p).fontSize),Math.round(edge.width)]);
+     }
+    }
+    for(const el of root.querySelectorAll('button,a,summary,textarea')){
+     const r=el.getBoundingClientRect(),edge=root.getBoundingClientRect();
+     if(r.width&&(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1))outside.push([el.id||el.className,Math.round(r.width),Math.round(edge.width)]);
+    }
+    return {words,outside,overflow:root.scrollWidth-root.clientWidth};
+   });
+   assert.deepEqual(data,{words:[],outside:[],overflow:0},JSON.stringify({stage,width,scale,theme,forcedColors}));
+}
+for(const [theme,forcedColors] of [['light','none'],['dark','none'],['light','active']]) test('Launch review keeps ordinary words whole and saved evidence intact ('+theme+', '+forcedColors+')',{timeout:120000},async t=>{
+ const browser=await launch(t);
+ for(const [width,scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]){
+  const {page,panel,start,dialog,finish}=await open(browser,'changed',width,950,theme);
+  await page.emulateMedia({forcedColors});
+  await page.evaluate(scale=>document.documentElement.style.fontSize=scale*100+'%',scale);
+  const originalLinks=await panel.locator('a').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
+  const originalRecords=await panel.locator('.health-record').allTextContents();
+  const originalSummary=await panel.getByLabel('Launch summary',{exact:true}).inputValue();
+  await start.press('Enter');
+  for(const [index,stage] of ['Domain','HTTPS','Pages','Backup','Summary'].entries()){
+   await key(dialog,stage);
+   assert.ok(await focused(dialog.locator('h2')));
+   assert.equal(await dialog.locator('[aria-current=step]').innerText(),stage);
+   assert.equal(await dialog.locator('.review-steps button svg').count(),5);
+   assert.ok(await dialog.locator('button:visible').evaluateAll(buttons=>buttons.every(el=>el.getBoundingClientRect().height>=44)));
+   if(stage==='Summary'){
+    assert.equal(await dialog.getByLabel('Launch summary',{exact:true}).inputValue(),originalSummary);
+    assert.doesNotMatch(originalSummary,/Synthetic Site|LongTitle|onerror|https?:\/\/|\/services/);
+   }else{
+    assert.ok((await dialog.locator('.health-record:visible').textContent()).startsWith(originalRecords[index]));
+   }
+   if(stage==='Domain'||stage==='Pages'){
+    const details=dialog.locator('.health-record:visible details');
+    if(!await details.evaluate(el=>el.open))await details.locator('summary').press('Enter');
+   }
+   await measureLaunchGuide(dialog,{stage,width,scale,theme,forcedColors});
+  }
+  await key(dialog,'Close launch review');assert.ok(await focused(start));
+  assert.deepEqual(await panel.locator('a').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href'))),originalLinks);
+  assert.deepEqual(await panel.locator('.health-record').allTextContents(),originalRecords);
+  await finish();
+ }
+ // The held and failed saved-evidence variants keep the exact restrictions at the same narrow width.
+ for(const mode of ['native-held','held',52]){
+  const width=320,scale=2;
+  const {page,panel,start,dialog,finish}=await open(browser,mode,width,950,theme);
+  await page.emulateMedia({forcedColors});
+  await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+  const originalSummary=await panel.getByLabel('Launch summary',{exact:true}).inputValue();
+  if(mode==='native-held'){
+   // This minimal held-delivery fixture exposes the native status directly.
+   assert.equal(await panel.locator('a[href^="https://custom.example.test"]').count(),0);
+   assert.match(await panel.innerText(),/Wait for this website’s hold to clear/);
+   assert.doesNotMatch(await panel.innerText(),/INTERNAL_DO_NOT_DISCLOSE/);
+   await finish();continue;
+  }
+  await start.press('Enter');
+  for(const step of await dialog.locator('.review-steps button').all()){
+   const stage=await step.textContent();
+   await step.press('Enter');
+   assert.ok(await focused(dialog.locator('h2')));
+   await measureLaunchGuide(dialog,{stage,width,scale,theme,forcedColors});
+  }
+  assert.equal(await dialog.getByLabel('Launch summary',{exact:true}).inputValue(),originalSummary);
+  assert.doesNotMatch(originalSummary,/INTERNAL_DO_NOT_DISCLOSE|synthetic private backup error|https?:\/\/|\/services/);
+  if(mode==='held'){
+   assert.match(await dialog.locator('.review-hold').innerText(),/Delivery is on hold/);
+   assert.equal(await panel.locator('a[href^="https://custom.example.test"]').count(),0);
+  }else assert.match(originalSummary,/Saved connection check needs review: Public DNS/);
+  await key(dialog,'Close launch review');assert.ok(await focused(start));await finish();
+ }
 });
