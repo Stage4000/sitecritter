@@ -23,7 +23,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width, javaScriptEnabled = true) {
+async function environment(t, width, javaScriptEnabled = true, theme = "light") {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./store-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -35,7 +35,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled });
+    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled, colorScheme: theme });
     t.after(() => context.close());
     const responses = [];
     await context.route('**/*', async route => {
@@ -46,6 +46,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (/^\/assets\/scenes\/sitecritter-builder-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url))});
+        if (url.pathname === '/assets/store-quote-options.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-quote-options.css', import.meta.url))});
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url))});
         if (['/assets/dashboard-recent-pages.css', '/assets/dashboard-recent-pages.js',
             '/assets/saved-page-preview.css', '/assets/saved-page-preview.js'].includes(url.pathname)) {
@@ -1532,4 +1533,107 @@ for(const width of [390,1440])for(const moved of [false,true])test('Quote refere
  assert.equal(await copy.isEnabled(),true);
  assert.equal(page.url(),origin+base+'/quotes/1?q=MUG-01&before=2');
  assert.equal(responses.length,requests);assert.deepEqual(responses.at(-1).state,before);await fits(page);
+});
+
+
+for(const theme of ['light','dark']) test('Native quote variant choices retain exact available identity and readable cards at enlarged text '+theme,{timeout:45000},async t=>{
+    const {page,fixture,responses}=await environment(t,320,false,theme);
+    const title='Professional ceramic mug';
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:title}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Other ceramic mug',sku:'MUG-02'}})).status,302);
+    for(let i=1;i<=26;i++)assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Professional configuration '+i,sku:'QUOTE-'+i}})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Unavailable configuration',sku:'UNAVAILABLE',stock_quantity:'0'}})).status,302);
+    const path=product+'/quote',context='product_q=ceramic&product_availability=available&product_before=2&quantity=3';
+    const before=await fixture({path});
+    const heading=page.getByRole('heading',{name:'Choose a variant for your quote',exact:true});
+    const search=page.getByRole('search',{name:'Find quote variants',exact:true});
+    const input=search.getByRole('searchbox');
+    const inspect=async(label,empty=false)=>{
+        await page.waitForLoadState('load');await heading.waitFor();
+        assert.equal(await page.getByRole('heading',{name:title,exact:true}).count(),1);
+        assert.equal(await page.getByText('19.90 USD per unit',{exact:true}).count(),1);
+        assert.equal(await page.getByRole('link',{name:'Unavailable configuration',exact:true}).count(),0);
+        for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[1280,200],[320,100],[390,100],[768,100],[1280,100]]){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+            const geometry=await page.evaluate(()=>{
+                const root=document.querySelector('main>.site-workspace'),cards=[...root.querySelectorAll('.card-body')],bad=[];
+                for(const card of cards){
+                    const bounds=card.getBoundingClientRect(),walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+                    while(walker.nextNode()){
+                        const node=walker.currentNode,el=node.parentElement;
+                        if(!el?.getClientRects().length||el.closest('script,style,.visually-hidden,option'))continue;
+                        for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                            const range=document.createRange();
+                            range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                            const rects=[...range.getClientRects()];
+                            if(new Set(rects.map(r=>Math.round(r.top))).size>1||rects.some(r=>r.left<bounds.left-1||r.right>bounds.right+1))bad.push(match[0]);
+                        }
+                    }
+                }
+                return{bad:[...new Set(bad)],padding:cards.map(card=>parseFloat(getComputedStyle(card).paddingInlineStart)),
+                    font:parseFloat(getComputedStyle(cards[0]).fontSize),scroll:document.documentElement.scrollWidth,
+                    sheet:!!document.querySelector('link[href="/assets/store-quote-options.css?v=1"]')?.sheet};
+            });
+            const hint=theme+' '+label+' '+width+'/'+scale;
+            assert.deepEqual(geometry.bad,[],hint+' ordinary words remain entirely in their cards');
+            assert.ok(geometry.scroll<=width,hint+' viewport fits');
+            assert.equal(geometry.font,scale===200?32:16,hint+' full type');
+            const expected=scale===200?(width===320?8:width===390?35.2:44.8):(width<=430?17.6:22.4);
+            for(const [i,padding] of geometry.padding.entries()){
+                const target=empty&&i===1&&!(width===320&&scale===200)?24*(scale/100):expected;
+                assert.ok(Math.abs(padding-target)<.15,hint+' original or constrained card spacing');
+            }
+            assert.ok(geometry.sheet,hint+' actual scoped stylesheet');
+        }
+        assert.deepEqual(responses.at(-1).state,before.state,label+' read-only state');
+    };
+    await page.goto(origin+path+'?'+context);
+    await inspect('available');
+    assert.equal(await page.getByRole('link',{name:'Professional configuration 26',exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'Professional configuration 1',exact:true}).count(),0);
+    assert.equal(await page.getByText('SKU QUOTE-26',{exact:true}).count(),1);
+    assert.ok(await page.getByText('Stock on hand 7',{exact:true}).count()>0);
+    await input.fill('QUOTE-1');await keyboard(page,search.getByRole('button',{name:'Search choices',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('q')==='QUOTE-1'&&url.searchParams.get('quantity')==='3');
+    await inspect('filtered');
+    const chosen=page.getByRole('link',{name:'Professional configuration 1',exact:true});
+    assert.equal(await chosen.count(),1);
+    const chosenHref=new URL(await chosen.getAttribute('href'),origin);
+    assert.equal(chosenHref.pathname,variant+'/quote');
+    assert.equal(chosenHref.searchParams.get('choices_q'),'QUOTE-1');
+    assert.equal(chosenHref.searchParams.get('quantity'),'3');
+    await input.fill('no such choice');await keyboard(page,search.getByRole('button',{name:'Search choices',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('q')==='no such choice');
+    await inspect('empty',true);
+    assert.equal(await page.getByText('No matching available variants',{exact:true}).count(),1);
+    await page.goto(origin+path+'?'+context+'&q%5B%5D=wrong');
+    await inspect('invalid',true);
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.getByRole('alert').getByText(/Enter a single variant name or SKU/).count(),1);
+    assert.equal(await page.getByRole('link',{name:/Professional configuration/}).count(),0);
+    await keyboard(page,search.getByRole('link',{name:'Clear choice search',exact:true}));
+    await page.waitForURL(url=>!url.searchParams.has('q')&&url.searchParams.get('quantity')==='3');
+    await page.waitForLoadState('load');
+    const olderLink=page.getByRole('link',{name:'Older choices',exact:true});await olderLink.waitFor({state:'visible'});
+    await keyboard(page,olderLink);
+    await page.waitForURL(url=>url.searchParams.has('before')&&url.searchParams.get('quantity')==='3');
+    await page.waitForLoadState('load');await chosen.waitFor({state:'visible'});
+    const older=page.url();
+    assert.equal(await chosen.count(),1);assert.equal(await page.getByText('SKU QUOTE-1',{exact:true}).count(),1);
+    await keyboard(page,chosen);
+    await page.waitForURL(url=>url.pathname===variant+'/quote');
+    assert.equal(await page.getByLabel('Quantity',{exact:true}).inputValue(),'3');
+    const back=page.getByRole('link',{name:'Back to these variant choices',exact:true});
+    const canonical=value=>{const u=new URL(value,origin);u.searchParams.sort();return u.href;};
+    assert.equal(canonical(await back.getAttribute('href')),canonical(older));
+    await keyboard(page,back);await page.waitForURL(url=>canonical(url.href)===canonical(older));
+    const products=page.getByRole('link',{name:'Back to product results',exact:true});
+    const expected=origin+base+'/products?q=ceramic&availability=available&before=2';
+    assert.equal(new URL(await products.getAttribute('href'),origin).href,expected);
+    await keyboard(page,products);await page.waitForURL(expected);
+    assert.equal(await page.getByRole('link',{name:title,exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'Other ceramic mug',exact:true}).count(),0);
+    assert.deepEqual((await fixture({path})).state,before.state);
+    assert.ok(responses.every(response=>[200,422].includes(response.status)),'native browsing never submits a quote or reserves stock');
 });

@@ -35,6 +35,7 @@ async function open(t, entry, width = 390, { javaScriptEnabled = false, expandDe
         if (url.pathname === '/assets/store-variant-batch.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-variant-batch.css', import.meta.url))});
         if (url.pathname === '/assets/forum-publication.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/forum-publication.css', import.meta.url))});
         if (url.pathname === '/assets/operator-alerts.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/operator-alerts.css', import.meta.url))});
+        if (url.pathname === '/assets/store-quote-options.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-quote-options.css', import.meta.url))});
         if (url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-catalog-publication.css', import.meta.url))});
         if (url.pathname === '/assets/media-descriptions.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/media-descriptions.css', import.meta.url))});
         if (url.pathname === '/assets/site-connection.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/site-connection.css', import.meta.url))});
