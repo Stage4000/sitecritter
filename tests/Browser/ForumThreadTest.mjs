@@ -18,7 +18,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width, javaScriptEnabled = true, theme = 'light') {
+async function environment(t, width, javaScriptEnabled = true, theme = 'light', textScale = null) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./forum-thread-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -56,7 +56,7 @@ async function environment(t, width, javaScriptEnabled = true, theme = 'light') 
         const req = route.request(); const url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
-        if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: textScale === null ? appCss : appCss + '\nhtml {font-size:' + textScale * 100 + '%!important;}' });
         if (url.pathname === '/assets/forum-home.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/forum-home.css', import.meta.url)) });
         if (url.pathname === '/assets/scenes/sitecritter-forum-conversations-v1-1536.webp') return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8') });
@@ -1091,4 +1091,84 @@ for(const theme of ['light','dark'])test('Native opening history and restore rev
   assert.ok([302,403,404].includes(denied.status));assert.doesNotMatch(denied.body,/Professional workshop opening|Replacement workshop message/);
  }
  assert.deepEqual(problems,[]);
+});
+
+for (const theme of ['light', 'dark']) test('Native move destination search keeps full words and status visible at enlarged text ' + theme, {timeout:60000}, async t => {
+    for (const [width,scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]) {
+        const {page,fixture,responses}=await environment(t,width,false,theme,scale);
+        const csrf={_csrf:'forum-browser-token'};
+        const thread=root+'/threads/1',move=thread+'/move';
+        assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+            ...csrf,action:'save',category_revision:'1',create_key:'c'.repeat(32),title:'Keep this discussion',body:'Original message'}})).status,303);
+        assert.equal((await fixture({method:'POST',path:thread,form:{...csrf,action:'lock',thread_revision:'1',category_revision:'1'}})).status,303);
+        for (const [name,description] of [['Professional discussion','Synthetic destination with a comprehensive description.'],['Archived destination','Saved archived category description.']]) {
+            assert.equal((await fixture({method:'POST',path:root+'/categories/new',form:{...csrf,action:'save',name,description}})).status,303);
+        }
+        assert.equal((await fixture({method:'POST',path:root+'/categories/3',form:{...csrf,action:'archive',revision:'1'}})).status,303);
+        const baseline=await fixture({path:thread});
+        const inspect=async stage=>{
+            const issues=await page.locator('.forum-workspace').evaluate(root=>{
+                const issues=[];
+                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+                let node;
+                while((node=walker.nextNode())){
+                    const el=node.parentElement;
+                    if(!el?.getClientRects().length||el.closest('[hidden],script,style,option,.visually-hidden,nav'))continue;
+                    const edge=(el.closest('.card,.alert,button,a')||root).getBoundingClientRect();
+                    for(const word of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();
+                        range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+                        const rects=[...range.getClientRects()].filter(rect=>rect.width&&rect.height);
+                        if(new Set(rects.map(rect=>Math.round(rect.y))).size>1||rects.some(rect=>rect.left<edge.left-1||rect.right>edge.right+1))
+                            issues.push(word[0]);
+                    }
+                }
+                for(const el of root.querySelectorAll('input:not([type=hidden]),button,.badge')){
+                    const rect=el.getBoundingClientRect(),edge=(el.closest('.card,.alert')||root).getBoundingClientRect();
+                    if(rect.width&&(rect.left<edge.left-1||rect.right>edge.right+1||rect.right>innerWidth+1))
+                        issues.push(el.textContent.trim()||el.id);
+                }
+                if(document.documentElement.scrollWidth>innerWidth)issues.push('document overflow');
+                return issues;
+            });
+            assert.deepEqual(issues,[],width+'px / '+scale+' / '+stage);
+            assert.deepEqual(responses.at(-1).threads,baseline.threads);
+            assert.deepEqual(responses.at(-1).audits,baseline.audits);
+        };
+        await page.goto(origin+move);
+        assert.ok(await page.getByText('Current category',{exact:true}).isVisible());
+        assert.ok(await page.getByText('Archived',{exact:true}).isVisible());
+        const destination=page.getByRole('button',{name:'Move here: Professional discussion',exact:true});
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),1);
+        assert.equal(await destination.locator('..').locator('[name=thread_revision]').inputValue(),'2');
+        assert.equal(await destination.locator('..').locator('[name=category_revision]').inputValue(),'1');
+        assert.equal(await destination.locator('..').locator('[name=target_category]').inputValue(),'2');
+        assert.equal(await destination.locator('..').locator('[name=target_revision]').inputValue(),'1');
+        await inspect('all');
+        const search=page.getByRole('searchbox',{name:'Category name'});
+        await search.fill('Professional');
+        await Promise.all([page.waitForURL(url=>url.pathname===move&&url.searchParams.get('q')==='Professional'),search.press('Enter')]);
+        assert.equal(await destination.count(),1);
+        assert.equal(await page.getByText('Current category',{exact:true}).count(),0);
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),1);
+        assert.equal(await page.getByText('Synthetic destination with a comprehensive description.',{exact:true}).count(),1);
+        await inspect('search');
+        const clear=page.getByRole('link',{name:'Clear search'});
+        await clear.focus();
+        assert.ok(await clear.evaluate(el=>el===document.activeElement));
+        await Promise.all([page.waitForURL(origin+move),clear.press('Enter')]);
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),1);
+        await page.goto(origin+move+'?q=No-such-category');
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+        assert.match(await page.locator('main').innerText(),/No active destinations on this page/);
+        await inspect('empty');
+        await page.goto(origin+move+'?q%5B%5D=broken');
+        assert.equal(responses.at(-1).status,422);
+        assert.equal(await search.getAttribute('aria-invalid'),'true');
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+        assert.match(await page.getByRole('alert').innerText(),/No destination was selected or moved./);
+        await inspect('invalid');
+        assert.equal((await fixture({path:move,customer:2})).status,404);
+        assert.equal(responses.filter(r=>r.status===303).length,0);
+    }
 });
