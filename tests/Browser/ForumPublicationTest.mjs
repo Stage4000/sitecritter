@@ -478,3 +478,69 @@ for (const theme of ['light', 'dark']) {
         assert.deepEqual(responses.at(-1).publications, setup.publications);
     });
 }
+
+for(const [theme,javascript] of [['light',false],['dark',true]])test('Owner Forum publication selection and private review keep ordinary words readable at enlarged text '+theme,{timeout:30000},async t=>{
+ const {page,fixture,responses,posts}=await environment(t,320,javascript,theme);
+ await page.goto(origin+path);
+ const original=responses.at(-1),failures=[];
+ const audit=async state=>{
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:1000});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await page.locator('.forum-publication').evaluate(root=>{
+    const outer=root.getBoundingClientRect(),words=[],controls=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option,.site-navigation,.forum-publication-url')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      // Long literal markup/code in an authored opening message
+      // remains safely escaped and may wrap within its token.
+      const token=node.textContent.slice(0,m.index).match(/\S*$/)[0]+m[0]+node.textContent.slice(m.index+m[0].length).match(/^\S*/)[0];
+      if(parent.closest('.forum-description')&&/[<>]/.test(token))continue;
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,input:not([type=hidden]),select,summary')){
+     if(!el.getClientRects().length||el.closest('.site-navigation')||el.closest('details:not([open])')&&!el.closest('summary'))continue;
+     const r=el.getBoundingClientRect();if(r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth+1)controls.push({text:el.innerText||el.name,left:r.left,right:r.right});
+    }
+    return{contentWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      headingFont:parseFloat(getComputedStyle(root.querySelector('h1')).fontSize),
+      cardPadding:parseFloat(getComputedStyle(root.querySelector('.card-body')).paddingInlineStart),
+      checkbox:root.querySelector('.forum-publication-choice input[type=checkbox]').getBoundingClientRect().width};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({state,width,scale,...report});
+   assert.ok(Math.abs(report.headingFont-(scale===200?52.8:width===1440?36:26.4))<.1,'Heading type remains full size');
+   assert.ok(Math.abs(report.checkbox-(scale===200?41.6:20.8))<.1,'Native checkbox remains full size');
+   if(scale===100||width===768){
+    const normalWidth=scale===200?688:({320:280,390:350,1440:1136})[width];
+    assert.ok(Math.abs(report.contentWidth-normalWidth)<1,'Normal workspace width unchanged');
+    assert.ok(Math.abs(report.cardPadding-(scale===200?44.8:width===1440?22.4:17.6))<.1,'Normal card gutters unchanged');
+   }
+  }
+ };
+ await audit('selection');
+ await page.setViewportSize({width:320,height:1000});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await page.locator('input[name="checked[]"][value="100"]').check();
+ await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+ await page.getByRole('heading',{name:'Visitor address',exact:true}).waitFor();
+ const state=responses.at(-1);
+ assert.equal(state.publications.length,1);assert.equal(state.publications[0].state,'private');
+ const key=state.publications[0].public_key,publicUrl=origin+'/community/'+key;
+ assert.equal(await page.getByRole('link',{name:publicUrl,exact:true}).getAttribute('href'),publicUrl);
+ assert.equal((await fixture({path:'/community/'+key,actor:null})).status,404);
+ assert.equal(await page.locator('input[name="selected[]"][value="100"]').count(),1);
+ assert.equal(await page.locator('input[name=confirm_publish]').isChecked(),false);
+ await audit('review');
+ assert.match(await page.locator('article .forum-description').innerText(),/Opening <script>/);
+ assert.equal(await page.locator('article script').count(),0);
+ assert.equal(await page.evaluate(()=>window.injected),undefined);
+ assert.deepEqual(state.threads,original.threads);
+ assert.deepEqual(state.audit.slice(0,original.audit.length),original.audit);
+ assert.equal(state.audit.length,original.audit.length+1);
+ assert.equal(state.audit.at(-1).action,'forum.publication_prepared');
+ assert.equal(state.audit.at(-1).actor_user_id,1);
+ assert.deepEqual(JSON.parse(state.audit.at(-1).context_json),{revision:0});
+ assert.ok(!posts.includes('publish'));
+ assert.equal((await fixture({actor:2})).status,404);
+ assert.deepEqual(failures,[]);
+});

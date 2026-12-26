@@ -16,7 +16,7 @@ if (($template ?? null) === 'customer/forum-publication-review' && isset($scope)
     [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
 }
 ?><div class="site-workspace forum-workspace forum-publication">
-    <link rel="stylesheet" href="/assets/forum-publication.css">
+    <link rel="stylesheet" href="/assets/forum-publication.css?v=review-layout-20261225">
     <?php
     $forumWorkspaceTitle = 'Review public discussions';
     $forumWorkspaceDescription = 'Check the exact opening messages and visitor address before publishing.';
