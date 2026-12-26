@@ -1013,7 +1013,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                 </div>
             <?php endif; ?>
 
-        <details class="site-service-guidance site-service-task">
+        <details class="site-service-guidance site-service-task site-saved-dns-task">
             <?php
             $savedDnsCount = count($service['dns_records'] ?? []);
             $dnsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
