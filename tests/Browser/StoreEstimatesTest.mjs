@@ -512,3 +512,85 @@ test('a longer fixed copy keeps the new estimate form easy to reach while every 
     assert.equal(posts.length,count);
     await fits(page);
 });
+
+for(const dark of [false,true])test('Native estimate terms comparison keeps exact saved and current amounts readable at enlarged text '+(dark?'dark':'light'),async t=>{
+ const {page,context,fixture,posts}=await environment(t,320,false,dark);
+ await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');
+ await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));
+ await page.getByRole('heading',{name:'Fixed estimate copy 1',exact:true}).waitFor();
+ const original=(await fixture({method:'GET',path:estimates+'/1'})).state.website_store_estimate_copy_lines;
+ assert.equal((await fixture({method:'POST',path:base+'/products/1',form:{...product,revision:'1',price:'25.00',name:'Renamed mug'}})).status,302);
+ const before=(await fixture({method:'GET',path:estimates+'/1'})).state,count=posts.length;
+ await page.goto(origin+estimates+'/1');await page.getByText('Catalog terms changed.',{exact:true}).waitFor();
+ const [review]=await Promise.all([context.waitForEvent('page'),keyboard(page,page.getByRole('link',{name:/^Review current terms \(new tab\)/}))]);
+ await review.getByRole('heading',{name:'Review current item terms',exact:true}).waitFor();
+ const saved=review.getByRole('region',{name:'Saved working terms',exact:true}),current=review.getByRole('region',{name:'Current catalog terms',exact:true});
+ assert.deepEqual(await saved.locator('dt').allTextContents(),['Recorded SKU','Saved unit price','Saved quantity']);
+ assert.deepEqual(await saved.locator('dd').allTextContents(),['BLUE','19.90 USD','2']);
+ assert.deepEqual(await current.locator('dt').allTextContents(),['Current SKU','Current unit price','Recorded stock']);
+ assert.deepEqual(await current.locator('dd').allTextContents(),['BLUE','25.00 USD','8']);
+ assert.match(await saved.innerText(),/Office mug · Blue/);assert.match(await current.innerText(),/Renamed mug · Blue/);
+ const impact=review.getByRole('region',{name:'Compare item totals for the saved quantity',exact:true});
+ assert.deepEqual(await impact.locator('dd').allTextContents(),['39.80 USD','50.00 USD']);
+ assert.match(await impact.innerText(),/2 units[\s\S]*10\.20 USD more/);
+ const quantity=review.getByLabel('Quantity with current terms',{exact:true});
+ const problems=[],compact=[];
+ const inspect=async stage=>{
+  const revisions=()=>review.locator('form input[type=hidden]').evaluateAll(fields=>Object.fromEntries(fields.map(el=>[el.name,el.value])));
+  const checked=await revisions();
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[320,100],[390,100],[1440,100]]){
+   await review.setViewportSize({width,height:950});await review.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await review.locator('.store-estimates').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent?.getClientRects().length||parent.closest('[hidden],script,style,nav,option,code'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+      const edge=(parent.closest('.card,.alert,button,a')||root).getBoundingClientRect();
+      if(rects.some(r=>r.left<edge.left-1||r.right>edge.right+1))outside.push(m[0]);
+     }
+    }
+    for(const control of root.querySelectorAll('form :is(button,input:not([type=hidden])),.card a')){
+     if(!control.getClientRects().length)continue;
+     const r=control.getBoundingClientRect(),edge=(control.closest('.card')||root).getBoundingClientRect();
+     if(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1)outside.push(control.tagName);
+    }
+    const compare=root.querySelector('.estimate-comparison'),card=compare.querySelector('.card');
+    return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth,
+     padding:parseFloat(getComputedStyle(card).paddingInlineStart),
+     titleSize:parseFloat(getComputedStyle(card.querySelector('h2')).fontSize),
+     labelSize:parseFloat(getComputedStyle(card.querySelector('dt')).fontSize),
+     columns:getComputedStyle(compare).gridTemplateColumns.split(' ').length};
+   });
+   if(report.words.length||report.outside.length||report.overflow>1)problems.push({stage,width,scale,...report});
+   assert.equal(report.labelSize,scale===200?32:16);
+   if(scale===100){
+    assert.ok(Math.abs(report.padding-(width<768?17.6:22.4))<.1);assert.equal(report.columns,width>=768?2:1);
+   }
+   if(width===768&&scale===200)assert.equal(report.columns,2);
+   if(width===1024&&scale===200){assert.ok(Math.abs(report.titleSize-43.872)<.1);compact.push(report.columns);}
+   assert.deepEqual(await revisions(),checked);
+  }
+ };
+ await inspect('terms');
+ await quantity.fill('3');assert.deepEqual(await impact.locator('dd').allTextContents(),['39.80 USD','50.00 USD']);
+ assert.equal(posts.length,count);assert.deepEqual((await fixture({method:'GET',path:estimates+'/1'})).state,before);
+ assert.equal((await fixture({method:'POST',path:base+'/products/1/variants/1',form:{...option,revision:'1',stock_quantity:'1'}})).status,302);
+ const changed=(await fixture({method:'GET',path:estimates+'/1'})).state;
+ await review.reload();
+ await review.getByRole('alert').filter({hasText:/saved quantity exceeds recorded stock/}).waitFor();
+ assert.equal(await impact.count(),0);
+ assert.deepEqual(await saved.locator('dd').allTextContents(),['BLUE','19.90 USD','2']);
+ assert.deepEqual(await current.locator('dd').allTextContents(),['BLUE','25.00 USD','1']);
+ assert.equal(await quantity.inputValue(),'2');
+ await inspect('insufficient');
+ const denied=await fixture({method:'GET',path:new URL(review.url()).pathname,roles:['support']});
+ assert.equal(denied.status,404);assert.doesNotMatch(denied.body,/Office mug|Renamed mug/);
+ assert.deepEqual((await fixture({method:'GET',path:estimates+'/1'})).state,changed);
+ assert.deepEqual(changed.website_store_estimate_copy_lines,original);
+ assert.equal(posts.length,count);
+ assert.deepEqual(problems,[]);
+ assert.deepEqual(compact,[1,1]);
+});
