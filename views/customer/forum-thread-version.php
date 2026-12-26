@@ -26,6 +26,7 @@ $versionCanReview=$saved['revision']<$currentVersion['revision'] && !$category['
     $forumWorkspaceDescription='Read the saved title and message before choosing whether to restore them.';
     $forumWorkspaceSection='threads';$forumWorkspaceBack=['href'=>$versionHistoryPath,'label'=>'Back to saved versions'];
     require __DIR__.'/partials/forum-workspace.php';
+    require __DIR__.'/partials/forum-opening-history-style.php';
     ?>
     <?php if($versionNotice!==''): ?><section class="alert alert-warning" role="alert"><p><?= e($versionNotice) ?></p>
         <a class="site-link" target="_blank" rel="noopener" href="<?= e($versionHistoryPath) ?>">Check latest saved versions (new tab)</a>
