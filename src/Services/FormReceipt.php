@@ -56,7 +56,8 @@ JS;
         main::after { content:""; position:absolute; width:100%; height:.35rem; top:0; left:0; background:var(--status); }
         .receipt--waiting,.receipt--correction { --status:#a56324; }
         .receipt--changed,.receipt--collision,.receipt--unconfirmed { --status:#aa454b; }
-        .receipt-head { display:flex; align-items:center; gap:1rem; margin:0 0 1.25rem; }
+        .receipt-head { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; margin:0 0 1.25rem; }
+        .receipt-head > div { flex:1 1 min(100%,12rem); min-width:0; }
         .receipt-symbol { display:grid; place-items:center; flex:0 0 3.2rem; height:3.2rem; border:2px solid var(--status); border-radius:1rem; color:var(--status); font-size:1.6rem; font-weight:750; line-height:1; transform:rotate(-7deg); }
         .receipt-symbol span { transform:rotate(7deg); }
         .eyebrow { margin:0; color:var(--muted); font-size:.77rem; font-weight:750; letter-spacing:.11em; text-transform:uppercase; }
@@ -71,6 +72,9 @@ JS;
         button:focus-visible { outline:3px solid var(--ink); outline-offset:4px; }
         button:disabled { background:var(--page); color:var(--muted); border-color:var(--line); cursor:default; }
         .return-panel p { margin:0; color:var(--muted); font-size:.92rem; }
+        /* Keep room for enlarged text on a narrow screen rather than squeezing
+           the heading beside the status icon or reducing its type size. */
+        @media (max-width:30rem) { body { padding:clamp(8px,2.5vw,1rem); } main { padding:clamp(12px,4vw,1.35rem); } }
         @media (max-width:24rem) { .receipt-head { align-items:flex-start; } .receipt-symbol { flex-basis:2.6rem; height:2.6rem; font-size:1.3rem; } }
         @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --page:#0e2029; --paper:#18303a; --ink:#f1f7f8; --muted:#c1d5db; --line:#55727f; --action:#a1e4dc; --action-ink:#10242d; --status:#8bd9ba; } body { background:radial-gradient(circle at 90% 0%,#203e48 0,transparent 28rem),var(--page); } .receipt--waiting,.receipt--correction { --status:#f3b36f; } .receipt--changed,.receipt--collision,.receipt--unconfirmed { --status:#ffadb1; } }
         @media (forced-colors:active) { main::before,main::after { display:none; } .receipt-symbol,.site-note-wrap { border-color:CanvasText; color:CanvasText; } }
