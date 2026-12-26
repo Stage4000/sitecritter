@@ -1,4 +1,5 @@
 .site-connection {
+    container: connection-workspace / inline-size;
     --connection-gap: clamp(.85rem, 2.1vw, 1.5rem);
     --connection-tint: var(--dash-danger-paper);
     --connection-accent: var(--dash-action);
@@ -238,6 +239,12 @@
     .site-connection .connection-wait > form { margin-right: .5rem; }
     .site-connection .connection-file-values > div,
     .site-connection .connection-result { padding: .75rem; }
+}
+@container connection-workspace (max-width: 8rem) {
+    .site-connection .connection-panel { --connection-gap: min(1rem, 3cqi); }
+    .site-connection .connection-panel:not(.connection-target) { padding-inline: var(--connection-gap); }
+    .site-connection .connection-results .connection-result { padding-inline: min(.75rem, 3cqi); }
+    .site-connection .connection-actions > .connection-jump { flex-basis: 100%; gap: min(.5rem, 2cqi); }
 }
 @media (max-width: 420px) {
     .site-connection { width: calc(100% + 1rem); margin-inline: -.5rem; --connection-gap: clamp(10px, 4vw, 1rem); }
