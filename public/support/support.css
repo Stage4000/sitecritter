@@ -49,6 +49,7 @@ header #close-embed:focus-visible{outline-color:currentColor}
 
 /* The visitor frame owns these surfaces. Staff Support keeps its own theme. */
 body.site-support-visitor {
+    container:support-visitor / inline-size;
     --bg:#f8f5f6;--panel:#fff;--text:#22232d;--line:#dcd5d9;--accent:#9c1230;
     --visitor-solid:#a20e2d;--visitor-on-solid:#fff;--visitor-muted:#5b5f69;
     background-color:var(--bg);
@@ -86,15 +87,17 @@ body.site-support-visitor {
 }
 .site-support-visitor .message .meta {display:inline-block;margin-top:.25rem;color:var(--visitor-muted);font-size:.76rem}
 .site-support-visitor #message-form label {font-weight:700;font-size:.9rem}
+/* Interactive borders stay distinct from the surface, including light or dark site brands. */
+.site-support-visitor .support-widget-main :is(input,textarea,select,button) {border-color:var(--visitor-muted)}
 .site-support-visitor #message-form :is(input,textarea) {
-    width:100%;min-height:44px;padding:.7rem .8rem;border:1px solid var(--line);
+    width:100%;min-height:44px;padding:.7rem .8rem;border:1px solid var(--visitor-muted);
     border-radius:.65rem;background:var(--panel);color:var(--text);
 }
 .site-support-visitor #message-form textarea {min-height:7rem;resize:vertical}
 .site-support-visitor .support-widget-main button {border-radius:.65rem;padding:.6rem .85rem;font-weight:700}
 .site-support-visitor #message-form button[type=submit] {
     min-height:48px;padding:.65rem 1.15rem;background:var(--visitor-solid);
-    color:var(--visitor-on-solid);border-color:var(--visitor-solid);
+    color:var(--visitor-on-solid);border-color:var(--visitor-muted);
 }
 .site-support-visitor #message-form button[type=submit]:hover {filter:brightness(.9);text-decoration:none}
 .site-support-visitor .support-widget-note {color:var(--visitor-muted);font-size:.85rem;line-height:1.5}
@@ -112,6 +115,14 @@ body.site-support-visitor {
 @media(max-width:360px) {
     .site-support-visitor>header {padding:.7rem .8rem}
     .site-support-visitor .support-widget-main {padding:.65rem}
+}
+@container support-visitor (max-width:11rem) {
+    .site-support-visitor>header {padding-inline:min(.8rem, 3cqi)}
+    .site-support-visitor #status {margin-inline:min(.8rem, 2cqi);padding-inline:min(.9rem, 3cqi)}
+    .site-support-visitor .support-widget-main {padding-inline:min(.65rem, 2cqi)}
+    .site-support-visitor .support-widget-main>section {padding-inline:min(.9rem, 3cqi)}
+    .site-support-visitor .support-widget-main button,
+    .site-support-visitor #message-form button[type=submit] {padding-inline:min(.85rem, 2cqi)}
 }
 @media(forced-colors:active) {
     .site-support-visitor #status,.site-support-visitor .support-widget-main>section,

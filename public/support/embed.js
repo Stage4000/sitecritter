@@ -14,7 +14,7 @@
  const attach=()=>{
   if(fallback&&!fallback.isConnected)document.body.append(fallback);
   const dialog=document.createElement('dialog');if(typeof dialog.showModal!=='function')return;
-  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=new URL('/support/embed.css?v=visitor-polish-2',base).href;
+  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=new URL('/support/embed.css?v=visitor-reflow-focus-contrast-4',base).href;
   stylesheet.onload=()=>mount(dialog);
   // If scripts, styling, or dialog support are unavailable, the ordinary link remains usable.
   document.head.append(stylesheet);
