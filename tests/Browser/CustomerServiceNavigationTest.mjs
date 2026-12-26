@@ -2655,3 +2655,64 @@ for (const theme of ['light','dark']) test('mailbox storage warnings remain read
     assert.match(await reading.innerText(),/0 MiB of 1,024 MiB.*not a live reading/s);
     await textFits(reading);await fits(page);
 });
+
+for(const [theme,javascript] of [['dark',false],['light',true]])test('Saved HTTPS certificate records retain ordinary words and status at enlarged text '+theme,async t=>{
+ const {page}=await environment(t,{width:320,theme,javascript});
+ const record=page.locator('#saved-certificate-41');
+ const failures=[];
+ for(const [kind,label] of [['near-expiry','Recorded active'],['expired-primary','Expired on record'],['former-primary','Different hostname'],['missing-hostname','Hostname unavailable'],['unknown-date','Expiry unknown'],['failed-with-dates','Failed'],['pending-with-dates','Pending']]){
+  await page.goto(origin+'/services/19?ssl_fixture='+kind+'#ssl');
+  await record.getByText(label,{exact:true}).waitFor();
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await record.evaluate(root=>{
+    const words=[],controls=[];
+    const outer=root.getBoundingClientRect();
+    const ssl=root.closest('#ssl'),summary=ssl.closest('details').querySelector(':scope > summary');
+    const walker=document.createTreeWalker(ssl,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      // Hostnames and explicit URL identifiers are intentionally breakable.
+      const token=node.textContent.slice(0,m.index).match(/\S*$/)[0]+m[0]+node.textContent.slice(m.index+m[0].length).match(/^\S*/)[0];
+      if(parent.closest('.text-break')&&/\w\.\w/.test(token))continue;
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,.status-pill,.badge')){
+     if(!el.getClientRects().length)continue;
+     const r=el.getBoundingClientRect();if(r.right>outer.right+1||r.left<outer.left-1||r.right>innerWidth+1)controls.push({text:el.innerText,left:r.left,right:r.right});
+    }
+    const rect=summary.getBoundingClientRect();
+    return{cardWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      summaryWidth:rect.width,font:parseFloat(getComputedStyle(root).fontSize),padding:parseFloat(getComputedStyle(root).paddingInlineStart),
+      statusFont:parseFloat(getComputedStyle(root.querySelector('.status-pill,.badge')).fontSize)};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({kind,width,scale,...report});
+   assert.equal(report.font,scale===200?32:16);
+   assert.ok(Math.abs(report.statusFont-(scale===200?23.36:11.68))<.02);
+   if(scale===100||width>=768){
+    const originalWidth=({320:202.8125,390:272.8125,768:516.40625,1440:849.21875})[width];
+    assert.ok(Math.abs(report.cardWidth-originalWidth)<1,'Ordinary card widths remain unchanged');
+    assert.equal(report.padding,scale===200?32:16);
+   }
+  }
+  assert.doesNotMatch(await record.innerHTML(),/Synthetic renewal worker diagnostic|backend-state\.log/);
+  if(kind==='near-expiry'){
+   const review=record.getByRole('region',{name:'Recorded expiry review'});
+   assert.match(await review.innerText(),/Within 6 days of the saved expiry/);
+   assert.match(await review.innerText(),/does not verify live HTTPS or confirm that renewal is scheduled/);
+   const dns=record.getByRole('link',{name:'Review DNS for first.example.invalid'});
+   assert.equal(await dns.getAttribute('href'),'/services/19#connected-domain-21');
+   await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+   await page.waitForLoadState('load');await dns.focus();await dns.and(page.locator(':focus')).waitFor({state:'visible'});
+   await Promise.all([page.waitForURL(origin+'/services/19#connected-domain-21'),page.keyboard.press('Enter')]);
+   await page.locator('#connected-domain-21').waitFor({state:'visible'});
+  }
+  if(kind==='former-primary')assert.equal(await record.getByRole('link',{name:'Review current domain'}).getAttribute('href'),'/services/19#connected-domain-21');
+  if(kind==='failed-with-dates'||kind==='pending-with-dates')assert.doesNotMatch(await record.innerText(),/Issued:|Expires:|Recorded expiry:/);
+ }
+ assert.deepEqual(failures,[]);
+});

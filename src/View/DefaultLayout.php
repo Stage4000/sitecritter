@@ -113,7 +113,7 @@ final class DefaultLayout
     <title><?= self::escape($layoutSupportInbox ? 'Support inbox | ' . ($platformDisplayName ?? $layoutAppLabel) : $documentTitle) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/assets/app.css?v=reflow-20261214" rel="stylesheet">
-    <link href="/assets/panel-product.css?v=workspace-reflow-20261225" rel="stylesheet">
+    <link href="/assets/panel-product.css?v=workspace-certificate-layout-20261225-2" rel="stylesheet">
     <?php if ($layoutSupportInbox): ?>
         <link href="/support/inbox.css?v=red-support-20261211" rel="stylesheet">
     <?php endif; ?>
