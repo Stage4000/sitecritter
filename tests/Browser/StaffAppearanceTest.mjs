@@ -651,3 +651,93 @@ test('Dashboard incidents and failed jobs remain usable together without scripts
         }
     }
 });
+
+for(const kind of ['certificate','domain'])for(const theme of ['light','dark'])test('expiry review count stays inside its outline '+kind+' '+theme,async t=>{
+    const context=await browser.newContext({viewport:{width:320,height:950},javaScriptEnabled:false,colorScheme:theme});
+    t.after(()=>context.close());
+    const origin='https://staff-expiry-count.example.test';
+    const path=kind==='domain'?'/admin/domains/expiring':'/admin/certificates/expiring';
+    const fixture=fileURLToPath(new URL('./expiry-review-count-fixture.php',import.meta.url));
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());assert.equal(request.method(),'GET');
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({body:bootstrap,contentType:'text/css'});
+        assert.equal(url.origin,origin);
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'application/javascript':'image/webp'});
+        assert.equal(url.pathname,path);
+        const result=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,JSON.stringify(Object.fromEntries(url.searchParams)),'many',kind],{encoding:'utf8'}));
+        return route.fulfill({status:result.status,contentType:'text/html',body:result.body});
+    });
+    const page=await context.newPage();
+    await page.goto(origin+path);
+    const count=page.locator('.expiry-review-count');
+    const label=kind==='domain'?'saved domains in this view':'saved certificates in this view';
+    assert.equal(await count.innerText(),'12345');
+    assert.equal(await count.getAttribute('aria-label'),'12345 '+label);
+    const metrics=()=>count.evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        const range=document.createRange();range.selectNodeContents(el);
+        const text=range.getBoundingClientRect();
+        const description=el.nextElementSibling.getBoundingClientRect();
+        return {width:box.width,height:box.height,font:getComputedStyle(el).fontSize,left:text.left-box.left,
+            right:box.right-text.right,countBottom:box.bottom,descriptionTop:description.top,
+            columns:getComputedStyle(el.parentElement).gridTemplateColumns,over:document.documentElement.scrollWidth>innerWidth};
+    });
+    for(const [width,scale] of [[320,100],[390,100],[768,100],[1440,100],[320,200],[390,200],[768,200],[1024,200],[1440,200]]){
+        await page.setViewportSize({width,height:950});
+        await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        const geometry=await metrics();
+        assert.ok(geometry.left>=8&&geometry.right>=8,'Every digit must stay comfortably inside the outline: '+JSON.stringify({width,scale,geometry}));
+        assert.equal(geometry.font,scale===200?'48px':'24px');
+        assert.equal(geometry.over,false);
+        if(width===1024&&scale===200)assert.ok(geometry.descriptionTop>=geometry.countBottom,'Overview stacks when actual workspace shrinks');
+        if(width===1440||width===768)assert.notEqual(geometry.columns,'none','Wide overview remains side by side');
+    }
+    await page.setViewportSize({width:320,height:950});
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    const root=page.locator('.site-expiry-review');
+    assert.doesNotMatch(await root.innerText(),/PRIVATE DIAGNOSTIC|PRIVATE DETAILS|PRIVATE DELIVERY HOLD|PRIVATE REGISTRAR DIAGNOSTIC|foreign\.example/);
+    if(kind==='certificate'){
+        const records=page.getByRole('region',{name:'Certificates to review'});
+        const first=records.locator('article').first();
+        assert.match(await first.innerText(),/Certificate #9/);
+        assert.match(await first.innerText(),/Website delivery is on hold/);
+        assert.match(await first.innerText(),/Renewal job recorded; outcome not confirmed/);
+        assert.equal(await first.getByRole('link',{name:'Review renewal job #33',exact:true}).getAttribute('href'),'/admin/jobs/33');
+        assert.equal(await first.getByRole('link',{name:'Review pending renewal job #34',exact:true}).getAttribute('href'),'/admin/jobs/34');
+        const field=page.getByRole('searchbox',{name:'Find by certificate number'});
+        await field.fill('#10');await field.press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('certificate')==='#10'&&url.hash==='#certificate-results');
+        await page.waitForLoadState('load');await records.and(page.locator(':focus')).waitFor({state:'visible'});
+        assert.equal(await count.innerText(),'1');
+        assert.match(await records.innerText(),/Expiry unverified/);
+        assert.equal(await records.locator('time').count(),0);
+        assert.equal(await records.getByRole('link',{name:'Review service #1',exact:true}).getAttribute('href'),'/admin/services/1#certificate-10');
+    }else{
+        const filters=page.getByRole('navigation',{name:'Domain expiry filters'});
+        await filters.getByRole('link',{name:'No saved expiry date',exact:true}).press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('view')==='missing');
+        assert.equal(await count.innerText(),'1');
+        const record=root.locator('.expiry-review-record');
+        assert.equal(await record.count(),1);
+        assert.match(await record.innerText(),/missing-date\.example\.invalid/);
+        assert.equal(await record.locator('time').count(),0);
+        assert.equal(await record.locator('a[href="/admin/services/10#domain-8"]').count(),1);
+    }
+    assert.equal(await count.getAttribute('aria-label'),'1 '+label);
+    for(const [width,scale] of [[320,100],[1440,100],[320,200],[1440,200]]){
+        await page.setViewportSize({width,height:950});await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        const geometry=await metrics();
+        assert.equal(geometry.width,scale===200?112:56,'Short counts retain original square');
+        assert.equal(geometry.height,scale===200?112:56);
+        assert.equal(geometry.over,false);
+    }
+    if(kind==='certificate'){
+        await page.getByRole('link',{name:'Clear lookup',exact:true}).press('Enter');
+        await page.waitForURL(origin+path+'#certificate-results');
+    }else{
+        await page.getByRole('navigation',{name:'Domain expiry filters'}).getByRole('link',{name:'Due or passed on record',exact:true}).press('Enter');
+        await page.waitForURL(origin+path);
+    }
+    assert.equal(await count.innerText(),'12345');
+});
