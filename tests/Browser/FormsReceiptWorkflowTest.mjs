@@ -51,8 +51,8 @@ function startFixture(t) {
     };
 }
 
-async function environment(t, { width, javascript }) {
-    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript });
+async function environment(t, { width, javascript, colorScheme }) {
+    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript, ...(colorScheme ? {colorScheme} : {}) });
     context.setDefaultTimeout(8000);
     t.after(() => context.close());
     const fixture = startFixture(t);
@@ -1914,4 +1914,122 @@ for(const [width,scale,theme,javascript] of [[320,'200%','dark',false],[390,'200
   assert.doesNotMatch(await page.locator('main').innerText(),/Synthetic sender|Synthetic second sender|A disposable .*test message/);
  }
  assert.equal(submissions.length,3);assert.deepEqual(unexpected,[]);
+});
+
+for (const colorScheme of ['light','dark']) test('Native retention preview keeps exact counts and readable controls ('+colorScheme+')', {timeout:120000}, async t=>{
+ for(const [width,scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]){
+  const {page,fixture,controls,unexpected}=await environment(t,{width,javascript:false,colorScheme});
+  const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
+  controls.enlargeText=scale===2;
+  for(const [stage,query] of [['fresh',''],['counted','?before=2026-12-06'],['empty','?before=2026-11-01'],['invalid','?before=2099-12-06']]){
+   assert.equal((await page.goto(inbox+'/retention-preview'+query)).status(),stage==='invalid'?422:200);
+   assert.equal(await page.getByRole('heading',{name:'Preview older messages',exact:true}).count(),1);
+   assert.equal(await page.locator('.site-workspace form[method=post]').count(),0);
+   if(stage==='empty'){
+    assert.deepEqual(await page.locator('.site-workspace dd').allTextContents(),['0','0','0','0','0','0','0']);
+    assert.equal(await page.getByRole('link',{name:'View older inbox messages',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'View older archived messages',exact:true}).count(),0);
+   }
+   if(stage==='invalid'){
+    assert.match(await page.locator('.site-workspace [role=alert]').innerText(),/Choose a valid cutoff date/);
+    assert.equal(await page.locator('#retention-counts').count(),0);
+   }
+   if(stage==='counted')assert.deepEqual(await page.locator('.site-workspace dd').allTextContents(),['27','26','1','1','26','26','0']);
+   const data=await page.locator('.site-workspace').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const p=node.parentElement;if(!p?.getClientRects().length||p.closest('[hidden],script,style,option,.visually-hidden'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      const edge=(p.closest('h1,h2,h3,h4,dt,dd,.card,button,a,.alert')||root).getBoundingClientRect();
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1||rects.some(r=>r.left<edge.left-1||r.right>edge.right+1||r.left<0||r.right>innerWidth))words.push([m[0],p.tagName,p.className,Math.round(p.getBoundingClientRect().width),parseFloat(getComputedStyle(p).fontSize),Math.round(edge.width)]);
+     }
+    }
+    for(const el of root.querySelectorAll('input:not([type=hidden]),select,button,a')){
+     const r=el.getBoundingClientRect(),edge=(el.closest('.card')||root).getBoundingClientRect();
+     if(r.width&&(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1))outside.push([el.id||el.className,Math.round(r.width),Math.round(edge.width)]);
+    }
+    return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth};
+   });
+   assert.deepEqual(data,{words:[],outside:[],overflow:0},JSON.stringify({stage,width,scale,colorScheme}));
+   const observed=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:query.slice(1)});
+   assert.deepEqual(observed.state,seeded.state);
+  }
+  await page.locator('#retention-before').fill('2026-12-06');
+  const button=page.getByRole('button',{name:'Preview message counts',exact:true});
+  await button.focus();
+  assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+  await Promise.all([page.waitForURL(inbox+'/retention-preview?before=2026-12-06'),page.keyboard.press('Enter')]);
+  assert.deepEqual(await page.locator('.site-workspace dd').allTextContents(),['27','26','1','1','26','26','0']);
+  assert.equal(await page.getByRole('link',{name:'View older archived messages',exact:true}).getAttribute('href'),'/services/10/forms?view=archived&received_through=2026-12-05');
+  assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms/retention-preview',queryString:'before=2026-12-06',customer:1})).state,seeded.state);
+  assert.equal((await fixture({method:'GET',path:'/services/10/forms/retention-preview',queryString:'before=2026-12-06',customer:2})).status,404);
+  assert.deepEqual(unexpected,[]);
+ }
+});
+
+for(const theme of ['light','dark'])test('Owner retention preview keeps exact grouped counts and ordinary words readable at enlarged text '+theme,{timeout:30000},async t=>{
+ const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+ const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
+ const failures=[],posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url());});
+ await page.emulateMedia({colorScheme:theme});
+ const audit=async state=>{
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[1440,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await page.locator('.site-messages').evaluate(root=>{
+    const outer=root.getBoundingClientRect(),words=[],controls=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option,.site-navigation')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,input:not([type=hidden]),select,summary')){
+     if(!el.getClientRects().length||el.closest('.site-navigation')||el.closest('details:not([open])')&&!el.closest('summary'))continue;
+     const r=el.getBoundingClientRect();if(r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth+1)controls.push({text:el.innerText||el.id,left:r.left,right:r.right});
+    }
+    const heading=root.querySelector('h1'),header=root.querySelector('header'),child=header.firstElementChild.getBoundingClientRect(),back=header.querySelector('a').getBoundingClientRect();
+    const folder=root.querySelector('[aria-labelledby="retention-folder-counts"]')?.getBoundingClientRect(),alert=root.querySelector('[aria-labelledby="retention-alert-counts"]')?.getBoundingClientRect();
+    return{contentWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      headingFont:parseFloat(getComputedStyle(heading).fontSize),cardPadding:parseFloat(getComputedStyle(root.querySelector('.card-body')).paddingInlineStart),
+      stacked:back.top>=child.bottom-1,headerTextWidth:child.width,
+      groupsSideBySide:folder&&alert&&folder.x<alert.x&&Math.abs(folder.y-alert.y)<1};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({state,width,scale,...report});
+   assert.ok(Math.abs(report.headingFont-(scale===200?52.8:width===1440?36:26.4))<.1,'Heading font stays unchanged');
+   const expectedStack=width===320||scale===200&&width<=768;
+   assert.equal(report.stacked,expectedStack,'Header wraps only when the title needs the space');
+   if(!expectedStack){const originalWidth=scale===200?382.375:width===390?124.203125:910.203125;assert.ok(Math.abs(report.headerTextWidth-originalWidth)<1,'Existing side-by-side header width stays unchanged');}
+   if(scale===100||width!==320)assert.ok(Math.abs(report.cardPadding-(scale===200?(width<768?35.2:44.8):width===1440?22.4:17.6))<.1,'Ordinary count card gutters unchanged');
+   if(state!=='cutoff')assert.equal(report.groupsSideBySide,width===1440,'Two count groups retain their normal layout');
+  }
+ };
+ await page.goto(inbox);
+ await page.locator('summary[aria-label="Message tools"]').press('Enter');
+ await page.getByRole('link',{name:'Preview older messages',exact:true}).press('Enter');
+ await page.waitForURL(inbox+'/retention-preview');
+ await audit('cutoff');
+ const date=page.getByLabel('Count messages received before',{exact:true});
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await date.fill('2026-12-06');
+ await Promise.all([page.waitForURL(inbox+'/retention-preview?before=2026-12-06'),page.getByRole('button',{name:'Preview message counts',exact:true}).press('Enter')]);
+ const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
+ await counts.waitFor();
+ assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26','26','0']);
+ assert.match(await counts.innerText(),/Two views of the same older messages/);
+ assert.doesNotMatch(await counts.innerText(),/Sample visitor|sample-visitor|555-0100|LongMessageWord/);
+ assert.equal(await counts.getByRole('link',{name:'View older archived messages'}).getAttribute('href'),'/services/10/forms?view=archived&received_through=2026-12-05');
+ await audit('counts');
+ await date.fill('2026-11-01');
+ await Promise.all([page.waitForURL(inbox+'/retention-preview?before=2026-11-01'),page.getByRole('button',{name:'Preview message counts',exact:true}).press('Enter')]);
+ const zero=page.getByRole('region',{name:'Saved messages before 2026-11-01'});
+ await zero.waitFor();assert.deepEqual(await zero.locator('dd').allTextContents(),['0','0','0','0','0','0','0']);
+ assert.equal(await zero.getByRole('link',{name:/View older/}).count(),0);
+ await audit('zero');
+ assert.match(await page.locator('main').innerText(),/Nothing is deleted/);
+ assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-11-01'})).state,seeded.state);
+ assert.deepEqual(posts,[]);assert.deepEqual(unexpected,[]);
+ assert.deepEqual(failures,[]);
 });
