@@ -7,6 +7,7 @@ import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {registerDirectoryCases} from './website-directory-cases.mjs';
+import {registerMailboxActionCases} from './mailbox-action-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const origin='https://navigation.example.test';
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
@@ -14,6 +15,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
 registerDirectoryCases(() => browser);
+registerMailboxActionCases(() => browser);
 async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,blankMx=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
@@ -482,7 +484,7 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
         assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id+' mailbox-password-hint-'+id);
         const cdp=await context.newCDPSession(page);const {root}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#mailbox-password-'+id});const ax=await cdp.send('Accessibility.getPartialAXTree',{nodeId,fetchRelatives:false});
         assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address+' Use 10 to 72 bytes. Some characters use more than one byte.');await cdp.detach();
-        for(const name of ['Update password for '+address,access+' mailbox '+address,'Save autoresponder for '+address]) {
+        for(const name of ['Update password for '+address,access+' mailbox '+address,'Save automatic reply for '+address]) {
             const action=mailbox.getByRole('button',{name,exact:true});await action.focus();
             assert.equal(await action.evaluate(el=>el===document.activeElement),true);assert.ok((await action.boundingBox()).height>=44);
             assert.equal(await action.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
@@ -490,7 +492,7 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
             assert.equal(await action.evaluate(el=>el.form.method),'post');
             assert.equal(await action.evaluate(el=>el.form.querySelector('[name=_csrf]').value),'synthetic-navigation-token');
         }
-        const responder=mailbox.getByLabel('Enable autoresponder',{exact:true});await responder.focus();await page.keyboard.press('Space');assert.equal(await responder.isChecked(),true);
+        const responder=mailbox.getByLabel('Enable automatic reply',{exact:true});await responder.focus();await page.keyboard.press('Space');assert.equal(await responder.isChecked(),true);
     }
     await fits(page);await readable(page);
     if(process.env.CUSTOMER_SERVICE_SCREENSHOTS){mkdirSync(process.env.CUSTOMER_SERVICE_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.CUSTOMER_SERVICE_SCREENSHOTS,`email-${width}-${theme}.png`),fullPage:true});}
@@ -627,7 +629,7 @@ for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1200, 'dark']]) te
     await password.fill('unsent-local-password');
     await actions.nth(1).locator('summary').press('Enter');
     assert.equal(await password.inputValue(), 'unsent-local-password');
-    assert.equal(await mailbox.getByRole('button', {name:'Save autoresponder for info@first.example.invalid'}).isVisible(), true);
+    assert.equal(await mailbox.getByRole('button', {name:'Save automatic reply for info@first.example.invalid'}).isVisible(), true);
     if (width === 320) await page.locator('html').evaluate(element => element.style.fontSize = '200%');
     await fits(page);
 });
@@ -2590,4 +2592,64 @@ for(const [width,theme,javascript] of [[320,'dark',false],[1440,'light',true]]) 
     await page.goto(origin+'/dashboard?updates_fixture=1&empty_websites_fixture=support');
     assert.equal(await region.count(),0);
     assert.equal(await page.getByText('Unknown timestamp update',{exact:true}).count(),0);
+});
+
+for (const theme of ['light','dark']) test('mailbox storage warnings remain readable with enlarged text '+theme,async t=>{
+    const {page}=await environment(t,{width:320,theme,javascript:false,mailboxStorageFixture:'near'});
+    const review=page.getByRole('region',{name:'Mailbox storage to review',exact:true});
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    const capacity=active.getByLabel('Recorded mailbox capacity',{exact:true});
+    const textFits=async locator=>{
+        const result=await locator.evaluate(root=>{
+            const fragments=[];
+            const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+            while(walker.nextNode()){
+                const node=walker.currentNode;
+                if(!node.parentElement.checkVisibility()||node.parentElement.closest('time'))continue;
+                for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                    const range=document.createRange();range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                    const rects=[...range.getClientRects()].filter(rect=>rect.width>0&&rect.height>0);
+                    if(new Set(rects.map(rect=>Math.round(rect.y))).size>1)fragments.push(match[0]);
+                }
+            }
+            const box=root.getBoundingClientRect();
+            return {fragments,overflows:box.left<0||box.right>innerWidth+1||root.scrollWidth>root.clientWidth+2};
+        });
+        assert.deepEqual(result,{fragments:[],overflows:false});
+    };
+    await page.goto(origin+'/services/11#saved-mailboxes');
+    assert.match(await review.innerText(),/1 mailbox has a recent saved storage warning/);
+    assert.ok(await capacity.getByText('Near the mailbox limit when measured',{exact:true}).isVisible());
+    assert.match(await capacity.innerText(),/does not confirm a delivery problem/);
+    assert.match(await suspended.innerText(),/no verified measurement saved/);
+    const reading=active.getByText(/Recorded storage use:/);
+    const open=review.getByRole('link',{name:'Show mailboxes with storage warnings',exact:true});
+    for(const [width,scale] of [[320,100],[390,100],[768,100],[1440,100],[320,200],[390,200],[768,200],[1440,200]]){
+        await page.setViewportSize({width,height:950});
+        await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        await textFits(review);await textFits(capacity);await textFits(reading);
+        assert.ok((await open.boundingBox()).height>=44);
+        await fits(page);
+        if(scale===100||width>=768){
+            assert.equal(await review.evaluate(el=>getComputedStyle(el).paddingInlineStart),scale===100?'16px':'32px');
+        }
+    }
+    await page.setViewportSize({width:320,height:950});
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    await follow(page,open,origin+'/services/11?mailbox_storage=review#saved-mailboxes');
+    assert.equal(await active.count(),1);assert.equal(await suspended.count(),0);
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    await textFits(review);await textFits(capacity);
+    const clear=review.getByRole('link',{name:'Clear storage review filter',exact:true});
+    await clearFromFocusedFragment(page,page.locator('#saved-mailboxes'),clear,origin+'/services/11#saved-mailboxes');
+    await suspended.waitFor({state:'visible'});
+    await page.goto(origin+'/services/11?storage_fixture=stale#saved-mailboxes');
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.match(await reading.innerText(),/less than 0.1 MiB of 1,024 MiB.*more than 24 hours old/s);
+    assert.equal(await capacity.count(),0);await textFits(reading);
+    await page.goto(origin+'/services/11?storage_fixture=fresh#saved-mailboxes');
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.match(await reading.innerText(),/0 MiB of 1,024 MiB.*not a live reading/s);
+    await textFits(reading);await fits(page);
 });
