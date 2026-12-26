@@ -800,3 +800,253 @@ for (const theme of ['light','dark']) test('Native member downloads keep exact g
     assert.equal(denied.status(),404);assert.doesNotMatch(await denied.text(),/Maya|Standalone practice guide/);
     assert.deepEqual(JSON.parse(fixture('stats')),baseline);assert.equal(e.responses.length,postCount);
 });
+for(const js of [false,true]) test('Signed-in member resource cards keep full-size titles intact at doubled text (JS '+js+')',{timeout:45000},async t=>{
+    const e=await environment(t,320,js?'dark':'light',js),{page,origin,fixture}=e;
+    const path=await add(e);
+    await page.goto(origin+path+'/access');
+    for(const [key,days] of [['page:100:1','7'],['pdf:101','30']]){
+        await page.locator('input[name="picked[]"][value="'+key+'"]').check();
+        await page.locator('select[name="rows['+key+'][days]"]').selectOption(days);
+    }
+    await keyboard(page,page.getByRole('button',{name:'Review changes',exact:true}));
+    await page.getByRole('heading',{name:'Review access changes',exact:true}).waitFor();
+    await confirm(e);
+    await page.goto(origin+path+'/code');
+    await keyboard(page,page.getByRole('button',{name:'Issue sign-in code',exact:true}));
+    const code=await page.getByLabel('New sign-in code',{exact:true}).inputValue();
+    const portal=await page.getByLabel('My access link',{exact:true}).inputValue();
+    const visitorContext=await e.fresh(),visitor=await visitorContext.newPage(),requests=[];
+    visitor.on('request',req=>requests.push({method:req.method(),url:req.url()}));
+    await visitor.goto(portal);
+    await visitor.getByLabel('Sign-in code',{exact:true}).fill(code);
+    await keyboard(visitor,visitor.getByRole('button',{name:'Sign in',exact:true}));
+    const link=visitor.getByRole('link',{name:'Published drawing lesson',exact:true});
+    await link.waitFor();
+    const before=JSON.parse(fixture('stats'));
+    const titles=()=>visitor.locator('.member-list a').evaluateAll(links=>links.map(a=>[a.textContent.trim(),a.getAttribute('href')]));
+    const expiry=()=>visitor.locator('.member-list .member-quiet').allTextContents();
+    const original=await titles(),dates=await expiry();
+    assert.equal(original.length,2);
+    assert.equal(dates.length,2);assert.ok(dates.every(date=>/^Available until .* UTC$/.test(date)));
+    const failures=[];
+    const measure=async label=>{
+        for(const scale of [1,2])for(const width of [320,390,768,1440]){
+            await visitor.setViewportSize({width,height:950});
+            await visitor.evaluate(scale=>document.documentElement.style.fontSize=scale*100+'%',scale);
+            const result=await visitor.locator('.member-shell').evaluate(root=>{
+                const nodes=[...root.querySelectorAll('.member-card,.member-action-bar,.member-crumb')];
+                let count=0;
+                const broken=[],clipped=[];
+                for(const element of nodes){
+                    const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT);
+                    let node;
+                    while(node=walker.nextNode()){
+                        const parent=node.parentElement;
+                        if(!parent.getClientRects().length||getComputedStyle(parent).visibility==='hidden'||parent.closest('script,style'))continue;
+                        for(const word of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                            const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+                            const boxes=[...range.getClientRects()];if(!boxes.length)continue;count++;
+                            if(new Set(boxes.map(box=>Math.round(box.y))).size>1)broken.push(word[0]);
+                        }
+                    }
+                    for(const control of element.querySelectorAll('a,button'))if(control.getClientRects().length){
+                        const box=control.getBoundingClientRect();
+                        if(box.left<-1||box.right>innerWidth+1)clipped.push(control.textContent.slice(0,35));
+                    }
+                }
+                const resourceCards=[...root.querySelectorAll(':scope > section.member-card')];
+                return {count,broken,clipped,width:document.documentElement.scrollWidth,
+                    font:parseFloat(getComputedStyle(root).fontSize),
+                    padding:resourceCards.map(card=>parseFloat(getComputedStyle(card).paddingInlineStart)),
+                    linkFont:resourceCards[0]?parseFloat(getComputedStyle(resourceCards[0].querySelector('a')).fontSize):null};
+            });
+            const labelAt=label+' '+width+'px at '+scale*100+'%';
+            assert.ok(result.count>=9,labelAt);
+            if(result.broken.length)failures.push([labelAt,result.broken]);
+            assert.deepEqual(result.clipped,[],labelAt);
+            assert.equal(result.width,width,labelAt);
+            assert.equal(result.font,16*scale,labelAt);
+            if(label==='library'){
+                assert.equal(result.linkFont,16*scale,labelAt);
+                assert.deepEqual(await titles(),original);
+                assert.deepEqual(await expiry(),dates);
+                if(!result.broken.length&&width===320&&scale===2)assert.deepEqual(result.padding,[16,16],labelAt);
+                if(width===320&&scale===1)assert.deepEqual(result.padding,[20,20],labelAt);
+            }
+        }
+    };
+    await measure('library');
+    assert.ok(!(await visitor.content()).includes(code),'raw test code absent after sign-in');
+    await keyboard(visitor,link);
+    await visitor.getByRole('heading',{name:'Published drawing lesson',exact:true}).waitFor();
+    assert.match(await visitor.locator('main').innerText(),/PRIVATE CURRENT LESSON/);
+    assert.doesNotMatch(await visitor.locator('main').innerText(),/PRIVATE DRAFT MUST STAY PRIVATE/);
+    await measure('private-page');
+    assert.deepEqual(failures,[]);
+    assert.deepEqual(JSON.parse(fixture('stats')),before);
+    assert.equal(requests.filter(r=>r.method==='POST').length,1);
+    assert.ok(requests.every(r=>new URL(r.url).origin===origin));
+});
+
+
+for(const [width,scale,theme,js] of [[320,'200%','dark',false],[390,'200%','light',true],[320,'100%','light',true],[390,'100%','dark',true],[1200,'100%','light',false],[768,'200%','dark',true],[1200,'200%','light',false]])test('Private member entry and library keep art clear of ordinary text at '+width+'px '+scale,{timeout:45000},async t=>{
+ const e=await environment(t,width,theme,js),{page,origin,fixture}=e;
+ const path=await add(e);await choose(e,path);await confirm(e);
+ await page.goto(origin+path+'/code');
+ await keyboard(page,page.getByRole('button',{name:'Issue sign-in code',exact:true}));
+ const code=await page.getByLabel('New sign-in code',{exact:true}).inputValue(),portal=await page.getByLabel('My access link',{exact:true}).inputValue();
+ const visitorContext=await e.fresh(),visitor=await visitorContext.newPage(),requests=[];
+ visitor.on('request',r=>requests.push({method:r.method(),url:r.url()}));
+ await visitor.goto(portal);
+ const intro=visitor.locator('.member-intro');
+ const check=async()=>{
+  await visitor.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+  await visitor.evaluate(()=>document.fonts.ready);
+  await intro.locator('img').evaluate(img=>img.decode());
+  const result=await intro.evaluate(root=>{
+   const copy=root.querySelector('.member-intro-copy'),image=root.querySelector('.member-guide'),bounds=root.getBoundingClientRect(),art=image.getBoundingClientRect(),style=getComputedStyle(root);
+   const contentWidth=root.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+   const fragments=[],overlaps=[];
+   const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+   const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+   const opaqueOverlap=rect=>{
+    const left=Math.max(rect.left,art.left),right=Math.min(rect.right,art.right),top=Math.max(rect.top,art.top),bottom=Math.min(rect.bottom,art.bottom);
+    if(left>=right||top>=bottom)return false;
+    for(let y=Math.ceil(top);y<bottom;y+=2)for(let x=Math.ceil(left);x<right;x+=2){
+     const px=Math.floor((x-art.left)*canvas.width/art.width),py=Math.floor((y-art.top)*canvas.height/art.height);
+     if(pixels[(py*canvas.width+px)*4+3]>100)return true;
+    }
+    return false;
+   };
+   for(const element of copy.children){
+    const node=element.firstChild;
+    for(const word of node.textContent.matchAll(/[A-Za-z]+/g)){
+     const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+     const rects=[...range.getClientRects()],wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+     if(rects.length>1&&wordWidth<=contentWidth)fragments.push({word:word[0],rectCount:rects.length,wordWidth,contentWidth});
+     if(rects.some(opaqueOverlap))overlaps.push(word[0]);
+    }
+   }
+   return {fragments,overlaps,copyWidth:copy.clientWidth,contentWidth,headingFont:getComputedStyle(copy.querySelector('h1')).fontSize,artPosition:getComputedStyle(image).position,artWidth:art.width,copyBottom:copy.getBoundingClientRect().bottom,artTop:art.top,card:[bounds.left,bounds.right],viewport:innerWidth};
+  });
+  assert.deepEqual(result.fragments,[],'Ordinary member heading/guidance must not fragment: '+JSON.stringify(result));
+  assert.deepEqual(result.overlaps,[],'Opaque illustration must not cover ordinary member guidance: '+JSON.stringify(result));
+  if(scale==='200%'&&width<1200){
+   assert.equal(result.artPosition,'relative');
+   assert.ok(result.artTop>=result.copyBottom,'Constrained illustration occupies its own row: '+JSON.stringify(result));
+  }else{
+   assert.equal(result.artPosition,width===320?'absolute':'relative');
+   assert.ok(result.artTop<result.copyBottom,'Ordinary layout retains its original illustration placement: '+JSON.stringify(result));
+  }
+  assert.equal(result.headingFont, width<=620
+   ?(scale==='200%'?'57.6px':Math.min(41.6,Math.max(28.8,width*.09))+'px')
+   :(scale==='200%'?'64px':'52.8px'));
+  assert.ok(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ };
+ assert.doesNotMatch(await visitor.locator('main').innerText(),/Published drawing lesson|Standalone practice guide|PRIVATE CURRENT LESSON/);
+ assert.equal(await visitor.getByRole('heading',{name:'My access',exact:true}).count(),1);
+ await check();
+ const codeField=visitor.getByLabel('Sign-in code',{exact:true});
+ assert.equal(await codeField.getAttribute('type'),'password');
+ if(js){
+  await codeField.fill('synthetic-code-check');
+  const toggle=visitor.getByRole('button',{name:'Show code',exact:true});
+  await keyboard(visitor,toggle);assert.equal(await codeField.getAttribute('type'),'text');
+  await keyboard(visitor,visitor.getByRole('button',{name:'Hide code',exact:true}));assert.equal(await codeField.getAttribute('type'),'password');
+ }
+ await codeField.fill(code);
+ const before=(await visitorContext.cookies()).find(c=>c.name==='PHPSESSID').value;
+ await keyboard(visitor,visitor.getByRole('button',{name:'Sign in',exact:true}));
+ const privatePage=visitor.getByRole('link',{name:'Published drawing lesson',exact:true});await privatePage.waitFor();
+ assert.notEqual((await visitorContext.cookies()).find(c=>c.name==='PHPSESSID').value,before);
+ assert.ok(!await visitor.locator('main').innerText().then(text=>text.includes(code)));
+ await check();
+ assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>new URL(r.url).pathname),[new URL(portal).pathname]);
+ assert.ok(requests.every(r=>new URL(r.url).origin===origin));
+ const anonymous=await e.fresh();
+ assert.equal((await anonymous.request.get(origin+new URL(portal).pathname+'/pages/100')).status(),404);
+ assert.doesNotMatch(await visitor.locator('main').innerText(),/PRIVATE DRAFT MUST STAY PRIVATE/);
+});
+
+for(const theme of ['light','dark'])test('Failed member request recovery keeps the exact operation readable without retry '+theme,{timeout:90000},async t=>{
+    for(const [width,scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]){
+        for(const stage of ['create','code']){
+            const e=await environment(t,width,theme,false),{page,origin,fixture,responses,context}=e;
+            const name='Professional workshop member';
+            let path=base,original;
+            if(stage==='create'){
+                await page.goto(origin+base);
+                await page.getByLabel('Member name',{exact:true}).fill(name);
+                original=await formData(page,'form[action$="/members"][method="post"]');
+            }else{
+                path=await add(e,name);
+                await page.goto(origin+path+'/code');
+                original=await formData(page,'form[action$="/code"]');
+            }
+            const before=JSON.parse(fixture('stats')),start=responses.length;
+            fixture('fail-audit');
+            await page.getByRole('button',{name:stage==='create'?'Add member':'Issue sign-in code',exact:true}).press('Enter');
+            const retry=page.getByRole('button',{name:'Retry the same request',exact:true});
+            await retry.waitFor();
+            assert.equal(responses.at(-1).status,503);
+            assert.equal(responses.length,start+1);
+            assert.deepEqual(JSON.parse(fixture('stats')),before);
+            const retained=await formData(page,'.pm-panel form');
+            assert.equal(retained.operation,original.operation);
+            assert.equal(retained.action,original.action);
+            assert.equal(await retry.locator('..').getAttribute('action'),path+(stage==='code'?'/code':''));
+            if(stage==='create'){
+                assert.equal(retained.name,name);
+                assert.equal(await page.getByText('Retained member name: '+name,{exact:true}).count(),1);
+            }
+            assert.equal(await page.getByLabel('New sign-in code',{exact:true}).count(),0);
+            assert.doesNotMatch(await page.locator('main').innerText(),/PRIVATE SYNTHETIC ERROR|[a-f0-9]{64}/);
+            await page.evaluate(scale=>document.documentElement.style.fontSize=scale*100+'%',scale);
+            const issues=await page.locator('.paid-member-workspace').evaluate(root=>{
+                const issues=[];
+                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+                let node;
+                while((node=walker.nextNode())){
+                    const el=node.parentElement;
+                    if(!el?.getClientRects().length||el.closest('[hidden],script,style,option,.visually-hidden,nav'))continue;
+                    const edge=(el.closest('.pm-panel,button,a')||root).getBoundingClientRect();
+                    for(const word of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();
+                        range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+                        const rects=[...range.getClientRects()].filter(rect=>rect.width&&rect.height);
+                        if(new Set(rects.map(rect=>Math.round(rect.y))).size>1||rects.some(rect=>rect.left<edge.left-1||rect.right>edge.right+1))
+                            issues.push(word[0]);
+                    }
+                }
+                for(const el of root.querySelectorAll('.pm-panel button,.pm-panel a')){
+                    const rect=el.getBoundingClientRect(),edge=el.closest('.pm-panel').getBoundingClientRect();
+                    if(rect.width&&(rect.left<edge.left-1||rect.right>edge.right+1||rect.right>innerWidth+1))
+                        issues.push(el.textContent.trim());
+                }
+                if(document.documentElement.scrollWidth>innerWidth)issues.push('document overflow');
+                return issues;
+            });
+            assert.deepEqual(issues,[],width+'px / '+scale+' / '+stage);
+            const current=page.getByRole('link',{name:'Check current state in a new tab'});
+            assert.equal(await current.getAttribute('href'),path);
+            assert.equal(await current.getAttribute('target'),'_blank');
+            assert.equal(await current.getAttribute('rel'),'noopener');
+            if(width===320&&scale===2){
+                await current.focus();
+                assert.ok(await current.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().height>=44));
+                const popupPromise=page.waitForEvent('popup');
+                await current.press('Enter');
+                const popup=await popupPromise;
+                await popup.waitForURL(origin+path);
+                await popup.waitForLoadState('load');
+                assert.equal(await popup.getByLabel('New sign-in code',{exact:true}).count(),0);
+                await popup.close();
+            }
+            assert.equal(responses.length,start+1);
+            assert.deepEqual(JSON.parse(fixture('stats')),before);
+            const denied=await context.request.get(origin+path.replace('/services/10/','/services/11/'));
+            assert.equal(denied.status(),404);
+            assert.doesNotMatch(await denied.text(),/Professional workshop member|PRIVATE SYNTHETIC ERROR/);
+        }
+    }
+});
