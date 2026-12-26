@@ -2716,3 +2716,33 @@ for(const [theme,javascript] of [['dark',false],['light',true]])test('Saved HTTP
  }
  assert.deepEqual(failures,[]);
 });
+
+test('the full saved service workspace keeps native backup status inside its enlarged card',async t=>{
+ const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.goto(origin+'/services/10?backup_layout_fixture=1#backups');
+ const panel=page.locator('#backups');
+ await panel.waitFor({state:'visible'});
+ await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const select=panel.getByLabel('Backup status');
+ await select.waitFor({state:'visible'});
+ assert.deepEqual(await select.locator('option').allTextContents(),['All statuses','Completed','Failed','Queued or running','Has a saved restore request']);
+ assert.equal(await select.inputValue(),'');
+ assert.equal(await select.evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('#backups').getBoundingClientRect();return r.right<=p.right&&r.left>=p.left;}),true);
+ await fits(page);
+ const fragments=await panel.evaluate(root=>{
+  const words=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+  while(node=walker.nextNode()){
+   const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+   for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+    const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+    const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+   }
+  }
+  return words;
+ });
+ assert.deepEqual(fragments,[]);
+ const summary=panel.getByRole('region',{name:'Backup activity'});
+ assert.match(await summary.innerText(),/A completed entry does not verify that a restore will work/);
+ assert.deepEqual(await panel.locator('[id^="backup-record-"]').evaluateAll(rows=>rows.map(row=>row.id)),['backup-record-42','backup-record-41']);
+ assert.doesNotMatch(await panel.innerHTML(),/Synthetic private backup diagnostic/);
+});

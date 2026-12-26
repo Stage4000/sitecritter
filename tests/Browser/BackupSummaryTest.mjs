@@ -677,3 +677,79 @@ for (const width of [320,1280]) {
         assert.match(posts[1].flashes[0].message,/already queued or running/);
     });
 }
+
+for(const theme of ['light','dark'])test('Saved backup and restore records keep ordinary words and controls readable at enlarged text '+theme,async t=>{
+ const context=await browser.newContext({viewport:{width:320,height:950},colorScheme:theme,javaScriptEnabled:false});
+ t.after(()=>context.close());
+ const requests=[];
+ await context.route('**/*',route=>{
+  const req=route.request(),url=new URL(req.url());assert.equal(url.origin,origin);assert.equal(req.method(),'GET');
+  requests.push(url.pathname+url.search);
+  if(url.pathname==='/services/10'){
+   const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),url.searchParams.get('scenario')??'paged',url.searchParams.get('backup_reference')??'',url.searchParams.get('restore_reference')??'',
+      url.searchParams.get('backup_page')??'',url.searchParams.get('backup_status')??''],{encoding:'utf8'});
+   assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
+   return route.fulfill({contentType:'text/html',body:php.stdout});
+  }
+  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  const asset=assets.get(url.pathname);assert.ok(asset,url.pathname);return route.fulfill({contentType:asset[0],body:asset[1]});
+ });
+ const page=await context.newPage();
+ const failures=[];
+ for(const scenario of ['failure','pending','counts','restore-chronology','paged']){
+  await page.goto(origin+'/services/10?scenario='+scenario);
+  const panel=page.locator('#backups');
+  await panel.waitFor();
+  const history=panel.locator('details').first();
+  if(await history.count()&&!await history.evaluate(el=>el.open))await history.locator(':scope>summary').press('Enter');
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await panel.evaluate(root=>{
+    const words=[],controls=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    const outer=root.getBoundingClientRect();
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,input:not([type=hidden]),select,summary,.badge,.status-pill')){
+     if(!el.getClientRects().length||el.closest('details:not([open])')&&!el.closest('summary'))continue;
+     const r=el.getBoundingClientRect();if(r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth+1)controls.push({text:el.innerText||el.id,left:r.left,right:r.right});
+    }
+    const select=root.querySelector('#backup-status'),record=root.querySelector('.site-backup-record');
+    return {cardWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      selectFont:parseFloat(getComputedStyle(select).fontSize),
+      recordPadding:parseFloat(getComputedStyle(record).paddingInlineStart),
+      bodyPadding:parseFloat(getComputedStyle(root.querySelector('.card-body')).paddingInlineStart)};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({scenario,width,scale,...report});
+   assert.equal(report.selectFont,scale===200?32:16);
+   if(scale===100||width!==320){
+    assert.equal(report.recordPadding,scale===200?32:16,'Ordinary record gutter unchanged');
+    assert.equal(report.bodyPadding,scale===200?32:16,'Ordinary body gutter unchanged');
+   }
+  }
+  assert.match(await panel.innerText(),/Builder content and settings only/);
+  assert.match(await panel.innerText(),/A completed entry does not verify that a restore will work/);
+  assert.doesNotMatch(await panel.innerHTML(),/SQL error|\/private\/fixture/);
+  const manual=panel.getByRole('button',{name:'Back up builder content and settings'});
+  assert.equal(await manual.isDisabled(),scenario==='pending');
+  if(scenario==='paged')assert.match(await panel.getByRole('navigation',{name:'Backup history pages'}).getByRole('status').innerText(),/Showing backups 1–10 of 23/);
+ }
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const filter=page.getByRole('form',{name:'Filter backup history'});
+ const select=filter.getByLabel('Backup status');
+ assert.deepEqual(await select.locator('option').allTextContents(),['All statuses','Completed','Failed','Queued or running','Has a saved restore request']);
+ await select.press('End');assert.equal(await select.inputValue(),'restore-request');
+ const apply=filter.getByRole('button',{name:'Filter backups'});
+ await apply.focus();await apply.and(page.locator(':focus')).waitFor({state:'visible'});
+ await Promise.all([page.waitForURL(origin+'/services/10?backup_status=restore-request#backup-history',{waitUntil:'commit'}),page.keyboard.press('Enter')]);
+ await page.getByText('2 of 23 saved backups have a saved restore request.').waitFor({state:'visible'});
+ assert.equal(await filter.getByLabel('Backup status').inputValue(),'restore-request');
+ assert.deepEqual(await page.locator('[id^="backup-record-"]').evaluateAll(rows=>rows.map(row=>row.id)),['backup-record-41','backup-record-38']);
+ assert.equal(await page.locator('#restore-request-8').count(),0);
+ assert.equal(requests.filter(path=>path.startsWith('/services/10')).length,6);
+ assert.deepEqual(failures,[]);
+});
