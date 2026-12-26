@@ -174,6 +174,51 @@ test('Forms inbox tools open as a keyboard dialog and restore focus on close', a
     assert.deepEqual(unexpected, []);
 });
 
+for (const width of [320, 1440]) test('Forms inbox tools close preserves newer focus at ' + width + 'px', async t => {
+    const {page,fixture,unexpected,submissions,redirects}=await environment(t,{width,javascript:true});
+    const initial=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true});
+    const methods=[];
+    page.on('request',request=>methods.push(request.method()));
+    await page.goto(inbox);
+    const trigger=page.locator('.site-module-tools > summary');
+    const dialog=page.getByRole('dialog',{name:'Message tools'});
+    const target=page.locator('#message-folders a').first();
+    for (const moved of [false,true]) {
+        await trigger.press('Enter');
+        await dialog.waitFor();
+        // Native close runs synchronously while its close event is queued.
+        // Exercise the exact event ordering with another real page control.
+        await dialog.evaluate((el,moved) => {
+            const trigger=document.querySelector('.site-module-tools > summary');
+            const target=document.querySelector('#message-folders a');
+            const state=window.fixtureToolsFocus={};
+            el.querySelector('.site-message-tools-dialog-header button').addEventListener('click',()=>{
+                state.closed=!el.open;
+                state.nativeRestored=document.activeElement===trigger;
+                if (moved) target.focus();
+                else trigger.blur();
+                state.focusBeforeEvent=document.activeElement===(moved?target:document.body);
+            },{once:true});
+            el.addEventListener('close',()=>{
+                state.focusAfterEvent=document.activeElement===(moved?target:trigger);
+            },{once:true});
+        },moved);
+        await dialog.getByRole('button',{name:'Close'}).press('Enter');
+        await page.waitForFunction(()=>Object.hasOwn(window.fixtureToolsFocus,'focusAfterEvent'));
+        assert.deepEqual(await page.evaluate(()=>window.fixtureToolsFocus),
+            {closed:true,nativeRestored:true,focusBeforeEvent:true,focusAfterEvent:true});
+        assert.ok(await (moved?target:trigger).evaluate(el=>el===document.activeElement));
+        assert.ok(await dialog.isHidden());
+    }
+    assert.equal(page.url(),inbox);
+    assert.ok(methods.every(method=>method==='GET'));
+    assert.deepEqual(unexpected,[]);
+    assert.deepEqual(submissions,[]);
+    assert.deepEqual(redirects,[]);
+    assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms',customer:1})).state,initial.state);
+    await checkWidth(page);
+});
+
 test('an owner previews older inbox and archived message counts without any action', {timeout:30000},async t=>{
     const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
     const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});

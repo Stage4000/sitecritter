@@ -432,4 +432,4 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
     <?php if ($inboxReader) { require __DIR__ . '/partials/message-reader.php'; } ?>
     <?php endif; ?>
 </div>
-<script src="/assets/forms-inbox-tools.js?v=2" defer></script>
+<script src="/assets/forms-inbox-tools.js?v=3" defer></script>
