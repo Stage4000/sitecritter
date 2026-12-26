@@ -469,3 +469,90 @@ test('recent Builder layouts follow insertion order and remain private to this t
  assert.deepEqual(e.posts,[]);
  await shot(e,'picker-recent');
 });
+
+for(const theme of ['light','dark'])test('native section library controls retain ordinary words at enlarged text '+theme,async t=>{
+    const e=await environment(t,320,theme,false);
+    const {page}=e;
+    const before=await e.fixture({path:base});
+    const sizes=[[320,100],[390,100],[768,100],[1440,100],[320,200],[390,200],[768,200],[1024,200],[1440,200]];
+    const measure=async stage=>{
+        await page.waitForLoadState('load');
+        for(const [width,scale] of sizes){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+            const report=await page.locator('.section-library').evaluate(root=>{
+                const fragments=[],clipped=[];
+                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+                const visible=el=>el.checkVisibility()&&!el.closest('.visually-hidden,.site-navigation,option,script,style')&&(!el.closest('details:not([open])')||el.closest('summary'));
+                while(walker.nextNode()){
+                    const node=walker.currentNode,el=node.parentElement;
+                    if(!visible(el))continue;
+                    for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                        const boxes=[...range.getClientRects()].filter(box=>box.width>0&&box.height>0);
+                        if(new Set(boxes.map(box=>Math.round(box.y))).size>1)fragments.push(match[0]);
+                    }
+                }
+                for(const control of root.querySelectorAll('a,button,input,summary,select')){
+                    if(!visible(control))continue;
+                    const rect=control.getBoundingClientRect();
+                    // Text inputs can scroll a long edited name, but the control must remain fully reachable.
+                    if(rect.left<0||rect.right>innerWidth+1||(control.tagName!=='INPUT'&&control.scrollWidth>control.clientWidth+2))clipped.push(control.innerText||control.name);
+                }
+                const card=root.querySelector('.section-card'),field=root.querySelector('#section-name');
+                return {fragments,clipped,over:document.documentElement.scrollWidth>innerWidth,
+                    cardPadding:card?parseFloat(getComputedStyle(card).paddingInlineStart):null,
+                    input:field&&visible(field)?{client:field.clientWidth,scroll:field.scrollWidth,font:getComputedStyle(field).fontSize}:null};
+            });
+            assert.deepEqual(report.fragments,[],'Ordinary words must remain intact: '+JSON.stringify({stage,width,scale,report}));
+            assert.deepEqual(report.clipped,[]);assert.equal(report.over,false);
+            if(report.cardPadding!==null&&(scale===100||width>=390)){
+                const original=(width<=767?.95:1.15)*(scale===100?16:32);
+                assert.ok(Math.abs(report.cardPadding-original)<.05,'Ordinary card padding remains unchanged');
+            }
+            if(stage==='review'&&report.input){
+                assert.ok(report.input.scroll<=report.input.client+2,'The suggested section name remains fully readable');
+                assert.equal(report.input.font,scale===100?'16px':'32px');
+            }
+        }
+        await page.setViewportSize({width:320,height:950});
+        await page.evaluate(()=>{document.documentElement.style.fontSize='100%'});
+    };
+    await page.goto(origin+base);await measure('empty');
+    await keyboard(page,page.getByRole('link',{name:'Save a section',exact:true}));
+    await page.getByRole('heading',{name:'Which page has the section?',exact:true}).waitFor();await measure('pages');
+    await keyboard(page,page.getByRole('link',{name:'Choose sections from Home',exact:true}));
+    await page.getByRole('heading',{name:'Which section would you like to keep?',exact:true}).waitFor();await measure('sections');
+    await keyboard(page,page.getByRole('link',{name:'Review this section 1',exact:true}));
+    await page.getByRole('heading',{name:'Review your saved section',exact:true}).waitFor();
+    await page.frameLocator('iframe[title="Saved section preview"]').getByRole('heading',{name:'Planning',exact:true}).waitFor();
+    const reviewState=await e.fixture({path:base});
+    assert.deepEqual(reviewState.state,before.state);
+    await measure('review');
+    const confirm=page.getByRole('checkbox',{name:'I want to save this section from the displayed saved revision.',exact:true});
+    assert.equal(await confirm.isChecked(),false);
+    await page.getByLabel('Section name',{exact:true}).fill('Reusable services');
+    const save=page.getByRole('button',{name:'Save section to library',exact:true});
+    await keyboard(page,save);
+    assert.equal(e.posts.length,0,'Native confirmation prevents an unintended save');
+    await tabTo(page,confirm,false);await page.keyboard.press('Space');await keyboard(page,save);
+    await page.getByRole('heading',{name:'Section saved to My sections',exact:true}).waitFor();
+    assert.equal(e.posts.length,1);assert.equal(e.posts[0].response.status,303);
+    const saved=e.posts[0].response.state;
+    assert.equal(saved.sections,1);assert.equal(saved.revisions,before.state.revisions);assert.equal(saved.releases,0);
+    await measure('receipt');
+    await keyboard(page,page.getByRole('link',{name:'Open saved section',exact:true}));
+    await page.getByRole('heading',{name:'Reusable services',exact:true}).waitFor();
+    const rename=page.locator('details').filter({has:page.getByText('Rename this library entry',{exact:true})});
+    const deletion=page.locator('details').filter({has:page.getByText('Delete this library entry',{exact:true})});
+    await rename.locator(':scope>summary').press('Enter');await deletion.locator(':scope>summary').press('Enter');
+    assert.equal(await rename.getByLabel('Section name',{exact:true}).inputValue(),'Reusable services');
+    assert.equal(await deletion.getByRole('checkbox').isChecked(),false);
+    await measure('detail');
+    await keyboard(page,page.getByRole('navigation',{name:'My sections workspace'}).getByRole('link',{name:'My sections',exact:true}));
+    await page.getByRole('heading',{name:'My sections',exact:true}).waitFor();
+    assert.ok(await page.getByRole('link',{name:'Preview and manage Reusable services',exact:true}).isVisible());
+    await measure('populated');
+    assert.equal(e.posts.length,1);
+    assert.deepEqual((await e.fixture({path:base})).state,saved);
+});
