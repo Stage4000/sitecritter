@@ -46,7 +46,7 @@ final class StoreCatalogShoppingListRenderer
     .intro h1{font-size:clamp(2rem,5vw,3.25rem);letter-spacing:-.035em}
     .kicker{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink)}
     .kicker::before{content:"";display:inline-block;width:1.1rem;height:.45rem;margin-right:.55rem;background:var(--action);transform:skew(-25deg);vertical-align:.12em}
-    .results{border-inline-start:1px solid var(--line);padding:clamp(1.25rem,3vw,2rem)}
+    .results{border-inline-start:1px solid var(--line);padding:clamp(1.25rem,3vw,2rem);container:estimate/inline-size}
     .results h2{font-size:1.25rem}
     .summary-list{list-style:none;padding:0;margin:1rem 0}
     .summary-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem 1rem;padding:.85rem 0;border-bottom:1px solid var(--line)}
@@ -62,8 +62,10 @@ final class StoreCatalogShoppingListRenderer
     .actions button:hover{filter:brightness(1.07)}
     .estimate-download{font-weight:700}
     @media(max-width:24rem){main{padding-inline:.85rem}.card{padding:1rem}.summary-list li{grid-template-columns:1fr}.summary-list li>span:last-child{text-align:left}}
+    /* Stack at the actual text-scaled estimate width, not just the viewport. */
+    @container estimate (max-width:17em){.summary-list li{grid-template-columns:1fr}.summary-list li>span:last-child{text-align:left}}
     @media(forced-colors:active){.intro::before,.kicker::before{display:none}.intro,.results,.card{border-color:CanvasText}}
-    @media print{nav,form,.notice,.estimate-download{display:none}body,.intro,.results{background:white;color:black}main{padding:0}}
+    @media print{:root{color-scheme:light;--ink:#000;--muted:#333}nav,form,.notice,.estimate-download{display:none}body,.intro,.results{background:white;color:black}main{padding:0}}
     </style>
 </head>
 <body>
