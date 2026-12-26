@@ -422,7 +422,12 @@ test('partitioned visitor access cookie persists in the embed without becoming s
  assert.equal(start.status,201);
  const top=await context.newPage();await top.goto(e.support+'/support-widget.php?site='+site);
  assert.deepEqual((await send(top.locator('body'),'visitor-cookie-status')).body,{state:'unavailable'});
- await page.reload();const again=await e.open(page);
+ await page.reload();
+ await page.getByRole('button',{name:'Contact support',exact:true}).click();
+ const again=page.frameLocator('dialog iframe');
+ await again.getByText('You: Synthetic embed',{exact:true}).waitFor();
+ await again.getByLabel('Topic',{exact:true}).waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.querySelector('.sitecritter-support-status').textContent==='');
  const saved=await send(again.locator('body'),'visitor-cookie-status');
  assert.equal(saved.body.state,'active');assert.equal(saved.body.conversation_id,start.body.id);
  assert.equal((await send(again.locator('body'),'visitor-history',{
