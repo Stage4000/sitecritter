@@ -389,6 +389,61 @@ test('Phone check renders the saved public address locally, supports touch and k
     }
 });
 
+for (const theme of ['light','dark']) test('Phone check keeps visible keyboard focus when the QR toggle changes width in ' + theme, async t => {
+    const {page,phone,trigger,requests,finish}=await phoneCheck(await launch(t),390,840,theme);
+    await trigger.press('Enter');
+    const toggle=phone.locator('.phone-toggle');
+    const copy=button(phone,'Copy address');
+    const task=phone.getByRole('checkbox').first();
+    const canvas=phone.locator('canvas');
+    const link=phone.getByRole('link',{name:savedPhone.address});
+    await toggle.waitFor();
+    await task.press('Space');
+    assert.equal(await task.isChecked(),true);
+    const compact=()=>page.setViewportSize({width:390,height:840});
+    const wide=()=>page.setViewportSize({width:1280,height:840});
+    const pixels=()=>canvas.evaluate(async el=>{
+        const data=el.getContext('2d').getImageData(0,0,el.width,el.height).data;
+        return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
+    });
+    const initial=await pixels();
+    for (const expanded of [true,false]) {
+        await toggle.press('Enter');
+        assert.ok(await focused(toggle));
+        assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
+        assert.equal(await canvas.isVisible(),expanded);
+        await wide();
+        await toggle.waitFor({state:'hidden'});
+        await copy.and(page.locator(':focus')).waitFor();
+        assert.ok(await focused(copy));
+        assert.ok(await canvas.isVisible());
+        await fits(page,'wide phone check focus');
+        await compact();
+        await toggle.waitFor();
+        assert.ok(await focused(copy));
+        assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
+        assert.equal(await canvas.isVisible(),expanded);
+        await fits(page,'compact phone check focus');
+    }
+    await toggle.focus();
+    await task.focus();
+    await wide();
+    await toggle.waitFor({state:'hidden'});
+    assert.ok(await focused(task));
+    await compact();
+    await toggle.waitFor();
+    assert.ok(await focused(task));
+    assert.equal(await task.isChecked(),true);
+    assert.equal(await phone.locator('legend span').innerText(),'1 of 3');
+    assert.equal(await link.getAttribute('href'),savedPhone.address);
+    assert.equal(await pixels(),initial);
+    assert.deepEqual(requests,[['GET','application/json',undefined],'code']);
+    await page.keyboard.press('Escape');
+    await phone.waitFor({state:'hidden'});
+    assert.ok(await focused(trigger));
+    await finish();
+});
+
 test('Phone check withholds stale destinations and only retries on request', async t => {
     const browser = await launch(t);
     const {page, trigger, phone, path, requests, finish} = await phoneCheck(browser, 390, 760, 'dark');
@@ -498,5 +553,47 @@ test('Phone check ignores a delayed lookup and an old clipboard prompt after dis
     assert.equal(await phone.locator('.phone-details [role=status]').innerText(), '');
     assert.equal(await phone.locator('.phone-address').innerText(), savedPhone.address);
     assert.equal(requests.length, 3);
+    await finish();
+});
+
+for(const width of [320,1280])test('A denied pending phone address copy never steals focus from a checklist step at '+width+'px', async t=>{
+    const browser=await launch(t);
+    const {page,phone,trigger,requests,finish}=await phoneCheck(browser,width,840,'dark');
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{
+        writeText(text){
+            (window.phoneCopies??=[]).push(text);
+            return new Promise((resolve,reject)=>{window.rejectPhoneCopy=()=>reject(new Error('denied'));});
+        },
+    }}));
+    await trigger.press('Enter');
+    await phone.locator('.phone-scan:not([hidden])').waitFor({state:'attached'});
+    const copy=button(phone,'Copy address');
+    await copy.press('Enter');
+    await page.waitForFunction(()=>window.phoneCopies?.length===1);
+    assert.ok(await focused(copy));
+    await page.keyboard.press('Space');
+    assert.deepEqual(await page.evaluate(()=>window.phoneCopies),[savedPhone.address]);
+    await page.keyboard.press('Tab');
+    if(width<500)await page.keyboard.press('Tab');
+    const task=phone.getByRole('checkbox').first();
+    assert.ok(await focused(task));
+    await page.keyboard.press('Space');
+    assert.equal(await task.isChecked(),true);
+    await page.evaluate(()=>window.rejectPhoneCopy());
+    await phone.getByText(/Copy command/).waitFor();
+    assert.ok(await focused(task));
+    assert.match(await phone.locator('.phone-details [role=status]').innerText(),/Select the address.*Copy command/);
+    assert.equal(await task.isChecked(),true);
+    assert.equal(await phone.locator('legend span').innerText(),'1 of 3');
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),'');
+    await copy.press('Enter');
+    await page.waitForFunction(()=>window.phoneCopies?.length===2);
+    await page.evaluate(()=>window.rejectPhoneCopy());
+    const link=phone.getByRole('link',{name:savedPhone.address});
+    await link.waitFor();
+    assert.ok(await focused(link));
+    assert.equal(await page.evaluate(()=>window.getSelection().toString()),savedPhone.address);
+    assert.deepEqual(await page.evaluate(()=>window.phoneCopies),[savedPhone.address,savedPhone.address]);
+    assert.deepEqual(requests,[['GET','application/json',undefined],'code']);
     await finish();
 });
