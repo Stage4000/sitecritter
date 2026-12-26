@@ -334,3 +334,69 @@ for(const dark of [false,true])test('Native stock counts keep exact overview and
  assert.equal(e.posts.filter(p=>p.path===base+'/apply').length,1);
  assert.deepEqual(failures,[]);
 });
+
+for(const dark of [false,true])test('Saved stock chronology keeps exact recorded counts readable at enlarged text '+(dark?'dark':'light'),async t=>{
+ const e=await environment(t,320,dark,false),before=await enter(e);
+ await review(e);await apply(e);
+ await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+ const counted=e.responses.at(-1).response.state;
+ assert.deepEqual(stock(counted),[[1,0,2,1],[2,5,2,1],[3,0,1,0]]);
+ unchangedSideEffects(before,counted);
+ const postCount=e.posts.length;
+ const history=e.page.getByRole('link',{name:'View this option’s saved stock history',exact:true}).first();
+ await keyboard(e.page,history);await e.page.getByRole('heading',{name:'Saved stock history',exact:true}).waitFor();
+ assert.equal(new URL(e.page.url()).pathname,variants+'/1/stock-history');
+ const row=e.page.getByRole('list',{name:'Saved stock records',exact:true}).getByRole('listitem');
+ assert.equal(await row.count(),1);
+ assert.equal(await row.getByRole('heading',{name:'Stock changed',exact:true}).count(),1);
+ assert.match(await row.innerText(),/2026-12-04 12:00:00 · Sample owner/);
+ assert.deepEqual(await row.locator('dt').allTextContents(),['Previous stock on hand','Saved stock on hand','Quantity change','Saved variant version']);
+ assert.deepEqual(await row.locator('dd').allTextContents(),['7','0','-7','2']);
+ assert.ok(await e.page.getByText('Currently saved stock on hand: 0',{exact:true}).isVisible());
+ assert.match(await e.page.locator('main').innerText(),/SKU MUG-1/);
+ const download=e.page.getByRole('link',{name:'Download these stock records',exact:true});
+ const href=await download.getAttribute('href'),pinned=new URL(href,origin);
+ assert.equal(pinned.pathname,variants+'/1/stock-history');
+ assert.ok(Number(pinned.searchParams.get('through'))>0);
+ assert.match(pinned.searchParams.get('page'),/^[0-9a-f]{64}$/);
+ const problems=[];
+ for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[320,100],[390,100],[1440,100]]){
+  await e.page.setViewportSize({width,height:950});await e.page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+  const report=await row.evaluate(card=>{
+   const words=[],outside=[],walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);let node;
+   while(node=walker.nextNode()){
+    const parent=node.parentElement;if(!parent?.getClientRects().length||parent.closest('[hidden],script,style'))continue;
+    for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+     const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+     const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+     if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+     const edge=card.getBoundingClientRect();
+     if(rects.some(r=>r.left<edge.left-1||r.right>edge.right+1))outside.push(m[0]);
+    }
+   }
+   const dl=card.querySelector('dl'),dt=card.querySelector('dt');
+   return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth,
+    padding:parseFloat(getComputedStyle(card).paddingInlineStart),
+    headingSize:parseFloat(getComputedStyle(card.querySelector('h3')).fontSize),
+    labelSize:parseFloat(getComputedStyle(dt).fontSize),
+    ratio:dt.getBoundingClientRect().width/dl.getBoundingClientRect().width};
+  });
+  if(report.words.length||report.outside.length||report.overflow>1)problems.push({width,scale,...report});
+  assert.equal(report.headingSize,scale===200?40:20);
+  assert.equal(report.labelSize,scale===200?32:16);
+  if(scale===100){
+   assert.equal(report.padding,24);assert.ok(Math.abs(report.ratio-(width<576?1:.5))<.01);
+  }
+  assert.equal(await download.getAttribute('href'),href);
+ }
+ await e.page.setViewportSize({width:320,height:950});await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await tabTo(e.page,download);assert.equal(await download.evaluate(el=>el===document.activeElement),true);
+ assert.equal(e.posts.length,postCount);
+ assert.deepEqual(e.responses.at(-1).response.state,counted);
+ for(const route of [{path:variants+'/1/stock-history',customer:2},{path:variants.replace('/services/10/','/services/11/')+'/1/stock-history',customer:1}]){
+  const denied=await e.fixture(route);assert.equal(denied.status,404);
+  assert.doesNotMatch(denied.body.toString('utf8'),/Sample owner|MUG-1/);
+ }
+ assert.deepEqual((await e.fixture({path:variants+'/1/stock-history'})).state,counted);
+ assert.deepEqual(problems,[]);
+});
