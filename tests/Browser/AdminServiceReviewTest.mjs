@@ -18,8 +18,8 @@ after(async () => { await browser?.close(); });
 
 // Exercise real GET handlers, authorization and layouts against query-only SQLite.
 // Neither application documents nor assets can fall through to the network.
-function documentFor(url, paged, resolved) {
-    const key = [paged, resolved, url.pathname, url.search].join('|');
+function documentFor(url, paged, resolved, offsiteMode = null) {
+    const key = [paged, resolved, offsiteMode, url.pathname, url.search].join('|');
     if (!documents.has(key)) {
         const source = url.pathname === '/admin/mail/failed-mailboxes' ? `
             require 'tests/bootstrap.php';
@@ -43,8 +43,10 @@ function documentFor(url, paged, resolved) {
             [$status, $headers, $body] = $fixture->dispatch('GET', $argv[1], query: $query);
             echo json_encode(compact('status', 'headers', 'body'), JSON_THROW_ON_ERROR);
         `;
-        const result = spawnSync(process.env.PHP_BINARY || 'php',
-            ['-r', source, url.pathname, url.search.slice(1), String(paged), String(resolved)],
+        const args = offsiteMode && url.pathname === '/admin/services/11'
+            ? ['tests/Browser/OffsiteReviewGeometryFixture.php', offsiteMode]
+            : ['-r', source, url.pathname, url.search.slice(1), String(paged), String(resolved)];
+        const result = spawnSync(process.env.PHP_BINARY || 'php', args,
             {cwd: root, encoding: 'utf8'});
         assert.equal(result.status, 0, result.stderr);
         assert.equal(result.stderr, '');
@@ -56,7 +58,7 @@ function documentFor(url, paged, resolved) {
     return documents.get(key);
 }
 
-async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', paged = false, forced = false} = {}) {
+async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', paged = false, forced = false, offsiteMode = null} = {}) {
     const context = await browser.newContext({
         viewport: {width, height: 900}, javaScriptEnabled: scripts, colorScheme: theme,
         reducedMotion: 'reduce', forcedColors: forced ? 'active' : 'none', serviceWorkers: 'block',
@@ -73,7 +75,7 @@ async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark
             }
             if (url.origin === origin && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (url.origin === origin && (url.pathname === '/admin/mail/failed-mailboxes' || /^\/admin\/(services|customers)(?:\/[1-9]\d*)?$/.test(url.pathname))) {
-                const {status, headers, body} = documentFor(url, paged, resolved);
+                const {status, headers, body} = documentFor(url, paged, resolved, offsiteMode);
                 return route.fulfill({status, headers: {'content-type': 'text/html', ...headers}, body});
             }
             const asset = localUiResponse(assets, origin, url, request.resourceType());
@@ -282,4 +284,148 @@ for(const [width,scale,theme] of [[320,2,'dark'],[1440,1,'light']]) test(`Failed
     assert.equal(await search.inputValue(),'');
     assert.equal(await table.getByRole('row').count(),31);
     assert.doesNotMatch(await page.locator('body').innerText(),/hidden-secret|hidden-error|literal%_!active|literal%_!wrong/);
+});
+
+for (const theme of ['light', 'dark']) for (const [width, scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1024,1],[1440,1]]) {
+    test('Offsite copy labels and restore warning stay readable at ' + width + '/' + scale + ' ' + theme, async t => {
+        const {page} = await session(t, {width, scale, theme, scripts: false, offsiteMode: 'owner'});
+        await page.goto(origin + '/admin/services/11');
+        await page.evaluate(theme => document.documentElement.dataset.bsTheme = theme, theme);
+        const offsite = page.getByRole('region', {name: 'Offsite backup copy records'});
+        const table = offsite.locator('table');
+        assert.deepEqual(await table.locator('tbody tr').first().locator('.record-label').allTextContents(), ['Copy','Backup','Saved status','Recorded']);
+        assert.equal(await offsite.getByRole('table', {name: 'Offsite backup copies'}).count(), 1);
+        assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['Copy','Backup','Saved status','Recorded']);
+        const rows = table.locator('tbody tr');
+        assert.equal(await rows.count(), 3);
+        const rowValues = [['#1','Needs review','2026-12-07 02:00 UTC'],['#2','In progress','Time not recorded'],['#5','Copy recorded','2026-12-07 02:15 UTC']];
+        const stacked = await table.locator('thead').evaluate(el => getComputedStyle(el).clipPath === 'inset(50%)');
+        for (let i = 0; i < rowValues.length; i++) {
+            const [id,status,recorded] = rowValues[i];
+            const row = rows.nth(i);
+            assert.equal(await row.getByRole('rowheader',{name:id,exact:true}).count(),1);
+            assert.equal(await row.getByRole('cell').count(),3);
+            assert.equal(await row.getByRole('link',{name:'Review backup #12'}).getAttribute('href'),'#saved-backup-12');
+            assert.equal(await row.locator('td strong').textContent(),status);
+            assert.equal((await row.locator('td').last().evaluate(el => [...el.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(''))).trim(),recorded);
+            const labels = row.locator('.record-label');
+            assert.deepEqual(await labels.allTextContents(),['Copy','Backup','Saved status','Recorded']);
+            assert.equal(await row.locator('.record-label[aria-hidden=true]').count(),4);
+            for (let j=0;j<4;j++) assert.equal(await labels.nth(j).isVisible(),stacked);
+        }
+        assert.equal(await rows.nth(0).getByText('Check the destination for this copy before attempting another transfer.').count(),1);
+        assert.doesNotMatch(await page.content(), /PRIVATE_|\/private\/remote/);
+        const restore = page.locator('#service-restores').locator('xpath=../..');
+        assert.match(await restore.textContent(),/Automatic takeover is disabled/);
+        assert.match(await restore.textContent(),/Recorded execution time: 3 minutes, 21 seconds. This does not measure website downtime./);
+        for (const section of [offsite,restore]) assert.deepEqual(await section.evaluate(root=>{
+            const broken=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+            while(node=walker.nextNode()){
+                const p=node.parentElement, head=p?.closest('thead');
+                if(!p?.getClientRects().length||p.closest('[hidden],script,style,.visually-hidden')||(head&&getComputedStyle(head).clipPath==='inset(50%)'))continue;
+                for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                    const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+                    const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+                    const cell=p.closest('th,td'),edge=(cell||p.closest('.alert,.border.rounded')||root).getBoundingClientRect();
+                    if(new Set(rects.map(r=>Math.round(r.y))).size>1||rects.some(r=>r.left<edge.left-1||r.right>edge.right+1||(!cell&&(r.left<0||r.right>innerWidth))))broken.push(m[0]);
+                }
+            }return broken;
+        }),[]);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await offsite.focus();
+        assert.equal(await offsite.evaluate(el=>el===document.activeElement),true);
+        if (await offsite.evaluate(el=>el.scrollWidth>el.clientWidth)) {
+            await page.keyboard.press('ArrowRight');
+            await page.waitForFunction(()=>document.activeElement?.scrollLeft>0);
+        }
+        const link=rows.first().getByRole('link',{name:'Review backup #12'});
+        await link.focus();
+        await Promise.all([page.waitForURL(origin+'/admin/services/11#saved-backup-12'),page.keyboard.press('Enter')]);
+        await page.locator('#saved-backup-12:focus').waitFor();
+    });
+}
+for (const mode of ['empty','missing','staff']) test('Offsite backup review preserves ' + mode + ' state without actions', async t => {
+    const {page}=await session(t,{width:320,scale:2,scripts:false,offsiteMode:mode});
+    await page.goto(origin+'/admin/services/11');
+    const section=page.locator('section[aria-labelledby=offsite-copy-review-title]');
+    assert.equal(await section.count(),mode==='staff'?0:1);
+    if(mode==='empty')assert.match(await section.textContent(),/No offsite copy is recorded for this service/);
+    if(mode==='missing')assert.match(await section.textContent(),/Offsite copy records are unavailable/);
+    assert.equal(await page.getByRole('region',{name:'Offsite backup copy records'}).count(),0);
+    assert.match(await page.locator('#service-restores').locator('xpath=../..').textContent(),/Automatic takeover is disabled/);
+    assert.doesNotMatch(await page.content(),/PRIVATE_|\/private\/remote/);
+});
+
+for(const [width,scale,theme,scripts] of [[320,2,'dark',false],[390,2,'light',true],[768,2,'dark',false],[1200,2,'light',true],[1440,2,'dark',false],[320,1,'light',true],[390,1,'dark',false],[1440,1,'light',true]])test('Service review directory and saved setup words remain readable at '+width+'px '+scale*100+'%',{timeout:30000},async t=>{
+ const {page}=await session(t,{width,scale,theme,scripts}),measured=[];
+ const measure=async(state,selector)=>{
+  await page.evaluate(()=>document.fonts.ready);
+  const result=await page.locator(selector).evaluate(root=>{
+   const fragments=[],clipped=[],controls=[],rootWidth=root.clientWidth;
+   for(const card of root.querySelectorAll('.service-finder,.service-records tbody tr,.service-record-heading,.service-record-state,.service-record-jumps,.service-record-sections .card-body')){
+    if(!card.checkVisibility())continue;
+    const box=card.getBoundingClientRect(),style=getComputedStyle(card),capacity=card.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd),walk=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+    while(walk.nextNode()){
+     const node=walk.currentNode,el=node.parentElement;
+     if(!el?.checkVisibility()||el.closest('script,style,svg,code,[hidden],[aria-hidden=true],.visually-hidden,thead'))continue;
+     if(!el.closest('h1,h2,h3,p,a,button,label,dt,dd,td,th,.service-caption,.service-note,.status-pill,.fw-semibold'))continue;
+     for(const word of node.textContent.matchAll(/[A-Za-z]+/g)){
+      const token=node.textContent.slice(0,word.index).match(/\S*$/)[0]+node.textContent.slice(word.index).match(/^\S*/)[0];
+      if(token.includes('@')||(/\.[A-Za-z]{2,}/.test(token)&&!/\.$/.test(token)))continue;
+      const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0),wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+      if(rects.length>1&&wordWidth<=rootWidth-16)fragments.push({word:word[0],lines:rects.length,wordWidth,capacity,owner:el.id||el.className||el.tagName});
+      if(rects.some(r=>r.left<box.left-1||r.right>box.right+1||r.left<0||r.right>innerWidth))clipped.push({word:word[0],owner:el.id||el.className||el.tagName});
+     }
+    }
+    for(const el of card.querySelectorAll('button,select,input[type=search]')){
+     if(!el.checkVisibility())continue;
+     const rect=el.getBoundingClientRect();
+     if(rect.width<24||rect.height<44||rect.left<box.left-1||rect.right>box.right+1)controls.push({control:el.id||el.textContent,w:rect.width,h:rect.height});
+    }
+   }
+   const header=root.querySelector('.service-record-heading'),step=root.querySelector('#provisioning-steps ~ .vstack > .border');
+   return {fragments:[...new Map(fragments.map(f=>[f.word+'|'+f.owner,f])).values()],clipped,controls,rootWidth,viewport:innerWidth,
+    rootFont:parseFloat(getComputedStyle(document.documentElement).fontSize),
+    headerPadding:header?parseFloat(getComputedStyle(header).paddingInlineStart):null,
+    headingFont:header?parseFloat(getComputedStyle(header.querySelector('h1')).fontSize):null,
+    stepPadding:step?parseFloat(getComputedStyle(step).paddingInlineStart):null};
+  });
+  measured.push({state,...result});
+  await assertFits(page);
+ };
+ await page.goto(origin+'/admin/services');
+ await measure('directory','.service-directory');
+ const input=page.getByRole('searchbox');
+ await input.fill('Fox & Finch');
+ await page.getByLabel('Website launch stage').selectOption('failed');
+ await page.getByLabel('Billing status').selectOption('paid');
+ await page.getByRole('button',{name:'Search',exact:true}).press('Enter');
+ await page.waitForURL(url=>url.searchParams.get('q')==='Fox & Finch'&&url.searchParams.get('launch_stage')==='failed');
+ assert.equal(await page.getByLabel('Billing status').inputValue(),'paid');
+ await measure('filtered directory','.service-directory');
+ await follow(page,page.locator('#service-setup-11'),'/admin/services/11#provisioning-steps');
+ await page.locator('#provisioning-steps:focus').waitFor();
+ const context=page.locator('.service-setup-context');
+ assert.match(await context.innerText(),/Service #11.*Alder Workshop.*Fox & Finch.*Provisioning failed/s);
+ assert.doesNotMatch(await page.locator('.staff-service-record').innerText(),/PRIVATE_WORKER_DETAIL/);
+ await measure('saved setup review','.staff-service-record');
+ await follow(page,page.getByRole('link',{name:'1 failed step',exact:true}),'/admin/services/11#service-step-0');
+ assert.equal(await page.locator('#service-step-0:focus').count(),1);
+ await follow(page,page.getByRole('link',{name:'Back to service sections',exact:true}),'/admin/services/11#service-sections');
+ assert.equal(await page.locator('#service-sections:focus').count(),1);
+ for(const result of measured){
+  assert.deepEqual(result.fragments,[],'Ordinary review words should not fragment: '+JSON.stringify(measured));
+  assert.deepEqual(result.clipped,[],'Review wording stays within its cards: '+JSON.stringify(measured));
+  assert.deepEqual(result.controls,[],'Native review/search controls remain contained: '+JSON.stringify(measured));
+  if(result.state==='saved setup review'){
+   const expectedFont=Math.min(2.25*result.rootFont,Math.max(1.65*result.rootFont,.03*width));
+   assert.ok(Math.abs(result.headingFont-expectedFont)<.1);
+   if(width===320&&scale===2)assert.ok(result.headerPadding<result.rootFont&&result.stepPadding<result.rootFont);
+   else{
+    assert.ok(result.headerPadding>=result.rootFont-.1);
+    assert.ok(Math.abs(result.stepPadding-result.rootFont)<.1);
+   }
+  }
+ }
 });

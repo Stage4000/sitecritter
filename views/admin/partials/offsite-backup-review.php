@@ -27,26 +27,30 @@
             <p class="small mb-0">No offsite copy is recorded for this service.</p>
         <?php elseif ($offsiteCopyReview['available']): ?>
             <div class="table-responsive" tabindex="0" role="region" aria-label="Offsite backup copy records">
-                <table class="table table-sm align-middle mb-0">
-                    <thead><tr><th scope="col">Copy</th><th scope="col">Backup</th><th scope="col">Saved status</th><th scope="col">Recorded</th></tr></thead>
-                    <tbody>
+                <table role="table" aria-labelledby="offsite-copy-review-title" class="table table-sm align-middle mb-0 offsite-copy-table">
+                    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Copy</th><th role="columnheader" scope="col">Backup</th><th role="columnheader" scope="col">Saved status</th><th role="columnheader" scope="col">Recorded</th></tr></thead>
+                    <tbody role="rowgroup">
                         <?php foreach ($offsiteCopyReview['rows'] as $copy): ?>
-                            <tr>
-                                <th scope="row">#<?= (int) $copy['id'] ?></th>
-                                <td>
+                            <tr role="row">
+                                <th role="rowheader" scope="row"><span class="record-label" aria-hidden="true">Copy</span>#<?= (int) $copy['id'] ?></th>
+                                <td role="cell">
+                                    <span class="record-label" aria-hidden="true">Backup</span>
                                     <?php if (isset($offsiteVisibleBackupIds[$copy['backup_id']])): ?>
                                         <a href="#saved-backup-<?= (int) $copy['backup_id'] ?>" aria-label="Review backup #<?= (int) $copy['backup_id'] ?>">#<?= (int) $copy['backup_id'] ?></a>
                                     <?php else: ?>
                                         #<?= (int) $copy['backup_id'] ?>
                                     <?php endif; ?>
                                 </td>
-                                <td>
-                                    <strong><?= e($copy['label']) ?></strong>
-                                    <?php if ($copy['attention']): ?>
-                                        <p class="small mb-0">Check the destination for this copy before attempting another transfer.</p>
-                                    <?php endif; ?>
+                                <td role="cell">
+                                    <span class="record-label" aria-hidden="true">Saved status</span>
+                                    <div>
+                                        <strong><?= e($copy['label']) ?></strong>
+                                        <?php if ($copy['attention']): ?>
+                                            <p class="small mb-0">Check the destination for this copy before attempting another transfer.</p>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
-                                <td><?= e($copy['completed_at'] ?? $copy['recorded_at'] ?? 'Time not recorded') ?></td>
+                                <td role="cell"><span class="record-label" aria-hidden="true">Recorded</span><?= e($copy['completed_at'] ?? $copy['recorded_at'] ?? 'Time not recorded') ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
