@@ -1864,3 +1864,54 @@ test('Retention preview groups the same total into two readable columns and show
     assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-11-01'})).state,seeded.state);
     assert.deepEqual(unexpected,[]);
 });
+
+for(const [width,scale,theme,javascript] of [[320,'200%','dark',false],[390,'200%','light',true],[320,'100%','light',false],[390,'100%','dark',true],[1200,'100%','dark',true]])test('Public form receipt keeps status headings legible at '+width+'px '+scale,{timeout:30000},async t=>{
+ const {page,submissions,controls,unexpected}=await environment(t,{width,javascript});
+ await page.emulateMedia({colorScheme:theme});
+ const states=[
+  {name:'   ',message:'A disposable test message missing its name.',code:422,title:'Please check your message',label:'Needs correction',count:0},
+  {name:'Synthetic sender',message:'A disposable saved test message.',code:200,title:'Message received',label:'Saved response',count:1},
+  {name:'Synthetic second sender',message:'A disposable rollback test message.',code:503,title:null,label:'Unconfirmed',count:1}
+ ];
+ for(const expected of states){
+  await page.goto(contact);
+  controls.failAudit=expected.code===503;
+  assert.equal(await submit(page,expected.name,expected.message),expected.code);
+  await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+  await page.evaluate(()=>document.fonts.ready);
+  const heading=page.locator('main h1'),label=page.locator('.eyebrow');
+  if(expected.title)assert.equal(await heading.textContent(),expected.title);
+  else assert.match(await heading.textContent(),/could not confirm/i);
+  assert.equal(await label.textContent(),expected.label);
+  assert.equal(submissions.at(-1).state.messages,expected.count);
+  assert.equal(submissions.at(-1).state.events,expected.count);
+  assert.equal(submissions.at(-1).state.audits,expected.count);
+  if(expected.code===200)assert.match(await page.locator('main').innerText(),/does not confirm an email notification/);
+  if(expected.code===503)assert.match(await page.locator('main').innerText(),/may have been saved.*before sending it again/s);
+  const measured=await heading.evaluate(el=>{
+   const node=el.firstChild,words=[...node.textContent.matchAll(/\S+/g)];
+   const card=el.closest('main').getBoundingClientRect(),symbol=el.closest('.receipt-head').querySelector('.receipt-symbol').getBoundingClientRect(),head=el.parentElement.getBoundingClientRect();
+   return {font:getComputedStyle(el).fontSize,headingWidth:el.clientWidth,cardLeft:card.left,cardRight:card.right,symbolRight:symbol.right,symbolBottom:symbol.bottom,headLeft:head.left,headTop:head.top,words:words.map(word=>{
+    const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+    return {word:word[0],rects:Array.from(range.getClientRects()).map(r=>({left:r.left,right:r.right,top:r.top,width:r.width}))};
+   })};
+  });
+  if(scale==='200%'){
+   assert.equal(measured.font,'56px','enlarged heading font is not reduced');
+   assert.ok(measured.headTop>=measured.symbolBottom,'icon stacks above the enlarged heading');
+  }else{
+   assert.equal(measured.font,width===1200?'43.2px':'28px');
+   assert.ok(measured.headLeft>=measured.symbolRight,'normal-size heading remains alongside the icon');
+  }
+  for(const word of measured.words){
+   assert.equal(word.rects.length,1,'Do not fragment ordinary heading words: '+JSON.stringify(measured));
+   for(const rect of word.rects)assert.ok(rect.width>0&&rect.left>=measured.cardLeft&&rect.right<=measured.cardRight,'Heading is contained: '+JSON.stringify(measured));
+  }
+  await checkWidth(page);
+  const back=page.getByRole('button',{name:'Return to the previous page'});
+  assert.equal(await back.isEnabled(),javascript);
+  assert.ok(await back.evaluate(el=>{const box=el.getBoundingClientRect(),card=el.closest('main').getBoundingClientRect();return box.height>=44&&box.left>=card.left&&box.right<=card.right;}));
+  assert.doesNotMatch(await page.locator('main').innerText(),/Synthetic sender|Synthetic second sender|A disposable .*test message/);
+ }
+ assert.equal(submissions.length,3);assert.deepEqual(unexpected,[]);
+});
