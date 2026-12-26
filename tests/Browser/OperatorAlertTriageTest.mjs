@@ -592,3 +592,84 @@ test('saved error category prepaginates and survives an exact detail return with
     assert.equal(responses.at(-1).headers['Cache-Control'],'private, no-store, max-age=0');
     assert.deepEqual(posts,[]);
 });
+
+for(const theme of ['light','dark'])test('saved error category keeps the applied label readable at enlarged text '+theme,async t=>{
+    const {page,fixture,posts,responses}=await environment(t,320,false,theme,true);
+    await fixture({journalSize:'near'});
+    const browse=origin+queue+'?request_ref=&browse_error_refs=1';
+    await page.goto(browse+'&error_category=type');
+    const category=page.getByLabel('Error category',{exact:true});
+    const filter=page.getByRole('button',{name:'Filter saved errors',exact:true});
+    const applied=page.getByText('Applied category: Application type errors',{exact:true});
+    const list=page.getByRole('list',{name:'Saved request error references'});
+    assert.equal(await category.inputValue(),'type');
+    assert.equal(await category.locator('option:checked').innerText(),'Application type errors');
+    assert.equal(await list.getByRole('link').count(),25);
+    const sizes=[[320,100,false],[390,100,false],[768,100,false],[1440,100,false],[320,200,true],[390,200,true],[768,200,false],[1440,200,false]];
+    for(const [width,scale,visible] of sizes){
+        await page.setViewportSize({width,height:950});
+        await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        assert.equal(await applied.isVisible(),visible,'Applied result context is shown only when the select cannot fit its full label');
+        if(visible){
+            const geometry=await applied.evaluate(root=>{
+                const fragments=[];
+                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+                while(walker.nextNode()){
+                    const node=walker.currentNode;
+                    for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                        const boxes=[...range.getClientRects()].filter(box=>box.width>0&&box.height>0);
+                        if(new Set(boxes.map(box=>Math.round(box.y))).size>1)fragments.push(match[0]);
+                    }
+                }
+                return {fragments,over:root.scrollWidth>root.clientWidth+2};
+            });
+            assert.deepEqual(geometry,{fragments:[],over:false});
+        }
+        assert.ok((await filter.boundingBox()).height>=44);
+        await fits(page);
+    }
+    await page.setViewportSize({width:320,height:950});await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    await category.selectOption('database');
+    assert.ok(await applied.isVisible(),'Changing the unsent native selection must not change applied results');
+    assert.equal(new URL(page.url()).searchParams.get('error_category'),'type');
+    await activate(page,filter);
+    await page.waitForURL(browse+'&error_category=database');
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.ok(await page.getByText('Applied category: Database errors',{exact:true}).isVisible());
+    assert.ok(await page.getByText('No saved references in this category on this page.',{exact:true}).isVisible());
+    await category.selectOption('type');await activate(page,filter);
+    await page.waitForURL(browse+'&error_category=type');
+    await activate(page,page.getByRole('link',{name:'Older saved references',exact:true}));
+    const older=new URL(page.url());
+    assert.equal(older.searchParams.get('error_category'),'type');
+    const rows=await list.getByRole('link').allTextContents();
+    const first=list.getByRole('link').first();
+    const target=new URL(await first.getAttribute('href'),origin);
+    const code=target.searchParams.get('request_ref');
+    await activate(page,first);await page.getByRole('region',{name:'Saved error reference',exact:true}).waitFor();
+    const back=page.getByRole('link',{name:'Back to saved references',exact:true});
+    assert.equal(new URL(await back.getAttribute('href'),origin).href,older.href+'#saved-error-'+code);
+    await activate(page,back);
+    await list.locator('#saved-error-'+code+':focus').waitFor({state:'visible'});
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.ok(await applied.isVisible());
+    assert.deepEqual(await list.getByRole('link').allTextContents(),rows);
+    const stale=new URL(older);stale.searchParams.set('error_category','database');
+    assert.equal((await page.goto(stale.href)).status(),409);
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.ok(await page.getByText('Applied category: Database errors',{exact:true}).isVisible());
+    assert.equal(await list.count(),0);
+    assert.equal((await page.goto(browse+'&error_category=invalid')).status(),422);
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.equal(await page.locator('.operator-error-applied-category').count(),0);
+    await page.goto(browse+'&error_category=type');
+    await category.selectOption('');await activate(page,filter);
+    await page.waitForURL(url=>url.searchParams.get('error_category')==='');
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.equal(await page.locator('.operator-error-applied-category').count(),0);
+    assert.equal(await category.inputValue(),'');
+    assert.equal(await list.getByRole('link').count(),25);
+    await privateProjection(page);assert.deepEqual(posts,[]);assert.deepEqual(responses.at(-1).events,[]);
+    assert.equal(responses.at(-1).headers['Cache-Control'],'private, no-store, max-age=0');
+});
