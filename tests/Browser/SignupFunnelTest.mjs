@@ -1,4 +1,5 @@
 import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
+import { registerEmailCatalogParentCases } from './email-catalog-parent-cases.mjs';
 import { registerDesignReviewCases } from './design-review-cases.mjs';
 import { registerPublicDesignCases } from './signup-design-cases.mjs';
 import {test,before,after} from 'node:test';
@@ -18,6 +19,7 @@ before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROM
 after(async()=>browser?.close());
 
 registerPlanChoiceCases({ environment, origin });
+registerEmailCatalogParentCases(() => browser);
 
 async function environment(t,{width=390,theme='light',javascript=true,pilot=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot]);
