@@ -29,4 +29,4 @@ if (($template ?? null) === 'customer/paid-member-code' && isset($scope) && $sco
 <div class="pm-actions mt-2"><button class="btn btn-outline-primary" type="button" data-member-copy-button hidden>Copy member link</button><p class="pm-caption mb-0" role="status" data-member-copy-status></p></div></div>
 <p class="pm-caption mt-2">Share this link with the member. Send their code separately.</p><a class="site-link" href="<?= e($pmPortalUrl) ?>" target="_blank" rel="noopener noreferrer">Open member sign-in in a new tab</a></section><?php endif; ?>
 </div>
-<script src="/assets/paid-member-copy.js?v=1" defer></script>
+<script src="/assets/paid-member-copy.js?v=2" defer></script>

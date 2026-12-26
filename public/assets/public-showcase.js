@@ -155,8 +155,28 @@
             status.textContent = brand.textContent + ' restored to its original design.';
         });
         draw();
-        studio.querySelector('.sample-devices').hidden = false;
+        const devices = studio.querySelector('.sample-devices');
+        const previewLink = studio.querySelector('a[href="#sample-preview"]');
+        devices.hidden = false;
         studio.querySelector('.sample-tools').hidden = false;
+
+        // Different container queries can remove either preview control from
+        // the keyboard order. Recover only focus lost because the control is
+        // actually hidden, not deliberate navigation or an ordinary blur.
+        studio.addEventListener('focusout', event => {
+            const previous = event.target;
+            const fromDevice = devices.contains(previous);
+            if ((!fromDevice && previous !== previewLink) || event.relatedTarget || previous.getClientRects().length) return;
+            let newerFocus = false;
+            const noteFocus = () => { newerFocus = true; };
+            document.addEventListener('focusin', noteFocus);
+            requestAnimationFrame(() => {
+                document.removeEventListener('focusin', noteFocus);
+                if (newerFocus || !document.hasFocus() || document.activeElement !== document.body || previous.getClientRects().length) return;
+                const target = fromDevice ? screen : devices.querySelector(':checked');
+                (target?.getClientRects().length ? target : screen).focus();
+            });
+        });
     }
 
     const titleOf = card => card.querySelector('strong').textContent;
@@ -245,7 +265,7 @@
                 && words.every(word => terms[i].includes(word)));
         }
 
-        function arrange() {
+        function arrange(fromResize = false) {
             // Finish stepping through the original set even if a preview is unmarked.
             if (reviewing && viewer.open) return;
             const emptied = reviewing && !picks.size;
@@ -254,13 +274,16 @@
             filter.hidden = reviewing || !expanded;
             review.textContent = reviewing ? 'Back to list' : 'View shortlist';
             const featured = narrow.matches ? 1 : tablet.matches ? 2 : 3;
-            // A resize must not hide the button or link receiving focus on close.
-            if (!reviewing && !expanded && (viewer.open || compare.open) && cards.indexOf(opener) >= featured) {
+            const focused = document.activeElement.closest('.gallery-card')?.querySelector('[data-start-design]');
+            // Keep an exact modal opener or the currently focused featured
+            // design visible when the responsive shelf shrinks. Do not turn
+            // a preview/compare action into another design's shortlist action.
+            const retained = viewer.open || compare.open ? opener : fromResize === true ? focused : null;
+            if (!reviewing && !expanded && cards.indexOf(retained) >= featured) {
                 expand(true);
                 return;
             }
             const visible = reviewing ? cards.filter(card => picks.has(card)) : expanded ? matches() : cards.slice(0, featured);
-            const focused = document.activeElement.closest('.gallery-card')?.querySelector('[data-start-design]');
             cards.forEach(card => { card.closest('article').hidden = !visible.includes(card); });
             filter.querySelector('[role=status]').textContent = visible.length + ' of ' + cards.length + ' designs';
             results.dataset.count = String(visible.length);
@@ -309,8 +332,8 @@
         search.addEventListener('input', arrange);
         section.addEventListener('change', arrange);
         art.addEventListener('change', arrange);
-        narrow.addEventListener('change', arrange);
-        tablet.addEventListener('change', arrange);
+        narrow.addEventListener('change', () => arrange(true));
+        tablet.addEventListener('change', () => arrange(true));
 
         function mark(button, card) {
             button.setAttribute('aria-pressed', String(picks.has(card)));

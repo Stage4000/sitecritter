@@ -152,6 +152,10 @@ test('Photo inspector hands an older reused image back to Builder without touchi
     assert.deepEqual(await control({op: 'state'}), before, 'neither reuse nor selection writes to the website');
     await link(picker, 'Show all images').press('Enter');
     await picker.locator('.media-card').nth(23).waitFor();
+    // The native fragment targets the navigation; the deferred picker enhancement
+    // deliberately focuses its first page link without replacing the request token.
+    await picker.waitForLoadState('load');
+    await picker.waitForFunction(() => typeof window.SiteCritterMediaPicker?.open === 'function');
     await link(picker, 'Skip to image pages').press('Enter');
     assert.equal(await link(picker, 'Older images').evaluate(el => el === document.activeElement), true);
     assert.equal(new URL(picker.url()).hash, request);

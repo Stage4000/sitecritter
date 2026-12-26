@@ -367,11 +367,95 @@ test('owner explicitly copies the one-time member code and separate sign-in link
  await page.evaluate(()=>window.rejectCopy());
  await page.getByRole('status').filter({hasText:'Could not copy automatically. Select the sign-in code'}).waitFor();
  assert.equal(await portalField.evaluate(el=>el===document.activeElement),true,'late failure does not steal the user’s current focus');
+ assert.equal(await page.locator('[data-member-copy=link] [role=status]').textContent(),'','the denied operation clears sibling waiting feedback');
  assert.deepEqual(JSON.parse(fixture('stats')),state);
  assert.equal(e.responses.length,posts);
  assert.deepEqual(requests,[]);
  await page.evaluate(()=>document.documentElement.style.fontSize='200%');
  await capture(e,'owner-code-copy-recovery');
+});
+
+for (const width of [320,1280]) test('Pending member copy feedback settles both panels at '+width+'px',{timeout:45000},async t=>{
+ const e=await environment(t,width,'dark',true),{page,origin,context,fixture}=e;
+ await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+ const path=await add(e);await page.goto(origin+path+'/code');
+ await keyboard(page,page.getByRole('button',{name:'Issue sign-in code',exact:true}));
+ const code=await page.getByLabel('New sign-in code',{exact:true}).inputValue();
+ const link=await page.getByLabel('My access link',{exact:true}).inputValue();
+ await page.waitForLoadState('load');
+ const state=JSON.parse(fixture('stats')),posts=e.responses.length,requests=[];
+ page.on('request',request=>requests.push(request.url()));
+ const codeCopy=page.getByRole('button',{name:'Copy sign-in code',exact:true}),linkCopy=page.getByRole('button',{name:'Copy member link',exact:true});
+ const codeStatus=page.locator('[data-member-copy=code] [role=status]'),linkStatus=page.locator('[data-member-copy=link] [role=status]');
+ await page.evaluate(()=>{
+  window.copyWrites=[];
+  Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:value=>{
+   window.copyWrites.push(value);return new Promise(resolve=>window.settleCopy=resolve);
+  }});
+ });
+ await keyboard(page,codeCopy);
+ await page.waitForFunction(()=>typeof window.settleCopy==='function');
+ await keyboard(page,linkCopy);
+ assert.match(await linkStatus.textContent(),/A copy is in progress/);
+ assert.equal(await page.evaluate(code=>window.copyWrites.length===1&&window.copyWrites[0]===code,code),true);
+ await page.evaluate(()=>window.settleCopy());
+ await codeStatus.getByText('Sign-in code copied.',{exact:false}).waitFor();
+ assert.equal(await linkStatus.textContent(),'','sibling waiting feedback must end when the one copy settles');
+ assert.equal(await linkCopy.evaluate(el=>el===document.activeElement),true);
+ await keyboard(page,linkCopy);
+ await page.waitForFunction(()=>window.copyWrites.length===2);
+ assert.equal(await page.evaluate(link=>window.copyWrites[1]===link,link),true);
+ await page.evaluate(()=>window.settleCopy());
+ await linkStatus.getByText('Member link copied.',{exact:false}).waitFor();
+ assert.equal(await codeStatus.textContent(),'');
+ for(const status of [codeStatus,linkStatus]){
+  const message=await status.textContent();assert.ok(!message.includes(code)&&!message.includes(link),'feedback does not contain copied data');
+ }
+ assert.deepEqual(JSON.parse(fixture('stats')),state);
+ assert.equal(e.responses.length,posts);assert.deepEqual(requests,[]);
+});
+
+for (const width of [320,1280]) test('Member copy denial distinguishes untouched pointer focus from newer focus at '+width+'px',{timeout:45000},async t=>{
+ const e=await environment(t,width,'light',true),{page,origin,context,fixture}=e;
+ await context.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+ const path=await add(e);await page.goto(origin+path+'/code');
+ await keyboard(page,page.getByRole('button',{name:'Issue sign-in code',exact:true}));
+ const codeField=page.getByLabel('New sign-in code',{exact:true}),linkField=page.getByLabel('My access link',{exact:true});
+ const code=await codeField.inputValue(),link=await linkField.inputValue();
+ await page.waitForLoadState('load');
+ const state=JSON.parse(fixture('stats')),posts=e.responses.length,requests=[];
+ page.on('request',request=>requests.push(request.url()));
+ const codeCopy=page.getByRole('button',{name:'Copy sign-in code',exact:true}),codeStatus=page.locator('[data-member-copy=code] [role=status]');
+ await page.evaluate(()=>{
+  window.copyWrites=[];
+  Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:value=>{
+   window.copyWrites.push(value);return new Promise((resolve,reject)=>window.denyCopy=()=>reject(new DOMException('Denied','NotAllowedError')));
+  }});
+  // Exercise a real pointer activation that does not move native button focus.
+  document.querySelector('[data-member-copy=code] button').addEventListener('mousedown',event=>event.preventDefault());
+  document.activeElement.blur();
+ });
+ await codeCopy.click();
+ await page.waitForFunction(()=>window.copyWrites.length===1);
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ await page.evaluate(()=>window.denyCopy());
+ await codeStatus.getByText('Code selected.',{exact:false}).waitFor();
+ assert.equal(await codeField.evaluate(el=>el===document.activeElement&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
+ await codeField.evaluate(el=>el.blur());
+ await codeCopy.click();
+ await page.waitForFunction(()=>window.copyWrites.length===2);
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ await linkField.focus();
+ await linkField.evaluate(el=>el.blur());
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ await page.evaluate(()=>window.denyCopy());
+ await page.waitForFunction(()=>document.querySelector('[data-member-copy=code] [role=status]').textContent!=='Copying…');
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'late denial must not displace newer user focus');
+ assert.match(await codeStatus.textContent(),/Could not copy automatically/);
+ assert.equal(await page.evaluate(code=>window.copyWrites.every(value=>value===code),code),true);
+ const message=await codeStatus.textContent();assert.ok(!message.includes(code)&&!message.includes(link));
+ assert.deepEqual(JSON.parse(fixture('stats')),state);
+ assert.equal(e.responses.length,posts);assert.deepEqual(requests,[]);
 });
 
 

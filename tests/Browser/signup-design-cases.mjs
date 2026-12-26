@@ -77,6 +77,71 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
         });
     }
 
+    for (const action of ['preview','compare','shortlist']) test('Responsive featured gallery retains the exact focused '+action+' design',async t=>{
+        const {page,requests,responses}=await environment(t,{width:1440,theme:'dark'});
+        await page.goto(origin);
+        const shelf=page.locator('#page-designs'),cards=shelf.locator('[data-start-design]');
+        const toggle=shelf.locator('[data-gallery-toggle]');
+        await toggle.waitFor({state:'visible'});
+        await cards.first().locator('[data-gallery-action]').getByText('Preview',{exact:true}).waitFor();
+        const key=await cards.nth(2).getAttribute('data-start-design');
+        const original=cards.nth(2),article=original.locator('..');
+        const target=action==='preview'?original:article.locator(action==='compare'?'[data-gallery-compare]':'[data-gallery-pick]');
+        const storageBefore=await page.evaluate(()=>JSON.stringify(sessionStorage));
+        assert.equal(await cards.filter({visible:true}).count(),3);
+        assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+        await target.focus();
+        assert.equal(await target.evaluate(el=>el===document.activeElement),true);
+        await page.setViewportSize({width:320,height:950});
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await original.isVisible(),true,'the exact focused design must not disappear during resize');
+        assert.equal(await target.evaluate(el=>el===document.activeElement),true,'the exact action must retain keyboard focus');
+        assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+        assert.equal(await cards.filter({visible:true}).count(),await cards.count());
+        assert.equal(await original.getAttribute('data-start-design'),key);
+        assert.equal(await page.evaluate(()=>JSON.stringify(sessionStorage)),storageBefore);
+        assert.deepEqual(requests.map(r=>[r.method,r.path]),[['GET','/']]);
+        assert.equal(await shelf.locator('dialog[open]').count(),0);
+        await noOverflow(page);
+        // Only the following explicit keyboard action may open or mark the
+        // original design, never the responsive transition by itself.
+        await page.keyboard.press(action==='shortlist'?'Space':'Enter');
+        if(action==='shortlist'){
+            assert.equal(await target.getAttribute('aria-pressed'),'true');
+            assert.equal(await page.evaluate(()=>sessionStorage.getItem('sitecritter.design-shortlist')),key);
+            await page.keyboard.press('Space');
+            assert.equal(await target.getAttribute('aria-pressed'),'false');
+            assert.equal(await page.evaluate(()=>sessionStorage.getItem('sitecritter.design-shortlist')),null);
+        } else {
+            const dialog=shelf.locator(action==='preview'?'.gallery-viewer':'.gallery-comparison');
+            await dialog.locator(action==='preview'?'[data-gallery-keep]:enabled':'[data-compare-jump]:enabled').waitFor({state:'attached'});
+            if(action==='preview')assert.equal(await dialog.locator('iframe').getAttribute('src'),origin+'/designs/'+key+'/preview');
+            else assert.equal(await dialog.locator('.compare-picker select').first().inputValue(),key);
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({state:'hidden'});
+            assert.equal(await target.evaluate(el=>el===document.activeElement),true);
+        }
+        assert.equal(await page.evaluate(id=>sessionStorage.getItem(id),storageKey),null);
+        const expectedRequests=action==='preview'?2:action==='compare'?3:1;
+        assert.equal(requests.length,expectedRequests);
+        // Explicit collapse stays authoritative and a resize with unrelated
+        // focus must keep the featured list collapsed.
+        await toggle.focus();await page.keyboard.press('Enter');
+        assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+        assert.equal(await cards.filter({visible:true}).count(),1);
+        assert.equal(await toggle.evaluate(el=>el===document.activeElement),true);
+        await page.setViewportSize({width:1440,height:950});
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await cards.filter({visible:true}).count(),3);
+        await page.setViewportSize({width:320,height:950});
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await cards.filter({visible:true}).count(),1);
+        assert.equal(await toggle.evaluate(el=>el===document.activeElement),true);
+        for(const response of responses)assert.deepEqual(response.state,responses[0].state);
+        assert.equal(requests.length,expectedRequests);
+        assert.ok(requests.every(r=>r.method==='GET'&&(r.path==='/'||/^\/designs\/[a-z-]+\/preview$/.test(r.path))));
+    });
+
     test('Kept design follows a Builder offer through signup without changing forms, URLs, pricing or customer data', async t => {
         const { page, requests } = await environment(t, { width: 320, theme: 'dark' });
         await page.goto(origin);
