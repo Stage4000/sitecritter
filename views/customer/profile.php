@@ -227,7 +227,14 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
     syncDiscard();
     window.addEventListener('pageshow', event => {
         submitting = false;
-        if (!event.persisted || !pending) return;
+        // A newly loaded history entry can restore names without input/change
+        // events. Reconcile only the editable values with the rendered baseline;
+        // keep server-reported uncertainty and pending BFCache recovery intact.
+        if (!event.persisted) {
+            if (!uncertain) markDirty();
+            return;
+        }
+        if (!pending) return;
         ++generation;
         controller?.abort();
         pending = false; uncertain = true; canDiscard = false;
