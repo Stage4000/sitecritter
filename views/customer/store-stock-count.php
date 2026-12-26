@@ -64,7 +64,14 @@ $hiddenIntent=static function(array $value)use($countSearch,$countStock):void {
 };
 ?>
 <div class="site-workspace store-stock-count">
-    <style>.store-stock-count .site-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;overflow-wrap:anywhere}.store-stock-count :is(input.form-control,.form-select){min-height:44px}.store-stock-count summary{min-height:44px;cursor:pointer;padding-block:.5rem}.store-stock-count .stock-count-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.75rem}.store-stock-count .stock-count-overview dt{overflow-wrap:anywhere}</style>
+    <style>.store-stock-count .site-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;overflow-wrap:anywhere}.store-stock-count :is(input.form-control,.form-select){min-height:44px}.store-stock-count summary{min-height:44px;cursor:pointer;padding-block:.5rem}.store-stock-count .stock-count-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.75rem}.store-stock-count .stock-count-overview dt{overflow-wrap:anywhere}
+    /* Keep complete summary labels at enlarged text sizes without changing
+       the overview columns, numeric typography or ordinary card gutters. */
+    .store-stock-count .stock-count-overview { container: stock-overview / inline-size; }
+    @container stock-overview (max-width: 8rem) {
+        .site-product-panel .store-stock-count .stock-count-overview .card-body { padding-inline: 8px; }
+    }
+    </style>
     <?php require __DIR__.'/partials/store-workspace.php'; ?>
     <p><a class="site-link" href="<?= e($variantsPath) ?>">Back to variants and stock</a></p>
     <?php if($notice!==''): ?><section class="alert alert-warning" role="alert" tabindex="-1" autofocus><h2 class="h5">Keep these counts</h2><p><?= e($notice) ?></p><a class="site-link" href="<?= e($countBase) ?>" target="_blank" rel="noopener noreferrer">Compare fresh saved stock in another tab</a></section><?php endif; ?>

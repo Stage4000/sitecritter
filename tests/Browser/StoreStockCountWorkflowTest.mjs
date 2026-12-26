@@ -278,3 +278,59 @@ test('an unavailable stock count stays visible without hiding other receipts or 
     assert.deepEqual(e.responses.at(-1).response.state,after.state);
     await fits(e.page);
 });
+
+for(const dark of [false,true])test('Native stock counts keep exact overview and review words readable at enlarged text '+(dark?'dark':'light'),{timeout:30000},async t=>{
+ const e=await environment(t,320,dark),before=await enter(e),failures=[];
+ const audit=async state=>{
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[390,100],[1440,100]]){
+   await e.page.setViewportSize({width,height:950});await e.page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await e.page.locator('.store-stock-count').evaluate(root=>{
+    const outer=root.getBoundingClientRect(),words=[],controls=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option,.site-navigation')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,input:not([type=hidden]),select,textarea,summary')){
+     if(!el.getClientRects().length||el.closest('.site-navigation')||el.closest('details:not([open])')&&!el.closest('summary'))continue;
+     const r=el.getBoundingClientRect();if(r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth+1)controls.push({text:el.innerText||el.id,left:r.left,right:r.right});
+    }
+    const overview=root.querySelector('.stock-count-overview'),card=overview?.querySelector('.card-body');
+    return{contentWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      overview:overview&&{cardPadding:parseFloat(getComputedStyle(card).paddingInlineStart),labelFont:parseFloat(getComputedStyle(overview.querySelector('dt')).fontSize),countFont:parseFloat(getComputedStyle(overview.querySelector('dd')).fontSize),columns:getComputedStyle(overview).gridTemplateColumns.split(' ').length}};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({state,width,scale,...report});
+   if(report.overview){
+    assert.equal(report.overview.labelFont,scale===200?32:16);
+    const expectedFont=scale===200?({320:41.76,390:41.97,768:43.104})[width]:({320:21.36,390:21.57,1440:24})[width];
+    assert.ok(Math.abs(report.overview.countFont-expectedFont)<.05,'Saved numeric type stays full size');
+    const columns=scale===200?({320:1,390:1,768:2})[width]:({320:1,390:2,1440:6})[width];
+    assert.equal(report.overview.columns,columns,'Existing grid tracks stay unchanged');
+    if(scale===100||width!==320)assert.ok(Math.abs(report.overview.cardPadding-(scale===200?(width<768?35.2:44.8):width===1440?22.4:17.6))<.1,'Ordinary summary gutters stay unchanged');
+   }
+  }
+ };
+ assert.deepEqual(stock(before),[[1,7,1,1],[2,3,1,1],[3,0,1,0]]);
+ await keyboard(e.page,e.page.locator('#saved-stock-counts > summary'));
+ await audit('entry');
+ await review(e,{1:'0',2:'5',3:'0'});
+ assert.deepEqual(e.responses.at(-1).response.state,before);
+ const overview=e.page.getByRole('region',{name:'Reviewed count overview'});
+ assert.deepEqual(await overview.locator('dt').allTextContents(),['Counted options','Increases','Decreases','Unchanged']);
+ assert.deepEqual(await overview.locator('dd').allTextContents(),['3','1','1','1']);
+ assert.match(await overview.innerText(),/option records, not total units/);
+ await audit('review');
+ const count=e.posts.length;await keyboard(e.page,e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}));assert.equal(e.posts.length,count);
+ await apply(e);await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+ const after=e.responses.at(-1).response.state;
+ assert.deepEqual(stock(after),[[1,0,2,1],[2,5,2,1],[3,0,1,0]]);
+ assert.equal(after.operations,1);assert.equal(after.stockAudits.length-before.stockAudits.length,2);unchangedSideEffects(before,after);
+ const receipt=e.page.getByRole('region',{name:'Recorded count overview'});
+ assert.deepEqual(await receipt.locator('dd').allTextContents(),['3','1','1','1']);
+ assert.ok((await e.page.locator('main').innerText()).includes(note));
+ await audit('receipt');
+ assert.equal(e.posts.filter(p=>p.path===base+'/apply').length,1);
+ assert.deepEqual(failures,[]);
+});
