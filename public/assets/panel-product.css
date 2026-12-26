@@ -111,6 +111,24 @@
 .site-service-tasks > :is(.card, details) { margin: 0 !important; min-width: 0; }
 .site-service-tasks > details > summary { padding: 1.15rem 1.4rem; cursor: pointer; min-height: 44px; font-weight: 650; }
 .site-service-tasks > details > .card-body { padding-top: 0; }
+/* Saved HTTPS evidence sits inside three nested surfaces. At enlarged text
+   sizes use their actual column width, not a device-only breakpoint. */
+.site-service-tasks:has(> details > #ssl) { container: service-task-column / inline-size; }
+@container service-task-column (max-width: 10rem) {
+    .site-service-tasks > details:has(> #ssl),
+    .site-service-tasks > details:has(> #ssl) > summary,
+    #ssl > .card-body {
+        padding-inline: 8px;
+    }
+    #ssl [aria-label="Saved certificate records"] > .border,
+    #ssl [aria-label="Recorded expiry review"] {
+        padding-inline: 8px !important;
+    }
+    #ssl :is(.btn, .status-pill, .badge) {
+        padding-inline: 8px;
+    }
+}
+
 .site-service-advanced > summary { cursor: pointer; min-height: 44px; padding-block: .6rem; }
 .site-admin-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
 .site-admin-metrics > a { text-decoration: none; align-items: stretch; }
