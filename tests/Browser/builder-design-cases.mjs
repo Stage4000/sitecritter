@@ -358,11 +358,35 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             await editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key);
             assert.equal(await page.locator('main [data-builder-block]').count(), 5);
             assert.equal(await page.locator('main form').count(), 1);
-            // Both the trailing fourth step and the fourth fact need to fill
-            // the last row rather than leave the grid background exposed.
-            const trailing = {flowers: '.builder-structured-list', vinyl: '.builder-fact-list'}[key];
-            if (trailing) {
-                const bounds = await page.locator(trailing).evaluate(list => ({
+            if (key === 'flowers') {
+                // Each complete row spans the published grid. The fourth step
+                // stands alone on a phone and shares its row on wider screens.
+                for (const [width, columns] of [[320, 1], [390, 1], [768, 2], [1200, 4], [1440, 4]]) {
+                    await page.setViewportSize({width, height: 850});
+                    const {left, right, steps} = await page.locator('.builder-structured-list').evaluate(list => {
+                        const {left, right} = list.getBoundingClientRect();
+                        const steps = Array.from(list.children, item => {
+                            const {top, bottom, left, right} = item.getBoundingClientRect();
+                            return {top, bottom, left, right};
+                        });
+                        return {left, right, steps};
+                    });
+                    assert.equal(steps.length, 4);
+                    for (let start = 0; start < steps.length; start += columns) {
+                        const row = steps.slice(start, start + columns);
+                        assert.ok(Math.abs(row[0].left - left) <= 1, 'Left edge at ' + width);
+                        assert.ok(Math.abs(row.at(-1).right - right) <= 1, 'Right edge at ' + width);
+                        if (start) assert.ok(row[0].top >= steps[start - 1].bottom);
+                        for (const [index, step] of row.entries()) {
+                            assert.equal(step.top, row[0].top);
+                            assert.ok(step.right > step.left);
+                            if (index) assert.ok(step.left >= row[index - 1].right);
+                        }
+                    }
+                }
+            }
+            if (key === 'vinyl') {
+                const bounds = await page.locator('.builder-fact-list').evaluate(list => ({
                     content: list.lastElementChild.getBoundingClientRect().width,
                     grid: list.getBoundingClientRect().width,
                 }));
