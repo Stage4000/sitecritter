@@ -303,8 +303,8 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 <div class="builder-save-context d-flex flex-wrap align-items-center gap-2 small">
                     <span class="badge <?= !empty($draft_unsaved) ? 'text-bg-warning' : 'text-bg-secondary' ?>"
                           id="builder-save-status" role="status" aria-atomic="true"
-                          data-saving-label="<?= $mode === 'create' ? 'Creating page…' : 'Saving draft…' ?>"><?= !empty($draft_unsaved) ? 'Unsaved changes' : ($mode === 'create' ? 'Page not created yet' : 'All changes saved') ?></span>
-                    <span class="text-muted">Ctrl/Cmd+S saves your draft.</span>
+                          data-saving-label="<?= $mode === 'create' ? 'Creating page…' : 'Saving draft…' ?>"><?= !empty($draft_unsaved) ? 'Unsaved changes' : ($mode === 'create' ? 'Page not created yet' : 'Save before leaving') ?></span>
+                    <span id="builder-save-shortcut" class="text-muted" hidden>Ctrl/Cmd+S saves your draft.</span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <?php if ($mode === 'edit'): ?>
@@ -319,12 +319,15 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 
         <?php if ($mode === 'edit'): ?>
             <div id="builder-draft-feedback" class="alert site-notice" role="alert" tabindex="-1" hidden>
-                <p data-draft-message class="mb-2"></p>
+                <p id="builder-draft-message" data-draft-message class="mb-2"></p>
                 <?php if ($initialPreviewPreset !== null): ?>
                     <a class="btn btn-outline-primary" href="#section-preview" data-saved-preview-link hidden>Check saved preview</a>
                 <?php endif; ?>
                 <ul data-draft-errors class="mb-2" hidden></ul>
-                <a data-draft-recovery class="btn btn-outline-secondary" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer" hidden>Open saved page in a new tab to compare</a>
+                <div class="d-flex flex-wrap gap-2">
+                    <a data-draft-sign-in class="btn btn-primary" style="min-height:44px" href="/login" target="_blank" rel="noopener noreferrer" aria-describedby="builder-draft-message" hidden>Sign in (new tab)</a>
+                    <a data-draft-recovery aria-describedby="builder-draft-message" class="btn btn-outline-secondary" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer" hidden>Open saved page in a new tab to compare</a>
+                </div>
             </div>
             <p data-draft-loaded-guidance class="small text-muted" hidden>The checks and revision list below reflect the draft you opened. <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved copy</a> to check them again.</p>
         <?php endif; ?>
@@ -358,7 +361,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         <div class="row g-4">
             <div class="col-lg-4">
                 <?php if ($mode === 'edit' && isset($access_editor)): ?>
-                    <section class="card table-card mb-4" aria-labelledby="builder-access-heading">
+                    <section class="card table-card mb-4 builder-page-access" aria-labelledby="builder-access-heading">
                         <div class="card-body">
                             <h2 class="h5" id="builder-access-heading">Page access</h2>
                             <?php if ($page['published_revision_id'] !== null || (bool) $page['is_published']): ?>
@@ -834,6 +837,28 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         top: 0.65rem;
         z-index: 20;
     }
+    /* A wrapped toolbar can cover recovery steps and native page controls. */
+    #builder-editor-form:not([data-save-ready]) .builder-action-bar,
+    .builder-authoring [data-draft-paused="true"] .builder-action-bar {
+        position: static;
+    }
+    .builder-authoring [data-draft-paused="true"] #builder-draft-feedback {
+        padding-inline: min(1rem, 4vw);
+    }
+    .builder-authoring [data-draft-paused="true"] #builder-draft-feedback a {
+        padding-inline: min(.75rem, 3vw);
+        text-wrap: balance;
+    }
+    #builder-editor-form .builder-page-access .card-body {
+        padding-inline: min(1rem, 4vw);
+        overflow-wrap: anywhere;
+    }
+    .builder-page-access .form-select {
+        min-width: 0;
+        padding-inline: min(.75rem, 2vw) 1.5rem;
+        background-position: right .4rem center;
+        white-space: normal;
+    }
     .builder-shortcuts {
         position: sticky;
         top: 5.2rem;
@@ -1235,6 +1260,14 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
             }
         });
 
+        // Only promise live edit tracking and keyboard saving once both are wired.
+        if (saveStatus && !dirty && form.dataset?.inlineDraft === 'true') {
+            saveStatus.textContent = 'All changes saved';
+        }
+        const shortcut = document.getElementById('builder-save-shortcut');
+        if (shortcut) shortcut.hidden = false;
+        if (form.dataset) form.dataset.saveReady = 'true';
+
         if (refreshControls && refreshButton && previewFrame instanceof HTMLIFrameElement) {
             const refreshPreview = (revision) => {
                 const current = document.querySelector('.builder-preview-frame');
@@ -1371,4 +1404,4 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-5" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-6" defer></script><?php endif; ?>
