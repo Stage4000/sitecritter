@@ -229,3 +229,70 @@ test('A paused receipt keeps the illustrative preview distinct from saved settin
     assert.equal(await e.field.inputValue(),'10');privateState(e.controls.posts[0].state);
     await readable(e.page);
 });
+
+for (const theme of ['light','dark']) test('Native settings and stale recovery keep complete words at enlarged text '+theme,{timeout:30000},async t=>{
+    for (const [width,textScale] of [[320,2],[360,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]) {
+        const e=await environment(t,{width,textScale,theme,javascript:false});
+        const preview=e.page.getByRole('region',{name:'Preview stock labels'});
+        const labels=()=>preview.locator('[data-stock-preview-label]').allTextContents();
+        const inspect=async stage=>{
+            const issues=await e.page.locator('.site-store-settings').evaluate(root=>{
+                const issues=[];
+                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+                let node;
+                while((node=walker.nextNode())){
+                    const el=node.parentElement;
+                    if(!el?.getClientRects().length||el.closest('[hidden],script,style,option,.visually-hidden,nav'))continue;
+                    const edge=(el.closest('.card,[data-stock-preview],button,a')||root).getBoundingClientRect();
+                    for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();
+                        range.setStart(node,match.index);
+                        range.setEnd(node,match.index+match[0].length);
+                        const rects=[...range.getClientRects()].filter(rect=>rect.width&&rect.height);
+                        if(new Set(rects.map(rect=>Math.round(rect.y))).size>1||rects.some(rect=>rect.left<edge.left-1||rect.right>edge.right+1))
+                            issues.push(match[0]);
+                    }
+                }
+                for(const el of root.querySelectorAll('input:not([type=hidden]),button,[data-stock-preview]')){
+                    const rect=el.getBoundingClientRect(),edge=(el.closest('.card')||root).getBoundingClientRect();
+                    if(rect.width&&(rect.left<edge.left-1||rect.right>edge.right+1||rect.right>innerWidth+1))
+                        issues.push(el.id||el.className);
+                }
+                if(document.documentElement.scrollWidth>innerWidth)issues.push('document overflow');
+                return issues;
+            });
+            assert.deepEqual(issues,[],width+'px / '+textScale+' / '+stage);
+            if(textScale===2)assert.ok(await preview.getByRole('heading').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=32));
+        };
+        assert.equal(await e.field.inputValue(),'0');
+        assert.equal(await e.page.locator('[name=revision]').inputValue(),'0');
+        assert.deepEqual(await labels(),['Out of stock','Available','Available']);
+        assert.equal(await preview.getByRole('status').innerText(),'Low-stock labels are off.');
+        assert.equal(e.controls.posts.length,0);
+        await inspect('fresh');
+        if(width===320&&textScale===2){
+            await e.field.fill('');
+            await e.save.press('Enter');
+            assert.ok(await e.field.evaluate(el=>document.activeElement===el&&el.validity.valueMissing));
+            assert.equal(e.controls.posts.length,0);
+            const changed=await e.fixture({method:'POST',form:{_csrf:'store-fixture-token',settings_identity:'1:1:10:20',revision:'0',low_stock_threshold:'5'}});
+            assert.equal(changed.status,302);
+            privateState(changed.state);
+            await e.field.fill('9');
+            await Promise.all([e.page.waitForNavigation(),e.save.press('Enter')]);
+            assert.equal(e.controls.posts.length,1);
+            assert.equal(e.controls.posts[0].status,409);
+            assert.deepEqual(e.controls.posts[0].state,changed.state);
+            assert.equal(await e.field.inputValue(),'9');
+            assert.equal(await e.page.getByRole('button',{name:'Save settings'}).count(),0);
+            assert.match(await e.page.locator('[data-store-settings-current]').innerText(),/Currently saved threshold: 5/);
+            assert.deepEqual(await labels(),['Out of stock','Low stock','Available']);
+            assert.equal(await preview.getByRole('status').innerText(),'Low-stock labels apply to 1 through 9 units.');
+            assert.match(await preview.innerText(),/Examples reflect the retained entry only. Compare fresh settings before saving./);
+            assert.equal(await e.page.getByRole('link',{name:'Open saved settings (new tab)'}).getAttribute('href'),path);
+            await inspect('stale');
+            const fresh=await e.fixture({});
+            assert.deepEqual(fresh.state,changed.state);
+        }
+    }
+});
