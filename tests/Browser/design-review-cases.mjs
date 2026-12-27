@@ -268,6 +268,35 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         assert.equal(await stored(page), 'bakery:' + ids + '~' + botanical);
     });
 
+    test('Stoneware ordering stays in sequence across the desktop fold and phone view', async t => {
+        const {page, requests} = await environment(t, {width: 1440});
+        await page.goto(origin + '/designs/stoneware/review');
+        await ready(page);
+        const frame = page.frameLocator('iframe[title="Sample website"]');
+        const steps = frame.locator('#section-stoneware-process ol > li');
+        assert.deepEqual(await steps.locator('h3').allTextContents(),
+            ['Make a wish list', 'See the actual pieces', 'Collect at the workshop']);
+        for (const width of [1200, 390, 768]) {
+            await page.locator('[data-view="' + width + '"]').press('Enter');
+            const positions = await steps.evaluateAll(items => items.map(item => {
+                const {top, left, bottom, right} = item.getBoundingClientRect();
+                return {top, left, bottom, right, overflow: item.scrollWidth - item.clientWidth};
+            }));
+            assert.ok(positions.every(p => p.left >= 0 && p.right <= width && p.overflow <= 1));
+            for (const [i, current] of positions.slice(1).entries()) {
+                const previous = positions[i];
+                if (width === 390) {
+                    assert.ok(current.top >= previous.bottom);
+                    assert.equal(current.left, previous.left);
+                } else {
+                    assert.equal(current.top, previous.top);
+                    assert.ok(current.left >= previous.right);
+                }
+            }
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Shared layout comparison changes screens on phones, keeps the outline and fits enlarged text', async t => {
         const {page} = await environment(t, {width: 390, theme: 'dark'});
         await page.goto(mixed(journal));
