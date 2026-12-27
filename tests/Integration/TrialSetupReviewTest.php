@@ -67,7 +67,7 @@ try {
     $_SESSION = ['auth_user_id' => 2, '_csrf_token' => 'trial-setup-review-fixture'];
     // Enroll before switching to the broker-owned setup fixture. A held broker
     // alone cannot admit a new customer to an ordinary website offer.
-    $offers = new Application($config, new Tests\Support\BuilderOfferRuntime());
+    $offers = new Tests\Support\TrialLedgerApplication($config);
     $offers->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
     $service = (new SignupTrialEnrollment($offers))->start(1, 1, 2, '1', $hash);
     $app->router()->get('/trials/{id}', [SignupTrialController::class, 'show']);

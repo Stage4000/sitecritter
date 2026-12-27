@@ -24,7 +24,7 @@ try {
         'billing'=>['signup_trials_enabled'=>true],'notifications'=>['email_transport'=>'log'],
         'db'=>['dsn'=>$dsn.';dbname='.$database,'user'=>(string)getenv('MIGRATION_TEST_USER'),
             'pass'=>(string)getenv('MIGRATION_TEST_PASSWORD'),'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]]];
-    $app=new Application($configuration, new Tests\Support\BuilderOfferRuntime());$pdo=$app->db()->pdo();
+    $app=new Tests\Support\TrialLedgerApplication($configuration);$pdo=$app->db()->pdo();
     foreach(glob(dirname(__DIR__,2).'/migrations/*.sql')?:[] as $migration){$sql=file_get_contents($migration);test_assert_true(is_string($sql));$pdo->exec($sql);}
     $pdo->exec("INSERT INTO roles(id,name) VALUES(1,'admin'),(2,'customer');
         INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES
@@ -38,13 +38,19 @@ try {
         INSERT INTO plans(id,product_id,name,price_monthly,created_at,updated_at) VALUES(1,1,'Journey plan',12.70,NOW(),NOW())");
     $app->router()->get('/admin/trial-offers',[AdminSignupTrialOffersController::class,'index']);
     $app->router()->post('/admin/trial-offers/{id}',[AdminSignupTrialOffersController::class,'save']);
-    $app->router()->get('/catalog',[CustomerController::class,'catalog']);
-    $app->router()->get('/trials/{id}',[SignupTrialController::class,'show']);
-    $app->router()->post('/trials/{id}',[SignupTrialController::class,'accept']);
-    $app->router()->post('/trials/{id}/cancel',[SignupTrialController::class,'cancel']);
+    $ordinary = new Application($configuration, new Tests\Support\BuilderOfferRuntime());
+    $unavailable = new Application($configuration);
+    foreach ([$app, $ordinary, $unavailable] as $client) {
+        $client->router()->get('/catalog',[CustomerController::class,'catalog']);
+        $client->router()->get('/trials/{id}',[SignupTrialController::class,'show']);
+        $client->router()->post('/trials/{id}',[SignupTrialController::class,'accept']);
+        $client->router()->post('/trials/{id}/cancel',[SignupTrialController::class,'cancel']);
+        $client->router()->post('/trials/{id}/setup',[SignupTrialController::class,'provision']);
+    }
     $as=static function(int $id)use($app):void{$app->auth()->logout();$_SESSION=['auth_user_id'=>$id,'_csrf_token'=>'journey-csrf'];};
-    $request=static function(string $path,string $method='GET',array $body=[])use($app):array{
-        $response=$app->router()->dispatch(new Request($method,$path,[],$body,'',[]),$app);
+    $request=static function(string $path,string $method='GET',array $body=[],?Application $client=null)use($app):array{
+        $client ??= $app;
+        $response=$client->router()->dispatch(new Request($method,$path,[],$body,'',[]),$client);
         return [(new ReflectionProperty(Response::class,'status'))->getValue($response),
             (new ReflectionProperty(Response::class,'body'))->getValue($response)];
     };
@@ -64,11 +70,47 @@ try {
     $as(2);test_assert_true(str_contains($request('/catalog')[1],'Review trial terms'));
     $review=$request('/trials/1');test_assert_same(200,$review[0]);$firstHash=$fingerprint($review[1]);
     test_assert_true(str_contains($review[1],'14-day trial'));test_assert_true(str_contains($review[1],'$12.70 USD per month'));
-    $first=$confirmation('2:1',$firstHash);test_assert_same(303,$request('/trials/1','POST',$first)[0]);
+    $first=$confirmation('2:1',$firstHash);
+    // Same account, real terms and CSRF. A previously opened form must not
+    // start a clock when ordinary setup is available but trial setup is not.
+    $snapshot = static function () use ($pdo): array {
+        $rows = [];
+        foreach (['signup_trial_enrollments', 'services', 'subscriptions', 'service_events', 'audit_logs',
+            'invoices', 'payments', 'orders', 'websites', 'jobs'] as $table) {
+            $rows[$table] = $pdo->query('SELECT * FROM ' . $table)->fetchAll();
+        }
+        return $rows;
+    };
+    $empty = $snapshot();
+    test_assert_same([], $empty['signup_trial_enrollments']);
+    foreach ([$ordinary, $unavailable] as $client) {
+        [$status, $catalog] = $request('/catalog', client: $client);
+        test_assert_same(200, $status);
+        test_assert_same($client === $ordinary, str_contains($catalog, 'Journey plan'));
+        test_assert_true(!str_contains($catalog, '/trials/1'));
+        test_assert_same(404, $request('/trials/1', client: $client)[0]);
+        test_assert_same(409, $request('/trials/1', 'POST', $first, $client)[0]);
+        test_assert_same($empty, $snapshot());
+    }
+    echo "No new trial link, consent, dates, service or job without trial support. Ordinary sales retain their own policy.\n";
+    test_assert_same(303,$request('/trials/1','POST',$first)[0]);
     $firstRecord=$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=1')->fetch();
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM services WHERE customer_id=1')->fetchColumn());
     test_assert_same(303,$request('/trials/1','POST',$first)[0]);
     test_assert_same($firstRecord,$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=1')->fetch());
+    $recorded = $snapshot();
+    foreach ([$ordinary, $unavailable] as $client) {
+        test_assert_true(str_contains($request('/catalog', client: $client)[1], 'View your recorded trial terms and dates'));
+        [$status, $html] = $request('/trials/1', client: $client);
+        test_assert_same(200, $status);
+        test_assert_true(str_contains($html, 'Website setup is awaiting environment readiness.'));
+        test_assert_true(!str_contains($html, 'name="request_setup"'));
+        test_assert_same(303, $request('/trials/1','POST', $first, $client)[0]);
+        $changed = array_replace($first, ['terms_sha256' => str_repeat('0', 64)]);
+        test_assert_same(409, $request('/trials/1','POST', $changed, $client)[0]);
+        test_assert_same(409, $request('/trials/1/setup','POST', $first + ['request_setup' => '1'], $client)[0]);
+        test_assert_same($recorded, $snapshot());
+    }
     echo "Owner configuration flows into private customer review and one explicit, repeatable enrollment.\n";
 
     $as(4);$stale=$confirmation('4:3',$fingerprint($request('/trials/1')[1]));
@@ -79,7 +121,11 @@ try {
     $as(2);$original=$request('/trials/1');test_assert_true(str_contains($original[1],'$12.70 USD per month'));
     test_assert_same($firstRecord,$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=1')->fetch());
     $cancel=['_csrf'=>'journey-csrf','trial_identity'=>'2:1','terms_sha256'=>$firstHash,'cancel_trial'=>'1'];
-    test_assert_same(303,$request('/trials/1/cancel','POST',$cancel)[0]);
+    test_assert_same(303,$request('/trials/1/cancel','POST',$cancel,$unavailable)[0]);
+    $canceled = $snapshot();
+    test_assert_same(303,$request('/trials/1/cancel','POST',$cancel,$ordinary)[0]);
+    test_assert_same(303,$request('/trials/1','POST',$first,$unavailable)[0]);
+    test_assert_same($canceled, $snapshot());
     test_assert_same(303,$request('/trials/1/cancel','POST',$cancel)[0]);
     test_assert_true(str_contains($request('/trials/1')[1],'No invoice will be created from this trial.'));
     test_assert_same(null,$app->billing()->convertExpiredSignupTrial(1));

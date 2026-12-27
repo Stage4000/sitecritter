@@ -67,7 +67,7 @@ try{
         'plan_active'=>1,'product_active'=>1,'price_monthly'=>'12.70','currency'=>'USD'],14,1);$hash=$terms->snapshot()['terms_sha256'];
     // Create existing contracts separately. The broker fixture can prepare a
     // recorded trial but must never be sufficient to sell a new website.
-    $offers=new Application($configuration($database,$sites),new Tests\Support\BuilderOfferRuntime());
+    $offers=new Tests\Support\TrialLedgerApplication($configuration($database,$sites));
     $offers->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
     $services=[];
     for($id=1;$id<=6;$id++){

@@ -45,7 +45,7 @@ try{
         RuntimeException::class,'no longer available');
     // Seed a prior contract at the same instant. Keep the default application
     // for the queue and every native authority check below.
-    $offers=new Application($config,new Tests\Support\BuilderOfferRuntime());
+    $offers=new Tests\Support\TrialLedgerApplication($config);
     $offers->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-10-25 01:30:00')");
     $service=(new SignupTrialEnrollment($offers))->start(1,1,2,'1',$hash);
     $project=static function(bool $global=false)use($pdo,$service):array{

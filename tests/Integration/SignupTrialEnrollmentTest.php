@@ -28,7 +28,7 @@ if (($argv[1] ?? null) === '--order') {
     exit;
 }
 if (($argv[1] ?? null) === '--claim') {
-    $app = new Application($config($argv[2]), new Tests\Support\BuilderOfferRuntime());
+    $app = new Tests\Support\TrialLedgerApplication($config($argv[2]));
     $_SESSION = ['auth_user_id'=>(int)$argv[3]+100];
     file_put_contents($argv[6], 'ready');
     try {
@@ -42,7 +42,7 @@ $server = new PDO($dsn, (string)getenv('MIGRATION_TEST_USER'), (string)getenv('M
 $database = 'sitecritter_signup_trial_fixture_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `'.$database.'`');
 try {
-    $app = new Application($config($database), new Tests\Support\BuilderOfferRuntime()); $pdo = $app->db()->pdo();
+    $app = new Tests\Support\TrialLedgerApplication($config($database)); $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2).'/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
     }

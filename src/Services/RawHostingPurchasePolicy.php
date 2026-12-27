@@ -88,6 +88,19 @@ final class RawHostingPurchasePolicy
         return $this->supportsStandardPlan($plan);
     }
 
+    /**
+     * Both checks are required before starting a billing clock. A normal
+     * website adapter cannot stand in for trial acceptance, and a trial-aware
+     * preparation broker is still held for delivery.
+     * @param array<mixed> $plan
+     */
+    public function allowsTrialOffer(array $plan): bool
+    {
+        return ($plan['service_type'] ?? null) === 'website_hosting'
+            && $this->allowsStandardOffer($plan)
+            && $this->app->hostingRuntime()->trialPolicyAccepted();
+    }
+
     /** @param array<mixed> $plan */
     private function supportsStandardPlan(array $plan): bool
     {

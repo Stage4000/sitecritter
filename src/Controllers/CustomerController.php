@@ -207,7 +207,8 @@ class CustomerController
             $record=$pdo->prepare('SELECT plan_id FROM signup_trial_enrollments WHERE customer_id=?');$record->execute([$customerId]);
             $recorded=\App\Services\PlatformSuperAdmin::id($record->fetchColumn());
             if ($recorded !== null) { return ['plans'=>[],'recorded'=>$recorded]; }
-            $query=$pdo->prepare("SELECT t.plan_id FROM signup_trial_offers t JOIN customers c ON c.id=?
+            $query=$pdo->prepare("SELECT pl.id, pl.raw_hosting_pilot, pl.builder_enabled, p.service_type
+                FROM signup_trial_offers t JOIN customers c ON c.id=?
                 JOIN plans pl ON pl.id=t.plan_id JOIN products p ON p.id=pl.product_id
                 WHERE t.enabled=1 AND c.status='active' AND pl.is_active=1 AND p.is_active=1
                     AND p.service_type='website_hosting' AND pl.currency='USD' AND pl.price_monthly BETWEEN 0.01 AND 999999.99
@@ -215,9 +216,10 @@ class CustomerController
                     AND NOT EXISTS(SELECT 1 FROM services s WHERE s.customer_id=c.id)");
             $query->execute([$customerId]);
             $plans=[];
-            foreach ($query->fetchAll(\PDO::FETCH_COLUMN) as $raw) {
-                $id=\App\Services\PlatformSuperAdmin::id($raw);
-                if ($id !== null) { $plans[]=$id; }
+            $policy = new \App\Services\RawHostingPurchasePolicy($this->app);
+            foreach ($query->fetchAll(\PDO::FETCH_ASSOC) as $plan) {
+                $id = \App\Services\PlatformSuperAdmin::id($plan['id']);
+                if ($id !== null && $policy->allowsTrialOffer($plan)) { $plans[]=$id; }
             }
             return ['plans'=>$plans,'recorded'=>null];
         } catch (\PDOException) { return $none; }

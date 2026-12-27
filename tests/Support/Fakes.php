@@ -32,6 +32,29 @@ final class BuilderOfferRuntime implements \App\Hosting\HostingRuntimeAdapter
     }
 }
 
+/**
+ * Positive control for recording a historical contract in ledger tests only.
+ * The stub cannot pass real setup preflight or perform a hosting effect.
+ * Admission denial tests must use Application itself.
+ */
+final class TrialLedgerApplication extends Application
+{
+    private readonly \App\Services\HostingRuntimeService $runtime;
+
+    public function __construct(array $config)
+    {
+        parent::__construct($config);
+        $this->runtime = new class($this, new BuilderOfferRuntime()) extends \App\Services\HostingRuntimeService {
+            public function trialPolicyAccepted(): bool { return true; }
+        };
+    }
+
+    public function hostingRuntime(): \App\Services\HostingRuntimeService
+    {
+        return $this->runtime;
+    }
+}
+
 class FakeApplication extends Application
 {
     public function __construct(
