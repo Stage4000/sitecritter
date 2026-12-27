@@ -21,7 +21,11 @@ final class BuilderSectionLibrary
         'website_page_revisions','website_assets','audit_logs','website_builder_sections','website_builder_section_operations'];
     public function __construct(private readonly Application $app) {}
 
-    /** @return array<mixed> */
+    /**
+     * @return array{service:array{id:int},website:array{id:positive-int,name:string,theme_json:mixed},canEdit:true,
+     *     sections:list<array<mixed>>,sectionCues:array<int,array{items:int,remoteImages:bool}>,
+     *     search:string,before:int|null,nextBefore:int|null}
+     */
     public function workspace(int $customer,int $service,int $actor,string $search='',?int $before=null,?callable $authorize=null):array
     {
         if(strlen($search)>320 || !mb_check_encoding($search,'UTF-8') || mb_strlen($search)>80 || preg_match('/[\x00-\x1F\x7F]/',$search)) {
@@ -29,11 +33,7 @@ final class BuilderSectionLibrary
         }
         return $this->guard($customer,$service,$actor,$authorize,function(PDO $pdo,array $context)use($search,$before):array {
             $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
-            $bytes = $mysql ? 'OCTET_LENGTH(block_json)' : 'LENGTH(CAST(block_json AS BLOB))';
-            $sql = 'SELECT id, revision, name, source_page_id, source_revision_id, source_revision_number,
-                source_position, source_title, created_at, updated_at, block_sha256,
-                CASE WHEN ' . $bytes . '<=' . BuilderPageSubmission::MAX_BYTES . ' THEN block_json END AS block_json
-                FROM website_builder_sections WHERE website_id=:website';
+            $sql = $this->sectionQuery($pdo) . ':website';
             $parameters = ['website' => $context['website']['id']];
             if ($before !== null) {
                 if ($before < 1) throw new DomainException('Section page unavailable.');
@@ -70,10 +70,132 @@ final class BuilderSectionLibrary
                 $sections[] = $this->summary($row, $block);
                 $sectionCues[(int) $row['id']] = $this->cue($block);
             }
-            // Native review cues stay separate from the editor's JSON contract.
+            // Keep structural cues separate from the original single-insert summaries.
             return $context+['sections'=>$sections,'sectionCues'=>$sectionCues,
                 'search'=>$search,'before'=>$before,'nextBefore'=>$next];
         });
+    }
+
+    private function sectionQuery(PDO $pdo): string
+    {
+        $bytes = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? 'OCTET_LENGTH(block_json)' : 'LENGTH(CAST(block_json AS BLOB))';
+        return 'SELECT id, revision, name, source_page_id, source_revision_id, source_revision_number,
+            source_position, source_title, created_at, updated_at, block_sha256,
+            CASE WHEN ' . $bytes . '<=' . BuilderPageSubmission::MAX_BYTES . ' THEN block_json END AS block_json
+            FROM website_builder_sections WHERE website_id=';
+    }
+
+    /**
+     * Read a whole selection under one authorization and transaction. Lock rows
+     * in site order but return them in the order the owner chose on the canvas.
+     * @param array<mixed> $revisions Section id => expected revision.
+     * @return array{service:array{id:int},website:array{id:positive-int,name:string,theme_json:mixed},canEdit:true,
+     *     sections:list<array<mixed>>}
+     */
+    public function selection(int $customer, int $service, int $actor, array $revisions, ?callable $authorize = null): array
+    {
+        if (!$revisions || count($revisions) > BuilderBlockStack::MAX_BLOCKS) {
+            throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
+        }
+        $requested = [];
+        /** @var mixed $revision */
+        foreach ($revisions as $id => $revision) {
+            if (!is_int($id) || $id < 1 || !is_int($revision) || $revision < 1) {
+                throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
+            }
+            $requested[$id] = $revision;
+        }
+        return $this->guard($customer, $service, $actor, $authorize, function (PDO $pdo, array $context) use ($customer, $service, $actor, $requested): array {
+            $website = $context['website']['id'];
+            $slots = implode(',', array_fill(0, count($requested), '?'));
+            $query = $pdo->prepare($this->sectionQuery($pdo) . '? AND id IN (' . $slots . ') ORDER BY id' . $this->lock($pdo));
+            $query->execute([$website, ...array_keys($requested)]);
+            $rows = [];
+            $bytes = 0;
+            while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
+                if (!is_string($row['block_json'])) throw new RuntimeException('Saved section could not be verified.');
+                $bytes += strlen($row['block_json']);
+                if ($bytes > BuilderPageSubmission::MAX_BYTES) {
+                    throw new BuilderSectionValidationException(BuilderSectionValidationReason::InvalidBlockFields);
+                }
+                $rows[(int) $row['id']] = $row;
+            }
+            $query->closeCursor();
+            if (count($rows) !== count($requested)) throw new DomainException('Saved section unavailable.');
+
+            $assets = $this->sectionAssets($pdo, $website);
+            $sections = $sources = [];
+            foreach ($requested as $id => $revision) {
+                $row = $rows[$id] ?? throw new DomainException('Saved section unavailable.');
+                if ((string) $row['revision'] !== (string) $revision) {
+                    throw new BuilderSectionConflict(BuilderSectionConflictReason::LibraryChoiceChanged);
+                }
+                $raw = $this->storedBlock($row);
+                $block = $this->canonicalBlock($pdo, $context, $customer, $service, $actor, $raw, true, $assets);
+                $section = $this->summary($row, $raw) + ['block' => $block];
+                $links = self::localButtons($block);
+                if ($links) {
+                    $page = (int) $row['source_page_id'];
+                    $sources[$page] ??= $this->sourceTargets($pdo, $website, $page);
+                    $section['targets'] = array_intersect_key($sources[$page], $links);
+                }
+                $sections[] = $section;
+            }
+            return $context + ['sections' => $sections];
+        });
+    }
+
+    /** @param array<string,mixed> $block
+     * @return array<string,true> */
+    private static function localButtons(array $block): array
+    {
+        $links = [];
+        $items = is_array($block['items'] ?? null) ? $block['items'] : [];
+        $plans = is_array($block['plans'] ?? null) ? $block['plans'] : [];
+        /** @var mixed $entry */
+        foreach ([$block, ...$items, ...$plans] as $entry) {
+            if (!is_array($entry) || !is_array($entry['button'] ?? null)) continue;
+            /** @var mixed $url */
+            $url = $entry['button']['url'] ?? null;
+            if (is_string($url) && ($url === '#contact' || str_starts_with($url, '#section-'))) $links[$url] = true;
+        }
+        return $links;
+    }
+
+    /**
+     * A saved copy survives deletion of its source page. Only suggest a
+     * cross-page destination if that page still has a public, verifiable
+     * target. Never send back the source revision or unrelated addresses.
+     * @return array<string,string>
+     */
+    private function sourceTargets(PDO $pdo, int $website, int $page): array
+    {
+        $query = $pdo->prepare('SELECT p.slug, CASE WHEN ' . self::sourceByteLength($pdo) . '<='
+            . BuilderPageSubmission::MAX_BYTES . ' THEN r.content_json END AS content
+            FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
+            WHERE p.website_id=? AND p.id=?' . $this->lock($pdo));
+        $query->execute([$website, $page]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        $query->closeCursor();
+        $path = BuilderPageNavigation::href($row['slug'] ?? null);
+        if ($path === null || !is_string($row['content'] ?? null)) return [];
+        try {
+            $blocks = BuilderPageHistory::schema($row['content'])['sections'];
+        } catch (BuilderPageValidationException) {
+            return [];
+        }
+        $path = rtrim($path, '/') . '/';
+        $targets = [];
+        foreach (BuilderBlockStack::sectionAnchors($blocks) as $name) {
+            $targets['#' . $name] = $path . '#' . $name;
+        }
+        foreach ($blocks as $block) {
+            if (($block['type'] ?? null) === 'form' && ($block['enabled'] ?? false) === true && empty($block['draft_only'])) {
+                $targets['#contact'] = $path . '#contact';
+            }
+        }
+        return $targets;
     }
 
     private const MAX_REFERENCE_BYTES = 6291456;
@@ -413,12 +535,21 @@ final class BuilderSectionLibrary
             ? 'OCTET_LENGTH(r.content_json)' : 'LENGTH(CAST(r.content_json AS BLOB))';
     }
 
+    /** @return array<array<string,mixed>> */
+    private function sectionAssets(PDO $pdo, int $website): array
+    {
+        $query = $pdo->prepare('SELECT id,public_path FROM website_assets WHERE website_id=?' . $this->lock($pdo));
+        $query->execute([$website]);
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     /** @param SectionScope $context
      * @param array<mixed> $raw
+     * @param array<array<string,mixed>>|null $assets
      * @return array<string,mixed> */
-    private function canonicalBlock(PDO $pdo,array $context,int $customer,int $service,int $actor,array $raw,bool $checkFiles):array
+    private function canonicalBlock(PDO $pdo,array $context,int $customer,int $service,int $actor,array $raw,bool $checkFiles,?array $assets=null):array
     {
-        $query=$pdo->prepare('SELECT id,public_path FROM website_assets WHERE website_id=?'.$this->lock($pdo));$query->execute([$context['website']['id']]);$assets=$query->fetchAll(PDO::FETCH_ASSOC);
+        $assets ??= $this->sectionAssets($pdo, $context['website']['id']);
         if(!is_string($this->app->config('url')) || !parse_url($this->app->config('url'),PHP_URL_HOST))throw new RuntimeException('The platform address could not be verified.');
         try { $blocks=BuilderBlockStack::parse(self::json([$raw]),$assets,(string)$this->app->config('url','')); }
         catch(BuilderPageValidationException $error) { throw new BuilderSectionValidationException(BuilderSectionValidationReason::InvalidBlockFields, $error); }

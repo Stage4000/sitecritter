@@ -2,7 +2,7 @@
 $pmTitle = $pmTitle ?? 'Members';
 $pmDescription = $pmDescription ?? '';
 ?>
-<link rel="stylesheet" href="/assets/paid-member-workspace.css?v=1">
+<link rel="stylesheet" href="/assets/paid-member-workspace.css?v=access-reflow-2">
 <header class="site-module-header">
     <div><p class="site-module-eyebrow text-body-secondary mb-1">Paid access · <?= e((string) $pm['website']['name']) ?></p><h1><?= e($pmTitle) ?></h1>
     <?php if ($pmDescription !== ''): ?><p class="site-module-description text-body-secondary mb-0"><?= e($pmDescription) ?></p><?php endif; ?></div>
