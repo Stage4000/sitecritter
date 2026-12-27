@@ -61,56 +61,73 @@ return [
                 '&#47;assets&#x2F;builder-demos/advisory-hero.webp',
                 $paths[3],
             ];
-            $template = '<!doctype html><html><head><title>Library capture evidence</title></head><body>';
-            $inputs = [];
-            $targets = [];
-            $expectedMedia = [];
-            foreach ($paths as $index => $path) {
-                $source = $sourceSpellings[$index] ?? ($index % 2 === 0 ? $path : 'https://platform.example.test' . $path);
-                $literal = htmlspecialchars($source, ENT_QUOTES, 'UTF-8');
-                $token = '%LIBRARY_' . $index . '%';
-                $bytes = BuilderLibraryMedia::read($path);
-                $relative = 'media/' . hash('sha256', $bytes) . '.webp';
-                $expectedMedia[$relative] = $bytes;
-                $inputs[$token] = $source;
-                $targets[$token] = '/' . $relative;
-                $scriptValue = json_encode($source, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-                $scriptMarkup = json_encode('<img src="' . $source . '">', JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-                $template .= '<p>Authored reference: ' . $literal . '</p>'
-                    . '<a href="' . $literal . '" data-source="' . $literal . '">Authored reference link</a>'
-                    . '<script>const reference' . $index . ' = ' . $scriptValue . '; const markup' . $index . ' = ' . $scriptMarkup . ';</script>'
-                    . '<!-- <img src="' . $source . '"> -->';
-                $template .= match ($index) {
-                    1 => "<IMG SRC='" . $token . "' alt='" . $literal . "' data-src='" . $literal . "'>",
-                    3 => '<img src=' . $token . ' alt="' . $literal . '" data-src="' . $literal . '">',
-                    default => '<img src="' . $token . '" alt="' . $literal . '" data-src="' . $literal . '">',
-                };
+            // Model real galleries (up to twelve images), keeping the original
+            // path indices for the mixed entity and absolute URL cases above.
+            $groups = array_chunk($paths, 12, true);
+            foreach ($groups as $group) {
+                $template = '<!doctype html><html><head><title>Library capture evidence</title></head><body>';
+                $inputs = [];
+                $targets = [];
+                $expectedMedia = [];
+                foreach ($group as $index => $path) {
+                    $source = $sourceSpellings[$index] ?? ($index % 2 === 0 ? $path : 'https://platform.example.test' . $path);
+                    $literal = htmlspecialchars($source, ENT_QUOTES, 'UTF-8');
+                    $token = '%LIBRARY_' . $index . '%';
+                    $bytes = BuilderLibraryMedia::read($path);
+                    $relative = 'media/' . hash('sha256', $bytes) . '.webp';
+                    $expectedMedia[$relative] = $bytes;
+                    $inputs[$token] = $source;
+                    $targets[$token] = '/' . $relative;
+                    $scriptValue = json_encode($source, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                    $scriptMarkup = json_encode('<img src="' . $source . '">', JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                    $template .= '<p>Authored reference: ' . $literal . '</p>'
+                        . '<a href="' . $literal . '" data-source="' . $literal . '">Authored reference link</a>'
+                        . '<script>const reference' . $index . ' = ' . $scriptValue . '; const markup' . $index . ' = ' . $scriptMarkup . ';</script>'
+                        . '<!-- <img src="' . $source . '"> -->';
+                    $template .= match ($index) {
+                        1 => "<IMG SRC='" . $token . "' alt='" . $literal . "' data-src='" . $literal . "'>",
+                        3 => '<img src=' . $token . ' alt="' . $literal . '" data-src="' . $literal . '">',
+                        default => '<img src="' . $token . '" alt="' . $literal . '" data-src="' . $literal . '">',
+                    };
+                }
+                // The same illustration reached by a platform URL must deduplicate.
+                $first = array_key_first($group);
+                $inputs['%REPEAT%'] = 'https://platform.example.test' . $group[$first];
+                $targets['%REPEAT%'] = $targets['%LIBRARY_' . $first . '%'];
+                $template .= '<img src="%REPEAT%" alt="Repeated library illustration"></body></html>';
+                $html = strtr($template, $inputs);
+                $expectedHtml = strtr($template, $targets);
+                $base = builder_release_asset_snapshot($fixture);
+                $base['files'] = ['index.html' => $html];
+                $before = $fixture->pdo->query('SELECT * FROM website_assets')->fetchAll();
+                $release = (new BuilderReleaseAssets($app))->snapshot($base, [
+                    'service' => ['id' => 10], 'website' => ['id' => 20, 'assets' => []],
+                ]);
+                BuilderReleaseAssets::verify($release);
+                $expectedFiles = ['index.html' => $expectedHtml] + $expectedMedia;
+                ksort($expectedFiles, SORT_STRING);
+                test_assert_same(array_keys($expectedFiles), array_keys($release['files']), 'OPEN admission requires the real snapshot owner to capture each immutable WebP.');
+                test_assert_same($expectedHtml, $release['files']['index.html'], 'Only active img src value tokens may change; prose, alt, href, data attributes, scripts and comments must remain byte-identical.');
+                foreach ($expectedMedia as $relative => $bytes) {
+                    test_assert_true($bytes === $release['files'][$relative], 'Captured library bytes must be exact: ' . $relative);
+                }
+                $expectedInventory = [];
+                foreach ($expectedFiles as $relative => $bytes) $expectedInventory[$relative] = ['size' => strlen($bytes), 'sha256' => hash('sha256', $bytes)];
+                $manifest = json_decode($release['manifestJson'], true, 32, JSON_THROW_ON_ERROR);
+                test_assert_same($expectedInventory, $manifest['files'], 'The verified manifest must bind HTML and every immutable library image.');
+                test_assert_same($before, $fixture->pdo->query('SELECT * FROM website_assets')->fetchAll(), 'Public library capture must not create or alter tenant ownership records.');
             }
-            // The same illustration reached by a platform URL must deduplicate.
-            $inputs['%REPEAT%'] = 'https://platform.example.test' . $paths[0];
-            $targets['%REPEAT%'] = $targets['%LIBRARY_0%'];
-            $template .= '<img src="%REPEAT%" alt="Repeated library illustration"></body></html>';
-            $html = strtr($template, $inputs);
-            $expectedHtml = strtr($template, $targets);
-            $base = builder_release_asset_snapshot($fixture);
-            $base['files'] = ['index.html' => $html];
-            $before = $fixture->pdo->query('SELECT * FROM website_assets')->fetchAll();
-            $release = (new BuilderReleaseAssets($app))->snapshot($base, [
+
+            // The whole catalog now exceeds the size of one checked release.
+            // Splitting the positive cases must not relax that production limit.
+            $oversized = builder_release_asset_snapshot($fixture);
+            $oversized['files'] = ['index.html' => implode('', array_map(
+                static fn (string $path): string => '<img src="' . $path . '" alt="">',
+                $paths
+            ))];
+            test_assert_throws(static fn () => (new BuilderReleaseAssets($app))->snapshot($oversized, [
                 'service' => ['id' => 10], 'website' => ['id' => 20, 'assets' => []],
-            ]);
-            BuilderReleaseAssets::verify($release);
-            $expectedFiles = ['index.html' => $expectedHtml] + $expectedMedia;
-            ksort($expectedFiles, SORT_STRING);
-            test_assert_same(array_keys($expectedFiles), array_keys($release['files']), 'OPEN admission requires the real snapshot owner to capture all ten immutable WebPs.');
-            test_assert_same($expectedHtml, $release['files']['index.html'], 'Only active img src value tokens may change; prose, alt, href, data attributes, scripts and comments must remain byte-identical.');
-            foreach ($expectedMedia as $relative => $bytes) {
-                test_assert_true($bytes === $release['files'][$relative], 'Captured library bytes must be exact: ' . $relative);
-            }
-            $expectedInventory = [];
-            foreach ($expectedFiles as $relative => $bytes) $expectedInventory[$relative] = ['size' => strlen($bytes), 'sha256' => hash('sha256', $bytes)];
-            $manifest = json_decode($release['manifestJson'], true, 32, JSON_THROW_ON_ERROR);
-            test_assert_same($expectedInventory, $manifest['files'], 'The verified manifest must bind HTML and every immutable library image.');
-            test_assert_same($before, $fixture->pdo->query('SELECT * FROM website_assets')->fetchAll(), 'Public library capture must not create or alter tenant ownership records.');
+            ]), RuntimeException::class, 'six-megabyte snapshot limit');
         } finally {
             $fixture->close();
         }
