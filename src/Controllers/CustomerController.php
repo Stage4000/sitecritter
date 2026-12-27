@@ -21,6 +21,7 @@ use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
 use App\Services\WebsiteDirectory;
 use App\View\DefaultLayout;
+use App\View\WebsitePlanGuide;
 use PDO;
 use RuntimeException;
 
@@ -44,7 +45,11 @@ class CustomerController
         if ($directory === null) {
             return new Response('Website unavailable.', 404, ['Cache-Control' => 'private, no-store']);
         }
-        $body = $this->app->view()->renderStandalone('customer/websites', ['directory' => $directory]);
+        $data = ['directory' => $directory];
+        if (!isset($directory['page_library']) && !isset($directory['source'])) {
+            $data['websiteGuide'] = WebsitePlanGuide::forCustomer($this->app->catalog(), (int) $user['customer_id']);
+        }
+        $body = $this->app->view()->renderStandalone('customer/websites', $data);
 
         return new Response(DefaultLayout::renderContent($this->app, $body), 200, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
@@ -118,12 +123,17 @@ class CustomerController
         $invoices = $this->customerInvoices((int) $user['customer_id']);
         $serviceSearch = DashboardServiceSearch::query($request->input('service_search'));
         $websiteStatus = DashboardWebsiteFilter::query($request->input('website_status'));
-        $canBrowseBusinessEmail = \App\Services\PlatformSuperAdmin::isDirectSession()
+        $direct = \App\Services\PlatformSuperAdmin::isDirectSession();
+        $websiteGuide = $direct && !in_array('website_hosting', array_column($services, 'service_type'), true)
+            ? WebsitePlanGuide::forCustomer($this->app->catalog(), (int) $user['customer_id'])
+            : null;
+        $canBrowseBusinessEmail = $direct
             && !in_array('email_service', array_column($services, 'service_type'), true)
             && $serviceSearch === ''
             && $this->app->catalog()->canBrowseBusinessEmail((int) $user['customer_id']);
 
         return $this->app->render('customer/dashboard', [
+            'websiteGuide' => $websiteGuide,
             'can_browse_business_email' => $canBrowseBusinessEmail,
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),

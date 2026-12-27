@@ -80,6 +80,9 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
 .site-catalog .site-catalog-hero::before { inset-inline-start: 68%; }
 .site-catalog .site-catalog-kicker { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
 .site-catalog .site-catalog-heading h1 { margin: 0 0 .35rem; font-size: clamp(1.65rem, 3.3vw, 2.25rem); }
+@container (max-width: 12rem) {
+    .site-catalog .site-catalog-heading h1 { font-size: 1.125rem; line-height: 1.2; }
+}
 .site-catalog .site-catalog-lead { margin: 0; font-size: 1rem; max-inline-size: 58ch; }
 .site-catalog .site-catalog-lead a { font-weight: 650; }
 .site-catalog .site-billing-note {
@@ -180,7 +183,7 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
             <?php else: ?>
                 <a class="site-catalog-kicker" href="/dashboard"><span aria-hidden="true">←</span> Back to dashboard</a>
             <?php endif; ?>
-            <h1><?= $websitePlansOnly ? 'Choose a website plan' : ($plans ? 'Choose a plan' : 'Plan availability') ?></h1>
+            <h1><?= $websitePlansOnly ? ($plans ? 'Choose a website plan' : 'Website plans') : ($plans ? 'Choose a plan' : 'Plan availability') ?></h1>
             <?php if ($signupPlanId !== null): ?>
                 <p class="site-catalog-lead" role="status">
                     <?php if ($signupPlan !== null): ?>
