@@ -164,7 +164,8 @@ try {
     test_assert_same('configured', $staffState($config, $adapter));
     test_assert_same([2, 1], $ids($app, 1));
     test_assert_same([1], $ids($disabled, 1));
-    test_assert_same([1], $ids($unavailable, 1));
+    test_assert_same([1], $ids(new Application($config, new Tests\Support\BuilderOfferRuntime()), 1));
+    test_assert_same([], $ids($unavailable, 1));
     test_assert_same([1], $ids($removed, 1));
     test_assert_same([1], $ids($changed, 1));
     foreach ([[$app, 2], [$disabled, 1], [$unavailable, 1], [$removed, 1], [$changed, 1]] as [$candidate, $customerId]) {

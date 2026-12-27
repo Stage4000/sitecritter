@@ -235,6 +235,55 @@ test('an approved account cannot order the pilot while payment confirmation is u
  await noOverflow(page);
 });
 
+for (const [width, javascript] of [[320, false], [1440, true]]) {
+    for (const [pilot, removed] of [['builder-only', false], ['builder-only', true], ['no-runtime', false]]) {
+        test(`Ordinary hosting held from discovery through catalog at ${width}px, ${pilot}, retired plan ${removed}`, async t => {
+            const available = pilot === 'builder-only' && !removed;
+            const {page, fixture, requests, responses} = await environment(t, {width, javascript, pilot});
+            await fixture({control: 'website-inventory'});
+            // The no-runtime case keeps both plans active. Neither can be ordered.
+            if (removed) await fixture({control: 'remove-plan'});
+            await page.goto(origin);
+            const home = page.locator('.site-home');
+            assert.doesNotMatch(await home.innerText(), /Bring a|Your own site|Business email|domain registration/i);
+            assert.equal(await home.locator('.home-plan-intent,[data-mail-offer],a[href*="plan=23"]').count(), 0);
+            assert.equal(await home.locator('.site-home-plan').count(), available ? 1 : 0);
+            await noOverflow(page);
+            if (available) {
+                assert.match(await home.locator('h1').innerText(), /Block by block/);
+                assert.match(await home.locator('.site-home-start').innerText(), /enable Builder on your new empty website/);
+                await home.getByRole('link', {name: 'Explore website plans'}).press('Enter');
+                await home.getByRole('link', {name: 'Choose Starter'}).press('Enter');
+                await page.waitForURL(origin + '/register?plan=22');
+                assert.match(await page.locator('.site-auth-plan').innerText(), /Builder included/);
+            } else {
+                assert.equal(await home.locator('a[href="#website-plans"],a[href="#page-designs"],.site-home-start').count(), 0);
+                await home.locator('.site-home-empty a').press('Enter');
+                await page.waitForURL(origin + '/register');
+                assert.equal(await page.locator('[name=plan]').count(), 0);
+            }
+            await noOverflow(page);
+            assert.doesNotMatch(await page.locator('main').innerText(), /Your own site|Bring a site/);
+            await register(page);
+            await page.waitForURL(origin + '/catalog' + (available ? '?plan=22#plan-22' : ''));
+            await noOverflow(page);
+            assert.equal(await page.locator('[data-signup-choice]').count(), available ? 1 : 0);
+            assert.equal(await page.locator('form[action="/orders"]').count(), available ? 1 : 0);
+            assert.doesNotMatch(await page.locator('main').innerText(), /free websites|Domain and HTTPS management/i);
+            await page.getByText('Account created.', {exact: false}).waitFor();
+            if (!available) {
+                await page.getByText('No plans are available', {exact: false}).waitFor();
+                assert.doesNotMatch(await page.locator('body').innerText(), /Explore plans for your website/i);
+            }
+            assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/register']);
+            assert.equal(responses.at(-1).state.users, 2);
+            await page.goto(origin + '/catalog?plan=23');
+            assert.equal(await page.locator('#plan-23,[data-signup-choice]').count(), 0);
+            assert.match(await page.locator('main').innerText(), /earlier plan choice is no longer available/);
+        });
+    }
+}
+
 test('an empty website catalog offers account setup without advertising email as standalone hosting',async t=>{
  const {page,fixture}=await environment(t);await fixture({control:'remove-all-plans'});await page.goto(origin);await page.getByRole('heading',{name:'Website plans aren’t available right now.'}).waitFor();assert.equal(await page.locator('.site-home-plan').count(),0);assert.equal(await page.locator('.site-home-empty a').getAttribute('href'),'/register');await noOverflow(page);
 });
@@ -268,12 +317,22 @@ for (const javascript of [true,false]) test(`business-email price guidance at 39
  await noOverflow(page);
 });
 
+test('approved free website guidance requires an eligible catalog row', async t => {
+ const {page,fixture}=await environment(t,{width:320,javascript:false});
+ await fixture({control:'approval-plan'});
+ await page.goto(origin+'/register?plan=22');await register(page);
+ await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ const note=page.getByRole('complementary',{name:'Before you order'});
+ assert.match(await note.innerText(),/Approved free websites do not create an invoice/);
+ await noOverflow(page);
+});
+
 test('plan categories go to the intended plan, with order and payment explained before any action',async t=>{
  const {page,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
  await page.goto(origin+'/register?plan=22');await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
  const note=page.getByRole('complementary',{name:'Before you order'});
  assert.match(await note.innerText(),/Ordering a paid plan creates an invoice\. Setup starts after payment/);
- assert.match(await note.innerText(),/Approved free websites do not create an invoice/);
+ assert.doesNotMatch(await note.innerText(),/free websites/i);
  const categories=page.getByRole('navigation',{name:'Plan categories',exact:true});
  assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting','Business email','Domains']);
  assert.deepEqual(await page.locator('.site-catalog-group .site-catalog-plan').count(),4);

@@ -36,7 +36,7 @@ $signupPlanId = $signup_plan_id ?? null;
 $signupPlan = null;
 $planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Business email', 'domain_service' => 'Domains'];
 $planSectionDescriptions = [
-    'website_hosting' => 'Manage domains and HTTPS after setup.',
+    'website_hosting' => 'Compare storage and check which plans include Visual Builder.',
     'email_service' => 'Add inboxes to an active hosting service.',
     'domain_service' => 'Register or renew a domain from your website’s domain tools.',
 ];
@@ -180,13 +180,13 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
             <?php else: ?>
                 <a class="site-catalog-kicker" href="/dashboard"><span aria-hidden="true">←</span> Back to dashboard</a>
             <?php endif; ?>
-            <h1><?= $websitePlansOnly ? 'Choose a website plan' : 'Choose a plan' ?></h1>
+            <h1><?= $websitePlansOnly ? 'Choose a website plan' : ($plans ? 'Choose a plan' : 'Plan availability') ?></h1>
             <?php if ($signupPlanId !== null): ?>
                 <p class="site-catalog-lead" role="status">
                     <?php if ($signupPlan !== null): ?>
                         <a href="#<?= e('plan-' . $signupPlanId) ?>">Review <?= e($signupPlan['name']) ?></a> before placing an order.
                     <?php else: ?>
-                        Your earlier plan choice is no longer available. Choose from the current plans below.
+                        Your earlier plan choice is no longer available.<?php if ($hostingPlanId !== null): ?> Choose from the current plans below.<?php endif; ?>
                     <?php endif; ?>
                 </p>
             <?php elseif ($plans): ?>
@@ -209,7 +209,7 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
     <?php if (isset($firstPlanBySection['website_hosting']) || isset($firstPlanBySection['email_service'])): ?>
         <aside class="site-billing-note" aria-labelledby="plan-order-note">
             <h2 id="plan-order-note">Before you order</h2>
-            <p>Ordering a paid plan creates an invoice. Setup starts after payment.<?php if ($hostingPlanId !== null): ?> Approved free websites do not create an invoice.<?php endif; ?></p>
+            <p>Ordering a paid plan creates an invoice. Setup starts after payment.<?php if (array_filter($plans, [FreeWebsiteSignup::class, 'eligible'])): ?> Approved free websites do not create an invoice.<?php endif; ?></p>
         </aside>
     <?php endif; ?>
 
@@ -301,7 +301,9 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
                                     <?php endif; ?>
                                 <?php else: ?>
                                     <li><?= $plan['builder_enabled'] ? 'Visual Builder included' : 'Hosting only · No Builder' ?></li>
-                                    <li>Domain and HTTPS management</li>
+                                    <?php if ($plan['builder_enabled']): ?>
+                                        <li>Enable Builder on a new empty website after setup</li>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </ul>
                         <?php endif; ?>

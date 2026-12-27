@@ -52,7 +52,7 @@ try {
         'paths' => ['views' => dirname(__DIR__, 2) . '/views', 'storage' => $root],
         'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
             'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
-        'security' => ['auth_rate_limit' => ['login_attempts' => 10, 'register_attempts' => 10]]]);
+        'security' => ['auth_rate_limit' => ['login_attempts' => 10, 'register_attempts' => 10]]], new Tests\Support\BuilderOfferRuntime());
     foreach (['/login' => ['showLogin', 'login'], '/register' => ['showRegister', 'register']] as $path => [$get, $post]) {
         $app->router()->get($path, [AuthController::class, $get]);
         $app->router()->post($path, [AuthController::class, $post]);

@@ -30,7 +30,11 @@ try {
     $config = $fixture->app->config();
     $config['paths']['storage'] = $fixture->source->root;
     $app = new class($config, $fixture->app) extends Application {
-        public function __construct(array $config, private Application $source) { parent::__construct($config); }
+        public function __construct(array $config, private Application $source)
+        {
+            // Registration needs a visible offer. Activation below remains an explicit fixture step.
+            parent::__construct($config, new Tests\Support\BuilderOfferRuntime());
+        }
         public function db(): App\Database\Database { return $this->source->db(); }
         public function auth(): AuthService
         {

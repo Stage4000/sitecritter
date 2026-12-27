@@ -11,7 +11,7 @@ require __DIR__ . '/partials/entry-style.php';
         <div class="entry-notices" data-entry-notices></div>
         <ol class="site-auth-steps" aria-label="Account setup steps">
             <li aria-current="step"><strong>Create account</strong><span class="visually-hidden">Current step</span></li>
-            <li><strong>Review plans</strong><span class="visually-hidden">Next, no order yet</span></li>
+            <li><strong><?= !empty($signup_plan['selected']) ? 'Review plans' : 'Check availability' ?></strong><span class="visually-hidden">Next, no order yet</span></li>
         </ol>
         <?php require __DIR__ . '/partials/plan-choice.php'; ?>
         <form class="site-auth-form" method="post" action="/register">

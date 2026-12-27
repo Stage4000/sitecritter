@@ -47,7 +47,7 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
             ]]],
             'dns' => ['authoritative_mode' => 'disabled'],
             'notifications' => ['email_transport' => 'log'],
-        ]);
+        ], new Tests\Support\BuilderOfferRuntime());
         $db = $app->db()->pdo();
         foreach (glob($root . '/migrations/*.sql') ?: [] as $migration) {
             $db->exec((string) file_get_contents($migration));
@@ -59,14 +59,14 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
             UPDATE platform_owner SET user_id=1,bound_at=NOW() WHERE singleton=1");
 
         $token = ['_csrf' => 'starter-journey'];
-        $session = static function (?int $actor) use ($app): void {
+        $session = static function (?int $actor) use (&$app): void {
             $app->auth()->logout();
             $_SESSION = ['_csrf_token' => 'starter-journey'];
             if ($actor !== null) {
                 $_SESSION['auth_user_id'] = $actor;
             }
         };
-        $visit = static function (string $url, ?array $body = null, int $expected = 200) use ($router, $app): array {
+        $visit = static function (string $url, ?array $body = null, int $expected = 200) use ($router, &$app): array {
             $method = $body === null ? 'GET' : 'POST';
             $path = (string) parse_url($url, PHP_URL_PATH);
             parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
@@ -108,6 +108,13 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
                 VALUES(1,1,'Fern Studio','/synthetic-not-served','draft','{}',1,NOW(),NOW());
             INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
                 VALUES(1,1,1,'site.customer-1.invalid',1,'dns_ready',NOW(),NOW())");
+        // Existing enrolled sites remain usable after intake stops. Do not
+        // carry the synthetic setup capability into authoring or publication.
+        $app = new Application($app->config());
+        test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('provision'));
+        test_assert_same([], $app->catalog()->listPlans(1));
+        test_assert_true(!str_contains($visit('/catalog')['body'], 'action="/orders/free-website"'));
+
         $base = '/services/1/builder';
         test_assert_true(str_contains($visit('/dashboard')['body'], '/services/1'));
         test_assert_true(str_contains($visit('/services/1')['body'], 'href="' . $base . '"'));
