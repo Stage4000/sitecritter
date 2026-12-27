@@ -44,8 +44,8 @@
       "id": "hero-captioned-reference",
       "name": "Captioned reference",
       "industry": "Travel and accommodation",
-      "description": "The image and its practical reading note share one reference column. The headline and invitation form a separate introduction beside it, and a shared action closes both columns.",
-      "task": "Choose the room around the way you will stay",
+      "description": "Pair a pet portrait and a practical caption with an invitation to stay.",
+      "task": "Dog-friendly stays and weekend breaks",
       "hierarchy": "The image and its practical reading note share one reference column. The headline and invitation form a separate introduction beside it, and a shared action closes both columns.",
       "preview_rows": [
         [
@@ -62,13 +62,13 @@
       ],
       "content": {
         "type": "hero",
-        "heading": "Choose the room around the way you will stay",
-        "subheading": "Start with who is travelling, the room arrangement you are considering and the details that would affect everyday use.",
-        "body": "Use the room description to check the bed arrangement, circulation and the facilities relevant to your plans. Keep questions about access, luggage or personal equipment with the room reference, then ask the team to confirm any detail that could change your choice.",
-        "image_url": "/assets/builder-demos/stay-detail.webp",
-        "image_alt": "Illustrated bedroom with a carved wooden bed, green blanket, armchair and garden-facing window.",
+        "heading": "Paws welcome.",
+        "subheading": "Bring your dog to the coast for a few days.",
+        "body": "A garden gate opens onto the dunes. We’ll put a bowl, blanket and a towel for sandy paws by the back door.",
+        "image_url": "/assets/builder-demos/portraits-hero.webp",
+        "image_alt": "A terrier tilting its head in a blue bandana against a yellow backdrop.",
         "button": {
-          "label": "Discuss a room choice",
+          "label": "Ask about a stay",
           "url": "/contact/"
         },
         "style": {
