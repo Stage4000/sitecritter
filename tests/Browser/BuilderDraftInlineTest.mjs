@@ -623,6 +623,12 @@ test('Desktop preview fits the panel without changing the page breakpoint and su
     await desktop.press('Enter');
     const expected = Number(await desktop.getAttribute('data-preview-width'));
     const shell = preview.locator('.builder-preview-shell');
+    // ResizeObserver delivery errors are window events even in engines
+    // that don't forward them to Playwright's pageerror channel.
+    await page.evaluate(() => {
+        window.previewErrors = [];
+        window.addEventListener('error', event => window.previewErrors.push(event.message));
+    });
     const overflow = () => shell.evaluate(el => el.scrollWidth - el.clientWidth);
     for (const width of [320, 768, 1440]) {
         await page.setViewportSize({ width, height: 950 });
@@ -638,6 +644,7 @@ test('Desktop preview fits the panel without changing the page breakpoint and su
         await preview.getByRole('button', { name: 'Fit to panel' }).press('Enter');
         assert.equal(await overflow(), 0);
     }
+    assert.deepEqual(await page.evaluate(() => window.previewErrors), []);
     assert.equal(posts.length, 0);
 });
 test('The wired saved preview exposes device switches and refresh without submitting the editor form', async t => {

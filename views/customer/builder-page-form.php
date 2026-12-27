@@ -1107,8 +1107,19 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
             applyPreset(selected);
         });
         applyPreset(selected);
-        if (window.ResizeObserver) new ResizeObserver(() => applyPreset(selected)).observe(shell);
-        else window.addEventListener('resize', () => applyPreset(selected));
+        if (window.ResizeObserver) {
+            // Scaling the preview also changes the shell's height. React only
+            // to width changes and write the new size outside observer delivery.
+            let width = shell.clientWidth;
+            const observer = new ResizeObserver(() => {
+                if (shell.clientWidth === width) return;
+                width = shell.clientWidth;
+                requestAnimationFrame(() => applyPreset(selected));
+            });
+            observer.observe(shell);
+        } else {
+            window.addEventListener('resize', () => applyPreset(selected));
+        }
         controls.hidden = false;
         if (guidance) guidance.hidden = false;
     })();
