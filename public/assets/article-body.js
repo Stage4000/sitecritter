@@ -18,7 +18,12 @@
         });
         const used = encoder.encode(JSON.stringify({ format: 1, blocks })).length;
         budget.dataset.over = String(used > 50000);
-        budget.textContent = `${used.toLocaleString('en-US')} of 50,000 document bytes across all sections${used > 50000 ? ' — shorten the body before saving.' : '.'}`;
+        const text = `${used.toLocaleString('en-US')} of 50,000 document bytes across all sections${used > 50000 ? ' — shorten the body before saving.' : '.'}`;
+        if (budget.textContent !== text) budget.textContent = text;
     };
-    editor.addEventListener('input', update); editor.addEventListener('change', update); update();
+    editor.addEventListener('input', update);
+    editor.addEventListener('change', update);
+    // Native history restoration can populate fields after the first count.
+    window.addEventListener('pageshow', update);
+    update();
 })();

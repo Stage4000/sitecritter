@@ -458,7 +458,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                 </div>
             </div>
 
-            <div class="card table-card mt-4">
+            <div class="card table-card mt-4 restore-history-card">
                 <div class="card-body">
                     <h2 class="h5 mb-3" id="service-restores" tabindex="-1">Restore history</h2>
                     <div class="vstack gap-3">
@@ -466,7 +466,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                             <p class="text-muted mb-0">No restore activity recorded.</p>
                         <?php endif; ?>
                         <?php foreach (($service['backup_restores'] ?? []) as $restore): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 bg-white restore-history-record">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold">Restore from backup #<?= e((string) $restore['backup_id']) ?></div>

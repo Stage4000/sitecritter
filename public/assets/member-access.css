@@ -13,7 +13,7 @@ body.member-access {
         linear-gradient(135deg, transparent 0 94%, rgb(190 16 52 / .04) 94% 100%);
     overflow-wrap: anywhere;
 }
-.member-shell { width: min(100%, 67rem); margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+.member-shell { container: member-shell / inline-size; width: min(100%, 67rem); margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
 .member-intro, .member-card, .member-notice {
     min-width: 0; border: 1px solid var(--edge); border-radius: 1.25rem;
     background: var(--card); box-shadow: var(--shadow);
@@ -95,6 +95,22 @@ a { color: var(--accent); text-underline-offset: .23em; }
     .member-page-head h1 { font-size: clamp(1.15rem, 6vw, 1.7rem); }
     .member-attachment { margin-inline: clamp(.75rem, 3vw, 1.25rem); }
     .member-crumb { font-size: .9rem; }
+}
+/* Keep text and illustration in separate rows when text scaling exhausts the available width. */
+@container member-shell (max-width: 18em) {
+    .member-intro { grid-template-columns: minmax(0, 1fr); gap: .75rem; min-height: 0; padding-inline: min(1.35rem, 4vw); }
+    .member-guide { position: relative; inset: auto; width: min(100%, 7rem); max-width: 100%; margin-inline-end: 0; }
+    .member-intro-copy .member-quiet { max-width: none; }
+}
+@media (min-width: 621px) {
+    @container member-shell (max-width: 34em) {
+        .member-intro { grid-template-columns: minmax(0, 1fr); gap: 1rem; min-height: 0; }
+        .member-guide { width: min(100%, 12rem); }
+    }
+}
+/* A signed-in library still needs room for full-size resource titles. */
+@container member-shell (max-width: 9em) {
+    .member-shell > section.member-card { padding-inline: .5rem; }
 }
 @media (prefers-color-scheme: dark) {
     :root {

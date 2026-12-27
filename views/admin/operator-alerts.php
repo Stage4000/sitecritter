@@ -125,10 +125,19 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
         </section>
     <?php endif; ?>
     <?php if (isset($requestFailurePage)): ?>
-        <section class="card card-body mt-3" aria-labelledby="saved-error-references">
+        <section class="card card-body mt-3 operator-error-references" aria-labelledby="saved-error-references">
+            <style>
+                .operator-error-references { container: saved-error-references / inline-size; }
+                .operator-error-applied-category { display: none; }
+                /* A native select cannot wrap its selected option. At enlarged
+                   text sizes, retain the full applied category in the results. */
+                @container saved-error-references (max-width: 13.1rem) {
+                    .operator-error-applied-category { display: block; }
+                }
+            </style>
             <h2 class="h5" id="saved-error-references">Saved error references</h2>
             <p>These are saved SiteCritter request errors in the current private log, newest saved first. They do not include worker jobs or customer websites. A missing record does not mean every request succeeded.</p>
-            <?php $category = $requestFailureCategory ?? ''; $errorDay = $requestFailureDay ?? ''; ?>
+            <?php $category = $requestFailureCategory ?? ''; $errorDay = $requestFailureDay ?? ''; $categoryLabels = ['application'=>'Application errors','database'=>'Database errors','type'=>'Application type errors']; ?>
             <?php if ($errorDay !== ''): ?><p>Saved UTC day: <?= e($errorDay) ?></p><?php endif; ?>
             <form method="get" action="/admin/alerts" class="d-flex flex-wrap align-items-end gap-2 mb-3" aria-label="Saved error category">
                 <input type="hidden" name="request_ref" value="">
@@ -137,13 +146,16 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
                 <div><label class="form-label" for="saved-error-category">Error category</label>
                     <select id="saved-error-category" name="error_category" class="form-select" style="min-height:44px">
                         <option value="">All categories</option>
-                        <?php foreach (['application'=>'Application errors','database'=>'Database errors','type'=>'Application type errors'] as $key => $label): ?>
+                        <?php foreach ($categoryLabels as $key => $label): ?>
                             <option value="<?= e($key) ?>"<?= $category === $key ? ' selected' : '' ?>><?= e($label) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Filter saved errors</button>
             </form>
+            <?php if (isset($categoryLabels[$category]) && $requestFailurePage['status'] !== 'invalid'): ?>
+                <p class="operator-error-applied-category small mb-2">Applied category: <strong><?= e($categoryLabels[$category]) ?></strong></p>
+            <?php endif; ?>
             <?php if ($requestFailurePage['status'] === 'available'): ?>
                 <?php if ($requestFailurePage['records'] === []): ?>
                     <p><?= $errorDay !== '' ? 'No saved references match this UTC day and category on this page.'
