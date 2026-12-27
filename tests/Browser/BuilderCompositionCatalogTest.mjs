@@ -171,3 +171,81 @@ test('all authored structured block compositions parse and render in saved previ
  }
  t.diagnostic(JSON.stringify(report));
 });
+
+test('process steps and contact choices keep whole words at double text size without JavaScript', async t => {
+    const php = String.raw`
+        require 'tests/bootstrap.php';
+        require 'tests/Support/BuilderSectionLibraryFixture.php';
+        $fixture = new Tests\Support\BuilderSectionLibraryFixture();
+        try {
+            $builder = $fixture->app->builder();
+            $id = $fixture->source->source->homePageId;
+            $blocks = [
+                [
+                    'type' => 'process', 'style' => ['layout' => 'section-process-museum-visit-folio'],
+                    'heading' => 'Before a garden visit',
+                    'steps' => [
+                        ['heading' => 'Map the afternoon shade', 'body' => 'Check the light at different times.'],
+                        ['heading' => 'Draw a plan', 'body' => 'Mark out paths and flower beds.'],
+                    ],
+                ],
+                [
+                    'type' => 'form', 'enabled' => true, 'heading' => 'Ask a gardener',
+                    'style' => ['layout' => 'section-form-studio-enquiry-wall'],
+                    'choice' => ['label' => 'Choose a service', 'options' => ['Garden visit', 'Planting plan'], 'required' => false],
+                ],
+            ];
+            $builder->saveDraft(1, 10, $id, [
+                'title' => 'Gardens', 'slug' => '/', 'is_homepage' => 1, 'content_mode' => 'blocks',
+                'block_stack_json' => json_encode($blocks, JSON_THROW_ON_ERROR),
+            ], 1);
+            $snapshot = (new App\Services\BuilderReleaseAssets($fixture->app))->snapshot(
+                $builder->buildWebsiteRelease(1, 10, 'https://site.customer-1.invalid', ''),
+                $builder->websiteForCustomerService(1, 10)
+            );
+            App\Services\BuilderReleaseAssets::verify($snapshot);
+            echo json_encode([
+                'preview' => $builder->previewHtml(1, 10, $id),
+                'release' => $snapshot['files']['index.html'],
+            ], JSON_THROW_ON_ERROR);
+        } finally {
+            $fixture->close();
+        }
+    `;
+    const pages = JSON.parse(execFileSync(process.env.PHP_BINARY || 'php', ['-r', php], {cwd: root, encoding: 'utf8'}));
+    const browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+    t.after(() => browser.close());
+    const page = await browser.newPage({javaScriptEnabled: false});
+    await page.route('**/*', route => route.abort());
+    for (const [mode, html] of Object.entries(pages)) {
+        await page.setContent(html);
+        const answer = page.getByRole('radio', {name: 'Garden visit'});
+        assert.equal(await answer.isDisabled(), mode === 'preview');
+        for (const width of [320, 390, 768, 1440]) {
+            await page.setViewportSize({width, height: 880});
+            const result = await page.evaluate(() => {
+                document.documentElement.style.fontSize = '200%';
+                const split = [];
+                const labels = document.querySelectorAll('.builder-process h3, .contact-choice label span');
+                for (const label of labels) {
+                    const nodes = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+                    while (nodes.nextNode()) {
+                        const node = nodes.currentNode;
+                        for (const match of node.data.matchAll(/[a-z]+/gi)) {
+                            const range = document.createRange();
+                            range.setStart(node, match.index);
+                            range.setEnd(node, match.index + match[0].length);
+                            if (range.getClientRects().length > 1) split.push(match[0]);
+                        }
+                    }
+                }
+                return {split, count: labels.length, fits: document.documentElement.scrollWidth <= innerWidth + 1};
+            });
+            assert.deepEqual(result, {split: [], count: 5, fits: true}, mode + ' at ' + width);
+        }
+        if (mode === 'release') {
+            await answer.press('Space');
+            assert.ok(await answer.isChecked());
+        }
+    }
+});
