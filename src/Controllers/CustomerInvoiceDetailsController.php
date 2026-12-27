@@ -25,13 +25,17 @@ final class CustomerInvoiceDetailsController
 
     public function __construct(private readonly Application $app) {}
 
+    /** Keep the original text response unless the client explicitly prefers HTML. */
+    private static function prefersHtml(mixed $accept): bool
+    {
+        return is_string($accept) && preg_match('~^\s*text/html\s*(?:,|$)~i', $accept) === 1;
+    }
+
     /** No invoice, account, query string, or layout queries on the recovery page. */
     private function problem(Request $request, int $status, string $message): Response
     {
         $headers = self::HEADERS + ['Vary' => 'Accept'];
-        $accept = $request->header('Accept');
-        // Keep the original message for integrations and requests without a browser preference.
-        if (is_string($accept) && preg_match('~^\s*text/html\s*(?:,|$)~i', $accept) === 1) {
+        if (self::prefersHtml($request->header('Accept'))) {
             try {
                 $html = $this->app->view()->renderStandalone('errors/invoice-access', ['status' => $status]);
                 return new Response($html, $status, $headers + [

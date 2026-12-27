@@ -27,7 +27,7 @@ return [
                 }
             };
             $router = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();
-            $fetch = static function (string $id, string $accept = 'text/html,application/xhtml+xml') use ($app, $router): array {
+            $fetch = static function (string $id, mixed $accept = 'text/html,application/xhtml+xml') use ($app, $router): array {
                 $reply = $router->dispatch(new Request('GET', '/billing/invoices/' . $id, ['from' => 'private-ref'],
                     [], '', ['HTTP_ACCEPT' => $accept]), $app);
                 return array_map(static fn (string $field): mixed => (new ReflectionProperty(Response::class, $field))->getValue($reply),
@@ -46,7 +46,7 @@ return [
             $hidden = $fetch('987654');
             test_assert_same($hidden, $fetch('123'));
             test_assert_same($hidden, $fetch('0'));
-            foreach (['', '*/*', 'application/json', 'text/html;q=0, text/plain'] as $accept) {
+            foreach (['', '*/*', 'application/json', 'text/html;q=0, text/plain', null, ['text/html']] as $accept) {
                 test_assert_same('Invoice not found.', $fetch('987654', $accept)[2]);
             }
 
