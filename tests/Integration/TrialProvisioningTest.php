@@ -65,12 +65,18 @@ try{
         INSERT INTO signup_trial_offers(plan_id,trial_days,revision,enabled,updated_by,created_at,updated_at) VALUES(1,14,1,1,1,NOW(),NOW())");
     $terms=SignupTrialTerms::fromPlan(['id'=>1,'name'=>'Trial plan','product_name'=>'Trial website','service_type'=>'website_hosting',
         'plan_active'=>1,'product_active'=>1,'price_monthly'=>'12.70','currency'=>'USD'],14,1);$hash=$terms->snapshot()['terms_sha256'];
+    // Create existing contracts separately. The broker fixture can prepare a
+    // recorded trial but must never be sufficient to sell a new website.
+    $offers=new Application($configuration($database,$sites),new Tests\Support\BuilderOfferRuntime());
+    $offers->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
     $services=[];
     for($id=1;$id<=6;$id++){
         $pdo->prepare('INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES(?,?,?,NOW(),NOW())')->execute([$id,'Fixture '.$id,'customer'.$id.'@example.invalid']);
         $pdo->prepare('INSERT INTO users(id,customer_id,name,email,password_hash,created_at,updated_at) VALUES(?,?,?,?,?,NOW(),NOW())')->execute([$id+100,$id,'Fixture '.$id,'user'.$id.'@example.invalid','fixture']);
         $pdo->prepare('INSERT INTO user_roles VALUES(?,2,NOW())')->execute([$id+100]);$_SESSION=['auth_user_id'=>$id+100];
-        $services[$id]=(new SignupTrialEnrollment($app))->start($id,1,$id+100,'1',$hash);
+        test_assert_throws(static fn()=>(new SignupTrialEnrollment($app))->start($id,1,$id+100,'1',$hash),
+            RuntimeException::class,'no longer available');
+        $services[$id]=(new SignupTrialEnrollment($offers))->start($id,1,$id+100,'1',$hash);
     }
     $queue=static function(int $id)use($app,$hash):int{$_SESSION=['auth_user_id'=>$id+100];return(new TrialProvisioning($app))->queue($id,1,$id+100,$hash);};
     $snapshot=static function()use($pdo):array{$out=[];foreach(['services','subscriptions','signup_trial_enrollments','service_events','jobs','audit_logs'] as $t){$out[$t]=$pdo->query('SELECT * FROM '.$t)->fetchAll();}return $out;};
