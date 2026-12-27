@@ -82,13 +82,19 @@ const noOverflow=async page=>{
 registerPublicDesignCases({ environment, origin, register, noOverflow });
 registerDesignReviewCases({ test, environment, origin, register, noOverflow });
 
-async function contrast(page) {
- const ratios=await page.evaluate(()=>{
+async function contrast(page, action = '.site-home-button') {
+ const ratios=await page.evaluate(selector=>{
   const luminance=color=>{const values=color.match(/[\d.]+/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return values[0]*.2126+values[1]*.7152+values[2]*.0722;};
   const ratio=(a,b)=>{const values=[luminance(a),luminance(b)].sort((a,b)=>b-a);return (values[0]+.05)/(values[1]+.05);};
-  const button=getComputedStyle(document.querySelector('.site-home-button')),lead=getComputedStyle(document.querySelector('.site-home-lead')),home=getComputedStyle(document.querySelector('.site-home'));
-  return [ratio(button.color,button.backgroundColor),ratio(lead.color,home.backgroundColor)];
- });
+  const button = getComputedStyle(document.querySelector(selector));
+  const results = [ratio(button.color, button.backgroundColor)];
+  if (selector === '.site-home-button') {
+   const lead = getComputedStyle(document.querySelector('.site-home-lead'));
+   const home = getComputedStyle(document.querySelector('.site-home'));
+   results.push(ratio(lead.color, home.backgroundColor));
+  }
+  return results;
+ }, action);
  for(const ratio of ratios)assert.ok(ratio>=4.5,'Normal-size action and paragraph contrast >= 4.5:1');
 }
 for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
@@ -283,6 +289,41 @@ for (const [width, javascript] of [[320, false], [1440, true]]) {
             assert.match(await page.locator('main').innerText(), /earlier plan choice is no longer available/);
         });
     }
+}
+
+for (const javascript of [true, false]) {
+    test(`A failed plan read can be retried without losing the selection at 320px, JS ${javascript}`, async t => {
+        const {page, fixture, requests} = await environment(t, {
+            width: 320, javascript, theme: javascript ? 'light' : 'dark',
+        });
+        await page.goto(origin + '/register?plan=22');
+        await register(page);
+        await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+        await page.locator('[data-signup-choice]').waitFor();
+
+        await fixture({control: 'interrupt-catalog'});
+        const failed = await page.reload();
+        assert.equal(failed.status(), 503);
+        assert.equal(failed.headers()['cache-control'], 'private, no-store');
+        await page.getByRole('heading', {name: 'We couldn’t load plans'}).waitFor();
+        assert.equal(await page.locator('.site-catalog form').count(), 0);
+        assert.doesNotMatch(await page.locator('body').innerText(), /no longer available|SQLSTATE|PDOException/);
+        assert.equal(await page.getByRole('link', {name: /Back to dashboard/}).getAttribute('href'), '/dashboard');
+        await noOverflow(page);
+
+        const retry = page.getByRole('link', {name: 'Try again', exact: true});
+        await contrast(page, '.site-catalog-heading .btn-primary');
+        await retry.hover();
+        await contrast(page, '.site-catalog-heading .btn-primary');
+        await fixture({control: 'restore-catalog'});
+        await retry.focus();
+        await retry.press('Enter');
+        await page.locator('[data-signup-choice]').waitFor();
+        assert.equal(new URL(page.url()).search, '?plan=22');
+        assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'), 'plan-22');
+        assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/register']);
+        await noOverflow(page);
+    });
 }
 
 test('an empty website catalog offers account setup without advertising email as standalone hosting',async t=>{

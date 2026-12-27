@@ -125,7 +125,9 @@ $nextAction = $dashboard_onboarding ?? [];
 if (!$services && $websiteUnavailable) {
     $nextAction = [
         'title' => 'Your account is ready',
-        'description' => 'No website plans are available for this account right now. You can still review your profile and billing details.',
+        'description' => $websiteGuide->readFailed
+            ? 'We couldn’t check website plans. You can still review your profile and billing details.'
+            : 'No website plans are available for this account right now. You can still review your profile and billing details.',
         'action_url' => '/account',
         'action_label' => 'Review account',
     ];

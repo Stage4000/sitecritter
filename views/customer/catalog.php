@@ -1,6 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$catalog_read_failed] = $scope('catalog_read_failed');
     [$annualDomain, $canConfigureEmail, $displaySections, $emailParent, $emailParents] = $scope('annualDomain', 'canConfigureEmail', 'displaySections', 'emailParent', 'emailParents');
     [$email_parent_services, $email_website_hint, $enrollment, $firstPlanBySection, $freeWebsiteSignup] = $scope('email_parent_services', 'email_website_hint', 'enrollment', 'firstPlanBySection', 'freeWebsiteSignup');
     [$free_website_enrollments, $hasEmailHosting, $hasInboxEstimate, $hostingPlanId, $inboxLimit] = $scope('free_website_enrollments', 'hasEmailHosting', 'hasInboxEstimate', 'hostingPlanId', 'inboxLimit');
@@ -79,6 +80,10 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
 .site-catalog .site-catalog-guide { inline-size: 100%; }
 .site-catalog .site-catalog-hero::before { inset-inline-start: 68%; }
 .site-catalog .site-catalog-kicker { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.site-catalog .site-catalog-heading .btn-primary {
+    color: var(--dash-on-action);
+    border-color: var(--dash-action);
+}
 .site-catalog .site-catalog-heading h1 { margin: 0 0 .35rem; font-size: clamp(1.65rem, 3.3vw, 2.25rem); }
 @container (max-width: 12rem) {
     .site-catalog .site-catalog-heading h1 { font-size: 1.125rem; line-height: 1.2; }
@@ -183,22 +188,33 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
             <?php else: ?>
                 <a class="site-catalog-kicker" href="/dashboard"><span aria-hidden="true">←</span> Back to dashboard</a>
             <?php endif; ?>
-            <h1><?= $websitePlansOnly ? ($plans ? 'Choose a website plan' : 'Website plans') : ($plans ? 'Choose a plan' : 'Plan availability') ?></h1>
-            <?php if ($signupPlanId !== null): ?>
-                <p class="site-catalog-lead" role="status">
-                    <?php if ($signupPlan !== null): ?>
-                        <a href="#<?= e('plan-' . $signupPlanId) ?>">Review <?= e($signupPlan['name']) ?></a> before placing an order.
-                    <?php else: ?>
-                        Your earlier plan choice is no longer available.<?php if ($hostingPlanId !== null): ?> Choose from the current plans below.<?php endif; ?>
-                    <?php endif; ?>
-                </p>
-            <?php elseif ($plans): ?>
-                <p class="site-catalog-lead catalog-intro">Review what’s included and how you’ll be billed.</p>
+            <?php if (!empty($catalog_read_failed)): ?>
+                <h1>We couldn’t load plans</h1>
+                <p class="site-catalog-lead">Try again to check current prices and availability. You can still manage your services from the dashboard.</p>
+                <!-- A relative link to this document repeats the GET with the original plan and website hints. -->
+                <a class="btn btn-primary mt-3" href="">Try again</a>
+            <?php else: ?>
+                <h1><?= $websitePlansOnly ? ($plans ? 'Choose a website plan' : 'Website plans') : ($plans ? 'Choose a plan' : 'Plan availability') ?></h1>
+                <?php if ($signupPlanId !== null): ?>
+                    <p class="site-catalog-lead" role="status">
+                        <?php if ($signupPlan !== null): ?>
+                            <a href="#<?= e('plan-' . $signupPlanId) ?>">Review <?= e($signupPlan['name']) ?></a> before placing an order.
+                        <?php else: ?>
+                            Your earlier plan choice is no longer available.<?php if ($hostingPlanId !== null): ?> Choose from the current plans below.<?php endif; ?>
+                        <?php endif; ?>
+                    </p>
+                <?php elseif ($plans): ?>
+                    <p class="site-catalog-lead catalog-intro">Review what’s included and how you’ll be billed.</p>
+                <?php endif; ?>
+                <?php if ($websitePlansOnly): ?><a class="btn btn-outline-secondary" href="/catalog">View all plans</a><?php endif; ?>
             <?php endif; ?>
-            <?php if ($websitePlansOnly): ?><a class="btn btn-outline-secondary" href="/catalog">View all plans</a><?php endif; ?>
         </div>
         <img class="site-catalog-guide" src="/assets/scenes/sitecritter-guide-red-v2-1024.webp" width="320" height="213" alt="" decoding="async">
     </div>
+
+    <?php if (!empty($catalog_read_failed)): ?>
+</div>
+    <?php return; endif; ?>
 
     <?php if (count($firstPlanBySection) > 1): ?>
         <nav class="site-catalog-sections" aria-label="Plan categories">

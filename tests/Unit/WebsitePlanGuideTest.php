@@ -50,7 +50,9 @@ return [
             $catalog->visible = $plans;
             $guide = WebsitePlanGuide::forCustomer($catalog, 42);
             test_assert_same([$build, $existing, $mail], [$guide->builder, $guide->existing, $guide->email]);
+            test_assert_same(false, $guide->readFailed);
             $html = $render($guide);
+            test_assert_same(false, str_contains($html, 'We couldn’t check website plans'));
             $offered = $build || $existing;
             test_assert_same($offered, str_contains($html, 'Start your website'));
             test_assert_same($build, str_contains($html, 'With Builder'));
@@ -65,6 +67,9 @@ return [
         $catalog->unavailable = true;
         $closed = WebsitePlanGuide::forCustomer($catalog, 42);
         test_assert_same(false, $closed->hasWebsite());
+        test_assert_same(true, $closed->readFailed);
+        test_assert_true(str_contains($render($closed), 'We couldn’t check website plans'));
+        test_assert_same(false, str_contains($render($closed), 'Website plans aren’t available'));
         test_assert_true(str_contains($render($closed), 'href="/account"'));
         foreach ([$render($closed, 'another site'), $render($closed, '', 'unpaid')] as $filtered) {
             test_assert_true(str_contains($filtered, 'No website hosting yet.'));

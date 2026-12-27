@@ -110,6 +110,12 @@ try {
                 // Leave both ordinary website plans active, including hosting-only.
                 $pdo->exec('UPDATE products SET is_active=0 WHERE id IN (2,3)');
             }
+            elseif ($input['control'] === 'interrupt-catalog') {
+                $pdo->exec('ALTER TABLE products RENAME COLUMN description TO unavailable_description');
+            }
+            elseif ($input['control'] === 'restore-catalog') {
+                $pdo->exec('ALTER TABLE products RENAME COLUMN unavailable_description TO description');
+            }
             elseif($input['control']==='remove-plan')$pdo->exec('UPDATE plans SET is_active=0 WHERE id=22');
             elseif($input['control']==='remove-all-plans')$pdo->exec('UPDATE plans SET is_active=0 WHERE product_id=1');
             elseif($input['control']==='approval-plan')$pdo->exec("INSERT INTO plans(id,product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,free_website_signup,raw_hosting_pilot) VALUES(29,1,'Private team name','0.00','USD',10,0,1,1,1,0)");

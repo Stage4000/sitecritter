@@ -12,7 +12,11 @@
             <p class="site-dashboard-kicker">Welcome to SiteCritter</p>
             <?php if ($websiteUnavailable): ?>
                 <h2 id="dashboard-next-heading">Your account is ready</h2>
-                <p>Website plans aren’t available for this account right now. You can still check your contact details and manage your sign-in.</p>
+                <?php if ($websiteGuide->readFailed): ?>
+                    <p>We couldn’t check website plans. Try <a href="/catalog?category=websites&amp;from=dashboard">checking again</a> or review your account details.</p>
+                <?php else: ?>
+                    <p>Website plans aren’t available for this account right now. You can still check your contact details and manage your sign-in.</p>
+                <?php endif; ?>
             <?php else: ?>
                 <h2 id="dashboard-next-heading">Start your website</h2>
                 <p><?php if (!empty($websiteGuide->builder) && !empty($websiteGuide->existing)): ?>
