@@ -641,7 +641,7 @@ class AdminController
         return $this->app->render('admin/service-detail', [
             'service' => $service,
             'legacyBackupRestoreBlocked' => $checked || $this->app->backups()->hasCheckedReleaseHistory($id),
-            'checkedReleaseBinding' => $checked,
+            'checkedReleaseBinding' => $checked && (new CheckedBuilderReleaseBackup($this->app))->canRequestRepair($id),
             'initialWaiverInvoice' => $this->app->billing()->initialWaiverCandidate($id),
             'selectedCheckedRelease' => $checked ? $this->app->backups()->selectedCheckedRelease($id) : null,
             'offsiteCopyReview' => $offsiteReview,

@@ -254,6 +254,9 @@ class BackupService
             if ($this->selectedCheckedRelease($serviceId, true) === $releaseId) {
                 throw new \DomainException('Choose another release or withdraw this release before requesting repair.');
             }
+            if (!(new CheckedBuilderReleaseBackup($this->app))->canRequestRepair($serviceId)) {
+                throw new \DomainException('Repair was not queued. Check the active website, its owner and its original primary address before trying again.');
+            }
             return $this->enqueueRestore($serviceId, $backupId, $actorUserId, CheckedBuilderReleaseBackup::SCOPE);
         }, self::CHECKED_RESTORE_TABLES);
     }
