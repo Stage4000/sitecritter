@@ -1,7 +1,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const panel = document.querySelector('.site-auth-plan');
-    const hint = document.querySelector('.site-auth-form input[type="hidden"][name="plan"]');
+    const hint = document.querySelector('.site-auth-form input[name="plan"]');
     if (!panel || !hint) return;
 
     // Only the public plan hint changes. Leave all account fields and form submission alone.

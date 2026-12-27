@@ -20,7 +20,7 @@ require __DIR__ . '/partials/entry-style.php';
         <?php endif; ?>
         <form class="site-auth-form" method="post" action="/register">
             <?= csrf_input() ?>
-            <?php if (isset($signup_plan_id)): ?><input type="hidden" name="plan" value="<?= e($signup_plan_id) ?>"><?php endif; ?>
+            <?php if (isset($signup_plan_id)) require __DIR__ . '/partials/register-plan-hint.php'; ?>
             <fieldset class="site-auth-fields site-auth-owner">
                 <legend class="visually-hidden">About you</legend>
                 <div class="entry-field">

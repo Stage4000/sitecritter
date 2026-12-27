@@ -141,6 +141,63 @@ export function registerPlanGuideCases({environment, origin, register}) {
         });
     }
 
+    for (const javascript of [true, false]) {
+        test('Direct signup clears a plan after a server rejection at 320px with scripts ' + javascript, async t => {
+            const {page, trigger, dialog, requests, state} = await start(t, 320, javascript);
+            await page.goto(origin + '/register');
+            await trigger.press('Enter');
+            let signup = page;
+            if (javascript) {
+                await dialog.getByRole('button', {name:/Starter/}).press('Enter');
+            } else {
+                const popup = page.waitForEvent('popup');
+                await page.getByRole('link', {name:/Starter.*new tab/}).press('Enter');
+                signup = await popup;
+            }
+            await signup.waitForURL(origin + '/register?plan=22');
+            // Consecutive dots pass the browser's email check but fail server validation.
+            await fill(signup, 'river..studio@example.invalid');
+            const create = signup.getByRole('button', {name:'Create account', exact:true});
+            await create.press('Enter');
+            await signup.getByRole('alert').filter({hasText:'Enter a complete email address'}).waitFor();
+            const email = signup.getByLabel('Email', {exact:true});
+            const password = signup.getByLabel('Password', {exact:true});
+            assert.equal(await signup.getByLabel('Business name').inputValue(), 'River Studio');
+            assert.equal(await signup.getByLabel('Full name').inputValue(), 'River Brooks');
+            assert.equal(await email.inputValue(), 'river..studio@example.invalid');
+            assert.equal(await password.inputValue(), '');
+            assert.deepEqual([state().users, state().customers], [1, 1]);
+            const keep = signup.getByRole('checkbox', {name:'Keep this plan for review'});
+            assert.equal(await keep.count(), 1);
+            assert.ok(await keep.isChecked());
+            await keep.press('Space');
+            assert.equal(await keep.isChecked(), false);
+            if (javascript) {
+                // A deliberate replacement must opt back in, with the new plan.
+                await signup.locator('.site-auth-plan summary').press('Enter');
+                await signup.getByRole('button', {name:/Your own site/}).press('Enter');
+                assert.ok(await keep.isChecked());
+                assert.equal(await keep.inputValue(), '23');
+                await keep.press('Space');
+            }
+            assert.ok(await keep.evaluate(el => el === document.activeElement));
+            assert.equal(await keep.evaluate(el => new FormData(el.form).has('plan')), false);
+            assert.ok(await signup.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            if (javascript) {
+                assert.equal(signup.url(), origin + '/register');
+                assert.equal(await signup.locator('.site-auth-alternate a').getAttribute('href'), '/login');
+            }
+            await email.fill('river.studio@example.invalid');
+            await password.fill('SYNTHETIC-RETRY-PASSWORD');
+            await create.press('Enter');
+            await signup.waitForURL(origin + '/catalog');
+            assert.equal(await signup.locator('[data-signup-choice]').count(), 0);
+            assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => [r.path, r.form.plan]),
+                [['/register', '22'], ['/register', undefined]]);
+            assert.deepEqual([state().users, state().customers], [2, 2]);
+        });
+    }
+
     test('Direct signup for a duplicate email returns to the chosen plan after sign-in and clears the password', async t => {
         const {page, trigger, dialog, state} = await start(t, 390);
         await page.goto(origin + '/register');
