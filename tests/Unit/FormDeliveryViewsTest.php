@@ -35,6 +35,8 @@ return [
         test_assert_true(str_contains($html, 'Save email settings') && str_contains($html, 'Back to messages'));
         test_assert_true(str_contains($html, 'min-height: 48px') && str_contains($html, ':focus-visible'));
         test_assert_true(str_contains($html, 'cannot be recalled') && !str_contains($html, 'Edit website'));
+        test_assert_true(!str_contains($html, 'autofocus'), 'Paused saves must lead to comparison, not a field correction.');
+        test_assert_true(str_contains($html, 'data-settings-feedback role="alert" hidden'));
         test_assert_true(!str_contains($html, 'aria-invalid="true"') && str_contains($html, 'aria-describedby="recipient-help forms-settings-status"'));
         test_assert_true(str_contains($html, 'name="settings_identity" value="1:1:10:20"'));
         test_assert_true(str_contains($html, 'type="application/json" data-settings-snapshot'));
@@ -45,6 +47,8 @@ return [
             'platform_enabled'=>false, 'notice'=>'Enter an email address.', 'recipientInvalid'=>true,
             'unsaved'=>true, 'recipient'=>'', 'enabled'=>false, 'values'=>['recipient'=>'', 'enabled'=>true], 'revision'=>0,
         ]);
+        test_assert_true(str_contains($html, 'data-settings-feedback role="alert" tabindex="-1" autofocus'));
+        test_assert_true(str_contains($html, 'data-settings-interruption role="alert" hidden'));
         test_assert_true(str_contains($html, '<p id="recipient-error">Enter an email address.</p>'));
         test_assert_true(str_contains($html, '<a href="#alert-recipient" data-recipient-link>'));
         test_assert_true(preg_match('/<input id="alert-recipient"[^>]+aria-invalid="true"[^>]+aria-describedby="recipient-error recipient-help forms-settings-status"/', $html) === 1);
