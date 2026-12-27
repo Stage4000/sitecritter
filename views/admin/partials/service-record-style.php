@@ -104,7 +104,40 @@
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         gap: 1.25rem;
+        align-items: start;
     }
+    .service-more { min-inline-size: 0; }
+    .service-more summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .25rem .5rem;
+        align-items: center;
+        min-block-size: 44px;
+        padding: .6rem .75rem;
+        color: var(--dash-action);
+        background: var(--dash-next);
+        border: 1px solid var(--dash-edge);
+        border-radius: .75rem;
+        cursor: pointer;
+        font-weight: 650;
+        overflow-wrap: anywhere;
+    }
+    .service-more summary::-webkit-details-marker { display: none; }
+    .service-more summary:hover { border-color: currentColor; }
+    .service-more summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+    .service-more summary > span:last-child { font-size: .875rem; font-weight: 500; color: var(--dash-ink); }
+    .service-more summary::after {
+        content: "";
+        inline-size: .55rem;
+        block-size: .55rem;
+        margin-inline: auto .25rem;
+        border-inline-end: 2px solid;
+        border-block-end: 2px solid;
+        transform: translateY(-20%) rotate(45deg);
+    }
+    .service-more[open] summary::after { transform: translateY(20%) rotate(225deg); }
+    .service-more[open] summary { margin-block-end: 1rem; }
+    .service-more:not([open]) .record-hide, .service-more[open] .record-show { display: none; }
     .service-record-group { display: contents; }
     .service-record-group > .card { margin: 0 !important; }
     .service-record-sections .card-body { min-inline-size: 0; container-type: inline-size; }

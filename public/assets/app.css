@@ -895,18 +895,6 @@ body:has(#login-heading) .site-header-actions a[href^="/login"] { display: none;
     body:has(.site-auth) .site-header > .container { gap: .5rem; }
     body.site-public-panel:not(:has(.site-home)) .site-header .site-brand { font-size: 1rem; gap: .375rem; }
     body.site-public-panel:not(:has(.site-home)) .site-header .site-brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
-    body:has(.site-auth) .site-header .site-appearance label {
-        position: absolute;
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-    }
-    body.site-public-panel:not(:has(.site-home)) .site-header .site-appearance select {
-        max-inline-size: min(100%, 9rem);
-        padding-inline-end: 1.75rem;
-        background-position: right .5rem center;
-    }
     body:has(#login-heading) .site-header-actions a[href^="/register"] { display: none; }
     .site-auth { padding: .875rem .75rem; }
     .site-auth-register .site-auth-steps { margin-block: 1rem; }
@@ -1685,10 +1673,57 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     --bs-btn-active-color: #32151d;
     --bs-btn-active-bg: #ff9ba8;
 }
-.site-header .site-appearance { margin: 0; color: var(--site-nav-text); font-size: .8rem; }
-.site-appearance:not([hidden]) { display: grid; gap: .125rem; }
-.site-header .site-appearance select { min-height: 44px; max-width: 10rem; color: var(--site-nav-text); background-color: var(--site-nav-bg); border-color: var(--site-nav-muted); }
-.site-appearance select:focus-visible { outline: 3px solid var(--site-nav-focus); outline-offset: 2px; }
+/* Native radio group. Without scripts the panel follows the device theme. */
+.site-header .site-appearance:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 2px;
+    inline-size: 138px;
+    max-inline-size: 100%;
+    border: 1px solid var(--site-nav-edge);
+    border-radius: 1rem;
+    background: var(--site-nav-bg);
+    color: var(--site-nav-text);
+}
+.site-appearance > span {
+    display: grid;
+    place-items: center;
+    position: relative;
+    border-radius: .8rem;
+    min-block-size: 44px;
+}
+.site-appearance input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+}
+.site-appearance svg {
+    pointer-events: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+}
+.site-appearance > span:hover { background: var(--site-nav-hover); }
+.site-appearance > span:has(:checked) {
+    background: var(--site-nav-action);
+    color: var(--site-nav-on-action);
+    box-shadow: inset 0 0 0 1px var(--site-nav-action);
+}
+.site-appearance > span:has(:focus-visible) {
+    outline: 3px solid var(--site-nav-focus);
+    outline-offset: 2px;
+    z-index: 1;
+}
+@media (forced-colors: active) {
+    .site-appearance > span:has(:checked) { border: 3px solid Highlight; }
+}
+
 
 /* Native scrolling keeps the platform width, hit targets and OS behavior. */
 :root[data-site-panel] {
@@ -1747,7 +1782,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     .site-sidebar .site-customer-nav .nav-link { display: flex; }
     .site-sidebar .site-header-actions { display: flex !important; flex-direction: column; align-items: stretch !important; }
     .site-sidebar .site-account-name { order: -1; }
-    .site-sidebar .site-appearance select { max-inline-size: none; }
+    .site-sidebar .site-appearance:not([hidden]) { inline-size: 100%; }
 }
 
 @media (max-width: 63.999rem) {
