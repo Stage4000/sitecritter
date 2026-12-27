@@ -60,6 +60,49 @@
 }
 .visual-release-summary [data-sample-title] { color: var(--studio-accent); font-weight: 625; }
 
+/* Keep one text entry point while the guided reminder is in the inspector. */
+.visual-editor:has([data-panel-body="content"]:not([hidden]) > .sample-invitation:not([hidden])) [data-sample-open="stage"] {
+    display: none;
+}
+.visual-fields .sample-invitation:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .25rem;
+    margin-block-end: .85rem;
+    border: 1px solid color-mix(in srgb, var(--studio-accent) 32%, var(--studio-line));
+    border-radius: .75rem;
+    background: var(--canvas-glow);
+    container-type: inline-size;
+}
+.visual-fields .sample-invitation button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    gap: .55rem;
+    border: 0;
+    border-radius: .65rem;
+    padding: .35rem;
+    background: transparent;
+    color: var(--studio-accent);
+    font-size: .88rem;
+    font-weight: 675;
+    line-height: 1.35;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.visual-fields .sample-invitation [data-sample-open] { justify-content: start; padding-inline-start: .65rem; }
+.sample-invitation img { flex: none; object-fit: contain; }
+.sample-invitation small { display: block; color: var(--studio-muted); font-size: .8rem; font-weight: 500; }
+.visual-fields .sample-invitation button:hover { background: var(--studio-wash); }
+.visual-fields .sample-invitation button:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 1px; }
+@container (max-width: 18rem) {
+    .sample-invitation img { display: none; }
+}
+
 dialog.sample-review {
     --sample-gap: clamp(.8rem, 1.5vw, 1.4rem);
     --sample-edge: color-mix(in srgb, var(--studio-accent) 28%, var(--studio-line));

@@ -181,6 +181,45 @@ export function registerStatisticsDayCases(chromium) {
         assert.equal(await page.locator('#statistics-custom-hosting').evaluate(el => el === document.activeElement), true);
     });
 
+    for (const [width,colorScheme] of [[320,'dark'],[1440,'light']]) {
+        test('A delayed chart enhancement preserves the focused native day link at '+width+'px', async t => {
+            const {page, requests} = await session(t, chromium, {viewport:{width,height:900},colorScheme});
+            const held = Promise.withResolvers();
+            const gate = Promise.withResolvers();
+            await page.route('**/assets/statistics-filters.js*', async route => {
+                held.resolve();
+                await gate.promise;
+                await route.fulfill({contentType:'text/javascript',
+                    body:readFileSync(new URL('../../public/assets/statistics-filters.js',import.meta.url))});
+            },{times:1});
+            await page.goto(saved,{waitUntil:'commit'});
+            await held.promise;
+            const table = page.locator('#statistics-traffic-table');
+            const zero = table.getByRole('link',{name:/^2026-10-01.*open day report/});
+            const expected = saved.replace('end=2026-10-02','end=2026-10-01') + '&range_start=2026-10-01&range_end=2026-10-02';
+            try {
+                await zero.waitFor();
+                assert.equal(await table.evaluate(el => el.open),true);
+                assert.equal(await zero.getAttribute('href'),new URL(expected).pathname+new URL(expected).search);
+                await zero.focus();
+                assert.equal(await zero.evaluate(el => el === document.activeElement),true);
+            } finally {
+                gate.resolve();
+                await page.waitForLoadState('load');
+            }
+            await page.getByLabel('Inspect traffic by day').waitFor();
+            assert.equal(await table.evaluate(el => el.open),true);
+            assert.equal(await zero.evaluate(el => el === document.activeElement),true);
+            assert.deepEqual(await table.locator('tbody tr').first().locator('td').allTextContents(),['0','0']);
+            assert.deepEqual(requests.filter(url=>url.startsWith(report)),[saved]);
+            await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+            await fits(page);
+            await page.keyboard.press('Enter');
+            await page.waitForURL(expected);
+            assert.deepEqual(await page.locator('.stats-value').allTextContents(),['0','0']);
+        });
+    }
+
     test('Open any verified saved day from the native traffic table without scripts', async t => {
         const {page, open} = await session(t, chromium, {viewport:{width:320,height:900}, javaScriptEnabled:false});
         const table = page.locator('#statistics-traffic-table');

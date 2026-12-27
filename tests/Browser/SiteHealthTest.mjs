@@ -662,6 +662,40 @@ test('Saved service activity filters, pages and clears with native browser contr
     assert.equal(await page.getByText('Other saved hosting update',{exact:true}).isVisible(),true);
 });
 
+for (const [width,theme] of [[320,'dark'],[1440,'light']]) {
+    test('Saved service activity groups recorded UTC days without reordering at '+width+'px', async t=>{
+        const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
+        t.after(()=>browser.close());
+        const page=await browser.newPage({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:false});
+        await page.route('**/*',route=>{
+            const url=new URL(route.request().url());
+            assert.equal(url.origin,'https://health.example.test');
+            assert.equal(url.pathname,'/services/10');
+            assert.equal(route.request().method(),'GET');
+            const result=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./service-activity-backup-history-fixture.php',import.meta.url)),url.search.slice(1)],{encoding:'utf8'});
+            assert.equal(result.status,0,result.stderr);
+            const html=result.stdout.replace('<html lang="en">','<html lang="en" data-bs-theme="'+theme+'">')
+                .replace('</head>','<style>'+css+'</style></head>');
+            return route.fulfill({contentType:'text/html',body:html});
+        });
+        await page.goto('https://health.example.test/services/10?timeline_fixture=1#service-activity');
+        const timeline=page.getByRole('list',{name:'Recorded activity timeline',exact:true});
+        const headings=timeline.getByRole('heading',{level:3});
+        assert.deepEqual(await headings.allInnerTexts(),['Dec 7, 2026 · UTC','Dec 6, 2026 · UTC','Recorded date unavailable','Dec 6, 2026 · UTC']);
+        const cards=timeline.getByRole('article');
+        assert.equal(await cards.count(),5);
+        assert.match(await cards.nth(0).innerText(),/Recorded after midnight/);
+        assert.match(await cards.nth(1).innerText(),/Recorded with local offset/);
+        assert.match(await cards.nth(2).innerText(),/Backup #17 completed/);
+        assert.match(await cards.nth(3).innerText(),/Saved without a usable date[\s\S]*Recorded time unavailable/);
+        assert.equal(await cards.nth(3).locator('time').count(),0);
+        assert.equal(await cards.nth(1).locator('time').getAttribute('datetime'),'2026-12-07T00:25:00Z');
+        assert.doesNotMatch(await timeline.innerText(),/2099-12-06|Synthetic private provider detail/);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    });
+}
+
 for (const width of [320, 1280]) {
     test(`Publication warning opens and focuses this site's Builder pages at ${width}px`, async t => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });

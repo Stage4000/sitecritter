@@ -9,6 +9,17 @@ foreach (\App\Services\BuilderPageDesigns::directory() as $starterKey => $starte
 }
 ?>
 <script type="application/json" data-starter-samples><?= json_encode($starterSamples, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?></script>
+<template data-sample-invitation>
+    <div class="sample-invitation" hidden>
+        <button type="button" data-sample-open="guided" aria-haspopup="dialog">
+            <img alt="" width="40" height="40" src="/assets/scenes/sitecritter-guide-red-v2-512.webp">
+            <span>Personalize starter text <small></small></span>
+        </button>
+        <button type="button" data-sample-dismiss aria-label="Dismiss starter text reminder" title="Dismiss reminder">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+    </div>
+</template>
 <template data-sample-dialog>
     <dialog class="sample-review" aria-labelledby="sample-heading" aria-describedby="sample-intro">
         <header class="sample-bar">

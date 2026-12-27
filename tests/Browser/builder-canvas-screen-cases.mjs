@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkResponsiveDeviceFocus} from './builder-website-device-cases.mjs';
 
 export function registerDraftScreenCases({test, editor, base}) {
     const area = (frame, index) => frame.locator('main > section[data-builder-block]').nth(index);
@@ -24,6 +25,17 @@ export function registerDraftScreenCases({test, editor, base}) {
         return {...session, desktop, phone, control, open, compare, stack,
             picker: dialog.locator('#visual-section'), heading: dialog.locator('.visual-fields .studio-heading-field input')};
     }
+
+    test('Canvas draft preview preserves keyboard focus when the comparison changes width', async t => {
+        const {page, review, control, open, compare, previews, noWrites, stack} = await start(t);
+        const before = await stack();
+        await open();
+        await compare();
+        await checkResponsiveDeviceFocus(page, review, control);
+        assert.equal(previews.length, 1);
+        assert.deepEqual(await stack(), before);
+        await noWrites();
+    });
 
     test('Canvas draft preview follows the same section across widths, including section scroll margins', async t => {
         const {open, compare, review, desktop, phone, control, previews, noWrites} = await start(t);

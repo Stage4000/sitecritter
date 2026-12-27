@@ -137,6 +137,19 @@ while (($line = fgets(STDIN)) !== false) {
             $app->db()->pdo()->prepare('UPDATE services SET parent_hold_service_id=?, suspension_reason=? WHERE id IN (10,11)')
                 ->execute([$hold ? 900 : null, $hold ? 'PRIVATE_INVOICE_HOLD_NOTE' : null]);
         }
+        if (isset($invoiceQuery['invoice_brand'])) {
+            $app->db()->pdo()->exec('CREATE TABLE IF NOT EXISTS platform_public_settings(singleton INTEGER PRIMARY KEY,display_name TEXT)');
+            $app->db()->pdo()->prepare('INSERT OR REPLACE INTO platform_public_settings VALUES(1,?)')->execute(['North & Field Studio']);
+        }
+        if (in_array($path, ['/billing/invoices/130', '/billing/invoices/132'], true)) {
+            $id = (int) basename($path);
+            $app->db()->pdo()->prepare('DELETE FROM payments WHERE invoice_id=?')->execute([$id]);
+            $app->db()->pdo()->prepare('UPDATE invoices SET paid_at=? WHERE id=?')->execute([
+                ($invoiceQuery['payment_review'] ?? null) === 'date' ? '2026-12-09' : null, $id]);
+            if (($invoiceQuery['payment_review'] ?? null) === 'record') {
+                $app->db()->pdo()->prepare('INSERT INTO payments VALUES(?,?,?,?)')->execute([$id,'stripe','2026-12-09',19.00]);
+            }
+        }
         if ($path === '/billing/invoices/130') {
             $amount = ($invoiceQuery['invoice_fixture'] ?? '') === 'difference' ? '8.99' : '9.00';
             $app->db()->pdo()->prepare('UPDATE invoice_items SET amount=? WHERE id=2')->execute([$amount]);
@@ -168,6 +181,15 @@ while (($line = fgets(STDIN)) !== false) {
         ? array_replace($website, ['status'=>$websiteHoldState, 'suspension_reason'=>'Internal hold fixture: /private/hold/customer-record'])
         : null;
     if ($path === '/dashboard') {
+        if (($query['updates_fixture'] ?? null) === '1') {
+            $data['notifications'] = [
+                ['subject'=>'First ' . str_repeat('x', 100), 'created_at'=>'2026-12-25T02:03:04-08:00',
+                    'message'=>"Literal <img src=missing>
+" . str_repeat('z', 150)],
+                ['subject'=>'Second saved update', 'created_at'=>'2026-12-24 12:01:02', 'message'=>'Saved in a separate system.'],
+                ['subject'=>'Unknown timestamp update', 'created_at'=>'invalid-internal-record', 'message'=>'The update itself remains readable.'],
+            ];
+        }
         $emailCatalogState = $query['email_catalog_fixture'] ?? null;
         if (in_array($emailCatalogState, ['eligible','no-parent','support','filtered','missing'], true)) {
             $pdo = $app->db()->pdo();
@@ -312,6 +334,18 @@ while (($line = fgets(STDIN)) !== false) {
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $data['websiteStatus'] = App\Services\DashboardWebsiteFilter::query($query['website_status'] ?? null);
         if ($websiteStates) $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        if (isset($query['work_fixture'])) {
+            require_once dirname(__DIR__) . '/Support/DashboardWorkQueuesFixture.php';
+            $work = new Tests\Support\DashboardWorkQueuesFixture();
+            unset($work->services[19]);
+            if ($query['work_fixture'] === 'partial') {
+                $work->pdo->exec('DROP TABLE forum_thread_reports');
+            }
+            $data['services'] = $work->services;
+            $data['workQueues'] = $work->queues($data['serviceSearch'], $data['websiteStatus']);
+            $data['inCustomerSupport'] = $query['work_fixture'] === 'support';
+            $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        }
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? ($heldWebsite ?? $website) : $email;
@@ -407,7 +441,12 @@ while (($line = fgets(STDIN)) !== false) {
                 if ($fixtureId === 19) {
                     $service['certificates'][0]['issued_at'] = '2000-01-01 00:00:00';
                     $service['certificates'][0]['expires_at'] = '2099-01-01 00:00:00';
-                    if (($query['ssl_fixture'] ?? null) === 'expired-primary') {
+                    if (in_array($query['ssl_fixture'] ?? null,['near-expiry','far-expiry','former-near-expiry'],true)) {
+                        $service['certificates'][0]['issued_at'] = gmdate('Y-m-d H:i:s',time()-30*86400);
+                        $service['certificates'][0]['expires_at'] = gmdate('Y-m-d H:i:s',time()+($query['ssl_fixture']==='far-expiry'?11:5)*86400+3600);
+                        $service['certificates'][0]['last_error'] = null;
+                        if ($query['ssl_fixture']==='former-near-expiry') $service['certificates'][0]['common_name']='previous.example.invalid';
+                    } elseif (($query['ssl_fixture'] ?? null) === 'expired-primary') {
                         $service['certificates'][0]['expires_at'] = '2000-02-01 00:00:00';
                     } elseif (($query['ssl_fixture'] ?? null) === 'former-primary') {
                         $service['certificates'][0]['common_name'] = 'previous.example.invalid';
@@ -426,6 +465,16 @@ while (($line = fgets(STDIN)) !== false) {
         }
         if ($path === '/services/10') {
             $data['domain_check_feedback'] = ['domain_id' => 21, 'type' => 'success', 'message' => 'DNS check queued. The last recorded result stays visible until the new check finishes.'];
+        }
+        if ($path === '/services/10' && ($query['backup_layout_fixture'] ?? '') === '1') {
+            $commonBackup = ['backup_type'=>'manual','size_bytes'=>null,'last_error'=>null,'storage_path'=>null];
+            $service['backups'] = [
+                ['id'=>42,'status'=>'failed','created_at'=>'2026-12-02 05:00:00','completed_at'=>null,'last_error'=>'Synthetic private backup diagnostic'] + $commonBackup,
+                ['id'=>41,'status'=>'completed','created_at'=>'2026-12-01 05:00:00','completed_at'=>'2026-12-01 05:16:00','content_summary'=>['coverage'=>App\Services\BackupRecoveryScope::coverage(true)]] + $commonBackup,
+            ];
+            $service['backup_restores'] = [
+                ['id'=>7,'backup_id'=>41,'status'=>'failed','created_at'=>'2026-12-01 06:00:00','started_at'=>'2026-12-01 06:15:00','completed_at'=>'2026-12-01 06:18:21','last_error'=>'Synthetic private backup diagnostic'],
+            ];
         }
         if ($path === '/services/20' || $path === '/services/21') {
             $service['id'] = (int) basename($path);
@@ -559,6 +608,24 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 71, 'source_address' => 'sales@first.example.invalid', 'destination_address' => 'first-destination@example.invalid'],
                 ['id' => 72, 'source_address' => 'orders@first.example.invalid', 'destination_address' => 'second-destination@example.invalid'],
             ];
+        }
+        if ($path === '/services/11' && in_array($query['replacement_fixture'] ?? null, ['ready', 'none'], true)) {
+            $service['parent_service']['status'] = 'active';
+            $service['domains'][0]['status'] = 'dns_ready';
+            foreach ($service['mailboxes'] as &$savedInbox) {
+                $savedInbox['domain_id'] = 21;
+                $savedInbox['local_part'] = strstr($savedInbox['email_address'], '@', true);
+            }
+            unset($savedInbox);
+            if ($query['replacement_fixture'] === 'ready') {
+                $service['mailboxes'][] = array_replace($service['mailboxes'][0], [
+                    'id'=>33,'email_address'=>str_repeat('a', 48).'@first.example.invalid',
+                    'local_part'=>str_repeat('a', 48),'last_error'=>null]);
+            }
+            $service['email_accounts'] = count($service['mailboxes']);
+            $service['mail_forwarders'][0] = [
+                'id'=>71,'service_id'=>11,'domain_id'=>21,'source_address'=>'sales@first.example.invalid',
+                'destination_address'=>'info@first.example.invalid','status'=>'paused'];
         }
         if ($path === '/services/25') {
             $service['id'] = 25;

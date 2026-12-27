@@ -114,15 +114,23 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                 confirmation.focus();
                 receipt.contentWindow?.scrollTo(0, 0);
             };
+            return field('name');
         }
 
-        async function load() {
-            retry.hidden = sizes.hidden = true;
+        let loading = false;
+        async function load(retrying = false) {
+            if (loading) return;
+            loading = true;
+            sizes.hidden = true;
+            if (retrying) retry.setAttribute('aria-disabled', 'true');
+            else retry.hidden = true;
             status.textContent = 'Loading your draft…';
             const failed = message => {
                 paper.querySelectorAll('iframe').forEach(frame => frame.remove());
                 status.textContent = message || 'Couldn’t open this form. Your edits are still here.';
+                retry.removeAttribute('aria-disabled');
                 retry.hidden = false;
+                loading = false;
             };
             try {
                 const {html, issue} = await render(controller.signal, {blocks: JSON.stringify([block])});
@@ -134,14 +142,21 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                 frame.addEventListener('load', () => {
                     if (!trial.open) return;
                     if (snapshot !== payload.value) return failed('The draft changed. Close the test and open it again.');
-                    try { start(frame.contentDocument, frame); } catch { failed(); }
+                    try {
+                        const first = start(frame.contentDocument, frame);
+                        const restoreFocus = retrying && document.activeElement === retry;
+                        retry.hidden = true;
+                        retry.removeAttribute('aria-disabled');
+                        loading = false;
+                        if (restoreFocus) first.focus();
+                    } catch { failed(); }
                 }, {once: true});
                 paper.append(frame);
             } catch {
                 if (trial.open) failed();
             }
         }
-        retry.onclick = load;
+        retry.onclick = () => load(true);
         load();
     }, {signal});
 }

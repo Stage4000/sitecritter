@@ -103,9 +103,14 @@ test('changing a paused forwarder destination submits only the explicit owned ac
         const row = page.locator('#forwarder-address-7');
         await row.getByText('Change destination', { exact: true }).press('Enter');
         await page.keyboard.press('Tab');
-        const input = row.getByLabel('New destination inbox');
+        const input = row.getByRole('combobox', {name:'New destination inbox'});
         assert.equal(await input.evaluate(el => el === document.activeElement), true);
-        await page.keyboard.type('new-inbox@example.test');
+        assert.deepEqual(await input.locator('option').evaluateAll(options=>options.map(option=>option.value)),
+            ['', 'another@example.test', 'new-inbox@example.test']);
+        assert.equal(await input.inputValue(),'');
+        assert.equal(await input.evaluate(el=>el.validity.valueMissing),true);
+        assert.ok((await input.boundingBox()).height>=44);
+        await page.keyboard.press('End');
         await page.keyboard.press('Tab');
         const save = row.getByRole('button', { name: 'Save destination', exact: true });
         assert.equal(await save.evaluate(el => el === document.activeElement), true);
@@ -115,6 +120,35 @@ test('changing a paused forwarder destination submits only the explicit owned ac
         assert.ok(await row.getByText('Paused', { exact: true }).isVisible());
         assert.equal(posts, 1);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    } finally {
+        await browser.close();
+    }
+});
+
+test('no alternate saved inbox keeps the existing forwarder and offers keyboard recovery', async () => {
+    const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+    const fixture = fileURLToPath(new URL('./forwarder-directory-fixture.php', import.meta.url));
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/google-chrome' });
+    try {
+        const page = await browser.newPage({ viewport: { width: 320, height: 640 }, javaScriptEnabled: false, colorScheme:'dark' });
+        const url = 'https://platform.example.test/services/10';
+        await page.route(url, route => {
+            assert.equal(route.request().method(),'GET');
+            const html = execFileSync(process.env.PHP_BINARY || 'php', [fixture,'manage','paused','owner@example.test','none'], { encoding: 'utf8' });
+            return route.fulfill({ contentType: 'text/html', body: html.replace('<main', '<style>'+css+'</style><main') });
+        });
+        await page.goto(url);
+        const row=page.locator('#forwarder-address-7');
+        await row.getByText('Change destination',{exact:true}).press('Enter');
+        assert.ok(await row.getByText('No other eligible saved inbox is available on this email service. Your saved destination has not changed.').isVisible());
+        assert.equal(await row.getByRole('combobox').count(),0);
+        assert.equal(await row.getByRole('button',{name:'Save destination'}).count(),0);
+        assert.ok(await row.getByText('Saved destination: owner@example.test',{exact:true}).isVisible());
+        await row.getByRole('link',{name:'Review saved mailboxes'}).press('Enter');
+        await page.waitForURL(url+'#saved-mailboxes');
+        assert.equal(await page.locator(':focus').getAttribute('id'),'saved-mailboxes');
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     } finally {
         await browser.close();
     }

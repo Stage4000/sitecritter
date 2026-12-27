@@ -453,6 +453,7 @@ jobs:
       - name: Run standard Builder authoring and release
         if: inputs.profile == 'standard' && inputs.lane == 'Browser Support 3' && inputs.browser_full_a
         env:
+          BUILDER_STANDARD_AUTHORING_SHARD: '1'
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
@@ -461,6 +462,21 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
+
+      - name: Run second standard Builder authoring and release shard
+        if: inputs.profile == 'standard' && inputs.lane == 'Browser Appearance' && inputs.browser_full_a
+        env:
+          BUILDER_STANDARD_AUTHORING_SHARD: '2'
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          if [[ ! -s "$PLAYWRIGHT_MODULE" || ! -s "$FORMS_BOOTSTRAP_CSS" ]]; then
+            npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          fi
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
 
       - name: Run existing-ticket Support recovery browsers
         if: (inputs.profile == 'standard' && inputs.lane == 'Browser Support' && inputs.run_standard_support_1_suite) || (inputs.profile == 'compatibility' && inputs.lane == 'Browser C')

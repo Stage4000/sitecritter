@@ -135,6 +135,7 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
 .site-catalog .catalog-checkout .btn { font-weight: 650; border-radius: .6rem; }
 .site-catalog .catalog-checkout .btn:disabled { color: var(--dash-muted); background: var(--dash-subtle); border-color: var(--dash-edge); opacity: 1; }
 .site-catalog .catalog-checkout [role="status"] { color: var(--dash-ink); font-weight: 700; }
+.site-catalog [data-inbox-selected-parent] { color: var(--dash-ink); overflow-wrap: anywhere; }
 .site-catalog .catalog-checkout summary { min-height: 44px; padding-block: .6rem; color: var(--dash-action); font-weight: 650; }
 .site-catalog .catalog-checkout summary:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 2px; }
 .site-catalog .site-catalog-order-impact { padding: 0; background: none; margin: 0 0 1rem; border: 0; }
@@ -399,10 +400,15 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
+                                    <?php if ($canConfigureEmail && $perInbox): ?>
+                                        <p class="form-text mb-1" data-inbox-selected-parent aria-hidden="true" hidden>
+                                            <strong>Selected website:</strong> <span data-inbox-selected-parent-text></span>
+                                        </p>
+                                    <?php endif; ?>
                                     <?php if ($canConfigureEmail): ?>
-                                        <p id="<?= e($planFragment . '-help') ?>" class="form-text site-catalog-help">
-                                            <?php if ($websiteHint !== null && $selectedEmailParent !== null): ?>
-                                                Initially selected: <?= e((string) $selectedEmailParent['name']) ?>. You can choose a different website.
+                                        <p id="<?= e($planFragment . '-help') ?>" class="form-text site-catalog-help"<?= $perInbox && $selectedEmailParent !== null ? ' data-inbox-initial-help' : '' ?>>
+                                            <?php if ($selectedEmailParent !== null && ($websiteHint !== null || $perInbox)): ?>
+                                                Initially selected: <?= e((string) $selectedEmailParent['name']) ?><?= $perInbox ? ' / ' . e((string) $selectedEmailParent['plan_name']) : '' ?>.<?= !$perInbox || count($emailParents) > 1 ? ' You can choose a different website.' : ' This is your only active hosting service.' ?>
                                             <?php elseif ($websiteHint !== null): ?>
                                                 That website is not available for this email add-on. Choose an active website from the list.
                                             <?php else: ?>
@@ -445,5 +451,5 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
     <?php endforeach; ?>
 </div>
 <?php if ($hasInboxEstimate): ?>
-    <script src="/assets/catalog-inbox-estimate.js" defer></script>
+    <script src="/assets/catalog-inbox-estimate.js?v=2" defer></script>
 <?php endif; ?>
