@@ -135,6 +135,9 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
     <?php if ($isWebsiteService): ?>
         <?php
             $websiteHeld = (new \App\Services\SiteHealthChecklist())->deliveryHeld($service);
+            $websiteSetupFailed = in_array($service['status'], ['failed', 'provisioning_failed', 'activation_failed'], true);
+            $deferDomainSetup = !$hasSavedWebsiteDomains && ($websiteSetupFailed || $websiteHeld
+                || in_array($service['status'], ['pending', 'awaiting_payment', 'queued', 'provisioning'], true));
             $primaryId = \App\Services\CustomerSupportGrants::id($primaryTlsDomain['id'] ?? null);
             $primaryDomainPath = '/services/' . (int) $service['id'] . ($primaryId !== null ? '#connected-domain-' . $primaryId : '#domains');
             require __DIR__ . '/partials/website-overview-style.php';
@@ -383,6 +386,11 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                 <?php endif; ?>
                             </div>
                         <?php endif; ?>
+                        <?php if ($deferDomainSetup): ?>
+                            <p>Keep your current nameservers. No domain is connected to this service. <a href="#website">Review website setup</a> before changing DNS.</p>
+                            <details class="site-service-advanced">
+                                <summary class="fw-semibold py-2 mb-2" style="min-height:44px">Show domain tools</summary>
+                        <?php endif; ?>
                         <form class="site-launch-domain-form" method="post" action="/services/<?= e((string) $service['id']) ?>/domains">
                             <?= csrf_input() ?>
                             <label class="form-label" for="attach-domain-name">Domain name</label>
@@ -425,7 +433,9 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                             </form>
                             </div>
                         </details>
-
+                        <?php if ($deferDomainSetup): ?>
+                            </details>
+                        <?php else: ?>
                         <?php if (!empty($service['dns_nameservers'])): ?>
                             <div class="border rounded p-3 bg-white mt-3">
                                 <h3 class="h6 mb-2" id="site-dns-nameservers" tabindex="-1">Delegation instructions</h3>
@@ -437,6 +447,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                 </ul>
                                 <div class="small text-muted">Once delegation propagates, run the delegation check below. The platform will mark the domain DNS-ready and unlock SSL issuance automatically.</div>
                             </div>
+                        <?php endif; ?>
                         <?php endif; ?>
                     <?php else: ?>
                         <p class="text-muted mb-0">Primary domains are attached on the parent website hosting service. This email add-on consumes that same domain authority.</p>
