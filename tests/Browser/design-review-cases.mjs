@@ -13,6 +13,45 @@ export function registerDesignReviewCases({test, environment, origin, register, 
     const flowers = origin + '/designs/flowers/review';
     const mixed = style => origin + '/designs/bakery/review?' + new URLSearchParams({design_sections: ids, design_style: style});
 
+    test('Dog portrait questions use the whole row and stay in reading order without scripts', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/portraits/preview');
+        const questions = page.locator('main .builder-faq-entries > details');
+        const prompts = questions.locator('summary');
+        assert.deepEqual(await prompts.allTextContents(), [
+            'Does my dog need to sit on cue?', 'Can we have the studio to ourselves?', 'What should I pack?'
+        ]);
+        for (const width of [1200, 768, 320]) {
+            await page.setViewportSize({width, height: 810});
+            const rows = await questions.evaluateAll(items => items.map(item => {
+                const row = item.getBoundingClientRect();
+                const prompt = item.querySelector('summary').getBoundingClientRect();
+                return {left: row.left, top: row.top, right: row.right, bottom: row.bottom,
+                    hitWidth: prompt.width, hitHeight: prompt.height};
+            }));
+            for (const row of rows) {
+                assert.ok(row.hitHeight >= 44);
+                assert.ok(row.hitWidth >= row.right - row.left - 4, 'Full prompt at ' + width);
+            }
+            assert.equal(rows[1].left, rows[2].left);
+            assert.equal(rows[1].right, rows[2].right);
+            assert.ok(rows[1].bottom <= rows[2].top);
+            if (width === 320) assert.ok(rows[0].bottom <= rows[1].top);
+            else assert.ok(rows[0].right <= rows[1].left);
+            await prompts.first().focus();
+            for (let i = 0; i < rows.length; i++) {
+                if (i) await page.keyboard.press('Tab');
+                assert.ok(await focused(prompts.nth(i)));
+                await page.keyboard.press('Enter');
+                assert.ok(await questions.nth(i).locator('.content-copy').isVisible());
+                await noOverflow(page);
+                await page.keyboard.press('Space');
+                assert.equal(await questions.nth(i).locator('.content-copy').isVisible(), false);
+            }
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Shared layout opens by keyboard in an independent tab and needs an explicit selection', async t => {
         const {page, requests} = await environment(t);
         await page.goto(origin);

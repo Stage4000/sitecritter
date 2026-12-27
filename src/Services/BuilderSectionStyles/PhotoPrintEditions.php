@@ -81,7 +81,16 @@ final class PhotoPrintEditions
 [data-builder-block][data-layout="section-features-artist-print-edition-proof-milestone-shelf"] .feature-list.row{gap:.6rem;border-block-end:4px double var(--pp-line);padding-block-end:.6rem}
 [data-builder-block][data-layout="section-features-artist-print-edition-proof-milestone-shelf"] .feature-list>li:first-child{background:var(--pp-soft);border-block-start:.38rem solid var(--pp-line)}
 [data-builder-block][data-layout="section-features-artist-print-edition-proof-milestone-shelf"] .feature-list>li:nth-child(n+2){border-inline-start:3px double var(--pp-line)}
-[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries>details:first-child{background:var(--pp-soft);border-block-start:.41rem solid var(--pp-line)}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row{gap:0;align-items:start}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row>details{padding:0;background:transparent;border:0;border-block-start:1px solid var(--pp-line)}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row>details:last-child{border-block-end:1px solid var(--pp-line)}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row>details:first-child{background:var(--pp-soft);border-block-start:.24rem solid var(--pp-line)}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1rem;list-style:none;padding:clamp(1rem,2.1cqi,1.5rem);font-size:clamp(1.03rem,1.6cqi,1.2rem);line-height:1.35;letter-spacing:-.015em}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] summary::-webkit-details-marker{display:none}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] summary::after{content:"";inline-size:.6em;block-size:.6em;border-right:2px solid;border-bottom:2px solid;transform:translateY(-15%) rotate(45deg)}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] details[open]>summary::after{transform:translateY(15%) rotate(225deg)}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] summary:focus-visible{outline-offset:-4px}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row>details .content-copy{border:0;margin:0;padding:0 clamp(1rem,2.1cqi,1.5rem) clamp(1rem,2.1cqi,1.5rem);overflow-wrap:anywhere}
 @container photo-print (min-width:48em){
 [data-builder-block][data-layout="section-gallery-photo-print-contact-proof-aframe"]>.shell>.gallery-grid:has(>.gallery-card:nth-child(4)){grid-template-columns:repeat(12,minmax(0,1fr));align-items:start}
 [data-builder-block][data-layout="section-gallery-photo-print-contact-proof-aframe"] .gallery-grid:has(>.gallery-card:nth-child(4))>.gallery-card{grid-column:span 6}
@@ -128,10 +137,10 @@ final class PhotoPrintEditions
 [data-builder-block][data-layout="section-cards-artist-edition-delivery-three-compartments"] .builder-structured-list>.builder-entry:nth-child(2){margin-block:.8rem}
 [data-builder-block][data-layout="section-features-artist-print-edition-proof-milestone-shelf"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-features-artist-print-edition-proof-milestone-shelf"] .feature-list>li:first-child{grid-column:1/-1}
-[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
-[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries>details:first-child{grid-area:1/1/span 2/2;align-self:stretch}
-[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries>details:nth-child(3){margin-inline-start:9%}
-[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries>details:nth-child(n+4){grid-column:1/-1}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:clamp(1.25rem,4cqi,3.25rem)}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row>details:first-child{grid-area:1/1/span 2/2}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row>details:first-child summary{font-size:clamp(1.35rem,2.6cqi,2rem);line-height:1.18;letter-spacing:-.035em;min-block-size:7.5rem;text-wrap:balance}
+[data-builder-block][data-layout="section-faq-photo-studio-image-delivery-full-rail"] .builder-faq-entries.row>details:nth-child(n+4){grid-column:1/-1}
 }
 @container photo-print (min-width:48em){
 [data-builder-block][data-layout="section-facts-print-order-paper-and-size-check"]>.shell{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start;gap:1.1rem}
