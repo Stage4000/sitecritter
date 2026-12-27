@@ -21,6 +21,7 @@ use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
 use App\Services\WebsiteDirectory;
 use App\View\DefaultLayout;
+use App\View\WebsitePlanGuide;
 use PDO;
 use RuntimeException;
 
@@ -44,7 +45,11 @@ class CustomerController
         if ($directory === null) {
             return new Response('Website unavailable.', 404, ['Cache-Control' => 'private, no-store']);
         }
-        $body = $this->app->view()->renderStandalone('customer/websites', ['directory' => $directory]);
+        $data = ['directory' => $directory];
+        if (!isset($directory['page_library']) && !isset($directory['source'])) {
+            $data['websiteGuide'] = WebsitePlanGuide::forCustomer($this->app->catalog(), (int) $user['customer_id']);
+        }
+        $body = $this->app->view()->renderStandalone('customer/websites', $data);
 
         return new Response(DefaultLayout::renderContent($this->app, $body), 200, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
@@ -118,12 +123,21 @@ class CustomerController
         $invoices = $this->customerInvoices((int) $user['customer_id']);
         $serviceSearch = DashboardServiceSearch::query($request->input('service_search'));
         $websiteStatus = DashboardWebsiteFilter::query($request->input('website_status'));
-        $canBrowseBusinessEmail = \App\Services\PlatformSuperAdmin::isDirectSession()
-            && !in_array('email_service', array_column($services, 'service_type'), true)
-            && $serviceSearch === ''
-            && $this->app->catalog()->canBrowseBusinessEmail((int) $user['customer_id']);
+        $direct = \App\Services\PlatformSuperAdmin::isDirectSession();
+        $websiteGuide = $direct && !in_array('website_hosting', array_column($services, 'service_type'), true)
+            ? WebsitePlanGuide::forCustomer($this->app->catalog(), (int) $user['customer_id'])
+            : null;
+        $canBrowseBusinessEmail = false;
+        if ($direct && $serviceSearch === '' && !in_array('email_service', array_column($services, 'service_type'), true)) {
+            try {
+                $canBrowseBusinessEmail = $this->app->catalog()->canBrowseBusinessEmail((int) $user['customer_id']);
+            } catch (\PDOException) {
+                // An optional email offer must not hide the customer's existing services and invoices.
+            }
+        }
 
         return $this->app->render('customer/dashboard', [
+            'websiteGuide' => $websiteGuide,
             'can_browse_business_email' => $canBrowseBusinessEmail,
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
@@ -178,21 +192,39 @@ class CustomerController
             return $user;
         }
 
-        $plans = $this->app->catalog()->listPlans((int) $user['customer_id']);
-        $websitePlansOnly = $request->input('category') === 'websites';
-        if ($websitePlansOnly) {
-            $plans = array_values(array_filter($plans, static fn (array $plan): bool => $plan['service_type'] === 'website_hosting'));
+        $customerId = (int) $user['customer_id'];
+        $websitesOnly = $request->input('category') === 'websites';
+        $navigation = [
+            'website_plans_only' => $websitesOnly,
+            'website_plans_from_dashboard' => $websitesOnly && $request->input('from') === 'dashboard',
+        ];
+        try {
+            $plans = $this->app->catalog()->listPlans($customerId);
+            if ($websitesOnly) {
+                $plans = array_values(array_filter($plans, static fn (array $plan): bool => $plan['service_type'] === 'website_hosting'));
+            }
+            $freePlans = array_filter($plans, static fn (mixed $plan): bool =>
+                is_array($plan) && \App\Services\FreeWebsiteSignup::eligible($plan)
+            );
+            $enrollments = $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->enrollmentStates($customerId);
+            $emailParents = $this->app->services()->listActiveHostingParentsForCustomer($customerId);
+        } catch (\PDOException) {
+            // Never present a partial price list, a lost selection or an order form after a failed read.
+            $body = $this->app->view()->render('customer/catalog', $navigation + [
+                'plans' => [], 'catalog_read_failed' => true, 'responseStatus' => 503,
+            ]);
+            return new Response($body, 503, [
+                'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
+            ]);
         }
-        $freePlans = array_filter($plans, [\App\Services\FreeWebsiteSignup::class, 'eligible']);
-        return $this->app->render('customer/catalog', [
+
+        return $this->app->render('customer/catalog', $navigation + [
             'plans' => $plans,
-            'website_plans_only' => $websitePlansOnly,
-            'website_plans_from_dashboard' => $websitePlansOnly && $request->input('from') === 'dashboard',
-            'free_website_enrollments' => $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->enrollmentStates((int) $user['customer_id']),
-            'email_parent_services' => $this->app->services()->listActiveHostingParentsForCustomer((int) $user['customer_id']),
+            'free_website_enrollments' => $enrollments,
+            'email_parent_services' => $emailParents,
             'email_website_hint' => $request->input('website'),
             'signup_plan_id' => \App\Services\CatalogService::signupPlanId($request->input('plan')),
-            'signup_trial_links' => $this->trialLinks((int)$user['customer_id']),
+            'signup_trial_links' => $this->trialLinks($customerId),
         ]);
     }
 

@@ -2,7 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$activeWebsiteCount, $amountsDue, $attentionWebsiteCount, $bucket, $builderAvailable] = $scope('activeWebsiteCount', 'amountsDue', 'attentionWebsiteCount', 'bucket', 'builderAvailable');
-    [$can_browse_business_email] = $scope('can_browse_business_email');
+    [$can_browse_business_email, $websiteGuide] = $scope('can_browse_business_email', 'websiteGuide');
     [$canNavigate, $canOrder, $candidateService, $checkoutNeedsReview, $checkoutNotice] = $scope('canNavigate', 'canOrder', 'candidateService', 'checkoutNeedsReview', 'checkoutNotice');
     [$checkoutReturn, $checkoutReview, $clearAllInvoiceUrl, $clearInvoiceDatesUrl, $clearInvoiceServiceUrl] = $scope('checkoutReturn', 'checkoutReview', 'clearAllInvoiceUrl', 'clearInvoiceDatesUrl', 'clearInvoiceServiceUrl');
     [$clearServiceUrl, $cycle, $dashboard_onboarding, $date, $destination] = $scope('clearServiceUrl', 'cycle', 'dashboard_onboarding', 'date', 'destination');
@@ -37,8 +37,8 @@ $canNavigate = !$inCustomerSupport || $canOrder;
 $emailServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'email_service');
 $otherServices = array_diff_key($services, $websiteServices, $emailServices);
 $serviceGroups = $canNavigate ? [
-    ['websites', 'Your websites', $websiteServices, 'No website hosting yet. Choose a hosting plan to get started.'],
-    ['email', 'Your email services', $emailServices, 'No email services yet. Add business email from Plans after your website hosting is active.'],
+    ['websites', 'Your websites', $websiteServices, 'No website hosting yet.'],
+    ['email', 'Your email services', $emailServices, 'No email services yet.'],
     ['other-services', 'Other services', $otherServices, ''],
 ] : [['service-overviews', 'Service overviews', $services, 'No services yet.']];
 $serviceSearch = $inCustomerSupport ? '' : ($serviceSearch ?? '');
@@ -92,6 +92,7 @@ $settingUpWebsiteCount = $websiteCounts['setup'];
 $invoicesNeedingPayment = count(array_filter($invoices, static fn (mixed $invoice): bool => is_array($invoice)
     && in_array($invoice['status'] ?? null, ['unpaid', 'overdue'], true)));
 // Keep filtered views and recovery messages on the ordinary dashboard, even on an empty account.
+$websiteUnavailable = isset($websiteGuide) && !$websiteGuide->hasWebsite();
 $isNewWorkspace = !$inCustomerSupport && $services === [] && $invoices === [] && empty($subscriptions)
     && empty($notifications) && $invoiceParams === [] && $invoiceFilter['notice'] === '' && $serviceParams === []
     && empty($checkoutReturn['payment']);
@@ -121,6 +122,16 @@ foreach ($services as $candidateService) {
 }
 $fallbackStep = $fallbackService['onboarding']['next_step'] ?? [];
 $nextAction = $dashboard_onboarding ?? [];
+if (!$services && $websiteUnavailable) {
+    $nextAction = [
+        'title' => 'Your account is ready',
+        'description' => $websiteGuide->readFailed
+            ? 'We couldn’t check website plans. You can still review your profile and billing details.'
+            : 'No website plans are available for this account right now. You can still review your profile and billing details.',
+        'action_url' => '/account',
+        'action_label' => 'Review account',
+    ];
+}
 $nextAction += [
     'title' => $fallbackStep['title'] ?? ($services ? 'Manage your services' : 'A home for your next website'),
     'description' => $fallbackStep['description'] ?? ($services ? 'Open a service to manage its website, domains and settings.' : 'Choose your hosting plan, then follow a few clear steps to connect your website.'),
@@ -146,7 +157,7 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
         <?php if ($orderProgress !== null): ?>
             <a class="site-link" href="/dashboard#invoices">View all invoices</a>
         <?php elseif ($canOrder && ($services || $inCustomerSupport)): ?>
-            <a class="btn btn-outline-secondary" href="/catalog">Add a service</a>
+            <a class="btn btn-outline-secondary" href="/catalog"><?= $inCustomerSupport ? 'Add a service' : 'View plans' ?></a>
         <?php endif; ?>
     </header>
     <?php if (!$inCustomerSupport): ?>
@@ -264,15 +275,12 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                         <?php endif; ?>
                     <?php endif; ?>
                     <?php if (!$sectionServices): ?>
+                        <p class="text-muted mb-2"><?= e($emptyCopy) ?></p>
                         <?php if ($sectionId === 'websites' && $directOwner && !$websiteServices && $serviceSearch === '' && $websiteStatus === ''): ?>
-                            <p class="text-muted mb-2">No website hosting yet.</p>
-                            <a class="btn btn-outline-secondary mb-2" href="/catalog?category=websites&amp;from=dashboard">Choose a website plan</a>
+                            <a class="btn btn-outline-secondary mb-2" href="/catalog?category=websites&amp;from=dashboard"><?= $websiteUnavailable ? 'Check website plan availability' : 'Choose a website plan' ?></a>
                         <?php elseif ($sectionId === 'email' && $directOwner && !$emailServices && $serviceSearch === ''
                             && ($can_browse_business_email ?? false) === true): ?>
-                            <p class="text-muted mb-2">No email services yet.</p>
                             <a class="btn btn-outline-secondary mb-2" href="/catalog#catalog-email_service">Browse business email plans</a>
-                        <?php else: ?>
-                            <p class="text-muted mb-2"><?= e($emptyCopy) ?></p>
                         <?php endif; ?>
                     <?php endif; ?>
                     <div class="site-dashboard-service-list">

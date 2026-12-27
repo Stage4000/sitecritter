@@ -44,7 +44,8 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
-  if(['/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js',
+  if(['/assets/website-directory.js','/assets/saved-page-preview.js',
+      '/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js',
       '/assets/design-review.js','/assets/design-review.css','/assets/design-layout.js','/assets/design-layout-preview.js','/assets/design-layout-styles.js','/assets/builder-canvas-preview.js',
       '/assets/design-layout.css','/assets/design-layout-styles.css','/assets/design-sections.css','/assets/design-sections.webp'].includes(url.pathname)
     || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
@@ -81,13 +82,19 @@ const noOverflow=async page=>{
 registerPublicDesignCases({ environment, origin, register, noOverflow });
 registerDesignReviewCases({ test, environment, origin, register, noOverflow });
 
-async function contrast(page) {
- const ratios=await page.evaluate(()=>{
+async function contrast(page, action = '.site-home-button') {
+ const ratios=await page.evaluate(selector=>{
   const luminance=color=>{const values=color.match(/[\d.]+/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return values[0]*.2126+values[1]*.7152+values[2]*.0722;};
   const ratio=(a,b)=>{const values=[luminance(a),luminance(b)].sort((a,b)=>b-a);return (values[0]+.05)/(values[1]+.05);};
-  const button=getComputedStyle(document.querySelector('.site-home-button')),lead=getComputedStyle(document.querySelector('.site-home-lead')),home=getComputedStyle(document.querySelector('.site-home'));
-  return [ratio(button.color,button.backgroundColor),ratio(lead.color,home.backgroundColor)];
- });
+  const button = getComputedStyle(document.querySelector(selector));
+  const results = [ratio(button.color, button.backgroundColor)];
+  if (selector === '.site-home-button') {
+   const lead = getComputedStyle(document.querySelector('.site-home-lead'));
+   const home = getComputedStyle(document.querySelector('.site-home'));
+   results.push(ratio(lead.color, home.backgroundColor));
+  }
+  return results;
+ }, action);
  for(const ratio of ratios)assert.ok(ratio>=4.5,'Normal-size action and paragraph contrast >= 4.5:1');
 }
 for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
@@ -284,6 +291,41 @@ for (const [width, javascript] of [[320, false], [1440, true]]) {
     }
 }
 
+for (const javascript of [true, false]) {
+    test(`A failed plan read can be retried without losing the selection at 320px, JS ${javascript}`, async t => {
+        const {page, fixture, requests} = await environment(t, {
+            width: 320, javascript, theme: javascript ? 'light' : 'dark',
+        });
+        await page.goto(origin + '/register?plan=22');
+        await register(page);
+        await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+        await page.locator('[data-signup-choice]').waitFor();
+
+        await fixture({control: 'interrupt-catalog'});
+        const failed = await page.reload();
+        assert.equal(failed.status(), 503);
+        assert.equal(failed.headers()['cache-control'], 'private, no-store');
+        await page.getByRole('heading', {name: 'We couldn’t load plans'}).waitFor();
+        assert.equal(await page.locator('.site-catalog form').count(), 0);
+        assert.doesNotMatch(await page.locator('body').innerText(), /no longer available|SQLSTATE|PDOException/);
+        assert.equal(await page.getByRole('link', {name: /Back to dashboard/}).getAttribute('href'), '/dashboard');
+        await noOverflow(page);
+
+        const retry = page.getByRole('link', {name: 'Try again', exact: true});
+        await contrast(page, '.site-catalog-heading .btn-primary');
+        await retry.hover();
+        await contrast(page, '.site-catalog-heading .btn-primary');
+        await fixture({control: 'restore-catalog'});
+        await retry.focus();
+        await retry.press('Enter');
+        await page.locator('[data-signup-choice]').waitFor();
+        assert.equal(new URL(page.url()).search, '?plan=22');
+        assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'), 'plan-22');
+        assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/register']);
+        await noOverflow(page);
+    });
+}
+
 test('an empty website catalog offers account setup without advertising email as standalone hosting',async t=>{
  const {page,fixture}=await environment(t);await fixture({control:'remove-all-plans'});await page.goto(origin);await page.getByRole('heading',{name:'Website plans aren’t available right now.'}).waitFor();assert.equal(await page.locator('.site-home-plan').count(),0);assert.equal(await page.locator('.site-home-empty a').getAttribute('href'),'/register');await noOverflow(page);
 });
@@ -372,6 +414,37 @@ test('website plan Back returns to Dashboard only for its literal origin without
  assert.equal(await back.count(),0);
  assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting','Business email','Domains']);
 });
+
+for (const [width, javascript] of [[320, false], [1200, true]]) {
+    test(`Held hosting keeps a new account's directory and plan filter truthful at ${width}px`, async t => {
+        const {page, requests} = await environment(t, {width, javascript, pilot: 'no-runtime'});
+        await page.goto(origin + '/register');
+        await register(page);
+        await page.waitForURL(origin + '/catalog');
+        await page.goto(origin + '/websites');
+        const main = page.locator('main');
+        assert.equal(await main.getByRole('link', {name: 'Review account'}).getAttribute('href'), '/account');
+        assert.equal(await main.getByRole('search').count(), 0);
+        assert.doesNotMatch(await main.innerText(), /Add website|Choose a hosting plan|Compare website plans/);
+        await noOverflow(page);
+        await main.getByRole('link', {name: 'Website plans', exact: true}).press('Enter');
+        const heading = main.getByRole('heading', {name: 'Website plans', level: 1, exact: true});
+        await heading.waitFor();
+        await main.getByText(/No website plans are available right now/).waitFor();
+        assert.equal(await page.locator('form[action="/orders"]').count(), 0);
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        await noOverflow(page);
+        assert.ok(await heading.evaluate(el => el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1),
+            'Website plans should fit without breaking either word at double text size');
+        await page.getByRole('link', {name: 'Back to Websites'}).press('Enter');
+        await page.waitForURL(origin + '/websites');
+        await page.goto(origin + '/websites?q=example');
+        await page.getByRole('search').waitFor();
+        await page.getByRole('link', {name: 'Clear search'}).press('Enter');
+        await page.getByRole('link', {name: 'Review account'}).waitFor();
+        assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/register']);
+    });
+}
 
 test('Add website opens only website plans and keeps recovery available without JavaScript', async t => {
  const {page,fixture,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
