@@ -80,6 +80,7 @@ body.support-inbox-page:has([data-support-surface="admin-panel"]),
 [data-support-surface="admin-panel"] #ticket-search-form label { margin-top: 0; }
 [data-support-surface="admin-panel"] #ticket-search-form button { margin: 0; }
 [data-support-surface="admin-panel"] #inbox { max-height: 28rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: .25rem; margin-bottom: .75rem; }
+[data-support-surface="admin-panel"] #inbox button:focus-visible { outline-offset: -4px; }
 [data-support-surface="admin-panel"] #messages { max-height: 34rem; min-height: 12rem; }
 [data-support-surface="admin-panel"] #reply textarea { min-height: 10rem; }
 [data-support-surface="admin-panel"] :is(#staff-support-queue,#subject) { scroll-margin-top: 1.25rem; }

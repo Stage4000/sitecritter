@@ -58,6 +58,24 @@ export function registerStaffConversationCases(environment) {
                 ['visitor', 'Thank you for following up.'],
             ]);
             const {page, text, type, status, selected, draft, internal} = await openThread(t, e);
+            const queue = page.locator('#inbox button');
+            await queue.first().waitFor();
+            for (const row of [queue.first(), queue.last()]) {
+                // Return by keyboard so the focus-visible outline is painted.
+                await row.press('Tab');
+                await page.keyboard.press('Shift+Tab');
+                assert.ok(await focused(row));
+                assert.ok(await row.evaluate(el => {
+                    const box = el.getBoundingClientRect();
+                    const clip = el.closest('#inbox').getBoundingClientRect();
+                    const style = getComputedStyle(el);
+                    const width = parseFloat(style.outlineWidth);
+                    const edge = width + parseFloat(style.outlineOffset);
+                    return style.outlineStyle !== 'none' && width >= 2
+                        && box.left - edge >= clip.left && box.right + edge <= clip.right
+                        && box.top - edge >= clip.top && box.bottom + edge <= clip.bottom;
+                }), 'the keyboard focus ring fits inside the scrollable ticket list');
+            }
             const before = e.state();
             const browserState = () => page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
             const original = await browserState();
