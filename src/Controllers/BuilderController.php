@@ -66,6 +66,16 @@ class BuilderController
             'Referrer-Policy' => 'no-referrer']);
     }
 
+    /** @param array<mixed> $context Tenant-scoped Builder workspace, including on a rejected settings save. */
+    private function publishingHeld(array $context): bool
+    {
+        $website = is_array($context['website'] ?? null) ? $context['website'] : [];
+        $service = is_array($context['service'] ?? null) ? $context['service'] : [];
+        $id = CustomerSupportGrants::id($service['id'] ?? null);
+        return empty($website['checked_release_binding'])
+            && ($id === null || \App\Services\BuilderService::needsReleaseReview($this->app, $id));
+    }
+
     private function overview(Request $request, bool $reviewLinks): Response
     {
         $user = $this->requireCustomer();
@@ -81,6 +91,7 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
+        $context['checkedPublicationHeld'] = $this->publishingHeld($context);
         $context['builderPageSearch'] = \App\Services\DashboardServiceSearch::query($request->input('page_search'));
         $context['builderChangesOnly'] = $request->input('page_changes') === '1';
         /** @var mixed $pageQuality */
@@ -737,6 +748,7 @@ class BuilderController
         $context['settings_input'] = $values;
         $context['settings_errors'] = $errors;
         $context['settings_unsaved'] = true;
+        $context['checkedPublicationHeld'] = $this->publishingHeld($context);
         return new Response($this->app->view()->render('customer/builder-index', $context), $status, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store',
         ]);

@@ -6,7 +6,7 @@ use App\View\BuilderPageOutline;
 if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $available_google_fonts, $blockingPages, $builderPageQuality, $builderPageRows] = $scope('authUser', 'available_google_fonts', 'blockingPages', 'builderPageQuality', 'builderPageRows');
     [$builderPageSearch, $builderPagesUrl, $builderVisiblePages, $builder_content_export_allowed, $builder_project_export_allowed] = $scope('builderPageSearch', 'builderPagesUrl', 'builderVisiblePages', 'builder_content_export_allowed', 'builder_project_export_allowed');
-    [$builderChangesOnly] = $scope('builderChangesOnly');
+    [$builderChangesOnly, $checkedPublicationHeld] = $scope('builderChangesOnly', 'checkedPublicationHeld');
     [$canEdit, $candidateSlug, $caption, $errors, $field] = $scope('canEdit', 'candidateSlug', 'caption', 'errors', 'field');
     [$fontInput, $homepageCandidate, $homepageMarkers, $homepageTarget, $homepageTargets] = $scope('fontInput', 'homepageCandidate', 'homepageMarkers', 'homepageTarget', 'homepageTargets');
     [$id, $isHomepage, $issue, $job, $key] = $scope('id', 'isHomepage', 'issue', 'job', 'key');
@@ -27,6 +27,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
 }
 ?><div class="container py-4 site-workspace site-builder-overview">
     <?php
+        $checkedPublicationHeld = ($checkedPublicationHeld ?? false) === true;
         $qualitySummary = (array) ($website['quality_summary'] ?? ['errors' => 0, 'warnings' => 0, 'blocking_pages' => 0]);
         $blockingPages = (int) ($qualitySummary['blocking_pages'] ?? 0);
         $totalErrors = (int) ($qualitySummary['errors'] ?? 0);
@@ -57,10 +58,13 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
         <?php endif; ?>
         <dl class="site-builder-overview-status" aria-label="Saved Builder status">
-            <div><dt>Publish status</dt><dd><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span></dd></div>
+            <div><dt>Publish status</dt><dd><?php if ($checkedPublicationHeld): ?>Review needed<?php else: ?><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span><?php endif; ?></dd></div>
             <div><dt>Pages</dt><dd><?= count($website['pages']) ?></dd></div>
             <div><dt><?= ($website['publish_status'] ?? '') === 'unpublished' ? 'Unpublished' : 'Last published' ?></dt><dd><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></dd></div>
         </dl>
+        <?php if ($checkedPublicationHeld): ?>
+            <?php require __DIR__ . '/partials/builder-publishing-held.php'; ?>
+        <?php endif; ?>
         <nav class="site-builder-overview-tools" aria-label="Builder tools">
             <?php if ($website['pages']): ?><a href="#builder-designs" data-show-designs>One-page designs</a><?php endif; ?>
             <?php if ($website['available_templates']): ?><a href="#builder-starters" data-open-starters>Browse page starters</a><?php endif; ?>
@@ -144,7 +148,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
                 <h2 class="h5 mb-0" id="builder-pages-heading" tabindex="-1">Pages</h2>
-                <?php if ($website['pages'] !== []): ?><div class="d-flex gap-2">
+                <?php if ($website['pages'] !== [] && !$checkedPublicationHeld): ?><div class="d-flex gap-2">
                     <?php if (!empty($website['checked_release_binding'])): ?>
                     <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
                     <?php else: ?>
@@ -451,7 +455,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                 </details>
             <?php endif; ?>
             <?php endif; ?>
-            <?php if (empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
+            <?php if (!$checkedPublicationHeld && empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
                 <details class="border rounded bg-body text-body px-3 mb-3" id="unpublish-homepage" style="scroll-margin-top:5rem">
                     <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Unpublish Builder homepage</summary>
                     <p id="unpublish-homepage-effect">Visitors to the published homepage will see an unpublished notice. Your saved drafts stay in Builder. This does not confirm that copies of other pages are gone.</p>
@@ -693,7 +697,9 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site import</h2>
-                    <?php if (!empty($website['checked_release_binding'])): ?>
+                    <?php if ($checkedPublicationHeld): ?>
+                        <p>Imports are paused while the <a href="#publishing-setup">publishing setup</a> needs review.</p>
+                    <?php elseif (!empty($website['checked_release_binding'])): ?>
                         <p class="mb-3">Imports are unavailable on this site because it uses reviewed releases. To bring in pages from another site, use a separate empty Builder site before it uses reviewed releases. Previous import reports remain below.</p>
                     <?php else: ?>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports" enctype="multipart/form-data" class="mb-4">
