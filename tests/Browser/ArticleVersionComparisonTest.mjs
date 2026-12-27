@@ -61,3 +61,73 @@ test('current saved version comparison has no differences and offers no restore 
 test('saved comparison rejects absent and foreign revisions without exposing content',()=>{
     for(const [version,identity] of [['99','owner'],['1','foreign']]){const result=render(version,identity);assert.equal(result.status,404);assert.equal(result.stored_revision,2);assert.doesNotMatch(result.html,/Old line|Current saved body/);}
 });
+
+for(const theme of ['light','dark'])test('private saved version comparison reflows by actual width '+theme,async t=>{
+    const context=await browser.newContext({viewport:{width:320,height:950},javaScriptEnabled:false,colorScheme:theme});
+    t.after(()=>context.close());
+    const origin='https://comparison-geometry.example.test';
+    const path='/services/10/articles/1/versions/1';
+    const result=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,'1','owner','full-layout'],{encoding:'utf8'}));
+    assert.equal(result.status,200);assert.equal(result.stored_revision,2);
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(request.method(),'GET');
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({body:css,contentType:'text/css'});
+        assert.equal(url.origin,origin);
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'application/javascript':'image/webp'});
+        assert.equal(url.pathname,path);return route.fulfill({status:result.status,contentType:'text/html',body:result.html});
+    });
+    const page=await context.newPage();await page.goto(origin+path);
+    const summary=page.getByText('Compare with current saved draft',{exact:true});await summary.press('Enter');
+    const comparison=summary.locator('..');
+    assert.equal(await comparison.evaluate(el=>el.open),true);
+    const index=comparison.getByRole('navigation',{name:'Changed saved fields'});
+    assert.deepEqual(await index.getByRole('link').allTextContents(),['Title','Article text','Summary','Topic','Web address']);
+    const sizes=[[320,100,1,246],[390,100,1,316],[768,100,2,694],[1440,100,2,902],[320,200,1,null],[390,200,1,244],[768,200,2,622],[1024,200,1,null],[1440,200,2,766]];
+    for(const [width,scale,columns,originalWidth] of sizes){
+        await page.setViewportSize({width,height:950});
+        await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        const geometry=await comparison.evaluate(root=>{
+            const fragments=[];const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+            while(walker.nextNode()){
+                const node=walker.currentNode,el=node.parentElement;
+                if(!el.checkVisibility()||el.closest('script,style,.visually-hidden'))continue;
+                for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                    // Escaped markup, long unbroken authored identifiers and URLs may wrap.
+                    const token=node.textContent.slice(0,match.index).match(/\S*$/)[0]+match[0]+node.textContent.slice(match.index+match[0].length).match(/^\S*/)[0];
+                    if(match[0].length>35||/[<>]/.test(token))continue;
+                    const range=document.createRange();range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                    const boxes=[...range.getClientRects()].filter(box=>box.width>0&&box.height>0);
+                    if(new Set(boxes.map(box=>Math.round(box.y))).size>1)fragments.push(match[0]);
+                }
+            }
+            const values=root.querySelector('.article-version-values');
+            const field=root.querySelector('.article-version-field');
+            return {fragments,columns:getComputedStyle(values).gridTemplateColumns.split(' ').length,
+                width:values.getBoundingClientRect().width,font:getComputedStyle(values.querySelector('dt')).fontSize,
+                padding:getComputedStyle(field).paddingInlineStart,over:document.documentElement.scrollWidth>innerWidth};
+        });
+        assert.deepEqual(geometry.fragments,[],'Ordinary words must remain intact: '+JSON.stringify({width,scale,geometry}));
+        assert.equal(geometry.columns,columns);
+        assert.equal(geometry.font,scale===200?'32px':'16px');
+        assert.equal(geometry.over,false);
+        if(originalWidth!==null)assert.ok(Math.abs(geometry.width-originalWidth)<1.5,'Unconstrained geometry unchanged');
+        if(scale===100||width>=390)assert.equal(geometry.padding,scale===200?'32px':'16px');
+    }
+    const title=comparison.getByRole('region',{name:'Title',exact:true});
+    assert.match(await title.innerText(),/Old <script>title<\/script>.*Current saved title/s);
+    assert.equal(await title.locator('script').count(),0);
+    assert.match(await comparison.getByRole('region',{name:'Summary',exact:true}).innerText(),/No text saved.*Current summary/s);
+    assert.match(await comparison.getByRole('region',{name:'Topic',exact:true}).innerText(),/Old topic.*0/s);
+    assert.match(await comparison.innerText(),/Unsaved editor changes are not included/);
+    await page.setViewportSize({width:1024,height:950});await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    await index.getByRole('link',{name:'Topic',exact:true}).press('Enter');
+    const topic=comparison.getByRole('region',{name:'Topic',exact:true});
+    await topic.and(page.locator(':focus')).waitFor({state:'visible'});
+    await topic.getByRole('link',{name:'Back to changed fields',exact:true}).press('Enter');
+    await index.locator(':focus').waitFor({state:'visible'});
+    assert.equal(await page.getByRole('checkbox',{name:'Yes, use this saved version as my new draft.',exact:true}).isChecked(),false);
+    assert.equal(await page.locator('input[name=current_revision]').inputValue(),'2');
+    assert.equal(await comparison.locator('form,input,button').count(),0);
+});
