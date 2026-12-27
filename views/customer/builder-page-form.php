@@ -8,7 +8,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
     [$fromLegacyFields, $hasStack, $initialPreviewPreset, $isActivePreset, $label] = $scope('fromLegacyFields', 'hasStack', 'initialPreviewPreset', 'isActivePreset', 'label');
     [$mediaChoices, $message, $mode, $offer, $option] = $scope('mediaChoices', 'message', 'mode', 'offer', 'option');
     [$orderTokens, $orderedTypes, $page, $pixabay, $pixabayAction] = $scope('orderTokens', 'orderedTypes', 'page', 'pixabay', 'pixabayAction');
-    [$page_destinations] = $scope('page_destinations');
+    [$page_destinations, $guided_homepage] = $scope('page_destinations', 'guided_homepage');
     [$pixabayContext, $pixabayEnabled, $pixabayError, $pixabayQuery, $pixabayResults] = $scope('pixabayContext', 'pixabayEnabled', 'pixabayError', 'pixabayQuery', 'pixabayResults');
     [$preset, $previewUrl, $previewViewports, $preview_viewports, $qualityErrorCount] = $scope('preset', 'previewUrl', 'previewViewports', 'preview_viewports', 'qualityErrorCount');
     [$qualityErrors, $qualityReport, $qualityWarningCount, $qualityWarnings, $quality_report] = $scope('qualityErrors', 'qualityReport', 'qualityWarningCount', 'qualityWarnings', 'quality_report');
@@ -154,6 +154,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         id="builder-editor-form"
         data-site-accent="<?= e($siteAccent) ?>"
         data-unsaved="<?= !empty($draft_unsaved) ? 'true' : 'false' ?>"
+        <?php if (!empty($guided_homepage)): ?>data-prepared-homepage="true"<?php endif; ?>
         data-inline-draft="<?= $mode === 'edit' ? 'true' : 'false' ?>"
         data-draft-paused="<?= !empty($draft_inline_paused) ? 'true' : 'false' ?>"
         data-service-id="<?= e((string) $service['id']) ?>"
@@ -1127,7 +1128,8 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
             return;
         }
 
-        let dirty = form.dataset?.unsaved === 'true';
+        const prepared = form.dataset?.preparedHomepage === 'true';
+        let dirty = prepared || form.dataset?.unsaved === 'true';
         let submitting = false;
         const editingControls = Array.from(form.querySelectorAll('input, textarea, select'));
 
@@ -1169,6 +1171,9 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
             setSaveState('dirty');
         }
 
+        // Guard personalized text immediately. Let the deferred studio handle #design
+        // before flagging these fields as edited in its save indicator.
+        if (prepared) document.addEventListener('DOMContentLoaded', markDirty, {once: true});
         form.addEventListener('builder:block-change', markDirty);
 
         // Section order is a hidden field changed by drag and move controls.

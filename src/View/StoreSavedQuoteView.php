@@ -281,7 +281,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
 }
 </style>
 
-<script src="/assets/store-quote-reference.js?v=1" defer></script>
+<script src="/assets/store-quote-reference.js?v=2" defer></script>
 
 
             <?php

@@ -418,6 +418,40 @@ test('Media upload previews the chosen image and catches size or type mistakes b
     assert.equal((await control({op: 'state'})).assets.length, before.assets.length + 1);
 });
 
+for (const invalid of [false,true]) test(`Media upload reviews a ${invalid?'rejected':'valid'} native file selected before enhancement loads`, {timeout:30000}, async t=>{
+    const {page,control,origin}=await environment(t,{viewport:{width:320,height:950}});
+    const before=await control({op:'state'});
+    let arrived,release;
+    const started=new Promise(resolve=>arrived=resolve);
+    const hold=new Promise(resolve=>release=resolve);
+    await page.route(url=>url.pathname==='/assets/media-picker.js',async route=>{arrived();await hold;await route.continue();});
+    const form=page.locator('[data-media-upload]');
+    const file=form.getByLabel('Image file',{exact:true});
+    const feedback=form.locator('[data-media-upload-feedback]');
+    const preview=form.locator('[data-media-upload-preview]');
+    try{
+        await page.goto(origin+'/services/10/media',{waitUntil:'commit'});
+        await started;
+        await file.waitFor();
+        await file.setInputFiles(invalid?{name:'Not a photo.txt',mimeType:'text/plain',buffer:Buffer.from('text')}: {name:'First native choice.webp',mimeType:'image/webp',buffer:webp});
+        assert.equal(await file.evaluate(el=>el.files.length),1);
+    }finally{release();}
+    await page.waitForLoadState('load');
+    if(invalid){
+        await feedback.getByText('Choose a JPG, PNG, GIF or WebP image before uploading.').waitFor();
+        assert.equal(await file.evaluate(el=>el.validity.customError),true);
+        assert.equal(await preview.isHidden(),true);
+    }else{
+        const canvas=preview.locator('canvas');
+        await canvas.waitFor({state:'visible'});
+        assert.ok(await canvas.evaluate(el=>el.width>0&&el.height>0));
+        assert.equal(await preview.locator('figcaption').textContent(),'First native choice.webp');
+        assert.equal(await file.evaluate(el=>el.validity.customError),false);
+    }
+    assert.deepEqual(await control({op:'state'}),before,'Reading a local selection must not upload.');
+    await fits(page);
+});
+
 test('a populated Media library keeps its native upload fallback without JavaScript', {timeout: 30000}, async t => {
     const {page, control, origin} = await environment(t, {javaScriptEnabled: false});
     await control({op: 'seed', service: 10});
@@ -764,13 +798,60 @@ test('Media copies only the chosen displayed address by keyboard and waits for c
     await copy.press('Enter');
     await card.getByRole('status').filter({hasText:'Copying image address...'}).waitFor();
     assert.equal(await copy.isDisabled(),true);
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
     await copy.evaluate(el=>el.click());
     assert.deepEqual(await page.evaluate(()=>window.copyCalls),[value]);
     assert.equal(await card.getByRole('status').innerText(),'Copying image address...');
     await page.evaluate(()=>window.finishCopy());
     await card.getByRole('status').filter({hasText:'Image address copied. Your drafts have not changed.'}).waitFor();
     assert.equal(await copy.isEnabled(),true);
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
     assert.deepEqual(await page.locator('.media-card').filter({has:page.getByRole('heading',{name:'Other.png',exact:true})}).locator('[data-media-copy-status]').allTextContents(),['']);
+    assert.equal(posts,0);assert.deepEqual(await control({op:'state'}),before);await fits(page);
+});
+
+test('Media address copying cannot overlap different visible images or steal focus after a disclosure closes',{timeout:30000},async t=>{
+    const {page,context,control,origin}=await environment(t);
+    await control({op:'seed',service:10,name:'First.png'});
+    await control({op:'seed',service:10,name:'Second.png'});
+    const before=await control({op:'state'});
+    await context.addInitScript(()=>{
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+            writeText:value=>new Promise((resolve,reject)=>(window.addressCopies??=[]).push({value,resolve,reject}))
+        }});
+    });
+    let posts=0;page.on('request',r=>{if(r.method()==='POST')posts++;});
+    await page.setViewportSize({width:320,height:950});
+    await page.goto(origin+'/services/10/media');
+    const first=page.locator('.media-card').filter({has:page.getByRole('heading',{name:'First.png',exact:true})});
+    const second=page.locator('.media-card').filter({has:page.getByRole('heading',{name:'Second.png',exact:true})});
+    await first.getByText('Image address',{exact:true}).press('Enter');
+    await second.getByText('Image address',{exact:true}).press('Enter');
+    const firstCopy=first.getByRole('button',{name:/^Copy image address/});
+    const secondCopy=second.getByRole('button',{name:/^Copy image address/});
+    const firstValue=await first.getByRole('textbox',{name:'Image address for First.png'}).inputValue();
+    const secondValue=await second.getByRole('textbox',{name:'Image address for Second.png'}).inputValue();
+    assert.notEqual(firstValue,secondValue);
+    await firstCopy.press('Enter');
+    await page.waitForFunction(()=>window.addressCopies?.length===1);
+    await secondCopy.press('Enter');
+    assert.equal(await page.evaluate(()=>window.addressCopies.length),1);
+    assert.match(await second.locator('[data-media-copy-status]').innerText(),/Copy not started/);
+    await page.evaluate(()=>window.addressCopies[0].resolve());
+    await first.locator('[data-media-copy-status]').filter({hasText:'Image address copied.'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.addressCopies[0].value),firstValue);
+    assert.equal(await secondCopy.evaluate(el=>el===document.activeElement),true);
+    await secondCopy.press('Enter');
+    await page.waitForFunction(()=>window.addressCopies?.length===2);
+    assert.equal(await first.locator('[data-media-copy-status]').innerText(),'');
+    assert.equal(await page.evaluate(()=>window.addressCopies[1].value),secondValue);
+    const summary=second.getByText('Image address',{exact:true});
+    await summary.press('Enter');
+    await page.evaluate(()=>window.addressCopies[1].reject(new DOMException('denied','NotAllowedError')));
+    assert.equal(await summary.evaluate(el=>el===document.activeElement),true);
+    await summary.press('Enter');
+    assert.match(await second.locator('[data-media-copy-status]').innerText(),/Select the address above/);
+    assert.equal(await secondCopy.isEnabled(),true);
     assert.equal(posts,0);assert.deepEqual(await control({op:'state'}),before);await fits(page);
 });
 

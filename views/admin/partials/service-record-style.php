@@ -123,6 +123,14 @@
         .service-record-state > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .8rem; justify-content: space-between; }
         .service-record-state dd { margin: 0; }
     }
+    @container service (max-width: 10rem) {
+        .staff-service-record .service-record-heading { padding-inline: min(1rem, 7cqi); }
+        .staff-service-record #provisioning-steps ~ .vstack > .border { padding-inline: min(1rem, 6cqi) !important; }
+    }
+    @container (max-width: 10rem) {
+        .restore-history-card .restore-history-record { padding-inline: .5rem !important; }
+        .restore-history-card .restore-execution-warning { padding-inline: .45rem; }
+    }
     @container (max-width: 36rem) {
         .service-record-sections :is(table, tbody, tr) { display: block; }
         .service-record-sections thead {
@@ -140,10 +148,17 @@
             padding: .3rem 0;
             border: 0;
         }
+        .staff-service-record .service-record-sections .offsite-copy-table tbody th {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: .18rem .75rem;
+            padding: .3rem 0;
+            border: 0;
+        }
         .service-record-sections .record-label { display: block; font-size: .8rem; color: var(--dash-muted); font-weight: 650; }
     }
     @container (min-width: 20rem) and (max-width: 36rem) {
-        .staff-service-record .service-record-sections .table td:not([colspan]) {
+        .staff-service-record .service-record-sections :is(.table td:not([colspan]), .offsite-copy-table tbody th) {
             grid-template-columns: 6rem minmax(0, 1fr);
         }
     }

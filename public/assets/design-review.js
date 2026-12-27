@@ -1,4 +1,4 @@
-import {fitPreview} from './builder-canvas-preview.js?v=3';
+import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=3';
 import {readLayout} from './design-layout-preview.js?v=4';
 
 const find = selector => document.querySelector(selector);
@@ -25,7 +25,6 @@ let width = 'fit';
 let frame;
 let sections;
 let current = 0;
-let selectedOffset;
 let pendingPick;
 let timeout;
 
@@ -98,51 +97,180 @@ function highlight(index) {
     }
 }
 
-function followScroll() {
-    if (!sections) return;
-    const view = frame.contentWindow;
-    // Several short sections can share the last scroll position. Keep
-    // the visitor’s explicit selection until they actually scroll away.
-    if (view.scrollY === selectedOffset) return;
-    selectedOffset = undefined;
-    const end = view.scrollY + view.innerHeight >= frame.contentDocument.documentElement.scrollHeight - 2;
-    const index = sections.findIndex(block => block.getBoundingClientRect().bottom > 8);
-    highlight(end && view.scrollY > 0 ? sections.length - 1 : Math.max(0, index));
+// A section can be much taller on a phone. Track progress in that section
+// instead of a page percentage. Remember the actual offset after clamping so
+// a shorter pane can't scroll its partner back to a different section.
+const compare = find('[data-compare-sizes]');
+const controls = find('.review-comparison');
+const phone = find('.review-phone');
+const wideWidth = find('[data-sample-width=wide]');
+const phoneWidth = find('[data-sample-width=phone]');
+const sideButtons = controls.querySelectorAll('[data-screen-choice]');
+let lastComparisonControl = null;
+const visiblyRendered = control => control?.isConnected && control.getClientRects().length > 0;
+
+document.addEventListener('focusin', event => {
+    lastComparisonControl = controls.contains(event.target) ? event.target : null;
+});
+controls.addEventListener('focusout', event => {
+    // A real move or explicit blur retires the old control. Chromium may
+    // instead blur a control after a container query makes it disappear.
+    if (event.relatedTarget || visiblyRendered(event.target)) lastComparisonControl = null;
+});
+
+function recoverComparisonFocus() {
+    if (!twin || !document.hasFocus()) return;
+    const active = document.activeElement;
+    const previous = controls.contains(active) ? active
+        : active === document.body ? lastComparisonControl : null;
+    if (!previous || visiblyRendered(previous)) return;
+    let replacement;
+    if (previous === wideWidth || previous === phoneWidth) {
+        replacement = [...sideButtons].find(button => button.dataset.screenChoice === previous.dataset.sampleWidth);
+    } else if (previous.matches('[data-screen-choice]')) {
+        replacement = previous.dataset.screenChoice === 'phone' ? phoneWidth : wideWidth;
+    }
+    (visiblyRendered(replacement) ? replacement : compare).focus({preventScroll: true});
+}
+
+const offsets = new WeakMap();
+let mark = {index: 0, fraction: 0};
+let twin, twinBlocks, deadline;
+
+function bounds(nodes, index) {
+    const top = index ? nodes[index].getBoundingClientRect().top : -nodes[0].ownerDocument.defaultView.scrollY;
+    const end = nodes[index + 1]?.getBoundingClientRect().top ?? nodes[0].ownerDocument.body.getBoundingClientRect().bottom;
+    return {top, height: Math.max(1, end - top)};
+}
+
+function align(nodes) {
+    if (!nodes) return;
+    const view = nodes[0].ownerDocument.defaultView;
+    if (!view.innerWidth) return;
+    const {top, height} = bounds(nodes, mark.index);
+    view.scrollTo({top: view.scrollY + top + height * mark.fraction, behavior: 'instant'});
+    offsets.set(view, view.scrollY);
+}
+
+function follow(nodes) {
+    if (!nodes || !nodes[0].isConnected) return;
+    const view = nodes[0].ownerDocument.defaultView;
+    if (!view?.frameElement?.getClientRects().length || view.scrollY === offsets.get(view)) return;
+    offsets.set(view, view.scrollY);
+    const last = view.scrollY > 0 && view.scrollY + view.innerHeight >= view.document.documentElement.scrollHeight - 2;
+    const index = last ? nodes.length - 1 : Math.max(0, nodes.findLastIndex(node => node.getBoundingClientRect().top <= 2));
+    const {top, height} = bounds(nodes, index);
+    mark = {index, fraction: last ? 1 : Math.min(1, Math.max(0, -top / height))};
+    highlight(index);
+    align(nodes === sections ? twinBlocks : sections);
 }
 
 function show(index) {
     if (!sections?.[index]) return;
-    const view = frame.contentWindow;
-    const top = index ? sections[index].getBoundingClientRect().top + view.scrollY : 0;
-    view.scrollTo({top, behavior: 'instant'});
-    selectedOffset = view.scrollY;
+    mark = {index, fraction: 0};
+    align(sections);
+    align(twinBlocks);
     highlight(index);
 }
 
 function fit() {
-    fitPreview(screen, width);
-    show(current);
+    if (screen.clientWidth) {
+        fitPreview(screen, twin ? wideWidth.value : width);
+        align(sections);
+    }
+    if (twin && phone.clientWidth) {
+        fitPreview(phone, phoneWidth.value);
+        align(twinBlocks);
+    }
+    recoverComparisonFocus();
 }
+
+function setSide(side) {
+    stage.dataset.side = side;
+    for (const button of sideButtons) button.setAttribute('aria-pressed', String(button.dataset.screenChoice === side));
+    fit();
+}
+
+function standalone() {
+    clearTimeout(deadline);
+    delete stage.dataset.side;
+    twinBlocks = twin = null;
+    lastComparisonControl = null;
+    controls.hidden = phone.hidden = true;
+    phone.replaceChildren();
+    phone.removeAttribute('aria-busy');
+    frame.title = 'Sample website';
+    compare.setAttribute('aria-pressed', 'false');
+    for (const button of sizes.querySelectorAll('[data-view]')) {
+        button.setAttribute('aria-pressed', String(width === button.dataset.view));
+    }
+    fit();
+}
+
+function compareSizes() {
+    if (!sections) return;
+    if (twin) return standalone();
+    follow(sections);
+    function unavailable() {
+        standalone();
+        guidance.textContent = 'Phone preview unavailable. Choose Compare to try again.';
+        compare.focus();
+    }
+    // Reuse only the verified, read-only sample. Comparing never loads a
+    // different revision, sends a layout choice or writes to tab storage.
+    choices();
+    const copy = previewFrame('Phone sample');
+    const doc = frame.contentDocument;
+    if (!doc || doc !== sections[0].ownerDocument || doc.querySelector('script,form,iframe,object,embed,a[href]')) {
+        return unavailable();
+    }
+    copy.addEventListener('load', () => {
+        if (twin !== copy || !copy.isConnected) return;
+        const mirror = copy.contentDocument;
+        if (mirror?.URL === 'about:blank') return;
+        const blocks = [...(mirror?.querySelectorAll('body > main > [data-builder-block]') || [])];
+        if (mirror?.URL !== 'about:srcdoc' || blocks.length !== sections.length ||
+            blocks.some((node, i) => node.dataset.layout !== sections[i].dataset.layout
+                || node.querySelector('h1,h2')?.textContent !== outline[i].lastElementChild.textContent)) return unavailable();
+        clearTimeout(deadline);
+        twinBlocks = blocks;
+        copy.contentWindow.addEventListener('scroll', () => follow(blocks), {passive: true});
+        phone.setAttribute('aria-busy', 'false');
+        fit();
+    });
+    deadline = setTimeout(unavailable, 12000);
+    copy.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
+    twin = copy;
+    frame.title = 'Desktop sample';
+    controls.hidden = phone.hidden = false;
+    phone.setAttribute('aria-busy', 'true');
+    phone.append(copy);
+    for (const button of sizes.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', 'false');
+    compare.setAttribute('aria-pressed', 'true');
+    setSide(width === '390' ? 'phone' : 'wide');
+}
+
 for (const [index, item] of outline.entries()) {
     jump.add(new Option(item.querySelector('span:last-child').textContent, index));
     item.addEventListener('click', () => show(index));
 }
 jump.addEventListener('change', () => show(jump.selectedIndex));
-for (const button of sizes.querySelectorAll('button')) {
+for (const button of sizes.querySelectorAll('[data-view]')) {
     button.addEventListener('click', () => {
         width = button.dataset.view;
-        for (const choice of sizes.querySelectorAll('button')) {
-            choice.setAttribute('aria-pressed', String(choice === button));
-        }
-        fit();
+        standalone();
     });
 }
+for (const button of sideButtons) button.addEventListener('click', () => setSide(button.dataset.screenChoice));
+for (const select of [wideWidth, phoneWidth]) select.addEventListener('change', fit);
+compare.addEventListener('click', compareSizes);
 if (window.ResizeObserver) new ResizeObserver(fit).observe(stage);
 else window.addEventListener('resize', fit);
 
 function failed() {
     clearTimeout(timeout);
     sections = null;
+    standalone();
     if (confirm.open) confirm.close();
     review.removeAttribute('data-ready');
     screen.replaceChildren();
@@ -170,7 +298,7 @@ function load(candidate, retrying = false) {
         clearTimeout(timeout);
         verified = true;
         screen.setAttribute('aria-busy', 'false');
-        frame.contentWindow.addEventListener('scroll', followScroll, {passive: true});
+        frame.contentWindow.addEventListener('scroll', () => follow(sections), {passive: true});
         for (const button of outline) button.disabled = false;
         sizes.hidden = jump.parentElement.hidden = false;
         if (window.HTMLDialogElement?.prototype.showModal && window.ResizeObserver) {

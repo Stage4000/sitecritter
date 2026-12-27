@@ -1,4 +1,5 @@
 import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
+import { registerEmailCatalogParentCases } from './email-catalog-parent-cases.mjs';
 import { registerDesignReviewCases } from './design-review-cases.mjs';
 import { registerPublicDesignCases } from './signup-design-cases.mjs';
 import {test,before,after} from 'node:test';
@@ -18,6 +19,7 @@ before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROM
 after(async()=>browser?.close());
 
 registerPlanChoiceCases({ environment, origin });
+registerEmailCatalogParentCases(() => browser);
 
 async function environment(t,{width=390,theme='light',javascript=true,pilot=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot]);
@@ -764,4 +766,150 @@ test('without scripts the design is a static example and plan links stay usable'
  assert.equal(await page.locator('[data-price-tools]').isVisible(), false);
  assert.equal(await page.locator('.site-home-plan:visible a').count(), 2);
  await noOverflow(page);
+});
+
+for(const theme of ['light','dark']) test('Public Builder sample transfers focus when responsive preview controls disappear in '+theme,async t=>{
+ const {page,requests}=await environment(t,{width:1440,theme});
+ await page.goto(origin);
+ await page.getByRole('link',{name:'Try a design'}).press('Enter');
+ await page.waitForURL(origin+'/#builder-sample');
+ const sample=page.locator('#builder-sample'),canvas=sample.locator('.sample-screen');
+ const device=sample.locator('[name=example-device]:checked'),preview=sample.getByRole('link',{name:'Preview',exact:true});
+ const title=sample.getByLabel('Edit the headline'),name=sample.getByLabel('Site name',{exact:true});
+ await sample.locator('[name=example][value=table]').check();
+ await title.fill('Terrace tasting menu');await name.fill('Real estate sample');
+ await sample.locator('[name=example-layout][value=cover]').check();
+ await sample.getByRole('checkbox',{name:'Show quick facts'}).uncheck();
+ await device.focus();
+ await page.keyboard.press('ArrowRight');
+ assert.equal(await device.inputValue(),'phone');
+ assert.equal(await device.evaluate(el=>el===document.activeElement),true);
+ await page.setViewportSize({width:320,height:950});
+ await sample.locator('.sample-devices').waitFor({state:'hidden'});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await canvas.evaluate(el=>el===document.activeElement),true,'device control hidden by its actual container must transfer to visible preview');
+ assert.equal(await device.inputValue(),'phone');
+ assert.equal(await title.inputValue(),'Terrace tasting menu');
+ assert.equal(await name.inputValue(),'Real estate sample');
+ assert.equal(await canvas.getAttribute('data-scene'),'table');
+ assert.equal(await canvas.getAttribute('data-layout'),'cover');
+ assert.equal(await sample.getByRole('checkbox',{name:'Show quick facts'}).isChecked(),false);
+ assert.equal(await canvas.locator('[data-sample-heading]').textContent(),'Terrace tasting menu');
+ await page.keyboard.press('Tab');
+ assert.equal(await sample.locator('[name=example]:checked').evaluate(el=>el===document.activeElement),true,'next Tab enters the existing sample choices');
+ await preview.focus();
+ assert.equal(await preview.evaluate(el=>el===document.activeElement),true);
+ await page.setViewportSize({width:1440,height:950});
+ await preview.waitFor({state:'hidden'});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await device.evaluate(el=>el===document.activeElement),true,'compact Preview link hidden by studio container must transfer to selected visible device');
+ assert.equal(await device.inputValue(),'phone');
+ await page.keyboard.press('ArrowLeft');
+ assert.equal(await device.inputValue(),'desktop');
+ await title.focus();await page.setViewportSize({width:320,height:950});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await title.evaluate(el=>el===document.activeElement),true,'unrelated active editing focus must be preserved');
+ assert.equal(await title.inputValue(),'Terrace tasting menu');
+ await page.setViewportSize({width:1440,height:950});
+ await device.focus();await device.evaluate(el=>el.blur());
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ await page.setViewportSize({width:320,height:950});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'ordinary prior blur cannot cause later focus theft');
+ // Exercise newer focus within the same real container transition before the
+ // deferred recovery callback runs, even if that focus then returns to BODY.
+ await page.setViewportSize({width:1440,height:950});
+ await device.focus();
+ await sample.evaluate(root=>root.addEventListener('focusout',event=>{
+  if(!event.target.matches('[name=example-device]'))return;
+  const input=root.querySelector('#sample-title');
+  input.focus();input.blur();
+ },{once:true}));
+ await page.setViewportSize({width:320,height:950});
+ await sample.locator('.sample-devices').waitFor({state:'hidden'});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'newer focus during responsive loss must not be replaced');
+ await noOverflow(page);
+ assert.deepEqual(requests.map(r=>[r.method,r.path]),[['GET','/']]);
+});
+
+test('Public Builder sample transfers focus from compact Preview on expansion',async t=>{
+ const {page,requests}=await environment(t,{width:320,theme:'dark'});
+ await page.goto(origin);
+ const sample=page.locator('#builder-sample'),preview=sample.getByRole('link',{name:'Preview',exact:true});
+ const title=sample.getByLabel('Edit the headline'),device=sample.locator('[name=example-device]:checked');
+ await title.fill('A compact preview');
+ await preview.focus();assert.equal(await preview.evaluate(el=>el===document.activeElement),true);
+ await page.setViewportSize({width:1440,height:950});
+ await preview.waitFor({state:'hidden'});
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await device.evaluate(el=>el===document.activeElement),true,'the selected desktop preview size is the newly visible equivalent');
+ assert.equal(await device.inputValue(),'desktop');
+ assert.equal(await title.inputValue(),'A compact preview');
+ assert.deepEqual(requests.map(r=>[r.method,r.path]),[['GET','/']]);
+});
+
+for(const theme of ['light','dark']) for(const javascript of [true,false]) test('Public pricing cards keep whole text and exact native links ('+theme+', JS '+javascript+')',{timeout:120000},async t=>{
+ for(const [width,scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]){
+  const {page,requests}=await environment(t,{width,theme,javascript});
+  await page.goto(origin);
+  await page.evaluate(scale=>document.documentElement.style.setProperty('font-size',scale*100+'%','important'),scale);
+  const measure=async stage=>{
+   const data=await page.locator('#website-plans').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const p=node.parentElement;if(!p?.getClientRects().length||p.closest('[hidden],script,style,option,.visually-hidden'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      const edge=(p.closest('h1,h2,h3,button,a,.site-home-plan,label,.home-plan-total')||root).getBoundingClientRect();
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1||rects.some(r=>r.left<edge.left-1||r.right>edge.right+1||r.left<0||r.right>innerWidth))words.push([m[0],p.tagName,p.className,Math.round(p.getBoundingClientRect().width),parseFloat(getComputedStyle(p).fontSize),Math.round(edge.width)]);
+     }
+    }
+    for(const el of root.querySelectorAll('input:not([type=hidden]),select,button,a')){
+     const r=el.getBoundingClientRect(),edge=(el.closest('.site-home-plan')||root).getBoundingClientRect();
+     if(r.width&&(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1))outside.push([el.id||el.className,Math.round(r.width),Math.round(edge.width)]);
+    }
+    const arts=[...root.querySelectorAll('.site-home-plan:not([hidden])')].map(card=>{
+     const art=card.querySelector('.home-plan-art').getBoundingClientRect();
+     const head=card.querySelector('.home-plan-head > div').getBoundingClientRect();
+     const bounds=card.getBoundingClientRect();
+     return {visible:art.width>0&&art.height>0,inside:art.left>=bounds.left&&art.right<=bounds.right,
+      separate:art.left>=head.right-1||art.top>=head.bottom-1||head.left>=art.right-1,
+      stacked:art.top>=head.bottom-1};
+    });
+    return {words,outside,arts,overflow:document.documentElement.scrollWidth-innerWidth};
+   });
+   assert.deepEqual(data.words,[],JSON.stringify({stage,width,scale,theme,javascript}));
+   assert.deepEqual(data.outside,[]);
+   assert.equal(data.overflow,0);
+   for(const art of data.arts){assert.ok(art.visible&&art.inside&&art.separate);if(scale===2&&width<=390)assert.equal(art.stacked,true);else if(stage==='fresh')assert.equal(art.stacked,false);}
+  };
+  await measure('fresh');
+  assert.equal(await page.getByRole('link',{name:'Choose Starter',exact:true}).getAttribute('href'),'/register?plan=22');
+  assert.equal(await page.getByRole('link',{name:'Choose Your own site',exact:true}).getAttribute('href'),'/register?plan=23');
+  assert.equal(await page.locator('link[href="/assets/public-showcase.css?v=6"]').count(),1);
+  if(!javascript){assert.equal(await page.locator('.home-price-tools').isVisible(),false);assert.equal(requests.length,1);continue;}
+  const offer=page.getByRole('combobox',{name:'Email estimate',exact:true}),count=page.getByLabel('Inboxes',{exact:true}),capacity=page.getByRole('combobox',{name:'Min. storage',exact:true});
+  const visible=page.locator('.site-home-plan:visible'),totals=visible.locator('.home-plan-total');
+  await offer.selectOption('24');await count.fill('10');
+  assert.equal(await totals.first().innerText(),'With email · $53.70 / month');
+  await measure('ten-inboxes');
+  await count.fill('11');assert.equal(await count.getAttribute('aria-invalid'),'true');
+  assert.equal(await page.locator('.home-plan-total:visible').count(),0);
+  await measure('invalid');
+  await count.fill('3');await capacity.selectOption('25');
+  assert.equal(await visible.count(),1);
+  assert.equal(await visible.getByRole('link').getAttribute('href'),'/register?plan=23');
+  assert.equal(await totals.innerText(),'With email · $32.51 / month');
+  await measure('single-match');
+  await page.getByRole('radio',{name:'Use Builder',exact:true}).press('Space');
+  assert.equal(await visible.count(),0);
+  await measure('empty');
+  await page.getByRole('button',{name:'Show all website plans'}).press('Enter');
+  assert.equal(await page.getByRole('radio',{name:'All plans',exact:true}).evaluate(el=>el.checked&&el===document.activeElement),true);
+  assert.deepEqual(await totals.allTextContents(),['With email · $24.51 / month','With email · $32.51 / month']);
+  await measure('recovered');
+  assert.equal(requests.length,1);
+ }
 });

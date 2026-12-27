@@ -8,6 +8,10 @@ with_paid_access_fixture(static function(callable $send, PDO $db, object $fixtur
     while (($line=fgets(STDIN))!==false) {
         $input=json_decode($line,true,32,JSON_THROW_ON_ERROR);
         if (($input['actor']??'')==='revoke') { $db->exec('DELETE FROM user_roles WHERE user_id=1'); }
+        if (($input['duplicateFixturePageTitles']??false)===true) {
+            $db->prepare('UPDATE website_pages SET title = ? WHERE id IN (?,?)')
+                ->execute(['Shared lesson title', $fixture->homePageId, $fixture->contactPageId]);
+        }
         if (($input['removeFixtureContactPage']??false)===true) {
             $db->prepare('DELETE FROM website_pages WHERE id = ?')->execute([$fixture->contactPageId]);
         }

@@ -22,7 +22,7 @@ $pmHasFilter = $pm['search'] !== '' || $pm['state'] !== 'active';
 $pmFirstPage = $pmBase . '/members?' . http_build_query(['q' => $pm['search'], 'state' => $pm['state']]);
 $pmClearSearch = $pmBase . '/members?' . http_build_query(['state' => $pm['state']]);
 ?>
-<?php if ($pm['members'] !== [] || $pmHasFilter || $pm['before'] !== null): ?>
+<?php if ($pm['members'] !== [] || $pmHasFilter || $pm['before'] !== null || !empty($pm['hasRemovedHistory'])): ?>
 <details class="pm-panel"<?= $pmHasFilter ? ' open' : '' ?>><summary>Find members</summary>
 <form method="get" action="<?= e($pmBase) ?>/members" class="pm-controls">
 <div><label class="form-label" for="pm-search">Member name or number</label><input class="form-control" id="pm-search" type="search" name="q" maxlength="80" aria-describedby="pm-search-help" value="<?= e($pm['search']) ?>"><p id="pm-search-help" class="pm-caption mb-0">Enter a name or a reference such as #42 to find one exact member.</p></div>
@@ -41,6 +41,12 @@ $pmClearSearch = $pmBase . '/members?' . http_build_query(['state' => $pm['state
     <h2 id="pm-empty">No matching members</h2>
     <p>Check the spelling or member number. A member may be in another status.</p>
     <?php if ($pm['search'] !== ''): ?><a class="site-link" href="<?= e($pmClearSearch) ?>">Clear member search</a><?php endif; ?>
+<?php elseif (!empty($pm['hasRemovedHistory'])): ?>
+    <h2 id="pm-empty">No active members</h2>
+    <p>Removed members remain in your history and cannot sign in or open protected content. You can review their saved records or add a new member.</p>
+    <div class="pm-actions">
+        <a class="btn btn-outline-primary d-inline-flex align-items-center justify-content-center" href="<?= e($pmBase) ?>/members?state=removed">Review removed members</a>
+    </div>
 <?php else: ?>
     <h2 id="pm-empty">Add your first member</h2>
     <p>Add a name, choose access, then share a one-time sign-in code. You stay in control of each member’s access.</p>

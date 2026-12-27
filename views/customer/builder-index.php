@@ -161,6 +161,10 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Start from scratch or customize one of the designs below. Your homepage starts as a draft. Saving does not change the live site.</p>
                     <div class="builder-first-actions">
+                        <?php if (\App\Services\PlatformSuperAdmin::isDirectSession() && !empty($authUser['id'])
+                            && ($service['status'] ?? null) === 'active' && !isset($service['parent_hold_service_id'])): ?>
+                            <?php require __DIR__ . '/partials/builder-homepage-guide.php'; ?>
+                        <?php endif; ?>
                         <a class="btn btn-primary" data-start-blank href="/services/<?= e((string) $service['id']) ?>/builder/pages/create#design">Create your first page</a>
                         <a class="btn btn-outline-secondary" href="#builder-designs" data-show-designs>View one-page designs</a>
                     </div>
@@ -978,5 +982,5 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=5" defer></script>
+<script src="/assets/settings-save.js?v=6" defer></script>
 <script src="/assets/builder-font-catalog.js?v=2" defer></script>
