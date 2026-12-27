@@ -16,6 +16,29 @@ export function registerSettingIndexCases({test, setup, origin, base, publicOrig
         return {open, menu, button, search, results, jump};
     }
 
+    test('Setting index shares a short landscape dock with readable Content and Design tabs', async t => {
+        const {dialog, page, call, ready, writes} = await setup(t, 568);
+        await page.setViewportSize({width: 568, height: 320});
+        await call({path: base, control: 'empty_pages'});
+        await page.goto(origin + base + '/pages/create?design=studio#design');
+        await ready();
+        const {open, search} = finder(dialog);
+        const tabs = dialog.locator('.visual-tabs [data-panel]');
+        const labels = await tabs.evaluateAll(items => items.map(tab => {
+            const range = document.createRange();
+            range.selectNodeContents(tab.lastChild);
+            return [tab.textContent.trim(), range.getClientRects().length, tab.scrollWidth <= tab.clientWidth + 1];
+        }));
+        assert.deepEqual(labels, [['Content', 1, true], ['Design', 1, true]]);
+        await tabs.last().press('Tab');
+        assert.equal(await open.evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Enter');
+        await search.fill('Heading');
+        await search.press('Enter');
+        assert.equal(await dialog.locator('.studio-heading-field input:focus').count(), 1);
+        assert.deepEqual(writes(), []);
+    });
+
     for (const width of [320, 1440]) test('Setting index finds live block values across tabs without editing at ' + width, async t => {
         const {dialog, page, call, stack, ready, writes} = await setup(t, width);
         await page.setViewportSize({width, height: width === 320 ? 650 : 900});
