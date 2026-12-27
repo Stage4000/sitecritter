@@ -88,8 +88,18 @@ try {
         test_assert_same(200, $status);
         test_assert_same($client === $ordinary, str_contains($catalog, 'Journey plan'));
         test_assert_true(!str_contains($catalog, '/trials/1'));
-        test_assert_same(404, $request('/trials/1', client: $client)[0]);
-        test_assert_same(409, $request('/trials/1', 'POST', $first, $client)[0]);
+        [$status, $unavailablePage] = $request('/trials/1', client: $client);
+        test_assert_same(404, $status);
+        [$status, $refused] = $request('/trials/1', 'POST', $first, $client);
+        test_assert_same(409, $status);
+        foreach ([$unavailablePage, $refused] as $html) {
+            test_assert_true(str_contains($html, 'This trial is unavailable'));
+            test_assert_true(str_contains($html, 'href="/catalog">Back to plans'));
+            test_assert_true(!str_contains($html, 'accept_paid_conversion'));
+            test_assert_true(!str_contains($html, 'href="/trials/1"'));
+        }
+        test_assert_true(str_contains($refused, 'This request didn’t start a trial'));
+        test_assert_true(!str_contains($unavailablePage, 'This request didn’t start a trial'));
         test_assert_same($empty, $snapshot());
     }
     echo "No new trial link, consent, dates, service or job without trial support. Ordinary sales retain their own policy.\n";

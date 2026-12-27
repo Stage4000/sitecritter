@@ -59,7 +59,7 @@ final class SignupTrialEnrollment
             } else {
                 if (!is_array($plan) || !(new RawHostingPurchasePolicy($this->app))->allowsTrialOffer($plan)
                     || !in_array($plan['enabled'], [1, '1'], true)) {
-                    throw new RuntimeException('That trial offer is no longer available.');
+                    throw new SignupTrialOfferUnavailable('That trial offer is no longer available.');
                 }
                 $existing = $pdo->prepare('SELECT id FROM services WHERE customer_id = ? LIMIT 1 FOR UPDATE');
                 $existing->execute([$customerId]);

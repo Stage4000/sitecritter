@@ -7,6 +7,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\PlatformSuperAdmin;
 use App\Services\SignupTrialEnrollment;
+use App\Services\SignupTrialOfferUnavailable;
 use App\Services\SignupTrialTerms;
 use App\Services\TrialProgress;
 use App\Services\TrialProvisioning;
@@ -57,6 +58,8 @@ final class SignupTrialController
                         $request->bodyInput('accept_paid_conversion'),$request->bodyInput('terms_sha256'));
                     }
                     return $this->app->redirect('/trials/'.$planId,303);
+                } catch (SignupTrialOfferUnavailable) {
+                    return $this->app->render('customer/signup-trial', ['unavailable' => true], 409);
                 } catch (\PDOException) {
                     return $this->reviewAgain('The trial change could not be verified. Check its recorded state before retrying.',$planId,503);
                 } catch (RuntimeException) {
@@ -78,10 +81,12 @@ final class SignupTrialController
                 WHERE pl.id=? AND t.enabled=1');
             $offer->execute([$planId]);$plan=$offer->fetch(PDO::FETCH_ASSOC);
             if (!is_array($plan) || !(new \App\Services\RawHostingPurchasePolicy($this->app))->allowsTrialOffer($plan)) {
-                return new Response('That trial offer is unavailable.',404);
+                return $this->app->render('customer/signup-trial', ['unavailable' => true], 404);
             }
             try { $terms=SignupTrialTerms::fromPlan($plan,(int)$plan['trial_days'],(int)$plan['revision'])->snapshot(); }
-            catch (RuntimeException) { return new Response('That trial offer is unavailable.',404); }
+            catch (RuntimeException) {
+                return $this->app->render('customer/signup-trial', ['unavailable' => true], 404);
+            }
             return $this->app->render('customer/signup-trial',compact('terms','identity','planId'));
         } catch (\Throwable) { return new Response('Trial information could not be loaded. Please reload before continuing.',503); }
     }
