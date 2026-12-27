@@ -162,8 +162,22 @@ for(const entry of ['header','inline'])test(`${entry} existing-customer sign-in 
 test('native password limits and duplicate registration keep choice and escaped identity while clearing the password',async t=>{
  const {page,requests,responses}=await environment(t);await page.goto(origin+'/register?plan=22');
  await page.getByLabel('Business name',{exact:true}).fill('Synthetic Business');await page.getByLabel('Full name',{exact:true}).fill('<script>Draft Owner</script>');await page.getByLabel('Email',{exact:true}).fill('existing@example.invalid');await page.getByLabel('Password',{exact:true}).fill('short');await page.getByRole('button',{name:'Create account',exact:true}).click();assert.equal(requests.filter(r=>r.method==='POST').length,0);
- await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-FUNNEL-PASSWORD');await page.getByRole('button',{name:'Create account',exact:true}).click();await page.getByRole('alert').filter({hasText:'An account with that email already exists.'}).waitFor();
- assert.equal(await page.locator('[name=plan]').inputValue(),'22');assert.equal(await page.getByLabel('Full name',{exact:true}).inputValue(),'<script>Draft Owner</script>');assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');assert.equal(responses.at(-1).state.users,1);
+ const password=page.getByLabel('Password',{exact:true}),owner=page.getByLabel('Full name',{exact:true});
+ for(const [value,notice] of [
+  ['<script>Draft Owner</script>','Use plain text for both names'],
+  ['Draft Owner & Co.','An account with that email already exists.'],
+ ]){
+  await owner.fill(value);
+  await password.fill('SYNTHETIC-FUNNEL-PASSWORD');
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:notice}).waitFor();
+  assert.equal(await page.locator('[name=plan]').inputValue(),'22');
+  assert.equal(await owner.inputValue(),value);
+  assert.equal(await password.inputValue(),'');
+  assert.equal(responses.at(-1).state.users,1);
+  assert.equal(responses.at(-1).session_retains_password,false);
+  assert.doesNotMatch(responses.at(-1).body,/<script>Draft Owner<\/script>/);
+ }
 });
 for(const control of ['price','remove-plan'])test(`catalog revalidates ${control} during signup`,async t=>{
  const {page,fixture}=await environment(t);await page.goto(origin+'/register?plan=22');await fixture({control});await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
