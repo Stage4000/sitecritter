@@ -49,5 +49,7 @@
         <p class="mb-0">You can edit and preview pages. We can’t confirm what visitors see.
             Ask SiteCritter support to check service #<?= (int) $service['id'] ?>.</p>
     </div>
+    <?php if ($directSiteVisit): ?>
     <a class="btn btn-outline-secondary" href="/services/<?= (int) $service['id'] ?>/builder/releases">Review releases</a>
+    <?php endif; ?>
 </section>

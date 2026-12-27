@@ -207,11 +207,21 @@ for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', t
     assert.equal(await content.getAttribute('href'), '/services/22#site-content-hub-heading');
     assert.equal(await builderSite.getByRole('link', {name: 'Edit design', exact: true}).getAttribute('href'), '/services/22/builder');
     const shortcuts = builderSite.getByRole('navigation', {name: 'Content shortcuts for Builder website'});
-    for (const [label, path] of [['Form inbox', '/forms'], ['Blog', '/articles'], ['Store', '/store/products']]) {
+    for (const [label, path] of [['Form inbox', '/forms'], ['Blog', '/articles'], ['Store', '/store/products'], ['Media library', '/media'], ['Estimates', '/store/estimates']]) {
         const link = shortcuts.getByRole('link', {name: label, exact: true});
         assert.equal(await link.getAttribute('href'), '/services/22' + path);
         assert.ok((await link.boundingBox()).height >= 44);
     }
+    const tools = builderSite.locator('details.site-dashboard-more');
+    await tools.locator('summary').press('Enter');
+    for (const [label, path] of [['Pages', '/builder#builder-pages'], ['Start a page', '/builder/pages/create'],
+        ['Forum', '/forum'], ['Paid access', '/paid-access'], ['Redirects and releases', '/builder/releases']]) {
+        const link = tools.getByRole('link', {name:label, exact:true});
+        assert.equal(await link.getAttribute('href'), '/services/22' + path);
+        assert.ok((await link.boundingBox()).height >= 44);
+    }
+    await fits(page);
+    await tools.locator('summary').press('Space');
     const customSite = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'First website', exact: true})});
     assert.equal(await customSite.getByRole('link', {name: 'Manage content', exact: true}).count(), 0);
     assert.equal(await customSite.getByRole('navigation', {name: /Content shortcuts/}).count(), 0);
@@ -873,6 +883,12 @@ test('customer dashboard searches saved names and domains and can clear the sear
         await page.locator('#services:focus').waitFor();
         assert.equal(await input.inputValue(),term);
     };
+    await searchBy('#10',input);
+    const result = page.getByRole('article',{name:'First website'});
+    assert.match(await result.innerText(), /Service #10/);
+    assert.equal(await page.getByRole('article',{name:'First email service'}).count(),0);
+    await searchBy('#1',submit);
+    assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
     await searchBy('FIRST.EXAMPLE.INVALID',input);
     assert.equal(await page.getByText('1 matching service',{exact:true}).count(),1);
     assert.equal(await page.getByRole('region',{name:'Your websites'}).getByRole('article',{name:'First website'}).count(),1);

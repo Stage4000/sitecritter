@@ -5,6 +5,26 @@ declare(strict_types=1);
 use App\Services\OnboardingService;
 
 return [
+    'a queued website does not bury another service that needs attention' => static function (): void {
+        $policy = new OnboardingService();
+        $site = static function (int $id, string $status) use ($policy): array {
+            $service = ['id'=>$id, 'name'=>'Site ' . $id, 'status'=>$status, 'service_type'=>'website_hosting',
+                'billing_status'=>'paid', 'domains'=>[], 'website'=>null];
+            return $service + ['onboarding'=>$policy->serviceChecklist($service)];
+        };
+        $queued = $site(6, 'provisioning');
+        $failed = $site(5, 'provisioning_failed');
+        $second = $site(4, 'activation_failed');
+        foreach ([[$queued, $failed, $second], [$failed, $queued]] as $services) {
+            $next = $policy->dashboardSummary($services);
+            test_assert_same('Website setup needs attention', $next['title']);
+            test_assert_same('Site 5', $next['service_name']);
+            test_assert_same('/services/5#website', $next['action_url']);
+        }
+        $optional = ['id'=>3, 'onboarding'=>['next_step'=>['optional'=>true, 'status'=>'action']]];
+        test_assert_same('/services/6#website', $policy->dashboardSummary([$optional, $queued, $site(2, 'queued')])['action_url']);
+        test_assert_same('/services/3', $policy->dashboardSummary([$optional])['action_url']);
+    },
     'offer a homepage only for a known empty, enrolled site without displacing domain setup' => static function (): void {
         $guide = new OnboardingService();
         $site = ['builder_enrolled'=>1, 'pages'=>[], 'import_jobs'=>[], 'publish_status'=>'draft'];
