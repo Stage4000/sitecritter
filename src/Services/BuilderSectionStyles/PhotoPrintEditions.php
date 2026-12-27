@@ -37,8 +37,18 @@ final class PhotoPrintEditions
 [data-builder-block]:is([data-layout="section-cards-photo-session-brief-service-docket"],[data-layout="section-process-framer-piece-measure-protect-handoff"],[data-layout="section-testimonials-photo-proof-annotated-reply-corner"],[data-layout="section-cards-artist-edition-delivery-three-compartments"]) .builder-structured-list>.builder-entry{display:grid;gap:.61rem;align-items:start;border-block-end:1px solid var(--pp-line)}
 [data-builder-block]:is([data-layout="section-cards-photo-session-brief-service-docket"],[data-layout="section-process-framer-piece-measure-protect-handoff"],[data-layout="section-cards-artist-edition-delivery-three-compartments"]) .builder-entry-copy{display:grid;grid-template-columns:minmax(0,1fr);gap:.58rem;min-width:0;padding:0}
 [data-builder-block]:is([data-layout="section-cards-photo-session-brief-service-docket"],[data-layout="section-process-framer-piece-measure-protect-handoff"],[data-layout="section-cards-artist-edition-delivery-three-compartments"]) .builder-entry-copy :is(h3,.content-copy){margin:0;max-width:none;color:inherit}
-[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-structured-list>.builder-entry:first-child{background:var(--pp-soft);border-block-start:.43rem solid var(--pp-line)}
-[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-entry-image{width:min(87%,20rem);margin-inline:auto;padding:.35rem;border:1px solid var(--pp-line);background:var(--pp-paper)}
+/* Photo session docket. The same strip holds a title, optional photo and action at every position. */
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-structured-list.row{counter-reset:session;gap:.75rem}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-structured-list>.builder-entry{counter-increment:session;grid-template-columns:auto minmax(0,1fr);column-gap:clamp(.85rem,2.45cqi,1.8rem);padding:clamp(1rem,3cqi,2rem);border:0;border-inline-start:.26rem solid var(--pp-line)}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-entry::before{content:counter(session,decimal-leading-zero) / "";font-size:clamp(.86rem,1.65cqi,1.14rem);font-weight:720;line-height:1.25;font-variant-numeric:tabular-nums;padding-block:.14rem .4rem;border-block-end:2px solid var(--pp-line)}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-entry-copy{grid-column:2}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-entry-copy h3{font-size:var(--sc-text-subheading-size,clamp(1.22rem,2.45cqi,1.84rem));line-height:1.12;letter-spacing:-.025em}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-entry-image{grid-column:2;width:min(100%,24rem);padding:.28rem;border:1px solid var(--pp-line);background:var(--pp-paper)}
+@container photo-print (width < 18em){
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-structured-list>.builder-entry{grid-template-columns:minmax(0,1fr);padding:clamp(10px,3cqi,1rem)}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-entry::before{justify-self:start}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] :is(.builder-entry-copy,.builder-entry-image){grid-column:1}
+}
 [data-builder-block]:is([data-layout="section-faq-print-proof-reading-side-flap"],[data-layout="section-faq-photo-studio-image-delivery-full-rail"]) .builder-faq-entries.row{gap:.62rem}
 [data-builder-block]:is([data-layout="section-faq-print-proof-reading-side-flap"],[data-layout="section-faq-photo-studio-image-delivery-full-rail"]) .builder-faq-entries>details{border:1px solid var(--pp-line)}
 [data-builder-block]:is([data-layout="section-faq-print-proof-reading-side-flap"],[data-layout="section-faq-photo-studio-image-delivery-full-rail"]) summary{min-height:44px;padding-block:.25rem;font-weight:734}
@@ -107,8 +117,11 @@ final class PhotoPrintEditions
 [data-builder-block][data-layout="section-cta-framing-desk-bring-the-work-caption"]>.shell{grid-template-columns:repeat(12,minmax(0,1fr));gap:.6rem}
 [data-builder-block][data-layout="section-cta-framing-desk-bring-the-work-caption"]>.shell>.builder-block-copy{grid-column:1/-1;padding-inline-end:clamp(1rem,10cqi,8rem)}
 [data-builder-block][data-layout="section-cta-framing-desk-bring-the-work-caption"]>.shell>.builder-cta-button{grid-column:2/7;width:100%;justify-content:center}
-[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-structured-list>.builder-entry:first-child:has(>.builder-entry-image){grid-template-columns:minmax(0,3fr) minmax(0,9fr);align-items:center}
-[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-structured-list>.builder-entry:not(:first-child) .builder-entry-copy{grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,4fr);gap:.73rem;align-items:center}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"]>.shell{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start;gap:clamp(1.3rem,5cqi,4rem)}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] h2{margin-block:0;max-width:11ch;text-wrap:balance}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] h2::after{content:"";display:block;margin-block-start:clamp(1.2rem,2.8cqi,2.4rem);width:min(100%,2.25em);aspect-ratio:1.5;border-radius:.14em;background:radial-gradient(circle at 85% 20%,var(--pp-paper) 0 4%,transparent 4.7%),radial-gradient(circle closest-side at 43% 50%,var(--pp-ink) 0 39%,var(--pp-paper) 40% 46%,var(--pp-line) 47% 68%,var(--pp-paper) 69% 78%,transparent 79%),linear-gradient(var(--pp-line) 30%,var(--pp-soft) 30%);box-shadow:inset 0 0 0 2px var(--pp-line)}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-structured-list>.builder-entry:has(>.builder-entry-image){grid-template-columns:auto minmax(0,3fr) minmax(0,6fr)}
+[data-builder-block][data-layout="section-cards-photo-session-brief-service-docket"] .builder-entry-image+.builder-entry-copy{grid-column:3}
 [data-builder-block][data-layout="section-faq-print-proof-reading-side-flap"] .builder-faq-entries.row{grid-template-columns:repeat(12,minmax(0,1fr))}
 [data-builder-block][data-layout="section-faq-print-proof-reading-side-flap"] .builder-faq-entries>details:first-child{grid-area:1/1/2/8}
 [data-builder-block][data-layout="section-faq-print-proof-reading-side-flap"] .builder-faq-entries>details:nth-child(2){grid-area:1/8/span 2/13;align-self:center}
