@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {guesthouseJourney, starterJourney} from './builder-starter-journey.mjs';
+import {guesthouseJourney, registerBuilderOwner, starterJourney} from './builder-starter-journey.mjs';
 import {homepageGuideCases} from './builder-homepage-guide-cases.mjs';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -189,6 +189,48 @@ const variants = [
     ['automotive', 'auto'], ['lodging', 'stay'], ['consulting', 'advisory'], ['restaurant', 'table'], ['portfolio', 'studio'],
 ];
 homepageGuideCases({getBrowser: () => browser, root, origin});
+
+for (const width of [320, 1200]) {
+    test('Guided florist homepage offers an optional starter text review before the first save at ' + width, {timeout: 45000}, async t => {
+        const {page} = await registerBuilderOwner(t, browser, root, origin, 'Juniper House');
+        await page.setViewportSize({width, height: 880});
+        await page.emulateMedia({colorScheme: width === 320 ? 'dark' : 'light'});
+        await page.getByRole('button', {name: 'Guided setup'}).press('Enter');
+        const guide = page.getByRole('dialog', {name: 'Homepage setup'});
+        const next = () => guide.locator('[data-next]:enabled').press('Enter');
+        await guide.locator('[data-design=flowers]').press('Enter');
+        await next();
+        const heading = 'A bouquet tailored to your day';
+        await guide.getByLabel('Headline').fill(heading);
+        await next();
+        await guide.getByLabel('Form heading').fill('Plan a delivery');
+        await next();
+        const editor = page.locator('dialog.visual-editor[open]');
+        const preview = editor.frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible');
+        await preview.getByRole('heading', {name: heading}).waitFor();
+        const review = editor.getByRole('button', {name: /Personalize starter text/});
+        await review.waitFor();
+        assert.ok(!await editor.locator('[data-sample-open=stage]').isVisible());
+        const label = await review.innerText();
+        assert.match(label, /\d+ fields in \d+ blocks/);
+        assert.ok(await review.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+        const stack = page.locator('[data-stack-input]');
+        const initial = await stack.inputValue();
+        await review.press('Enter');
+        const panel = editor.locator('.sample-review[open]');
+        await panel.locator('[data-sample-frame][aria-busy=false] iframe:visible').waitFor();
+        await panel.locator('[data-sample-close]').press('Enter');
+        await panel.waitFor({state: 'detached'});
+        assert.ok(await review.evaluate(node => document.activeElement === node));
+        await editor.getByRole('button', {name: 'Dismiss starter text reminder'}).press('Enter');
+        assert.equal(await review.count(), 0);
+        assert.ok(await editor.locator('[data-panel=content]').evaluate(node => document.activeElement === node));
+        assert.equal(await stack.inputValue(), initial);
+        await editor.getByRole('button', {name: 'Review before publishing'}).press('Enter');
+        await editor.locator('[data-sample-open=release]').waitFor();
+        assert.match(await editor.locator('[data-sample-open=release]').innerText(), /starter fields/);
+    });
+}
 
 test('a registered owner edits, previews and publishes a starter after fixture activation', async t => {
     await starterJourney(t, browser, root, origin, output);
