@@ -31,13 +31,13 @@ final class BuilderListingReminder
                 return false;
             }
             $blocks = BuilderBlockStack::stored($schema);
-            if (!$blocks) {
+            if ($blocks === null || $blocks === []) {
                 return false;
             }
 
             // A shared block alone doesn't identify a Courtyard composition.
-            $starter = BuilderPageDesigns::page('courtyard')['content'];
-            $examples = array_column($starter['sections'], null, 'type');
+            $starter = BuilderBlockStack::stored(BuilderPageDesigns::page('courtyard')['content']);
+            $examples = array_column($starter ?? [], null, 'type');
             $layouts = [];
             $unchanged = false;
             foreach ($blocks as $block) {
@@ -46,7 +46,8 @@ final class BuilderListingReminder
                     continue;
                 }
                 $example = $examples[$type];
-                if (($block['style']['layout'] ?? null) !== $example['style']['layout']) {
+                if (!is_array($example['style'] ?? null) || !is_string($example['style']['layout'] ?? null)
+                    || ($block['style']['layout'] ?? null) !== $example['style']['layout']) {
                     continue;
                 }
                 $layouts[$type] = true;
@@ -68,14 +69,18 @@ final class BuilderListingReminder
     {
         return match ($example['type']) {
             'hero' => ($block['subheading'] ?? null) === $example['subheading'],
-            'facts' => self::overlap(array_column((array) ($block['facts'] ?? []), 'value'),
-                array_column(array_slice($example['facts'], 0, 2), 'value')),
+            'facts' => is_array($example['facts'] ?? null) && self::overlap(
+                array_column((array) ($block['facts'] ?? []), 'value'),
+                array_column(array_slice($example['facts'], 0, 2), 'value')
+            ),
             'features' => ($block['heading'] ?? null) === $example['heading']
-                || self::overlap((array) ($block['items'] ?? []), $example['items']),
+                || self::overlap((array) ($block['items'] ?? []), (array) ($example['items'] ?? [])),
             'form' => ($block['enabled'] ?? true) && (
                 ($block['intro'] ?? null) === $example['intro']
                 || ($block['success_message'] ?? null) === $example['success_message']
-                || in_array($example['choice']['options'][0], (array) ($block['choice']['options'] ?? []), true)
+                || (is_array($example['choice'] ?? null) && is_array($example['choice']['options'] ?? null)
+                    && isset($example['choice']['options'][0])
+                    && in_array($example['choice']['options'][0], (array) ($block['choice']['options'] ?? []), true))
             ),
             default => false,
         };
@@ -87,11 +92,8 @@ final class BuilderListingReminder
      */
     private static function overlap(array $actual, array $examples): bool
     {
-        foreach ($examples as $example) {
-            if (in_array($example, $actual, true)) {
-                return true;
-            }
-        }
-        return false;
+        return array_filter($examples, static fn (mixed $value): bool =>
+            is_string($value) && in_array($value, $actual, true)
+        ) !== [];
     }
 }
