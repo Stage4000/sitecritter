@@ -105,7 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
             filter();
             budget.focus();
         });
-        dialog.addEventListener('close', clearFilters);
+        trigger.addEventListener('click', clearFilters);
         filter();
     }
 
@@ -113,7 +113,11 @@ document.addEventListener('DOMContentLoaded', () => {
     close.hidden = skip.hidden = false;
     close.addEventListener('click', () => dialog.close());
     skip.addEventListener('click', () => hint.isConnected ? select(null) : dialog.close());
-    trigger.addEventListener('click', () => dialog.showModal());
-    dialog.addEventListener('close', () => trigger.focus());
+    // Native close restores the opener immediately. A queued close handler
+    // could steal focus from the next form control or reset a reopened guide.
+    trigger.addEventListener('click', () => {
+        trigger.focus({preventScroll: true});
+        dialog.showModal();
+    });
 });
 </script>

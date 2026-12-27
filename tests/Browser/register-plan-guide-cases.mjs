@@ -35,6 +35,35 @@ export function registerPlanGuideCases({environment, origin, register}) {
         };
     }
 
+    test('Direct signup preserves the next focus and filters across a delayed dialog close', async t => {
+        const {page, trigger, dialog} = await start(t, 320);
+        await page.goto(origin + '/register');
+        await trigger.press('Enter');
+        const result = await dialog.getByRole('button', {name:/Starter/}).evaluate(async offer => {
+            const panel = offer.closest('dialog');
+            const create = document.querySelector('.site-auth-submit');
+            const closed = () => new Promise(resolve => panel.addEventListener('close', resolve, {once: true}));
+            const selected = closed();
+            offer.click();
+            create.focus();
+            await selected;
+            const focused = document.activeElement === create;
+            const start = document.querySelector('.guide-trigger');
+            start.click();
+            const dismissed = closed();
+            panel.close();
+            start.click();
+            const budget = panel.querySelector('select');
+            budget.value = '1200';
+            budget.dispatchEvent(new Event('change', {bubbles: true}));
+            await dismissed;
+            return [focused, panel.open, budget.value, panel.contains(document.activeElement)];
+        });
+        assert.deepEqual(result, [true, true, '1200', true]);
+        await page.keyboard.press('Escape');
+        await page.locator('.guide-trigger:focus').waitFor();
+    });
+
     for (const width of [320, 1366]) {
         test('Direct signup by keyboard at ' + width + 'px preserves a filled signup and reviews the current price', async t => {
             const {page, trigger, dialog, requests, control, state} = await start(t, width);
