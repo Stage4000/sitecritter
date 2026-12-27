@@ -43,6 +43,9 @@ function openGallery({dialog, form, signal, panel, opener}) {
     const clear = find('[data-starter-clear]');
     const count = find('[data-starter-count]');
     const filters = all('[data-filter]');
+    const feature = find('[data-starter-feature]');
+    const labels = new Map(Array.from(feature.options, option => [option.value, option.label]));
+    const outline = connectOutline(panel, labels);
     const back = find('[data-starter-back]');
     const blank = find('[data-starter-blank]');
     const use = find('[data-starter-use]');
@@ -59,7 +62,9 @@ function openGallery({dialog, form, signal, panel, opener}) {
         const name = set ? button.textContent.trim() + ' · ' + group : group;
         const terms = set ? name + ' ' + card.querySelector('.starter-caption > span').textContent
             : card.textContent + ' ' + new URL(button.dataset.starterPage, location.origin).searchParams.get('design');
-        return {button, name, kind: card.dataset.kind, terms: terms.toLowerCase()};
+        const sections = button.dataset.starterSections?.split(' ') || [];
+        const includes = sections.map(type => labels.get(type)).join(' ');
+        return {button, name, kind: card.dataset.kind, sections, terms: (terms + ' ' + includes).toLowerCase()};
     });
     let matches = [];
     let filter = '';
@@ -85,9 +90,12 @@ function openGallery({dialog, form, signal, panel, opener}) {
     }
 
     function filterPages() {
+        feature.hidden = filter === 'set';
         const terms = search.value.trim().toLowerCase().split(/\s+/);
         matches = entries.filter(item => {
-            item.button.hidden = (filter && item.kind !== filter) || !terms.every(term => item.terms.includes(term));
+            item.button.hidden = (filter && item.kind !== filter)
+                || (feature.value && !item.sections.includes(feature.value))
+                || !terms.every(term => item.terms.includes(term));
             return !item.button.hidden;
         });
         for (const card of all('[data-kind]')) card.hidden = !card.querySelector('[data-starter-page]:not([hidden])');
@@ -95,16 +103,21 @@ function openGallery({dialog, form, signal, panel, opener}) {
         count.textContent = matches.length
             ? matches.length + (matches.length === 1 ? ' page' : ' pages')
             : 'No pages found. Try another search.';
-        clear.hidden = !filter && !search.value;
+        clear.hidden = !filter && !search.value && !feature.value;
         find('.starter-results-pane').scrollTop = 0;
     }
 
-    const resize = new ResizeObserver(() => fitPreview(viewport, size));
+    function fit() {
+        fitPreview(viewport, size);
+        outline.realign();
+    }
+    const resize = new ResizeObserver(fit);
     const observer = new MutationObserver(refreshActions);
 
     function discard() {
         clearTimeout(timer);
         linkReminder = '';
+        outline.clear();
         viewport.replaceChildren();
         use.hidden = true;
         use.removeAttribute('href');
@@ -188,6 +201,7 @@ function openGallery({dialog, form, signal, panel, opener}) {
             refreshActions();
             makeReadOnly(doc);
             doc.addEventListener('keydown', shortcuts);
+            outline.show(doc, item.sections, feature.value);
             frame.style.visibility = '';
             wait.hidden = true;
             viewport.setAttribute('aria-busy', 'false');
@@ -202,8 +216,16 @@ function openGallery({dialog, form, signal, panel, opener}) {
 
     for (const item of entries) item.button.addEventListener('click', () => preview(item));
     for (const button of filters) {
-        button.addEventListener('click', () => { filter = button.dataset.filter; filterPages(); });
+        button.addEventListener('click', () => {
+            filter = button.dataset.filter;
+            if (filter !== 'design') feature.value = '';
+            filterPages();
+        });
     }
+    feature.addEventListener('change', () => {
+        if (feature.value && filters.length) filter = 'design';
+        filterPages();
+    });
     for (const step of steps) {
         step.addEventListener('click', () => {
             const item = matches[matches.indexOf(selected) + Number(step.dataset.starterStep)];
@@ -215,7 +237,7 @@ function openGallery({dialog, form, signal, panel, opener}) {
         width.addEventListener('click', () => {
             size = width.dataset.starterWidth;
             for (const other of widths) other.setAttribute('aria-pressed', String(other === width));
-            fitPreview(viewport, size);
+            fit();
         });
     }
     search.addEventListener('input', filterPages);
@@ -228,7 +250,7 @@ function openGallery({dialog, form, signal, panel, opener}) {
         }
     });
     clear.addEventListener('click', () => {
-        filter = search.value = '';
+        filter = search.value = feature.value = '';
         filterPages();
         search.focus();
     });
@@ -245,4 +267,100 @@ function openGallery({dialog, form, signal, panel, opener}) {
     panel.showModal();
     resize.observe(viewport);
     if (matchMedia('(pointer: fine)').matches) search.focus({preventScroll: true});
+}
+
+// Only index the successfully loaded, read-only preview. Installed page sets
+// may omit empty blocks and have no public catalog of section types.
+function connectOutline(panel, labels) {
+    const nav = panel.querySelector('.starter-outline');
+    const jump = panel.querySelector('[data-outline-jump]');
+    const list = nav.querySelector('ol');
+    const names = new Map([...labels, ['hero', 'Opening'], ['form', 'Contact'], ['content', 'Story']]);
+    let blocks = [];
+    let view;
+    let anchored;
+    let active = -1;
+
+    function mark(index) {
+        if (active === index) return;
+        active = index;
+        jump.selectedIndex = index;
+        for (const [i, button] of list.querySelectorAll('button').entries()) {
+            if (index === i) button.setAttribute('aria-current', 'location');
+            else button.removeAttribute('aria-current');
+        }
+    }
+
+    function position(index) {
+        if (!index) return 0;
+        const top = view.scrollY + blocks[index].getBoundingClientRect().top;
+        return Math.min(top, Math.max(0, view.document.documentElement.scrollHeight - view.innerHeight));
+    }
+
+    function move(index) {
+        if (!blocks[index]) return;
+        anchored = index;
+        view.scrollTo({top: position(index), behavior: 'instant'});
+        mark(index);
+    }
+
+    function track() {
+        if (anchored !== undefined && Math.abs(view.scrollY - position(anchored)) < 2) return;
+        anchored = undefined;
+        const bottom = view.scrollY + view.innerHeight >= view.document.documentElement.scrollHeight - 1;
+        const current = blocks.findLastIndex(block => block.getBoundingClientRect().top <= view.innerHeight * .25);
+        mark(view.scrollY < 1 ? 0 : bottom ? blocks.length - 1 : Math.max(0, current));
+    }
+
+    jump.addEventListener('change', () => move(jump.selectedIndex));
+
+    function clear() {
+        view?.removeEventListener('scroll', track);
+        view = anchored = undefined;
+        blocks = [];
+        active = -1;
+        nav.hidden = jump.hidden = true;
+        jump.replaceChildren();
+        list.replaceChildren();
+    }
+
+    function show(doc, sections, feature) {
+        blocks = [...doc.querySelectorAll('main [data-builder-block]')];
+        if (!blocks.length) return;
+        view = doc.defaultView;
+        const known = sections.length === blocks.length;
+        nav.querySelector('h3 span').textContent = String(blocks.length);
+        for (const [i, block] of blocks.entries()) {
+            const title = block.querySelector('h1,h2,h3')?.textContent.trim().replace(/\s+/g, ' ');
+            const role = known ? names.get(sections[i])
+                : block.classList.contains('hero') ? 'Opening' : block.id === 'contact' ? 'Contact' : '';
+            const caption = role || 'Block';
+            const label = (i + 1) + '. ' + caption;
+            jump.add(new Option(title ? label + ' · ' + title : label, String(i)));
+            const row = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.addEventListener('click', () => move(i));
+            const number = document.createElement('span');
+            number.textContent = String(i + 1).padStart(2, '0');
+            const name = document.createElement('strong');
+            name.textContent = caption;
+            button.append(number, name);
+            if (title) {
+                const copy = document.createElement('span');
+                copy.textContent = title;
+                button.title = title;
+                button.append(copy);
+            }
+            row.append(button);
+            list.append(row);
+        }
+        nav.hidden = jump.hidden = false;
+        view.addEventListener('scroll', track, {passive: true});
+        move(known && feature ? Math.max(0, sections.indexOf(feature)) : 0);
+    }
+
+    return {show, clear, realign() {
+        if (anchored !== undefined) move(anchored);
+    }};
 }
