@@ -25,6 +25,27 @@ final class CustomerInvoiceDetailsController
 
     public function __construct(private readonly Application $app) {}
 
+    /** No invoice, account, query string, or layout queries on the recovery page. */
+    private function problem(Request $request, int $status, string $message): Response
+    {
+        $headers = self::HEADERS + ['Vary' => 'Accept'];
+        $accept = $request->header('Accept');
+        // Keep the original message for integrations and requests without a browser preference.
+        if (is_string($accept) && preg_match('~^\s*text/html\s*(?:,|$)~i', $accept) === 1) {
+            try {
+                $html = $this->app->view()->renderStandalone('errors/invoice-access', ['status' => $status]);
+                return new Response($html, $status, $headers + [
+                    'Content-Type' => 'text/html; charset=utf-8',
+                    'Content-Security-Policy' => "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                ]);
+            } catch (Throwable) {
+                // The original failure may be a rendering fault. Preserve the denial even then.
+            }
+        }
+
+        return new Response($message, $status, $headers + ['Content-Type' => 'text/plain; charset=utf-8']);
+    }
+
     /** Registered customer route.
      * @psalm-api
      */
@@ -36,12 +57,12 @@ final class CustomerInvoiceDetailsController
             return $this->app->redirect('/login')->withHeaders(self::HEADERS);
         }
         if ($auth->inCustomerSupport() || !PlatformSuperAdmin::isDirectSession() || $auth->hasRole('admin') || !$auth->hasRole('customer')) {
-            return new Response('Invoice details require a direct customer session.', 403, self::HEADERS);
+            return $this->problem($request, 403, 'Invoice details require a direct customer session.');
         }
         $customer = CustomerSupportGrants::id($actor['customer_id'] ?? null);
         $invoice = CustomerSupportGrants::id($request->route('id'));
         if ($customer === null || $invoice === null) {
-            return new Response('Invoice not found.', 404, self::HEADERS);
+            return $this->problem($request, 404, 'Invoice not found.');
         }
         try {
             // Keep ownership, invoice metadata, and recorded invoice lines in one
@@ -60,7 +81,7 @@ final class CustomerInvoiceDetailsController
             /** @var list<array{status:string,total_amount:string|int|float,currency:string,due_at:string,paid_at:?string,order_type:string,saved_payment:int|string,item_id:int|string|null,description:?string,amount:string|int|float|null}> $records */
             $records = $query->fetchAll(PDO::FETCH_ASSOC);
             if ($records === []) {
-                return new Response('Invoice not found.', 404, self::HEADERS);
+                return $this->problem($request, 404, 'Invoice not found.');
             }
             $limited = count($records) > self::ITEM_LIMIT;
             $lines = [];
@@ -98,7 +119,7 @@ final class CustomerInvoiceDetailsController
                 'openRenewalService'=>in_array($header['status'], ['unpaid','overdue'], true) ? $linkedRenewal : null,
             ])->withHeaders(self::HEADERS);
         } catch (Throwable) {
-            return new Response('Invoice details are temporarily unavailable. Return to the dashboard and try again.', 503, self::HEADERS);
+            return $this->problem($request, 503, 'Invoice details are temporarily unavailable. Return to the dashboard and try again.');
         }
     }
 
