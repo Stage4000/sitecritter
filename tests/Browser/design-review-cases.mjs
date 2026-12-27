@@ -450,6 +450,35 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         assert.equal(await stored(page), 'flowers:' + selection);
     });
 
+    test('Shared layout keeps a full sample and reachable exit when resized without scripts', async t => {
+        const {page, requests} = await environment(t, {width: 1440, javascript: false});
+        await page.goto(flowers);
+        const frame = page.locator('.review-screen iframe');
+        const exit = page.locator('.review-browse');
+        assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+        const count = requests.length;
+        for (const [width, height] of [[390, 850], [850, 390], [320, 640], [1440, 900]]) {
+            await page.setViewportSize({width, height});
+            await page.waitForFunction(() => {
+                const frame = document.querySelector('.review-screen iframe').getBoundingClientRect();
+                const info = document.querySelector('.review-info').getBoundingClientRect();
+                return frame.height > 120 && (innerWidth < 535
+                    ? frame.width >= innerWidth - 40 && info.top >= frame.bottom
+                    : frame.width > 320 && info.left >= frame.right);
+            });
+            await noOverflow(page);
+            await exit.focus();
+            assert.ok(await focused(exit));
+            assert.ok(await exit.evaluate(link => {
+                const box = link.getBoundingClientRect();
+                return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+            }));
+        }
+        assert.equal(requests.length, count);
+        await exit.press('Enter');
+        await page.waitForURL(origin + '/#page-designs');
+    });
+
     test('Shared layout offers a readable sample and a working exit without JavaScript', async t => {
         const {page} = await environment(t, {javascript: false});
         await page.goto(flowers);
