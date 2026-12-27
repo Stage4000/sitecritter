@@ -88,6 +88,93 @@ export function registerBuilderComparison({test, fixture, mount, origin, base, e
         });
     }
 
+
+    test('Builder comparison follows the previewed design through shortlist, editing and publication', async t => {
+        const env = await open(t, 320, 'vinyl');
+        const {page, gallery, pick, compare, choose, ready, dialog, shown, unchanged} = env;
+        const preview = page.getByRole('dialog', {name: 'Design preview'});
+        const action = preview.getByRole('button', {name: 'Shortlist Courtyard house'});
+        await gallery.locator('[data-page-design=flowers] .design-preview').press('Enter');
+        await preview.locator('.quick-pick').waitFor();
+        await preview.getByLabel('Design to preview').press('End');
+        await action.press('Space');
+        assert.equal(await action.getAttribute('aria-pressed'), 'true');
+        assert.equal(await pick('courtyard').getAttribute('aria-pressed'), 'true');
+        assert.equal(await pick('flowers').getAttribute('aria-pressed'), 'false');
+        assert.ok(await focused(action));
+        assert.ok(await fits(preview));
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.ok(await fits(preview));
+        assert.ok(await fits(preview.locator('.quick-page-choice')));
+        await page.evaluate(() => document.documentElement.style.fontSize = '');
+        await preview.getByLabel('Design to preview').press('Home');
+        await preview.getByRole('button', {name: /^Shortlist /}).press('Enter');
+        await preview.getByRole('button', {name: 'View shortlist on this page (2)'}).press('Enter');
+        await preview.waitFor({state: 'hidden'});
+        assert.ok(await focused(gallery.locator('[data-show=picks]')));
+        assert.deepEqual(await shown(), ['flowers', 'courtyard']);
+        await compare.press('Space');
+        await ready();
+        assert.equal(await choose('A').inputValue(), 'courtyard');
+        assert.equal(await choose('B').inputValue(), 'flowers');
+        await unchanged();
+        await dialog.getByRole('link', {name: 'Use design · Courtyard house'}).press('Enter');
+        await page.waitForURL(origin + base + '/pages/create?design=courtyard#design');
+        await page.locator('#builder-editor-form').waitFor();
+        await editAndPublish(env, 'An afternoon in our garden', '#a23d20', 'courtyard');
+    });
+
+    test('Builder comparison keeps preview picks local and restores focus if the opener disappears', async t => {
+        const {page, gallery, pick, search, shown, unchanged} = await open(t, 768);
+        const preview = page.getByRole('dialog', {name: 'Design preview'});
+        const button = preview.getByRole('button', {name: /^Shortlist /});
+        const opener = gallery.locator('[data-page-design=studio] .design-preview');
+        await pick('rooms').press('Enter');
+        await search.fill('studio');
+        await opener.press('Enter');
+        await button.press('Space');
+        await preview.locator('.quick-shortlist').press('Enter');
+        assert.equal(await search.inputValue(), '');
+        assert.deepEqual(await shown(), ['studio', 'rooms']);
+        await opener.press('Enter');
+        await button.waitFor();
+        assert.equal(await button.getAttribute('aria-pressed'), 'true');
+        await button.press('Enter');
+        assert.equal(await button.getAttribute('aria-pressed'), 'false');
+        await page.keyboard.press('Escape');
+        await search.waitFor({state: 'visible'});
+        await page.waitForFunction(() => document.activeElement?.matches('.design-search input'));
+        assert.deepEqual(await shown(), ['rooms']);
+        await page.reload();
+        await pick('rooms').waitFor();
+        assert.equal(await pick('rooms').getAttribute('aria-pressed'), 'false');
+        await unchanged();
+    });
+
+    test('Builder comparison never shortlists a previous design while the next preview is unavailable', async t => {
+        const {page, gallery, pick, unchanged} = await open(t, 1200);
+        const preview = page.getByRole('dialog', {name: 'Design preview'});
+        const button = preview.getByRole('button', {name: /^Shortlist /});
+        await gallery.locator('[data-page-design=flowers] .design-preview').press('Enter');
+        await button.press('Space');
+        await page.route(origin + base + '/pages/create?design=vinyl&design_preview=1', route => route.fulfill({
+            contentType: 'text/html', body: '<main><form>Sign in</form></main>',
+        }), {times: 1});
+        await preview.getByRole('button', {name: 'Next page'}).press('Enter');
+        const retry = preview.getByRole('button', {name: 'Try again'});
+        await retry.waitFor();
+        assert.ok(await button.isHidden());
+        assert.ok(await preview.locator('.quick-shortlist').isHidden());
+        assert.equal(await preview.locator('a[href]').count(), 0);
+        await retry.press('Enter');
+        await button.waitFor();
+        assert.equal(await button.getAttribute('aria-pressed'), 'false');
+        await button.press('Space');
+        assert.equal(await pick('vinyl').getAttribute('aria-pressed'), 'true');
+        assert.equal(await pick('flowers').getAttribute('aria-pressed'), 'true');
+        await unchanged();
+    });
+
     test('Builder comparison opens a kept design, swaps to another and publishes only the edited choice', async t => {
         const env = await open(t, 1440, 'flowers');
         const {page, dialog, ready, choose, unchanged} = env;
