@@ -215,6 +215,45 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
         });
     }
 
+    for (const width of [568, 320]) {
+        test('Personalize keeps the entire active field usable in a short viewport at ' + width, async t => {
+            const {page, stack, writes, dialog, find, loaded, open} = await start(t, 390);
+            const initial = await stack();
+            await open();
+            await page.setViewportSize({width, height: 320});
+            await find('next').press('Enter');
+            await find('next').press('Enter');
+            const field = dialog.getByLabel('Subheading', {exact: true});
+            const reachable = control => control.evaluate(el => {
+                const r = el.getBoundingClientRect();
+                return el === document.activeElement && r.height >= 40 && [r.top + 3, r.bottom - 3].every(y =>
+                    el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+            });
+            assert.ok(await reachable(field), 'the active textarea fits above the footer');
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('Stay a little longer.');
+            await loaded();
+            await fits(dialog);
+            await capture(page, 'short-edit');
+            assert.ok(await reachable(field), 'showing Review edits must not cover the last line');
+            await find('review').press('Enter');
+            await page.keyboard.press('Tab');
+            const include = find('items').getByRole('checkbox');
+            assert.ok(await focused(include));
+            await capture(page, 'short-check');
+            await page.keyboard.press('Escape');
+            await page.keyboard.press('Escape');
+            assert.ok(await reachable(find('continue')), 'keep editing remains reachable');
+            await page.keyboard.press('Escape');
+            assert.ok(await reachable(field));
+            assert.equal(await field.inputValue(), 'Stay a little longer.');
+            await find('close').press('Enter');
+            await find('leave').press('Enter');
+            assert.deepEqual(await stack(), initial);
+            assert.deepEqual(writes(), []);
+        });
+    }
+
     test('Personalize recognizes the authored library and one-page examples without treating arbitrary site text as a match', async t => {
         const {page, writes} = await start(t);
         const report = await page.evaluate(async () => {

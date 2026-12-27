@@ -285,7 +285,9 @@ dialog.sample-review {
 .sample-progress progress::-webkit-progress-value { background: var(--studio-accent); border-radius: 1rem; }
 .sample-progress progress::-moz-progress-bar { background: var(--studio-accent); }
 .sample-navigation { padding: 0 var(--sample-gap) .875rem; border-bottom: var(--canvas-rule); }
-.sample-navigation select { font-weight: 660; text-overflow: ellipsis; }
+.sample-review .sample-navigation button { flex: none; padding-inline: .375rem; }
+/* Keep the native menu's intrinsic option width inside its flex item. */
+.sample-navigation select { contain: paint; font-weight: 660; text-overflow: ellipsis; }
 .sample-scroll {
     flex: 1 1 auto;
     padding: var(--sample-gap);
@@ -423,7 +425,7 @@ dialog.sample-review {
     .sample-inspector footer { padding-block: .5rem max(.5rem,env(safe-area-inset-bottom)); }
     .sample-actions { margin-top: .375rem; }
 }
-@media (min-width: 640px) and (max-height: 520px) {
+@media (min-width: 520px) and (max-height: 520px) {
     .sample-review[open] {
         grid-template-columns: minmax(0,1fr) minmax(310px,45%);
         grid-template-rows: auto minmax(0,1fr);
@@ -456,6 +458,16 @@ dialog.sample-review {
     .sample-actions svg { display: none; }
     .sample-inspector [data-sample-note] { font-size: .7rem; }
     .sample-guide img { display: none; }
+}
+/* A short viewport can leave less room than one line of text between
+   the preview and the action bar. Let the preview scroll away when
+   there isn't enough width for the side-by-side layout. */
+@media (max-width: 519px) and (max-height: 520px) {
+    .sample-review[open] {
+        grid-template-rows: auto max(7.5rem, 31dvh) minmax(15rem, 1fr);
+        overflow-y: auto;
+    }
+    .sample-review :is(.sample-inspector, .sample-content, .sample-edits) { overscroll-behavior: auto; }
 }
 @media (forced-colors: active) {
     .sample-review [aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -4px; }
