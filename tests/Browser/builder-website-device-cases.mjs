@@ -1,5 +1,82 @@
 import assert from 'node:assert/strict';
 
+// The saved-site and unsaved-draft dialogs use the same comparison controls.
+export async function checkResponsiveDeviceFocus(page, view, control) {
+    const scope = view.locator('.wpv-surfaces');
+    const jump = control('section');
+    const desktop = control('desktop-width');
+    const phone = control('phone-width');
+    const showDesktop = control('side="desktop"');
+    const showPhone = control('side="phone"');
+    const focus = item => item.evaluate(el => el === document.activeElement);
+    const compact = () => page.setViewportSize({width: 390, height: 850});
+    const wide = () => page.setViewportSize({width: 1440, height: 900});
+    const expectFocus = async item => {
+        await item.and(page.locator(':focus')).waitFor();
+        assert.ok(await focus(item));
+    };
+    await jump.selectOption({index: 2});
+    const selected = await jump.inputValue();
+    const original = [await desktop.inputValue(), await phone.inputValue()];
+    assert.equal(await scope.getAttribute('data-side'), 'desktop');
+    await phone.focus();
+    await compact();
+    await phone.waitFor({state: 'hidden'});
+    await expectFocus(showPhone);
+    assert.equal(await scope.getAttribute('data-side'), 'desktop');
+    await page.keyboard.press('Enter');
+    assert.equal(await scope.getAttribute('data-side'), 'phone');
+    await wide();
+    await showPhone.waitFor({state: 'hidden'});
+    await expectFocus(phone);
+    await desktop.focus();
+    await compact();
+    await desktop.waitFor({state: 'hidden'});
+    await expectFocus(showDesktop);
+    await page.keyboard.press('Enter');
+    assert.equal(await scope.getAttribute('data-side'), 'desktop');
+    await wide();
+    await showDesktop.waitFor({state: 'hidden'});
+    await expectFocus(desktop);
+    // A visible comparison control and an unrelated selection retain focus.
+    await compact();
+    await showDesktop.waitFor();
+    assert.ok(await focus(desktop));
+    await wide();
+    await showDesktop.waitFor({state: 'hidden'});
+    assert.ok(await focus(desktop));
+    await control('sync').focus();
+    await compact();
+    await control('sync').waitFor({state: 'hidden'});
+    await expectFocus(control('compare'));
+    await wide();
+    await control('sync').waitFor();
+    assert.ok(await focus(control('compare')));
+    await phone.focus();
+    await jump.focus();
+    await compact();
+    await phone.waitFor({state: 'hidden'});
+    assert.ok(await focus(jump));
+    await wide();
+    await phone.waitFor();
+    assert.ok(await focus(jump));
+    // Explicitly relinquished focus is not the browser's CSS-induced blur.
+    await phone.focus();
+    await phone.evaluate(el => el.blur());
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+    await compact();
+    await control('compare').and(page.locator('[aria-label="Exit comparison"]')).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+    await wide();
+    await control('compare').and(page.locator('[aria-label="Compare desktop and phone"]')).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'BODY');
+    assert.equal(await jump.inputValue(), selected);
+    assert.deepEqual([await desktop.inputValue(), await phone.inputValue()], original);
+    assert.equal(await control('sync').getAttribute('aria-pressed'), 'true');
+    assert.equal(await control('compare').getAttribute('aria-pressed'), 'true');
+    assert.equal(await view.locator('iframe').count(), 2);
+}
+
 export function registerDeviceReviewCases({test, session, origin, base, review, endpoint, token}) {
     async function savedPage(call) {
         // Repeated headings and different numbers of columns deliberately
@@ -50,6 +127,15 @@ export function registerDeviceReviewCases({test, session, origin, base, review, 
     const area = (frame, index) => frame.locator('main > section[data-builder-block]').nth(index);
     const top = (frame, index) => area(frame, index).evaluate(el => Math.round(el.getBoundingClientRect().top));
     const size = frame => frame.locator('main').evaluate(el => el.ownerDocument.defaultView.innerWidth);
+
+    test('Device review preserves keyboard focus when the comparison changes width', async t => {
+        const {page, dialog, control, compare, requests} = await open(t, 1440);
+        await compare();
+        const before = requests.length;
+        await checkResponsiveDeviceFocus(page, dialog, control);
+        assert.deepEqual(requests.slice(before), []);
+        assert.equal(await control('count').textContent(), '1 of 2 viewed');
+    });
 
     test('Device review keeps the current block through device changes and synchronizes real sections both ways', async t => {
         const {page, frame, phone, dialog, control, compare, requests} = await open(t, 1440);

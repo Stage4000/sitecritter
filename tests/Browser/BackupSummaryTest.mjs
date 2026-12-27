@@ -21,7 +21,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-completion',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark'],['completed-filtered',320,'dark'],['restore-chronology-filtered',320,'dark']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-completion',320,'dark'],['unstarted',390,'light'],['pending',1280,'light'],['completed',390,'light'],['custom',320,'dark'],['email',390,'light'],['withdrawn',320,'dark'],['completion-order',320,'dark'],['completion-order',1280,'light'],['completion-unrecorded',320,'dark'],['restore-chronology',320,'dark'],['completed-filtered',320,'dark'],['restore-chronology-filtered',320,'dark']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const filtered = scenario.endsWith('-filtered');
         const fixtureScenario = filtered ? scenario.slice(0, -'-filtered'.length) : scenario;
@@ -74,7 +74,7 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-comple
             const reference = ordered ? 41 : 44;
             assert.match(await summary.innerText(), ordered
                 ? /Last recorded backup completion\s+Completed 2026-12-02 06:15:00/
-                : /Last recorded backup completion\s+Recorded 2026-12-03 05:00:00; completion time not recorded/);
+                : /Last recorded backup completion\s+Recorded 2026-12-03 05:00:00 UTC; completion time not recorded/);
             assert.match(await summary.innerText(), /Latest entry\s+Failed/);
             assert.doesNotMatch(await summary.innerText(), /9999-01-01|9999-12-31|2026-02-30|2026-12-02 06:20:00/);
             const coverage = summary.locator('[data-backup-completion-coverage]');
@@ -84,6 +84,26 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['failure-no-comple
             assert.doesNotMatch(await coverage.innerText(), /unverified|Builder content and settings only|\/private\//);
             await summary.getByRole('link',{name:`View last completed backup (#${reference})`,exact:true}).press('Enter');
             await page.locator(`#backup-record-${reference}:focus`).waitFor();
+            const exact = page.locator('#backup-record-41');
+            assert.match(await exact.innerText(), /Recorded: 2026-12-01 04:30:00 UTC/);
+            assert.match(await exact.innerText(), ordered
+                ? /Completed: 2026-12-02 06:15:00 UTC/
+                : /Completion time unavailable/);
+            const other = page.locator('#backup-record-42');
+            assert.match(await other.innerText(), ordered
+                ? /Completed: 2026-12-02 05:16:00 UTC/
+                : /Completion time unavailable/);
+            for (const [id,invalid] of [[43,/2026-12-02 06:20:00/],[44,/2026-02-30/],[40,/9999-12-31/]]) {
+                const record = page.locator('#backup-record-'+id);
+                assert.match(await record.innerText(), /Completion time unavailable/);
+                assert.doesNotMatch(await record.innerText(),invalid);
+            }
+            const invalidRecord = page.locator('#backup-record-39');
+            assert.match(await invalidRecord.innerText(), /Record time unavailable/);
+            assert.match(await invalidRecord.innerText(), /Completion time unavailable/);
+            assert.doesNotMatch(await invalidRecord.innerText(), /private diagnostic|not-a-date|2026-12-01 07:00:00/);
+            const failed = page.locator('#backup-record-45');
+            assert.doesNotMatch(await failed.innerText(), /9999-01-01|Completed:|Completion time unavailable/);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
             assert.deepEqual(unexpected,[]);
             return;
@@ -259,28 +279,40 @@ test('backup reference lookup by keyboard keeps exact recovery shortcuts and can
     const finder=page.getByRole('search',{name:'Find a saved backup'}),status=page.locator('#backup-history').getByRole('status');
     const recovery=page.getByRole('search',{name:'Find a restore request'});
     const recoveryInput=recovery.getByRole('searchbox',{name:'Find by restore request number'});
+    // A native fragment navigation may focus the history after load. Finish
+    // that focus transition before sending real keyboard input to another control.
+    await page.waitForLoadState('load');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     await recoveryInput.fill('#006');
+    await recoveryInput.and(page.locator(':focus')).waitFor({state:'visible'});
     await Promise.all([
         page.waitForURL(origin+'/services/10?restore_reference=%23006#backup-history'),
-        recoveryInput.press('Enter'),
+        page.keyboard.press('Enter'),
     ]);
     assert.equal(await status.textContent(),'Showing restore request #6 on backup #38.');
     assert.equal(await page.locator('#backup-record-38').count(),1);
     assert.equal(await page.locator('#backup-record-41').count(),0);
+    await page.waitForLoadState('load');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const jumpToMatch=page.getByRole('link',{name:'Jump to matching request',exact:true});
     assert.equal(await jumpToMatch.getAttribute('href'),'#restore-request-6');
+    await jumpToMatch.focus();
+    await jumpToMatch.and(page.locator(':focus')).waitFor({state:'visible'});
     await Promise.all([
         page.waitForURL(url=>url.hash==='#restore-request-6',{waitUntil:'commit'}),
-        jumpToMatch.press('Enter'),
+        page.keyboard.press('Enter'),
     ]);
     await page.locator('#restore-request-6:focus').waitFor({state:'visible'});
     await recoveryInput.fill('8');
+    await recoveryInput.and(page.locator(':focus')).waitFor({state:'visible'});
     await Promise.all([
         page.waitForURL(origin+'/services/10?restore_reference=8#backup-history'),
-        recoveryInput.press('Enter'),
+        page.keyboard.press('Enter'),
     ]);
     assert.match(await status.textContent(),/No saved restore request/);
     assert.equal(await page.locator('[id^="backup-record-"]').count(),0);
+    await page.waitForLoadState('load');
+    await page.locator('#backup-history:focus').waitFor({state:'visible'});
     const resetRestore=recovery.getByRole('link',{name:'Show all backups'});
     await followHistoryLink(page,resetRestore,'/services/10#backup-history');
     await page.locator('#backup-record-41').waitFor({state:'attached'});
@@ -645,3 +677,79 @@ for (const width of [320,1280]) {
         assert.match(posts[1].flashes[0].message,/already queued or running/);
     });
 }
+
+for(const theme of ['light','dark'])test('Saved backup and restore records keep ordinary words and controls readable at enlarged text '+theme,async t=>{
+ const context=await browser.newContext({viewport:{width:320,height:950},colorScheme:theme,javaScriptEnabled:false});
+ t.after(()=>context.close());
+ const requests=[];
+ await context.route('**/*',route=>{
+  const req=route.request(),url=new URL(req.url());assert.equal(url.origin,origin);assert.equal(req.method(),'GET');
+  requests.push(url.pathname+url.search);
+  if(url.pathname==='/services/10'){
+   const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),url.searchParams.get('scenario')??'paged',url.searchParams.get('backup_reference')??'',url.searchParams.get('restore_reference')??'',
+      url.searchParams.get('backup_page')??'',url.searchParams.get('backup_status')??''],{encoding:'utf8'});
+   assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
+   return route.fulfill({contentType:'text/html',body:php.stdout});
+  }
+  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  const asset=assets.get(url.pathname);assert.ok(asset,url.pathname);return route.fulfill({contentType:asset[0],body:asset[1]});
+ });
+ const page=await context.newPage();
+ const failures=[];
+ for(const scenario of ['failure','pending','counts','restore-chronology','paged']){
+  await page.goto(origin+'/services/10?scenario='+scenario);
+  const panel=page.locator('#backups');
+  await panel.waitFor();
+  const history=panel.locator('details').first();
+  if(await history.count()&&!await history.evaluate(el=>el.open))await history.locator(':scope>summary').press('Enter');
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await panel.evaluate(root=>{
+    const words=[],controls=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    const outer=root.getBoundingClientRect();
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,input:not([type=hidden]),select,summary,.badge,.status-pill')){
+     if(!el.getClientRects().length||el.closest('details:not([open])')&&!el.closest('summary'))continue;
+     const r=el.getBoundingClientRect();if(r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth+1)controls.push({text:el.innerText||el.id,left:r.left,right:r.right});
+    }
+    const select=root.querySelector('#backup-status'),record=root.querySelector('.site-backup-record');
+    return {cardWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      selectFont:parseFloat(getComputedStyle(select).fontSize),
+      recordPadding:parseFloat(getComputedStyle(record).paddingInlineStart),
+      bodyPadding:parseFloat(getComputedStyle(root.querySelector('.card-body')).paddingInlineStart)};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({scenario,width,scale,...report});
+   assert.equal(report.selectFont,scale===200?32:16);
+   if(scale===100||width!==320){
+    assert.equal(report.recordPadding,scale===200?32:16,'Ordinary record gutter unchanged');
+    assert.equal(report.bodyPadding,scale===200?32:16,'Ordinary body gutter unchanged');
+   }
+  }
+  assert.match(await panel.innerText(),/Builder content and settings only/);
+  assert.match(await panel.innerText(),/A completed entry does not verify that a restore will work/);
+  assert.doesNotMatch(await panel.innerHTML(),/SQL error|\/private\/fixture/);
+  const manual=panel.getByRole('button',{name:'Back up builder content and settings'});
+  assert.equal(await manual.isDisabled(),scenario==='pending');
+  if(scenario==='paged')assert.match(await panel.getByRole('navigation',{name:'Backup history pages'}).getByRole('status').innerText(),/Showing backups 1–10 of 23/);
+ }
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const filter=page.getByRole('form',{name:'Filter backup history'});
+ const select=filter.getByLabel('Backup status');
+ assert.deepEqual(await select.locator('option').allTextContents(),['All statuses','Completed','Failed','Queued or running','Has a saved restore request']);
+ await select.press('End');assert.equal(await select.inputValue(),'restore-request');
+ const apply=filter.getByRole('button',{name:'Filter backups'});
+ await apply.focus();await apply.and(page.locator(':focus')).waitFor({state:'visible'});
+ await Promise.all([page.waitForURL(origin+'/services/10?backup_status=restore-request#backup-history',{waitUntil:'commit'}),page.keyboard.press('Enter')]);
+ await page.getByText('2 of 23 saved backups have a saved restore request.').waitFor({state:'visible'});
+ assert.equal(await filter.getByLabel('Backup status').inputValue(),'restore-request');
+ assert.deepEqual(await page.locator('[id^="backup-record-"]').evaluateAll(rows=>rows.map(row=>row.id)),['backup-record-41','backup-record-38']);
+ assert.equal(await page.locator('#restore-request-8').count(),0);
+ assert.equal(requests.filter(path=>path.startsWith('/services/10')).length,6);
+ assert.deepEqual(failures,[]);
+});

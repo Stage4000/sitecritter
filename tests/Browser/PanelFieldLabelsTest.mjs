@@ -39,6 +39,7 @@ async function open(t, entry, width = 390, { javaScriptEnabled = false, expandDe
         if (url.pathname === '/assets/media-descriptions.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/media-descriptions.css', import.meta.url))});
         if (url.pathname === '/assets/site-connection.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/site-connection.css', import.meta.url))});
         if (url.pathname === '/assets/article-body.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/article-body.css', import.meta.url))});
+        if (url.pathname === '/assets/member-downloads.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/member-downloads.css', import.meta.url))});
         if (url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/paid-member-workspace.css', import.meta.url))});
         if (url.pathname === '/assets/builder-sections.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/builder-sections.css', import.meta.url))});
         if (['/assets/website-directory.css', '/assets/saved-page-preview.css', '/assets/block-studio.css', '/assets/media-library.css', '/assets/customer-directory.css',

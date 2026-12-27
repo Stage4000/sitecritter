@@ -31,3 +31,18 @@
     .topic-draft, .topic-review-card, .topic-review, .topic-catalog a { border-color: CanvasText; }
     .article-form .topic-check input { forced-color-adjust: auto; }
 }
+
+/* Keep the native topic review and its nested planning notices legible
+   when text enlargement leaves less space than the viewport suggests. */
+.article-topics-workspace { container: topic-workspace / inline-size; }
+@container topic-workspace (max-width: 22rem) {
+    .topic-catalog, .topic-drafts { grid-template-columns: minmax(0, 1fr); }
+}
+@container topic-workspace (max-width: 10rem) {
+    .topic-draft, .topic-destination, .topic-review, .topic-review-card { padding-inline: 8px; }
+    .topic-review-card .article-notice { padding-inline: 6px; }
+    .article-form .topic-check { gap: 8px; }
+}
+@container topic-workspace (max-width: 8rem) {
+    .article-form .topic-draft .topic-check { display: grid; align-items: start; }
+}

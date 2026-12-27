@@ -302,9 +302,13 @@ final class BlogController
             && (new BlogCheckedPublication($this->app))->available($customer, $service)) {
             $releaseReviewPath = '/services/' . $service . '/articles/' . $article . '/release';
         }
-        return $this->app->render('customer/article-time-preview', $context + [
+        // The rendering boundary consumes named values only.
+        /** @var array<string,mixed> $viewContext */
+        $viewContext = array_filter($context, static fn (int|string $key): bool => is_string($key), ARRAY_FILTER_USE_KEY);
+        return $this->app->render('customer/article-time-preview', $viewContext + [
             'localTime' => $localTime, 'timezone' => $timezone, 'timezones' => $zones,
             'timeResult' => $result, 'notice' => $notice,
+            'recordedOffset' => \App\Services\BlogPublicationTimePreview::recordedOffsetSeconds($plan['localTime'] ?? null, $planUtc),
             'planElapsed' => $planUtc !== null && $planUtc <= $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'planActionsAllowed' => $status !== 503,
             'releaseReviewPath' => $releaseReviewPath,
