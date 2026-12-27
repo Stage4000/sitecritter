@@ -10,6 +10,7 @@ use RuntimeException;
  * Correct existing default descriptions; all file, page and release data stays separate.
  *
  * @psalm-type Context = array{service:array{id:int,name:string},website:array{id:int,name:string},canEdit:true,workspaceSection:'media'}
+ * @phpstan-type Context = array{service:array{id:int,name:string},website:array{id:int,name:string},canEdit:true,workspaceSection:'media'}
  * @psalm-type AssetRow = array{id:int,website_id:int,original_name:string,stored_name:string,mime_type:string,size_bytes:string,public_path:string,alt_text:?string}
  * @psalm-type ReviewRow = array{id:int,digest:string,before:?string,value:string,name:string,path:string,available:bool,changed:bool}
  */

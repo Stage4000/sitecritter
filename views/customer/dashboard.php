@@ -15,7 +15,7 @@ if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope inst
     [$invoicesNeedingPayment, $isNewWorkspace, $keepSearch, $label, $mailbox_metrics] = $scope('invoicesNeedingPayment', 'isNewWorkspace', 'keepSearch', 'label', 'mailbox_metrics');
     [$matchedServiceCount, $matchesService, $name, $nextAction, $nextStep] = $scope('matchedServiceCount', 'matchesService', 'name', 'nextAction', 'nextStep');
     [$notification, $notifications, $otherServices, $page, $params] = $scope('notification', 'notifications', 'otherServices', 'page', 'params');
-    [$recentDesigns] = $scope('recentDesigns');
+    [$recentDesigns, $workQueues] = $scope('recentDesigns', 'workQueues');
     [$path, $primaryLinks, $query, $returnState, $savedSetup] = $scope('path', 'primaryLinks', 'query', 'returnState', 'savedSetup');
     [$sectionId, $sectionServices, $sectionTitle, $service, $serviceBase] = $scope('sectionId', 'sectionServices', 'sectionTitle', 'service', 'serviceBase');
     [$serviceGroups, $serviceId, $serviceParams, $serviceSearch, $serviceSearchParams] = $scope('serviceGroups', 'serviceId', 'serviceParams', 'serviceSearch', 'serviceSearchParams');
@@ -77,6 +77,7 @@ $matchesService = static fn (array $service): bool => DashboardServiceSearch::ma
         || DashboardWebsiteFilter::bucket($service['status'] ?? null) === $websiteStatus);
 $visibleWebsites = array_filter($websiteServices, $matchesService);
 $directOwner = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession();
+$waitingSites = $directOwner ? ($workQueues['sites'] ?? []) : [];
 $recentPages = $directOwner ? ($recentDesigns ?? \App\Services\DashboardRecentPages::forWebsites($visibleWebsites)) : [];
 $matchedServiceCount = count(array_filter($services, $matchesService));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
@@ -95,7 +96,7 @@ $isNewWorkspace = !$inCustomerSupport && $services === [] && $invoices === [] &&
     && empty($notifications) && $invoiceParams === [] && $invoiceFilter['notice'] === '' && $serviceParams === []
     && empty($checkoutReturn['payment']);
 ?>
-<link rel="stylesheet" href="/assets/dashboard-billing.css">
+<link rel="stylesheet" href="/assets/dashboard-billing.css?v=subscription-reflow-20261225">
 <?php
 if (!$inCustomerSupport) {
     require __DIR__ . '/partials/dashboard-home-style.php';
@@ -150,6 +151,9 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
     </header>
     <?php if (!$inCustomerSupport): ?>
         <nav class="site-dashboard-tabs" aria-label="Dashboard shortcuts">
+            <?php if ($waitingSites !== []): ?>
+                <a href="#needs-review">Needs review</a>
+            <?php endif; ?>
             <a href="#services">Services</a>
             <a href="#subscriptions">Subscriptions</a>
             <a href="#invoices">Invoices</a>
@@ -191,6 +195,9 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
             <?php endif; ?>
         </div>
         <?php endif; ?>
+    <?php endif; ?>
+    <?php if ($directOwner): ?>
+        <?php require __DIR__ . '/partials/dashboard-work-queues.php'; ?>
     <?php endif; ?>
     <?php if ($recentPages !== []): ?>
         <?php require __DIR__ . '/partials/dashboard-recent-pages.php'; ?>
@@ -614,28 +621,35 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
             </div>
 
             <?php if (!$inCustomerSupport): ?>
-            <div class="card table-card mt-4">
+            <section class="card table-card mt-4 site-dashboard-updates" aria-labelledby="updates">
                 <div class="card-body">
                     <div class="site-dashboard-service-head mb-3">
                         <h2 class="h5 mb-0" id="updates" tabindex="-1">Recent updates</h2>
                         <a class="site-link" href="/account">Account settings</a>
                     </div>
-                    <div class="vstack gap-3">
-                        <?php if (!$notifications): ?>
-                            <p class="text-muted mb-0">No recent notifications.</p>
-                        <?php endif; ?>
-                        <?php foreach ($notifications as $notification): ?>
-                            <div class="border rounded p-3 site-dashboard-record">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div class="fw-semibold"><?= e($notification['subject']) ?></div>
-                                    <div class="small text-muted"><?= e((string) $notification['created_at']) ?></div>
-                                </div>
-                                <div class="small text-muted"><?= e($notification['message']) ?></div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <?php if (!$notifications): ?>
+                        <p class="text-muted mb-0">No recent notifications.</p>
+                    <?php else: ?>
+                        <ul class="list-unstyled vstack gap-3 mb-0" role="list">
+                            <?php foreach ($notifications as $notification): ?>
+                                <?php $notificationTime = \App\Support\SavedTimestamp::parse($notification['created_at'] ?? null)
+                                    ?->setTimezone(new DateTimeZone('UTC')); ?>
+                                <li class="border rounded p-3 site-dashboard-record">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2" style="overflow-wrap:anywhere">
+                                        <h3 class="h6 mb-0" style="min-width:0"><bdi><?= e($notification['subject']) ?></bdi></h3>
+                                        <?php if ($notificationTime !== null): ?>
+                                            <time class="small text-muted" datetime="<?= e($notificationTime->format(DATE_ATOM)) ?>"><?= e($notificationTime->format('M j, Y · g:i:s A') . ' UTC') ?></time>
+                                        <?php else: ?>
+                                            <span class="small text-muted">Time not recorded</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <p class="small text-muted mb-0" style="white-space:pre-wrap;overflow-wrap:anywhere"><?= e($notification['message']) ?></p>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
                 </div>
-            </div>
+            </section>
             <?php endif; ?>
         </div>
         <?php endif; ?>

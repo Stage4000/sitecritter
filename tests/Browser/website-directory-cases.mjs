@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {registerSavedPageCases} from './website-saved-page-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -57,6 +58,7 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
             return route.abort();
         }
         const response = await fixture({path: url.pathname + url.search});
+        if (response.writes !== 0) errors.push('Unexpected write while browsing ' + url.pathname);
         if (url.pathname.endsWith('/preview')) {
             previews.push({url: url.href, status: response.status, headers: response.headers, referrer: request.headers().referer});
         }
@@ -90,6 +92,7 @@ async function fits(page) {
 }
 
 export function registerDirectoryCases(browser) {
+    registerSavedPageCases({browser, directory, origin, fits});
     for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light'], [1440, 'dark']]) {
         test('Dashboard recent designs switch sites, inspect three widths and resume the right editor at ' + width, async t => {
             const {page, dialog, previews, fixture} = await directory(t, browser(), {width, theme});
@@ -179,6 +182,58 @@ export function registerDirectoryCases(browser) {
             assert.equal(await recent.getByRole('link', {name: /Edit page Home West Pier Surf/}).getAttribute('href'),
                 '/services/9/builder/pages/3#design');
             assert.deepEqual(previews, []);
+            await fits(page);
+        });
+    }
+
+    for (const [width, engagement] of [[390, 'focused older link'], [1440, 'opened disclosure'], [320, 'focused first link']]) {
+        test('Dashboard recent designs keep an already used native list after a delayed module: ' + engagement, async t => {
+            const {page, previews, fixture} = await directory(t, browser(), {width, theme: 'dark'});
+            let capture, release;
+            const waiting = new Promise(resolve => {capture = resolve;});
+            const gate = new Promise(resolve => {release = resolve;});
+            await page.route('**/assets/dashboard-recent-pages.js?**', async route => {
+                capture();
+                await gate;
+                await route.fulfill({contentType: 'text/javascript',
+                    body: readFileSync(new URL('../../public/assets/dashboard-recent-pages.js', import.meta.url))});
+            }, {times: 1});
+            await page.goto(origin + '/dashboard', {waitUntil: 'commit'});
+            await waiting;
+            const recent = page.getByRole('region', {name: 'Recently updated pages'});
+            const disclosure = recent.locator('summary');
+            const first = recent.getByRole('link', {name: /Edit page Wedding enquiries/});
+            const older = recent.getByRole('link', {name: /Edit page Home West Pier Surf/});
+            let focused = first;
+            if (engagement !== 'focused first link') {
+                await disclosure.press('Space');
+                await older.waitFor();
+                if (engagement === 'focused older link') focused = older;
+                else focused = page.locator('a:visible').first();
+            }
+            try {
+                await focused.focus();
+                assert.equal(await focused.evaluate(el => el === document.activeElement), true);
+                if (engagement === 'opened disclosure') {
+                    assert.equal(await focused.evaluate(el => !!el.closest('.dashboard-recent')), false);
+                }
+            } finally {
+                release();
+                await page.waitForLoadState('load');
+            }
+            assert.equal(await focused.evaluate(el => el === document.activeElement), true, 'Late enhancement must not remove the active native control');
+            assert.equal(await recent.locator('.dashboard-recent-board').isHidden(), true);
+            if (engagement !== 'focused first link') {
+                assert.equal(await recent.locator('details').evaluate(el => el.open), true);
+                assert.equal(await older.getAttribute('href'), '/services/9/builder/pages/3#design');
+                assert.equal(await recent.getByRole('link').count(), 6);
+            } else {
+                assert.equal(await first.getAttribute('href'), '/services/10/builder/pages/2#design');
+                assert.equal(await recent.locator('details').evaluate(el => el.open), false);
+            }
+            assert.deepEqual(previews, []);
+            assert.equal((await fixture({path: '/dashboard'})).writes, 0);
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
             await fits(page);
         });
     }
@@ -350,6 +405,66 @@ export function registerDirectoryCases(browser) {
             await fits(page);
         });
     }
+
+    test('Website directory keeps focused search and draft controls across compact resize', async t => {
+        const {page, cards, previews, fixture} = await directory(t, browser(), {width: 390, saveData: true});
+        await page.goto(origin + '/websites');
+        const toggle = page.getByRole('button', {name: 'Find & filter'});
+        const search = page.getByRole('searchbox');
+        const tool = page.getByLabel('Open in', {exact: true});
+        await toggle.waitFor();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        await page.setViewportSize({width: 1440, height: 980});
+        await search.waitFor();
+        await search.fill('Fern');
+        await tool.selectOption('messages');
+        await search.focus();
+        await page.setViewportSize({width: 390, height: 980});
+        await toggle.waitFor();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+        assert.equal(await search.evaluate(input => input === document.activeElement), true);
+        assert.equal(await search.inputValue(), 'Fern');
+        assert.equal(await tool.inputValue(), 'messages');
+        assert.equal(await cards.getByRole('article').count(), 7, 'No search submitted during resize');
+        await fits(page);
+        await search.press('Enter');
+        await page.waitForURL(url => url.searchParams.get('q') === 'Fern' && url.searchParams.get('tool') === 'messages');
+        await page.locator('#website-results:focus').waitFor({state: 'attached'});
+        assert.equal(await cards.getByRole('article').count(), 1);
+        assert.equal(await cards.getByRole('link', {name: /Messages/}).getAttribute('href'), '/services/10/forms');
+        assert.deepEqual(previews, []);
+        assert.equal((await fixture({path: '/websites'})).writes, 0);
+    });
+
+    test('Website directory replaces a hidden compact toggle focus without stealing unrelated focus', async t => {
+        const {page, cards, previews} = await directory(t, browser(), {width: 390, theme: 'dark', saveData: true});
+        await page.goto(origin + '/websites');
+        const toggle = page.locator('.directory-toggle');
+        const search = page.getByRole('searchbox');
+        await toggle.waitFor();
+        await toggle.focus();
+        await page.setViewportSize({width: 1440, height: 980});
+        await toggle.waitFor({state: 'hidden'});
+        assert.equal(await search.evaluate(input => input === document.activeElement), true);
+        await page.setViewportSize({width: 390, height: 980});
+        await toggle.waitFor();
+        assert.equal(await search.evaluate(input => input === document.activeElement), true);
+        await toggle.press('Space');
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        const listing = page.locator('.directory-toolbar').getByRole('link', {name: 'List', exact: true});
+        await listing.focus();
+        await page.setViewportSize({width: 1440, height: 980});
+        await toggle.waitFor({state: 'hidden'});
+        assert.equal(await listing.evaluate(link => link === document.activeElement), true);
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        await page.setViewportSize({width: 390, height: 980});
+        await toggle.waitFor();
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'Explicit collapse persists for unrelated focus');
+        assert.equal(await listing.evaluate(link => link === document.activeElement), true);
+        assert.equal(await cards.getByRole('article').count(), 7);
+        assert.deepEqual(previews, []);
+        await fits(page);
+    });
 
     for (const script of [false, true]) {
         test('Website directory native search, filters and layout preserve the selected destination with script=' + script, async t => {

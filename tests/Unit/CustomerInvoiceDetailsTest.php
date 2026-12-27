@@ -76,6 +76,13 @@ return [
             foreach (['Invoice #201','37.19 CAD','Website hosting &lt;North&gt;','Email hosting (2 inboxes)','12.19 CAD','Unpaid','invoice_search=%23201#invoice-201'] as $expected) {
                 test_assert_true(str_contains($body, $expected));
             }
+            test_assert_true(str_contains($body,'class="site-invoice-imprint">SiteCritter</div>'));
+            $pdo->exec("CREATE TABLE platform_public_settings(singleton INTEGER PRIMARY KEY,display_name TEXT);
+                INSERT INTO platform_public_settings VALUES(1,'North & Field <Studio>')");
+            [,,$branded] = $send('/billing/invoices/201');
+            test_assert_true(str_contains($branded,'class="site-invoice-imprint">North &amp; Field &lt;Studio&gt;</div>'));
+            test_assert_true(!str_contains($branded,'North & Field <Studio>'));
+            $pdo->exec('DROP TABLE platform_public_settings');
             test_assert_true(!str_contains($body, 'Saved charges add up to'));
             foreach ([
                 ['12.18','37.18 CAD','0.01 CAD less'],

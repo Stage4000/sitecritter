@@ -24,7 +24,11 @@ after(async () => {
 for (const view of new Set(entries.map(e => e.view))) for (const options of [
     { width: 390, theme: 'light' }, { width: 1440, theme: 'dark' },
     { width: 320, theme: 'dark', native: true, scale: 2 }, { width: 390, theme: 'dark', forced: true },
-]) test(`${view} ${options.width}px ${options.theme}${options.native ? ' 200% no JavaScript' : ''}${options.forced ? ' forced colors' : ''}`, { timeout: 30000 }, async t => {
+    ...['light', 'dark'].flatMap(theme =>
+        [[320,1], [320,2], [390,2], [768,2], [1024,2], [1440,1]]
+            .filter(([width, scale]) => !(theme === 'dark' && width === 320 && scale === 2))
+            .map(([width, scale]) => ({ width, theme, scale, native: true }))),
+]) test(`${view} ${options.width}px ${options.theme}${options.native ? ' ' + (options.scale || 1) * 100 + '% no JavaScript' : ''}${options.forced ? ' forced colors' : ''}`, { timeout: 30000 }, async t => {
     const context = await browser.newContext({ viewport: { width: options.width, height: 950 }, javaScriptEnabled: !options.native,
         colorScheme: options.native ? options.theme : (options.theme === 'light' ? 'dark' : 'light'), forcedColors: options.forced ? 'active' : 'none', reducedMotion: 'reduce' });
     t.after(() => context.close());
@@ -70,6 +74,23 @@ for (const view of new Set(entries.map(e => e.view))) for (const options of [
             if (style.outlineStyle === 'none' || parseFloat(style.outlineWidth) < 2) issues.push('Keyboard focus missing');
             if (!forced && ratio(rgb(style.outlineColor).slice(0, 3), bg(link.parentElement)) < 3) issues.push('Low keyboard focus contrast');
             if (document.documentElement.scrollWidth > innerWidth) issues.push('Horizontal overflow');
+            // A page can have no horizontal scrollbar while ordinary words
+            // wrap mid-word. Inspect actual rendered text rather than scrollWidth.
+            for (const el of root.querySelectorAll('h1,p,a')) {
+                const box = el.getBoundingClientRect();
+                const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                    for (const word of node.textContent.matchAll(/[A-Za-z]{5,}/g)) {
+                        const range = document.createRange();
+                        range.setStart(node, word.index);
+                        range.setEnd(node, word.index + word[0].length);
+                        const rects = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+                        if (!rects.length) continue;
+                        if (rects.some(r => Math.abs(r.top - rects[0].top) > 1)) issues.push('Fragmented word: ' + word[0]);
+                        if (rects.some(r => r.left < box.left - 1 || r.right > box.right + 1 || r.left < 0 || r.right > innerWidth + 1)) issues.push('Clipped word: ' + word[0]);
+                    }
+                }
+            }
             return issues;
         }, !!options.forced);
         reports.push({ view, status: entry.status, ...options, issues });

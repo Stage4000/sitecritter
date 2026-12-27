@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerOrderProgressCases } from './customer-order-progress-cases.mjs';
+import { registerWorkQueueCases } from './customer-work-queues-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -87,6 +88,7 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
 }
 
 registerOrderProgressCases({ test, environment, origin, fit });
+registerWorkQueueCases({ test, environment, origin, fit, capture });
 
 test('dashboard directs a site without a domain to connection and an attached domain to review', async t => {
     const { page } = await environment(t, { width: 390, javascript: false, websiteStates: true });

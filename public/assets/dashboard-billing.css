@@ -189,3 +189,23 @@
         inline-size: 100% !important;
     }
 }
+
+/* A text-enlarged narrow billing card needs its full reading width, not a
+   fixed status pill competing with the plan name and recorded service state. */
+@container dashboard-billing (max-width: 15em) {
+    .site-dashboard-billing-owner > .card > .card-body {
+        padding-inline: min(1.1rem, 2.5vw);
+    }
+    .site-dashboard-billing .site-billing-subscription {
+        padding-inline: min(1rem, 3.75vw) !important;
+    }
+    .site-dashboard-billing .site-billing-subscription > .d-flex {
+        flex-direction: column;
+        gap: .35rem;
+    }
+    .site-dashboard-billing .site-billing-subscription > .d-flex > .status-pill {
+        max-inline-size: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}

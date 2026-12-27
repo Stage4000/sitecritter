@@ -62,6 +62,11 @@ final class ForumCategoryFilters
         return '/services/' . $serviceId . '/forum/categories/' . ($categoryId ?? 'new') . $this->query();
     }
 
+    public function moveUrl(int $serviceId, int $threadId, ?int $before = null, bool $keepCursor = true): string
+    {
+        return '/services/' . $serviceId . '/forum/threads/' . $threadId . '/move' . $this->query($before, $keepCursor);
+    }
+
     private function query(?int $before = null, bool $keepCursor = true): string
     {
         $query = [];

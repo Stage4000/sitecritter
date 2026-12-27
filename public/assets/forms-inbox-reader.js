@@ -89,13 +89,16 @@
             });
         }
 
-        function setList(show) {
+        function setList(show, moveFocus = true) {
             const choosing = compact.matches && show;
             list.hidden = compact.matches && !choosing;
             pane.hidden = choosing;
+            // Visibility belongs to this transition, not a separate CSS
+            // breakpoint that could discard focus before resize runs.
+            toggleList.hidden = !compact.matches;
             toggleList.setAttribute('aria-expanded', String(choosing));
             toggleList.textContent = choosing ? 'Message' : 'List';
-            if (choosing) choices[current].focus();
+            if (choosing && moveFocus) choices[current].focus();
         }
 
         function render(data, entry) {
@@ -236,7 +239,13 @@
             }
         }
 
-        const resize = () => setList(false);
+        const resize = () => {
+            const focused = document.activeElement;
+            // Keep a message choice visible across a breakpoint without
+            // selecting it or replacing the current receipt.
+            setList(compact.matches && list.contains(focused), false);
+            if (!compact.matches && focused === toggleList) choices[current].focus();
+        };
         const close = () => dialog.close();
         get('[data-close]').addEventListener('click', close);
         get('[data-back]').addEventListener('click', back);
