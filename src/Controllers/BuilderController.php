@@ -345,7 +345,7 @@ class BuilderController
         $requestId = $request->input('draft_request_id');
         $requestId = is_string($requestId) && preg_match('/\A[a-f0-9]{32}\z/D', $requestId) === 1 ? $requestId : '';
         $signedIn = $json ? $this->app->auth()->refreshUser() : null;
-        $user = $this->requireCustomer();
+        $user = $this->requireCustomer('Your page changes weren’t saved. Sign in with the same account and check your saved pages before editing again.');
         if ($user instanceof Response) {
             return $json ? $this->draftJson(['ok' => false, 'message' => 'Use this website’s customer account before saving.'], $signedIn === null ? 401 : 403, $requestId) : $user;
         }
@@ -355,7 +355,7 @@ class BuilderController
         $csrf = $request->input('_csrf');
         if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
             if ($json) return $this->draftJson(['ok' => false, 'message' => 'Your session expired. Keep your edits and open a fresh saved copy.'], 419, $requestId);
-            FlashMessages::add('danger', 'Your session expired. Please try again.');
+            FlashMessages::add('danger', 'Your session changed. These edits weren’t saved. Check your account and review the saved draft before editing again.');
             return $this->app->redirect($mode === 'create' ? '/services/' . $serviceId . '/builder' : $editorUrl);
         }
         if ($json && $requestId === '') return $this->draftJson(['ok' => false, 'message' => 'This save request could not be verified. Keep your edits and open a fresh saved copy.'], 400, $requestId);
@@ -835,12 +835,12 @@ class BuilderController
     /**
      * @return array<mixed>|Response
      */
-    private function requireCustomer(): array|Response
+    private function requireCustomer(string $loginPrompt = 'Sign in to continue.'): array|Response
     {
         $user = $this->app->auth()->user();
 
         if (!$user) {
-            FlashMessages::add('warning', 'Sign in to continue.');
+            FlashMessages::add('warning', $loginPrompt);
 
             return $this->app->redirect('/login');
         }
