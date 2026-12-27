@@ -61,7 +61,9 @@ async function openPanelMenu(menu){
 async function chooseAppearance(page,menu,theme){
     const wasOpen=await menu.evaluate(el=>el.open);
     await openPanelMenu(menu);
-    await page.getByLabel('Appearance',{exact:true}).selectOption(theme);
+    const choice=page.getByRole('radiogroup',{name:'Appearance'}).locator('input[value="'+theme+'"]');
+    await choice.press('Space');
+    assert.ok(await choice.isChecked());
     if(!wasOpen)await menu.locator('summary').press('Enter');
 }
 
@@ -100,7 +102,7 @@ for(const mode of Object.keys(links))for(const width of [390,1440]){
             assert.equal(await menu.evaluate(el=>el.contains(document.activeElement)),false,'Closed Menu controls are removed from the tab order');
             assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),false);
             await summary.focus();await openPanelMenu(menu);
-            const appearance=page.getByLabel('Appearance',{exact:true});
+            const appearance=page.getByRole('radiogroup',{name:'Appearance'}).locator('input:checked');
             for(let i=0;i<30&&!await appearance.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
             assert.equal(await appearance.evaluate(el=>el===document.activeElement),true,'Appearance remains keyboard reachable inside the reopened Menu');
         }

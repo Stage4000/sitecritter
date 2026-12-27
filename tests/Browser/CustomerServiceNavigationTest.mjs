@@ -452,7 +452,7 @@ async function readable(page){
 }
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/domain/email keyboard navigation and mailbox identity at ${width}px ${theme}`,async t=>{
     const {page,context}=await environment(t,{width,theme});await page.goto(origin+'/dashboard');
-    assert.equal(await page.getByRole('main').count(),1);await openPanelMenu(page);assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);assert.equal(await page.getByLabel('Appearance',{exact:true}).inputValue(),theme);await fits(page);
+    assert.equal(await page.getByRole('main').count(),1);await openPanelMenu(page);assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);assert.equal(await page.getByRole('radiogroup',{name:'Appearance'}).locator('input:checked').inputValue(),theme);await fits(page);
     const website=page.getByRole('article').filter({has:page.getByRole('heading',{name:'First website',exact:true})});
     await openServiceTools(website);
     await follow(page,website.getByRole('link',{name:'Website setup',exact:true}),origin+'/services/10#website');

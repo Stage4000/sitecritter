@@ -11,7 +11,7 @@ $mixedHosting = $hasBuilder && $hasHostingOnly;
 $capacities = array_unique(array_column($websitePlans, 'storage'));
 sort($capacities, SORT_NUMERIC);
 ?>
-<link rel="stylesheet" href="/assets/public-showcase.css?v=6">
+<link rel="stylesheet" href="/assets/public-showcase.css?v=7">
 <script defer src="/assets/public-showcase.js?v=6"></script>
 <div class="site-home">
     <div class="container">
@@ -26,9 +26,9 @@ sort($capacities, SORT_NUMERIC);
                     <h1 id="home-heading">Your site.<br><span>Block by block.</span></h1>
                     <p class="site-home-lead">Start with a design you like. Add your photos, edit the text and preview your site before you publish.</p>
                 <?php else: ?>
-                    <p class="site-home-eyebrow">SiteCritter accounts</p>
-                    <h1 id="home-heading">Your<br><span>workspace.</span></h1>
-                    <p class="site-home-lead">Sign in to manage your existing services or check which plans are available to your account.</p>
+                    <p class="site-home-eyebrow">SiteCritter · Website management</p>
+                    <h1 id="home-heading">Your website,<br><span>in focus.</span></h1>
+                    <p class="site-home-lead">Follow setup, review invoices and manage your existing services in one place. Sign in to see what’s available to your account.</p>
                 <?php endif; ?>
                 <div class="site-home-actions">
                     <?php if ($websitePlans): ?>
@@ -52,12 +52,40 @@ sort($capacities, SORT_NUMERIC);
                 <?php if ($websitePlans): ?>
                     <p class="site-home-note">Review your plan before you order. <a href="#home-start-heading">See how setup works</a></p>
                 <?php endif; ?>
+                <nav class="home-learn-nav" aria-label="Learn about SiteCritter">
+                    <a href="#field-notes">Blog &amp; tutorials</a>
+                    <a href="#home-faq">FAQ</a>
+                </nav>
             </div>
             <figure class="site-home-illustration" aria-hidden="true">
                 <img class="site-home-scene" src="/assets/scenes/sitecritter-breakthrough-red-v1-512.webp"
                      srcset="/assets/scenes/sitecritter-breakthrough-red-v1-512.webp 512w, /assets/scenes/sitecritter-breakthrough-red-v1-1024.webp 1024w, /assets/scenes/sitecritter-breakthrough-red-v1-1536.webp 1536w"
                      sizes="(min-width: 48rem) 45vw, calc(100vw - 3rem)" width="1536" height="1024" alt="" fetchpriority="high" decoding="async">
             </figure>
+        </section>
+
+        <section class="home-tools" aria-label="Inside your workspace">
+            <div>
+                <p class="site-home-eyebrow">01 · Services</p>
+                <h2>Find the right site.</h2>
+                <p>Open a website from your dashboard to see its setup status and the tools included with your service.</p>
+            </div>
+            <div>
+                <?php if ($hasBuilder): ?>
+                    <p class="site-home-eyebrow">02 · Visual Builder</p>
+                    <h2>Shape a page in sections.</h2>
+                    <p>On a Builder plan, start with a design. Arrange sections, replace example content and review your draft before publishing.</p>
+                <?php else: ?>
+                    <p class="site-home-eyebrow">02 · Setup</p>
+                    <h2>Know what comes next.</h2>
+                    <p>Check the latest recorded setup step. If something needs attention, keep the service reference handy when you ask for help.</p>
+                <?php endif; ?>
+            </div>
+            <div>
+                <p class="site-home-eyebrow">03 · Billing</p>
+                <h2>Trace a charge.</h2>
+                <p>Open an invoice to check what it covers, review the amount due and find the payment status on file.</p>
+            </div>
         </section>
 
         <?php if ($hasBuilder): ?>
@@ -185,6 +213,7 @@ sort($capacities, SORT_NUMERIC);
             </ol>
         </section>
         <?php endif; ?>
+        <?php require __DIR__ . '/public/partials/home-learning.php'; ?>
         <footer class="site-home-footer"><span>SiteCritter · A workspace for your website.</span><a href="/login">Already have an account? Sign in</a></footer>
     </div>
 </div>

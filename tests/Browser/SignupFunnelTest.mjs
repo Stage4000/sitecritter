@@ -121,6 +121,45 @@ for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home
 
 });
 
+for (const [width, theme, javascript] of [[320,'dark',false],[390,'light',true],[768,'dark',true],[1440,'light',false]]) {
+ test('Homepage field notes and FAQ lead to real account recovery at '+width+'px',async t=>{
+  const {page,fixture,requests}=await environment(t,{width,theme,javascript,pilot:'no-runtime'});
+  await fixture({control:'website-inventory'});
+  await page.goto(origin);
+  if(width===320){
+   await page.evaluate(()=>document.documentElement.style.setProperty('font-size','200%','important'));
+   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize),'32px');
+  }
+  const nav=page.getByRole('navigation',{name:'Learn about SiteCritter'});
+  await nav.getByRole('link',{name:'Blog & tutorials'}).press('Enter');
+  await page.waitForURL(origin+'/#field-notes');
+  const notes=page.getByRole('region',{name:'Small changes for a better website.'});
+  assert.equal(await notes.getByRole('article').count(),3);
+  assert.equal(await notes.locator('summary').count(),3);
+  for(const control of await notes.locator('summary').all()){
+   assert.ok(await control.evaluate(el=>el.getBoundingClientRect().height>=44));
+   await control.press('Enter');
+   assert.equal(await control.locator('..').getByRole('listitem').count(),3);
+   assert.ok(await control.evaluate(el=>el===document.activeElement));
+   await noOverflow(page);
+   await control.press('Space');
+   assert.equal(await control.locator('..').getByRole('listitem').count(),0);
+  }
+  await nav.getByRole('link',{name:'FAQ'}).press('Enter');
+  await page.waitForURL(origin+'/#home-faq');
+  const faq=page.getByRole('region',{name:'Before you get started.'});
+  for(const control of await faq.locator('summary').all())await control.press('Enter');
+  assert.match(await faq.innerText(),/does not place an order/);
+  assert.match(await faq.innerText(),/no website plans available for public signup/);
+  assert.equal(await page.locator('.site-home a[href*="plan="],.site-home a[href="#page-designs"]').count(),0);
+  await noOverflow(page);
+  await faq.getByRole('link',{name:'Recover account access'}).press('Enter');
+  await page.waitForURL(origin+'/forgot-password');
+  assert.ok(await page.locator('#recovery-heading').isVisible());
+  assert.equal(requests.filter(request=>request.method==='POST').length,0);
+ });
+}
+
 test('desktop sign-in keeps its form first in keyboard order beside the optional scene',async t=>{
  const {page}=await environment(t,{width:1440,theme:'dark',javascript:false});
  await page.goto(origin+'/login');await noOverflow(page);
@@ -508,18 +547,47 @@ test('password reveal is not shown when JavaScript is unavailable',async t=>{
  }
 });
 
+test('appearance radios follow keyboard and device without submitting the login form', async t => {
+ const {page}=await environment(t,{width:320});
+ await page.goto(origin+'/login');
+ const group=page.getByRole('radiogroup',{name:'Appearance'});
+ const radio=name=>group.getByRole('radio',{name,exact:true});
+ const theme=()=>page.locator('html').getAttribute('data-bs-theme');
+ await radio('Light').focus();
+ await page.keyboard.press('ArrowRight');
+ assert.ok(await radio('System').isChecked());
+ assert.equal(await theme(),'dark');
+ await page.emulateMedia({colorScheme:'light'});
+ await page.waitForSelector('html[data-bs-theme="light"]');
+ await page.keyboard.press('ArrowRight');
+ assert.ok(await radio('Dark').isChecked());
+ assert.ok(await radio('Dark').evaluate(el=>el.matches(':focus-visible')));
+ assert.equal(await theme(),'dark');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('sitecritter:appearance')),'dark');
+ assert.equal(new URL(page.url()).pathname,'/login');
+ assert.ok(await group.evaluate(el=>el.getBoundingClientRect().right<=innerWidth && el.scrollWidth<=el.clientWidth));
+});
+
+test('scriptless login uses the device theme without inactive appearance controls', async t => {
+ const {page}=await environment(t,{width:320,javascript:false,theme:'dark'});
+ await page.goto(origin+'/login');
+ assert.equal(await page.getByRole('radiogroup',{name:'Appearance'}).count(),0);
+ assert.ok(await page.getByRole('button',{name:'Sign in',exact:true}).isVisible());
+ assert.equal(await page.locator('.site-header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 23, 26)');
+});
+
 test('phone sign-in keeps a selected plan and makes the next action visible above the fold', async t => {
  const {page}=await environment(t,{width:390,theme:'dark'});
  await page.goto(origin+'/login?plan=23');
  assert.equal(await page.getByRole('link',{name:'Sign in',exact:true}).count(),0);
  assert.ok(await page.locator('.site-header').evaluate(el => el.getBoundingClientRect().height < 100));
- assert.ok(await page.locator('.site-appearance select').evaluate(select => {
-   const style = getComputedStyle(select);
-   const canvas = document.createElement('canvas').getContext('2d');
-   canvas.font = style.font;
-   const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-   return canvas.measureText(select.selectedOptions[0].textContent).width <= available;
- }), 'the current appearance setting is fully legible');
+ const themes = page.getByRole('radiogroup',{name:'Appearance'});
+ assert.equal(await themes.getByRole('radio',{name:'Dark'}).isChecked(),true);
+ assert.equal(await themes.getByRole('radio').count(),3);
+ assert.ok(await themes.evaluate(group => [...group.querySelectorAll('svg')].every(icon => {
+   const bounds = icon.getBoundingClientRect(), box = group.getBoundingClientRect();
+   return bounds.width >= 20 && bounds.left >= box.left && bounds.right <= box.right && box.right <= innerWidth;
+ })), 'each appearance icon is fully visible');
  assert.ok(await page.getByRole('button',{name:'Sign in',exact:true}).evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
  assert.equal(await page.locator('#login-password').getAttribute('autocomplete'),'current-password');
  assert.equal(await page.getByRole('link',{name:'Forgot your password?'}).getAttribute('href'),'/forgot-password');
@@ -947,7 +1015,7 @@ for(const theme of ['light','dark']) for(const javascript of [true,false]) test(
   await measure('fresh');
   assert.equal(await page.getByRole('link',{name:'Choose Starter',exact:true}).getAttribute('href'),'/register?plan=22');
   assert.equal(await page.getByRole('link',{name:'Choose Your own site',exact:true}).getAttribute('href'),'/register?plan=23');
-  assert.equal(await page.locator('link[href="/assets/public-showcase.css?v=6"]').count(),1);
+  assert.equal(await page.locator('link[href="/assets/public-showcase.css?v=7"]').count(),1);
   if(!javascript){assert.equal(await page.locator('.home-price-tools').isVisible(),false);assert.equal(requests.length,1);continue;}
   const offer=page.getByRole('combobox',{name:'Email estimate',exact:true}),count=page.getByLabel('Inboxes',{exact:true}),capacity=page.getByRole('combobox',{name:'Min. storage',exact:true});
   const visible=page.locator('.site-home-plan:visible'),totals=visible.locator('.home-plan-total');
