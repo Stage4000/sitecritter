@@ -102,6 +102,11 @@ return [
             $body = $part($render, 'body');
             test_assert_true(str_contains($body, 'Customer &lt;One&gt;') && str_contains($body, 'Service 10'));
             test_assert_true(str_contains($body, '/admin/customer-preview/end'));
+            test_assert_same(1, substr_count($body, '<form '));
+            test_assert_same(1, substr_count($body, '<button '));
+            test_assert_true(str_contains($body, 'Read only.') && str_contains($body, 'Services to review'));
+            test_assert_true(!str_contains($body, '<a ') && !str_contains($body, '<script'));
+            test_assert_true(str_contains($body, 'Test plan') && str_contains($body, '2030-01-02'));
             test_assert_true(!str_contains($body, '/billing/checkout') && !str_contains($body, 'private-marker'));
             test_assert_same([10], $details->seen);
 

@@ -96,6 +96,8 @@ class CustomerController
                 'inCustomerSupport' => true,
                 'invoiceFilterInput' => $request->input('invoice_status'),
                 'support_ordering_enabled' => $supportOrdering,
+                'serviceSearch' => $supportOrdering ? DashboardServiceSearch::query($request->input('service_search')) : '',
+                'websiteStatus' => $supportOrdering ? DashboardWebsiteFilter::query($request->input('website_status')) : '',
                 'checkoutReturn' => $checkoutReturn,
                 'services' => $services,
                 'invoices' => $invoices,

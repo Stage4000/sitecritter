@@ -37,6 +37,34 @@ $renderLaunch = static function (array $changes, bool $showServiceInvoices = tru
 };
 
 return [
+    'assisted overview keeps domain and backup history without identity previews or unavailable actions' => static function () use ($renderLaunch): void {
+        $record = ['website' => [
+            'builder_enrolled' => 1, 'publish_status' => 'draft', 'pages' => [], 'site_path' => '/fixture/site',
+            'recent_submissions' => [[
+                'id' => 8, 'submitted_name' => 'Orchid fixture sender',
+                'created_at' => '2026-12-12 12:00:00', 'page_title' => 'Private inquiry',
+            ]],
+        ]];
+        $previous = $_SESSION ?? [];
+        try {
+            foreach ([false, true] as $assisted) {
+                $_SESSION = $assisted ? [\App\Services\CustomerSupportGrants::SESSION_KEY => ['synthetic' => true]] : [];
+                $view = $renderLaunch($record, !$assisted);
+                test_assert_same(1, $view->query('//*[@id="backups"]')->length);
+                test_assert_same(1, $view->query('//*[@id="domains"]')->length);
+                test_assert_same(!$assisted, str_contains($view->evaluate('string(.)'), 'Orchid fixture sender'));
+                test_assert_same(!$assisted, str_contains($view->evaluate('string(.)'), 'Private inquiry'));
+                foreach (['domains', 'domains/search', 'domains/register', 'backups'] as $path) {
+                    test_assert_same($assisted ? 0 : 1, $view->query('//form[@action="/services/71/' . $path . '"]')->length);
+                }
+                if ($assisted) {
+                    test_assert_same(0, $view->query('//form[@method="post"]')->length);
+                }
+            }
+        } finally {
+            $_SESSION = $previous;
+        }
+    },
     'failed website setup offers a service reference without sending or suggesting a DNS switch' => static function () use ($renderLaunch): void {
         $session = $_SESSION ?? [];
         try {
