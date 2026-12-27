@@ -378,7 +378,7 @@ class FormService
         return trim($value);
     }
 
-    private static function previewOpening(string $opening): string
+    public static function previewOpening(string $opening): string
     {
         $truncated = mb_strlen($opening, 'UTF-8') > 120;
         $visible = mb_substr($opening, 0, 120, 'UTF-8');

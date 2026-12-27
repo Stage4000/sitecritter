@@ -319,7 +319,7 @@ async function openMessageNavigation(page) {
 
 registerReaderCases({test, environment, startFixture, checkWidth, inbox});
 registerReviewQueueCases({test, environment, startFixture, checkWidth, checkMessageReturn, inbox, platformOrigin});
-registerMessageDetailCases({test, environment, inbox, platformOrigin});
+registerMessageDetailCases({test, environment, inbox, platformOrigin, contact, submit, openMessageNavigation});
 
 async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

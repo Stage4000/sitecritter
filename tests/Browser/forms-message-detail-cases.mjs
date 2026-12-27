@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export function registerMessageDetailCases({test,environment,inbox,platformOrigin}) {
+export function registerMessageDetailCases({test, environment, inbox, platformOrigin, contact, submit, openMessageNavigation}) {
     for(const theme of ['light','dark']) test('Native saved message detail keeps contact and alert evidence readable at enlarged text '+theme,{timeout:45000},async t=>{
         const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
         await page.emulateMedia({colorScheme:theme});
@@ -111,5 +111,139 @@ export function registerMessageDetailCases({test,environment,inbox,platformOrigi
         assert.deepEqual((await fixture(list)).state,seeded.state);
         assert.ok(methods.every(method=>method==='GET'),'Reading and native return links never submit an inbox or delivery action');
         assert.deepEqual(unexpected,[]);
+    });
+
+    const list = {method:'GET', path:'/services/10/forms', customer:1};
+    const shared = 'sales+events%_@example.test';
+    const historyName = 'Other messages with this email';
+    for (const [width, javascript] of [[320, false], [1440, true]]) {
+        test('Message history finds exact matches across folders from the website by keyboard at ' + width, {timeout:30000}, async t => {
+            const {page, context, fixture, unexpected} = await environment(t, {width, javascript, colorScheme: javascript ? 'light' : 'dark'});
+            const initial = await fixture({...list, seedInbox:true, seedInboxDates:true, seedInboxNames:{27:'Riley', 26:'<b>Sender</b>'},
+                seedInboxEmails:{
+                    28:shared, 27:shared, 26:shared, 25:'sales+eventsXYZ@example.test', 24:shared,
+                    23:'SALES+events%_@example.test', 22:shared, 20:shared, 18:shared, 16:shared,
+                },
+                seedInboxMessages:{28:'Previous booking', 27:'New question', 26:'<img src=x> ' + 'é'.repeat(121) + 'Private tail',
+                    25:'Wildcard match', 23:'Folded match', 21:'Body contains ' + shared},
+                seedInboxPhones:{28:'555-0197'}});
+            const requests = [];
+            context.on('request', request => requests.push([request.method(), request.url()]));
+
+            await page.goto(platformOrigin + '/services/10');
+            const nav = page.getByRole('navigation', {name:'Website navigation', exact:true});
+            await openMessageNavigation(page);
+            await nav.getByRole('link', {name:'Messages', exact:true}).filter({visible:true}).press('Enter');
+            await page.getByRole('searchbox', {name:'Search sender or message'}).fill('Riley');
+            await page.getByRole('button', {name:'Search messages'}).press('Enter');
+            await page.waitForURL(url => url.searchParams.get('q') === 'Riley');
+            await page.locator('#website-message-27').press('Enter');
+            await page.getByRole('heading', {name:'Message from Riley'}).waitFor();
+            assert.doesNotMatch(await page.content(), /Previous booking|555-0197/);
+            const opener = page.getByRole('link', {name:'Messages with this email', exact:true});
+            const [response] = await Promise.all([page.waitForResponse(r => r.url().includes('same_email=recent')), opener.press('Enter')]);
+            assert.equal(response.status(), 200);
+            assert.match(response.headers()['cache-control'], /private, no-store/);
+            assert.equal(response.headers()['referrer-policy'], 'no-referrer');
+            const panel = page.getByRole('region', {name:historyName});
+            await panel.waitFor();
+            const matches = panel.getByRole('list', {name:'Matching messages'}).getByRole('link');
+            const destinations = () => matches.evaluateAll(links => links.map(link => link.getAttribute('href')));
+            assert.deepEqual(await destinations(), ['26','28?view=archived','24','22','20'].map(id => list.path + '/' + id));
+            assert.match(await matches.nth(1).innerText(), /Archive · Needs review/);
+            assert.equal(await matches.first().locator('strong').textContent(), '<b>Sender</b>');
+            assert.match(await matches.first().innerText(), /<img src=x> é+…/);
+            assert.doesNotMatch(await panel.innerText(), /Private tail|New question|Wildcard match|Folded match|Body contains|555-0197/);
+            assert.equal(await panel.locator('img, form, input').count(), 0);
+            assert.equal(await page.evaluate(() => document.activeElement.id), 'address-history');
+            for (const [viewport, scale] of [[320,200], [768,200], [768,100], [width,100]]) {
+                await page.setViewportSize({width:viewport, height:950});
+                await page.evaluate(size => document.documentElement.style.fontSize = size + '%', scale);
+                const fits = await panel.evaluate(root => document.documentElement.scrollWidth <= innerWidth
+                    && [root,...root.querySelectorAll('a')].every(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height >= 44));
+                assert.ok(fits, 'History fits at ' + viewport + ' and ' + scale + '%');
+            }
+
+            const [archived] = await Promise.all([context.waitForEvent('page'), matches.nth(1).press('Enter')]);
+            await archived.getByRole('link', {name:'Back to archive'}).waitFor();
+            assert.equal(await archived.locator('.message-body').innerText(), 'Previous booking');
+            assert.equal(await archived.evaluate(() => window.opener === null), true);
+            await archived.close();
+            await panel.getByRole('link', {name:'Older matches'}).press('Enter');
+            await page.waitForURL(url => url.searchParams.get('same_email') === '20');
+            assert.deepEqual(await destinations(), [18,16].map(id => list.path + '/' + id));
+            await panel.getByRole('link', {name:'Newest matches'}).press('Enter');
+            await page.waitForURL(url => url.searchParams.get('same_email') === 'recent');
+            await panel.getByRole('link', {name:'Back to original message'}).press('Enter');
+            await page.waitForURL(url => url.hash === '#website-message-heading');
+            assert.equal(await page.evaluate(() => document.activeElement.id), 'website-message-heading');
+            await opener.press('Enter');
+            await page.waitForURL(url => url.hash === '#address-history');
+            await panel.getByRole('link', {name:'Close history'}).press('Enter');
+            await page.waitForURL(url => url.hash === '#message-history-link');
+            assert.equal(await panel.count(), 0);
+            assert.equal(await opener.evaluate(el => document.activeElement === el), true);
+            await page.getByRole('link', {name:'Back to messages', exact:true}).press('Enter');
+            await page.waitForURL(url => url.hash === '#website-message-27' && url.searchParams.get('q') === 'Riley');
+            assert.ok(requests.every(([method,url]) => method === 'GET' && !url.includes('sales')));
+            assert.deepEqual((await fixture(list)).state, initial.state);
+            assert.deepEqual(unexpected, []);
+        });
+    }
+
+    test('Message history reconnects a new enquiry with an archived and reviewed public submission', async t => {
+        const {page, context, fixture, submissions, unexpected} = await environment(t, {width:390, javascript:false});
+        await page.goto(contact);
+        assert.equal(await submit(page, 'Riley Park', 'Can you pencil us in for December?'), 200);
+        const owner = await context.newPage();
+        await owner.goto(inbox);
+        await owner.getByRole('link', {name:/Riley Park/}).press('Enter');
+        await owner.getByRole('button', {name:'Mark as reviewed', exact:true}).press('Enter');
+        await owner.getByRole('button', {name:'Mark as needing review'}).waitFor();
+        await owner.getByRole('button', {name:'Archive message', exact:true}).press('Enter');
+        await owner.getByText('This message is saved in your archive.').waitFor();
+
+        await page.goto(contact);
+        assert.equal(await submit(page, 'Riley', 'Can we add film portraits?'), 200);
+        assert.equal(submissions.length, 2);
+        await owner.getByRole('link', {name:'Back to messages', exact:true}).press('Enter');
+        await owner.getByRole('link', {name:/Riley/}).press('Enter');
+        await owner.getByRole('link', {name:'Messages with this email'}).press('Enter');
+        const history = owner.getByRole('region', {name:historyName});
+        const result = history.getByRole('listitem');
+        await result.waitFor();
+        assert.match(await result.innerText(), /Can you pencil us in for December\?/);
+        assert.match(await result.innerText(), /Archive · Reviewed/);
+        assert.equal(await result.getByRole('link').getAttribute('href'), list.path + '/1?view=archived');
+        assert.equal(await owner.locator('.message-body').innerText(), 'Can we add film portraits?');
+        assert.deepEqual((await fixture(list)).state, submissions[1].state);
+        assert.deepEqual(unexpected, []);
+    });
+
+    test('Message history stays off lists, Quick read and delegated sessions and handles removed pages', async t => {
+        const {fixture} = await environment(t, {width:768, javascript:false});
+        const initial = await fixture({...list, seedInbox:true, seedInboxEmails:{25:'invalid',26:'single@example.test'},
+            seedInboxMessages:{27:'A saved enquiry', 28:'Other receipt'}, removedSource:true});
+        const detail = {...list, path:list.path+'/27', queryString:'same_email=recent'};
+        const history = await fixture({...detail, builderEnrolled:false});
+        assert.match(history.body, /Other receipt/);
+        assert.match(history.body, /Previous page/);
+        const reverse = await fixture({...detail, path:list.path+'/28'});
+        assert.match(reverse.body, /A saved enquiry/);
+        assert.match(reverse.body, /Previous page/);
+        for (const change of [{queryString:'same_email[]=recent'}, {queryString:'same_email=0'}, {queryString:'same_email=9223372036854775808'},
+            {queryString:'same_email=recent&review=unknown'}, {supportSession:true}, {path:list.path+'/25'}, {customer:2}, {customer:null}, {administrator:true}]) {
+            const result = await fixture({...detail, ...change});
+            assert.doesNotMatch(result.body, /id="address-history"|Other receipt/);
+            if (change.supportSession || change.path) assert.doesNotMatch(result.body, /message-history-link/);
+        }
+        const reader = await fixture({...detail,server:{HTTP_ACCEPT:'application/vnd.sitecritter.inbox-reader+json', HTTP_X_SITECRITTER_REVISION:'0'}});
+        assert.equal(reader.status, 200);
+        assert.equal(JSON.parse(reader.body).body, 'A saved enquiry');
+        assert.doesNotMatch(reader.body, /Other receipt|same_email/);
+        assert.doesNotMatch((await fixture({...list, queryString:detail.queryString})).body, /id="address-history"|same_email/);
+        assert.match((await fixture({...detail, path:list.path+'/26'})).body, /No other messages use this exact address/);
+        assert.match((await fixture({...detail, queryString:'same_email=1'})).body, /No older matches/);
+        assert.deepEqual((await fixture(list)).state, initial.state);
     });
 }

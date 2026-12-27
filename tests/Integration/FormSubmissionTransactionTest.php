@@ -41,6 +41,24 @@ try {
     test_assert_same('Stored receipt',$app->forms()->submit(20,30,$request));
     foreach($tables as $table){test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());}
     test_assert_same(false,$pdo->inTransaction());echo "[PASS] MariaDB receipt submission event audit commit together\n";$passed++;
+    $pdo->beginTransaction();
+    try {
+        $anchor = (int)$pdo->query('SELECT id FROM website_form_submissions')->fetchColumn();
+        $pdo->exec("INSERT INTO website_form_submissions
+            (website_id,page_id,submitted_name,submitted_email,submitted_message,created_at)
+            VALUES (20,30,'Exact','fixture@example.invalid','An earlier question',NOW()),
+                (20,30,'Uppercase','Fixture@example.invalid','Different bytes',NOW()),
+                (20,30,'Trailing space','fixture@example.invalid ','Padded address',NOW()),
+                (20,30,'Earlier','fixture@example.invalid','Older question','2020-01-01 00:00:00')");
+        $history = App\Services\FormInboxHistory::read($pdo, 1, 10, 20, $anchor, 'fixture@example.invalid', null);
+        test_assert_same(['Exact', 'Earlier'], array_column($history->messages, 'name'));
+        $older = App\Services\FormInboxHistory::read($pdo, 1, 10, 20, $anchor, 'fixture@example.invalid', $history->messages[0]['id']);
+        test_assert_same(['Earlier'], array_column($older->messages, 'name'));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] MariaDB message history keeps address matches exact under the website collation\n";
+    $passed++;
     $pdo->exec("UPDATE form_delivery_intents SET state='unknown'");
     $problem=$app->forms()->workspace(1,10,alertAttention:true);
     test_assert_same(['inbox'=>1,'archive'=>0],$problem['alertAttentionCounts']);
