@@ -169,6 +169,9 @@
     text-wrap: balance;
 }
 .dashboard-home .site-dashboard-welcome div > p:last-child { font-size: 1rem; max-inline-size: 46ch; }
+.site-dashboard-welcome .welcome-layout { display: none; }
+.site-dashboard-welcome .kept-design:not([hidden]) ~ p .welcome-plan { display: none; }
+.site-dashboard-welcome .kept-design:not([hidden]) ~ p .welcome-layout { display: inline; }
 .dashboard-home .site-dashboard-welcome-art { justify-self: center; max-inline-size: min(22rem, 85%); }
 .dashboard-guide { margin-block: 1.6rem; }
 .dashboard-guide h2 { font-size: 1.16rem; font-weight: 680; margin-block-end: .9rem; }
