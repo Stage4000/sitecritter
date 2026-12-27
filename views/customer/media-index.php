@@ -10,7 +10,7 @@ if (($template ?? null) === 'customer/media-index' && isset($scope) && $scope in
     [$siteNavLabel, $siteNavOwnerModule, $siteNavPath, $siteNavRequiresBuilder, $siteNavSection] = $scope('siteNavLabel', 'siteNavOwnerModule', 'siteNavPath', 'siteNavRequiresBuilder', 'siteNavSection');
     [$siteNavigationBase, $siteNavigationCurrent, $siteNavigationGroupLinks, $siteNavigationGroups, $siteNavigationItems] = $scope('siteNavigationBase', 'siteNavigationCurrent', 'siteNavigationGroupLinks', 'siteNavigationGroups', 'siteNavigationItems');
     [$siteNavigationLinks, $siteNavigationSection, $usageBack, $usageQuery, $usedOn] = $scope('siteNavigationLinks', 'siteNavigationSection', 'usageBack', 'usageQuery', 'usedOn');
-    [$placementPhoto, $usageCount] = $scope('placementPhoto', 'usageCount');
+    [$placementPhoto, $usageCount, $gallery] = $scope('placementPhoto', 'usageCount', 'gallery');
     [$usageIncomplete, $usagePageCount, $usageUrl] = $scope('usageIncomplete', 'usagePageCount', 'usageUrl');
     [$website, $workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord] = $scope('website', 'workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord');
     [$workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
@@ -34,10 +34,13 @@ if ((isset($afterImages) || isset($imageId)) && isset($assets[0]) && (int) $asse
     $reviewQuery['before'] = (int) $assets[0]['id'] + 1;
 }
 $descriptionLink = $mediaBase . '/descriptions' . ($reviewQuery !== [] ? '?' . http_build_query($reviewQuery, '', '&', PHP_QUERY_RFC3986) : '');
+$gallery = $gallery ?? '';
 $pageQuery = $filters;
+if ($gallery !== '') { $pageQuery['gallery'] = $gallery; }
 if ($picker) { $pageQuery['pick'] = '1'; }
 if ($nativeProduct !== null) { $pageQuery['native_product'] = (int) $nativeProduct['id']; }
 $freshMedia = $mediaBase . ($nativeProduct !== null ? '?native_product=' . (int) $nativeProduct['id'] : ($picker ? '?pick=1' : ''));
+if ($gallery !== '') { $freshMedia .= '?gallery=' . $gallery; }
 $newestMedia = $pageQuery === [] ? $mediaBase : $mediaBase . '?' . http_build_query($pageQuery, '', '&', PHP_QUERY_RFC3986);
 $builderImageUsage = $builderImageUsage ?? null;
 $usageQuery = $pageQuery;
@@ -231,6 +234,9 @@ if ($builderImageUsage !== null) {
     <form method="get" action="<?= e($mediaBase) ?>" class="media-search" data-media-search role="search" aria-label="Website images">
         <?php if ($picker): ?><input type="hidden" name="pick" value="1"><?php endif; ?>
         <?php if ($nativeProduct !== null): ?><input type="hidden" name="native_product" value="<?= (int) $nativeProduct['id'] ?>"><?php endif; ?>
+        <?php if (!$picker && $nativeProduct === null): ?>
+            <input type="hidden" name="gallery" value="<?= e($gallery) ?>" <?= $gallery === '' ? 'disabled' : '' ?>>
+        <?php endif; ?>
         <label for="media-search" class="visually-hidden">Search image names and descriptions</label>
         <input class="form-control" type="search" id="media-search" name="q" maxlength="120" value="<?= e($search) ?>" placeholder="Search names and descriptions" <?= !empty($searchError) ? 'aria-invalid="true" aria-describedby="media-search-error"' : '' ?>>
         <label for="media-description-filter" class="visually-hidden">Default description</label>
@@ -242,7 +248,7 @@ if ($builderImageUsage !== null) {
         <button class="btn btn-outline-secondary" type="submit" aria-label="Search images">Search</button>
     </form>
     <?php if ($assets !== [] || $filtered): ?>
-        <div class="media-results">
+        <div class="media-results" id="media-results" tabindex="-1">
             <p>
                 <?php if (isset($imageId)): ?>
                     <strong>Existing library image</strong>
@@ -254,7 +260,46 @@ if ($builderImageUsage !== null) {
             <?php if ($filtered || isset($imageId)): ?>
                 <a class="site-link" data-media-page-link href="<?= e($freshMedia) ?>"><?= isset($imageId) ? 'Show all images' : 'Clear search' ?></a>
             <?php endif; ?>
+            <?php if (!$picker && $nativeProduct === null && $assets !== []):
+                // Keep the same page, filters and optional placement report when switching views.
+                $viewQuery = $usageQuery;
+                unset($viewQuery['gallery']);
+                if ($builderImageUsage !== null) { $viewQuery['used_in_builder'] = (int) $builderImageUsage['image_id']; }
+                $viewLink = static function (string $mode, string $target = 'media-results') use ($mediaBase, $viewQuery): string {
+                    if ($mode !== '') { $viewQuery['gallery'] = $mode; }
+                    $query = http_build_query($viewQuery, '', '&', PHP_QUERY_RFC3986);
+                    return $mediaBase . ($query === '' ? '' : '?' . $query) . '#' . $target;
+                };
+            ?>
+                <nav class="media-view" aria-label="Image layout">
+                    <a href="<?= e($viewLink('')) ?>" data-media-view="" <?= $gallery === '' ? 'aria-current="true"' : '' ?>>
+                        <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><path d="M2 3h5v5H2zM2 12h5v5H2zM11 4h7m-7 3h5m-5 6h7m-7 3h5"/></svg>
+                        Details
+                    </a>
+                    <a href="<?= e($viewLink($gallery ?: 'full')) ?>" data-media-view="gallery" <?= $gallery !== '' ? 'aria-current="true"' : '' ?>>
+                        <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><path d="M2 2h6v6H2zM12 2h6v6h-6zM2 12h6v6H2zM12 12h6v6h-6z"/></svg>
+                        Gallery
+                    </a>
+                </nav>
+            <?php endif; ?>
         </div>
+        <?php if (isset($viewLink)):
+            $shapes = [
+                'full' => ['Full', 'Full images'],
+                'banner' => ['Banner', '16:9 center crops'],
+                'square' => ['Square', '1:1 center crops'],
+                'portrait' => ['Portrait', '4:5 center crops'],
+            ];
+        ?>
+            <div class="media-framing" <?= $gallery === '' ? 'hidden' : '' ?>>
+                <nav aria-label="Preview shape">
+                    <?php foreach ($shapes as $mode => [$label, $hint]): ?>
+                        <a href="<?= e($viewLink($mode)) ?>" data-media-view="<?= $mode ?>" data-media-hint="<?= e($hint) ?>" <?= $gallery === $mode ? 'aria-current="true"' : '' ?>><?= $label ?></a>
+                    <?php endforeach; ?>
+                </nav>
+                <p role="status"><span><?= e($shapes[$gallery ?: 'full'][1]) ?></span> · Open a photo for the original.</p>
+            </div>
+        <?php endif; ?>
     <?php endif; ?>
     <?php if ($assets !== [] && ($hasCursor || $nextBefore !== null)): ?>
         <a class="site-link visually-hidden-focusable" data-media-skip href="#media-pages">Skip to image pages</a>
@@ -273,11 +318,12 @@ if ($builderImageUsage !== null) {
             <?php endif; ?>
         </div>
     <?php else: ?>
-        <ul class="media-grid" aria-label="Images on this website">
+        <ul class="media-grid" <?php if ($gallery !== ''): ?>data-gallery="<?= e($gallery) ?>"<?php endif; ?> aria-label="Images on this website">
         <?php foreach ($assets as $asset): ?>
             <li class="media-card" id="media-image-<?= (int) $asset['id'] ?>" tabindex="-1">
                 <?php if ($asset['available']): ?>
                     <a class="media-thumbnail" data-media-preview href="<?= e($mediaBase . '/' . (int) $asset['id'] . '/image') ?>"
+                       <?php if (isset($viewLink) && $asset['alt_text'] !== ''): ?>aria-describedby="media-caption-<?= (int) $asset['id'] ?>"<?php endif; ?>
                        target="_blank" rel="noopener noreferrer" aria-label="Preview image: <?= e((string) $asset['original_name']) ?>">
                         <img src="<?= e($mediaBase . '/' . (int) $asset['id'] . '/image') ?>" alt="" width="320" height="220" loading="lazy" decoding="async">
                         <span class="media-expand" aria-hidden="true">
@@ -286,13 +332,19 @@ if ($builderImageUsage !== null) {
                     </a>
                 <?php else: ?><p class="media-preview-missing">Image preview unavailable</p><?php endif; ?>
                 <h2><?= e((string) $asset['original_name']) ?></h2>
+                <?php if (isset($viewLink)): ?>
+                    <a class="media-photo-details" href="<?= e($viewLink('', 'media-image-' . (int) $asset['id'])) ?>" aria-label="Details for <?= e((string) $asset['original_name']) ?>">
+                        <span><?= e((string) $asset['original_name']) ?></span>
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg>
+                    </a>
+                <?php endif; ?>
                 <p class="media-specs">
                     <?php if (isset($asset['format'], $asset['width'], $asset['height'])): ?>
                         <?= e($asset['format']) ?> · <?= (int) $asset['width'] ?> × <?= (int) $asset['height'] ?> px ·
                     <?php endif; ?>
                     <?= (int) $asset['size_bytes'] < 1024 ? (int) $asset['size_bytes'] . ' bytes' : e(number_format((int) $asset['size_bytes'] / 1024, 1)) . ' KB' ?>
                 </p>
-                <p class="media-caption<?= $asset['alt_text'] === '' ? ' media-caption-blank' : '' ?>"><?= $asset['alt_text'] === '' ? 'No default description' : e((string) $asset['alt_text']) ?></p>
+                <p id="media-caption-<?= (int) $asset['id'] ?>" class="media-caption<?= $asset['alt_text'] === '' ? ' media-caption-blank' : '' ?>"><?= $asset['alt_text'] === '' ? 'No default description' : e((string) $asset['alt_text']) ?></p>
                 <?php if ($picker && $asset['available'] && $asset['public_path'] !== null): ?>
                     <button class="btn btn-primary" type="button" data-media-select disabled data-asset-id="<?= e((string) $asset['id']) ?>" data-asset-path="<?= e($asset['public_path']) ?>" data-asset-name="<?= e((string) $asset['original_name']) ?>" data-asset-alt="<?= e((string) $asset['alt_text']) ?>">Choose this image<span class="visually-hidden">: <?= e((string) $asset['original_name']) ?></span></button>
                 <?php endif; ?>
@@ -361,8 +413,8 @@ if ($builderImageUsage !== null) {
         </dialog>
     <?php endif; ?>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=inspect-download-20261225">
-<script src="/assets/media-picker.js?v=media-interaction-20261225" defer></script>
+<link rel="stylesheet" href="/assets/media-library.css?v=gallery-20261226">
+<script src="/assets/media-picker.js?v=gallery-20261226" defer></script>
 <?php if (!$picker && $nativeProduct === null): ?>
     <link rel="stylesheet" href="/assets/media-photo-queue.css?v=3">
     <script type="module" src="/assets/media-batch-upload.js?v=3"></script>

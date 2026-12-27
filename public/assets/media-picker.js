@@ -91,6 +91,52 @@
         event.preventDefault();
         link.focus();
     });
+    // Native links provide the same layouts without scripts. Change only presentation
+    // in place so comparing crops doesn't lose a search or interrupt an upload.
+    const grid = library.querySelector('.media-grid');
+    const framing = library.querySelector('.media-framing');
+    const gallery = library.querySelector('[data-media-view="gallery"]');
+    const galleryInput = library.querySelector('[data-media-search] input[name="gallery"]');
+    const layouts = library.querySelectorAll('[data-media-view]');
+    const present = (mode, card) => {
+        if (!grid || !framing || !gallery || !galleryInput || (grid.dataset.gallery || '') === mode) return;
+        if (mode) grid.dataset.gallery = mode;
+        else delete grid.dataset.gallery;
+        framing.hidden = !mode;
+        galleryInput.disabled = !mode;
+        galleryInput.value = mode;
+        for (const link of layouts) {
+            const view = link.dataset.mediaView;
+            if (view === mode && mode) framing.querySelector('[role="status"] span').textContent = link.dataset.mediaHint;
+            if (view === mode || (link === gallery && mode)) link.setAttribute('aria-current', 'true');
+            else link.removeAttribute('aria-current');
+        }
+        const withLayout = href => {
+            const url = new URL(href);
+            if (mode) url.searchParams.set('gallery', mode);
+            else url.searchParams.delete('gallery');
+            return url;
+        };
+        if (mode) gallery.href = withLayout(gallery.href);
+        for (const link of library.querySelectorAll('[data-media-page-link], [data-media-uses-link], .media-uses-close')) {
+            link.href = withLayout(link.href);
+        }
+        // History can be unavailable in embedded contexts. Native links still carry the layout.
+        try {
+            const current = withLayout(location.href);
+            if (card) current.hash = card.id;
+            history.replaceState(history.state, '', current);
+        } catch (_) {}
+    };
+    for (const link of library.querySelectorAll('[data-media-view], .media-photo-details')) {
+        link.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) return;
+            event.preventDefault();
+            const card = link.closest('.media-card');
+            present(new URL(link.href).searchParams.get('gallery') || '', card);
+            card?.focus();
+        });
+    }
     // Use the same authorized image route as the thumbnail. The public image
     // address is for placement in a draft, never for inspecting this library.
     const inspector = library.querySelector('[data-media-inspector]');
@@ -202,6 +248,7 @@
                 select.click();
                 return;
             }
+            present('', card);
             const address = card.querySelector('.media-address');
             address.open = true;
             const field = address.querySelector('input[readonly]');

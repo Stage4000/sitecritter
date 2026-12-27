@@ -38,6 +38,10 @@ final class MediaController
                 $invalidSearch ? '' : $search, $before, $filter, $after, $image);
             $nativeProduct = $this->nativeProduct($request, $actor, $service);
             $picker = $request->input('pick') === '1';
+            $gallery = $request->input('gallery', '');
+            if ($picker || $nativeProduct !== null || !in_array($gallery, ['full', 'banner', 'square', 'portrait'], true)) {
+                $gallery = '';
+            }
             $usage = null;
             if ($request->input('used_in_builder') !== null) {
                 if ($picker || $nativeProduct !== null || $invalidSearch) { throw new DomainException('Image placement report unavailable.'); }
@@ -55,7 +59,7 @@ final class MediaController
             }
             return $this->app->render('customer/media-index', $context + [
                 'notice' => '', 'searchError' => $invalidSearch ? 'Use a shorter image name or description to search.' : '',
-                'description' => '', 'picker' => $picker,
+                'description' => '', 'picker' => $picker, 'gallery' => $gallery,
                 'nativeProduct' => $nativeProduct, 'builderImageUsage' => $usage,
                 'beforeImages' => $before, 'afterImages' => $after,
             ], $invalidSearch ? 422 : 200)->withHeaders(self::PRIVATE_HEADERS);
