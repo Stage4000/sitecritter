@@ -81,6 +81,21 @@ final class ArrivalEditions
  [data-builder-block][data-layout="section-facts-fitting-room-preparation-tags"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
  [data-builder-block][data-layout="section-faq-climbing-centre-induction-dossier"] .builder-faq-entries>details:nth-last-child(-n+2):nth-child(odd):not(:last-child){border-block-end:0}
 }
+/* Three panels fill one fold-out. The four-step market checklist keeps its two leaves. */
+[data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child){gap:0;border-block:1px solid var(--av-line)}
+[data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child)>.builder-entry{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:clamp(.75rem,3cqi,1.5rem);border:0;padding-block:clamp(1rem,3cqi,2rem)}
+[data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child)>.builder-entry+.builder-entry{border-block-start:1px solid var(--av-line)}
+[data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child)>.builder-entry::before{font-variant-numeric:tabular-nums;font-size:clamp(1.25rem,4.5cqi,2.6rem);line-height:1.1;letter-spacing:-.04em}
+[data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child) .builder-entry-copy{padding:0;background:transparent}
+[data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child) .builder-entry-copy h3{font-size:clamp(1.15rem,2.1cqi,1.5rem);line-height:1.2;letter-spacing:-.025em;text-wrap:balance;margin:0}
+[data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child) .builder-entry-copy .content-copy{margin-block-start:.7rem;max-width:50ch}
+@container arrival (min-width:44em){
+ [data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child)::after{content:none}
+ [data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child)>.builder-entry{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:clamp(1.4rem,3cqi,2.5rem);padding-inline:clamp(1rem,2.3cqi,1.9rem)}
+ [data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child)>.builder-entry+.builder-entry{border-block-start:0;border-inline-start:1px solid var(--av-line)}
+ [data-builder-block][data-layout="section-process-makers-market-foldout"] .builder-structured-list.row:has(>li:nth-child(3):last-child)>.builder-entry:nth-child(2){background:var(--av-face)}
+}
 CSS;
     }
 }

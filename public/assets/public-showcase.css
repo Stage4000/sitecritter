@@ -726,3 +726,86 @@ html:has(.home-gallery dialog[open]) { overflow: hidden; }
 @media (forced-colors: active) {
     .home-gallery button[aria-pressed="true"] { outline: 3px double Highlight; }
 }
+
+/* Public learning and account orientation remain usable without script. */
+.home-learn-nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.site-home :is(.home-learn-nav, .home-questions) a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--home-accent);
+    font-weight: 650;
+    text-underline-offset: .25em;
+}
+.home-tools, .notes-feature, .notes-lessons, .home-questions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(1.25rem, 3vw, 3rem);
+}
+.home-tools {
+    margin-block-end: 2rem;
+    padding-block: 2rem;
+    border-block: 1px solid var(--home-edge);
+}
+.home-tools h2, .notes-lessons h3 { font-size: clamp(1.3rem, 2vw, 1.6rem); }
+.site-home :is(.home-tools, .home-notes) .site-home-eyebrow { margin-block-end: .6rem; }
+:is(.home-tools, .home-notes, .home-questions) p:not(.site-home-eyebrow),
+.home-notes li { max-inline-size: 62ch; color: var(--home-muted); line-height: 1.65; margin-block-end: 0; }
+.home-notes { padding-block: clamp(2rem, 5vw, 4.5rem); }
+.home-notes h2, .home-questions h2 { max-inline-size: 20ch; text-wrap: balance; }
+.notes-feature {
+    align-items: center;
+    padding: clamp(1.25rem, 4vw, 3rem);
+    background: var(--home-surface);
+    border: 1px solid var(--home-edge);
+    border-radius: 1.5rem;
+}
+.notes-feature h3 { max-inline-size: 17ch; font-size: clamp(1.8rem, 3.5vw, 3rem); line-height: 1.1; }
+.notes-art {
+    background: radial-gradient(circle, color-mix(in srgb, var(--home-accent) 27%, transparent) 1px, transparent 1.5px) 0 0 / 14px 14px, var(--home-soft);
+    border-radius: 45% 1rem 45% 1rem;
+}
+.notes-art img { display: block; inline-size: 100%; block-size: auto; }
+.notes-lessons { margin-block-start: 2rem; }
+.notes-lessons article { display: flex; flex-wrap: wrap; gap: 1rem; }
+.notes-lessons article > div { flex: 1 1 14rem; min-inline-size: 0; }
+.lesson-mark { color: var(--home-accent); stroke: currentColor; fill: var(--home-soft); stroke-width: 2.3; stroke-linecap: round; }
+.home-notes details { margin-block-start: .65rem; }
+.home-notes ol { margin: 0; padding-inline-start: 1.4rem; }
+.home-notes li { margin-block: .75rem; }
+.home-notes li::marker { font-weight: 700; color: var(--home-accent); }
+.site-home :is(.home-notes, .home-questions) summary {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    min-block-size: 44px;
+    padding-block: .5rem;
+    color: var(--home-accent);
+    font-weight: 700;
+    cursor: pointer;
+}
+.site-home :is(.home-notes, .home-questions) summary::-webkit-details-marker { display: none; }
+.site-home :is(.home-notes, .home-questions) summary::after {
+    content: "";
+    flex: none;
+    inline-size: .5rem;
+    block-size: .5rem;
+    border-block-end: 2px solid;
+    border-inline-end: 2px solid;
+    transform: translateY(-25%) rotate(45deg);
+}
+.site-home :is(.home-notes, .home-questions) details[open] summary::after { transform: translateY(25%) rotate(225deg); }
+.site-home :is(.home-notes, .home-questions) summary:hover { text-decoration: underline; text-underline-offset: .25em; }
+.site-home :is(.home-notes, .home-questions, .home-learn-nav) :focus-visible { outline: 3px solid var(--home-accent); outline-offset: 3px; }
+.home-questions { border-block-start: 1px solid var(--home-edge); padding-block: 3rem; }
+.home-questions h2 { font-size: clamp(1.85rem, 3vw, 2.5rem); }
+.home-questions details { padding-block: .5rem; border-block-end: 1px solid var(--home-edge); }
+.home-questions details[open] { padding-block-end: 1rem; }
+.site-home .home-questions summary { justify-content: space-between; font-size: 1.125rem; color: var(--home-ink); padding-inline-end: .25rem; }
+@media (min-width: 48rem) {
+    .home-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .home-tools > div + div { border-inline-start: 1px solid var(--home-edge); padding-inline-start: clamp(1rem, 2.5vw, 2.5rem); }
+    .notes-feature { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+    .notes-lessons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .home-questions { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}

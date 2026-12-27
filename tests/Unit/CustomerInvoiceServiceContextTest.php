@@ -90,6 +90,19 @@ return [
                     (2,202,'Saved adjustment','-10.81'),
                     (3,205,'Waived private line','19.00'), (4,208,'Other customer line','19.00');
                 SQL);
+            // Without email, an active site triggers the optional plan lookup. This
+            // invoice fixture intentionally has no product description or prices.
+            $pdo = $app->db()->pdo();
+            $pdo->beginTransaction();
+            try {
+                $pdo->exec('DELETE FROM services WHERE id = 11');
+                (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
+                test_assert_same(false, $app->data['can_browse_business_email']);
+                test_assert_same([10], array_column($app->data['services'], 'id'));
+                test_assert_same([207, 205, 204, 203, 202, 201], array_column($app->data['invoices'], 'id'));
+            } finally {
+                $pdo->rollBack();
+            }
             (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
             $invoices = array_column($app->data['invoices'], null, 'id');
             test_assert_same([207, 205, 204, 203, 202, 201], array_keys($invoices));

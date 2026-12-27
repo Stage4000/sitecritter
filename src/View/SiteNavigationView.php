@@ -7,12 +7,27 @@ namespace App\View;
 final class SiteNavigationView
 {
     /** @param array<mixed>|null $actor */
+    public static function isDirectVisit(?array $actor): bool
+    {
+        return !isset($actor['support_mode']) && \App\Services\PlatformSuperAdmin::isDirectSession();
+    }
+
+    /** Help sessions can follow overview fragments, the Builder and statistics. The router enforces access.
+     * @param array<mixed>|null $actor
+     */
+    public static function offersPath(?array $actor, string $path): bool
+    {
+        return $path === '' || str_starts_with($path, '#')
+            || in_array($path, ['/builder', '/statistics'], true) || self::isDirectVisit($actor);
+    }
+
+    /** @param array<mixed>|null $actor */
     public static function switchLink(int $id, ?string $type, ?array $actor, string $section): string
     {
         $roles = (array) ($actor['roles'] ?? []);
         if ($id < 1 || ($type !== null && $type !== 'website_hosting')
             || !in_array('customer', $roles, true) || in_array('admin', $roles, true)
-            || isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) || isset($actor['support_mode'])) {
+            || !self::isDirectVisit($actor)) {
             return '';
         }
         $tool = \App\Services\WebsiteDirectory::tool($section);
@@ -68,7 +83,7 @@ $siteNavigationGroups = [
 $siteNavigationGroupLinks = [];
 $siteNavigationCurrent = '';
 foreach ($siteNavigationItems as $siteNavSection => [$siteNavPath, $siteNavLabel, $siteNavRequiresBuilder, $siteNavDescendant]) {
-    if ($siteNavSection === 'media' && isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { continue; }
+    if (!self::offersPath($authUser ?? null, $siteNavPath)) { continue; }
     if (in_array($siteNavSection, ['health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)
         && ($serviceType ?? '') !== 'website_hosting') {
         continue;

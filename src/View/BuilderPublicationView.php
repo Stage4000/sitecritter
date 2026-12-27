@@ -350,7 +350,7 @@ final class BuilderPublicationView
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
                 <link rel="stylesheet" href="/assets/builder-website-preview.css?v=3">
-                <script type="module" src="/assets/builder-release-pages.js?v=device-focus-4"></script>
+                <script type="module" src="/assets/builder-release-pages.js?v=device-focus-5"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
@@ -469,6 +469,13 @@ final class BuilderPublicationView
                     <p><code><?= self::escape($page['slug']) ?></code>
                         <?php if ($pageBinding !== null): ?> · Saved revision <?= $pageBinding['revision'] ?><?php endif; ?>
                     </p>
+                    <?php endif; ?>
+                    <?php if ($showCover && $selectedId === null && $releases === [] && !$leftOut
+                        && ($pageBinding['path'] ?? null) === '/'
+                        && BuilderListingReminder::matches($website, $id, $previewRevision)): ?>
+                        <p class="release-starter-review"><strong>Check the listing examples.</strong>
+                            Some Courtyard text is unchanged. Verify the location, price, property facts,
+                            viewing hours and form confirmation. In Edit page, open Visual editor and choose Personalize text.</p>
                     <?php endif; ?>
                     <?php if ($areas !== [] && $areas !== ['new']): ?>
                         <p class="release-area-list">

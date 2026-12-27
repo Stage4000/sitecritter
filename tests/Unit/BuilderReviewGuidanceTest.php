@@ -8,6 +8,57 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 
 return [
+    'First listing review gives the owner a contextual reminder without changing publication' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        $session = $_SESSION ?? [];
+        try {
+            unset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]);
+            $review = $fixture->publication->review(1, 10);
+            $owner = ['roles' => ['customer'], 'customer_id' => 1];
+            $render = static fn (array $data, array $actor): string =>
+                BuilderPublicationView::body($data, $actor, null, null, null);
+            $hint = 'Check the listing examples.';
+            test_assert_true(!str_contains($render($review, $owner), $hint));
+
+            $home = &$review['website']['pages'][0];
+            $schema = \App\Services\BuilderPageDesigns::page('courtyard')['content'];
+            $schema['sections'][0]['heading'] = 'A new property';
+            $home['current_content_json'] = json_encode($schema, JSON_THROW_ON_ERROR);
+            $html = $render($review, $owner);
+            test_assert_same(1, substr_count($html, $hint));
+            test_assert_true(str_contains($html, 'Personalize text') && str_contains($html, 'value="publish"'));
+            test_assert_true(!str_contains($html, '$985,000'));
+            test_assert_true(!str_contains($render($review, ['customer_id' => 2] + $owner), $hint));
+            test_assert_true(!str_contains($render($review, ['support_mode' => 'admin_switch'] + $owner), $hint));
+            test_assert_true(!str_contains($render(['candidate' => null] + $review, $owner), $hint));
+            ++$home['current_revision_id'];
+            test_assert_true(!str_contains($render($review, $owner), $hint));
+            --$home['current_revision_id'];
+
+            // Keep the layout and common bedroom/bathroom counts. A remaining
+            // confirmation alone still matters, unless that form is draft-only.
+            $blocks = &$schema['sections'];
+            $blocks[0]['subheading'] = 'A cottage near the park';
+            $blocks[1]['facts'][0]['value'] = '$440,000';
+            $blocks[1]['facts'][1]['value'] = '920 sq ft';
+            $blocks[3]['heading'] = 'Tours';
+            $blocks[3]['items'] = ['Fridays by request'];
+            $blocks[4]['intro'] = 'Please suggest a date.';
+            $blocks[4]['choice']['options'] = ['Friday', 'Other'];
+            $home['current_content_json'] = json_encode($schema, JSON_THROW_ON_ERROR);
+            test_assert_true(str_contains($render($review, $owner), $hint));
+            $blocks[4]['draft_only'] = true;
+            $home['current_content_json'] = json_encode($schema, JSON_THROW_ON_ERROR);
+            test_assert_true(!str_contains($render($review, $owner), $hint));
+            unset($blocks[4]['draft_only']);
+            $blocks[4]['success_message'] = 'Thanks for writing.';
+            $home['current_content_json'] = json_encode($schema, JSON_THROW_ON_ERROR);
+            test_assert_true(!str_contains($render($review, $owner), $hint));
+        } finally {
+            $_SESSION = $session;
+            $fixture->cleanup();
+        }
+    },
     'Review starts at page creation and never presents missing checks as a comparison' => static function (): void {
         $context = [
             'service' => ['id' => 73],

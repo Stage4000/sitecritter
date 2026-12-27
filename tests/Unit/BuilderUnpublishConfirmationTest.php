@@ -22,8 +22,7 @@ return [
             $pdo = $app->db()->pdo();
             $pdo->exec("ALTER TABLE website_pages ADD COLUMN updated_at TEXT;
                 INSERT INTO website_pages (id, website_id, is_published) VALUES (1, 1, 1);
-                CREATE TABLE websites (id INTEGER PRIMARY KEY, publish_status TEXT, updated_at TEXT);
-                INSERT INTO websites VALUES (1, 'published', NULL);
+                UPDATE websites SET builder_enrolled=1, publish_status='published' WHERE id=1;
                 CREATE TABLE service_events (service_id INTEGER, event_type TEXT, message TEXT, created_at TEXT)");
             $builder = new class($app, $site) extends BuilderService {
                 public function __construct(Application $app, private readonly string $scope) { parent::__construct($app); }

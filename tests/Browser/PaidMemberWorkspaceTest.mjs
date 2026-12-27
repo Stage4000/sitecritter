@@ -830,6 +830,8 @@ for(const js of [false,true]) test('Signed-in member resource cards keep full-si
     assert.equal(dates.length,2);assert.ok(dates.every(date=>/^Available until .* UTC$/.test(date)));
     const failures=[];
     const measure=async label=>{
+        // The POST redirect can expose the library before its local stylesheet has sized the guide.
+        await capture({...e,page:visitor,width:visitor.viewportSize().width},'visitor-resources-'+label);
         for(const scale of [1,2])for(const width of [320,390,768,1440]){
             await visitor.setViewportSize({width,height:950});
             await visitor.evaluate(scale=>document.documentElement.style.fontSize=scale*100+'%',scale);

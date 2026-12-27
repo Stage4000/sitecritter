@@ -40,10 +40,9 @@ $sourceMessagePath = $sourceMessagePath ?? null;
         </div>
     </section>
     <p class="settings-notice" data-sending-inactive<?= $platform_enabled ? ' hidden' : '' ?>><strong>Email sending is not active on this platform.</strong> You can save your preferences now; no alert emails are sent while sending is off.</p>
-    <div class="settings-notice" data-settings-feedback role="alert"<?= $notice === '' ? ' hidden' : '' ?>>
+    <div class="settings-notice" data-settings-interruption role="alert"<?= $notice === '' || $recipientInvalid ? ' hidden' : '' ?>>
         <strong>Your edits are not confirmed saved.</strong>
-        <p id="recipient-error"><?= e($notice) ?></p>
-        <a href="#alert-recipient" data-recipient-link<?= !$recipientInvalid ? ' hidden' : '' ?>>Go to email address</a>
+        <p><?= $recipientInvalid ? '' : e($notice) ?></p>
     </div>
     <p data-settings-comparison<?= !$unsaved ? ' hidden' : '' ?>>Last loaded address: <strong><?= e($recipient !== '' ? $recipient : 'No address saved') ?></strong>. Email alerts are <?= $enabled ? 'requested' : 'off' ?> in the last loaded settings.</p>
     <section data-settings-recovery aria-labelledby="email-settings-recovery"<?= !$savePaused ? ' hidden' : '' ?>>
@@ -69,11 +68,15 @@ $sourceMessagePath = $sourceMessagePath ?? null;
         <input id="alert-recipient" name="recipient" type="email" maxlength="254" autocomplete="email"
                <?= $recipientInvalid ? 'aria-invalid="true"' : '' ?>
                aria-describedby="<?= $recipientInvalid ? 'recipient-error ' : '' ?>recipient-help forms-settings-status" value="<?= e($values['recipient']) ?>">
-        <label class="email-checkbox" for="alert-enabled"><input id="alert-enabled" type="checkbox" aria-describedby="forms-settings-status" name="enabled" value="1" <?= $values['enabled'] ? 'checked' : '' ?>> Request email alerts for new messages</label>
+        <label class="email-checkbox" for="alert-enabled"><input id="alert-enabled" type="checkbox" aria-describedby="forms-settings-status" name="enabled" value="1" <?= $values['enabled'] ? 'checked' : '' ?>> <span>Request email alerts for new messages</span></label>
         <p>Changing these settings stops alerts that have not started sending. An alert already being sent cannot be recalled. Saved contact messages are never removed.</p>
         <button type="submit"<?= $savePaused ? ' disabled' : '' ?>>Save email settings</button>
+        <div class="settings-notice email-address-feedback" data-settings-feedback role="alert"<?= $recipientInvalid ? ' tabindex="-1" autofocus' : ' hidden' ?>>
+            <p id="recipient-error"><?= $recipientInvalid ? e($notice) : '' ?></p>
+            <a href="#alert-recipient" data-recipient-link>Edit address</a>
+        </div>
         <button type="button" class="email-settings-discard" data-discard-alert-edits hidden>Discard unsaved edits</button>
-        <p id="forms-settings-status" role="status" aria-live="polite"><?= $unsaved ? 'Your changes are not confirmed saved. Keep this page open while you review them.' : 'Choose Save email settings to keep changes.' ?></p>
+        <p id="forms-settings-status" role="status" aria-live="polite"><?= $recipientInvalid ? 'Check the email address before saving.' : ($unsaved ? 'Your changes are not confirmed saved. Keep this page open while you review them.' : 'Choose Save email settings to keep changes.') ?></p>
     </form>
     <aside class="email-alert-help" aria-label="About email alerts">
         <details class="email-alert-preview">
@@ -92,7 +95,7 @@ $sourceMessagePath = $sourceMessagePath ?? null;
     </aside>
     </div>
     <script type="application/json" data-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/email-alert-save.js?v=7" defer></script>
+    <script src="/assets/email-alert-save.js?v=8" defer></script>
     <script src="/assets/forms-settings.js?v=inline-1" defer></script>
 </div>
 <style>
@@ -122,11 +125,17 @@ $sourceMessagePath = $sourceMessagePath ?? null;
 .site-alert-settings .email-settings-form #recipient-help { margin:-.6rem 0 0; color:var(--dash-muted); font-size:.9rem; }
 .site-alert-settings .email-settings-form input[type=email] { box-sizing:border-box; width:100%; min-width:0; min-height:48px; padding:.65rem .8rem; border:1px solid var(--dash-muted); border-radius:.55rem; background:var(--dash-surface); color:var(--dash-ink); font:inherit; }
 .site-alert-settings .email-settings-form input[aria-invalid=true] { border:2px solid var(--dash-danger); }
-.site-alert-settings .email-checkbox { display:flex; align-items:center; gap:.75rem; min-height:48px; padding:.7rem .8rem; border:1px solid var(--dash-edge); border-radius:.65rem; cursor:pointer; }
+.site-alert-settings .email-checkbox { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .75rem; min-height:48px; padding:.7rem .8rem; border:1px solid var(--dash-edge); border-radius:.65rem; cursor:pointer; }
+.site-alert-settings .email-checkbox span { flex:1 1 9em; min-width:0; }
 .site-alert-settings .email-checkbox input { width:24px; height:24px; flex-shrink:0; accent-color:var(--dash-action); }
-.site-alert-settings .email-settings-form button { justify-self:start; min-height: 48px; padding:.6rem 1rem; border:2px solid var(--dash-action); border-radius:.55rem; background:var(--dash-action); color:var(--dash-on-action); font:inherit; font-weight:650; cursor:pointer; }
+.site-alert-settings .email-settings-form button { scroll-margin-block:.35rem; justify-self:start; min-height: 48px; padding:.6rem 1rem; border:2px solid var(--dash-action); border-radius:.55rem; background:var(--dash-action); color:var(--dash-on-action); font:inherit; font-weight:650; cursor:pointer; }
 .site-alert-settings .email-settings-form button:is(:disabled,[aria-disabled=true]) { opacity:.65; cursor:default; }
 .site-alert-settings .email-settings-form .email-settings-discard { border-color:var(--dash-muted); background:var(--dash-surface); color:var(--dash-ink); }
+.site-alert-settings .email-address-feedback { margin:0; padding:.65rem .9rem; border-inline-start-color:var(--dash-danger); line-height:1.4; scroll-margin-block:.35rem; }
+.site-alert-settings .email-address-feedback p { margin:0 0 .25rem; }
+.site-alert-settings .email-address-feedback a { display:inline-flex; min-height:44px; align-items:center; font-weight:650; }
+.site-alert-settings .email-address-feedback:focus { outline:3px solid var(--dash-action); outline-offset:3px; }
+.site-alert-settings #alert-recipient { scroll-margin-block:6rem; }
 .site-alert-settings #forms-settings-status { margin:0; padding:.65rem .8rem; border-radius:.55rem; background:var(--dash-next); color:var(--dash-ink); }
 .site-alert-settings .email-alert-help { flex:1 1 18rem; display:grid; gap:1.25rem; }
 .site-alert-settings .email-alert-help h2 { font-size:1.12rem; }
@@ -138,7 +147,10 @@ $sourceMessagePath = $sourceMessagePath ?? null;
 .site-alert-settings :is(a,button,input,summary):focus-visible { outline:3px solid var(--dash-action); outline-offset:4px; }
 @media (max-width:38rem) {
     .site-alert-settings .email-alert-summary { grid-template-columns:minmax(0,1fr); }
-    .site-alert-settings .email-settings-form button { width:100%; }
+    .site-alert-settings :is(.email-settings-form, .settings-notice, .email-alert-summary > div, .email-alert-help, [data-settings-recovery]) { padding-inline:min(1rem,4vw); }
+    .site-alert-settings .email-settings-form :is(button, .email-checkbox, .email-address-feedback) { padding-inline:min(.8rem,3vw); }
+    .site-alert-settings .email-settings-form button { width:100%; line-height:1.35; }
+    .site-alert-settings .email-address-feedback { font-size:.9375rem; }
 }
 @media (forced-colors:active) { .site-alert-settings :is(a,button,input,summary):focus-visible { outline-color:Highlight; } }
 </style>
