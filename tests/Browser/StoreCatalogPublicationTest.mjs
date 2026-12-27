@@ -129,6 +129,7 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     assert.equal(await preview.evaluate(()=>window.opener),null);
     const before=responses.at(-1).publications;
     assert.equal(await preview.getByRole('link',{name:'Plan a shopping list'}).count(),0);
+    assert.equal(await preview.locator('.plan-switch, #results-plan, [name^="qty["]').count(),0);
     await preview.getByLabel('Search product names',{exact:true}).fill('<bowl>');
     await preview.getByLabel('Sort products',{exact:true}).selectOption('price-high');
     await activate(preview,preview.getByRole('button',{name:'Search catalog',exact:true}));
@@ -290,6 +291,95 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     assert.equal(responses.at(-1).status,404);assert.equal((await fixture({path:approvedPhoto,actor:null})).status,404);
     await capture(page,'owner-withdrawn',width,theme);
 });
+
+for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1200, 'light']]) {
+    test('catalog visitors can estimate several visible products with no scripts at ' + width, async t => {
+        const {page, fixture, responses, posts} = await environment(t, width, false, theme);
+        await page.goto(origin + path);
+        for (const id of [100, 101, 102]) await page.locator('input[name="checked[]"][value="' + id + '"]').check();
+        await activate(page, page.getByRole('button', {name: 'Review public copy', exact: true}));
+        const key = responses.at(-1).publications[0].public_key;
+        await confirmPublish(page);
+        const baseline = await fixture({privatePrice: '27.81', privateOptionChanges: true});
+        const priorPosts = posts.slice();
+        const url = origin + '/store/' + key;
+        await page.goto(url + '?sort=price-low');
+        await publicPrivacy(page);
+        const toggle = page.getByRole('checkbox', {name: 'Estimate this page'});
+        const form = page.getByRole('form', {name: 'Estimate products on this page'});
+        const quantity = form.getByRole('spinbutton', {name: 'Quantity for Handmade <bowl>'});
+        const choice = form.getByRole('combobox', {name: 'Option for Handmade <bowl>'});
+        const second = form.locator('input[name="qty[102]"]');
+        const submit = form.getByRole('button', {name: 'Review estimate'});
+        assert.ok(await quantity.isHidden());
+        await toggle.press('Space');
+        assert.equal(await form.getByRole('spinbutton').count(), 3);
+        assert.equal(await choice.locator('option').count(), 32);
+        assert.doesNotMatch(await choice.innerText(), /Daylight|Soft glow/);
+        await quantity.fill('3');
+        await choice.selectOption('200');
+        await toggle.press('Space');
+        assert.ok(await quantity.isHidden());
+        await toggle.press('Space');
+        assert.equal(await quantity.inputValue(), '3');
+        await form.getByRole('button', {name: 'Clear all quantities and options'}).press('Enter');
+        assert.equal(await choice.inputValue(), '');
+        assert.equal(await quantity.inputValue(), '');
+        assert.ok(await toggle.isChecked());
+        for (const invalid of ['0', '100', '1.5']) {
+            await quantity.fill(invalid);
+            assert.equal(await quantity.evaluate(el => el.checkValidity()), false);
+        }
+        await quantity.fill('2');
+        await second.fill('1');
+        await choice.selectOption('225');
+        await capture(page, 'results-plan', width, theme);
+        async function checkControls() {
+            for (const control of [second, choice, quantity]) {
+                await control.focus();
+                await control.evaluate(el => el.scrollIntoView({block: 'end'}));
+                assert.ok(await control.evaluate(el => {
+                    const box = el.getBoundingClientRect();
+                    const bar = document.querySelector('.plan-actions').getBoundingClientRect();
+                    return box.top >= 0 && box.bottom <= bar.top &&
+                        document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
+                }), 'Estimate controls remain clear of the action bar');
+            }
+        }
+        await checkControls();
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        await page.emulateMedia({forcedColors: 'active'});
+        await responsiveFit(page, width);
+        await page.setViewportSize({width, height: 650});
+        await checkControls();
+        await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+        await page.emulateMedia({forcedColors: 'none'});
+        await activate(page, submit);
+        const submitted = new URL(page.url());
+        assert.equal(submitted.pathname, '/store/' + key + '/list');
+        assert.equal(submitted.searchParams.get('qty[100]'), '2');
+        assert.equal(submitted.searchParams.get('qty[102]'), '1');
+        assert.equal(submitted.searchParams.get('choice[100]'), '225');
+        assert.equal(submitted.searchParams.get('version'), String(baseline.publications[0].revision));
+        assert.ok([...submitted.searchParams.keys()].every(name => /^(?:version|qty\[10[012]\]|choice\[100\])$/.test(name)));
+        const estimate = page.getByRole('region', {name: 'Your merchandise estimate'});
+        await estimate.getByText('Merchandise subtotal: 100000024.67 USD', {exact: true}).waitFor();
+        await estimate.getByText('Quantity: 2 · Option <225>', {exact: true}).waitFor();
+        await page.goto(url + '?q=option+%3C225%3E');
+        await toggle.press('Space');
+        assert.equal(await form.getByRole('spinbutton').count(), 1);
+        assert.equal(await choice.inputValue(), '');
+        await quantity.fill('1');
+        const invalid = page.waitForResponse(response => response.url().startsWith(url + '/list?') && response.request().isNavigationRequest());
+        await activate(page, submit);
+        await page.getByRole('alert').getByRole('link', {name: 'Choose an option for Handmade <bowl>'}).waitFor();
+        assert.equal(await page.locator('#qty-100').inputValue(), '1');
+        assert.equal((await invalid).status(), 422);
+        assert.deepEqual(posts, priorPosts);
+        assert.deepEqual(responses.at(-1).publications, baseline.publications);
+        assert.deepEqual(responses.at(-1).audit, baseline.audit);
+    });
+}
 
 test('catalog photo review opens the exact private draft without changing the saved public copy',{timeout:45000},async t=>{
     const {page,context,fixture,responses,posts}=await environment(t,320,false,'dark');
@@ -562,3 +652,165 @@ test('replacement review shows a retained product rename before visitor search c
     assert.equal(await area.getByRole('listitem').count(),0);
     assert.equal(posts.filter(v=>v==='publish').length,2);
 });
+
+for(const [width,theme,scale,columns] of [[320,'dark','200%',1],[390,'light','200%',1],[390,'light','100%',2],[768,'dark','200%',2],[1200,'light','100%',2]])test('Script-free shopping estimate keeps quantity labels and amounts readable at '+width+'px '+scale+' text',async t=>{
+ const {page,fixture,responses,posts}=await environment(t,width,false,theme);
+ await page.goto(origin+path);
+ for(const id of [100,101,102])await page.locator('input[name="checked[]"][value="'+id+'"]').check();
+ await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+ const key=responses.at(-1).publications[0].public_key;
+ await confirmPublish(page);
+ const before=responses.at(-1),priorPosts=posts.slice();
+ const url=origin+'/store/'+key+'/list?'+new URLSearchParams({version:String(before.publications[0].revision),'qty[100]':'2','choice[100]':'200','qty[101]':'1','qty[102]':'99'});
+ await page.goto(url);
+ await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+ await page.evaluate(()=>document.fonts.ready);
+ const estimate=page.getByRole('region',{name:'Your merchandise estimate'});
+ await estimate.getByText('Merchandise subtotal: 9900000023.69 USD',{exact:true}).waitFor();
+ assert.match(await estimate.innerText(),/Quantity: 2 · Option <200>/);
+ assert.match(await estimate.innerText(),/Quantity: 99/);
+ assert.match(await estimate.innerText(),/9899999999.01 USD/);
+ assert.equal(await page.locator('script,form[method=post]').count(),0);
+ const measure=()=>estimate.evaluate(region=>Array.from(region.querySelectorAll('.summary-list li')).map(row=>{
+  const quantity=row.querySelector('span'),amount=row.querySelector('span:last-child'),bounds=row.getBoundingClientRect();
+  const label=document.createRange();label.setStart(quantity.firstChild,0);label.setEnd(quantity.firstChild,9);
+  const range=document.createRange();range.selectNodeContents(amount);
+  return {quantity:quantity.textContent,amount:amount.textContent,quantityBox:quantity.clientWidth,rowWidth:row.clientWidth,
+   quantityRects:Array.from(label.getClientRects()).map(r=>({width:r.width,left:r.left,right:r.right,top:r.top})),
+   amountRects:Array.from(range.getClientRects()).map(r=>({width:r.width,left:r.left,right:r.right,top:r.top})),left:bounds.left,right:bounds.right,columns:getComputedStyle(row).gridTemplateColumns.split(' ').length};
+ }));
+ const verify=async expectedColumns=>{for(const row of await measure()){
+  if(expectedColumns)assert.equal(row.columns,expectedColumns,'only narrow actual content needs stacking');
+  assert.equal(row.quantityRects.length,1,'Quantity label should not be forced into fragments: '+JSON.stringify(row));
+  for(const rect of [...row.quantityRects,...row.amountRects])assert.ok(rect.width>0&&rect.left>=row.left-1&&rect.right<=row.right+1,'All exact saved text must fit within its row: '+JSON.stringify(row));
+ }};
+ await verify(columns);
+ await capture(page,'public-shopping-large-text',width,theme);
+ const download=estimate.getByRole('link',{name:'Download estimate (text)'});
+ const exportUrl=new URL(await download.getAttribute('href'),origin);
+ const receipt=await fixture({method:'GET',path:exportUrl.pathname+exportUrl.search,actor:null});
+ assert.equal(receipt.status,200);assert.match(receipt.headers['Content-Disposition'],/sitecritter-shopping-estimate\.txt/);
+ assert.match(receipt.body,/Merchandise subtotal: 9900000023\.69 USD/);
+ assert.match(receipt.body,/Quantity: 99/);
+ assert.deepEqual(receipt.publications,before.publications);assert.deepEqual(receipt.audit,before.audit);
+ await page.setViewportSize({width:816,height:1056});
+ await page.evaluate(()=>document.documentElement.style.fontSize='100%');
+ await page.emulateMedia({media:'print'});
+ await verify(2);
+ assert.equal(await download.isVisible(),false);
+ assert.equal(await page.locator('form').isVisible(),false);
+ assert.match(await estimate.innerText(),/Merchandise subtotal: 9900000023\.69 USD/);
+ assert.match(await estimate.innerText(),/No payment is taken/);
+ const pdf=await page.pdf({format:'Letter'});assert.ok(pdf.subarray(0,5).equals(Buffer.from('%PDF-')));
+ const saved=responses.at(-1);
+ assert.deepEqual(saved.publications,before.publications);assert.deepEqual(saved.audit,before.audit);
+ assert.deepEqual(posts,priorPosts);
+});
+
+for(const theme of ['light','dark'])test('Printed public merchandise estimate keeps exact store identity and no-payment guidance legible in '+theme,async t=>{
+ const {page,fixture,responses,posts}=await environment(t,390,false,theme);
+ await page.goto(origin+path);
+ for(const id of [100,102])await page.locator('input[name="checked[]"][value="'+id+'"]').check();
+ await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+ const key=responses.at(-1).publications[0].public_key;
+ await confirmPublish(page);
+ const before=responses.at(-1),priorPosts=posts.slice();
+ await page.goto(origin+'/store/'+key+'/list?'+new URLSearchParams({version:String(before.publications[0].revision),'qty[100]':'2','choice[100]':'200','qty[102]':'99'}));
+ const estimate=page.getByRole('region',{name:'Your merchandise estimate'});
+ await estimate.getByText('Merchandise subtotal: 9900000023.69 USD',{exact:true}).waitFor();
+ const kicker=page.locator('.intro .kicker'),guidance=estimate.locator('.muted');
+ const identity=await kicker.textContent();
+ assert.ok(identity.trim().length>0);
+ assert.match(await guidance.innerText(),/Prices shown are from the approved catalog. No payment is taken./);
+ const signals=()=>page.evaluate(()=>{
+  const luminance=color=>color.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+  return [...document.querySelectorAll('.intro .kicker,.intro h1,.intro p:not(.kicker),.results h2,.results .subtotal,.results .muted')].map(el=>{
+   const color=getComputedStyle(el).color;
+   const background=getComputedStyle(el.closest('.intro,.results')).backgroundColor;
+   const [light,dark]=[luminance(color),luminance(background)].sort((a,b)=>b-a);
+   return {tag:el.tagName,classes:el.className,color,background,ratio:(light+.05)/(dark+.05)};
+  });
+ });
+ const screen=await signals();
+ assert.equal(screen.length,6);
+ for(const row of screen)assert.ok(row.ratio>=4.5,'Screen text contrast '+JSON.stringify(row));
+ await page.setViewportSize({width:816,height:1056});
+ await page.emulateMedia({media:'print'});
+ const printed=await signals();
+ for(const row of printed){
+  assert.equal(row.background,'rgb(255, 255, 255)');
+ }
+ assert.ok(printed.every(row=>row.ratio>=4.5),'Printed text contrast '+JSON.stringify(printed));
+ assert.equal(await kicker.textContent(),identity);
+ assert.match(await guidance.innerText(),/No payment is taken/);
+ assert.match(await estimate.innerText(),/Merchandise subtotal: 9900000023.69 USD/);
+ assert.equal(await page.locator('form').isVisible(),false);
+ assert.equal(await estimate.getByRole('link',{name:'Download estimate (text)'}).isVisible(),false);
+ const pdf=await page.pdf({format:'Letter'});assert.ok(pdf.subarray(0,5).equals(Buffer.from('%PDF-')));
+ await page.emulateMedia({media:'screen'});
+ assert.deepEqual(await signals(),screen,'Screen theme is unchanged after printing');
+ assert.equal(await estimate.getByRole('link',{name:'Download estimate (text)'}).isVisible(),true);
+ const saved=responses.at(-1);assert.deepEqual(saved.publications,before.publications);assert.deepEqual(saved.audit,before.audit);assert.deepEqual(posts,priorPosts);
+});
+
+for (const theme of ['light', 'dark']) {
+    test('Public catalog estimate controls have discernible boundaries in ' + theme, async t => {
+        const {page, context, responses, posts} = await environment(t, 390, false, theme);
+        await page.goto(origin + path);
+        for (const id of [100, 101, 102]) await page.locator('input[name="checked[]"][value="' + id + '"]').check();
+        await activate(page, page.getByRole('button', {name: 'Review public copy', exact: true}));
+        const key = responses.at(-1).publications[0].public_key;
+        await confirmPublish(page);
+        const visitor = await context.newPage(), url = origin + '/store/' + key;
+        const originalPosts = [...posts], baseline = responses.at(-1);
+        await visitor.goto(url);
+        await publicPrivacy(visitor);
+        async function boundaries(ids) {
+            const metrics = await visitor.evaluate(ids => {
+                const luminance = css => {
+                    const rgb = css.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+                    if (!rgb) throw new Error('Expected an opaque RGB color: ' + css);
+                    return rgb.slice(1).map(Number).map(x => x / 255)
+                        .map(x => x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4))
+                        .reduce((sum, x, i) => sum + x * [.2126, .7152, .0722][i], 0);
+                };
+                const ratio = (a, b) => {
+                    const [x, y] = [a, b].map(luminance);
+                    return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+                };
+                return ids.map(id => {
+                    const el = document.getElementById(id), style = getComputedStyle(el);
+                    if (!el.getBoundingClientRect().width) throw new Error('Missing visible control: ' + id);
+                    const panel = el.closest('.search, .card');
+                    const outside = getComputedStyle(panel).backgroundColor;
+                    return {id, inner: ratio(style.borderTopColor, style.backgroundColor),
+                        outer: ratio(style.borderTopColor, outside)};
+                });
+            }, ids);
+            assert.equal(metrics.length, ids.length);
+            assert.ok(metrics.every(x => x.inner >= 3 && x.outer >= 3), JSON.stringify(metrics));
+        }
+        await boundaries(['catalog-search', 'catalog-sort']);
+        await activate(visitor, visitor.getByRole('link', {name: 'Handmade <bowl>', exact: true}));
+        await boundaries(['estimate-option', 'estimate-quantity']);
+        await visitor.goto(url + '/list');
+        const listIds = ['choice-100', 'qty-100', 'qty-101', 'qty-102'];
+        await boundaries(listIds);
+        await visitor.locator('#qty-100').fill('1');
+        await activate(visitor, visitor.getByRole('button', {name: 'Calculate list', exact: true}));
+        await visitor.getByRole('alert').waitFor();
+        await boundaries(listIds);
+        const recovery = visitor.getByRole('alert').getByRole('link', {name: 'Choose an option for Handmade <bowl>'});
+        await recovery.focus();
+        await visitor.keyboard.press('Enter');
+        const option = visitor.getByLabel('Option', {exact: true});
+        assert.ok(await option.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineWidth === '3px'));
+        await option.selectOption('200');
+        await activate(visitor, visitor.getByRole('button', {name: 'Calculate list', exact: true}));
+        await visitor.getByRole('region', {name: 'Your merchandise estimate'}).waitFor();
+        await boundaries(listIds);
+        assert.deepEqual(posts, originalPosts);
+        assert.deepEqual(responses.at(-1).publications, baseline.publications);
+        assert.deepEqual(responses.at(-1).audit, baseline.audit);
+    });
+}

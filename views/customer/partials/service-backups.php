@@ -135,6 +135,10 @@
             $restoreOutsideHistory = $latestRestoreBackup !== false && !in_array($latestRestoreBackup, $visibleHistoryIds, true);
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
             $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
+            $latestBackupTimes = $latestBackupEntry === null ? null
+                : \App\Services\BackupRecoveryScope::savedBackupTimes($latestBackupEntry, $clock);
+            $latestCompletedTimes = $latestCompletedEntry === null ? null
+                : \App\Services\BackupRecoveryScope::savedBackupTimes($latestCompletedEntry, $clock);
             ?>
             <div class="card table-card mb-4 site-backup-panel" id="backups" tabindex="-1">
                 <div class="card-body">
@@ -155,7 +159,8 @@
                                     <dt>Latest entry</dt>
                                     <dd class="mb-0">
                                         <span class="<?= e(status_class($latestBackupEntry['status'])) ?>"><?= e($latestBackupEntry['status']) ?></span>
-                                        <div class="small site-backup-muted text-break">Recorded <?= e((string) $latestBackupEntry['created_at']) ?></div>
+                                        <div class="small site-backup-muted text-break"><?= e(($latestBackupTimes['recorded'] ?? null) === null
+                                            ? 'Record time unavailable.' : 'Recorded ' . $latestBackupTimes['recorded']) ?></div>
                                         <?php if ($latestBackupEntry['status'] === 'failed'): ?>
                                             <p class="small site-backup-muted mb-1" data-backup-failure-guidance>
                                                 This attempt failed and is not a completed backup.
@@ -177,10 +182,12 @@
                                     <dd class="small site-backup-muted text-break mb-0">
                                         <?php if ($latestCompletedEntry === null): ?>
                                             No completed backup is recorded.
-                                        <?php elseif ($latestRecordedCompletion !== null): ?>
-                                            Completed <?= e($latestRecordedCompletion) ?>
+                                        <?php elseif (($latestCompletedTimes['completed'] ?? null) !== null): ?>
+                                            Completed <?= e($latestCompletedTimes['completed']) ?>
+                                        <?php elseif (($latestCompletedTimes['recorded'] ?? null) !== null): ?>
+                                            Recorded <?= e($latestCompletedTimes['recorded']) ?>; completion time not recorded.
                                         <?php else: ?>
-                                            Recorded <?= e((string) $latestCompletedEntry['created_at']) ?>; completion time not recorded.
+                                            Record and completion times unavailable.
                                         <?php endif; ?>
                                         <?php if ($latestCompletedEntry !== null): ?>
                                             <div class="mt-1" data-backup-completion-coverage><strong>Recorded coverage:</strong>
@@ -339,12 +346,20 @@
                             </nav>
                         <?php endif; ?>
                         <?php foreach ($backupHistory as $backup): ?>
-                            <?php $reference = $backupReference($backup['id'] ?? null); ?>
+                            <?php
+                            $reference = $backupReference($backup['id'] ?? null);
+                            $backupTimes = \App\Services\BackupRecoveryScope::savedBackupTimes($backup, $clock);
+                            ?>
                             <div class="rounded p-3 site-backup-record"<?= $reference === false ? '' : ' id="backup-record-' . $reference . '" tabindex="-1"' ?>>
                                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
-                                        <div class="small site-backup-muted"><?= e((string) $backup['created_at']) ?></div>
+                                        <div class="small site-backup-muted text-break"><?= e($backupTimes['recorded'] === null
+                                            ? 'Record time unavailable.' : 'Recorded: ' . $backupTimes['recorded']) ?></div>
+                                        <?php if (($backup['status'] ?? null) === 'completed'): ?>
+                                            <div class="small site-backup-muted text-break"><?= e($backupTimes['completed'] === null
+                                                ? 'Completion time unavailable.' : 'Completed: ' . $backupTimes['completed']) ?></div>
+                                        <?php endif; ?>
                                         <?php if ($reference !== false): ?>
                                             <div class="small site-backup-muted">Backup reference #<?= $reference ?></div>
                                         <?php endif; ?>
@@ -424,6 +439,17 @@
     border-color: var(--backup-edge);
 }
 .site-backup-panel .site-backup-record { background: var(--backup-record); border: 1px solid var(--backup-edge); }
+/* A long native option must not widen the page; keep its full label in
+   the native choice list and the saved-filter summary. */
+.site-backup-panel #backup-status { min-inline-size: 0; max-inline-size: 100%; }
+/* The panel is nested in the service workspace. Leave useful word
+   widths at enlarged text sizes without changing ordinary card spacing. */
+.site-backup-panel { container: backup-panel / inline-size; }
+@container backup-panel (max-width: 9.5rem) {
+    #backups > .card-body { padding-inline: 8px; }
+    .site-backup-panel .site-backup-record { padding-inline: 8px !important; }
+}
+
 .site-backup-panel .site-backup-muted { color: var(--backup-muted); }
 .site-backup-panel .site-backup-error { color: var(--backup-error); }
 .site-backup-panel .site-backup-jump { display: inline-block; min-height: 44px; max-width: 100%; padding-block: .5rem; overflow-wrap: anywhere; }

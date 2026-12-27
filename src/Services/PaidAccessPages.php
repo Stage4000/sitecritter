@@ -47,8 +47,13 @@ final class PaidAccessPages
         $members = [];
         $grants = [];
         if ($page === null) {
-            $rows = $this->scope->query('SELECT p.id, p.is_published, draft.title FROM paid_access_private_pages p' . self::DRAFT
-                . ' WHERE p.website_id = :website ORDER BY p.id DESC', $params)->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $this->scope->query('SELECT p.id, p.is_published, p.draft_revision, draft.title,
+                pub.revision AS published_revision, live.title AS published_title FROM paid_access_private_pages p' . self::DRAFT
+                . ' LEFT JOIN paid_access_private_publications pub ON pub.website_id = p.website_id AND pub.page_id = p.id
+                    AND pub.generation = p.generation AND p.is_published = 1
+                LEFT JOIN paid_access_private_page_revisions live ON live.website_id = pub.website_id
+                    AND live.page_id = pub.page_id AND live.revision = pub.revision
+                WHERE p.website_id = :website ORDER BY p.id DESC', $params)->fetchAll(PDO::FETCH_ASSOC);
         } else {
             $detail = $this->draft($website, $page);
             if ((bool) $detail['is_published']) {
@@ -187,7 +192,7 @@ final class PaidAccessPages
     private function draft(int $website, int $page): array
     {
         $row = $this->scope->query('SELECT p.id, p.draft_revision, p.generation, p.is_published, draft.title, draft.body, pub.revision AS published_revision,
-            live.title AS published_title, chosen.asset_id AS attachment_id, live_asset.label AS published_attachment_label
+            live.title AS published_title, chosen.asset_id AS attachment_id, live_asset.id AS published_attachment_id, live_asset.label AS published_attachment_label
             FROM paid_access_private_pages p' . self::DRAFT . ' LEFT JOIN paid_access_private_publications pub
             ON pub.website_id = p.website_id AND pub.page_id = p.id AND pub.generation = p.generation AND p.is_published = 1
             LEFT JOIN paid_access_private_page_revisions live ON live.website_id = pub.website_id AND live.page_id = pub.page_id AND live.revision = pub.revision

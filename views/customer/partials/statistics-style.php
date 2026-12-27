@@ -390,6 +390,7 @@
     .stats tbody tr { display: grid; gap: .45rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,7rem),1fr)); padding-block: .8rem; border-bottom: 1px solid var(--stats-line); }
     .stats tbody tr :is(td,th) { display: block; text-align: left; width: auto; padding: 0; border: 0; }
     .stats tbody th { grid-column: 1/-1; }
+    .stats tbody tr th:first-child { width: auto; }
     .stats td::before { content: attr(data-metric); display: block; font-size: .81rem; font-weight: 600; color: var(--stats-muted); }
 }
 @container report (max-width: 15rem) {

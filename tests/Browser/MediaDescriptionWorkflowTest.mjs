@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';import{spawn}from'node:child_process';import{once}from'node:events';import{createInterface}from'node:readline';import{readFileSync,mkdirSync}from'node:fs';import{resolve}from'node:path';import{fileURLToPath,pathToFileURL}from'node:url';import{before,after,test}from'node:test';import{createHash}from'node:crypto';
 const{chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');const root=fileURLToPath(new URL('../..',import.meta.url)),base='/services/10/media/descriptions';let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});after(async()=>{await browser?.close();});
-async function environment(t,width=390,theme='light'){
+async function environment(t,width=390,theme='light',javascriptEnabled=false){
  const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/media-description-fixture.php')]);const done=once(child,'exit'),lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='',pending=Promise.resolve();child.stderr.on('data',b=>stderr+=b);const ready=JSON.parse((await lines.next()).value);assert.equal(ready.ready,true);assert.equal(ready.database,'sqlite');assert.match(ready.origin,/^http:\/\/127\.0\.0\.1:[0-9]+$/);const control=value=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(value)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).result;});pending=next.catch(()=>{});return next;};
- const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,colorScheme:theme==='light'?'dark':'light'}),unexpected=[],posts=[];await context.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin===ready.origin)return route.continue();if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});unexpected.push(url.href);return route.abort();});context.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.startsWith(base))posts.push(request);});
+ const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascriptEnabled,colorScheme:theme==='light'?'dark':'light'}),unexpected=[],posts=[];await context.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin===ready.origin)return route.continue();if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});unexpected.push(url.href);return route.abort();});context.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.startsWith(base))posts.push(request);});
  t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await done)[0],0,stderr);assert.equal(stderr,'');assert.deepEqual(unexpected,[]);});
  const login=async(email='media-owner@example.test')=>{await context.clearCookies();const page=await context.request.get(ready.origin+'/login');assert.equal(page.status(),200);const csrf=(await page.text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];const result=await context.request.post(ready.origin+'/login',{form:{_csrf:csrf,email,password:'media-fixture-password'},maxRedirects:0});assert.equal(result.status(),302);return csrf;};await login();const page=await context.newPage();page.setDefaultTimeout(7000);return{page,context,origin:ready.origin,control,posts,login,width,theme};
 }
@@ -99,4 +99,54 @@ test('remove a carried image without losing the current page and other choices',
 });
 test('real-session foreign and admin denial and body-only CSRF keep metadata private',async t=>{
  const e=await environment(t),a=await seed(e,'PRIVATE_OWNER_IMAGE.webp','PRIVATE_OWNER_DESCRIPTION');await choose(e,[a]);const form=await e.page.locator('[data-description-edit]').evaluate(el=>Object.fromEntries(new FormData(el)));const csrf=form._csrf;delete form._csrf;const noBodyToken=await e.context.request.post(e.origin+base+'/review?_csrf='+csrf,{form,maxRedirects:0});assert.equal(noBodyToken.status(),403);assert.match(noBodyToken.headers()['cache-control'],/private.*no-store/);await e.login('other-media-owner@example.test');const foreign=await e.context.request.get(e.origin+base,{maxRedirects:0});assert.equal(foreign.status(),404);assert.equal((await foreign.text()).includes('PRIVATE_OWNER_DESCRIPTION'),false);await e.login('media-admin@example.test');const admin=await e.context.request.get(e.origin+base,{maxRedirects:0});assert.equal(admin.status(),403);await e.login();await e.control({op:'revoke-role'});const revoked=await e.context.request.get(e.origin+base,{maxRedirects:0});assert.equal(revoked.status(),403);assert.equal((await revoked.text()).includes('PRIVATE_OWNER_IMAGE'),false);assert.equal((await e.control({op:'state'})).operations,0);
+});
+
+test('Description byte feedback respects multilingual limits and an unchanged legacy default',async t=>{
+ const e=await environment(t,320,'dark',true),a=await seed(e,'Multilingual.webp','Old text'),b=await seed(e,'Legacy.webp','Original legacy text');
+ const legacy='界'.repeat(90);
+ await e.control({op:'drift',id:b.id,description:legacy});
+ const before=await e.control({op:'state'});
+ await choose(e,[a,b]);
+ const aField=e.page.getByLabel('Default description for '+a.name,{exact:true}),bField=e.page.getByLabel('Default description for '+b.name,{exact:true});
+ const aMeter=e.page.locator('#description-limit-'+a.id),bMeter=e.page.locator('#description-limit-'+b.id);
+ assert.match(await bMeter.innerText(),/270 bytes.*unchanged/);
+ assert.equal(await bField.getAttribute('aria-invalid'),null);
+ const posts=e.posts.length;
+ await aField.fill('界'.repeat(85));
+ assert.match(await aMeter.innerText(),/255 of 255/);
+ assert.equal(await aField.getAttribute('aria-invalid'),null);
+ await aField.fill('界'.repeat(85)+'a');
+ assert.match(await aMeter.innerText(),/256 bytes.*1 byte before review/);
+ await aField.fill('界'.repeat(86));
+ assert.match(await aMeter.innerText(),/258 bytes.*3 bytes/);
+ assert.equal(await aField.getAttribute('aria-invalid'),'true');
+ await bField.fill(legacy+'🙂');
+ assert.match(await bMeter.innerText(),/274 bytes.*19 bytes/);
+ await bField.fill(legacy);
+ assert.match(await bMeter.innerText(),/270 bytes.*unchanged/);
+ assert.equal(await bField.getAttribute('aria-invalid'),null);
+ await aField.fill('🙂');
+ assert.match(await aMeter.innerText(),/4 of 255/);
+ assert.equal(await aField.getAttribute('aria-invalid'),null);
+ assert.equal(e.posts.length,posts);
+ assert.deepEqual(await e.control({op:'state'}),before);
+ await appearance(e,'description-byte-feedback',200);
+ await keyboard(e.page,e.page.getByRole('button',{name:'Review description changes',exact:true}));
+ await e.page.getByRole('heading',{name:'Review description changes',exact:true}).waitFor();
+ assert.deepEqual(await e.control({op:'state'}),before);
+ await apply(e);await e.page.getByRole('heading',{name:'Image description request recorded',exact:true}).waitFor();
+ const after=await e.control({op:'state'});
+ assert.equal(after.assets.find(row=>row.id===a.id).alt_text,'🙂');
+ assert.equal(after.assets.find(row=>row.id===b.id).alt_text,legacy);
+ preserved(before,after);
+});
+
+test('Native description form reports the loaded byte length and permits unchanged long defaults',async t=>{
+ const e=await environment(t,320,'light'),a=await seed(e,'Long.webp','Old');
+ const legacy='界'.repeat(90);await e.control({op:'drift',id:a.id,description:legacy});
+ await choose(e,[a]);
+ const meter=e.page.locator('#description-limit-'+a.id),field=e.page.getByLabel('Default description for '+a.name,{exact:true});
+ assert.match(await meter.innerText(),/At page load: 270 bytes.*unchanged/);
+ assert.equal(await field.getAttribute('aria-invalid'),null);
+ await appearance(e,'description-native-byte-feedback',200);
 });

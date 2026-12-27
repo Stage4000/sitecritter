@@ -124,6 +124,53 @@ test('variant name or SKU search keeps filtered context on a narrow no-JS screen
     assert.equal(await page.getByRole('link', {name:'Back to filtered variants'}).count(), 1);
     await fits(page);
 });
+for (const [width,js] of [[320,false],[1440,true]]) test(`invalid Store product and variant filters pause results rather than silently broadening at ${width}px`, {timeout:45000}, async t=>{
+    const {page,fixture,responses}=await environment(t,width,js);
+    const products=base+'/products',variants=product+'/variants';
+    assert.equal((await fixture({method:'POST',path:products+'/new',form:productFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:products+'/new',form:{...productFields,name:'Canvas bag',sku:'BAG-01'}})).status,302);
+    assert.equal((await fixture({method:'POST',path:variants+'/new',form:{...variantFields,stock_quantity:'0'}})).status,302);
+    assert.equal((await fixture({method:'POST',path:variants+'/new',form:{...variantFields,name:'Red clay',sku:'MUG-RED'}})).status,302);
+    const prior=await fixture({path:variants});
+    await page.goto(origin+products+'?q=canvas&availability=unknown&before=999');
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.getByRole('link',{name:'Canvas bag',exact:true}).count(),0,'an invalid availability must not broaden the valid name search');
+    await page.getByRole('heading',{name:'Correct the product filters',exact:true}).waitFor();
+    assert.equal(await page.getByRole('searchbox',{name:'Find a product draft by name or SKU'}).inputValue(),'canvas');
+    assert.equal(await page.getByRole('link',{name:'Studio mug',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:/Prepare quote for/}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Download matching product drafts (CSV)',exact:true}).count(),0);
+    assert.equal(await page.getByRole('navigation',{name:'Product page shortcuts',exact:true}).count(),0);
+    assert.equal(await page.getByRole('combobox',{name:'Product availability setting'}).getAttribute('aria-invalid'),'true');
+    await page.getByRole('combobox',{name:'Product availability setting'}).selectOption('available');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.getByRole('link',{name:'Canvas bag',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Studio mug',exact:true}).count(),0);
+    await page.goto(origin+products+'?q%5B%5D=malformed');
+    await page.getByRole('heading',{name:'Correct the product filters',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Canvas bag',exact:true}).count(),0);
+    await page.goto(origin+variants+'?q%5B%5D=malformed&stock=out&before=999');
+    await page.getByRole('heading',{name:'Correct the variant filters',exact:true}).waitFor();
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.getByRole('combobox',{name:'Show variants by stock status'}).inputValue(),'out');
+    assert.equal(await page.getByRole('link',{name:'Blue glaze',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Red clay',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Download stock count worksheet (CSV)',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Enter and review stock counts',exact:true}).count(),0);
+    assert.equal(await page.getByRole('navigation',{name:'Variant pages',exact:true}).count(),0);
+    const search=page.getByRole('searchbox',{name:'Find a variant by name or SKU'});
+    assert.equal(await search.getAttribute('aria-invalid'),'true');
+    await search.fill('blue');
+    await keyboard(page,page.getByRole('button',{name:'Filter',exact:true}));
+    await page.getByRole('link',{name:'Blue glaze',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Red clay',exact:true}).count(),0);
+    assert.deepEqual(responses.at(-1).state,prior.state);
+    if(js) await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+    const denied=await fixture({path:variants+'?q%5B%5D=bad',customer:2});
+    assert.equal(denied.status,404);
+});
+
 test('product draft search works on a phone without JavaScript', async t => {
     const { page, fixture } = await environment(t, 390, false);
     assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: productFields })).status, 302);
@@ -856,6 +903,37 @@ for (const [width,javascript] of [[390,true],[1280,true],[390,false]]) test('uns
     assert.equal(responses.at(-1).state.website_store_checkout_drafts.length,1);
 });
 
+for (const [width,value,expected] of [[390,'7','Unsaved item subtotal: 0.70 USD.'],[1280,'2147483648','Enter a positive whole number within the quantity limit to preview the subtotal.']]) {
+    test('Quote subtotal follows the native history-restored quantity at '+width+'px',async t=>{
+        const {page,fixture,responses}=await environment(t,width,true);
+        await fixture({method:'POST',path:base+'/products/new',form:{...productFields,price:'0.10'}});
+        const initial=await fixture({path:product+'/quote'});
+        const quoteUrl=origin+product+'/quote';
+        await page.goto(quoteUrl);
+        const quantity=page.getByLabel('Quantity',{exact:true});
+        const output=page.locator('[data-quote-subtotal]');
+        await output.waitFor();
+        assert.equal(await quantity.inputValue(),'1');
+        assert.equal(await output.innerText(),'Unsaved item subtotal: 0.10 USD.');
+        await quantity.fill(value);
+        assert.equal(await output.innerText(),expected);
+        page.on('dialog',async dialog=>await dialog.accept());
+        const back=page.getByRole('link',{name:'Back to source draft',exact:true});
+        const destination=origin+await back.getAttribute('href');
+        await Promise.all([page.waitForURL(destination),back.press('Enter')]);
+        await page.goBack();
+        await page.waitForURL(quoteUrl);
+        await page.waitForLoadState('load');
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0]?.type),'back_forward');
+        assert.equal(await quantity.inputValue(),value,'The native history entry restores the edited quantity');
+        assert.equal(await output.innerText(),expected,'The displayed subtotal must reflect the restored quantity, not the initial server value');
+        assert.deepEqual(responses.at(-1).state,initial.state);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+    });
+}
+
 test('quote subtotal arithmetic stays exact for zero cents maximum bounds and overflow',async t=>{
     const page=await browser.newPage();t.after(()=>page.close());
     const script=readFileSync(new URL('../../public/assets/store-quote-estimate.js',import.meta.url),'utf8');
@@ -1185,13 +1263,19 @@ test('copying a private quote reference requires keyboard intent and clipboard a
     const requests=responses.length;
     await keyboard(page,copy);
     await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true,'Pending clipboard acknowledgement retains keyboard focus.');
+    assert.equal(await copy.getAttribute('aria-disabled'),'true');
     assert.equal(await copy.isDisabled(),true);
+    assert.notEqual(await copy.evaluate(el=>getComputedStyle(el).outlineWidth),'0px');
+    await page.keyboard.press('Enter');
     await copy.evaluate(el=>el.click());
     assert.deepEqual(await page.evaluate(()=>window.quoteCopies),['#1']);
     assert.equal(await status.innerText(),'Copying quote reference...');
     await page.evaluate(()=>window.finishQuoteCopy());
     await status.filter({hasText:'Quote reference copied.'}).waitFor();
     assert.equal(await copy.isEnabled(),true);
+    assert.equal(await copy.getAttribute('aria-disabled'),null);
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
     assert.equal(page.url(),origin+base+'/quotes/1?q=MUG-01&before=2');
     assert.equal(responses.length,requests);assert.deepEqual(responses.at(-1).state,before);
     await fits(page);
@@ -1221,10 +1305,17 @@ test('quote reference copy denial selects manual text, permits retry and keeps a
     assert.equal(await page.evaluate(()=>window.copiedQuote),'#1');
     await page.evaluate(()=>navigator.clipboard.writeText=()=>new Promise((resolve,reject)=>window.rejectQuoteCopy=reject));
     await copy.click();await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
     const back=page.getByRole('link',{name:'Back to checkout drafts',exact:true});await back.focus();
     await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
     await status.filter({hasText:'Select the reference above'}).waitFor();
     assert.equal(await back.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await copy.isEnabled(),true);
+    await copy.press('Enter');await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    await copy.evaluate(el=>el.blur());
+    await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
+    await status.filter({hasText:'Select the reference above'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
     assert.equal(await copy.isEnabled(),true);
     assert.deepEqual(responses.at(-1).state,before);await fits(page);
 });
@@ -1402,4 +1493,43 @@ test('Stock history downloads the page viewed before another saved count',{timeo
     assert.deepEqual(responses.at(-1).state,state);
     assert.equal(page.url(),historyURL);
     await fits(page);
+});
+
+for(const width of [390,1440])for(const moved of [false,true])test('Quote reference pointer denial respects '+(moved?'newer':'untouched')+' focus at '+width+'px',async t=>{
+ const {page,context,fixture,responses}=await environment(t,width);
+ const before=await referenceQuote(fixture);
+ await context.addInitScript(()=>{
+  window.quoteCopies=[];
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:value=>{
+   window.quoteCopies.push(value);return new Promise((resolve,reject)=>window.rejectQuoteCopy=reject);
+  }}});
+ });
+ await page.goto(origin+base+'/quotes/1?q=MUG-01&before=2');
+ const input=page.getByRole('textbox',{name:'Quote reference',exact:true});
+ const copy=page.getByRole('button',{name:'Copy quote reference',exact:true});
+ const status=page.locator('[data-quote-reference-status]');
+ const requests=responses.length;
+ await copy.evaluate(el=>el.addEventListener('mousedown',event=>event.preventDefault()));
+ await page.evaluate(()=>document.activeElement.blur());
+ await copy.click();
+ await status.filter({hasText:'Copying quote reference...'}).waitFor();
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'actual pointer may leave focus on the document');
+ if(moved){
+  const back=page.getByRole('link',{name:'Back to checkout drafts',exact:true});
+  await back.focus();await back.evaluate(el=>el.blur());
+  assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ }
+ await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
+ await page.waitForFunction(()=>document.querySelector('[data-quote-reference-status]').textContent!=='Copying quote reference...');
+ if(moved){
+  assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'late denial must not displace newer focus');
+  assert.match(await status.innerText(),/Select the reference above/);
+ }else{
+  assert.deepEqual(await input.evaluate(el=>({focused:el===document.activeElement,selected:el.value.slice(el.selectionStart,el.selectionEnd)})),{focused:true,selected:'#1'});
+  assert.match(await status.innerText(),/The reference is selected/);
+ }
+ assert.deepEqual(await page.evaluate(()=>window.quoteCopies),['#1']);
+ assert.equal(await copy.isEnabled(),true);
+ assert.equal(page.url(),origin+base+'/quotes/1?q=MUG-01&before=2');
+ assert.equal(responses.length,requests);assert.deepEqual(responses.at(-1).state,before);await fits(page);
 });

@@ -53,6 +53,7 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
             return route.fulfill({contentType:'text/html',body:readFileSync(resolve(directory,invoiceDestination.file),'utf8')});
         if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: html });
         // Dedicated inbox scripts and all action endpoints stay unavailable.
+        if (url.pathname==='/assets/platform-markup-preview.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/platform-markup-preview.js',import.meta.url))});
         if (url.pathname.endsWith('.js')) return route.abort();
         return route.fulfill({ status: 204 });
     });
@@ -234,6 +235,52 @@ test('Staff domain expiry links to the exact saved record and retains paging on 
     assert.equal(await record.evaluate(el => el === document.activeElement), true);
     assert.equal(await page.locator('.site-admin form').count(), 0);
     assert.deepEqual(await audit(page, 'dark'), []);
+});
+
+for (const [width,theme,javascript] of [[320,'dark',false],[390,'dark',true],[1440,'light',true]]) test('saved and unsaved domain markup estimates remain distinct at '+width+'px',async t=>{
+    const entry=entries.find(e=>e.view==='admin/platform-settings');
+    const page=await open(t,entry,{width,theme,javascript});
+    const input=page.getByRole('spinbutton',{name:'NameSilo markup (%)'});
+    const details=page.locator('details').filter({hasText:'Standard .com example from the latest price sync'});
+    await details.locator('summary').press('Enter');
+    assert.match(await details.innerText(),/Saved markup: 10\.00%/);
+    assert.match(await details.innerText(),/Saved estimate: \$11\.06/);
+    const saved=await details.locator('[data-markup-saved-estimate]').allTextContents();
+    assert.deepEqual(saved,['$11.06','$13.15','$11.44']);
+    const draft=details.locator('[data-markup-draft-estimate]');
+    await input.fill('12.50');
+    if(javascript){
+        assert.deepEqual(await draft.allTextContents(),['$11.31','$13.44','$11.70']);
+        assert.equal(await draft.filter({visible:true}).count(),3);
+        assert.match(await details.locator('[data-markup-draft-note]').innerText(),/Unsaved preview.*12\.50%/);
+        await input.fill('0');
+        assert.deepEqual(await draft.allTextContents(),['$10.05','$11.95','$10.40']);
+        await input.fill('100');
+        assert.deepEqual(await draft.allTextContents(),['$20.10','$23.90','$20.80']);
+        for(const invalid of ['101','1e1','12.345','']){
+            await input.fill(invalid);
+            assert.equal(await draft.filter({visible:true}).count(),0);
+            assert.match(await details.locator('[data-markup-draft-note]').innerText(),/No draft estimate/);
+        }
+        // Synthetic upper-bound and malformed cached-cost pairs; never rewrite real saved data.
+        const lastRate=details.locator('[data-markup-rate]').last();
+        await lastRate.evaluate(el=>el.dataset.cost='600000.00');
+        await input.fill('100');
+        assert.equal(await draft.last().innerText(),'Unavailable at this markup');
+        await lastRate.evaluate(el=>el.dataset.cost='invalid');
+        await input.fill('50');
+        assert.equal(await draft.last().innerText(),'Unavailable');
+        await lastRate.evaluate(el=>el.dataset.cost='10.40');
+        await input.fill('10.00');
+        assert.equal(await draft.filter({visible:true}).count(),0);
+    }else{
+        assert.equal(await draft.filter({visible:true}).count(),0);
+    }
+    assert.deepEqual(await details.locator('[data-markup-saved-estimate]').allTextContents(),saved);
+    assert.equal(await page.locator('input[name=current_password]').inputValue(),'');
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(await audit(page,theme),[]);
 });
 
 test('Forced colors preserve staff form focus and named scroll regions', async t => {
@@ -433,6 +480,74 @@ test('Certificate review filters are named same-site GET links reachable by keyb
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('Certificate number lookup reaches an exact incomplete record with native keyboard access', async t => {
+    const entry = entries.find(e => e.view === 'admin/certificate-expiry');
+    const options = {width:320,theme:'dark',javascript:false,textScale:2};
+    const page = await open(t, entry, options);
+    const render = data => {
+        const fragment = execFileSync('php', ['-r',
+            'require "tests/bootstrap.php"; $data=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR); extract($data, EXTR_SKIP); require "views/admin/certificate-expiry.php";'],
+        {cwd:fileURLToPath(new URL('../..',import.meta.url)),input:JSON.stringify(data),encoding:'utf8'});
+        return `<!doctype html><html data-bs-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css"></head><body class="site-product-panel"><main id="sitecritter-app-main">${fragment}</main></body></html>`;
+    };
+    const base = {certificateFilter:'all',certificateLookupActive:true,certificateLookupId:55,
+        certificateLookupInvalid:false,records:[],total:0,page:1,lastPage:1};
+    const record = {id:55,serviceId:20,domain:'incomplete.example.invalid',expired:false,expiresAt:null,renewalJobId:null,renewalFailedAt:null};
+    const seen = [];
+    await page.route('**/admin/certificates/expiring*', async route => {
+        assert.equal(route.request().method(),'GET');
+        const url=new URL(route.request().url());
+        assert.equal(url.origin,'https://staff.example.test');
+        const id = url.searchParams.get('certificate');
+        seen.push(id);
+        const data = id === '#55' ? {...base,certificateFilter:'incomplete-dates',records:[record],total:1}
+            : id === '#999' ? {...base,certificateLookupId:999}
+            : {...base,certificateLookupId:null,certificateLookupInvalid:true};
+        return route.fulfill({contentType:'text/html',status:data.certificateLookupInvalid?422:200,body:render(data)});
+    });
+    const search = page.getByRole('search',{name:'Find a saved certificate'});
+    const field = search.getByRole('searchbox',{name:'Find by certificate number'});
+    for (let i=0;i<75 && !(await field.evaluate(el=>el===document.activeElement));i++) await page.keyboard.press('Tab');
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+    await field.fill('#55');
+    await field.press('Enter');
+    await page.waitForURL('https://staff.example.test/admin/certificates/expiring?certificate=%2355#certificate-results');
+    const results = page.getByRole('region',{name:'Certificates to review'});
+    assert.ok(await results.evaluate(el=>el===document.activeElement));
+    assert.equal(await results.locator('article').count(),1);
+    assert.match(await results.innerText(),/Certificate #55/);
+    assert.match(await results.innerText(),/Expiry unverified/);
+    assert.equal(await results.locator('time').count(),0);
+    assert.equal(await results.getByRole('link',{name:'Review service #20'}).getAttribute('href'),'/admin/services/20#certificate-55');
+    assert.equal(await page.getByRole('navigation',{name:'Certificate review filters'}).locator('[aria-current]').count(),0);
+    assert.equal(await field.inputValue(),'#55');
+    assert.deepEqual(await audit(page,options.theme),[]);
+    await field.fill('#999');
+    await field.press('Enter');
+    await page.waitForURL('**/*certificate=%23999#certificate-results');
+    assert.match(await results.innerText(),/No matching saved certificate in the review queues/);
+    assert.equal(await results.locator('article').count(),0);
+    assert.deepEqual(await audit(page,options.theme),[]);
+    await field.fill('invalid');
+    await field.press('Enter');
+    await page.waitForURL('**/*certificate=invalid#certificate-results');
+    assert.equal(await field.getAttribute('aria-invalid'),'true');
+    assert.match(await search.getByRole('alert').innerText(),/Enter a positive certificate number/);
+    assert.match(await results.innerText(),/No search was run/);
+    assert.equal(await search.getByRole('link',{name:'Clear lookup'}).getAttribute('href'),'/admin/certificates/expiring#certificate-results');
+    const correct = results.getByRole('link',{name:'Correct certificate number'});
+    // The 422 document can render the recovery link before the browser finishes
+    // its native fragment focus. Tab must start at that actual focused region.
+    await page.waitForLoadState('load');
+    await page.locator('#certificate-results:focus').waitFor();
+    await page.keyboard.press('Tab');
+    assert.ok(await correct.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Enter');
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+    assert.deepEqual(seen,['#55','#999','invalid']);
+    assert.deepEqual(await audit(page,options.theme),[]);
+});
+
 test('Audit log reads exact synthetic events without hiding details or overflowing on a phone', async t => {
     const rows = [
         {id:57, actor_name:'Owner <script>', action:'dns.authoritative_synced', entity_type:'service', entity_id:11,
@@ -535,4 +650,94 @@ test('Dashboard incidents and failed jobs remain usable together without scripts
                 `dashboard-activity-${options.width}-${options.theme}.png`)});
         }
     }
+});
+
+for(const kind of ['certificate','domain'])for(const theme of ['light','dark'])test('expiry review count stays inside its outline '+kind+' '+theme,async t=>{
+    const context=await browser.newContext({viewport:{width:320,height:950},javaScriptEnabled:false,colorScheme:theme});
+    t.after(()=>context.close());
+    const origin='https://staff-expiry-count.example.test';
+    const path=kind==='domain'?'/admin/domains/expiring':'/admin/certificates/expiring';
+    const fixture=fileURLToPath(new URL('./expiry-review-count-fixture.php',import.meta.url));
+    await context.route('**/*',route=>{
+        const request=route.request(),url=new URL(request.url());assert.equal(request.method(),'GET');
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({body:bootstrap,contentType:'text/css'});
+        assert.equal(url.origin,origin);
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'application/javascript':'image/webp'});
+        assert.equal(url.pathname,path);
+        const result=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,JSON.stringify(Object.fromEntries(url.searchParams)),'many',kind],{encoding:'utf8'}));
+        return route.fulfill({status:result.status,contentType:'text/html',body:result.body});
+    });
+    const page=await context.newPage();
+    await page.goto(origin+path);
+    const count=page.locator('.expiry-review-count');
+    const label=kind==='domain'?'saved domains in this view':'saved certificates in this view';
+    assert.equal(await count.innerText(),'12345');
+    assert.equal(await count.getAttribute('aria-label'),'12345 '+label);
+    const metrics=()=>count.evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        const range=document.createRange();range.selectNodeContents(el);
+        const text=range.getBoundingClientRect();
+        const description=el.nextElementSibling.getBoundingClientRect();
+        return {width:box.width,height:box.height,font:getComputedStyle(el).fontSize,left:text.left-box.left,
+            right:box.right-text.right,countBottom:box.bottom,descriptionTop:description.top,
+            columns:getComputedStyle(el.parentElement).gridTemplateColumns,over:document.documentElement.scrollWidth>innerWidth};
+    });
+    for(const [width,scale] of [[320,100],[390,100],[768,100],[1440,100],[320,200],[390,200],[768,200],[1024,200],[1440,200]]){
+        await page.setViewportSize({width,height:950});
+        await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        const geometry=await metrics();
+        assert.ok(geometry.left>=8&&geometry.right>=8,'Every digit must stay comfortably inside the outline: '+JSON.stringify({width,scale,geometry}));
+        assert.equal(geometry.font,scale===200?'48px':'24px');
+        assert.equal(geometry.over,false);
+        if(width===1024&&scale===200)assert.ok(geometry.descriptionTop>=geometry.countBottom,'Overview stacks when actual workspace shrinks');
+        if(width===1440||width===768)assert.notEqual(geometry.columns,'none','Wide overview remains side by side');
+    }
+    await page.setViewportSize({width:320,height:950});
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    const root=page.locator('.site-expiry-review');
+    assert.doesNotMatch(await root.innerText(),/PRIVATE DIAGNOSTIC|PRIVATE DETAILS|PRIVATE DELIVERY HOLD|PRIVATE REGISTRAR DIAGNOSTIC|foreign\.example/);
+    if(kind==='certificate'){
+        const records=page.getByRole('region',{name:'Certificates to review'});
+        const first=records.locator('article').first();
+        assert.match(await first.innerText(),/Certificate #9/);
+        assert.match(await first.innerText(),/Website delivery is on hold/);
+        assert.match(await first.innerText(),/Renewal job recorded; outcome not confirmed/);
+        assert.equal(await first.getByRole('link',{name:'Review renewal job #33',exact:true}).getAttribute('href'),'/admin/jobs/33');
+        assert.equal(await first.getByRole('link',{name:'Review pending renewal job #34',exact:true}).getAttribute('href'),'/admin/jobs/34');
+        const field=page.getByRole('searchbox',{name:'Find by certificate number'});
+        await field.fill('#10');await field.press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('certificate')==='#10'&&url.hash==='#certificate-results');
+        await page.waitForLoadState('load');await records.and(page.locator(':focus')).waitFor({state:'visible'});
+        assert.equal(await count.innerText(),'1');
+        assert.match(await records.innerText(),/Expiry unverified/);
+        assert.equal(await records.locator('time').count(),0);
+        assert.equal(await records.getByRole('link',{name:'Review service #1',exact:true}).getAttribute('href'),'/admin/services/1#certificate-10');
+    }else{
+        const filters=page.getByRole('navigation',{name:'Domain expiry filters'});
+        await filters.getByRole('link',{name:'No saved expiry date',exact:true}).press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('view')==='missing');
+        assert.equal(await count.innerText(),'1');
+        const record=root.locator('.expiry-review-record');
+        assert.equal(await record.count(),1);
+        assert.match(await record.innerText(),/missing-date\.example\.invalid/);
+        assert.equal(await record.locator('time').count(),0);
+        assert.equal(await record.locator('a[href="/admin/services/10#domain-8"]').count(),1);
+    }
+    assert.equal(await count.getAttribute('aria-label'),'1 '+label);
+    for(const [width,scale] of [[320,100],[1440,100],[320,200],[1440,200]]){
+        await page.setViewportSize({width,height:950});await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        const geometry=await metrics();
+        assert.equal(geometry.width,scale===200?112:56,'Short counts retain original square');
+        assert.equal(geometry.height,scale===200?112:56);
+        assert.equal(geometry.over,false);
+    }
+    if(kind==='certificate'){
+        await page.getByRole('link',{name:'Clear lookup',exact:true}).press('Enter');
+        await page.waitForURL(origin+path+'#certificate-results');
+    }else{
+        await page.getByRole('navigation',{name:'Domain expiry filters'}).getByRole('link',{name:'Due or passed on record',exact:true}).press('Enter');
+        await page.waitForURL(origin+path);
+    }
+    assert.equal(await count.innerText(),'12345');
 });

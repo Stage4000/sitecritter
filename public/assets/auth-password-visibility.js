@@ -8,10 +8,12 @@
             || button.form !== field.form) {
             continue;
         }
+        const fieldLabel = field.id === 'reset-new-password' ? 'new password'
+            : field.id === 'reset-confirm-password' ? 'password confirmation' : 'password';
         const reveal = visible => {
             field.type = visible ? 'text' : 'password';
             button.textContent = visible ? 'Hide' : 'Show';
-            button.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+            button.setAttribute('aria-label', (visible ? 'Hide ' : 'Show ') + fieldLabel);
         };
         const hide = () => reveal(false);
         hide();
@@ -37,16 +39,20 @@
 
     // Compare only the current inputs. Server validation remains authoritative,
     // including when a password manager fills either field without an input event.
+    let mismatchReported = false;
     function checkMatch(reportMismatch) {
         const equal = password.value === confirmation.value;
         const filled = password.value !== '' && confirmation.value !== '';
-        const mismatch = filled && !equal && reportMismatch;
-        const message = mismatch ? 'Passwords don’t match. Enter the same password in both fields.'
+        // Avoid announcing a mismatch before the user has entered both values,
+        // but keep an already reported error visible until it is corrected.
+        mismatchReported = filled && !equal && (reportMismatch || mismatchReported);
+        const message = mismatchReported ? 'Passwords don’t match. Enter the same password in both fields.'
             : filled && equal && password.validity.valid ? 'Passwords match.' : '';
         if (status.textContent !== message) status.textContent = message;
-        if (mismatch) confirmation.setAttribute('aria-invalid', 'true');
+        confirmation.toggleAttribute('data-auth-password-mismatch', mismatchReported);
+        if (mismatchReported) confirmation.setAttribute('aria-invalid', 'true');
         else if (!confirmation.hasAttribute('data-entry-invalid')) confirmation.removeAttribute('aria-invalid');
-        return !mismatch;
+        return !mismatchReported;
     }
 
     for (const field of [password, confirmation]) {

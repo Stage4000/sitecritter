@@ -6,11 +6,11 @@ export function registerPhotoColorCases({test, fixture, mount, origin, publicOri
     const contrast = root => root.locator('html').evaluate(el => ['--accent', '--accent-text'].map(key =>
         getComputedStyle(el).getPropertyValue(key).trim()));
     const fits = item => item.evaluate(el => el.scrollWidth <= el.clientWidth + 1);
-    async function setup(t, width, first = false) {
+    async function setup(t, width, first = false, dark = width < 500) {
         const call = fixture(t);
         if (first) await call({path: base, control: 'empty_pages'});
         const before = await call({path: base});
-        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark});
         const page = await context.newPage();
         const errors = [];
         t.after(() => {
@@ -178,6 +178,99 @@ export function registerPhotoColorCases({test, fixture, mount, origin, publicOri
             return canvas.toDataURL();
         });
         return {name: 'my-private-mark.png', mimeType: 'image/png', buffer: Buffer.from(data.split(',')[1], 'base64')};
+    }
+
+    // Read the rendered chip, not just its author-supplied CSS value. All
+    // imagery is synthetic and the screenshot buffer never reaches disk.
+    async function comparisonChipPaint(page, locator) {
+        const pseudo = await locator.evaluate(el => {
+            const style = getComputedStyle(el, '::before');
+            return {width: parseFloat(style.width), height: parseFloat(style.height)};
+        });
+        assert.ok(pseudo.width >= 8 && pseudo.height >= 8);
+        const bytes = await locator.screenshot({scale: 'css', animations: 'disabled'});
+        return page.evaluate(async ({base64, pseudo}) => {
+            const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), c => c.charCodeAt(0))],
+                {type: 'image/png'}));
+            const canvas = document.createElement('canvas');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            const context = canvas.getContext('2d');
+            context.drawImage(bitmap, 0, 0);
+            bitmap.close();
+            const x = Math.floor(pseudo.width / 2), y = Math.floor(canvas.height / 2);
+            const pixels = context.getImageData(x - 1, y - 1, 3, 3).data;
+            return Array.from({length: 9}, (_, index) => Array.from(pixels.slice(index * 4, index * 4 + 3)));
+        }, {base64: bytes.toString('base64'), pseudo});
+    }
+
+    for (const dark of [false, true]) {
+        test('Photo colors paint current and selected chips in the actual forced palette, dark=' + dark, async t => {
+            const {page, open, field, dialog, ready, selected, requests, call, before} = await setup(t, 320, false, dark);
+            await field.fill('#19683E');
+            await field.press('Tab');
+            await ready();
+            const start = requests.length;
+            await open.press('Enter');
+            await dialog.locator('input[type=file]').setInputFiles(await logo(page));
+            const gold = dialog.locator('[data-tone="#ffc700"]');
+            await gold.waitFor();
+            for (const [width, height, size] of [[320, 568, 200], [1200, 650, 100]]) {
+                await page.setViewportSize({width, height});
+                await page.evaluate(n => document.documentElement.style.fontSize = n + '%', size);
+                for (const forcedColors of ['none', 'active']) {
+                    await page.emulateMedia({forcedColors});
+                    await gold.press('Enter');
+                    assert.equal(await gold.getAttribute('aria-pressed'), 'true');
+                    assert.equal(await selected(), '#FFC700');
+                    const current = dialog.locator('[data-photo-before]'), proposed = dialog.locator('[data-photo-after]');
+                    assert.equal(await current.textContent(), '#19683E');
+                    for (const [chip, rgb] of [[current, [25, 104, 62]], [proposed, [255, 199, 0]]]) {
+                        const pixels = await comparisonChipPaint(page, chip);
+                        assert.deepEqual(pixels, Array.from({length: 9}, () => rgb),
+                            width + 'px / ' + size + '% / ' + forcedColors + ' / ' + await chip.textContent());
+                        assert.equal(await chip.evaluate(el => getComputedStyle(el).forcedColorAdjust), 'auto',
+                            'Hex text remains in the system palette');
+                    }
+                    assert.equal(await gold.evaluate(el => getComputedStyle(el).forcedColorAdjust), 'auto');
+                    if (forcedColors === 'active') {
+                        const colors = await gold.evaluate(el => {
+                            const reference = document.createElement('span');
+                            reference.style.cssText = 'position:absolute;visibility:hidden;forced-color-adjust:none;color:ButtonText;background:ButtonFace;border:2px solid Highlight';
+                            document.body.append(reference);
+                            const system = getComputedStyle(reference), actual = getComputedStyle(el);
+                            const result = {actual: [actual.color, actual.backgroundColor, actual.borderTopColor],
+                                system: [system.color, system.backgroundColor, system.borderTopColor]};
+                            reference.style.color = 'CanvasText';
+                            result.text = getComputedStyle(reference).color;
+                            reference.remove();
+                            return result;
+                        });
+                        assert.deepEqual(colors.actual, colors.system, 'Native button stays in system colors');
+                        for (const chip of [current, proposed]) {
+                            assert.equal(await chip.evaluate(el => getComputedStyle(el).color), colors.text,
+                                'Hex text uses the system text color');
+                        }
+                    }
+                }
+            }
+            const graph = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => {
+                const url = new URL(entry.name);
+                return url.pathname + url.search;
+            }));
+            for (const asset of ['builder-canvas-page.js?v=11', 'builder-canvas-site.js?v=13',
+                'builder-canvas-photo-colors.js?v=3', 'builder-canvas-photo-colors.css?v=2']) {
+                const path = '/assets/' + asset;
+                assert.deepEqual(graph.filter(url => url.split('?')[0] === path.split('?')[0]), [path]);
+            }
+            await page.keyboard.press('Escape');
+            await dialog.waitFor({state: 'detached'});
+            assert.ok(await open.evaluate(el => el.matches(':focus')));
+            assert.equal(await field.inputValue(), '#19683E');
+            assert.deepEqual(requests.slice(start), []);
+            const after = await call({path: base});
+            for (const key of ['pages', 'audits', 'revision', 'releaseCount']) assert.deepEqual(after[key], before[key]);
+        });
     }
 
     test('Photo colors accept a tap immediately after dragging on the image without trapping dialog scroll', async t => {
