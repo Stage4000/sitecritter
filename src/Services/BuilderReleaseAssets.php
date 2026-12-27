@@ -10,6 +10,7 @@ use RuntimeException;
 /** Capture owned uploads and pinned library illustrations; never fetch remote URLs. */
 final class BuilderReleaseAssets
 {
+    private const SNAPSHOT_LIMIT = 6291456;
     private const IMAGE_LIMIT = 2097152;
     private const MAX_UPLOAD_ENTRIES = 16384;
 
@@ -123,7 +124,16 @@ final class BuilderReleaseAssets
             $total += strlen($bytes);
             $manifest['files'][$file] = ['size' => strlen($bytes), 'sha256' => hash('sha256', $bytes)];
         }
-        if ($total > 6291456) { throw new RuntimeException('The release exceeds the six-megabyte snapshot limit.'); }
+        if ($total > self::SNAPSHOT_LIMIT) {
+            // Round up so a replacement that saves the suggested number of
+            // decimal kilobytes covers the current excess, including page files.
+            $kilobytes = intdiv($total - self::SNAPSHOT_LIMIT + 999, 1000);
+            throw new RuntimeException(
+                'The release exceeds the six-megabyte snapshot limit. Reduce the total by at least '
+                . number_format($kilobytes) . ' KB. Replace a large photo with a smaller file everywhere it appears. '
+                . 'Cropping alone keeps the original file size. Save your changes and recheck the saved pages.'
+            );
+        }
         $artifact['manifestJson'] = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $artifact['id'] = hash('sha256', $artifact['manifestJson']);
         return $artifact;
@@ -434,7 +444,7 @@ final class BuilderReleaseAssets
             $total += strlen($bytes);
         }
         if ($hasFont !== $hasNotice) { throw new RuntimeException('Release font inventory lacks its matching notices or faces.'); }
-        if ($total > 6291456) { throw new RuntimeException('Release inventory exceeds its size bound.'); }
+        if ($total > self::SNAPSHOT_LIMIT) { throw new RuntimeException('Release inventory exceeds its size bound.'); }
     }
 
     private static function inventoryEntryMatches(mixed $entry, string $bytes): bool
