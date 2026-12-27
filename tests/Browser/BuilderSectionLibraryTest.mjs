@@ -12,7 +12,7 @@ before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROM
 async function environment(t,width=390,theme='light',javascript=false,syntheticCatalog=false){
  const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/builder-section-library-fixture.php')]);const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='',pending=Promise.resolve();child.stderr.on('data',v=>stderr+=v);const complete=once(child,'exit');const ready=JSON.parse((await lines.next()).value);assert.equal(ready.ready,true);
  const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);const result=JSON.parse(line.value);return{...result,body:Buffer.from(result.bodyBase64,'base64').toString('utf8')};});pending=next.catch(()=>{});return next;};
- const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript}),responses=[],posts=[],errors=[],unexpected=[];
+ const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript}),responses=[],posts=[],errors=[],unexpected=[],controls={previewGate:null};
  t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await complete)[0],0,stderr);assert.equal(stderr,'');assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);});
  await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
  if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
@@ -28,11 +28,14 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
  if(/^\/assets\/builder-demos\/(?:(?:studio|advisory|table|stay|auto)-(?:hero|detail)|block-layouts-[1-9]\d*)\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
  if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/download|\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
+ if(controls.previewGate && url.pathname.endsWith('/preview') && url.searchParams.has('revision')){
+  const gate=controls.previewGate;controls.previewGate=null;await gate;
+ }
  const input=url.pathname===ready.photo?{photo:true}:{method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||'',headers:{HTTP_ACCEPT:request.headers().accept||'',HTTP_X_REQUESTED_WITH:request.headers()['x-requested-with']||''}};
  const response=await fixture(input),record={...input,response};responses.push(record);if(request.method()==='POST')posts.push(record);
  if(response.headers.Location){const next=new URL(response.headers.Location,url);assert.equal(next.origin,origin);return route.fulfill({status:200,headers:{refresh:'0; url='+next.href},body:''});}
  return route.fulfill({status:response.status,headers:response.headers,body:Buffer.from(response.bodyBase64,'base64')});});
- const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(7000);return{page,context,fixture,responses,posts,ready,width,theme};
+ const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(7000);return{page,context,fixture,responses,posts,ready,width,theme,controls};
 }
 async function tabTo(page,target,large=true){await target.scrollIntoViewIfNeeded();for(let n=0;n<180&&!await target.evaluate(e=>e===document.activeElement);n++)await page.keyboard.press('Tab');assert.equal(await target.evaluate(e=>e===document.activeElement),true,'native keyboard reaches task control');if(large)assert.ok((await target.boundingBox()).height>=44,'task target at least44px');}
 async function keyboard(page,target,large=true){await tabTo(page,target,large);await page.keyboard.press('Enter');}
@@ -465,4 +468,91 @@ test('recent Builder layouts follow insertion order and remain private to this t
  assert.equal(await e.page.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('sitecritter:block-recent:'))),false);
  assert.deepEqual(e.posts,[]);
  await shot(e,'picker-recent');
+});
+
+for(const theme of ['light','dark'])test('native section library controls retain ordinary words at enlarged text '+theme,async t=>{
+    const e=await environment(t,320,theme,false);
+    const {page}=e;
+    const before=await e.fixture({path:base});
+    const sizes=[[320,100],[390,100],[768,100],[1440,100],[320,200],[390,200],[768,200],[1024,200],[1440,200]];
+    const measure=async stage=>{
+        await page.waitForLoadState('load');
+        for(const [width,scale] of sizes){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+            const report=await page.locator('.section-library').evaluate(root=>{
+                const fragments=[],clipped=[];
+                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+                const visible=el=>el.checkVisibility()&&!el.closest('.visually-hidden,.site-navigation,option,script,style')&&(!el.closest('details:not([open])')||el.closest('summary'));
+                while(walker.nextNode()){
+                    const node=walker.currentNode,el=node.parentElement;
+                    if(!visible(el))continue;
+                    for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                        const boxes=[...range.getClientRects()].filter(box=>box.width>0&&box.height>0);
+                        if(new Set(boxes.map(box=>Math.round(box.y))).size>1)fragments.push(match[0]);
+                    }
+                }
+                for(const control of root.querySelectorAll('a,button,input,summary,select')){
+                    if(!visible(control))continue;
+                    const rect=control.getBoundingClientRect();
+                    // Text inputs can scroll a long edited name, but the control must remain fully reachable.
+                    if(rect.left<0||rect.right>innerWidth+1||(control.tagName!=='INPUT'&&control.scrollWidth>control.clientWidth+2))clipped.push(control.innerText||control.name);
+                }
+                const card=root.querySelector('.section-card'),field=root.querySelector('#section-name');
+                return {fragments,clipped,over:document.documentElement.scrollWidth>innerWidth,
+                    cardPadding:card?parseFloat(getComputedStyle(card).paddingInlineStart):null,
+                    input:field&&visible(field)?{client:field.clientWidth,scroll:field.scrollWidth,font:getComputedStyle(field).fontSize}:null};
+            });
+            assert.deepEqual(report.fragments,[],'Ordinary words must remain intact: '+JSON.stringify({stage,width,scale,report}));
+            assert.deepEqual(report.clipped,[]);assert.equal(report.over,false);
+            if(report.cardPadding!==null&&(scale===100||width>=390)){
+                const original=(width<=767?.95:1.15)*(scale===100?16:32);
+                assert.ok(Math.abs(report.cardPadding-original)<.05,'Ordinary card padding remains unchanged');
+            }
+            if(stage==='review'&&report.input){
+                assert.ok(report.input.scroll<=report.input.client+2,'The suggested section name remains fully readable');
+                assert.equal(report.input.font,scale===100?'16px':'32px');
+            }
+        }
+        await page.setViewportSize({width:320,height:950});
+        await page.evaluate(()=>{document.documentElement.style.fontSize='100%'});
+    };
+    await page.goto(origin+base);await measure('empty');
+    await keyboard(page,page.getByRole('link',{name:'Save a section',exact:true}));
+    await page.getByRole('heading',{name:'Which page has the section?',exact:true}).waitFor();await measure('pages');
+    await keyboard(page,page.getByRole('link',{name:'Choose sections from Home',exact:true}));
+    await page.getByRole('heading',{name:'Which section would you like to keep?',exact:true}).waitFor();await measure('sections');
+    await keyboard(page,page.getByRole('link',{name:'Review this section 1',exact:true}));
+    await page.getByRole('heading',{name:'Review your saved section',exact:true}).waitFor();
+    await page.frameLocator('iframe[title="Saved section preview"]').getByRole('heading',{name:'Planning',exact:true}).waitFor();
+    const reviewState=await e.fixture({path:base});
+    assert.deepEqual(reviewState.state,before.state);
+    await measure('review');
+    const confirm=page.getByRole('checkbox',{name:'I want to save this section from the displayed saved revision.',exact:true});
+    assert.equal(await confirm.isChecked(),false);
+    await page.getByLabel('Section name',{exact:true}).fill('Reusable services');
+    const save=page.getByRole('button',{name:'Save section to library',exact:true});
+    await keyboard(page,save);
+    assert.equal(e.posts.length,0,'Native confirmation prevents an unintended save');
+    await tabTo(page,confirm,false);await page.keyboard.press('Space');await keyboard(page,save);
+    await page.getByRole('heading',{name:'Section saved to My sections',exact:true}).waitFor();
+    assert.equal(e.posts.length,1);assert.equal(e.posts[0].response.status,303);
+    const saved=e.posts[0].response.state;
+    assert.equal(saved.sections,1);assert.equal(saved.revisions,before.state.revisions);assert.equal(saved.releases,0);
+    await measure('receipt');
+    await keyboard(page,page.getByRole('link',{name:'Open saved section',exact:true}));
+    await page.getByRole('heading',{name:'Reusable services',exact:true}).waitFor();
+    const rename=page.locator('details').filter({has:page.getByText('Rename this library entry',{exact:true})});
+    const deletion=page.locator('details').filter({has:page.getByText('Delete this library entry',{exact:true})});
+    await rename.locator(':scope>summary').press('Enter');await deletion.locator(':scope>summary').press('Enter');
+    assert.equal(await rename.getByLabel('Section name',{exact:true}).inputValue(),'Reusable services');
+    assert.equal(await deletion.getByRole('checkbox').isChecked(),false);
+    await measure('detail');
+    await keyboard(page,page.getByRole('navigation',{name:'My sections workspace'}).getByRole('link',{name:'My sections',exact:true}));
+    await page.getByRole('heading',{name:'My sections',exact:true}).waitFor();
+    assert.ok(await page.getByRole('link',{name:'Preview and manage Reusable services',exact:true}).isVisible());
+    await measure('populated');
+    assert.equal(e.posts.length,1);
+    assert.deepEqual((await e.fixture({path:base})).state,saved);
 });

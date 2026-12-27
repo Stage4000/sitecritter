@@ -19,6 +19,7 @@ final class ForumReportService
     private const CURRENT_DECISION = ' LEFT JOIN forum_report_decisions d ON d.report_id = r.id AND d.revision = (
         SELECT MAX(prior_decision.revision) FROM forum_report_decisions prior_decision WHERE prior_decision.report_id = r.id
     )';
+    public const QUEUE_JOINS = ForumWorkspaceRules::SITE_JOINS . self::REPORT_SCOPE . self::CURRENT_DECISION;
     private const ACTOR_SCOPE = " AND EXISTS (
         SELECT 1 FROM users u INNER JOIN user_roles ur ON ur.user_id = u.id
         INNER JOIN roles actor_role ON actor_role.id = ur.role_id
@@ -62,7 +63,7 @@ final class ForumReportService
         }
         $reports = $search->error !== '' ? [] : $this->query(
             'SELECT r.id, r.reason, r.created_at, d.created_at AS current_decision_at, t.title AS thread_title'
-            . ForumWorkspaceRules::SITE_JOINS . self::REPORT_SCOPE . self::CURRENT_DECISION
+            . self::QUEUE_JOINS
             . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND COALESCE(d.is_resolved, 0) = :resolved'
             . $categoryScope . $matching . $cursor . ($oldestFirst ? ' ORDER BY r.id ASC' : ' ORDER BY r.id DESC')
             . ' LIMIT ' . (self::PAGE_SIZE + 1),
@@ -81,7 +82,7 @@ final class ForumReportService
     public function report(int $customerId, int $serviceId, int $reportId, ?int $before = null): array
     {
         $params = ['service' => $serviceId, 'customer' => $customerId, 'report' => $reportId];
-        $scope = ForumWorkspaceRules::SITE_JOINS . self::REPORT_SCOPE . self::CURRENT_DECISION;
+        $scope = self::QUEUE_JOINS;
         $where = ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND r.id = :report';
         $report = $this->query(
             'SELECT r.id, r.reason, r.created_at, r.thread_revision AS reported_revision, w.name AS website_name, w.id AS website_id,
@@ -166,7 +167,7 @@ final class ForumReportService
         $this->write(
             'INSERT INTO forum_report_decisions (report_id, revision, is_resolved, reason, actor_user_id)
              SELECT r.id, COALESCE(d.revision, 0) + 1, :next_state, :reason, :actor'
-            . ForumWorkspaceRules::SITE_JOINS . self::REPORT_SCOPE . self::CURRENT_DECISION
+            . self::QUEUE_JOINS
             . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND r.id = :report AND COALESCE(d.revision, 0) = :revision
                 AND COALESCE(d.is_resolved, 0) = :prior_state AND t.revision = :thread_revision AND c.revision = :category_revision'
             . self::ACTOR_SCOPE,

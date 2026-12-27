@@ -9,7 +9,9 @@ use App\Http\Response;
 use App\Services\AuthService;
 use App\Services\BillingService;
 use App\Services\NotificationService;
-use App\Services\ServiceQueryService;
+use Tests\Support\DashboardServicesFixture;
+
+require_once dirname(__DIR__) . '/Support/DashboardServicesFixture.php';
 
 return [
     'dashboard links an invoice only to the unambiguous billed service owned by the customer' => static function (): void {
@@ -29,14 +31,6 @@ return [
                         public function user(): ?array { return ['id' => 7, 'customer_id' => 1, 'roles' => ['customer']]; }
                         public function hasRole(string $role): bool { return $role === 'customer'; }
                         public function inCustomerSupport(): bool { return $this->supportMode; }
-                    };
-                }
-
-                public function services(): ServiceQueryService
-                {
-                    return new class extends ServiceQueryService {
-                        public function __construct() {}
-                        public function forCustomer(int $customerId, int $serviceId): ?array { return null; }
                     };
                 }
 
@@ -64,6 +58,7 @@ return [
                     return new Response('', $status);
                 }
             };
+            DashboardServicesFixture::schema($app->db()->pdo());
             $app->db()->pdo()->exec(<<<'SQL'
                 CREATE TABLE invoices (id INTEGER PRIMARY KEY, customer_id INTEGER, order_id INTEGER, status TEXT,
                     total_amount TEXT DEFAULT '19.00', currency TEXT DEFAULT 'USD',
@@ -73,17 +68,12 @@ return [
                 CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, description TEXT, amount TEXT);
                 CREATE TABLE order_items (order_id INTEGER, service_id INTEGER, quantity INTEGER DEFAULT 1,
                     unit_amount TEXT, total_amount TEXT);
-                CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, name TEXT,
-                    service_type TEXT, status TEXT DEFAULT 'active', billing_status TEXT DEFAULT 'paid');
-                CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
-                CREATE TABLE plans (id INTEGER PRIMARY KEY, product_id INTEGER, name TEXT, builder_enabled INTEGER);
-                CREATE TABLE mailboxes (id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT);
                 CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
                 CREATE TABLE payments (invoice_id INTEGER, amount TEXT, gateway TEXT, paid_at TEXT);
                 CREATE TABLE raw_hosting_invoice_coverage (invoice_id INTEGER PRIMARY KEY, subscription_id INTEGER, period_kind TEXT,
                     starts_at_utc TEXT, ends_at_utc TEXT, amount_cents INTEGER, currency TEXT);
                 INSERT INTO products VALUES (1,'Hosting');
-                INSERT INTO plans VALUES (1,1,'Standard',0);
+                INSERT INTO plans (id, product_id, name, builder_enabled) VALUES (1,1,'Standard',0);
                 INSERT INTO services (id,customer_id,plan_id,name,service_type) VALUES
                     (10,1,1,'Studio <North>','website_hosting'), (11,1,1,'Workshop mail','email_service'),
                     (20,2,1,'Different account','website_hosting');

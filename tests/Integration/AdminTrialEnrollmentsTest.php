@@ -111,13 +111,33 @@ try {
     test_assert_same(range(136, 101), $ids); $save('all', $dispatch()[1]); $save('earlier', $dispatch($next)[1]);
     $literal = $dispatch(['q' => '100%_! Café']); test_assert_same(200, $literal[0]);
     test_assert_true(str_contains($literal[1], '&lt;script&gt;unsafe()&lt;/script&gt;'));
-    test_assert_true(!str_contains($literal[1], 'Customer 136')); $save('search', $literal[1]);
+    test_assert_true(!str_contains($literal[1], 'Customer 136'));
+    test_assert_true(str_contains($literal[1], 'href="/admin/services/'.$services[132].'"'));
+    $save('search', $literal[1]);
     $attention = $read->read(AdminTrialEnrollments::filters('attention', '', null));
     test_assert_same([109,106,105,102,101], array_column($attention['records'], 'customer_id')); $save('attention', $dispatch(['state' => 'attention'])[1]);
     test_assert_true(str_contains($dispatch(['state' => 'attention'])[1], 'Subscription rate differs from the recorded accepted terms.'));
     $foreign = array_values(array_filter($attention['records'], static fn(array $r): bool => $r['customer_id'] === 105))[0];
     test_assert_same(null, $foreign['service_id']);
-    $html = $dispatch(['state' => 'converted'])[1]; test_assert_true(str_contains($html, 'Original invoice unavailable')); test_assert_true(str_contains($html, '#'.$invoice.' · Paid')); $save('converted', $html);
+    $attentionBody = $dispatch(['state' => 'attention'])[1];
+    foreach ([101,105] as $missing) {
+        test_assert_same(1,preg_match('/aria-labelledby="trial-record-'.$missing.'">(.*?)<\/section>/s',$attentionBody,$recordCard));
+        test_assert_true(!str_contains($recordCard[1], 'href="/admin/services/'));
+    }
+
+    $html = $dispatch(['state' => 'converted'])[1]; test_assert_true(str_contains($html, 'Original invoice unavailable'));
+    test_assert_true(str_contains($html, 'href="/admin/customers/103#invoice-'.$invoice.'"'));
+    test_assert_same(1,preg_match('/aria-labelledby="trial-record-109">(.*?)<\/section>/s',$html,$recordCard));
+    test_assert_true(!str_contains($recordCard[1], '#invoice-'));
+    $save('converted', $html);
+    // The customer invoice directory joins customer-owned orders. A damaged
+    // historical order must not turn the saved conversion into a misleading link.
+    $pdo->exec('UPDATE orders SET customer_id=104 WHERE id='.$order);
+    $unlinked = $dispatch(['state'=>'converted'])[1];
+    test_assert_true(!str_contains($unlinked,'href="/admin/customers/103#invoice-'.$invoice.'"'));
+    test_assert_true(str_contains($unlinked,'#'.$invoice.' · Paid'));
+    $pdo->exec('UPDATE orders SET customer_id=103 WHERE id='.$order);
+
     $earlier = $dispatch($next)[1]; test_assert_true(str_contains($earlier, 'Accepted terms need review'));
     test_assert_true(!str_contains($earlier, 'private_operator_note')); test_assert_true(str_contains($earlier, '$12.70 USD per month'));
     test_assert_true(!str_contains($earlier, 'Changed catalog'));

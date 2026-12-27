@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/assets/builder-canvas-history-text.css?v=1">
 <template data-page-history>
     <dialog class="site-design-editor page-history" aria-labelledby="page-history-heading" data-identity="<?= e($siteDesignIdentity) ?>">
         <div class="site-design-bar">
@@ -33,9 +34,13 @@
                     <strong>Placement preview</strong>
                     <button type="button" data-history-return>Back to version</button>
                 </div>
-                <div class="site-design-switch" role="group" aria-label="Compare blocks">
+                <div class="site-design-switch" role="group" aria-label="Compare blocks" data-history-block-switch>
                     <button type="button" data-history-view="saved" aria-label="Saved" data-short="Saved" aria-pressed="true" disabled><span>Saved</span></button>
                     <button type="button" data-history-view="editor" aria-label="In editor" data-short="Editor" aria-pressed="false" disabled><span>In editor</span></button>
+                </div>
+                <div class="site-design-switch" role="group" aria-label="Compare text" data-history-text-switch hidden>
+                    <button type="button" data-text-view="editor" aria-pressed="true">In editor</button>
+                    <button type="button" data-text-view="proposed" aria-pressed="false" disabled>With edits</button>
                 </div>
             </div>
             <div class="visual-preview" data-history-preview aria-label="Block preview" aria-busy="true"></div>
@@ -68,6 +73,13 @@
             <div class="history-blocks">
                 <div class="history-block-head">
                     <h3>Blocks</h3>
+                    <span id="history-text-origin" hidden></span>
+                    <button type="button" data-history-text aria-describedby="history-text-origin" hidden>
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 7V4h13v3m-6.5-3v16M6 20h7M19 11l-3 3 3 3M16 14h4a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-3"/>
+                        </svg>
+                        Recover text
+                    </button>
                     <button type="button" data-history-all disabled>Use all blocks</button>
                 </div>
                 <div data-history-list role="group" aria-label="Blocks in this version"></div>
@@ -98,6 +110,31 @@
                 </div>
                 <p data-history-outcome role="status"></p>
             </div>
+            <section class="history-text" aria-labelledby="history-text-heading" hidden>
+                <div class="history-text-head">
+                    <button type="button" data-text-back aria-label="Back to saved blocks">
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                        Blocks
+                    </button>
+                    <h3 id="history-text-heading">Recover text</h3>
+                    <span data-text-source></span>
+                </div>
+                <div class="history-text-body">
+                    <label for="history-text-target">Block in the editor</label>
+                    <select id="history-text-target"></select>
+                    <span data-text-label hidden>Block in the editor</span>
+                    <strong data-text-fixed hidden></strong>
+                    <p data-text-guide></p>
+                    <div data-text-fields role="group" aria-label="Choose saved text"></div>
+                </div>
+                <div class="history-text-foot">
+                    <p data-text-status role="status"></p>
+                    <div>
+                        <button type="button" data-text-reset disabled>Clear</button>
+                        <button type="button" class="studio-primary" data-text-apply disabled>Apply text</button>
+                    </div>
+                </div>
+            </section>
         </aside>
     </dialog>
 </template>

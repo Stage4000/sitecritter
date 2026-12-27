@@ -14,7 +14,9 @@ use App\Services\BuilderLaunchSelection;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardRecentPages;
 use App\Services\DashboardServiceSearch;
+use App\Services\DashboardServices;
 use App\Services\DashboardWebsiteFilter;
+use App\Services\DashboardWorkQueues;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
 use App\Services\WebsiteDirectory;
@@ -100,15 +102,8 @@ class CustomerController
             ]);
         }
 
-        $serviceStatement = $pdo->prepare(
-            'SELECT s.*, p.name AS product_name, pl.name AS plan_name, pl.builder_enabled
-             FROM services s
-             INNER JOIN plans pl ON pl.id = s.plan_id
-             INNER JOIN products p ON p.id = pl.product_id
-             WHERE s.customer_id = :customer_id
-             ORDER BY s.id DESC'
-        );
-        $serviceStatement->execute(['customer_id' => $user['customer_id']]);
+        $services = (new DashboardServices($pdo, (int) $user['customer_id']))
+            ->cards($this->app->onboarding(), SiteConnectionController::canOfferWorkspace($user));
 
         $mailboxStatement = $pdo->prepare(
             'SELECT COUNT(*) AS total_mailboxes,
@@ -119,23 +114,6 @@ class CustomerController
         );
         $mailboxStatement->execute(['customer_id' => $user['customer_id']]);
         $mailboxMetrics = $mailboxStatement->fetch(PDO::FETCH_ASSOC) ?: ['total_mailboxes' => 0, 'active_mailboxes' => 0];
-        $services = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
-
-        $canCheckConnection = SiteConnectionController::canOfferWorkspace($user);
-        foreach ($services as &$service) {
-            $detail = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $service['id']);
-
-            if ($detail) {
-                $service['website'] = $detail['website'] ?? null;
-                if (($service['service_type'] ?? '') === 'website_hosting') {
-                    $service['dashboard_domains'] = array_column($detail['domains'] ?? [], 'domain_name');
-                }
-                // This fact comes from the direct customer session, not saved service metadata.
-                $detail['connection_workspace_available'] = $canCheckConnection;
-                $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail);
-            }
-        }
-        unset($service);
 
         $invoices = $this->customerInvoices((int) $user['customer_id']);
         $serviceSearch = DashboardServiceSearch::query($request->input('service_search'));
@@ -157,6 +135,7 @@ class CustomerController
             'checkoutReturn' => $checkoutReturn,
             'serviceSearch' => $serviceSearch,
             'websiteStatus' => $websiteStatus,
+            'workQueues' => DashboardWorkQueues::forCustomer($pdo, $user, $services, $serviceSearch, $websiteStatus),
             'recentDesigns' => DashboardRecentPages::forCustomer($pdo, (int) $user['customer_id'], $services, $serviceSearch, $websiteStatus),
             'services' => $services,
             'invoices' => $invoices,

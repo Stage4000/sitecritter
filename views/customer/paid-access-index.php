@@ -85,3 +85,14 @@ if (($template ?? null) === 'customer/paid-access-index' && isset($scope) && $sc
         <?php endif; ?>
     </section>
 </div>
+<style>
+/* The task text needs the actual workspace width, not just the viewport. */
+.paid-access-home { container: paid-access-tasks / inline-size; }
+@container paid-access-tasks (max-width: 22rem) {
+    .paid-access-home .paid-access-task-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container paid-access-tasks (max-width: 15rem) {
+    .paid-access-home .paid-access-task { grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; padding: 16px; }
+    .paid-access-home .paid-access-task-number { grid-column: 1 / -1; }
+}
+</style>

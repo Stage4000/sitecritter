@@ -1883,3 +1883,22 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     .site-account-guide summary span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
     .site-account-guide summary span:last-child { grid-column: 2; grid-row: 1; align-self: center; }
 }
+
+/* Keep the native chosen filename below the chooser when the actual import
+   form is narrow, including beside the workspace navigation at large text. */
+[data-article-source-import] {
+    container: article-source-import / inline-size;
+}
+@container article-source-import (max-width: 14rem) {
+    [data-article-source-import] .form-control[type="file"] {
+        padding-inline: .25rem;
+    }
+    [data-article-source-import] .form-control[type="file"]::file-selector-button {
+        display: block;
+        width: 100%;
+        margin: 0 0 .25rem;
+        padding: .25rem;
+        border-inline-end: 0;
+        border-block-end: 1px solid var(--bs-border-color);
+    }
+}
