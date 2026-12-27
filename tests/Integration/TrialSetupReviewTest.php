@@ -65,7 +65,11 @@ try {
     $hash = SignupTrialTerms::fromPlan(['id' => 1, 'name' => 'Plan <b>monthly</b>', 'product_name' => 'Trial <script>unsafe()</script>',
         'service_type' => 'website_hosting', 'plan_active' => 1, 'product_active' => 1, 'price_monthly' => '12.70', 'currency' => 'USD'], 14, 1)->snapshot()['terms_sha256'];
     $_SESSION = ['auth_user_id' => 2, '_csrf_token' => 'trial-setup-review-fixture'];
-    $service = (new SignupTrialEnrollment($app))->start(1, 1, 2, '1', $hash);
+    // Enroll before switching to the broker-owned setup fixture. A held broker
+    // alone cannot admit a new customer to an ordinary website offer.
+    $offers = new Application($config, new Tests\Support\BuilderOfferRuntime());
+    $offers->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
+    $service = (new SignupTrialEnrollment($offers))->start(1, 1, 2, '1', $hash);
     $app->router()->get('/trials/{id}', [SignupTrialController::class, 'show']);
     $app->router()->post('/trials/{id}/setup', [SignupTrialController::class, 'provision']);
     $app->router()->post('/trials/{id}/cancel', [SignupTrialController::class, 'cancel']);
@@ -172,7 +176,7 @@ try {
     echo "Exact expiry closes setup; cancellation stays available, without billing or website effects.\n";
     $pdo->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
     $_SESSION['auth_user_id']=3;
-    $secondService=(new SignupTrialEnrollment($app))->start(2,1,3,'1',$hash);
+    $secondService=(new SignupTrialEnrollment($offers))->start(2,1,3,'1',$hash);
     $pdo->prepare("UPDATE services SET status='active' WHERE id=?")->execute([$secondService]);
     $pdo->exec("UPDATE signup_trial_enrollments SET status='active' WHERE customer_id=2");
     $pdo->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-15 12:00:00')");

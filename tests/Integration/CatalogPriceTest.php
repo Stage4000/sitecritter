@@ -44,7 +44,7 @@ try {
     $app = new Application(['name'=>'Synthetic catalog', 'paths'=>['views'=>dirname(__DIR__,2).'/views'], 'url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
         'user' => (string) getenv('MIGRATION_TEST_USER'), 'pass' => (string) getenv('MIGRATION_TEST_PASSWORD'),
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
-        'notifications' => ['email_transport' => 'log']]);
+        'notifications' => ['email_transport' => 'log']], new Tests\Support\BuilderOfferRuntime());
     $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
@@ -132,6 +132,26 @@ try {
     }
     $pdo->exec("UPDATE plans SET builder_enabled=1 WHERE id=$plan");
     test_assert_same($plan, $app->catalog()->signupWebsitePlan((string) $plan)['selected']['id']);
+    // The initial step is shared by both kinds of website. A submitted
+    // entitlement cannot create a website on an unavailable or held backend.
+    $unavailable = new Application($app->config());
+    $broker = new App\Hosting\HeldNativeHostingRuntime(static function (): never {
+        throw new LogicException('Admission cannot call the broker.');
+    });
+    foreach ([$unavailable, new Application($app->config(), $broker)] as $blocked) {
+        $blocked->router()->post('/orders', [CustomerController::class, 'createOrder']);
+        test_assert_count(4, $blocked->catalog()->plansForManagement());
+        test_assert_same([], $blocked->catalog()->listPlans());
+        test_assert_same(null, $blocked->catalog()->signupWebsitePlan((string) $plan)['selected']);
+        foreach ([[], ['purchase_request_key' => str_repeat('d', 32)]] as $extra) {
+            $rejected = catalog_request($blocked, '/orders', $extra + [
+                '_csrf'=>'synthetic-catalog-csrf', 'plan_id'=>(string) $plan, 'builder_enabled'=>'1',
+            ]);
+            test_assert_same('/catalog', $rejected['headers']['Location']);
+            test_assert_same($unchanged, catalog_counts($pdo));
+            test_assert_same(false, $blocked->db()->pdo()->inTransaction());
+        }
+    }
     echo "[PASS] Unmarked hosting is retained for management and denied at public discovery, signup and locked order admission\n";
 
     $response = catalog_request($app, '/orders', ['_csrf' => 'synthetic-catalog-csrf', 'plan_id' => (string) $plan, 'price_monthly' => '0.01', 'currency' => 'JPY']);
@@ -166,7 +186,7 @@ try {
     $app->billing()->handleRenewalSweep([]);
     test_assert_same('19.99', $pdo->query('SELECT total_amount FROM invoices ORDER BY id DESC LIMIT 1')->fetchColumn());
     test_assert_same($before['invoices'] + 1, catalog_counts($pdo)['invoices']);
-    test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('provision'));
+    test_assert_same(false, $unavailable->hostingRuntime()->capabilities()->supports('provision'));
     echo "[PASS] Purchase and renewal reject unpayable or unsupported stored values before invoice writes and corrected renewal preserves exact cents\n";
 
     $form = ['_csrf'=>'synthetic-catalog-csrf','plan_id'=>(string)$plan,'purchase_request_key'=>str_repeat('a',32)];
@@ -188,6 +208,16 @@ try {
     test_assert_same('/dashboard?invoice_search=%23'.$receiptId.'#invoice-'.$receiptId,$paidReplay['headers']['Location']);
     test_assert_same($completed,catalog_counts($pdo));
     test_assert_same('paid',$pdo->query("SELECT status FROM invoices WHERE id=".$receiptId)->fetchColumn());
+    // A setup hold must not hide an owned, already-paid Builder receipt.
+    // The same key cannot authorize a different order and a new key is refused.
+    $heldReplay = catalog_request($unavailable, '/orders', $form);
+    test_assert_same(303, $heldReplay['status']);
+    test_assert_same($paidReplay['headers']['Location'], $heldReplay['headers']['Location']);
+    foreach (['plan_id' => (string) $plans['0.01'], 'purchase_request_key' => str_repeat('c', 32)] as $field => $value) {
+        $refused = catalog_request($unavailable, '/orders', array_replace($form, [$field => $value]));
+        test_assert_same('/catalog', $refused['headers']['Location']);
+        test_assert_same($completed, catalog_counts($pdo));
+    }
     $changed = catalog_request($app,'/orders',array_replace($form,['plan_id'=>(string)$plans['0.01']]));
     test_assert_same('/catalog',$changed['headers']['Location']);
     test_assert_same($completed,catalog_counts($pdo));
@@ -210,7 +240,7 @@ $dsn = getenv('MIGRATION_TEST_DSN') . ';dbname=' . $argv[2];
 $app = new App\Application(['url'=>'https://fixture.invalid',
     'db'=>['dsn'=>$dsn,'user'=>(string)getenv('MIGRATION_TEST_USER'),'pass'=>(string)getenv('MIGRATION_TEST_PASSWORD'),
         'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]],
-    'notifications'=>['email_transport'=>'log']]);
+    'notifications'=>['email_transport'=>'log']], new Tests\Support\BuilderOfferRuntime());
 echo $app->billing()->createOrderOnce(1,(int)$argv[3],2,null,null,$argv[4]) . "\n";
 CHILD;
     $before = catalog_counts($pdo);
@@ -275,6 +305,7 @@ CHILD;
     $held = catalog_counts($pdo);
     // A later hold must neither conceal the completed receipt nor allow a new purchase.
     test_assert_same($invoice, $app->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
+    test_assert_same($invoice, $unavailable->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
     test_assert_throws(fn() => $app->billing()->createOrderFromPlan(1, $plan, 2), RuntimeException::class);
     test_assert_same($held, catalog_counts($pdo));
     test_assert_same('19.99', $pdo->query("SELECT total_amount FROM invoices WHERE id=$invoice")->fetchColumn());

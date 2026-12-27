@@ -30,7 +30,7 @@ if(in_array($argv[1]??null,['--convert','--cancel'],true)){
 $server=new PDO($dsn,(string)getenv('MIGRATION_TEST_USER'),(string)getenv('MIGRATION_TEST_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $database='sitecritter_trial_conversion_'.bin2hex(random_bytes(8));$server->exec('CREATE DATABASE `'.$database.'`');
 try{
-    $app=new Application($config($database));$pdo=$app->db()->pdo();
+    $app=new Application($config($database), new Tests\Support\BuilderOfferRuntime());$pdo=$app->db()->pdo();
     foreach(glob(dirname(__DIR__,2).'/migrations/*.sql')?:[] as $migration){$sql=file_get_contents($migration);test_assert_true(is_string($sql));$pdo->exec($sql);}
     $pdo->exec($clock);
     $pdo->exec("INSERT INTO roles(id,name) VALUES(1,'admin'),(2,'customer');

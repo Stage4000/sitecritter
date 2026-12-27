@@ -13,6 +13,25 @@ use App\Services\NotificationService;
 use App\Services\ServiceLifecycleService;
 use App\Services\ServiceQueryService;
 
+/**
+ * A synthetic offer can pass the initial website setup check. No recovery
+ * capabilities, custom hosting, provider work or actual fulfillment.
+ */
+final class BuilderOfferRuntime implements \App\Hosting\HostingRuntimeAdapter
+{
+    public function capabilities(): \App\Hosting\RuntimeCapabilities
+    {
+        return new \App\Hosting\RuntimeCapabilities(isolated: true, provision: true);
+    }
+
+    public function reconcile(
+        \App\Hosting\RuntimeTarget $target, string $state, string $operationId,
+        ?\App\Hosting\ClaimedJobAttempt $attempt = null
+    ): \App\Hosting\RuntimeReceipt {
+        throw new \LogicException('Offer fixtures must never invoke a hosting operation.');
+    }
+}
+
 class FakeApplication extends Application
 {
     public function __construct(

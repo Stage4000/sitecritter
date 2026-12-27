@@ -236,12 +236,13 @@ test('an approved account cannot order the pilot while payment confirmation is u
 });
 
 for (const [width, javascript] of [[320, false], [1440, true]]) {
-    for (const available of [true, false]) {
-        test(`Ordinary hosting held from discovery through catalog at ${width}px, Builder ${available}`, async t => {
-            const {page, fixture, requests, responses} = await environment(t, {width, javascript, pilot: 'no-runtime'});
+    for (const [pilot, removed] of [['builder-only', false], ['builder-only', true], ['no-runtime', false]]) {
+        test(`Ordinary hosting held from discovery through catalog at ${width}px, ${pilot}, retired plan ${removed}`, async t => {
+            const available = pilot === 'builder-only' && !removed;
+            const {page, fixture, requests, responses} = await environment(t, {width, javascript, pilot});
             await fixture({control: 'website-inventory'});
-            // Remove just the Builder plan. ID 23 stays active throughout both journeys.
-            if (!available) await fixture({control: 'remove-plan'});
+            // The no-runtime case keeps both plans active. Neither can be ordered.
+            if (removed) await fixture({control: 'remove-plan'});
             await page.goto(origin);
             const home = page.locator('.site-home');
             assert.doesNotMatch(await home.innerText(), /Bring a|Your own site|Business email|domain registration/i);
@@ -269,7 +270,11 @@ for (const [width, javascript] of [[320, false], [1440, true]]) {
             assert.equal(await page.locator('[data-signup-choice]').count(), available ? 1 : 0);
             assert.equal(await page.locator('form[action="/orders"]').count(), available ? 1 : 0);
             assert.doesNotMatch(await page.locator('main').innerText(), /free websites|Domain and HTTPS management/i);
-            if (!available) await page.getByText('No plans are available', {exact: false}).waitFor();
+            await page.getByText('Account created.', {exact: false}).waitFor();
+            if (!available) {
+                await page.getByText('No plans are available', {exact: false}).waitFor();
+                assert.doesNotMatch(await page.locator('body').innerText(), /Explore plans for your website/i);
+            }
             assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/register']);
             assert.equal(responses.at(-1).state.users, 2);
             await page.goto(origin + '/catalog?plan=23');

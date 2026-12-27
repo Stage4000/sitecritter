@@ -24,7 +24,7 @@ try {
         'paths'=>['views'=>dirname(__DIR__, 2).'/views'],'db'=>['dsn'=>$dsn.';dbname='.$database,
         'user'=>(string) getenv('MIGRATION_TEST_USER'), 'pass'=>(string) getenv('MIGRATION_TEST_PASSWORD'),
         'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
-        'notifications'=>['email_transport'=>'log']]);
+        'notifications'=>['email_transport'=>'log']], new Tests\Support\BuilderOfferRuntime());
     $pdo=$app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2).'/migrations/*.sql') ?: [] as $migration) {
         $sql=file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
@@ -86,6 +86,8 @@ try {
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     $role(1);
     test_assert_same(403,$approve(1,$free,'wrong'));
+    $held = new FreeWebsiteSignup(new Application($app->config()));
+    test_assert_throws(fn() => $held->approve(1, $free, 1), RuntimeException::class, 'not available');
     test_assert_same(303,$approve(1,$legacy));
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM free_website_enrollments')->fetchColumn());
     test_assert_same(303,$approve(1,$free));
@@ -93,6 +95,9 @@ try {
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
 
     $role(2);
+    test_assert_throws(fn() => $held->start(1, $free, 2), RuntimeException::class, 'not available');
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     $grant = new FreeWebsiteSignup($app);
     test_assert_same([$free=>['started'=>false,'service_id'=>null]],$grant->enrollmentStates(1));
     test_assert_same([],$grant->enrollmentStates(2));
@@ -110,6 +115,7 @@ try {
     $prior = $pdo->query('SELECT * FROM services WHERE customer_id=1 AND plan_id='.$free)->fetch(PDO::FETCH_ASSOC);
     test_assert_same([$free=>['started'=>true,'service_id'=>(int)$prior['id']]],$grant->enrollmentStates(1));
     test_assert_true($grant->grantedTo($prior));
+    test_assert_same((int) $prior['id'], $held->start(1, $free, 2));
     $consumedCatalog = $catalog();
     test_assert_true(str_contains($consumedCatalog,'href="/services/'.(int)$prior['id'].'#website"'));
     test_assert_true(!str_contains($consumedCatalog,'action="/orders/free-website"'));

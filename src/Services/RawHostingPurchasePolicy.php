@@ -94,8 +94,15 @@ final class RawHostingPurchasePolicy
         if (($plan['service_type'] ?? null) !== 'website_hosting') {
             return true;
         }
+        // A Builder option is not an existing enrolled site. Both plans start
+        // with the same website provisioning job. Broker preparation currently
+        // ends at runtime_ready with delivery held.
+        $runtime = $this->app->hostingRuntime();
+        if ($runtime->usesBrokerPreparation()) {
+            return false;
+        }
         return match ($plan['builder_enabled'] ?? null) {
-            1, '1', true => true,
+            1, '1', true => $runtime->capabilities()->supports('provision'),
             0, '0', false => $this->runtimeBlocker() === null,
             default => false,
         };

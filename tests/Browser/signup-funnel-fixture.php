@@ -19,7 +19,11 @@ $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
     'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
     'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20]],
     'stripe'=>['secret_key'=>'sk_live_123','webhook_secret'=>($argv[1] ?? '') === 'missing-webhook' ? '' : 'whsec_fixture_123'],
-    'billing'=>['raw_hosting_pilot_sales_enabled'=>true,'raw_hosting_pilot_plan_id'=>28]], ($argv[1] ?? '') === 'no-runtime' ? null : $pilotRuntime) extends App\Application {
+    'billing'=>['raw_hosting_pilot_sales_enabled'=>true,'raw_hosting_pilot_plan_id'=>28]], match ($argv[1] ?? '') {
+        'no-runtime' => null,
+        'builder-only' => new Tests\Support\BuilderOfferRuntime(),
+        default => $pilotRuntime,
+    }) extends App\Application {
     public function auth(): App\Services\AuthService {
         return new class($this) extends App\Services\AuthService {
             public function __construct(private readonly App\Application $fixture) { parent::__construct($fixture); }

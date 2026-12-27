@@ -18,7 +18,7 @@ $config = static fn (string $database, bool $enabled = true): array => [
 ];
 // Concurrent claims run in independent PHP processes/connections, never fork a live PDO.
 if (($argv[1] ?? null) === '--order') {
-    $app = new Application($config($argv[2]));
+    $app = new Application($config($argv[2]), new Tests\Support\BuilderOfferRuntime());
     $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout=1');
     try {
         echo json_encode(['invoice_id'=>$app->billing()->createOrderFromPlan((int)$argv[3],2,null)],JSON_THROW_ON_ERROR);
@@ -28,7 +28,7 @@ if (($argv[1] ?? null) === '--order') {
     exit;
 }
 if (($argv[1] ?? null) === '--claim') {
-    $app = new Application($config($argv[2]));
+    $app = new Application($config($argv[2]), new Tests\Support\BuilderOfferRuntime());
     $_SESSION = ['auth_user_id'=>(int)$argv[3]+100];
     file_put_contents($argv[6], 'ready');
     try {
@@ -42,7 +42,7 @@ $server = new PDO($dsn, (string)getenv('MIGRATION_TEST_USER'), (string)getenv('M
 $database = 'sitecritter_signup_trial_fixture_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `'.$database.'`');
 try {
-    $app = new Application($config($database)); $pdo = $app->db()->pdo();
+    $app = new Application($config($database), new Tests\Support\BuilderOfferRuntime()); $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2).'/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
     }
@@ -77,6 +77,10 @@ try {
         } return $out;
     };
     $originalHash=$hash(1); $otherHash=$hash(2); $empty=$counts();
+    $_SESSION = ['auth_user_id' => 101];
+    $held = new SignupTrialEnrollment(new Application($config($database)));
+    test_assert_throws(fn() => $held->start(1, 1, 101, '1', $originalHash), RuntimeException::class, 'no longer available');
+    test_assert_same($empty, $counts());
     test_assert_throws(static fn()=>(new SignupTrialEnrollment(new Application($config($database,false))))->start(1,1,101,'1',$originalHash),RuntimeException::class,'not available');
     $_SESSION=['auth_user_id'=>102];
     test_assert_throws(static fn()=>(new SignupTrialEnrollment($app))->start(1,1,102,'1',$originalHash),RuntimeException::class,'active direct customer');
@@ -126,6 +130,10 @@ try {
         test_assert_same($record,$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=1')->fetch());
     }
     $once=$counts();
+    // Holding new setup must not strand a customer retrying accepted terms.
+    test_assert_same($service, $held->start(1, 1, 101, '1', $originalHash));
+    test_assert_throws(fn() => $held->start(1, 2, 101, '1', $otherHash), RuntimeException::class, 'already used');
+    test_assert_same($once, $counts());
     foreach(['orders','invoices','payments','jobs'] as $table) { test_assert_same(0,$once[$table]); }
     test_assert_same($service,$start(1,1,$originalHash));test_assert_same($once,$counts());
     $pdo->exec('UPDATE plans SET price_monthly=30.00,name="Changed" WHERE id=1; UPDATE signup_trial_offers SET enabled=0,revision=3,trial_days=2 WHERE plan_id=1');

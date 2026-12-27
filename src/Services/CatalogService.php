@@ -53,8 +53,10 @@ class CatalogService
             static fn (array $plan): bool => $policy->visible($plan, $customerId)));
     }
 
-    /** Keep ordinary offers available to staff for editing or retirement, even when sales are held.
-     * @return list<array<mixed>>
+    /**
+     * Keep ordinary offers available to staff for editing or retirement, even when sales are held.
+     *
+     * @return list<array<string, mixed>>
      */
     public function plansForManagement(): array
     {
@@ -63,7 +65,7 @@ class CatalogService
             static fn (array $plan): bool => !$policy->restricted($plan)));
     }
 
-    /** @return array<mixed> */
+    /** @return array<array<string, mixed>> */
     private function activePlans(): array
     {
         $statement = $this->app->db()->query(
@@ -77,7 +79,6 @@ class CatalogService
 
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
-
 
     public function canBrowseBusinessEmail(int $customerId): bool
     {

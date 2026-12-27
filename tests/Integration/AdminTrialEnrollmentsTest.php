@@ -50,7 +50,7 @@ try {
         INSERT INTO plans(id,product_id,name,price_monthly,created_at,updated_at) VALUES(1,1,'Original plan',12.70,NOW(),NOW());
         INSERT INTO signup_trial_offers(plan_id,trial_days,revision,enabled,updated_by,created_at,updated_at) VALUES(1,14,1,1,1,NOW(),NOW())");
     $enrollmentConfig = $config; $enrollmentConfig['billing']['signup_trials_enabled'] = true;
-    $enrollment = new Application($enrollmentConfig); $enrollment->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
+    $enrollment = new Application($enrollmentConfig, new Tests\Support\BuilderOfferRuntime()); $enrollment->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
     $hash = SignupTrialTerms::fromPlan(['id' => 1, 'name' => 'Original plan', 'product_name' => 'Original website',
         'service_type' => 'website_hosting', 'plan_active' => 1, 'product_active' => 1, 'price_monthly' => '12.70', 'currency' => 'USD'], 14, 1)->snapshot()['terms_sha256'];
     $services = [];
