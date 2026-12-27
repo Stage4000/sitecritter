@@ -131,6 +131,10 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
         test_assert_true(str_contains($visit($page . '/preview')['body'], $blocks[0]['heading']));
         $publication = new BuilderRedirectPublication($app);
         $review = $visit($base . '/releases')['body'];
+        // The hero was edited, but the original price, tour and reply remain.
+        // Keep this advice specific to the first review and out of visitor HTML.
+        $reminder = 'Check the listing examples.';
+        test_assert_same($design === 'courtyard', str_contains($review, $reminder));
         test_assert_same(null, $publication->selected(1, 1));
         test_assert_same(1, preg_match('/name="candidate" value="([a-f0-9]{64})"/', $review, $candidate));
         $visit($base . '/releases', $token + [
@@ -138,6 +142,7 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
             'candidate' => $candidate[1], 'action' => 'publish', 'confirm' => '1',
         ]);
         $release = $publication->selected(1, 1);
+        test_assert_true(!str_contains($visit($base . '/releases')['body'], $reminder));
 
         $session(null);
         $delivery = new CheckedBuilderReleaseHttp($publication);
@@ -148,6 +153,7 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
         };
         $html = $read('/');
         test_assert_true($html === $release['files']['index.html']);
+        test_assert_true(!str_contains($html, $reminder));
         test_assert_true(str_contains($html, $blocks[0]['heading']));
         $photos = 0;
         foreach ($release['files'] as $path => $bytes) {
