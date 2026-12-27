@@ -54,12 +54,18 @@ final class PhotoPrintEditions
 [data-builder-block]:is([data-layout="section-faq-print-proof-reading-side-flap"],[data-layout="section-faq-photo-studio-image-delivery-full-rail"]) summary{min-height:44px;padding-block:.25rem;font-weight:734}
 [data-builder-block]:is([data-layout="section-faq-print-proof-reading-side-flap"],[data-layout="section-faq-photo-studio-image-delivery-full-rail"]) details>.content-copy{margin:.28rem 0 0;padding:.5rem 0 0;color:inherit;border-block-start:1px solid var(--pp-line)}
 [data-builder-block][data-layout="section-faq-print-proof-reading-side-flap"] .builder-faq-entries>details:nth-child(2){background:var(--pp-soft);border-inline-end:.42rem double var(--pp-line)}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list.row{gap:.62rem;border-block-end:4px double var(--pp-line);padding-block-end:.61rem}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list>.builder-price-card{display:grid;grid-template-columns:minmax(0,1fr);gap:.56rem;align-items:start;border-inline-start:.36rem solid var(--pp-line)}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list>.builder-price-card--featured{background:var(--pp-soft);border-block-start:.39rem solid var(--pp-line)}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] :is(.builder-price-unit,.builder-price-value,.builder-price-features,.content-copy,h3){color:inherit;max-width:none;margin-block:0}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-value{font-size:clamp(1.07rem,2.69cqi,1.83rem);line-height:1.22}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-badge{justify-self:start;max-width:100%;white-space:normal;background:var(--pp-paper);color:inherit;border:1px solid var(--pp-line);border-radius:0}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list.row{gap:clamp(.75rem,1.6cqi,1.4rem);margin-block-start:clamp(1.1rem,3cqi,2.3rem)}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list>.builder-price-card{display:flex;flex-flow:row wrap;gap:.65rem .5rem;align-content:start;align-items:baseline;padding:clamp(10px,2.46cqi,27px);border-block-start:3px double var(--pp-line)}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list>.builder-price-card--featured{background:var(--pp-soft);border-block-start-style:solid}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-card>:is(h3,.content-copy,.builder-price-features,.builder-price-action){flex-basis:100%;box-sizing:border-box}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-card>:is(.builder-price-unit,.builder-price-value,.builder-price-features,.content-copy,h3,.builder-price-badge){color:inherit;max-width:100%;margin-block:0;box-sizing:border-box}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-card>h3{letter-spacing:-.025em;line-height:1.18}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-card>h3::before{content:"";display:block;width:2.3rem;max-width:100%;height:1.15rem;margin-block-end:.85rem;border-radius:100% 100% 0 0 / 200% 200% 0 0;background:repeating-radial-gradient(circle at 50% 100%,transparent 0 .26rem,var(--pp-line) .29rem .36rem,transparent .39rem .4rem)}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-value{font-size:clamp(1.48rem,3.4cqi,2.55rem);line-height:1.1;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-card>.content-copy{border-block-start:1px solid var(--pp-line);padding-block-start:.8rem;margin-block-start:.28rem}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-card>.builder-price-features{padding-inline-start:1.15em}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-features>li+li{margin-block-start:.25rem}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-badge{white-space:normal;background:var(--pp-paper);color:inherit;border:1px solid var(--pp-line);border-radius:0}
 [data-builder-block][data-layout="section-process-framer-piece-measure-protect-handoff"] .builder-structured-list.row{gap:1px;background:var(--pp-line);border:1px solid var(--pp-line)}
 [data-builder-block][data-layout="section-process-framer-piece-measure-protect-handoff"] .builder-structured-list>.builder-entry{grid-template-columns:auto minmax(0,1fr);border-block-end:0}
 [data-builder-block][data-layout="section-process-framer-piece-measure-protect-handoff"] .builder-structured-list>.builder-entry:nth-child(2){background:var(--pp-soft);border-block:3px double var(--pp-line)}
@@ -127,9 +133,11 @@ final class PhotoPrintEditions
 [data-builder-block][data-layout="section-faq-print-proof-reading-side-flap"] .builder-faq-entries>details:nth-child(2){grid-area:1/8/span 2/13;align-self:center}
 [data-builder-block][data-layout="section-faq-print-proof-reading-side-flap"] .builder-faq-entries>details:nth-child(3){grid-area:2/1/3/8}
 [data-builder-block][data-layout="section-faq-print-proof-reading-side-flap"] .builder-faq-entries>details:nth-child(n+4){grid-column:1/-1}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list.row{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list>.builder-price-card--featured{padding-block:clamp(1rem,3.8cqi,2.6rem)}
-[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-price-card--featured>.builder-price-value{padding:.5rem .56rem;border-block:3px double var(--pp-line)}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"]>.shell{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:clamp(1rem,3cqi,2.4rem);align-items:end}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"]>.shell>h2{margin-block:0}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"]>.shell>.content-copy{margin:0;max-width:43ch}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"]>.shell>:is(h2,.content-copy):nth-last-child(2):first-child{grid-column:1/-1}
+[data-builder-block][data-layout="section-pricing-photo-print-edition-three-labels"] .builder-pricing-list.row{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
 [data-builder-block][data-layout="section-process-framer-piece-measure-protect-handoff"] .builder-structured-list>.builder-entry:nth-child(2) .builder-entry-copy{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:baseline}
 [data-builder-block][data-layout="section-process-framer-piece-measure-protect-handoff"] .builder-structured-list>.builder-entry:not(:nth-child(2)){padding-inline-end:clamp(1rem,12cqi,8.4rem)}
 [data-builder-block][data-layout="section-features-framing-sample-choices-four-window"] .feature-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}

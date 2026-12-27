@@ -13,6 +13,36 @@ export function registerDesignReviewCases({test, environment, origin, register, 
     const flowers = origin + '/designs/flowers/review';
     const mixed = style => origin + '/designs/bakery/review?' + new URLSearchParams({design_sections: ids, design_style: style});
 
+    test('Stoneware prices keep their unit alongside the amount and align the three labels', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/stoneware/preview');
+        const labels = page.locator('[data-layout="section-pricing-photo-print-edition-three-labels"]');
+        assert.deepEqual(await labels.locator('.builder-price-value').allTextContents(), ['$32', '$86', '$144']);
+        assert.deepEqual(await labels.locator('.builder-price-unit').allTextContents(), ['each', 'each', 'per set']);
+        for (const [width, size] of [[1200, 16], [768, 16], [320, 16], [320, 32], [1200, 32]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator('html').evaluate((root, px) => { root.style.fontSize = px + 'px'; }, size);
+            const cards = await labels.locator('article').evaluateAll(items => items.map(item => {
+                const box = selector => item.querySelector(selector).getBoundingClientRect().toJSON();
+                return {
+                    card: item.getBoundingClientRect().toJSON(), amount: box('.builder-price-value'),
+                    unit: box('.builder-price-unit'), body: box('.content-copy'),
+                };
+            }));
+            for (const [index, {card, amount, unit, body}] of cards.entries()) {
+                assert.ok(amount.right <= unit.left && amount.top < unit.bottom && unit.top < amount.bottom);
+                assert.ok(Math.max(amount.bottom, unit.bottom) <= body.top && unit.right <= card.right);
+                if (width >= 768 && size === 16) {
+                    assert.equal(card.top, cards[0].card.top);
+                    assert.equal(card.bottom, cards[0].card.bottom);
+                    if (index) assert.ok(cards[index - 1].card.right <= card.left);
+                } else if (index) assert.ok(cards[index - 1].card.bottom <= card.top);
+            }
+            await noOverflow(page);
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Portrait sessions keep all three choices aligned and readable at double type', async t => {
         const {page, requests} = await environment(t, {width: 1200, javascript: false});
         await page.goto(origin + '/designs/portraits/preview');
