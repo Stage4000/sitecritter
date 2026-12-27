@@ -1,5 +1,3 @@
-@import url("./builder-canvas-setting-index.css?v=1");
-
 .visual-dock-bar { display: none; }
 @media (max-width: 639px), (max-width: 735px) and (min-height: 476px) {
     .visual-editor[open]:has(.visual-dock-bar) {
