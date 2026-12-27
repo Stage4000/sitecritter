@@ -65,7 +65,12 @@ final class CommunityMusicEnsembles
 [data-builder-block]:is([data-layout="section-features-choir-score-marking-visual-key"],[data-layout="section-features-choir-warmup-preflight-table"]) .feature-list>li{display:block;line-height:1.55}
 [data-builder-block]:is([data-layout="section-content-music-ensemble-start-note-and-stage"],[data-layout="section-content-ensemble-concert-night-guest-note"]) .builder-block-copy{gap:clamp(.56rem,2.7cqi,1.65rem);border:1px solid var(--en-line)}
 [data-builder-block]:is([data-layout="section-content-music-ensemble-start-note-and-stage"],[data-layout="section-content-ensemble-concert-night-guest-note"]) .builder-reading-after{padding:.62rem;max-width:none;border-inline-start:5px solid var(--en-line);background:var(--en-quiet)}
-[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy h2{border-block-start:4px double var(--en-line);padding-block-start:.56rem}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"][data-tone="dark"]{--en-bg:#16251f;--en-ink:#fff8eb;--en-line:#f39161;--en-quiet:#26372e}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy{background:transparent;border:0;padding:0;align-items:start;gap:1.1rem}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy>h2{text-wrap:balance}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy:has(.builder-reading-after)>.hero-image{padding:0;border:0;box-shadow:.46rem .46rem 0 var(--en-line);max-width:calc(100% - .5rem);margin:0 0 .5rem}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-reading-after{border:0;border-block-start:1px solid var(--en-line);padding:1.15rem 0 0;background:transparent}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] :is(.builder-reading-before,.builder-reading-after)>p{line-height:1.65;margin:0 0 .5rem}
 [data-builder-block][data-layout="section-facts-ensemble-rehearsal-message-dock"] .builder-fact-list.row{gap:.53rem}
 [data-builder-block][data-layout="section-facts-ensemble-rehearsal-message-dock"] .builder-fact-list>li{border:1px solid var(--en-line)}
 [data-builder-block][data-layout="section-facts-ensemble-rehearsal-message-dock"] .builder-fact-list>li:is(:first-child,:nth-child(4)){background:var(--en-quiet);border-block-start:4px double var(--en-line)}
@@ -104,11 +109,11 @@ final class CommunityMusicEnsembles
 [data-builder-block][data-layout="section-cards-music-ensemble-rehearsal-takeaway-pack"] .builder-structured-list>.builder-entry{border:1px solid var(--en-line)}
 [data-builder-block][data-layout="section-cards-music-ensemble-rehearsal-takeaway-pack"] .builder-structured-list>.builder-entry:first-child{background:var(--en-quiet);border-block-start:5px solid var(--en-line)}
 @container ensemble-programs (min-width:47em){
-[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
-[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy>h2{grid-area:1/1/2/-1}
-[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-reading-before{grid-area:2/1/span 2/2}
-[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:2/2;max-width:39rem;justify-self:center;margin:0}
-[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-reading-after{grid-area:3/2}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy:has(.hero-image):has(.builder-reading-after){grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:1.25rem clamp(1.75rem,5cqi,4rem);align-content:center}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy:has(.hero-image):has(.builder-reading-after)>h2{grid-area:1/1;align-self:end}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy:has(.hero-image) .builder-reading-before{grid-area:2/1}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/2/4/3;align-self:center;justify-self:center}
+[data-builder-block][data-layout="section-content-music-ensemble-start-note-and-stage"] .builder-block-copy:has(.hero-image) .builder-reading-after{grid-area:3/1}
 [data-builder-block][data-layout="section-facts-ensemble-rehearsal-message-dock"] .builder-fact-list.row{grid-template-columns:repeat(12,minmax(0,1fr))}
 [data-builder-block][data-layout="section-facts-ensemble-rehearsal-message-dock"] .builder-fact-list>li{grid-column:span 6}
 [data-builder-block][data-layout="section-facts-ensemble-rehearsal-message-dock"] .builder-fact-list>li:first-child{grid-column:1/-1}
