@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/Support/RawHostingPaidOrderFixture.php';
 
 use App\Application;
 use App\Hosting\ClaimedJobAttempt;
+use App\Hosting\HeldNativeHostingRuntime;
 use App\Hosting\HostingRuntimeAdapter;
 use App\Hosting\RuntimeCapabilities;
 use App\Hosting\RuntimeReceipt;
@@ -132,7 +133,81 @@ try {
         }
     };
     test_assert_same('runtime_operations_unavailable',$staffState($config,$noLifecycle));
-    test_assert_same([1],$ids(new Application($config,$noLifecycle),1));
+    // The actual held adapter can prepare and stop a tenant. Even with a
+    // transport, it cannot yet resume or restore one. No call may reach it.
+    $requests = 0;
+    $held = new HeldNativeHostingRuntime(static function (string $message) use (&$requests): string {
+        ++$requests;
+        throw new LogicException('A purchase check must never contact the broker.');
+    });
+    $runtime = (new Application($config, $held))->hostingRuntime();
+    $capabilities = $runtime->capabilities();
+    test_assert_true($capabilities->supports('provision') && $capabilities->supports('suspend'));
+    test_assert_same(false, $capabilities->supports('reactivate'));
+    test_assert_same(false, $capabilities->filesRecovery);
+    test_assert_same(false, $capabilities->databaseRecovery);
+    test_assert_throws(fn () => $runtime->assertAvailable('reactivate'), RuntimeException::class,
+        'Custom-site lifecycle changes require a hosting runtime adapter with accepted isolation and operation support.');
+    test_assert_same('runtime_recovery_unavailable', $staffState($config, $held));
+    test_assert_same([1], $ids(new Application($config, $noLifecycle), 1));
+    // Isolate the pilot in this fixture. Whether a separate ordinary Builder
+    // offer can be sold is independent of the customer's pilot approval.
+    $pdo->exec('UPDATE plans SET is_active=0 WHERE id=1');
+    test_assert_same([2], $ids($app, 1));
+    foreach ([null, new HeldNativeHostingRuntime(), $held, $noLifecycle] as $incomplete) {
+        $candidate = new Application($config, $incomplete);
+        test_assert_same([], $ids($candidate, 1));
+        test_assert_throws(fn () => $candidate->billing()->createOrderFromPlan(1, 2, null),
+            RuntimeException::class, 'The selected hosting plan is not available.');
+        foreach (['invoices', 'orders', 'services', 'jobs'] as $table) {
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+        }
+    }
+    // Follow the actual customer-facing catalog and submit a stale plan
+    // selection with a valid CSRF token and the rendered order retry key.
+    $pdo->exec("INSERT INTO roles(id,name) VALUES(2,'customer');
+        INSERT INTO users(id,customer_id,name,email,password_hash,is_active,created_at,updated_at)
+            VALUES(2,1,'Pilot customer','pilot@example.invalid','unused',1,NOW(),NOW());
+        INSERT INTO user_roles(user_id,role_id,created_at) VALUES(2,2,NOW())");
+    $session = $_SESSION;
+    try {
+        $_SESSION = ['auth_user_id' => 2, '_csrf_token' => bin2hex(random_bytes(24))];
+        $webConfig = $config + ['name' => 'Synthetic catalog',
+            'paths' => ['views' => dirname(__DIR__, 2) . '/views']];
+        $ordering = new Application($webConfig, $adapter);
+        $web = new Application($webConfig, $held);
+        $routes = (static fn () => require dirname(__DIR__, 2) . '/bootstrap/app.php')()->router();
+        $visit = static function (Application $web, string $path, array $form = []) use ($routes): array {
+            $request = new \App\Http\Request($form ? 'POST' : 'GET', $path, [], $form, '', ['REMOTE_ADDR' => '192.0.2.5']);
+            $response = $routes->dispatch($request, $web);
+            $read = static fn (string $property): mixed => (new ReflectionProperty($response, $property))->getValue($response);
+            return [$read('status'), $read('headers'), $read('body')];
+        };
+        // Take the actual pilot form's retry key before the runtime is held.
+        [$status, , $catalog] = $visit($ordering, '/catalog');
+        test_assert_same(200, $status);
+        test_assert_true(str_contains($catalog, 'Raw hosting fixture'));
+        test_assert_true(str_contains($catalog, 'name="plan_id" value="2"'));
+        test_assert_same(1, preg_match('/name="purchase_request_key" value="([a-f0-9]{32})"/', $catalog, $key));
+        [$status, , $heldCatalog] = $visit($web, '/catalog');
+        test_assert_same(200, $status);
+        test_assert_true(!str_contains($heldCatalog, 'Raw hosting fixture'));
+        test_assert_true(!str_contains($heldCatalog, 'name="purchase_request_key"'));
+        [$status, $headers] = $visit($web, '/orders', [
+            '_csrf' => $_SESSION['_csrf_token'], 'plan_id' => '2', 'purchase_request_key' => $key[1],
+        ]);
+        test_assert_same(302, $status);
+        test_assert_same('/catalog', $headers['Location']);
+        test_assert_true(str_contains($visit($web, '/catalog')[2], 'The selected hosting plan is not available.'));
+        foreach (['invoices', 'orders', 'services', 'jobs'] as $table) {
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+        }
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM customer_order_receipts')->fetchColumn());
+    } finally {
+        $_SESSION = $session;
+        $pdo->exec('UPDATE plans SET is_active=1 WHERE id=1');
+    }
+    test_assert_same(0, $requests);
     foreach (['plans' => 2, 'products' => 1] as $table => $record) {
         $pdo->exec("UPDATE $table SET is_active=0 WHERE id=$record");
         test_assert_same('plan_inactive_or_missing', $staffState($config, $adapter));
