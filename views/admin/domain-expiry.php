@@ -48,12 +48,17 @@ $windows = ['passed' => 'Before today', 'today' => 'Today', 'next-7-days' => 'Ne
         <?php if (!empty($unavailable)): ?>
             <p class="alert alert-warning mb-0" role="alert">Saved domain dates could not be loaded. Try this page again before treating the queue as clear.</p>
         <?php else: ?>
-            <?php if ($filter === 'update-failed'): ?>
-                <p class="text-muted">A failed update can leave an older expiry date on record, even outside the 30-day window.</p>
-            <?php endif; ?>
-            <p class="domain-expiry-total"><strong><?= e($filterLabels[$filter] ?? $windows[$filter]) ?></strong>
-                <span><?= (int) $total ?> saved domain registration<?= $total === 1 ? '' : 's' ?> to review</span>
-            </p>
+            <div class="card expiry-review-overview mb-3">
+                <div class="card-body d-flex flex-wrap align-items-center gap-3">
+                    <div class="expiry-review-count" aria-label="<?= (int) $total ?> saved domains in this view"><?= (int) $total ?></div>
+                    <div>
+                        <p class="expiry-review-kicker mb-1"><?= e($filterLabels[$filter] ?? $windows[$filter]) ?></p>
+                        <p class="mb-0 text-muted"><?= $filter === 'update-failed'
+                            ? 'A failed update can leave an older expiry date on record, even outside the 30-day window.'
+                            : 'Review each saved registration against the service’s registrar history.' ?></p>
+                    </div>
+                </div>
+            </div>
             <?php if ($records === []): ?>
                 <div class="card domain-review-empty"><div class="card-body">
                 <p class="fw-semibold mb-1"><?= e(match ($filter) {
