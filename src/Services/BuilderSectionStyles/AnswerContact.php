@@ -48,6 +48,7 @@ final class AnswerContact
  [data-builder-block][data-layout="section-form-handling-preface"] .contact-shell { grid-template-columns:repeat(6,minmax(0,1fr));gap:1.5rem 2rem;align-items:start; }
  [data-builder-block][data-layout="section-form-handling-preface"] .contact-shell > div:first-child { grid-column:1/5;grid-row:1; }
  [data-builder-block][data-layout="section-form-handling-preface"] .contact-form { display:contents; }
+ [data-builder-block][data-layout="section-form-handling-preface"] .contact-form:has(> .contact-choice) { grid-column:1 / -1; }
  [data-builder-block][data-layout="section-form-handling-preface"] .contact-form > .small-note { grid-column:5/7;grid-row:1;padding:1rem;border:1px solid currentColor; }
  [data-builder-block][data-layout="section-form-handling-preface"] label:has(input[name="name"]) { grid-column:1/3;grid-row:2; }
  [data-builder-block][data-layout="section-form-handling-preface"] label:has(input[name="email"]) { grid-column:3/5;grid-row:2; }

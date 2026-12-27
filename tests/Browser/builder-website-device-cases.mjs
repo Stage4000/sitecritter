@@ -60,6 +60,22 @@ export async function checkResponsiveDeviceFocus(page, view, control) {
     await wide();
     await phone.waitFor();
     assert.ok(await focus(jump));
+    // A short wide interval between two compact frames can make Sync
+    // focusable without changing the final size seen by ResizeObserver.
+    await view.evaluate(el => { el.style.width = '390px'; });
+    await control('compare').and(page.locator('[aria-label="Exit comparison"]')).waitFor();
+    assert.equal(await view.evaluate(el => {
+        el.style.removeProperty('width');
+        const sync = el.querySelector('[data-website-sync]');
+        sync.focus();
+        const focused = document.activeElement === sync;
+        el.style.width = '390px';
+        return focused;
+    }), true);
+    await control('sync').waitFor({state: 'hidden'});
+    await expectFocus(control('compare'));
+    await view.evaluate(el => { el.style.removeProperty('width'); });
+    await control('sync').waitFor();
     // Explicitly relinquished focus is not the browser's CSS-induced blur.
     await phone.focus();
     await phone.evaluate(el => el.blur());

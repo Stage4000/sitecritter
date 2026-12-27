@@ -48,6 +48,7 @@ final class ServiceDecisionPages
     [data-builder-block][data-layout="section-form-service-case-folio"] .contact-shell:not(:has(input[name="phone"])) { --sdp-message-row:3; }
     [data-builder-block][data-layout="section-form-service-case-folio"] .contact-shell > div:first-child { grid-column:1; grid-row:1 / var(--sdp-message-row); }
     [data-builder-block][data-layout="section-form-service-case-folio"] .contact-form { display:contents; }
+    [data-builder-block][data-layout="section-form-service-case-folio"] .contact-shell:has(.contact-choice) { grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
     [data-builder-block][data-layout="section-form-service-case-folio"] label:has(input[name="name"]) { grid-column:2; grid-row:1; }
     [data-builder-block][data-layout="section-form-service-case-folio"] label:has(input[name="email"]) { grid-column:2; grid-row:2; }
     [data-builder-block][data-layout="section-form-service-case-folio"] label:has(input[name="phone"]) { grid-column:2; grid-row:3; }
