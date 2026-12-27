@@ -4,7 +4,22 @@ if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) 
     [$counts, $cutoff, $folder, $historyThrough, $label] = $scope('counts', 'cutoff', 'folder', 'historyThrough', 'label');
     [$notice, $query, $serviceId, $dateShortcuts] = $scope('notice', 'query', 'serviceId', 'dateShortcuts');
 }
-?><div class="site-workspace site-messages">
+?><div class="site-workspace site-messages forms-retention-preview">
+    <style>
+        .forms-retention-preview { container: retention-preview / inline-size; }
+        /* Give the heading a useful minimum before the Back action wraps. */
+        .site-product-panel .forms-retention-preview .site-module-header > div:first-child {
+            flex-basis: min(100%, 7.6rem);
+        }
+        @container retention-preview (max-width: 16rem) {
+            .forms-retention-preview .retention-count-groups > div { width: 100%; }
+        }
+        @container retention-preview (max-width: 8rem) {
+            .site-product-panel .forms-retention-preview .card-body { padding-inline: 8px; }
+            .forms-retention-preview .border.rounded-3 { padding-inline: 8px !important; }
+            .site-product-panel .forms-retention-preview .btn { max-width: 100%; padding-inline: 8px; white-space: normal; }
+        }
+    </style>
     <header class="site-module-header">
         <div>
             <p class="site-module-eyebrow">Website messages</p>
@@ -38,15 +53,48 @@ if (($template ?? null) === 'customer/forms-retention-preview' && isset($scope) 
     <?php if ($cutoff !== null): ?>
     <section class="card card-body" aria-labelledby="retention-counts">
         <h2 id="retention-counts" class="h5">Saved messages before <?= e($cutoff) ?></h2>
-        <dl class="mb-2">
-            <dt>Older messages</dt><dd><?= (int) $counts['older'] ?></dd>
-            <dt>In the inbox</dt><dd><?= (int) $counts['inbox'] ?></dd>
-            <dt>In the archive</dt><dd><?= (int) $counts['archive'] ?></dd>
-            <dt>With a settled or stopped alert</dt><dd><?= (int) $counts['clear'] ?></dd>
-            <dt>With an alert to review</dt><dd><?= (int) $counts['needsReview'] ?></dd>
-            <dt class="ps-3">Alerts to review in the inbox</dt><dd class="ps-3"><?= (int) $counts['inboxNeedsReview'] ?></dd>
-            <dt class="ps-3">Alerts to review in the archive</dt><dd class="ps-3"><?= (int) $counts['archiveNeedsReview'] ?></dd>
+        <dl class="border rounded-3 p-3 mb-3">
+            <dt class="small text-muted mb-1">Older messages</dt>
+            <dd class="h3 fw-semibold mb-0" style="overflow-wrap:anywhere;font-variant-numeric:tabular-nums"><?= (int) $counts['older'] ?></dd>
         </dl>
+        <p class="small text-muted mb-3">Two views of the same older messages: where they are saved and their email alert status. Do not add the groups together.</p>
+        <div class="row g-3 mb-3 retention-count-groups">
+            <div class="col-lg-6">
+                <section class="border rounded-3 p-3 h-100" aria-labelledby="retention-folder-counts">
+                    <h3 class="h6 mb-3" id="retention-folder-counts">Where older messages are saved</h3>
+                    <dl class="mb-0" style="overflow-wrap:anywhere;font-variant-numeric:tabular-nums">
+                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 border-top py-2">
+                            <dt class="fw-normal">In the inbox</dt><dd class="fw-semibold mb-0"><?= (int) $counts['inbox'] ?></dd>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 border-top py-2">
+                            <dt class="fw-normal">In the archive</dt><dd class="fw-semibold mb-0"><?= (int) $counts['archive'] ?></dd>
+                        </div>
+                    </dl>
+                </section>
+            </div>
+            <div class="col-lg-6">
+                <section class="border rounded-3 p-3 h-100" aria-labelledby="retention-alert-counts">
+                    <h3 class="h6 mb-3" id="retention-alert-counts">Email alert status</h3>
+                    <dl class="mb-2" style="overflow-wrap:anywhere;font-variant-numeric:tabular-nums">
+                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 border-top py-2">
+                            <dt class="fw-normal">With a settled or stopped alert</dt><dd class="fw-semibold mb-0"><?= (int) $counts['clear'] ?></dd>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-1 border-top py-2">
+                            <dt class="fw-normal">With an alert to review</dt><dd class="fw-semibold mb-0"><?= (int) $counts['needsReview'] ?></dd>
+                        </div>
+                    </dl>
+                    <h4 class="h6 small mt-3 mb-2">Breakdown of alerts to review</h4>
+                    <dl class="mb-0 small" style="overflow-wrap:anywhere;font-variant-numeric:tabular-nums">
+                        <div class="d-flex flex-wrap justify-content-between gap-1">
+                            <dt class="fw-normal">Alerts to review in the inbox</dt><dd class="fw-semibold mb-1"><?= (int) $counts['inboxNeedsReview'] ?></dd>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between gap-1">
+                            <dt class="fw-normal">Alerts to review in the archive</dt><dd class="fw-semibold mb-1"><?= (int) $counts['archiveNeedsReview'] ?></dd>
+                        </div>
+                    </dl>
+                </section>
+            </div>
+        </div>
         <?php if ($historyThrough !== null && $counts['older'] > 0): ?>
             <div class="d-flex flex-wrap gap-2 mb-2">
                 <?php foreach (['inbox'=>'View older inbox messages','archive'=>'View older archived messages'] as $folder=>$label): ?>

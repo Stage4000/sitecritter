@@ -56,49 +56,120 @@ final class SiteConnectionService
                 return null;
             }
 
-            $row = $this->row(
-                "SELECT o.id, o.state, o.hostname, o.target_binding, o.challenge_id, o.requested_at,
-                        o.completed_at, o.observation_json, h.expires_at AS verification_expires_at
-                 FROM site_connection_heads h
-                 JOIN site_connection_operations o ON o.service_id=h.service_id AND o.customer_id=h.customer_id
-                    AND o.target_binding=h.target_binding AND o.challenge_id=h.challenge_id
-                    AND o.challenge_version=h.challenge_version AND o.domain_id=h.domain_id AND o.hostname=h.hostname
-                 WHERE h.service_id=? AND h.customer_id=? AND h.target_binding=? AND h.domain_id=? AND h.hostname=?
-                   AND o.operation='check'
-                 ORDER BY o.id DESC LIMIT 1",
-                [$service, $customer, $scope['binding'], $scope['target']['domainId'], $scope['target']['hostname']]
-            );
-            $recordId = CustomerSupportGrants::id($row['id'] ?? null);
-            if ($row === null || $recordId === null || $row['state'] !== 'completed' || $row['hostname'] !== $scope['target']['hostname']
-                || !$this->storedTime($row['completed_at']) || $row['completed_at'] > $this->now()
-                || !$this->storedTime($row['verification_expires_at'])) {
-                return null;
-            }
-            $result = $this->observation($row, $scope['binding'], $row['challenge_id']);
-            if ($result['matchesCurrentTarget'] !== true || !is_string($result['completedAt'] ?? null)
-                || !is_bool($result['isStale'] ?? null)
-                || !is_array($result['dns'] ?? null) || !is_string($result['dns']['state'] ?? null)
-                || !is_array($result['tls'] ?? null) || !is_string($result['tls']['state'] ?? null)
-                || !is_array($result['content'] ?? null) || !is_string($result['content']['state'] ?? null)) {
-                return null;
+            $row = $this->launchRecord($customer, $service, $scope['binding'], $scope['target']);
+            return $this->launchSummary($row, $scope['binding'], $scope['target']);
+        });
+    }
+
+    /**
+     * Resolve the saved destination again when the owner opens the phone check.
+     * A custom site may have no Builder row. Never probe the host or create a check.
+     *
+     * @return array{serviceId:int,websiteId:?int,domainId:int,address:string}
+     */
+    public function phoneAddress(int $customer, int $service, int $actor): array
+    {
+        return $this->transaction(function (string $lock) use ($customer, $service, $actor): array {
+            $scope = $this->scope($customer, $service, $actor, $lock);
+            $target = $scope['target'];
+            if ($scope['blocked'] !== null || $target === null) {
+                throw new SiteConnectionConflict();
             }
 
-            $summary = ['id'=>$recordId, 'completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
-                'dns'=>$result['dns']['state'], 'tls'=>$result['tls']['state'], 'content'=>$result['content']['state']];
-            if ($row['verification_expires_at'] <= $this->now()) {
-                $summary['verificationExpired'] = true;
+            $domain = $this->row(
+                'SELECT id, domain_name, is_primary, status, delegation_error FROM domains
+                 WHERE id=? AND service_id=? AND customer_id=? AND is_primary=1' . $lock,
+                [$target['domainId'], $service, $customer]
+            );
+            $certificate = $this->row(
+                'SELECT domain_id, provider, common_name, status, issued_at, expires_at, last_error FROM certificates
+                 WHERE service_id=? AND domain_id=? ORDER BY id DESC LIMIT 1' . $lock,
+                [$service, $target['domainId']]
+            );
+            $websiteId = $scope['website']['id'] ?? null;
+            $website = $websiteId === null ? null : $this->row(
+                'SELECT builder_enrolled, publish_status FROM websites WHERE id=? AND service_id=?' . $lock,
+                [$websiteId, $service]
+            );
+            if ($domain === null || $certificate === null || ($websiteId !== null && $website === null)) {
+                throw new SiteConnectionConflict();
             }
-            if ($summary['tls'] === 'passed' && is_string($result['tlsExpiresAt'] ?? null)) {
-                $expiry = $result['tlsExpiresAt'];
-                $summary['tlsExpiresAt'] = $expiry;
-                $summary['tlsExpiryAttention'] = !$summary['stale'] && !isset($summary['verificationExpired'])
-                    && $expiry <= $this->utc($this->offset(86400));
-                if ($expiry <= $this->utc($this->now())) {
-                    $summary['observedCertificateExpired'] = true;
-                }
+
+            $policy = new SiteHealthChecklist();
+            $saved = $scope['service'] + ['domains' => [$domain], 'certificates' => [$certificate], 'website' => $website];
+            $address = $policy->savedPublicAddress($saved, $this->clock);
+            if ($address === null || $address !== $target['httpsUrl']) {
+                throw new SiteConnectionConflict();
             }
-            return ['id'=>$recordId, 'domainId'=>$scope['target']['domainId'], 'hostname'=>$scope['target']['hostname']] + $summary;
+
+            $row = $this->launchRecord($customer, $service, $scope['binding'], $target);
+            $observation = $this->launchSummary($row, $scope['binding'], $target);
+            // An unfinished or unreadable latest check must not reveal a previous success.
+            if (($row !== null && $observation === null) || $policy->savedAddressHasRecentFailure($saved, $observation)) {
+                throw new SiteConnectionConflict();
+            }
+
+            return ['serviceId' => $service, 'websiteId' => $websiteId, 'domainId' => $target['domainId'], 'address' => $address];
         });
+    }
+
+    /**
+     * @param array{domainId:int,hostname:string,httpsUrl:string} $target
+     * @return array<mixed>|null
+     */
+    private function launchRecord(int $customer, int $service, string $binding, array $target): ?array
+    {
+        return $this->row(
+            "SELECT o.id, o.state, o.hostname, o.target_binding, o.challenge_id, o.requested_at,
+                    o.completed_at, o.observation_json, h.expires_at AS verification_expires_at
+             FROM site_connection_heads h
+             JOIN site_connection_operations o ON o.service_id=h.service_id AND o.customer_id=h.customer_id
+                AND o.target_binding=h.target_binding AND o.challenge_id=h.challenge_id
+                AND o.challenge_version=h.challenge_version AND o.domain_id=h.domain_id AND o.hostname=h.hostname
+             WHERE h.service_id=? AND h.customer_id=? AND h.target_binding=? AND h.domain_id=? AND h.hostname=?
+               AND o.operation='check'
+             ORDER BY o.id DESC LIMIT 1",
+            [$service, $customer, $binding, $target['domainId'], $target['hostname']]
+        );
+    }
+
+    /**
+     * @param array<mixed>|null $row
+     * @param array{domainId:int,hostname:string,httpsUrl:string} $target
+     * @return array{id:int,domainId:int,hostname:string,completedAt:string,stale:bool,dns:string,tls:string,content:string,tlsExpiresAt?:string,tlsExpiryAttention?:bool,verificationExpired?:true,observedCertificateExpired?:true}|null
+     */
+    private function launchSummary(?array $row, string $binding, array $target): ?array
+    {
+        $recordId = CustomerSupportGrants::id($row['id'] ?? null);
+        if ($row === null || $recordId === null || $row['state'] !== 'completed' || $row['hostname'] !== $target['hostname']
+            || !$this->storedTime($row['completed_at']) || $row['completed_at'] > $this->now()
+            || !$this->storedTime($row['verification_expires_at'])) {
+            return null;
+        }
+        $result = $this->observation($row, $binding, $row['challenge_id']);
+        if ($result['matchesCurrentTarget'] !== true || !is_string($result['completedAt'] ?? null)
+            || !is_bool($result['isStale'] ?? null)
+            || !is_array($result['dns'] ?? null) || !is_string($result['dns']['state'] ?? null)
+            || !is_array($result['tls'] ?? null) || !is_string($result['tls']['state'] ?? null)
+            || !is_array($result['content'] ?? null) || !is_string($result['content']['state'] ?? null)) {
+            return null;
+        }
+
+        $summary = ['id'=>$recordId, 'completedAt'=>$result['completedAt'], 'stale'=>$result['isStale'],
+            'dns'=>$result['dns']['state'], 'tls'=>$result['tls']['state'], 'content'=>$result['content']['state']];
+        if ($row['verification_expires_at'] <= $this->now()) {
+            $summary['verificationExpired'] = true;
+        }
+        if ($summary['tls'] === 'passed' && is_string($result['tlsExpiresAt'] ?? null)) {
+            $expiry = $result['tlsExpiresAt'];
+            $summary['tlsExpiresAt'] = $expiry;
+            $summary['tlsExpiryAttention'] = !$summary['stale'] && !isset($summary['verificationExpired'])
+                && $expiry <= $this->utc($this->offset(86400));
+            if ($expiry <= $this->utc($this->now())) {
+                $summary['observedCertificateExpired'] = true;
+            }
+        }
+        return ['id'=>$recordId, 'domainId'=>$target['domainId'], 'hostname'=>$target['hostname']] + $summary;
     }
 
     /**

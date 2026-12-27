@@ -5,6 +5,29 @@ declare(strict_types=1);
 use App\Services\BlogPublicationTimePreview;
 
 return [
+    'saved publication offsets use only the strict persisted local minute and UTC instant' => static function (): void {
+        foreach ([
+            ['2099-12-01T17:00','2099-12-01T11:15:00Z',20700],
+            ['2099-12-01T17:00','2099-12-01T11:30:00Z',19800],
+            ['2026-12-01T23:30','2026-12-02T07:30:00Z',-28800],
+            ['2026-12-01T00:15','2026-11-30T10:15:00Z',50400],
+            ['1900-01-01T12:00','1900-01-01T06:18:44Z',20476],
+            ['2026-12-01T17:00','2026-12-01T17:00:00Z',0],
+            ['2028-02-29T00:00','2028-02-28T23:59:59Z',1],
+        ] as [$local,$utc,$offset]) {
+            test_assert_same($offset, BlogPublicationTimePreview::recordedOffsetSeconds($local,$utc));
+        }
+        foreach ([
+            [null,'2099-12-01T11:15:00Z'], [['2099-12-01T17:00'],'2099-12-01T11:15:00Z'],
+            ['2099-02-30T17:00','2099-12-01T11:15:00Z'], ['0000-01-01T00:00','0000-01-01T00:00:00Z'],
+            ['2099-12-01T24:00','2099-12-01T11:15:00Z'], ['2099-12-01T17:00:00','2099-12-01T11:15:00Z'],
+            ['2099-12-01T17:00','2099-02-30T11:15:00Z'], ['2099-12-01T17:00','2099-12-01T11:15:60Z'],
+            ['2099-12-01T17:00','2099-12-01T11:15:00+00:00'], ['2099-12-01T17:00','2099-12-02T17:00:00Z'],
+            ['2099-12-01T17:00','2099-11-30T17:00:00Z'], ['2099-12-01T17:00',[]],
+        ] as [$local,$utc]) {
+            test_assert_same(null,BlogPublicationTimePreview::recordedOffsetSeconds($local,$utc));
+        }
+    },
     'blog time preview requires an explicit named timezone and strict calendar input' => static function (): void {
         $preview = new BlogPublicationTimePreview();
         $now = new DateTimeImmutable('2026-01-01T00:00:00Z');

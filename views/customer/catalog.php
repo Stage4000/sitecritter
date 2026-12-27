@@ -1,6 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$catalog_read_failed] = $scope('catalog_read_failed');
     [$annualDomain, $canConfigureEmail, $displaySections, $emailParent, $emailParents] = $scope('annualDomain', 'canConfigureEmail', 'displaySections', 'emailParent', 'emailParents');
     [$email_parent_services, $email_website_hint, $enrollment, $firstPlanBySection, $freeWebsiteSignup] = $scope('email_parent_services', 'email_website_hint', 'enrollment', 'firstPlanBySection', 'freeWebsiteSignup');
     [$free_website_enrollments, $hasEmailHosting, $hasInboxEstimate, $hostingPlanId, $inboxLimit] = $scope('free_website_enrollments', 'hasEmailHosting', 'hasInboxEstimate', 'hostingPlanId', 'inboxLimit');
@@ -36,7 +37,7 @@ $signupPlanId = $signup_plan_id ?? null;
 $signupPlan = null;
 $planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Business email', 'domain_service' => 'Domains'];
 $planSectionDescriptions = [
-    'website_hosting' => 'Manage domains and HTTPS after setup.',
+    'website_hosting' => 'Compare storage and check which plans include Visual Builder.',
     'email_service' => 'Add inboxes to an active hosting service.',
     'domain_service' => 'Register or renew a domain from your website’s domain tools.',
 ];
@@ -79,7 +80,14 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
 .site-catalog .site-catalog-guide { inline-size: 100%; }
 .site-catalog .site-catalog-hero::before { inset-inline-start: 68%; }
 .site-catalog .site-catalog-kicker { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.site-catalog .site-catalog-heading .btn-primary {
+    color: var(--dash-on-action);
+    border-color: var(--dash-action);
+}
 .site-catalog .site-catalog-heading h1 { margin: 0 0 .35rem; font-size: clamp(1.65rem, 3.3vw, 2.25rem); }
+@container (max-width: 12rem) {
+    .site-catalog .site-catalog-heading h1 { font-size: 1.125rem; line-height: 1.2; }
+}
 .site-catalog .site-catalog-lead { margin: 0; font-size: 1rem; max-inline-size: 58ch; }
 .site-catalog .site-catalog-lead a { font-weight: 650; }
 .site-catalog .site-billing-note {
@@ -135,6 +143,7 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
 .site-catalog .catalog-checkout .btn { font-weight: 650; border-radius: .6rem; }
 .site-catalog .catalog-checkout .btn:disabled { color: var(--dash-muted); background: var(--dash-subtle); border-color: var(--dash-edge); opacity: 1; }
 .site-catalog .catalog-checkout [role="status"] { color: var(--dash-ink); font-weight: 700; }
+.site-catalog [data-inbox-selected-parent] { color: var(--dash-ink); overflow-wrap: anywhere; }
 .site-catalog .catalog-checkout summary { min-height: 44px; padding-block: .6rem; color: var(--dash-action); font-weight: 650; }
 .site-catalog .catalog-checkout summary:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 2px; }
 .site-catalog .site-catalog-order-impact { padding: 0; background: none; margin: 0 0 1rem; border: 0; }
@@ -179,22 +188,33 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
             <?php else: ?>
                 <a class="site-catalog-kicker" href="/dashboard"><span aria-hidden="true">←</span> Back to dashboard</a>
             <?php endif; ?>
-            <h1><?= $websitePlansOnly ? 'Choose a website plan' : 'Choose a plan' ?></h1>
-            <?php if ($signupPlanId !== null): ?>
-                <p class="site-catalog-lead" role="status">
-                    <?php if ($signupPlan !== null): ?>
-                        <a href="#<?= e('plan-' . $signupPlanId) ?>">Review <?= e($signupPlan['name']) ?></a> before placing an order.
-                    <?php else: ?>
-                        Your earlier plan choice is no longer available. Choose from the current plans below.
-                    <?php endif; ?>
-                </p>
-            <?php elseif ($plans): ?>
-                <p class="site-catalog-lead catalog-intro">Review what’s included and how you’ll be billed.</p>
+            <?php if (!empty($catalog_read_failed)): ?>
+                <h1>We couldn’t load plans</h1>
+                <p class="site-catalog-lead">Try again to check current prices and availability. You can still manage your services from the dashboard.</p>
+                <!-- A relative link to this document repeats the GET with the original plan and website hints. -->
+                <a class="btn btn-primary mt-3" href="">Try again</a>
+            <?php else: ?>
+                <h1><?= $websitePlansOnly ? ($plans ? 'Choose a website plan' : 'Website plans') : ($plans ? 'Choose a plan' : 'Plan availability') ?></h1>
+                <?php if ($signupPlanId !== null): ?>
+                    <p class="site-catalog-lead" role="status">
+                        <?php if ($signupPlan !== null): ?>
+                            <a href="#<?= e('plan-' . $signupPlanId) ?>">Review <?= e($signupPlan['name']) ?></a> before placing an order.
+                        <?php else: ?>
+                            Your earlier plan choice is no longer available.<?php if ($hostingPlanId !== null): ?> Choose from the current plans below.<?php endif; ?>
+                        <?php endif; ?>
+                    </p>
+                <?php elseif ($plans): ?>
+                    <p class="site-catalog-lead catalog-intro">Review what’s included and how you’ll be billed.</p>
+                <?php endif; ?>
+                <?php if ($websitePlansOnly): ?><a class="btn btn-outline-secondary" href="/catalog">View all plans</a><?php endif; ?>
             <?php endif; ?>
-            <?php if ($websitePlansOnly): ?><a class="btn btn-outline-secondary" href="/catalog">View all plans</a><?php endif; ?>
         </div>
         <img class="site-catalog-guide" src="/assets/scenes/sitecritter-guide-red-v2-1024.webp" width="320" height="213" alt="" decoding="async">
     </div>
+
+    <?php if (!empty($catalog_read_failed)): ?>
+</div>
+    <?php return; endif; ?>
 
     <?php if (count($firstPlanBySection) > 1): ?>
         <nav class="site-catalog-sections" aria-label="Plan categories">
@@ -208,7 +228,7 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
     <?php if (isset($firstPlanBySection['website_hosting']) || isset($firstPlanBySection['email_service'])): ?>
         <aside class="site-billing-note" aria-labelledby="plan-order-note">
             <h2 id="plan-order-note">Before you order</h2>
-            <p>Ordering a paid plan creates an invoice. Setup starts after payment.<?php if ($hostingPlanId !== null): ?> Approved free websites do not create an invoice.<?php endif; ?></p>
+            <p>Ordering a paid plan creates an invoice. Setup starts after payment.<?php if (array_filter($plans, [FreeWebsiteSignup::class, 'eligible'])): ?> Approved free websites do not create an invoice.<?php endif; ?></p>
         </aside>
     <?php endif; ?>
 
@@ -300,7 +320,9 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
                                     <?php endif; ?>
                                 <?php else: ?>
                                     <li><?= $plan['builder_enabled'] ? 'Visual Builder included' : 'Hosting only · No Builder' ?></li>
-                                    <li>Domain and HTTPS management</li>
+                                    <?php if ($plan['builder_enabled']): ?>
+                                        <li>Enable Builder on a new empty website after setup</li>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </ul>
                         <?php endif; ?>
@@ -399,10 +421,15 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
+                                    <?php if ($canConfigureEmail && $perInbox): ?>
+                                        <p class="form-text mb-1" data-inbox-selected-parent aria-hidden="true" hidden>
+                                            <strong>Selected website:</strong> <span data-inbox-selected-parent-text></span>
+                                        </p>
+                                    <?php endif; ?>
                                     <?php if ($canConfigureEmail): ?>
-                                        <p id="<?= e($planFragment . '-help') ?>" class="form-text site-catalog-help">
-                                            <?php if ($websiteHint !== null && $selectedEmailParent !== null): ?>
-                                                Initially selected: <?= e((string) $selectedEmailParent['name']) ?>. You can choose a different website.
+                                        <p id="<?= e($planFragment . '-help') ?>" class="form-text site-catalog-help"<?= $perInbox && $selectedEmailParent !== null ? ' data-inbox-initial-help' : '' ?>>
+                                            <?php if ($selectedEmailParent !== null && ($websiteHint !== null || $perInbox)): ?>
+                                                Initially selected: <?= e((string) $selectedEmailParent['name']) ?><?= $perInbox ? ' / ' . e((string) $selectedEmailParent['plan_name']) : '' ?>.<?= !$perInbox || count($emailParents) > 1 ? ' You can choose a different website.' : ' This is your only active hosting service.' ?>
                                             <?php elseif ($websiteHint !== null): ?>
                                                 That website is not available for this email add-on. Choose an active website from the list.
                                             <?php else: ?>
@@ -445,5 +472,5 @@ $hasWebsiteComparison = count($plansBySection['website_hosting'] ?? []) > 1;
     <?php endforeach; ?>
 </div>
 <?php if ($hasInboxEstimate): ?>
-    <script src="/assets/catalog-inbox-estimate.js" defer></script>
+    <script src="/assets/catalog-inbox-estimate.js?v=2" defer></script>
 <?php endif; ?>

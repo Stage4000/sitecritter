@@ -30,7 +30,11 @@ try {
     $config = $fixture->app->config();
     $config['paths']['storage'] = $fixture->source->root;
     $app = new class($config, $fixture->app) extends Application {
-        public function __construct(array $config, private Application $source) { parent::__construct($config); }
+        public function __construct(array $config, private Application $source)
+        {
+            // Registration needs a visible offer. Activation below remains an explicit fixture step.
+            parent::__construct($config, new Tests\Support\BuilderOfferRuntime());
+        }
         public function db(): App\Database\Database { return $this->source->db(); }
         public function auth(): AuthService
         {
@@ -88,6 +92,8 @@ try {
     $base = '/services/{id}/builder';
     $router->get($base, [BuilderController::class, 'index']);
     $router->post($base . '/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
+    $router->post($base . '/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
+    $router->post($base . '/pages', [BuilderController::class, 'storePage']);
     $router->post($base . '/templates/apply', [BuilderController::class, 'applyTemplate']);
     $router->get($base . '/pages/{pageId}', [BuilderController::class, 'editPage']);
     $router->post($base . '/pages/{pageId}', [BuilderController::class, 'updatePage']);

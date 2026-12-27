@@ -291,6 +291,7 @@
 }
 @media (forced-colors: active) {
     .photo-colors :is(.pc-example,.pc-point) { forced-color-adjust: none; }
-    .photo-colors [data-tone]::before, .photo-colors [data-tone]::after { forced-color-adjust: none; }
+    .photo-colors [data-tone]::before, .photo-colors [data-tone]::after,
+    .photo-colors .pc-compare strong::before { forced-color-adjust: none; }
     .photo-colors button[data-tone][aria-pressed=true] { border: 2px solid Highlight; }
 }

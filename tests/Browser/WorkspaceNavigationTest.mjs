@@ -62,6 +62,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         }
         if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|forms-inbox-tools|forms-inbox-reader|media-picker|builder-starter-reset|statistics-filters)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
+        if (url.pathname === '/assets/member-downloads.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/member-downloads.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/paid-access-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/paid-access-workspace.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/media-library.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-library.css',import.meta.url),'utf8')});
         if (url.pathname === '/assets/forum-home.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-home.css',import.meta.url),'utf8')});
@@ -157,6 +158,53 @@ async function menu(page) {
     }
     return page.getByRole('navigation', { name: 'Website navigation', exact: true });
 }
+for (const path of ['/forms','/builder/releases','/store/products','/store/products/1/quote']) {
+    test('Duplicated website navigation preserves keyboard context across responsive layouts in '+path, async t => {
+        const {page,responses} = await environment(t,1440,{javaScriptEnabled:true});
+        assert.equal((await page.goto(origin+root+path)).status(),200);
+        const nav = page.getByRole('navigation',{name:'Website navigation',exact:true});
+        const wide = nav.locator('.site-navigation-wide');
+        const compact = nav.locator('.site-navigation-compact');
+        const wideLink = wide.locator('a').first();
+        const compactLink = compact.locator('a').first();
+        const href = await wideLink.getAttribute('href');
+        assert.equal(await compactLink.getAttribute('href'),href);
+        await wideLink.focus();
+        const before = responses.length;
+        await page.setViewportSize({width:390,height:950});
+        await compact.waitFor();
+        await compactLink.and(page.locator(':focus')).waitFor({state:'visible'});
+        assert.equal(await compact.evaluate(el=>el.open),true);
+        assert.equal(await compactLink.getAttribute('href'),href);
+        await fits(page);
+        await page.setViewportSize({width:1440,height:950});
+        await wideLink.and(page.locator(':focus')).waitFor({state:'visible'});
+        assert.equal(await wideLink.getAttribute('href'),href);
+        await page.setViewportSize({width:390,height:950});
+        await compactLink.and(page.locator(':focus')).waitFor({state:'visible'});
+        const summary = compact.locator('summary');
+        await summary.press('Space');
+        assert.equal(await compact.evaluate(el=>el.open),false);
+        await page.setViewportSize({width:1440,height:950});
+        await wide.locator('a[aria-current]').and(page.locator(':focus')).waitFor({state:'visible'});
+        const heading = page.locator('h1').first();
+        await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
+        await page.setViewportSize({width:390,height:950});
+        await compact.waitFor();
+        assert.equal(await compact.evaluate(el=>el.open),false,'Explicitly closed menu stays closed');
+        assert.equal(await heading.evaluate(el=>el===document.activeElement),true,'Unrelated focus must not move');
+        assert.equal(responses.length,before,'Responsive navigation changes make no requests');
+        await fits(page);
+        await page.setViewportSize({width:1440,height:950});
+        await wideLink.waitFor();
+        await wideLink.focus();
+        await page.setViewportSize({width:390,height:950});
+        await compactLink.and(page.locator(':focus')).waitFor({state:'visible'});
+        await Promise.all([page.waitForURL(origin+href),page.keyboard.press('Enter')]);
+        assert.equal(new URL(page.url()).pathname,href);
+    });
+}
+
 for (const [width, javaScriptEnabled] of [[768, false], [1200, true], [1280, false]]) {
     test(`Message and release tools keep the website switcher within reach at ${width}px`, async t => {
         const { page } = await environment(t, width, { javaScriptEnabled });
@@ -303,6 +351,74 @@ test('fixture teardown drains a late iframe preview request before PHP exits', {
     await started;
     // End with an actual routed preview request still pending. Teardown must
     // drain the browser handler/RPC before closing the PHP process.
+});
+
+for (const enabled of [false,true]) test('Shared website navigation keeps full-size labels readable at doubled text (JS '+enabled+')', async t=>{
+    const {page,responses}=await environment(t,390,{javaScriptEnabled:enabled});
+    const methods=[],failures=[];
+    page.on('request',req=>methods.push(req.method()));
+    const linksOf=branch=>branch.locator('a').evaluateAll(links=>links.map(el=>[
+        el.textContent.trim(),el.getAttribute('href'),el.getAttribute('aria-current')
+    ]));
+    for(const path of ['/forms','/builder','/store/products']){
+        await page.goto(origin+root+path);
+        const nav=page.getByRole('navigation',{name:'Website navigation',exact:true});
+        const wide=nav.locator('.site-navigation-wide');
+        const compact=nav.locator('.site-navigation-compact');
+        const expected=await linksOf(wide);
+        assert.ok(expected.length>=12);
+        assert.equal(expected.filter(link=>link[2]==='page').length,1);
+        assert.ok(expected.every(link=>link[1]===root||link[1].startsWith(root+'/')||link[1].startsWith(root+'#')));
+        for(const scale of [1,2])for(const width of [320,390,768,1200,1440]){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>document.documentElement.style.fontSize=scale*100+'%',scale);
+            const isCompact=await compact.isVisible();
+            if(isCompact&&await compact.getAttribute('open')===null)await compact.locator('summary').press('Enter');
+            const branch=isCompact?compact.locator('.site-navigation-links'):wide;
+            assert.deepEqual(await linksOf(branch),expected);
+            const result=await branch.evaluate(el=>{
+                const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+                let node,count=0;
+                const broken=[];
+                while(node=walker.nextNode()){
+                    const parent=node.parentElement;
+                    if(!parent.getClientRects().length||getComputedStyle(parent).visibility==='hidden')continue;
+                    for(const word of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();
+                        range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+                        const rects=[...range.getClientRects()];
+                        if(!rects.length)continue;
+                        count++;
+                        if(new Set(rects.map(rect=>Math.round(rect.y))).size>1)broken.push(word[0]);
+                    }
+                }
+                const style=getComputedStyle(el);
+                const links=[...el.querySelectorAll('a')];
+                return {count,broken,display:style.display,tracks:style.gridTemplateColumns.split(' ').filter(track=>parseFloat(track)>0).length,
+                    font:parseFloat(getComputedStyle(links[0]).fontSize),scroll:document.documentElement.scrollWidth,
+                    clipped:links.filter(link=>{const box=link.getBoundingClientRect();return box.left<-1||box.right>innerWidth+1;}).length};
+            });
+            const label=path+' '+width+'px at '+scale*100+'%';
+            assert.ok(result.count>=20,label);
+            if(result.broken.length)failures.push([label,result.broken]);
+            assert.ok(result.scroll<=width,label);
+            assert.equal(result.clipped,0,label);
+            assert.equal(result.font,14.8*scale,label);
+            if(scale===1&&width===390)assert.equal(result.tracks,2,label);
+            if(scale===1&&width===1440)assert.equal(result.display,'flex',label);
+            if(path==='/store/products'&&scale===1&&[768,1200].includes(width))assert.equal(result.tracks,4,label);
+            if(!result.broken.length&&path==='/store/products'&&scale===2&&[768,1200].includes(width))assert.equal(result.tracks,2,label);
+            if(!result.broken.length&&scale===2&&width===390)assert.equal(result.tracks,1,label);
+            if(isCompact&&scale===2&&width===390){
+                await compact.locator('summary').focus();
+                await page.keyboard.press('Tab');
+                assert.ok(await branch.locator('a').first().evaluate(el=>el===document.activeElement));
+            }
+        }
+    }
+    assert.deepEqual(failures,[]);
+    assert.ok(methods.every(method=>method==='GET'));
+    assert.deepEqual(responses[0].state,responses.at(-1).state);
 });
 
 const modules = [
@@ -526,7 +642,8 @@ for (const width of [390, 1440]) {
         const { page, editor } = await environment(t, width);
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto(origin + editor);
-        const choice = page.getByLabel('Appearance', { exact: true });
+        const group = page.getByRole('radiogroup', {name: 'Appearance'});
+        const choice = group.locator('input:checked');
         await openPanelMenu(page);
         await choice.waitFor();
         assert.equal(await choice.inputValue(), 'system');
@@ -546,11 +663,10 @@ for (const width of [390, 1440]) {
         assert.ok(await secondaryContrast() >= 4.5, 'Editor navigation remains readable on the dark panel');
         if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-dark-${width}.png`) });
         await choice.focus();
-        assert.equal(await choice.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('Enter');
-        await page.keyboard.press('Escape');
+        assert.equal(await choice.evaluate(el => getComputedStyle(el.parentElement).outlineStyle), 'solid');
+        await page.keyboard.press('ArrowLeft');
         assert.equal(await choice.inputValue(), 'light');
+        assert.ok(await choice.evaluate(el => el === document.activeElement));
         assert.equal(await theme(), 'light');
         assert.equal(await header(), 'rgb(255, 255, 255)');
         assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
@@ -559,11 +675,11 @@ for (const width of [390, 1440]) {
         await page.reload();
         assert.equal(await theme(), 'light');
         await openPanelMenu(page);
-        await choice.selectOption('dark');
+        await group.getByRole('radio', {name: 'Dark', exact: true}).check();
         await page.emulateMedia({ colorScheme: 'light' });
         assert.equal(await theme(), 'dark');
         assert.equal(await header(), 'rgb(24, 23, 26)');
-        await choice.selectOption('system');
+        await group.getByRole('radio', {name: 'System', exact: true}).check();
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'light');
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'dark');
@@ -572,7 +688,7 @@ for (const width of [390, 1440]) {
         const other = await page.context().newPage();
         await other.goto(origin + editor);
         await openPanelMenu(other);
-        await other.getByLabel('Appearance', { exact: true }).selectOption('light');
+        await other.getByRole('radiogroup', {name: 'Appearance'}).getByRole('radio', {name: 'Light', exact: true}).check();
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'light');
         assert.equal(await choice.inputValue(), 'light');
         await other.close();
@@ -588,7 +704,7 @@ test('appearance remains usable when browser storage is blocked', async t => {
     });
     await page.goto(origin + editor);
     await openPanelMenu(page);
-    await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
+    await page.getByRole('radiogroup', {name: 'Appearance'}).getByRole('radio', {name: 'Dark', exact: true}).check();
     assert.equal(await page.locator('html').getAttribute('data-bs-theme'), 'dark');
     assert.deepEqual(errors, []);
 });
@@ -625,14 +741,14 @@ test('explicit appearance overrides the device across the site panels and articl
         await page.emulateMedia({ colorScheme: 'light' });
         await page.goto(origin + path);
         await openPanelMenu(page);
-        await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
+        await page.getByRole('radiogroup', {name: 'Appearance'}).getByRole('radio', {name: 'Dark', exact: true}).check();
         const surface = page.locator(selector).first();
         assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), dark, path + ' uses explicit dark');
         if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(246, 243, 245)');
         const captureName = path.split('/').filter(Boolean).join('-') + (selector.includes('backup') ? '-backups' : '');
         if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-dark.png') });
         await page.emulateMedia({ colorScheme: 'dark' });
-        await page.getByLabel('Appearance', { exact: true }).selectOption('light');
+        await page.getByRole('radiogroup', {name: 'Appearance'}).getByRole('radio', {name: 'Light', exact: true}).check();
         assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), light, path + ' uses explicit light');
         if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(36, 33, 38)');
         if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-light.png') });

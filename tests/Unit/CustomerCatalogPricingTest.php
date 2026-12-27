@@ -125,7 +125,9 @@ return [
         test_assert_true(str_contains($html, 'per inbox / month'));
         test_assert_same(1, substr_count($html, 'data-inbox-unit-cents="325"'));
         test_assert_same(1, substr_count($html, 'data-inbox-monthly-estimate'));
-        test_assert_same(1, substr_count($html, '/assets/catalog-inbox-estimate.js'));
+        test_assert_same(1, substr_count($html, '/assets/catalog-inbox-estimate.js?v=2'));
+        test_assert_true(str_contains($html, 'data-inbox-selected-parent aria-hidden="true" hidden'));
+        test_assert_true(str_contains($html, 'Initially selected: Fixture hosting / Eligible plan. This is your only active hosting service.'));
         test_assert_true(str_contains($html, 'for="plan-18-inboxes">Number of inboxes'));
         test_assert_true(str_contains($html, 'name="inbox_quantity" min="1" max="6" step="1"'));
         test_assert_true(str_contains($html, '24.00<span'));

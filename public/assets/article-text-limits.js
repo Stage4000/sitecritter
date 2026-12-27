@@ -21,8 +21,9 @@
         const used = encoder.encode(text).length;
         const excess = used - item.limit;
         item.counter.hidden = item.field.name !== 'body' && used < Math.ceil(item.limit * 0.8);
-        item.counter.textContent = number(used) + ' of ' + number(item.limit) + ' bytes'
+        const counterText = number(used) + ' of ' + number(item.limit) + ' bytes'
             + (excess > 0 ? ' — ' + number(excess) + ' bytes over the limit.' : '.');
+        if (item.counter.textContent !== counterText) item.counter.textContent = counterText;
         item.counter.className = excess > 0 ? 'text-danger' : '';
         if (excess > 0) {
             if (!item.field.validity.customError || item.field.validationMessage === item.message) {
@@ -47,5 +48,7 @@
     // Inline receipts and discard actions can replace values without input events.
     // The editor updates this existing state attribute after either operation.
     new MutationObserver(updateAll).observe(form, { attributes: true, attributeFilter: ['data-unsaved', 'data-inline-active'] });
+    // A browser history traversal may restore form controls after deferred scripts run.
+    window.addEventListener('pageshow', updateAll);
     updateAll();
 })();

@@ -50,7 +50,12 @@
             header.append(title, close);
             dialog.append(header, content);
             tools.after(dialog);
-            dialog.addEventListener('close', () => trigger.focus());
+            dialog.addEventListener('close', ({currentTarget: closed}) => {
+                // Native close normally restores the trigger before this event.
+                // Recover only lost focus, not a newer keyboard destination.
+                if (!closed.open && (document.activeElement === document.body
+                    || closed.contains(document.activeElement))) trigger.focus({preventScroll:true});
+            });
         }
         try { dialog.showModal(); }
         catch (_) {
