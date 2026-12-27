@@ -83,12 +83,13 @@ final class AdminTrialEnrollments
             c.name AS customer_name,c.billing_email,s.id AS owned_service_id,s.status AS service_status,
             s.billing_status,sub.id AS subscription_id,sub.status AS subscription_status,
             sub.current_amount AS subscription_amount,sub.currency AS subscription_currency,
-            i.id AS owned_invoice_id,i.status AS invoice_status,UTC_TIMESTAMP() AS database_now
+            i.id AS owned_invoice_id,i.status AS invoice_status,o.id AS owned_invoice_order_id,UTC_TIMESTAMP() AS database_now
             FROM signup_trial_enrollments e JOIN customers c ON c.id=e.customer_id
             LEFT JOIN services s ON s.id=e.service_id AND s.customer_id=e.customer_id AND s.plan_id=e.plan_id
                 AND s.service_type=\'website_hosting\'
             LEFT JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=e.customer_id
-            LEFT JOIN invoices i ON i.id=e.converted_invoice_id AND i.customer_id=e.customer_id'.
+            LEFT JOIN invoices i ON i.id=e.converted_invoice_id AND i.customer_id=e.customer_id
+            LEFT JOIN orders o ON o.id=i.order_id AND o.customer_id=e.customer_id'.
             ($clauses === [] ? '' : ' WHERE '.implode(' AND ', $clauses)).'
             ORDER BY e.accepted_at DESC,e.customer_id DESC LIMIT 26');
         $query->execute($values); $rows = $query->fetchAll(PDO::FETCH_ASSOC);
@@ -106,6 +107,7 @@ final class AdminTrialEnrollments
                 'subscription_rate_matches' => $terms === null || $row['subscription_id'] === null ? null
                     : $row['subscription_amount'] === $terms['paid_amount'] && $row['subscription_currency'] === $terms['currency'],
                 'invoice_id' => PlatformSuperAdmin::id($row['owned_invoice_id']), 'invoice_state' => $row['invoice_status'],
+                'invoice_linkable' => PlatformSuperAdmin::id($row['owned_invoice_order_id']) !== null,
                 'canceled_at' => $row['canceled_at']];
         }
         // Release fetched data if current direct authority changed during the read.

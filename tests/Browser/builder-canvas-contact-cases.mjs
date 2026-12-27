@@ -241,6 +241,87 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
         assert.deepEqual(writes(), []);
     });
 
+    for (const width of [320,1440]) for (const moved of [false,true]) {
+        test('Contact rehearsal retry preserves keyboard ownership at ' + width + 'px (' + (moved?'moved':'still focused') + ')', async t => {
+            const {page,call,dialog,panel,ready,field,stack,writes}=await setup(t,width);
+            await field('submit').fill('Request a visit');
+            await ready();
+            const draft=await stack();
+            const pattern='**'+base+'/canvas';
+            const open=panel.locator('[data-contact-try]');
+            const trial=dialog.locator('.contact-test[open]');
+            const retry=trial.locator('[data-test-retry]');
+            const close=trial.getByRole('button',{name:'Close form test'});
+            const status=trial.locator('[data-test-status]');
+            const exercise=trial.frameLocator('iframe[title="Try the visitor form"]');
+            const frame=trial.locator('iframe[title="Try the visitor form"]');
+            const requests=[];
+            page.on('request', request=>requests.push([new URL(request.url()).pathname,request.postData()]));
+            const focused=el=>el.evaluate(node=>node===node.ownerDocument.activeElement);
+            let calls=0,release;
+            t.after(()=>release?.());
+            await page.route(pattern,route=>{calls++;return route.fulfill({status:503});},{times:1});
+            await open.press('Enter');
+            await retry.waitFor();
+            for (const valid of [false,true]) {
+                let arrived;
+                const gate=new Promise(resolve=>release=resolve);
+                const started=new Promise(resolve=>arrived=resolve);
+                await page.route(pattern,async route=>{
+                    calls++;
+                    arrived();
+                    await gate;
+                    if (valid) {
+                        const request=route.request(),url=new URL(request.url());
+                        const result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),
+                            method:request.method(),form:Object.fromEntries(new URLSearchParams(request.postData()||'')),
+                            headers:{HTTP_ACCEPT:request.headers().accept||''}});
+                        assert.equal(result.status,200);
+                        return route.fulfill({status:result.status,headers:result.headers,body:result.bytes});
+                    }
+                    return route.fulfill({status:503});
+                },{times:1});
+                const before=calls;
+                try {
+                    await retry.press('Enter');
+                    await started;
+                    assert.ok(await focused(retry));
+                    assert.equal(await retry.getAttribute('aria-disabled'),'true');
+                    assert.equal(await retry.evaluate(el=>el.disabled),false);
+                    assert.match(await status.innerText(),/Loading your draft/);
+                    await page.keyboard.press('Enter');
+                    assert.equal(calls,before+1);
+                    assert.ok(await focused(retry));
+                    if (moved) await close.focus();
+                } finally {release();}
+                if (!valid) {
+                    await trial.locator('[data-test-retry]:not([aria-disabled])').waitFor();
+                    assert.match(await status.innerText(),/Couldn’t open this form/);
+                    assert.ok(await focused(moved?close:retry));
+                    assert.equal(await frame.count(),0);
+                } else {
+                    await exercise.getByRole('button',{name:'Request a visit'}).waitFor();
+                    assert.ok(await retry.isHidden());
+                    const name=exercise.locator('[name=name]');
+                    assert.ok(await focused(moved?close:name));
+                    if (!moved) assert.ok(await focused(frame));
+                    assert.equal(await name.inputValue(),'Sample visitor');
+                    assert.equal(await frame.getAttribute('sandbox'),'allow-same-origin');
+                    assert.equal(await exercise.locator('form,script,[type=hidden],a[href]').count(),0);
+                }
+                assert.deepEqual(await stack(),draft);
+                assert.deepEqual(writes(),[]);
+                assert.equal(calls,before+1);
+            }
+            assert.equal(calls,3);
+            assert.equal(requests.filter(([path])=>path===base+'/canvas').length,3);
+            assert.ok(!requests.some(([path,body])=>path.includes('/forms/submit')||body?.includes('Sample visitor')));
+            await page.keyboard.press('Escape');
+            await trial.waitFor({state:'detached'});
+            assert.ok(await focused(open));
+        });
+    }
+
     for (const width of [320, 1440]) {
         test('Contact rehearsal keeps sample details out of the draft and every request at ' + width + 'px', async t => {
             const {page, dialog, panel, ready, field, stack, writes} = await setup(t, width);

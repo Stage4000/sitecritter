@@ -240,3 +240,53 @@ for (const width of [320, 390, 768, 1200, 1440]) {
         });
     }
 }
+
+for (const theme of ['light', 'dark']) {
+    test('Customer search heading keeps full words in duplicate, empty and invalid results, ' + theme, async t => {
+        for (const [width, scale] of [[320, 2], [390, 2], [768, 2], [1024, 2], [320, 1], [390, 1], [1440, 1]]) {
+            const {page} = await session(t, {width, scale, theme, scripts: false});
+            for (const query of ['?q=northline.example.invalid', '?q=NoSuchSyntheticCustomer', '?q=%230']) {
+                await page.goto(origin + '/admin/customers' + query);
+                const heading = page.getByRole('heading', {name: 'Customers', exact: true});
+                const geometry = await heading.evaluate(el => {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    const rects = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+                    const panel = el.closest('.account-search-panel').getBoundingClientRect();
+                    return {
+                        lines: new Set(rects.map(rect => Math.round(rect.y))).size,
+                        contained: rects.every(rect => rect.left >= panel.left && rect.right <= panel.right),
+                        fontSize: parseFloat(getComputedStyle(el).fontSize),
+                        overflowing: document.documentElement.scrollWidth > innerWidth,
+                    };
+                });
+                assert.equal(geometry.lines, 1, width + 'px / ' + scale + ' / ' + query);
+                assert.equal(geometry.contained, true);
+                assert.equal(geometry.overflowing, false);
+                if (scale === 2) assert.ok(geometry.fontSize >= 52);
+                if (query.includes('northline')) {
+                    assert.equal(await page.locator('.site-customer-item').count(), 2);
+                    assert.equal(await page.getByRole('status').innerText(), '2 matching customers.');
+                    await page.getByRole('checkbox', {name: 'No services (1)'}).press('Space');
+                    assert.equal(await page.locator('.site-customer-item:visible').count(), 1);
+                    assert.equal(await page.locator('.account-subset-count:visible').innerText(), 'Showing 1 of 2');
+                    if (width === 320 && scale === 2) {
+                        await follow(page, page.getByRole('link', {name: 'Open Northline Studio, customer #4'}), '/admin/customers/4');
+                        assert.match(await page.locator('#customer-services').innerText(), /No services/);
+                    }
+                } else if (query.includes('NoSuch')) {
+                    assert.equal(await page.getByRole('status').innerText(), '0 matching customers.');
+                    assert.ok(await page.getByRole('heading', {name: 'No matching customers.'}).isVisible());
+                } else {
+                    assert.equal(await page.locator('#customer-search').getAttribute('aria-invalid'), 'true');
+                    assert.equal(await page.getByRole('alert').innerText(), 'That search could not be run. Enter up to 120 characters on one line, or use # followed by a valid account ID.');
+                    assert.equal(await page.locator('.site-customer-item').count(), 0);
+                    if (width === 320 && scale === 2) {
+                        await follow(page, page.getByRole('link', {name: 'Clear search'}), '/admin/customers');
+                        assert.equal(await page.locator('#customer-search').inputValue(), '');
+                    }
+                }
+            }
+        }
+    });
+}

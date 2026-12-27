@@ -31,16 +31,20 @@ export function registerArticleSectionCases({environment, fits, origin, base}) {
             await menu(6);
             await input('Move to position').selectOption('1');
             await press('Move');
+            const status = page.locator('.story-status[role=status]');
+            assert.equal(await status.innerText(), 'Inline photo moved to section 2.');
             assert.equal(await warns(), true, 'Reordering alone must arm the leave guard');
             await row(2).locator('.story-toggle').press('Enter');
             await input('Caption for section 2 (optional)').fill('At the studio');
             await menu(2);
             await press('Insert after');
             await press('Subheading');
+            assert.equal(await status.innerText(), 'Subheading added at section 3.');
             assert.ok(await input('Subheading text for section 3').evaluate(field => field.matches(':focus')));
             await page.keyboard.type(headline);
             await menu(3);
             await press('Duplicate');
+            assert.equal(await status.innerText(), 'Subheading duplicated at section 4.');
             assert.equal(await input('Subheading text for section 4').inputValue(), headline);
             await input('Subheading text for section 4').fill('Additional notes');
             await input('Article title').fill('A guide to the studio');
@@ -90,13 +94,33 @@ export function registerArticleSectionCases({environment, fits, origin, base}) {
         });
     }
 
+    test('Article reader only uses supported section elements for unsaved text', async t => {
+        const {page, press, input, row, writes} = await open(t, 320);
+        const copy = 'An aside <em>as plain words</em>';
+        await input('Paragraph text for section 2').fill(copy);
+        // A changed native type must never choose a new HTML element.
+        await row(2).locator('input[name$="[type]"]').evaluate(field => { field.value = 'aside'; });
+        await press('Read');
+        const reader = page.getByRole('dialog', {name:'Read draft'});
+        assert.equal(await reader.locator('aside, em').count(), 0);
+        assert.equal(await reader.locator('p').and(reader.getByText(copy, {exact:true})).count(), 1);
+        await page.keyboard.press('Escape');
+        assert.equal(await input('Paragraph text for section 2').inputValue(), copy);
+        assert.deepEqual(writes(), []);
+    });
+
     test('Article outline keeps undo, byte limits, labels and native validation on the right fields after moves', async t => {
         const {page, press, menu, input, row, writes, warns} = await open(t);
+        const limits = page.locator('.story-limits summary');
+        assert.equal(await limits.innerText(), 'Writing limits · 7 sections');
         await input('Paragraph text for section 2').fill('\nText to restore');
         await menu(2);
         await press('Remove section 2');
+        assert.equal(await limits.innerText(), 'Writing limits · 6 sections');
         await input('Section heading text for section 1').fill('Changed after removing');
         await press('Undo last section removal');
+        assert.equal(await page.locator('.story-status').innerText(), 'Paragraph restored to section 2.');
+        assert.equal(await limits.innerText(), 'Writing limits · 7 sections');
         assert.equal(await input('Paragraph text for section 2').inputValue(), '\nText to restore');
         assert.equal(await input('Section heading text for section 1').inputValue(), 'Changed after removing');
         await press('Move section 1 down');
@@ -104,9 +128,11 @@ export function registerArticleSectionCases({environment, fits, origin, base}) {
         assert.equal(await input('Section heading text for section 3').inputValue(), 'Changed after removing');
         await press('Add');
         await press('Section heading');
+        assert.equal(await page.locator('.story-status').innerText(), 'Section heading added at section 8.');
         const heading = input('Section heading text for section 8');
         await heading.fill('é'.repeat(151));
         await press('Move section 8 up');
+        assert.equal(await page.locator('.story-status').innerText(), 'Section heading moved to section 7.');
         const shifted = input('Section heading text for section 7');
         assert.match(await shifted.evaluate(el => el.validationMessage), /section 7.*302 of 300 bytes/);
         assert.equal(await row(7).locator('[data-article-text-size]').count(), 1);

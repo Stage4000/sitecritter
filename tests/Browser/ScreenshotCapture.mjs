@@ -106,7 +106,9 @@ try {
                     const editor = entry.route === '/services/{id}/builder/pages/{pageId}';
                     const dashboard = entry.route === '/dashboard' && url.href === preview
                         + '?embedded=1&reviewed_revision=' + previewFixture.reviewed_revision + '&preview_from=dashboard';
-                    if (url.href === preview || (editor && url.href === preview + '?embedded=1') || dashboard) {
+                    const savedPage = entry.id === 'state-saved-pages-cards' && url.href === preview
+                        + '?embedded=1&reviewed_revision=' + previewFixture.reviewed_revision + '&preview_from=pages';
+                    if (url.href === preview || (editor && url.href === preview + '?embedded=1') || dashboard || savedPage) {
                         return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
                     }
                 }
@@ -133,6 +135,7 @@ try {
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/media-descriptions.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/media-descriptions.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/site-connection.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/site-connection.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/article-body.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/article-body.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/member-downloads.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/member-downloads.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/paid-member-workspace.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/forum-home.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/forum-home.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/public-showcase.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});
@@ -160,6 +163,11 @@ try {
                 // The cover loads only when visible. A full-page screenshot must not capture its loading state.
                 await page.locator('.dashboard-recent-cover').scrollIntoViewIfNeeded();
                 await page.locator('.dashboard-recent-expand').waitFor({state: 'visible', timeout: 10000});
+                await page.evaluate(() => window.scrollTo(0, 0));
+            }
+            if (entry.id === 'state-saved-pages-cards') {
+                await page.locator('.directory-cover').scrollIntoViewIfNeeded();
+                await page.locator('button.directory-preview').waitFor({state: 'visible', timeout: 10000});
                 await page.evaluate(() => window.scrollTo(0, 0));
             }
             record.layout = await inspectRenderedPage(page);

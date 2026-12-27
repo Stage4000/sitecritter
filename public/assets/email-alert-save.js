@@ -17,6 +17,9 @@
     const recovery = root.querySelector('[data-settings-recovery]');
     const inactive = root.querySelector('[data-sending-inactive]');
     const confirmedPreference = root.querySelector('[data-confirmed-alert-preference]');
+    const confirmedRecipient = root.querySelector('[data-confirmed-alert-recipient]');
+    const confirmedHeading = root.querySelector('[data-confirmed-alert-heading]');
+    const confirmedRecipientHeading = root.querySelector('[data-confirmed-alert-recipient-heading]');
     if (!form || !recipient || !enabled || !revision || !identity || !button || !status || !feedback || !error || !errorLink || !comparison || !recovery || !inactive) return;
     const valid = value => value && typeof value === 'object' && value.identity === identity.value
         && typeof value.revision === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value.revision)
@@ -41,7 +44,12 @@
     };
     const changed = () => !equal(read(), saved.values);
     const update = () => {
-        button.disabled = !!pending || paused;
+        // A pending acknowledgement must not remove the focused Save from the keyboard sequence.
+        const moveToRecovery = paused && document.activeElement === button;
+        button.disabled = paused;
+        if (pending && !paused) button.setAttribute('aria-disabled', 'true');
+        else button.removeAttribute('aria-disabled');
+        if (moveToRecovery) recovery.querySelector('a[href]')?.focus();
         if (discard) discard.hidden = !!pending || paused || uncertain || !changed();
         root.dataset.unsaved = changed() || uncertain || !!pending ? 'true' : 'false';
         root.dataset.savePaused = paused ? 'true' : 'false';
@@ -52,6 +60,8 @@
     const pause = (message, current) => {
         paused = true;
         uncertain = true;
+        if (confirmedHeading) confirmedHeading.textContent = 'Last confirmed in this tab';
+        if (confirmedRecipientHeading) confirmedRecipientHeading.textContent = 'Last confirmed recipient';
         feedback.hidden = false;
         error.textContent = message;
         errorLink.hidden = true;
@@ -94,6 +104,7 @@
                 enabled.defaultChecked = saved.values.enabled;
                 inactive.hidden = saved.sending_active;
                 if (confirmedPreference) confirmedPreference.textContent = saved.values.enabled ? 'Email alerts requested' : 'Email alerts off';
+                if (confirmedRecipient) confirmedRecipient.textContent = saved.values.recipient || 'No address saved';
                 uncertain = false;
                 comparison.hidden = true;
             } else if (response.status === 422 && result?.ok === false && typeof result.errors?.recipient === 'string') {

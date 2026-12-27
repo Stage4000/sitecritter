@@ -229,7 +229,7 @@ async function loadInbox(){
   const current=$('inbox').children[index];if(current!==buttons[index])$('inbox').insertBefore(buttons[index],current||null);
  }
  for(const old of [...$('inbox').children])if(!buttons.includes(old)){
-  const focused=old===document.activeElement;old.remove();if(focused)buttons[0]?.focus();
+  const focused=old===document.activeElement;old.remove();if(focused)(buttons[0]||$('ticket-search')).focus();
  }
  if(focusedTicket&&buttons.includes(focusedTicket)&&document.activeElement!==focusedTicket){
   focusedTicket.focus({preventScroll:true});
@@ -539,6 +539,8 @@ function clearDeviceView(){
  $('device-password').value='';$('device-list').replaceChildren();$('devices').hidden=true;
  $('device-status').textContent='';$('device-expiry').value='all';deviceCursor='';$('more-devices').hidden=true;
 }
+// Keep exact device identity in memory only; never expose it as a DOM attribute.
+const deviceButtonIds=new WeakMap();
 async function loadDevices(before='',afterWrite=false){
  if(deviceBusy&&!afterWrite)return;
  const generation=epoch,read=++deviceReadVersion;
@@ -548,17 +550,22 @@ async function loadDevices(before='',afterWrite=false){
  catch(error){if(generation!==epoch||read!==deviceReadVersion)return;throw error}
  if(generation!==epoch||read!==deviceReadVersion)return;
  if(Number(result.user_id)!==activeUser){clearPrivate('Account changed. Reload support to continue.');state('Account changed. Reload support to continue.',true);return}
+ const focusedDevice=deviceButtonIds.get(document.activeElement);let restoreFocus;
  $('device-list').replaceChildren();deviceCursor=result.cursor;$('more-devices').hidden=!result.has_more;
  for(const device of result.devices){
   const date=value=>new Date(Number(value)*1000).toLocaleString();
   const text=device.workspace+' · Device '+device.id.slice(-8)+(device.current?' · This browser':'')+
    ' · Created '+date(device.created_at)+' · Expires '+date(device.expires_at)+' · Idle access ends '+date(device.idle_until)+(device.expired?' · Expired':'');
   const row=node('li',text),button=node('button','Sign out device '+device.id.slice(-8));button.type='button';
+  deviceButtonIds.set(button,device.id);if(device.id===focusedDevice)restoreFocus=button;
   button.onclick=()=>deviceChange('revoke-device',{device:device.id});row.append(button);$('device-list').append(row);
  }
  const description=expiry==='unexpired'?'not expired by date':(expiry==='expired'?'expired by date':'of any expiration');
  $('device-status').textContent=result.devices.length?'Showing your remembered support devices '+description+'.':
   (expiry==='all'?'No remembered support devices on this page.':'No remembered devices '+description+' on this page.');
+ // Reconcile only a control removed by this result, never a newer focus choice.
+ if(focusedDevice&&document.activeElement===document.body&&!$('devices').hidden)
+  (restoreFocus||$('devices-title')).focus({preventScroll:Boolean(restoreFocus)});
 }
 async function showDevices(){
  $('devices').hidden=false;$('devices-title').focus();

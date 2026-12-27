@@ -250,8 +250,15 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   assert.match(refused.body,/\/unsaved-restore-example/);
  }
  const openRestore=async()=>{
+   await page.waitForLoadState('load');
    const disclosure=page.locator('#redirect-restore-options');
-   if(await disclosure.getAttribute('open')===null)await disclosure.locator('summary').press('Enter');
+   if(await disclosure.getAttribute('open')===null){
+    const summary=disclosure.locator('summary');
+    await summary.focus();
+    await summary.and(page.locator(':focus')).waitFor({state:'visible'});
+    await page.keyboard.press('Enter');
+   }
+   await page.locator('#redirect-restore-options[open]').waitFor({state:'visible'});
  };
  await openRestore();
  const restoreButton=page.getByRole('button',{name:'Restore selected redirect draft',exact:true});

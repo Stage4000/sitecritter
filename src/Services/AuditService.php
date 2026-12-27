@@ -184,6 +184,19 @@ class AuditService
                 $filters[$name] = $value;
             }
         }
+        foreach (['recorded_from' => 'start', 'recorded_through' => 'end'] as $name => $label) {
+            /** @var mixed $value */
+            $value = $input[$name] ?? '';
+            if ($value === '') { continue; }
+            if (!is_string($value) || !self::validRecordedDate($value)) {
+                $errors[$name] = 'Choose a valid ' . $label . ' date.';
+            } else {
+                $filters[$name] = $value;
+            }
+        }
+        if (isset($filters['recorded_from'], $filters['recorded_through']) && $filters['recorded_from'] > $filters['recorded_through']) {
+            $errors['recorded_through'] = 'Choose an end date on or after the start date.';
+        }
         if (isset($filters['before'], $filters['after'])) {
             $errors['before'] = 'Invalid page link. Run the search again to return to the newest events.';
         }
@@ -196,6 +209,13 @@ class AuditService
         return str_starts_with($value, '#')
             ? self::validId(substr($value, 1))
             : preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._ ]{0,149}\z/', $value) === 1;
+    }
+
+    private static function validRecordedDate(string $value): bool
+    {
+        return preg_match('/\A[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}\z/D', $value) === 1
+            && $value <= '9998-12-31'
+            && checkdate((int) substr($value, 5, 2), (int) substr($value, 8, 2), (int) substr($value, 0, 4));
     }
 
     private static function validId(string $value): bool
@@ -231,6 +251,16 @@ class AuditService
                 $conditions[] = $comparison . ' :' . $name;
                 $params[$name] = (int) $filters[$name];
             }
+        }
+        if (isset($filters['recorded_from'])) {
+            $conditions[] = 'al.created_at >= :recorded_from';
+            $params['recorded_from'] = $filters['recorded_from'] . ' 00:00:00';
+        }
+        if (isset($filters['recorded_through'])) {
+            // A half-open range includes the entire final saved date, including fractional seconds.
+            $conditions[] = 'al.created_at < :recorded_end';
+            $params['recorded_end'] = (new \DateTimeImmutable($filters['recorded_through'], new \DateTimeZone('UTC')))
+                ->modify('+1 day')->format('Y-m-d 00:00:00');
         }
         $where = $conditions === [] ? '' : 'WHERE ' . implode(' AND ', $conditions);
         $order = isset($filters['after']) ? 'ASC' : 'DESC';

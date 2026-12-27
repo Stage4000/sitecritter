@@ -248,3 +248,55 @@ test('Inline saved and stale category editors keep the original list context and
     assert.equal(page.url(),e.origin+editor,'Declining navigation retains the stale draft');assert.ok(e.dialogs.includes('beforeunload'));
     await e.screenshot('stale-editor-mobile');
 });
+
+for(const [width,scale,theme,javascript] of [[320,'200%','dark',false],[390,'200%','light',true],[768,'200%','dark',true],[1280,'200%','light',false],[320,'100%','light',true],[390,'100%','dark',false],[1280,'100%','light',true]])test('Forum home keeps the heading and guidance readable at '+width+'px '+scale,{timeout:25000},async t=>{
+ const e=await directory(t,{width,javascript,theme});const {page}=e;
+ const list='/services/10/forum?q=Guide&status=active';
+ await page.goto(e.origin+list);
+ const header=page.locator('.forum-home .forum-workspace-header');
+ assert.equal(await header.getByRole('heading',{name:'Forum',exact:true}).count(),1);
+ assert.equal(await header.locator('.site-module-description').innerText(),'Organize private discussion categories, read threads and review owner reports.');
+ await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+ await page.evaluate(()=>document.fonts.ready);
+ const result=await header.evaluate(root=>{
+  const style=getComputedStyle(root),copy=root.firstElementChild,copyStyle=getComputedStyle(copy),bounds=root.getBoundingClientRect();
+  const capacity=root.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  const fragments=[],clipped=[];
+  for(const el of copy.querySelectorAll('h1,p,a')){
+   const walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+   while(walk.nextNode()){
+    const node=walk.currentNode;
+    for(const word of node.textContent.matchAll(/[A-Za-z]+/g)){
+     const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+     const rects=[...range.getClientRects()],wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+     if(rects.length>1&&wordWidth<=capacity)fragments.push({word:word[0],lines:rects.length});
+     if(rects.some(r=>r.left<bounds.left-1||r.right>bounds.right+1))clipped.push(word[0]);
+    }
+   }
+  }
+  return {fragments,clipped,capacity,copyWidth:copy.clientWidth-parseFloat(copyStyle.paddingRight)-parseFloat(copyStyle.paddingLeft),headingSize:getComputedStyle(copy.querySelector('h1')).fontSize,grid:style.gridTemplateColumns,artWidth:getComputedStyle(root,'::after').width,artRow:getComputedStyle(root,'::after').gridRowStart,padding:style.padding,viewport:innerWidth};
+ });
+ assert.deepEqual(result.fragments,[],'Ordinary Forum guidance should not fragment: '+JSON.stringify(result));
+ assert.deepEqual(result.clipped,[],'Forum guidance should not clip: '+JSON.stringify(result));
+ if(width<=390){
+  assert.equal(result.artRow,scale==='200%'?'3':'1','Only constrained text-scaled layouts separate the illustration');
+  assert.ok(Math.abs(parseFloat(result.headingSize)-(scale==='200%'?52.8:26.4))<.1);
+ }
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ const add=header.getByRole('link',{name:'Add category',exact:true});
+ assert.equal(await add.getAttribute('href'),'/services/10/forum/categories/new?q=Guide&status=active');
+ const tools=header.locator('summary');
+ await tools.focus();await page.keyboard.press('Enter');
+ assert.equal(await tools.evaluate(el=>el.parentElement.open),true);
+ assert.equal(await header.getByRole('link',{name:'Public reading area',exact:true}).getAttribute('href'),'/services/10/forum/publication');
+ assert.equal(await header.getByRole('link',{name:'Preview appearance',exact:true}).getAttribute('href'),'/services/10/forum/appearance-preview');
+ for(const control of [add,tools])assert.ok(await control.evaluate(el=>{
+  const rect=el.getBoundingClientRect(),frame=el.closest('header').getBoundingClientRect();
+  return rect.width>0&&rect.height>=44&&rect.left>=frame.left&&rect.right<=frame.right;
+ }),'Header action remains fully contained and usable');
+ const before=e.results[0].changes;
+ await add.focus();await page.keyboard.press('Enter');
+ await page.getByRole('heading',{name:'Add category',exact:true}).waitFor();
+ assert.equal(await page.getByRole('link',{name:'Back to categories',exact:true}).getAttribute('href'),list);
+ assert.ok(e.results.every(r=>r.method==='GET'&&r.changes===before));
+});

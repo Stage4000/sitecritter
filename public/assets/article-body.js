@@ -32,12 +32,15 @@
         });
         const used = jsonBytes({format:1, blocks});
         budget.dataset.over = String(used > 50000);
-        const count = blocks.length;
-        budget.textContent = count + (count === 1 ? ' section' : ' sections') + ' · '
-            + used.toLocaleString('en-US') + ' of 50,000 bytes' + (used > 50000 ? ' — shorten the body before saving.' : '');
+        const text = `${used.toLocaleString('en-US')} of 50,000 document bytes across all sections${used > 50000 ? ' — shorten the body before saving.' : '.'}`;
+        if (budget.textContent !== text) budget.textContent = text;
         return used;
     };
-    editor.addEventListener('input', update); editor.addEventListener('change', update); update();
+    editor.addEventListener('input', update);
+    editor.addEventListener('change', update);
+    // Native history restoration can populate fields after the first count.
+    window.addEventListener('pageshow', update);
+    update();
 
     const form = editor.closest('form[data-article-draft]');
     const list = editor.querySelector('.article-body-sections');
@@ -51,7 +54,7 @@
     const nativeUndo = editor.querySelector('button[value="undo"]');
     const rows = () => Array.from(list.children);
     const kind = row => field(row, 'type').value;
-    const name = row => templates.get(kind(row)).dataset.label;
+    const name = row => templates.get(kind(row))?.dataset.label || 'Section';
     const fields = row => row.querySelector('.article-body-fields');
     const ordinal = row => Number(row.dataset.bodySection) + 1;
     const icons = {
@@ -114,6 +117,7 @@
         }};
     }
 
+    const limitsLabel = node('summary');
     const tools = node('div', 'story-tools');
     const outline = button('Outline', () => {
         const collapse = outline.getAttribute('aria-pressed') !== 'true';
@@ -200,6 +204,7 @@
     }
     function numberRows() {
         const sections = rows();
+        limitsLabel.textContent = 'Writing limits · ' + sections.length + (sections.length === 1 ? ' section' : ' sections');
         sections.forEach((row, index) => {
             const n = index + 1;
             row.dataset.bodySection = String(index);
@@ -218,12 +223,13 @@
         });
         syncTools();
     }
-    function changed(message) {
+    function changed(announcement) {
         numberRows();
         form.dataset.sectionChanges = 'true';
         editor.dispatchEvent(new Event('article:sections', {bubbles:true}));
         editor.dispatchEvent(new Event('input', {bubbles:true}));
-        status.textContent = message;
+        // Read the new position only after renumbering moved or cloned rows.
+        status.textContent = announcement();
     }
     function move(row, to, focus) {
         const sections = rows();
@@ -231,7 +237,7 @@
         if (to < 0 || to >= sections.length || from === to) return;
         sections.splice(from, 1);
         list.insertBefore(row, sections[to] ?? null);
-        changed(name(row) + ' moved to section ' + ordinal(row) + '.');
+        changed(() => name(row) + ' moved to section ' + ordinal(row) + '.');
         const controls = parts.get(row);
         const target = focus && !focus.disabled ? focus : controls.toggle;
         target.focus({preventScroll:true});
@@ -281,7 +287,7 @@
         }
         prepare(row);
         list.insertBefore(row, list.children[index] ?? null);
-        changed(name(row) + (copy ? ' duplicated' : ' added') + ' at section ' + ordinal(row) + '.');
+        changed(() => name(row) + (copy ? ' duplicated' : ' added') + ' at section ' + ordinal(row) + '.');
         edit(row);
     }
     function remove(row) {
@@ -293,7 +299,7 @@
         undoField.value = JSON.stringify(record);
         removed = {position, row};
         row.remove();
-        changed(name(row) + ' removed. You can undo the last removal.');
+        changed(() => name(row) + ' removed. You can undo the last removal.');
         undo.focus();
     }
     function restore() {
@@ -304,7 +310,7 @@
         list.insertBefore(row, list.children[position] ?? null);
         undoField.value = '';
         removed = null;
-        changed(name(row) + ' restored to section ' + ordinal(row) + '.');
+        changed(() => name(row) + ' restored to section ' + ordinal(row) + '.');
         parts.get(row).toggle.focus();
     }
     function chooseSection(after) {
@@ -383,16 +389,19 @@
     function readingBlock(row) {
         const type = kind(row);
         if (type === 'image') return photo(row);
-        const text = field(row, 'text').value;
+        // Section values are form data. Only literal reader elements are allowed.
+        const text = field(row, 'text')?.value ?? '';
         if (!text.trim()) return node('p', 'story-missing', 'Empty ' + name(row).toLowerCase());
         if (type === 'ul' || type === 'ol') {
-            const lines = node(type);
+            const lines = type === 'ol' ? node('ol') : node('ul');
             const items = text.split('\n', 21);
             for (const line of items.slice(0, 20)) lines.append(node('li', '', line));
             if (items.length > 20) lines.append(node('li', 'story-missing', 'Showing the first 20 items. Shorten this list before saving.'));
             return lines;
         }
-        return node(type === 'paragraph' ? 'p' : type, '', text);
+        if (type === 'h2') return node('h2', '', text);
+        if (type === 'h3') return node('h3', '', text);
+        return node('p', '', text);
     }
     function readDraft() {
         const panel = dialog('Read draft', true);
@@ -418,7 +427,7 @@
     const help = editor.querySelector('#body-help');
     const limits = node('details', 'story-limits');
     help.before(limits);
-    limits.append(node('summary', '', 'Writing limits'), help);
+    limits.append(limitsLabel, help);
     editor.querySelector('.article-body-add').addEventListener('click', event => {
         const control = event.target.closest('button[value^="add:"]');
         if (!control || !templates.has(control.value.slice(4))) return;
@@ -446,6 +455,5 @@
     }, true);
     window.addEventListener('pageshow', () => {
         for (const row of rows()) if (fields(row).hidden) expand(row, false);
-        update();
     });
 })();

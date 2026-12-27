@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerReaderCases } from './forms-reader-cases.mjs';
 import { registerReviewQueueCases } from './forms-review-queue-cases.mjs';
+import { registerMessageDetailCases } from './forms-message-detail-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -51,8 +52,8 @@ function startFixture(t) {
     };
 }
 
-async function environment(t, { width, javascript }) {
-    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript });
+async function environment(t, { width, javascript, colorScheme }) {
+    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript, ...(colorScheme ? {colorScheme} : {}) });
     context.setDefaultTimeout(8000);
     t.after(() => context.close());
     const fixture = startFixture(t);
@@ -174,6 +175,51 @@ test('Forms inbox tools open as a keyboard dialog and restore focus on close', a
     assert.deepEqual(unexpected, []);
 });
 
+for (const width of [320, 1440]) test('Forms inbox tools close preserves newer focus at ' + width + 'px', async t => {
+    const {page,fixture,unexpected,submissions,redirects}=await environment(t,{width,javascript:true});
+    const initial=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true});
+    const methods=[];
+    page.on('request',request=>methods.push(request.method()));
+    await page.goto(inbox);
+    const trigger=page.locator('.site-module-tools > summary');
+    const dialog=page.getByRole('dialog',{name:'Message tools'});
+    const target=page.locator('#message-folders a').first();
+    for (const moved of [false,true]) {
+        await trigger.press('Enter');
+        await dialog.waitFor();
+        // Native close runs synchronously while its close event is queued.
+        // Exercise the exact event ordering with another real page control.
+        await dialog.evaluate((el,moved) => {
+            const trigger=document.querySelector('.site-module-tools > summary');
+            const target=document.querySelector('#message-folders a');
+            const state=window.fixtureToolsFocus={};
+            el.querySelector('.site-message-tools-dialog-header button').addEventListener('click',()=>{
+                state.closed=!el.open;
+                state.nativeRestored=document.activeElement===trigger;
+                if (moved) target.focus();
+                else trigger.blur();
+                state.focusBeforeEvent=document.activeElement===(moved?target:document.body);
+            },{once:true});
+            el.addEventListener('close',()=>{
+                state.focusAfterEvent=document.activeElement===(moved?target:trigger);
+            },{once:true});
+        },moved);
+        await dialog.getByRole('button',{name:'Close'}).press('Enter');
+        await page.waitForFunction(()=>Object.hasOwn(window.fixtureToolsFocus,'focusAfterEvent'));
+        assert.deepEqual(await page.evaluate(()=>window.fixtureToolsFocus),
+            {closed:true,nativeRestored:true,focusBeforeEvent:true,focusAfterEvent:true});
+        assert.ok(await (moved?target:trigger).evaluate(el=>el===document.activeElement));
+        assert.ok(await dialog.isHidden());
+    }
+    assert.equal(page.url(),inbox);
+    assert.ok(methods.every(method=>method==='GET'));
+    assert.deepEqual(unexpected,[]);
+    assert.deepEqual(submissions,[]);
+    assert.deepEqual(redirects,[]);
+    assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms',customer:1})).state,initial.state);
+    await checkWidth(page);
+});
+
 test('an owner previews older inbox and archived message counts without any action', {timeout:30000},async t=>{
     const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
     const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
@@ -203,6 +249,17 @@ test('an owner previews older inbox and archived message counts without any acti
     assert.equal(response.headers()['cache-control'],'private, no-store');
     const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
     assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26','26','0']);
+    const folders=counts.getByRole('region',{name:'Where older messages are saved'});
+    const alerts=counts.getByRole('region',{name:'Email alert status'});
+    assert.equal(await folders.isVisible(),true);
+    assert.equal(await alerts.isVisible(),true);
+    assert.deepEqual(await folders.locator('dd').allTextContents(),['26','1']);
+    assert.deepEqual(await alerts.locator('dd').allTextContents(),['1','26','26','0']);
+    assert.match(await counts.innerText(),/Two views of the same older messages/);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await checkWidth(page);
+    await page.evaluate(()=>document.documentElement.style.fontSize='');
+
     assert.match(await counts.innerText(), /Alerts to review in the inbox\s+26\s+Alerts to review in the archive\s+0/);
     assert.match(await counts.innerText(), /show all older messages in each folder, not just alerts to review/);
     const inboxLink=counts.getByRole('link',{name:'View older inbox messages',exact:true});
@@ -262,6 +319,7 @@ async function openMessageNavigation(page) {
 
 registerReaderCases({test, environment, startFixture, checkWidth, inbox});
 registerReviewQueueCases({test, environment, startFixture, checkWidth, checkMessageReturn, inbox, platformOrigin});
+registerMessageDetailCases({test, environment, inbox, platformOrigin});
 
 async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -602,6 +660,25 @@ test('an owner can filter saved messages with failed or unconfirmed alerts witho
     await page.getByRole('link', { name: 'All messages', exact: true }).press('Enter');
     await page.waitForURL(inbox + '?view=archived');
     assert.deepEqual(unexpected, []);
+});
+
+test('a phone owner broadens alert status from an empty Forms search without losing the search', { timeout: 30000 }, async t => {
+    const {page,fixture,unexpected}=await environment(t,{width:390,javascript:false});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true});
+    await page.goto(inbox+'?q=Sample+visitor+26&alerts=attention');
+    const empty=page.getByRole('region',{name:'No matching messages',exact:true});
+    await empty.waitFor();
+    const include=empty.getByRole('link',{name:'Include any email alert status',exact:true});
+    const target=new URL(await include.getAttribute('href'),platformOrigin);
+    assert.equal(target.pathname,'/services/10/forms');
+    assert.deepEqual(Object.fromEntries(target.searchParams),{q:'Sample visitor 26'});
+    await include.focus();
+    assert.equal(await include.evaluate(link=>document.activeElement===link),true);
+    await Promise.all([page.waitForURL(target.href),page.keyboard.press('Enter')]);
+    await page.getByRole('link',{name:/Sample visitor 26/}).waitFor();
+    assert.equal(await page.getByRole('searchbox',{name:'Search sender or message',exact:true}).inputValue(),'Sample visitor 26');
+    assert.equal(await page.getByRole('link',{name:/Sample visitor 27/}).count(),0);
+    assert.deepEqual(unexpected,[]);
 });
 
 test('failed email alerts explain the saved message and link to settings without sending on a phone', { timeout: 30000 }, async t => {
@@ -1806,4 +1883,200 @@ test('public Forms never accepts contact details from a URL and receipts are not
     assert.match(owner.body,/Browser body message/);
     assert.doesNotMatch(owner.body,/Fixture URL|url-only|555-0198/);
     assert.deepEqual(unexpected,[]);
+});
+
+test('Retention preview groups the same total into two readable columns and shows explicit zeros',{timeout:30000},async t=>{
+    const {page,fixture,unexpected}=await environment(t,{width:1440,javascript:false});
+    const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.goto(inbox+'/retention-preview?before=2026-12-06');
+    const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
+    const folders=counts.getByRole('region',{name:'Where older messages are saved'});
+    const alerts=counts.getByRole('region',{name:'Email alert status'});
+    const [first,second]=await Promise.all([folders.boundingBox(),alerts.boundingBox()]);
+    assert.ok(first.x<second.x&&Math.abs(first.y-second.y)<=1&&Math.abs(first.width-second.width)<=2);
+    const contrast=await counts.evaluate(root=>{
+        const rgb=s=>{const n=s.match(/[\d.]+/g).map(Number);return [n[0],n[1],n[2],n[3]??1];};
+        const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
+        const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
+        const luminance=c=>{const a=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return a[0]*.2126+a[1]*.7152+a[2]*.0722;};
+        return [...root.querySelectorAll('h2,h3,h4,dt,dd,p')].map(el=>{const b=bg(el),x=luminance(b),y=luminance(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};});
+    });
+    for(const value of contrast)assert.ok(value.ratio>=4.5,JSON.stringify(value));
+    await checkWidth(page);
+    await page.goto(inbox+'/retention-preview?before=2026-11-01');
+    const empty=page.getByRole('region',{name:'Saved messages before 2026-11-01'});
+    assert.deepEqual(await empty.locator('dd').allTextContents(),['0','0','0','0','0','0','0']);
+    assert.equal(await empty.getByRole('link',{name:/View older/}).count(),0);
+    assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-11-01'})).state,seeded.state);
+    assert.deepEqual(unexpected,[]);
+});
+
+for(const [width,scale,theme,javascript] of [[320,'200%','dark',false],[390,'200%','light',true],[320,'100%','light',false],[390,'100%','dark',true],[1200,'100%','dark',true]])test('Public form receipt keeps status headings legible at '+width+'px '+scale,{timeout:30000},async t=>{
+ const {page,submissions,controls,unexpected}=await environment(t,{width,javascript});
+ await page.emulateMedia({colorScheme:theme});
+ const states=[
+  {name:'   ',message:'A disposable test message missing its name.',code:422,title:'Please check your message',label:'Needs correction',count:0},
+  {name:'Synthetic sender',message:'A disposable saved test message.',code:200,title:'Message received',label:'Saved response',count:1},
+  {name:'Synthetic second sender',message:'A disposable rollback test message.',code:503,title:null,label:'Unconfirmed',count:1}
+ ];
+ for(const expected of states){
+  await page.goto(contact);
+  controls.failAudit=expected.code===503;
+  assert.equal(await submit(page,expected.name,expected.message),expected.code);
+  await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+  await page.evaluate(()=>document.fonts.ready);
+  const heading=page.locator('main h1'),label=page.locator('.eyebrow');
+  if(expected.title)assert.equal(await heading.textContent(),expected.title);
+  else assert.match(await heading.textContent(),/could not confirm/i);
+  assert.equal(await label.textContent(),expected.label);
+  assert.equal(submissions.at(-1).state.messages,expected.count);
+  assert.equal(submissions.at(-1).state.events,expected.count);
+  assert.equal(submissions.at(-1).state.audits,expected.count);
+  if(expected.code===200)assert.match(await page.locator('main').innerText(),/does not confirm an email notification/);
+  if(expected.code===503)assert.match(await page.locator('main').innerText(),/may have been saved.*before sending it again/s);
+  const measured=await heading.evaluate(el=>{
+   const node=el.firstChild,words=[...node.textContent.matchAll(/\S+/g)];
+   const card=el.closest('main').getBoundingClientRect(),symbol=el.closest('.receipt-head').querySelector('.receipt-symbol').getBoundingClientRect(),head=el.parentElement.getBoundingClientRect();
+   return {font:getComputedStyle(el).fontSize,headingWidth:el.clientWidth,cardLeft:card.left,cardRight:card.right,symbolRight:symbol.right,symbolBottom:symbol.bottom,headLeft:head.left,headTop:head.top,words:words.map(word=>{
+    const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+    return {word:word[0],rects:Array.from(range.getClientRects()).map(r=>({left:r.left,right:r.right,top:r.top,width:r.width}))};
+   })};
+  });
+  if(scale==='200%'){
+   assert.equal(measured.font,'56px','enlarged heading font is not reduced');
+   assert.ok(measured.headTop>=measured.symbolBottom,'icon stacks above the enlarged heading');
+  }else{
+   assert.equal(measured.font,width===1200?'43.2px':'28px');
+   assert.ok(measured.headLeft>=measured.symbolRight,'normal-size heading remains alongside the icon');
+  }
+  for(const word of measured.words){
+   assert.equal(word.rects.length,1,'Do not fragment ordinary heading words: '+JSON.stringify(measured));
+   for(const rect of word.rects)assert.ok(rect.width>0&&rect.left>=measured.cardLeft&&rect.right<=measured.cardRight,'Heading is contained: '+JSON.stringify(measured));
+  }
+  await checkWidth(page);
+  const back=page.getByRole('button',{name:'Return to the previous page'});
+  assert.equal(await back.isEnabled(),javascript);
+  assert.ok(await back.evaluate(el=>{const box=el.getBoundingClientRect(),card=el.closest('main').getBoundingClientRect();return box.height>=44&&box.left>=card.left&&box.right<=card.right;}));
+  assert.doesNotMatch(await page.locator('main').innerText(),/Synthetic sender|Synthetic second sender|A disposable .*test message/);
+ }
+ assert.equal(submissions.length,3);assert.deepEqual(unexpected,[]);
+});
+
+for (const colorScheme of ['light','dark']) test('Native retention preview keeps exact counts and readable controls ('+colorScheme+')', {timeout:120000}, async t=>{
+ for(const [width,scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]){
+  const {page,fixture,controls,unexpected}=await environment(t,{width,javascript:false,colorScheme});
+  const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
+  controls.enlargeText=scale===2;
+  for(const [stage,query] of [['fresh',''],['counted','?before=2026-12-06'],['empty','?before=2026-11-01'],['invalid','?before=2099-12-06']]){
+   assert.equal((await page.goto(inbox+'/retention-preview'+query)).status(),stage==='invalid'?422:200);
+   assert.equal(await page.getByRole('heading',{name:'Preview older messages',exact:true}).count(),1);
+   assert.equal(await page.locator('.site-workspace form[method=post]').count(),0);
+   if(stage==='empty'){
+    assert.deepEqual(await page.locator('.site-workspace dd').allTextContents(),['0','0','0','0','0','0','0']);
+    assert.equal(await page.getByRole('link',{name:'View older inbox messages',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'View older archived messages',exact:true}).count(),0);
+   }
+   if(stage==='invalid'){
+    assert.match(await page.locator('.site-workspace [role=alert]').innerText(),/Choose a valid cutoff date/);
+    assert.equal(await page.locator('#retention-counts').count(),0);
+   }
+   if(stage==='counted')assert.deepEqual(await page.locator('.site-workspace dd').allTextContents(),['27','26','1','1','26','26','0']);
+   const data=await page.locator('.site-workspace').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const p=node.parentElement;if(!p?.getClientRects().length||p.closest('[hidden],script,style,option,.visually-hidden'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      const edge=(p.closest('h1,h2,h3,h4,dt,dd,.card,button,a,.alert')||root).getBoundingClientRect();
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1||rects.some(r=>r.left<edge.left-1||r.right>edge.right+1||r.left<0||r.right>innerWidth))words.push([m[0],p.tagName,p.className,Math.round(p.getBoundingClientRect().width),parseFloat(getComputedStyle(p).fontSize),Math.round(edge.width)]);
+     }
+    }
+    for(const el of root.querySelectorAll('input:not([type=hidden]),select,button,a')){
+     const r=el.getBoundingClientRect(),edge=(el.closest('.card')||root).getBoundingClientRect();
+     if(r.width&&(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1))outside.push([el.id||el.className,Math.round(r.width),Math.round(edge.width)]);
+    }
+    return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth};
+   });
+   assert.deepEqual(data,{words:[],outside:[],overflow:0},JSON.stringify({stage,width,scale,colorScheme}));
+   const observed=await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:query.slice(1)});
+   assert.deepEqual(observed.state,seeded.state);
+  }
+  await page.locator('#retention-before').fill('2026-12-06');
+  const button=page.getByRole('button',{name:'Preview message counts',exact:true});
+  await button.focus();
+  assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+  await Promise.all([page.waitForURL(inbox+'/retention-preview?before=2026-12-06'),page.keyboard.press('Enter')]);
+  assert.deepEqual(await page.locator('.site-workspace dd').allTextContents(),['27','26','1','1','26','26','0']);
+  assert.equal(await page.getByRole('link',{name:'View older archived messages',exact:true}).getAttribute('href'),'/services/10/forms?view=archived&received_through=2026-12-05');
+  assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms/retention-preview',queryString:'before=2026-12-06',customer:1})).state,seeded.state);
+  assert.equal((await fixture({method:'GET',path:'/services/10/forms/retention-preview',queryString:'before=2026-12-06',customer:2})).status,404);
+  assert.deepEqual(unexpected,[]);
+ }
+});
+
+for(const theme of ['light','dark'])test('Owner retention preview keeps exact grouped counts and ordinary words readable at enlarged text '+theme,{timeout:30000},async t=>{
+ const {page,fixture,unexpected}=await environment(t,{width:320,javascript:false});
+ const seeded=await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedInboxDates:true,seedAlertAttention:true});
+ const failures=[],posts=[];page.on('request',r=>{if(r.method()==='POST')posts.push(r.url());});
+ await page.emulateMedia({colorScheme:theme});
+ const audit=async state=>{
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[1440,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await page.locator('.site-messages').evaluate(root=>{
+    const outer=root.getBoundingClientRect(),words=[],controls=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option,.site-navigation')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,input:not([type=hidden]),select,summary')){
+     if(!el.getClientRects().length||el.closest('.site-navigation')||el.closest('details:not([open])')&&!el.closest('summary'))continue;
+     const r=el.getBoundingClientRect();if(r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth+1)controls.push({text:el.innerText||el.id,left:r.left,right:r.right});
+    }
+    const heading=root.querySelector('h1'),header=root.querySelector('header'),child=header.firstElementChild.getBoundingClientRect(),back=header.querySelector('a').getBoundingClientRect();
+    const folder=root.querySelector('[aria-labelledby="retention-folder-counts"]')?.getBoundingClientRect(),alert=root.querySelector('[aria-labelledby="retention-alert-counts"]')?.getBoundingClientRect();
+    return{contentWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      headingFont:parseFloat(getComputedStyle(heading).fontSize),cardPadding:parseFloat(getComputedStyle(root.querySelector('.card-body')).paddingInlineStart),
+      stacked:back.top>=child.bottom-1,headerTextWidth:child.width,
+      groupsSideBySide:folder&&alert&&folder.x<alert.x&&Math.abs(folder.y-alert.y)<1};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({state,width,scale,...report});
+   assert.ok(Math.abs(report.headingFont-(scale===200?52.8:width===1440?36:26.4))<.1,'Heading font stays unchanged');
+   const expectedStack=width===320||scale===200&&width<=768;
+   assert.equal(report.stacked,expectedStack,'Header wraps only when the title needs the space');
+   if(!expectedStack){const originalWidth=scale===200?382.375:width===390?124.203125:910.203125;assert.ok(Math.abs(report.headerTextWidth-originalWidth)<1,'Existing side-by-side header width stays unchanged');}
+   if(scale===100||width!==320)assert.ok(Math.abs(report.cardPadding-(scale===200?(width<768?35.2:44.8):width===1440?22.4:17.6))<.1,'Ordinary count card gutters unchanged');
+   if(state!=='cutoff')assert.equal(report.groupsSideBySide,width===1440,'Two count groups retain their normal layout');
+  }
+ };
+ await page.goto(inbox);
+ await page.locator('summary[aria-label="Message tools"]').press('Enter');
+ await page.getByRole('link',{name:'Preview older messages',exact:true}).press('Enter');
+ await page.waitForURL(inbox+'/retention-preview');
+ await audit('cutoff');
+ const date=page.getByLabel('Count messages received before',{exact:true});
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await date.fill('2026-12-06');
+ await Promise.all([page.waitForURL(inbox+'/retention-preview?before=2026-12-06'),page.getByRole('button',{name:'Preview message counts',exact:true}).press('Enter')]);
+ const counts=page.getByRole('region',{name:'Saved messages before 2026-12-06'});
+ await counts.waitFor();
+ assert.deepEqual(await counts.locator('dd').allTextContents(),['27','26','1','1','26','26','0']);
+ assert.match(await counts.innerText(),/Two views of the same older messages/);
+ assert.doesNotMatch(await counts.innerText(),/Sample visitor|sample-visitor|555-0100|LongMessageWord/);
+ assert.equal(await counts.getByRole('link',{name:'View older archived messages'}).getAttribute('href'),'/services/10/forms?view=archived&received_through=2026-12-05');
+ await audit('counts');
+ await date.fill('2026-11-01');
+ await Promise.all([page.waitForURL(inbox+'/retention-preview?before=2026-11-01'),page.getByRole('button',{name:'Preview message counts',exact:true}).press('Enter')]);
+ const zero=page.getByRole('region',{name:'Saved messages before 2026-11-01'});
+ await zero.waitFor();assert.deepEqual(await zero.locator('dd').allTextContents(),['0','0','0','0','0','0','0']);
+ assert.equal(await zero.getByRole('link',{name:/View older/}).count(),0);
+ await audit('zero');
+ assert.match(await page.locator('main').innerText(),/Nothing is deleted/);
+ assert.deepEqual((await fixture({method:'GET',path:'/services/10/forms/retention-preview',customer:1,queryString:'before=2026-11-01'})).state,seeded.state);
+ assert.deepEqual(posts,[]);assert.deepEqual(unexpected,[]);
+ assert.deepEqual(failures,[]);
 });
