@@ -72,7 +72,22 @@ try {
         'email' => 'OWNER@EXAMPLE.INVALID', 'password' => $private, 'password_confirmation' => $private, 'arbitrary_secret' => $private];
 
     $response = real_auth_request($app, '/register', $input);
+    test_assert_same('/register', $response['headers']['Location']);
+    foreach (['users', 'customers', 'user_roles', 'audit_logs'] as $table) {
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+    }
+    test_assert_same(false, $app->auth()->check());
+    real_auth_private_session($sessionFile, $private);
+    $view = real_auth_request($app, '/register', [], 'GET')['body'];
+    test_assert_same(false, str_contains($view, '<script>private</script>'));
+    test_assert_true(str_contains($view, '&lt;script&gt;private&lt;/script&gt;'));
+    test_assert_same(false, str_contains($view, $private));
+    $passed[] = 'Signup rejects markup before account creation and returns only an escaped, editable name';
+
+    $input['full_name'] = 'Élodie “Jo” O’Neill & 李';
+    $response = real_auth_request($app, '/register', $input);
     test_assert_same('/catalog', $response['headers']['Location']);
+    test_assert_same($input['full_name'], $pdo->query('SELECT name FROM users')->fetchColumn());
     test_assert_same(false, isset($_SESSION['_old_input']));
     test_assert_true($app->auth()->check());
     test_assert_same(true, $app->auth()->hasRole('customer'));
@@ -89,8 +104,8 @@ try {
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn());
     real_auth_private_session($sessionFile, $private);
     $view = real_auth_request($app, '/register', [], 'GET')['body'];
-    test_assert_same(false, str_contains($view, '<script>private</script>'));
-    test_assert_true(str_contains($view, '&lt;script&gt;private&lt;/script&gt;'));
+    test_assert_same(false, str_contains($view, $input['full_name']));
+    test_assert_true(str_contains($view, 'Élodie “Jo” O’Neill &amp; 李'));
     test_assert_true(str_contains($view, 'An account with that email already exists.'));
     test_assert_same(false, str_contains($view, $private));
     $passed[] = 'Duplicate registration preserves escaped identity fields and useful errors without duplicate accounts or session secrets';
