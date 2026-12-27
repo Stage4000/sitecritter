@@ -7,7 +7,7 @@
   "sources": [
     {
       "path": "config/builder-hero-contributions/campaign-heroes.json",
-      "sha256": "628a3ce474f381414f45078ab3a0e1e88e378f73adadc647ab73b8c7154e209c"
+      "sha256": "6ba64f323b041aa93daabd0d88a645db2a9fdf7a44ef1f340da10de9553053e1"
     },
     {
       "path": "config/builder-hero-contributions/coverage-heroes.json",
@@ -27,11 +27,11 @@
     },
     {
       "path": "config/builder-hero-contributions/hero-entryways.json",
-      "sha256": "94efb431439ec75a2365a6c8e01cde1bee3ed4679f921b89a1f5a69c1cb8acbd"
+      "sha256": "450e8960f95da38631ad16d7c805e7e1666748c277114b86a3034226010cc32a"
     },
     {
       "path": "config/builder-hero-contributions/hero-openings.json",
-      "sha256": "eaabd262c56e71cd7dfe7dc64222e49a6508227a186e1e25a4358222678f600f"
+      "sha256": "47e981ff95b574c674b07607174002b2de4983b9ecd28056dbb65a2207206eac"
     },
     {
       "path": "config/builder-hero-contributions/hero-proposal-statement.json",
