@@ -73,11 +73,39 @@ final class RawHostingPurchasePolicy
         }
     }
 
+    /**
+     * Only new, ordinary offers. A historical hosting plan does not establish
+     * that this installation can take on another custom website. This check
+     * neither designates a pilot plan nor grants access to one.
+     *
+     * @param array<mixed> $plan
+     */
+    public function allowsStandardOffer(array $plan): bool
+    {
+        if ($this->restricted($plan)) {
+            return false;
+        }
+        return $this->supportsStandardPlan($plan);
+    }
+
+    /** @param array<mixed> $plan */
+    private function supportsStandardPlan(array $plan): bool
+    {
+        if (($plan['service_type'] ?? null) !== 'website_hosting') {
+            return true;
+        }
+        return match ($plan['builder_enabled'] ?? null) {
+            1, '1', true => true,
+            0, '0', false => $this->runtimeBlocker() === null,
+            default => false,
+        };
+    }
+
     /** @param array<mixed> $plan */
     public function visible(array $plan, ?int $customerId): bool
     {
         if (!$this->restricted($plan)) {
-            return true;
+            return $this->supportsStandardPlan($plan);
         }
         if ($customerId === null || !$this->offerReady($plan) || !$this->app->billing()->stripeSettlementConfigured()) {
             return false;
@@ -136,6 +164,12 @@ final class RawHostingPurchasePolicy
         } catch (RuntimeException) {
             return 'unsupported_price';
         }
+        return $this->runtimeBlocker();
+    }
+
+    /** @return 'runtime_recovery_unavailable'|'runtime_operations_unavailable'|null */
+    private function runtimeBlocker(): ?string
+    {
         $runtime = $this->app->hostingRuntime()->capabilities();
         if (!$runtime->filesRecovery || !$runtime->databaseRecovery) {
             return 'runtime_recovery_unavailable';

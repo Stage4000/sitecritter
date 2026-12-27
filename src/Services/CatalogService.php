@@ -48,6 +48,24 @@ class CatalogService
      */
     public function listPlans(?int $customerId = null): array
     {
+        $policy = new RawHostingPurchasePolicy($this->app);
+        return array_values(array_filter($this->activePlans(),
+            static fn (array $plan): bool => $policy->visible($plan, $customerId)));
+    }
+
+    /** Keep ordinary offers available to staff for editing or retirement, even when sales are held.
+     * @return list<array<mixed>>
+     */
+    public function plansForManagement(): array
+    {
+        $policy = new RawHostingPurchasePolicy($this->app);
+        return array_values(array_filter($this->activePlans(),
+            static fn (array $plan): bool => !$policy->restricted($plan)));
+    }
+
+    /** @return array<mixed> */
+    private function activePlans(): array
+    {
         $statement = $this->app->db()->query(
             'SELECT p.id AS product_id, p.name AS product_name, p.description AS product_description, p.service_type, p.is_active,
                     pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.storage_gb, pl.email_accounts, pl.builder_enabled, pl.free_website_signup, pl.raw_hosting_pilot
@@ -57,9 +75,7 @@ class CatalogService
              ORDER BY COALESCE(pl.billing_unit_amount, pl.price_monthly) ASC, pl.id ASC'
         );
 
-        $pilot = new RawHostingPurchasePolicy($this->app);
-        return array_values(array_filter($statement->fetchAll(PDO::FETCH_ASSOC),
-            static fn (array $plan): bool => $pilot->visible($plan, $customerId)));
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
 

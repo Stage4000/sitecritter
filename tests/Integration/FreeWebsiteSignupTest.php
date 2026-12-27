@@ -42,7 +42,7 @@ try {
         $_SESSION=['auth_user_id'=>$id,'_csrf_token'=>'free-fixture'];
     };
     $offer=['product_name'=>'Fixture web','plan_name'=>'Fixture plan','description'=>'','storage_gb'=>1,
-        'email_accounts'=>0,'service_type'=>'website_hosting','price_monthly'=>'0.00'];
+        'email_accounts'=>0,'service_type'=>'website_hosting','builder_enabled'=>'1','price_monthly'=>'0.00'];
     $role(2);
     try {
         $app->catalog()->createProductWithPlan($offer+['free_website_signup'=>'1'],2);

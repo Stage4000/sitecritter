@@ -62,7 +62,7 @@ try {
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(3,1,NOW())");
     $app->router()->post('/admin/products/{id}/edit', [AdminController::class, 'updateProduct']);
     $app->router()->post('/admin/products/{id}/remove-from-sale', [AdminController::class, 'removeProductFromSale']);
-    $offer = ['product_name'=>'Fixture first', 'plan_name'=>'Fixture plan', 'description'=>'Original description','storage_gb'=>7,'email_accounts'=>5];
+    $offer = ['product_name'=>'Fixture first', 'plan_name'=>'Fixture plan', 'description'=>'Original description','storage_gb'=>7,'email_accounts'=>5,'builder_enabled'=>'1'];
     $app->catalog()->createProductWithPlan($offer + ['service_type'=>'website_hosting','price_monthly'=>'19.00'], 1);
     $hostPlan = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
     $app->billing()->createOrderFromPlan(1, $hostPlan, 2);

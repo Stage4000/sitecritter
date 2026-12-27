@@ -6,7 +6,8 @@ if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\Vi
 $websitePlans = $comparison['websites'];
 $hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
 $startingDesigns = $hasBuilder ? \App\Services\BuilderPageDesigns::directory(includeSections: true) : [];
-$mixedHosting = $hasBuilder && in_array(false, array_column($websitePlans, 'builder'), true);
+$hasHostingOnly = in_array(false, array_column($websitePlans, 'builder'), true);
+$mixedHosting = $hasBuilder && $hasHostingOnly;
 $capacities = array_unique(array_column($websitePlans, 'storage'));
 sort($capacities, SORT_NUMERIC);
 ?>
@@ -16,11 +17,25 @@ sort($capacities, SORT_NUMERIC);
     <div class="container">
         <section class="site-home-hero" aria-labelledby="home-heading">
             <div class="site-home-intro">
-                <p class="site-home-eyebrow">Websites · Hosting · Business email</p>
-                <h1 id="home-heading">Hosting without<br><span>the handcuffs.</span></h1>
-                <p class="site-home-lead">Bring a website you already own<?= $hasBuilder ? ' or design one block by block' : '' ?>. Manage your site, domains and business email from one workspace.</p>
+                <?php if ($hasHostingOnly): ?>
+                    <p class="site-home-eyebrow">Website hosting<?= $hasBuilder ? ' · Visual Builder' : '' ?></p>
+                    <h1 id="home-heading">Hosting without<br><span>the handcuffs.</span></h1>
+                    <p class="site-home-lead">Bring a website you already own<?= $hasBuilder ? ' or design one block by block' : '' ?>. Compare plans and choose the storage you need.</p>
+                <?php elseif ($hasBuilder): ?>
+                    <p class="site-home-eyebrow">SiteCritter Visual Builder</p>
+                    <h1 id="home-heading">Your site.<br><span>Block by block.</span></h1>
+                    <p class="site-home-lead">Start with a design you like. Add your photos, edit the text and preview your site before you publish.</p>
+                <?php else: ?>
+                    <p class="site-home-eyebrow">SiteCritter accounts</p>
+                    <h1 id="home-heading">Your<br><span>workspace.</span></h1>
+                    <p class="site-home-lead">Sign in to manage your existing services or check which plans are available to your account.</p>
+                <?php endif; ?>
                 <div class="site-home-actions">
-                    <a class="site-home-button" href="#website-plans">Explore website plans <span aria-hidden="true">↓</span></a>
+                    <?php if ($websitePlans): ?>
+                        <a class="site-home-button" href="#website-plans">Explore website plans <span aria-hidden="true">↓</span></a>
+                    <?php else: ?>
+                        <a class="site-home-button" href="/login">Sign in to your account</a>
+                    <?php endif; ?>
                     <?php if ($hasBuilder): ?>
                         <a class="site-home-text-link gallery-jump" href="#page-designs">
                             <span aria-hidden="true">
@@ -34,7 +49,9 @@ sort($capacities, SORT_NUMERIC);
                         <a class="site-home-text-link" href="/register">Create an account</a>
                     <?php endif; ?>
                 </div>
-                <p class="site-home-note">Review your plan before you order. <a href="#home-start-heading">See how setup works</a></p>
+                <?php if ($websitePlans): ?>
+                    <p class="site-home-note">Review your plan before you order. <a href="#home-start-heading">See how setup works</a></p>
+                <?php endif; ?>
             </div>
             <figure class="site-home-illustration" aria-hidden="true">
                 <img class="site-home-scene" src="/assets/scenes/sitecritter-breakthrough-red-v1-512.webp"
@@ -50,8 +67,12 @@ sort($capacities, SORT_NUMERIC);
 
         <section class="site-home-plans" id="website-plans" tabindex="-1" aria-labelledby="website-plans-heading">
             <div class="site-home-section-heading">
-                <div><p class="site-home-eyebrow">Plans and pricing</p><h2 id="website-plans-heading">Choose your website plan.</h2></div>
-                <p>Monthly prices in USD. Business email and domain registration are separate. You’ll review pricing before you order.</p>
+                <?php if ($websitePlans): ?>
+                    <div><p class="site-home-eyebrow">Plans and pricing</p><h2 id="website-plans-heading">Choose your website plan.</h2></div>
+                    <p>Monthly prices in USD. You’ll review the current price before you order.</p>
+                <?php else: ?>
+                    <h2 id="website-plans-heading">Website plan availability</h2>
+                <?php endif; ?>
             </div>
             <?php if ($hasBuilder) require __DIR__ . '/public/partials/kept-design.php'; ?>
             <?php if ($websitePlans === []): ?>
@@ -150,10 +171,20 @@ sort($capacities, SORT_NUMERIC);
             <?php endif; ?>
         </section>
 
+        <?php if ($websitePlans): ?>
         <section class="site-home-start" aria-labelledby="home-start-heading">
             <div><p class="site-home-eyebrow">Know what comes next</p><h2 id="home-start-heading" tabindex="-1">A clear path to your workspace.</h2><p>Creating an account does not place an order, charge you, or activate hosting.</p></div>
-            <ol><li><strong>Create your account.</strong><span>Use your name, business name, and email.</span></li><li><strong>Review your plan.</strong><span>Check the current price and details before continuing.</span></li><li><strong>Follow your setup.</strong><span>Track service setup and any invoice in the dashboard.</span></li></ol>
+            <ol>
+                <li><strong>Create your account.</strong><span>Use your name, business name, and email.</span></li>
+                <li><strong>Review your plan.</strong><span>Check the current price and details before continuing.</span></li>
+                <?php if ($hasBuilder && !$hasHostingOnly): ?>
+                    <li><strong>Start a draft.</strong><span>After setup, enable Builder on your new empty website. Preview your changes before you publish.</span></li>
+                <?php else: ?>
+                    <li><strong>Follow your setup.</strong><span>Track service setup and any invoice in the dashboard.</span></li>
+                <?php endif; ?>
+            </ol>
         </section>
+        <?php endif; ?>
         <footer class="site-home-footer"><span>SiteCritter · A workspace for your website.</span><a href="/login">Already have an account? Sign in</a></footer>
     </div>
 </div>

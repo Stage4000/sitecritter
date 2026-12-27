@@ -99,7 +99,7 @@ try {
 
     $plans = [];
     foreach (['0.00', '0.01', '19.99', '99999999.99'] as $price) {
-        catalog_request($app, '/admin/products', array_replace($input, ['price_monthly' => $price]));
+        catalog_request($app, '/admin/products', array_replace($input, ['price_monthly' => $price, 'builder_enabled' => '1']));
         $id = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn(); $plans[$price] = $id;
         test_assert_same($price, $pdo->query("SELECT price_monthly FROM plans WHERE id=$id")->fetchColumn());
         test_assert_same('USD', $pdo->query("SELECT currency FROM plans WHERE id=$id")->fetchColumn());
@@ -114,6 +114,26 @@ try {
 
     catalog_identity($app, 2);
     $plan = $plans['19.99'];
+    // An active legacy plan is ordinary inventory. It has no private pilot
+    // marker, and switching the submitted entitlement must have no effect.
+    $pdo->exec("UPDATE plans SET builder_enabled=0 WHERE id=$plan");
+    test_assert_count(4, $app->catalog()->plansForManagement());
+    test_assert_count(3, $app->catalog()->listPlans());
+    test_assert_same(null, $app->catalog()->signupWebsitePlan((string) $plan)['selected']);
+    test_assert_true(!in_array($plan, array_map('intval', array_column($app->catalog()->listPlans(1), 'id')), true));
+    $unchanged = catalog_counts($pdo);
+    foreach ([[], ['purchase_request_key' => str_repeat('e', 32)]] as $extra) {
+        $rejected = catalog_request($app, '/orders', $extra + [
+            '_csrf'=>'synthetic-catalog-csrf', 'plan_id'=>(string) $plan, 'builder_enabled'=>'1',
+        ]);
+        test_assert_same('/catalog', $rejected['headers']['Location']);
+        test_assert_same($unchanged, catalog_counts($pdo));
+        test_assert_same(false, $pdo->inTransaction());
+    }
+    $pdo->exec("UPDATE plans SET builder_enabled=1 WHERE id=$plan");
+    test_assert_same($plan, $app->catalog()->signupWebsitePlan((string) $plan)['selected']['id']);
+    echo "[PASS] Unmarked hosting is retained for management and denied at public discovery, signup and locked order admission\n";
+
     $response = catalog_request($app, '/orders', ['_csrf' => 'synthetic-catalog-csrf', 'plan_id' => (string) $plan, 'price_monthly' => '0.01', 'currency' => 'JPY']);
     $invoiceId = (int)$pdo->query('SELECT id FROM invoices WHERE customer_id=1 ORDER BY id DESC LIMIT 1')->fetchColumn();
     test_assert_true($invoiceId > 0);
@@ -231,10 +251,38 @@ CHILD;
     }
     echo "[PASS] Four simultaneous submissions of one form reused one invoice and created one service and subscription\n";
 
+    // Synthetic capability declarations exercise the positive branch only.
+    // No adapter action, payment, customer adoption or worker is permitted.
+    $runtime = new class implements App\Hosting\HostingRuntimeAdapter {
+        public function capabilities(): App\Hosting\RuntimeCapabilities
+        {
+            return new App\Hosting\RuntimeCapabilities(isolated: true, provision: true, suspend: true,
+                reactivate: true, filesRecovery: true, databaseRecovery: true);
+        }
+
+        public function reconcile(App\Hosting\RuntimeTarget $target, string $state, string $operationId,
+            ?App\Hosting\ClaimedJobAttempt $attempt = null): App\Hosting\RuntimeReceipt
+        {
+            throw new LogicException('Order admission must not invoke the runtime.');
+        }
+    };
+    $capable = new Application($app->config(), $runtime);
+    $pdo->exec("UPDATE plans SET builder_enabled=0 WHERE id=$plan");
+    test_assert_same(false, $capable->catalog()->signupWebsitePlan((string) $plan)['selected']['builder']);
+    $key = str_repeat('f', 32);
+    $invoice = $capable->billing()->createOrderOnce(1, $plan, 2, null, null, $key);
+    test_assert_true($invoice > 0);
+    $held = catalog_counts($pdo);
+    // A later hold must neither conceal the completed receipt nor allow a new purchase.
+    test_assert_same($invoice, $app->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
+    test_assert_throws(fn() => $app->billing()->createOrderFromPlan(1, $plan, 2), RuntimeException::class);
+    test_assert_same($held, catalog_counts($pdo));
+    test_assert_same('19.99', $pdo->query("SELECT total_amount FROM invoices WHERE id=$invoice")->fetchColumn());
+    echo "[PASS] Ordinary hosting needs runtime capabilities for a new order and preserves committed receipts after a hold\n";
 
 } finally {
     $_SESSION = $previous;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 6; Failed: 0\n";
+echo "Passed: 8; Failed: 0\n";

@@ -93,7 +93,7 @@ try {
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,1,NOW()),(2,2,NOW())");
 
     $base = ['product_name'=>'Synthetic offer', 'plan_name'=>'Synthetic plan', 'description'=>'Fixture only', 'storage_gb'=>5, 'email_accounts'=>10];
-    $app->catalog()->createProductWithPlan($base + ['service_type'=>'website_hosting', 'price_monthly'=>'19.00'], 1);
+    $app->catalog()->createProductWithPlan($base + ['service_type'=>'website_hosting', 'builder_enabled'=>'1', 'price_monthly'=>'19.00'], 1);
     $hosting = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
     $app->catalog()->createProductWithPlan($base + ['service_type'=>'email_service', 'price_monthly'=>'10.00'], null);
     $legacy = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();

@@ -19,7 +19,7 @@ $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
     'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
     'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20]],
     'stripe'=>['secret_key'=>'sk_live_123','webhook_secret'=>($argv[1] ?? '') === 'missing-webhook' ? '' : 'whsec_fixture_123'],
-    'billing'=>['raw_hosting_pilot_sales_enabled'=>true,'raw_hosting_pilot_plan_id'=>28]], $pilotRuntime) extends App\Application {
+    'billing'=>['raw_hosting_pilot_sales_enabled'=>true,'raw_hosting_pilot_plan_id'=>28]], ($argv[1] ?? '') === 'no-runtime' ? null : $pilotRuntime) extends App\Application {
     public function auth(): App\Services\AuthService {
         return new class($this) extends App\Services\AuthService {
             public function __construct(private readonly App\Application $fixture) { parent::__construct($fixture); }
@@ -52,6 +52,10 @@ INSERT INTO products VALUES(1,'Website Hosting','Synthetic hosting','website_hos
 INSERT INTO plans VALUES(22,1,'Starter','12.00',NULL,NULL,'USD',10,0,1,1),(23,1,'Your own site','20.00',NULL,NULL,'USD',25,0,0,1),(24,2,'Team email','0.00','email_per_inbox_month','4.17','USD',5,10,0,1),(25,3,'Domain','0.00','domain_annual','15.00','USD',0,0,0,1),(26,1,'Retired','9.00',NULL,NULL,'USD',1,0,0,0),(27,4,'Hidden','9.00',NULL,NULL,'USD',1,0,0,1);
 INSERT INTO services VALUES(701,1,22,'Existing site','active','website_hosting');
 ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
+ALTER TABLE services ADD COLUMN billing_status TEXT;
+CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
+CREATE TABLE free_website_enrollments(customer_id INTEGER,plan_id INTEGER,consumed_at TEXT,service_id INTEGER,
+    PRIMARY KEY(customer_id,plan_id),UNIQUE(service_id));
 CREATE TABLE websites(id INTEGER PRIMARY KEY,service_id INTEGER,name TEXT,builder_enrolled INTEGER);
 CREATE TABLE domains(id INTEGER PRIMARY KEY,customer_id INTEGER,service_id INTEGER,domain_name TEXT,is_primary INTEGER);");
 // Keep the disposable SQLite schema in step with the production plan designation.
@@ -98,7 +102,11 @@ try {
                 preg_match('/token=([a-f0-9]{64})/',(string)end($resetMail),$match);
                 echo json_encode(['token'=>$match[1]??null],JSON_THROW_ON_ERROR)."\n";continue;
             }
-            if($input['control']==='remove-plan')$pdo->exec('UPDATE plans SET is_active=0 WHERE id=22');
+            if ($input['control'] === 'website-inventory') {
+                // Leave both ordinary website plans active, including hosting-only.
+                $pdo->exec('UPDATE products SET is_active=0 WHERE id IN (2,3)');
+            }
+            elseif($input['control']==='remove-plan')$pdo->exec('UPDATE plans SET is_active=0 WHERE id=22');
             elseif($input['control']==='remove-all-plans')$pdo->exec('UPDATE plans SET is_active=0 WHERE product_id=1');
             elseif($input['control']==='approval-plan')$pdo->exec("INSERT INTO plans(id,product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,free_website_signup,raw_hosting_pilot) VALUES(29,1,'Private team name','0.00','USD',10,0,1,1,1,0)");
             elseif($input['control']==='flat-mail')$pdo->exec("UPDATE plans SET price_monthly='12.00',billing_model=NULL,billing_unit_amount=NULL WHERE id=24");

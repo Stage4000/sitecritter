@@ -236,7 +236,7 @@ class AdminController
         }
 
         return $this->app->render('admin/products', [
-            'plans' => $this->app->catalog()->listPlans(),
+            'plans' => $this->app->catalog()->plansForManagement(),
             'canEditProducts' => (new \App\Services\PlatformSuperAdmin($this->app))->currentAccess() !== null,
         ]);
     }
@@ -403,7 +403,7 @@ class AdminController
             return new Response('Super admin access required.', 403, $headers);
         }
         $unavailable = false;
-        try { $plans = $this->app->catalog()->listPlans(); }
+        try { $plans = $this->app->catalog()->plansForManagement(); }
         catch (\Throwable) {
             $plans = []; $unavailable = true; $status = 503; $draft['paused'] = true;
             $draft['message'] = 'The saved catalog could not be loaded. Keep this draft and open a fresh copy before saving.';

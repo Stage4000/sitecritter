@@ -77,7 +77,9 @@ final class SignupTrialController
                 JOIN products p ON p.id=pl.product_id JOIN signup_trial_offers t ON t.plan_id=pl.id
                 WHERE pl.id=? AND t.enabled=1');
             $offer->execute([$planId]);$plan=$offer->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($plan)) { return new Response('That trial offer is unavailable.',404); }
+            if (!is_array($plan) || !(new \App\Services\RawHostingPurchasePolicy($this->app))->allowsStandardOffer($plan)) {
+                return new Response('That trial offer is unavailable.',404);
+            }
             try { $terms=SignupTrialTerms::fromPlan($plan,(int)$plan['trial_days'],(int)$plan['revision'])->snapshot(); }
             catch (RuntimeException) { return new Response('That trial offer is unavailable.',404); }
             return $this->app->render('customer/signup-trial',compact('terms','identity','planId'));
