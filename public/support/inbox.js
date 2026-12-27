@@ -576,6 +576,8 @@ async function deviceChange(action,data={}){
  if(!$('device-form').reportValidity())return;
  const password=$('device-password').value;$('device-password').value='';
  const generation=epoch,write=++deviceReadVersion;deviceBusy=true;$('device-expiry').disabled=true;
+ $('device-status').textContent=action==='remember'?'Remembering this device…':
+  action==='revoke-other-devices'?'Signing out other remembered devices…':'Signing out the selected device…';
  try{
   await api(action,{...data,password});
   if(generation!==epoch||write!==deviceReadVersion)return;

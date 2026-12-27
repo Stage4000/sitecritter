@@ -1324,6 +1324,11 @@ test('A delayed device-list acknowledgement preserves newer exact device and out
     await password.fill('synthetic-device-password');
     await device(ids[1]).press('Enter');
     await second.waiting;
+    // Both responses have the same success text. The previous acknowledgement
+    // must disappear before the next device list arrives.
+    assert.equal(await status.innerText(),'Signing out the selected device…');
+    assert.equal(await password.inputValue(),'');
+    assert.equal(await device(ids[1]).count(),1);
     const close=agent.getByRole('button',{name:'Close device controls',exact:true});
     await close.focus();
     second.release();
