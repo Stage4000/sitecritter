@@ -203,7 +203,9 @@ class CustomerController
             if ($websitesOnly) {
                 $plans = array_values(array_filter($plans, static fn (array $plan): bool => $plan['service_type'] === 'website_hosting'));
             }
-            $freePlans = array_filter($plans, [\App\Services\FreeWebsiteSignup::class, 'eligible']);
+            $freePlans = array_filter($plans, static fn (mixed $plan): bool =>
+                is_array($plan) && \App\Services\FreeWebsiteSignup::eligible($plan)
+            );
             $enrollments = $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->enrollmentStates($customerId);
             $emailParents = $this->app->services()->listActiveHostingParentsForCustomer($customerId);
         } catch (\PDOException) {
