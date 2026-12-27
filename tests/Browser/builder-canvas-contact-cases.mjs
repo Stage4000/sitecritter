@@ -84,7 +84,14 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
         await ready();
         await field('phone').check();
         await ready();
+        // Clicking the preview counterpart of the active setting should
+        // not blur it or toggle the actual checkbox.
+        await field('phone').evaluate(el => {
+            el.addEventListener('blur', () => el.dataset.lostFocus = 'yes', {once: true});
+        });
         await target('[name=phone]', 'phone');
+        assert.equal(await field('phone').getAttribute('data-lost-focus'), null);
+        assert.ok(await field('phone').isChecked());
         assert.equal(await panel.locator('[data-contact-count]').innerText(), '4 fields');
         await target('button', 'submit');
         const original = await stack();
