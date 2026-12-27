@@ -359,7 +359,15 @@ async function loadHistory(){
 async function poll(){
  refreshQuietHours();
  if(!workspace||busy)return;busy=true;pollingInbox=true;
- try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}
+ // A poll can finish after the same ticket has been closed and reopened.
+ // Match the selection generation as well as the ticket's numeric ID.
+ const generation=epoch;
+ try{
+  await loadInbox();
+  if(generation===epoch)await loadHistory();
+ }catch(e){
+  if(generation===epoch)state(e.message+(pending?' '+pendingGuidance:''),true);
+ }
  finally{
   pollingInbox=false;busy=false;
   const filter=queuedTicketFilter;queuedTicketFilter=null;
@@ -576,6 +584,8 @@ async function deviceChange(action,data={}){
  if(!$('device-form').reportValidity())return;
  const password=$('device-password').value;$('device-password').value='';
  const generation=epoch,write=++deviceReadVersion;deviceBusy=true;$('device-expiry').disabled=true;
+ $('device-status').textContent=action==='remember'?'Remembering this device…':
+  action==='revoke-other-devices'?'Signing out other remembered devices…':'Signing out the selected device…';
  try{
   await api(action,{...data,password});
   if(generation!==epoch||write!==deviceReadVersion)return;
