@@ -1819,7 +1819,11 @@ for(const width of [390,1280])test('ticket links restore an authorized older thr
 });
 
 for(const reselect of [false,true]){
- test('a delayed unavailable history cannot change a reopened ticket, same-selection request: '+reselect,{timeout:45000},async t=>{
+ test('a delayed unavailable history cannot change a reopened ticket, same-selection request: '+reselect,
+  {timeout:45000},t=>reopenedHistory(t,reselect?'reselect':'open'));
+}
+
+async function reopenedHistory(t,source){
   const {agent,origin,fixture}=await environment(t,390,false,false);fixture('many-tickets');
   await agent.addInitScript(()=>{
    const json=Response.prototype.json;
@@ -1833,7 +1837,7 @@ for(const reselect of [false,true]){
   const a=agent.getByRole('button',{name:/Paged ticket 100/});
   const b=agent.getByRole('button',{name:/Paged ticket 99/});
   const reopened=agent.locator('#ticket-reference').filter({hasText:'Ticket #101'});
-  if(reselect){await a.click();await reopened.waitFor()}
+  if(source!=='open'){await a.click();await reopened.waitFor()}
   let release,started,held=false;
   const gate=new Promise(r=>{release=r}),began=new Promise(r=>{started=r});
   try{
@@ -1845,7 +1849,9 @@ for(const reselect of [false,true]){
     }
     return route.continue();
    });
-   await a.click();await began;
+   if(source==='poll')await agent.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+   else await a.click();
+   await began;
    await b.click();await agent.locator('#ticket-reference').filter({hasText:'Ticket #100'}).waitFor();
    await a.click();await reopened.waitFor();
    await agent.getByRole('heading',{name:'Paged ticket 100',exact:true}).waitFor();
@@ -1857,7 +1863,6 @@ for(const reselect of [false,true]){
    assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep the reopened draft');
    assert.doesNotMatch(await agent.locator('#status').innerText(),/Delayed unavailable fixture history/);
   }finally{release();await agent.unrouteAll({behavior:'wait'})}
- });
 }
 
 for(const timezoneId of ['America/New_York','Europe/Berlin']){
@@ -2615,6 +2620,9 @@ for(const [width,timezoneId] of [[320,'America/New_York'],[1280,'Europe/Berlin']
   assert.equal(JSON.parse(fixture('counts')).messages,before.messages,'Rendering and replacing history do not send messages.');
  });
 }
+
+test('a delayed unavailable history poll cannot overwrite a reopened ticket status',
+ {timeout:45000},t=>reopenedHistory(t,'poll'));
 
 if (shard) {
     // Approximate hosted seconds from the SupportDesk TAP timings. The first

@@ -359,7 +359,15 @@ async function loadHistory(){
 async function poll(){
  refreshQuietHours();
  if(!workspace||busy)return;busy=true;pollingInbox=true;
- try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}
+ // A poll can finish after the same ticket has been closed and reopened.
+ // Match the selection generation as well as the ticket's numeric ID.
+ const generation=epoch;
+ try{
+  await loadInbox();
+  if(generation===epoch)await loadHistory();
+ }catch(e){
+  if(generation===epoch)state(e.message+(pending?' '+pendingGuidance:''),true);
+ }
  finally{
   pollingInbox=false;busy=false;
   const filter=queuedTicketFilter;queuedTicketFilter=null;
