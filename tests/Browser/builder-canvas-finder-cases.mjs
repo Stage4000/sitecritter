@@ -65,11 +65,10 @@ export function registerFinderCases({test, start, fixture, mount, origin, public
         assert.deepEqual(await stack(), before);
         assert.ok(await editor.locator('[data-canvas-undo]').isDisabled());
         assert.ok(await editor.isVisible());
-        // close() restores focus before the browser dispatches the close
-        // event that removes the finder. Check removal, not just visibility.
-        const finders = editor.locator('.canvas-finder');
-        await finders.first().waitFor({state: 'detached'});
-        assert.equal(await finders.count(), 0);
+        // Native dialog close delivers its cleanup event after the Escape input.
+        const finderPanel = editor.locator('.canvas-finder');
+        await finderPanel.waitFor({state: 'detached', timeout: 1500});
+        assert.equal(await finderPanel.count(), 0);
         assert.equal(await page.locator('dialog[open]').count(), 1);
     });
 

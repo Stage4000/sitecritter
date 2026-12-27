@@ -288,6 +288,12 @@
     .site-auth-entry .site-auth-password-field:has(button:not([hidden])) .form-control,
     .site-auth-entry .site-auth-password-toggle { border-radius: .65rem; border: 1px solid var(--auth-control-edge); }
 }
+@container entry (max-width: 9rem) {
+    .site-auth-entry .site-auth-form:has(#reset-new-password) .site-auth-submit {
+        padding-inline: min(.9rem, 4cqi);
+        gap: min(.75rem, 3cqi);
+    }
+}
 @media (forced-colors: active) {
     .site-auth-entry .entry-summary { border: 1px solid; }
     .site-auth-entry .form-control[aria-invalid=true] { border: 2px dashed; }

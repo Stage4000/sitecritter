@@ -9,6 +9,7 @@ use App\Http\Response;
 use App\Services\AuthService;
 use App\Services\WebsiteDirectory;
 use App\Services\WebsiteDirectoryPages;
+use App\View\BuilderPageVersion;
 use App\View\SiteNavigationView;
 
 $database = static function (): PDO {
@@ -47,7 +48,114 @@ $pages = static function (PDO $pdo): void {
         INSERT INTO website_page_revisions VALUES (107,7),(108,8),(109,9),(110,10)");
 };
 
+$library = static function () use ($database, $pages): PDO {
+    $pdo = $database();
+    $pages($pdo);
+    // Deliberately no revision content column. The directory needs metadata alone.
+    $pdo->exec("ALTER TABLE services ADD COLUMN parent_service_id INTEGER;
+        ALTER TABLE website_pages ADD COLUMN is_published INTEGER DEFAULT 0;
+        ALTER TABLE website_pages ADD COLUMN published_revision_id INTEGER;
+        ALTER TABLE website_page_revisions ADD COLUMN created_at TEXT DEFAULT '2026-07-20 22:05:01';
+        INSERT INTO website_page_revisions (id, page_id) VALUES (101,8),(111,11),(112,12),(113,13),(114,14);
+        UPDATE website_pages SET is_published = 1, published_revision_id = 107 WHERE id = 7;
+        UPDATE website_pages SET is_published = 1, published_revision_id = 101 WHERE id = 8;
+        INSERT INTO website_pages (id,website_id,title,slug,is_homepage,current_revision_id,published_revision_id) VALUES
+            (11,2,'Disabled','/',1,111,NULL),(12,4,'Hosting only','/',1,112,NULL),
+            (13,1,'Sale 5%!','/summer_sale',0,113,113),(14,1,'Unverified','/test',0,114,109),
+            (15,1,'Unrelated current','/unrelated',0,109,NULL);
+        UPDATE website_pages SET is_published = 1 WHERE id = 14");
+    return $pdo;
+};
+
 return [
+    'Saved pages verify both revision bindings and exclude foreign, held, disabled and unenrolled websites' => static function () use ($library, $find): void {
+        $pdo = $library();
+        $load = static fn (array $options = []): array => $find($pdo, ['view' => 'pages'] + $options)['page_library']['pages'];
+        $rows = $load();
+        test_assert_same([14, 13, 8, 7], array_column($rows, 'id'));
+        test_assert_same([BuilderPageVersion::Unknown, BuilderPageVersion::Draft, BuilderPageVersion::Changed,
+            BuilderPageVersion::Published], array_column($rows, 'version'));
+        test_assert_same('2026-07-20', $rows[3]['saved']->format('Y-m-d'));
+        test_assert_same('blue.example.invalid', $rows[3]['domain']);
+        test_assert_true($rows[3]['home']);
+        foreach (['draft' => 13, 'changed' => 8, 'published' => 7] as $filter => $id) {
+            test_assert_same([$id], array_column($load(['version' => $filter]), 'id'));
+        }
+        foreach (['18', '66', '55', '72', '9999'] as $id) {
+            test_assert_same([], $load(['site' => $id]));
+        }
+        $pdo->exec("UPDATE services SET parent_service_id = 33 WHERE id = 101");
+        test_assert_same([], $load());
+        $pdo->exec("UPDATE services SET parent_service_id = NULL, status = 'suspended' WHERE id = 101");
+        test_assert_same([], $load());
+        $pdo->exec("UPDATE services SET status = 'active', customer_id = 2 WHERE id = 101");
+        test_assert_same([], $load());
+    },
+    'Saved page filters match literal titles, paths, websites, services and the owned primary domain' => static function () use ($library, $find): void {
+        $pdo = $library();
+        $search = static fn (string $q): array => array_column(
+            $find($pdo, ['view' => 'pages', 'site' => '101', 'q' => $q])['page_library']['pages'], 'id');
+        foreach ([' our work ', '/work'] as $term) test_assert_same([8], $search($term));
+        foreach (['5%!', '/summer_', '!', '_sale'] as $term) test_assert_same([13], $search($term));
+        foreach (['Blue_Lake', 'Pine 50%', 'blue.example'] as $term) test_assert_same([14, 13, 8, 7], $search($term));
+        foreach (['other-owner', 'alias.example', 'second.example', 'Another customer', " ' OR 1=1 --"] as $term) {
+            test_assert_same([], $search($term));
+        }
+        test_assert_same([], $find($pdo, ['view' => 'pages', 'q' => '/work', 'version' => 'draft'])['page_library']['pages']);
+    },
+    'Saved page cursors follow current revisions in both directions across search and version gaps' => static function () use ($library, $find): void {
+        $pdo = $library();
+        $insert = $pdo->prepare("INSERT INTO website_pages (id,website_id,title,slug,is_homepage,current_revision_id,is_published,published_revision_id)
+            VALUES (?,1,'Portfolio','/portfolio',0,?,?,?)");
+        $revision = $pdo->prepare('INSERT INTO website_page_revisions (id, page_id) VALUES (?,?)');
+        for ($i = 1; $i <= 50; ++$i) {
+            $id = 100 + $i;
+            $save = 1000 - $i * 4;
+            $insert->execute([$id, $save, $i % 2, $save]);
+            $revision->execute([$save, $id]);
+        }
+        $args = ['view' => 'pages', 'version' => 'draft', 'q' => 'folio', 'site' => '101'];
+        $read = static fn (array $cursor = []): array => $find($pdo, $args + $cursor);
+        $ids = static fn (array $result): array => array_column($result['page_library']['pages'], 'id');
+        $one = $read();
+        $two = $read(['older' => (string) $one['older']]);
+        $three = $read(['older' => (string) $two['older']]);
+        test_assert_same(range(102, 150, 2), array_merge($ids($one), $ids($two), $ids($three)));
+        test_assert_same(null, $one['newer']);
+        test_assert_same(null, $three['older']);
+        test_assert_same(['older' => $one['older']], $two['position']);
+        test_assert_same($ids($two), $ids($read(['newer' => (string) $three['newer']])));
+        test_assert_same($ids($one), $ids($read(['newer' => (string) $two['newer']])));
+        test_assert_true($read(['older' => '1'])['notice'] !== '');
+    },
+    'Saved pages fail closed for unsupported filters, delegated sessions and unavailable storage and never replace the switcher' => static function () use ($library, $database, $find): void {
+        $pdo = $library();
+        $closed = static function (PDO $pdo, array $query = []) use ($find): void {
+            $result = $find($pdo, ['view' => 'pages'] + $query);
+            test_assert_true($result['notice'] !== '');
+            test_assert_same([], $result['sites']);
+            test_assert_same([], $result['page_library']['pages']);
+        };
+        foreach ([['q' => []], ['q' => "a\0b"], ['q' => str_repeat('a', 121)], ['q' => "\xff"], ['site' => '0101'],
+            ['site' => ['101']], ['site' => '9223372036854775808'], ['version' => []], ['version' => 'live'],
+            ['older' => '1', 'newer' => '2'], ['older' => '01'], ['newer' => '1e3']] as $filter) {
+            $closed($pdo, $filter);
+        }
+        $closed($database());
+        $session = $_SESSION ?? [];
+        try {
+            foreach (['customer_support_session', 'admin_customer_preview'] as $kind) {
+                $_SESSION = [$kind => 1];
+                $closed($pdo);
+            }
+        } finally {
+            $_SESSION = $session;
+        }
+        $switch = WebsiteDirectory::find($pdo, 1, new Request('GET', '/services/101/switch-website',
+            ['view' => 'pages', 'tool' => 'media'], [], '', [], [], ['id' => '101']));
+        test_assert_same(101, $switch['source']);
+        test_assert_true(!isset($switch['page_library']));
+    },
     'Verify the source website before showing a scoped list and ignore untrusted source hints' => static function () use ($database, $find): void {
         $pdo = $database();
         $open = static fn (string $id): ?array => WebsiteDirectory::find($pdo, 1,
