@@ -7,6 +7,10 @@
         flex: none; width: 24px; height: 44px; margin: 0; accent-color: var(--auth-accent);
     }
     .register-plan-hint input:focus-visible { outline: 3px solid var(--auth-accent); outline-offset: 0; border-radius: .25rem; }
+    @container entry (18rem < width < 20rem) {
+        .site-auth-register h1 { font-size: 1.48rem; }
+        .site-auth-register .site-auth-steps li { padding-block-end: .25rem; }
+    }
     @container entry (max-width: 24rem) {
         .site-auth-register .site-auth-steps { margin-block: .5rem; }
         .site-auth-register .register-plan-hint { margin-block-end: .125rem; }
