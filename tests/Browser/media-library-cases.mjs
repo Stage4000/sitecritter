@@ -429,3 +429,126 @@ test('A reviewed Media default changes the inheriting gallery photo and leaves t
         [replacement, 'Window seat by the kiln', '']);
     assert.equal((await readRelease()).body, frozen.body);
 });
+
+for (const [width, colorScheme] of [[320, 'dark'], [1440, 'light']]) {
+    test('Media gallery compares frames and opens the exact original from website navigation at ' + width + 'px', {timeout: 45000}, async t => {
+        const {page, origin, control} = await environment(t, {viewport: {width, height: 950}, colorScheme});
+        const name = 'Garden <b>1.png';
+        const description = 'A red <b>rose</b> in bloom.';
+        const garden = await control({op: 'seed', service: 10, name, description});
+        const missing = await control({op: 'seed', service: 10, name: 'Old.png'});
+        await control({op: 'remove-image', id: missing.id});
+        await page.goto(origin + '/services/10');
+        const nav = page.getByRole('navigation', {name: 'Website navigation'});
+        if (width === 320) await nav.locator('summary').press('Enter');
+        await go(link(nav, 'Media').filter({visible: true}));
+        await page.locator('.media-upload > summary').press('Enter');
+        const upload = page.getByRole('dialog', {name: 'Upload an image'});
+        await upload.getByLabel('Image file').setInputFiles({name: 'Studio.webp', mimeType: 'image/webp', buffer: webp});
+        await button(upload, 'Upload image').press('Enter');
+        const studio = link(page, 'Preview image: Studio.webp');
+        await studio.waitFor();
+        await studio.locator('img').evaluate(image => image.decode());
+        const before = await control({op: 'state'});
+        const search = page.getByLabel('Search image names and descriptions');
+        await search.fill('Unsubmitted text');
+        const detailsHeight = (await page.locator('.media-grid').boundingBox()).height;
+        await link(page, 'Gallery').press('Enter');
+        assert.equal(await search.inputValue(), 'Unsubmitted text');
+        assert.ok((await page.locator('.media-grid').boundingBox()).height < detailsHeight);
+        const gardenLink = link(page, 'Preview image: ' + name);
+        assert.equal(await gardenLink.evaluate(el => document.getElementById(el.getAttribute('aria-describedby')).textContent), description);
+        assert.equal(await link(page, 'Preview image: Old.png').count(), 0);
+        await page.getByText('Image preview unavailable', {exact: true}).waitFor();
+        for (const [label, ratio, hint] of [['Banner', 16 / 9, '16:9'], ['Square', 1, '1:1'], ['Portrait', 4 / 5, '4:5'], ['Full', 1.5, 'Full images']]) {
+            const view = link(page, label);
+            await view.press('Enter');
+            assert.equal(await view.getAttribute('aria-current'), 'true');
+            assert.ok((await view.boundingBox()).height >= 44);
+            assert.ok((await page.locator('.media-framing [role="status"]').innerText()).includes(hint));
+            const box = await studio.boundingBox();
+            assert.ok(Math.abs(box.width / box.height - ratio) < .01);
+            assert.equal(await studio.locator('img').evaluate(image => getComputedStyle(image).objectFit), label === 'Full' ? 'contain' : 'cover');
+            await fits(page);
+        }
+        await link(page, 'Square').press('Enter');
+        await link(page, 'Details for ' + name).press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'media-image-' + garden.id);
+        assert.equal(await link(page, 'Download image: ' + name).getAttribute('href'), library + '/' + garden.id + '/image?download=1');
+        await link(page, 'Gallery').press('Enter');
+        assert.equal(await link(page, 'Square').getAttribute('aria-current'), 'true');
+        await studio.press('Enter');
+        const dialog = preview(page);
+        await dialog.locator('img').evaluate(img => img.decode());
+        const source = await dialog.locator('img').getAttribute('src');
+        const original = await page.request.get(source);
+        assert.equal(original.status(), 200);
+        assert.deepEqual(await original.body(), webp);
+        await page.keyboard.press('ArrowRight');
+        await pressPhotoAction(dialog, 'Get image address');
+        const address = page.getByLabel('Image address for ' + name, {exact: true});
+        assert.equal(await address.evaluate(el => el === document.activeElement && el.value.slice(el.selectionStart, el.selectionEnd)), garden.public_path);
+        assert.equal(await search.inputValue(), 'Unsubmitted text');
+        await link(page, 'Gallery').press('Enter');
+        await page.emulateMedia({forcedColors: 'active'});
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await link(page, 'Portrait').press('Enter');
+        await fits(page);
+        assert.deepEqual(await control({op: 'state'}), before);
+    });
+}
+
+for (const javaScriptEnabled of [true, false]) {
+    test('Media gallery keeps filters, paging and image identity ' + (javaScriptEnabled ? 'with scripts' : 'without scripts'), {timeout: 45000}, async t => {
+        const {page, origin, control} = await environment(t, {javaScriptEnabled, viewport: {width: 768, height: 950}});
+        const name = 'Café & gallery 100%_';
+        const first = await control({op: 'seed', service: 10, name: name + '0.png', description: ''});
+        await control({op: 'seed-builder-placements', id: first.id});
+        for (let i = 1; i < 25; i++) await control({op: 'seed', service: 10, name: name + i + '.png', description: ''});
+        await control({op: 'seed', service: 10, name: name + 'written.png', description: 'Outside these filters.'});
+        await control({op: 'seed', service: 12, name: name + 'foreign.png', description: ''});
+        const before = await control({op: 'state'});
+        const change = async label => javaScriptEnabled ? link(page, label).press('Enter') : go(link(page, label));
+        await page.goto(origin + library);
+        await change('Gallery');
+        await change('Banner');
+        await page.getByLabel('Search image names and descriptions').fill(name);
+        await page.getByLabel('Default description', {exact: true}).selectOption('blank');
+        await go(button(page, 'Search images'));
+        assert.equal(await page.locator('.media-card').count(), 24);
+        await go(link(page, 'Older images'));
+        assert.equal(await page.locator('.media-card').count(), 1);
+        assert.equal(await link(page, 'Banner').getAttribute('aria-current'), 'true');
+        const id = await page.locator('.media-card').getAttribute('id');
+        await change('Portrait');
+        const url = new URL(page.url());
+        assert.equal(url.searchParams.get('gallery'), 'portrait');
+        assert.equal(url.searchParams.get('q'), name);
+        assert.equal(url.searchParams.get('default_description'), 'blank');
+        assert.ok(url.searchParams.has('before'));
+        await page.reload();
+        assert.equal(await link(page, 'Portrait').getAttribute('aria-current'), 'true');
+        const photo = name + '0.png';
+        assert.equal(await link(page, 'Preview image: ' + photo).getAttribute('target'), '_blank');
+        await change('Details for ' + photo);
+        assert.equal(await page.evaluate(() => document.activeElement.id), id);
+        assert.equal(new URL(page.url()).hash, '#' + id);
+        await go(link(page, 'Saved Builder uses: ' + photo));
+        await change('Gallery');
+        await go(link(page, 'Close saved Builder uses'));
+        assert.equal(await link(page, 'Gallery').getAttribute('aria-current'), 'true');
+        assert.equal(await page.locator('.media-card:target').getAttribute('id'), id);
+        await go(link(page, 'Newer images'));
+        await go(link(page, 'Clear search'));
+        assert.equal(await link(page, 'Gallery').getAttribute('aria-current'), 'true');
+        await fits(page);
+        for (const query of ['pick=1', 'native_product=1']) {
+            await page.goto(origin + library + '?' + query + '&gallery=square');
+            assert.equal(await link(page, 'Gallery').count(), 0);
+            assert.equal(await page.locator('.media-grid[data-gallery]').count(), 0);
+        }
+        await page.goto(origin + library + '?gallery[]=square');
+        assert.equal(await link(page, 'Details').getAttribute('aria-current'), 'true');
+        assert.deepEqual(await control({op: 'state'}), before);
+    });
+}

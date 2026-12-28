@@ -7,6 +7,14 @@ descriptions. Results show 24 images at a time. Images are the same existing
 required for Media itself. The later [product photo integration](store-product-media.md)
 uses additive migration061. Website image files remain public, as the upload screen explains.
 
+Choose **Gallery** in the website’s Media screen to compare photos at the same
+size. **Full** shows each image inside its frame. **Banner** (16:9), **Square**
+(1:1) and **Portrait** (4:5) preview centered crops without changing the files
+or their placement in any saved page. Open a photo for the original, or choose
+its filename to jump to the matching card in **Details**. Search results and
+image pages keep the selected view. The controls also work without JavaScript.
+Editor choosers retain their existing selection controls.
+
 In an article's Photo section, a Builder image/gallery block or Product photo,
 the chooser opens the same website's library in another window. An image uploaded
 there becomes available immediately. Choosing returns its reference and a usable
