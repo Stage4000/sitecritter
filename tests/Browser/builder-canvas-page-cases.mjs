@@ -54,7 +54,9 @@ export function registerCanvasPageCases({test, fixture, mount, origin, publicOri
         await state('clean');
         await slug.fill('/Visit The Studio');
         await field('hide_from_navigation').press('Space');
-        await panel.locator('summary').press('Enter');
+        await panel.getByText('Search listing', {exact: true}).press('Enter');
+        assert.ok(await field('seo_title').isVisible());
+        assert.equal(await panel.locator('[data-website-tools][open]').count(), 0);
         await field('seo_title').fill('');
         await field('seo_description').fill('See our studio hours and directions.');
         assert.equal(await panel.locator('[data-page-result-title]').innerText(), 'Contact');
@@ -189,7 +191,9 @@ export function registerCanvasPageCases({test, fixture, mount, origin, publicOri
         await home.press('Space');
         assert.equal(await slug.inputValue(), '/our-studio');
         await home.press('Space');
-        await panel.locator('summary').press('Enter');
+        await panel.getByText('Search listing', {exact: true}).press('Enter');
+        assert.ok(await field('seo_title').isVisible());
+        assert.equal(await panel.locator('[data-website-tools][open]').count(), 0);
         for (const [width, height, font] of [[320, 568, 200], [768, 900, 100], [1200, 800, 200]]) {
             await page.setViewportSize({width, height});
             await page.evaluate(value => document.documentElement.style.fontSize = value + '%', font);
