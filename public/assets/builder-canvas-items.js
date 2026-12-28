@@ -31,7 +31,13 @@ function entryPicker(list) {
     const next = arrow('Next ' + noun, 1);
     const previous = arrow('Previous ' + noun, -1);
     picker.append(previous, select, next);
-    nav.append(footer, picker);
+    const editList = document.createElement('button');
+    editList.type = 'button';
+    editList.className = 'studio-button visual-edit-list';
+    editList.dataset.editList = '';
+    editList.textContent = 'Edit as a list';
+    editList.setAttribute('aria-haspopup', 'dialog');
+    nav.append(footer, picker, editList);
     list.before(nav);
     parent.classList.add('visual-item-editor');
     let entries = [];
