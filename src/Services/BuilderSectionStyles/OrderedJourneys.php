@@ -77,7 +77,11 @@ final class OrderedJourneys
 }
 
 /* Preparation reads down the first folio column, then the visit continues in the next. */
-.builder-process[data-layout="section-process-museum-visit-folio"] .builder-structured-list.row{gap:1.5rem}
+.builder-process[data-layout="section-process-museum-visit-folio"] .builder-structured-list.row{gap:1.5rem;container:process-folio / inline-size}
+@container process-folio (max-width:14rem){
+ .builder-process[data-layout="section-process-museum-visit-folio"] .builder-entry{grid-template-columns:minmax(0,1fr);row-gap:.5rem}
+ .builder-process[data-layout="section-process-museum-visit-folio"] .builder-entry::before{justify-self:start}
+}
 .builder-process[data-layout="section-process-museum-visit-folio"] .builder-entry{padding-block-start:1.25rem;border-block-start:1px solid currentColor}
 .builder-process[data-layout="section-process-museum-visit-folio"] .builder-entry::before{padding-block-end:.25rem;border-block-end:2px solid currentColor}
 .builder-process[data-layout="section-process-museum-visit-folio"] .builder-entry:is(:first-child,:nth-child(4)){border-block-start-width:3px}
