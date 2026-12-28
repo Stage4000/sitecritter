@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use App\SupportDesk\Desk;
 use App\SupportDesk\Schema;
+use App\SupportDesk\SupportError;
 
 final class SupportCommitFixture extends PDO
 {
@@ -18,6 +19,25 @@ final class SupportCommitFixture extends PDO
 }
 
 return [
+    'support failures distinguish an initial read from updates and uncertain writes' => static function (): void {
+        $welcome = SupportError::unavailableMessage('GET', 'workspaces');
+        test_assert_true(str_contains($welcome, 'Reload the page'));
+        test_assert_same(false, str_contains($welcome, 'operation ID'));
+        foreach (['bootstrap', 'inbox', 'messages', ''] as $action) {
+            $read = SupportError::unavailableMessage('GET', $action);
+            test_assert_true(str_contains($read, 'Try again'));
+            test_assert_same(false, str_contains($read, 'operation ID'));
+            test_assert_same(false, str_contains(strtolower($read), 'reload'));
+        }
+        foreach (['remember', 'revoke-device', 'revoke-other-devices'] as $action) {
+            test_assert_same('Device change could not be confirmed. Refresh your device list before trying again.',
+                SupportError::unavailableMessage('POST', $action));
+        }
+        foreach (['reply', 'update', 'workspaces'] as $action) {
+            test_assert_same('Request could not be confirmed. Retry using the same operation ID.',
+                SupportError::unavailableMessage('POST', $action));
+        }
+    },
     'support does not acknowledge an unconfirmed commit and retries only the same operation identity' => static function (): void {
         foreach ([false, true] as $committed) {
             $db = new SupportCommitFixture('sqlite::memory:');

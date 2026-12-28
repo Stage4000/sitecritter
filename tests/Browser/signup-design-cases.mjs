@@ -221,6 +221,41 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
         assert.ok(await page.getByRole('link', {name: 'Choose Starter'}).isVisible());
     });
 
+    test('Wedding florist preview keeps the story and steps together as readers open questions by keyboard', async t => {
+        const {page, requests} = await environment(t, {javascript: false, width: 320});
+        await page.goto(origin);
+        const [sample] = await Promise.all([
+            page.waitForEvent('popup'),
+            card(page, 'flowers').press('Enter')
+        ]);
+        await sample.waitForLoadState();
+        const photo = sample.locator('#section-flowers-content img');
+        await photo.scrollIntoViewIfNeeded();
+        assert.ok(await photo.getAttribute('alt'));
+        const steps = sample.locator('#section-flowers-process li');
+        const questions = sample.locator('#section-flowers-faq details');
+        const first = questions.first().locator('summary');
+        await first.press('Enter');
+        await questions.first().locator('.content-copy').waitFor({state: 'visible'});
+        await sample.keyboard.press('Tab');
+        assert.ok(await questions.nth(1).locator('summary').evaluate(node => document.activeElement === node));
+
+        for (const [width, columns] of [[320, 1], [768, 2], [1200, 4]]) {
+            await sample.setViewportSize({width, height: 820});
+            const positions = await steps.evaluateAll(items => items.map(item => item.getBoundingClientRect().left));
+            assert.equal(positions.length, 4);
+            assert.equal(new Set(positions).size, columns, 'Steps at ' + width);
+            const bounds = await questions.evaluateAll(items => items.map(item => item.getBoundingClientRect()));
+            assert.ok(bounds.every((box, i) => !i || box.top >= bounds[i - 1].bottom));
+            assert.ok(await questions.first().locator('.content-copy').isVisible());
+            await noOverflow(sample);
+        }
+        await first.press('Space');
+        assert.equal(await questions.first().locator('.content-copy').isVisible(), false);
+        await sample.close();
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Public design links work without scripts and the gallery is absent without a Builder plan', async t => {
         const {page, fixture} = await environment(t, {javascript: false, width: 320});
         await page.goto(origin);
