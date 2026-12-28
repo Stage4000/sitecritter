@@ -40,6 +40,22 @@ try{
     $pdo->exec(file_get_contents(dirname(__DIR__,2).'/migrations/083_operator_alert_triage.sql'));
     test_assert_true($before===$state());$pass('real083 is repeatable and direct owner/delegate reads make no writes or private projections');
 
+    $overview = $s->overview(2);
+    test_assert_same(8, $overview['open']);
+    test_assert_same(range(108, 101), array_column($overview['alerts'], 'id'));
+    test_assert_same(false, $overview['alerts'][0]['jobAvailable']);
+    test_assert_same('Service setup', $overview['alerts'][1]['jobLabel']);
+    test_assert_throws(fn() => $s->overview(3), DomainException::class);
+    $private($overview);
+    [$code, $headers, $body] = $f->dispatch('GET', '/admin');
+    test_assert_same(200, $code);
+    test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+    test_assert_true(str_contains($body, 'href="/admin/alerts/108"'));
+    test_assert_true(!str_contains($body, 'href="/admin/alerts/100"'));
+    test_assert_true(!str_contains($body, 'PRIVATE'));
+    test_assert_same($before, $state());
+    $pass('dashboard limits the latest alerts and keeps an independent redacted count without writes');
+
     $group = ['state'=>'open','severity'=>'error','source'=>'job:service.provision'];
     $queue = $s->listing(2, $group);
     $row = $s->detail(1, 104, $group);

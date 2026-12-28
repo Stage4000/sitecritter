@@ -13,7 +13,7 @@ async function reveal(locator) {
     }
 }
 
-export async function registerBuilderOwner(t, browser, root, origin, business) {
+export async function registerBuilderOwner(t, browser, root, origin, business, {entry = 'builder', withoutDomain = false} = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/builder-starter-journey.php')]);
     const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
     const completion = once(child, 'close');
@@ -36,7 +36,7 @@ export async function registerBuilderOwner(t, browser, root, origin, business) {
         assert.deepEqual(errors, []);
     });
     const base = '/services/10/builder';
-    await page.route('**/*', async route => {
+    await page.context().route('**/*', async route => {
         const req = route.request();
         const url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
@@ -69,8 +69,8 @@ export async function registerBuilderOwner(t, browser, root, origin, business) {
     await page.locator('form[action="/register"] button[type=submit]').click();
     await page.waitForURL('**/catalog?plan=1*');
     await page.getByText('Synthetic Builder Plan', {exact: false}).first().waitFor();
-    assert.equal((await call({activate: true})).status, 204);
-    await page.goto(origin + base);
+    assert.equal((await call({activate: true, without_domain: withoutDomain})).status, 204);
+    await page.goto(origin + ({dashboard: '/dashboard', website: '/services/10', builder: base})[entry]);
     return {page, call, base};
 }
 

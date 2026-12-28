@@ -258,7 +258,7 @@ export function registerPhotoColorCases({test, fixture, mount, origin, publicOri
                 const url = new URL(entry.name);
                 return url.pathname + url.search;
             }));
-            for (const asset of ['builder-canvas-page.js?v=11', 'builder-canvas-site.js?v=13',
+            for (const asset of ['builder-canvas-page.js?v=11', 'builder-canvas-site.js?v=1612-composed',
                 'builder-canvas-photo-colors.js?v=3', 'builder-canvas-photo-colors.css?v=2']) {
                 const path = '/assets/' + asset;
                 assert.deepEqual(graph.filter(url => url.split('?')[0] === path.split('?')[0]), [path]);
