@@ -161,6 +161,12 @@ test('Photo queue reviews local files and descriptions, then opens each confirme
     modules.openingReceipt();
     await receipt.getByRole('link', {name: 'View Market morning.webp in Media'}).click();
     await page.locator('#media-image-' + after.assets[1].id).waitFor();
+    // The selected image is server-rendered. Keep the fixture alive until the
+    // new library has loaded its queue and can accept another keyboard upload.
+    await page.getByRole('button', {name: 'Upload photos', exact: true}).press('Enter');
+    await choose.waitFor();
+    assert.equal(await choose.evaluate(el => el === document.activeElement), true);
+    assert.equal(await rows.count(), 0);
 });
 
 test('Photo queue stops on a lost response and retries only the unconfirmed files without duplicating storage', async t => {
