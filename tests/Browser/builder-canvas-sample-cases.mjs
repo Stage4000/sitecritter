@@ -41,6 +41,160 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
             find, loaded, preview, open, review, publish};
     }
 
+    test('Personalize protects checked and unchecked edits until the owner applies or discards them', async t => {
+        const {page, editor, ready, stack, writes, dialog, find, loaded, open} = await start(t, 390);
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await page.waitForURL(/\/builder\/pages\/\d+#design-\d+$/);
+        await ready();
+        const original = await stack();
+        const canLeave = () => page.evaluate(() => window.dispatchEvent(new Event('beforeunload', {cancelable: true})));
+        await open();
+        const heading = dialog.getByLabel('Heading', {exact: true});
+        assert.ok(await canLeave(), 'opening a saved page is clean');
+        await heading.fill('Riverside hideaway');
+        assert.equal(await canLeave(), false, 'unapplied text must survive a canceled navigation');
+        await loaded();
+        await heading.press('Control+s');
+        assert.ok(await focused(find('apply')));
+        assert.match(await find('note').innerText(), /apply.*save/i);
+        await find('review').press('Enter');
+        const included = find('items').getByRole('checkbox');
+        await included.press('Space');
+        await loaded();
+        assert.ok(await find('apply').isDisabled());
+        assert.equal(await canLeave(), false, 'unchecked suggestions are still recoverable here');
+        await included.press('Meta+s');
+        assert.ok(await focused(included));
+        await included.press('Space');
+        await loaded();
+        await page.keyboard.press('Escape');
+        assert.equal(await heading.inputValue(), 'Riverside hideaway');
+        await heading.press('Meta+s');
+        assert.ok(await focused(find('apply')));
+        await page.keyboard.press('Escape');
+        await find('continue').press('Control+s');
+        assert.ok(await focused(find('continue')));
+        await find('continue').press('Enter');
+        await dialog.getByRole('button', {name: 'Restore · Heading'}).press('Enter');
+        assert.ok(await canLeave(), 'restoring the last original field removes the warning');
+        await heading.fill('A second idea');
+        await heading.press('Escape');
+        await find('leave').press('Enter');
+        await dialog.waitFor({state: 'detached'});
+        assert.ok(await canLeave(), 'closing the review removes its warning');
+        assert.deepEqual(await stack(), original);
+        assert.equal(writes().length, 1, 'Save shortcuts in this dialog never write a page');
+    });
+
+    test('First release opens the remaining sample prices and confirmation on just the reviewed revision', async t => {
+        const {page, context, editor, ready, dialog, loaded, open, find, writes, call} = await start(t, 390);
+        await open();
+        await dialog.getByLabel('Heading', {exact: true}).fill('A weekend in the forest');
+        await loaded();
+        await find('apply').press('Enter');
+        await dialog.waitFor({state: 'detached'});
+        await ready();
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await page.waitForURL(/\/builder\/pages\/\d+#design-\d+$/);
+        await ready();
+        const saved = new URL(page.url()).pathname;
+        const revision = await page.locator('[name=access_revision]').inputValue();
+        await page.goto(origin + base + '/releases');
+        const hint = page.locator('.release-starter-review');
+        assert.equal(await hint.count(), 1, 'The first review should point to unedited prices and the form reply');
+        assert.match(await hint.innerText(), /prices.*form confirmation/is);
+        assert.doesNotMatch(await hint.innerText(), /\$145|A weekend in the forest/);
+        const shortcut = hint.getByRole('link', {name: /Personalize text/});
+        const url = await shortcut.getAttribute('href');
+        assert.equal(url, saved + '#design-1-samples-' + revision);
+        for (const [width, scale] of [[1440, 100], [768, 100], [390, 100], [320, 200]]) {
+            await page.setViewportSize({width, height: 760});
+            await page.evaluate(value => document.documentElement.style.fontSize = value + '%', scale);
+            await shortcut.focus();
+            assert.ok(await focused(shortcut));
+            assert.ok(await hint.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+                el.querySelector('a').getBoundingClientRect().height >= 44), 'guidance at ' + width);
+            assert.ok(await hint.evaluate(el => {
+                const range = document.createRange();
+                for (const item of el.querySelectorAll('strong,p,a')) {
+                    const text = item.firstChild;
+                    for (const word of text.data.matchAll(/\S+/g)) {
+                        range.setStart(text, word.index);
+                        range.setEnd(text, word.index + word[0].length);
+                        if (range.getClientRects().length !== 1) return false;
+                    }
+                }
+                return true;
+            }), 'no split words in release guidance at ' + width);
+        }
+        assert.equal(writes().length, 1);
+        const plain = await mount(t, call, {width: 320, js: false, dark: false});
+        const native = await plain.context.newPage();
+        await native.goto(origin + base + '/releases');
+        const link = native.locator('.release-starter-review a');
+        assert.equal(await link.getAttribute('href'), url);
+        const fallback = plain.context.waitForEvent('page');
+        await link.press('Enter');
+        const settings = await fallback;
+        await settings.locator('[data-builder-stack-fallback]').waitFor();
+        assert.match(await settings.locator('[data-builder-stack-fallback]').innerText(), /block content is preserved/);
+        assert.equal(new URL(settings.url()).pathname, saved);
+        assert.deepEqual(plain.unexpected, []);
+        assert.ok(plain.requests.every(request => request.method === 'GET'));
+        await settings.close();
+        await native.close();
+
+        const opening = context.waitForEvent('page');
+        await page.keyboard.press('Enter');
+        const tab = await opening;
+        tab.setDefaultTimeout(9500);
+        const review = tab.locator('.sample-review[open]');
+        const preview = review.locator('[data-sample-frame][aria-busy=false] iframe:visible');
+        await preview.waitFor();
+        assert.equal(await tab.evaluate(() => window.opener), null);
+        assert.equal(writes().length, 1);
+        await review.locator('[data-sample-priority]').press('Enter');
+        await review.getByLabel('Package 1 · Price', {exact: true}).fill('$180');
+        await review.getByLabel('Package 2 · Price', {exact: true}).fill('$240');
+        await review.locator('[data-sample-block]').selectOption('4');
+        const reply = 'We received your request. A stay is not confirmed yet.';
+        await review.getByLabel('After-submit message', {exact: true}).fill(reply);
+        await preview.waitFor();
+        await review.locator('[data-sample-apply]').press('Enter');
+        await review.waitFor({state: 'detached'});
+        await tab.locator('[data-canvas-save]').press('Enter');
+        await tab.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        assert.equal(writes().length, 2);
+        await tab.close();
+
+        // The original review is still open. Its shortcut must not redirect an
+        // edit into whatever has since taken the place of that saved draft.
+        await page.goto(origin + url);
+        const stale = page.locator('[data-canvas-error]').filter({hasText: /page changed/});
+        await stale.waitFor();
+        assert.equal(await editor.count(), 0);
+        await stale.getByRole('link', {name: 'Review the latest saved website'}).press('Enter');
+        await page.waitForURL(origin + base + '/releases');
+        assert.equal(await hint.count(), 0, 'No price or reply example remains');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        await page.getByRole('heading', {name: 'A weekend in the forest'}).waitFor();
+        assert.match(await page.locator('main').innerText(), /\$180[\s\S]*\$240/);
+        assert.doesNotMatch(await page.content(), /\$145|\$195|release-starter-review/);
+        const contact = page.locator('#contact');
+        await contact.locator('[name=name]').fill('Cedar Visitor');
+        await contact.locator('[name=email]').fill('visitor@example.test');
+        await contact.locator('[name=message]').fill('Is there space for two on Friday?');
+        await contact.locator('button').press('Enter');
+        await page.waitForURL(/forms\/submit/);
+        await page.getByText(reply, {exact: true}).waitFor();
+        assert.doesNotMatch(await page.content(), /send a quote and booking instructions/);
+        await page.goto(origin + '/services/10/forms');
+        await page.getByText('Cedar Visitor', {exact: true}).first().waitFor();
+    });
+
     test('Personalize starter text across opening, pricing and form with one undo, then publish exactly those edits', async t => {
         const {page, editor, call, before, ready, stack, writes, dialog, find, loaded, preview, open, review, trigger, publish} = await start(t);
         const initial = await stack();

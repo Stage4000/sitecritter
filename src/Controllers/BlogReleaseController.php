@@ -32,7 +32,19 @@ final class BlogReleaseController
         return $this->handle($request, true);
     }
 
-    private function handle(Request $request, bool $confirm): Response
+    /** @psalm-api Registered GET website change review. */
+    public function websiteChange(Request $request): Response
+    {
+        return $this->handle($request, false, true);
+    }
+
+    /** @psalm-api Registered POST website change confirmation. */
+    public function keepArticles(Request $request): Response
+    {
+        return $this->handle($request, true, true);
+    }
+
+    private function handle(Request $request, bool $confirm, bool $keep = false): Response
     {
         $release = new BlogCheckedPublication($this->app);
         try {
@@ -49,7 +61,10 @@ final class BlogReleaseController
             $customer = (int) $user['customer_id'];
             $actor = (int) $user['id'];
             $service = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            $article = filter_var($request->route('articleId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($keep && !$release->canGuideOwner($user)) {
+                return $this->unavailable();
+            }
+            $article = $keep ? null : filter_var($request->route('articleId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($service === false || $article === false || !$release->available($customer, $service)) {
                 return $this->unavailable();
             }
@@ -60,6 +75,9 @@ final class BlogReleaseController
             return new Response('The Blog release review is temporarily unavailable.', 503, ['Cache-Control' => 'private, no-store']);
         }
 
+        if ($article === null) {
+            return $this->reviewWebsiteChange($request, $confirm, $release, $customer, $service, $actor, $context);
+        }
         if(!$confirm && $request->input('photo')!==null) {
             $headers=['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','Referrer-Policy'=>'no-referrer'];
             try {
@@ -81,19 +99,7 @@ final class BlogReleaseController
             $target = null;
             $action = $request->bodyInput('release_action') ?? 'select';
             try {
-                $csrf = $request->bodyInput('_csrf');
-                if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
-                    throw new BlogConflict('Your session changed. Open a fresh review before confirming.');
-                }
-                $nonce = $request->bodyInput('approval');
-                if (!is_string($nonce) || !preg_match('/^[a-f0-9]{48}$/D', $nonce)) {
-                    throw new BlogConflict('Open a fresh review before confirming.');
-                }
-                $approval = self::storedApproval($_SESSION[self::REVIEWS][$nonce] ?? null, $binding);
-                if ($approval === null) {
-                    throw new BlogConflict('This review expired or the saved draft changed. Open a fresh review before confirming.');
-                }
-                unset($_SESSION[self::REVIEWS][$nonce]);
+                $approval = self::takeApproval($request, $binding);
                 $target = $approval['rollback'] ? $approval['id'] : null;
                 if ($approval['expires'] <= time()) {
                     throw new BlogConflict('This review expired. Open a fresh review before confirming.');
@@ -101,7 +107,7 @@ final class BlogReleaseController
                 if ($request->bodyInput('confirm') !== '1') {
                     throw new BlogConflict('Open a fresh review and check the confirmation box.');
                 }
-                if ($approval['action'] !== $action) {
+                if ($approval['action'] === 'keep' || $approval['action'] !== $action) {
                     throw new BlogConflict('Open a fresh review and confirm the action you want to take.');
                 }
                 if ($action === 'schedule') {
@@ -162,6 +168,75 @@ final class BlogReleaseController
     }
 
     /**
+     * Site-level approvals have a different binding from article reviews.
+     * @param array<mixed> $context
+     */
+    private function reviewWebsiteChange(Request $request, bool $confirm, BlogCheckedPublication $release,
+        int $customer, int $service, int $actor, array $context): Response
+    {
+        $binding = [$customer, $service, $actor];
+        $data = ['workspaceSection' => 'articles', 'workspaceArticleIndex' => false,
+            'approval' => null, 'candidate' => null, 'notice' => null];
+        $status = 200;
+        try {
+            if ($confirm) {
+                $approval = self::takeApproval($request, $binding);
+                if ($approval['action'] !== 'keep' || $approval['rollback'] || $approval['expires'] <= time()
+                    || $request->bodyInput('release_action') !== 'keep' || $request->bodyInput('confirm') !== '1') {
+                    throw new BlogConflict('Review the website change again and confirm you want to keep the selected articles.');
+                }
+                $release->confirmWebsiteChange($customer, $service, $actor, $approval['generation'], $approval['id']);
+                FlashMessages::add('success', 'Blog release selected with the same articles and photos. Your saved drafts are unchanged.');
+                return new Response('', 303, ['Cache-Control' => 'private, no-store',
+                    'Location' => '/services/' . $service . '/articles?check_release=1#article-selected-release']);
+            }
+            $review = $release->reviewWebsiteChange($customer, $service, $actor);
+            $data['candidate'] = $review['candidate'];
+            $now = time();
+            $reviews = array_filter((array) ($_SESSION[self::REVIEWS] ?? []), static fn (array $item): bool => $item['expires'] > $now);
+            $nonce = bin2hex(random_bytes(24));
+            $reviews[$nonce] = ['binding' => $binding, 'expires' => $now + self::REVIEW_SECONDS,
+                'generation' => $review['generation'], 'id' => $review['candidate']['id'], 'rollback' => false, 'action' => 'keep'];
+            $_SESSION[self::REVIEWS] = array_slice($reviews, -8, preserve_keys: true);
+            $data['approval'] = $nonce;
+        } catch (BlogConflict $error) {
+            $status = 409;
+            $data['notice'] = $error->getMessage();
+        } catch (DomainException) {
+            return $this->unavailable();
+        } catch (RuntimeException|JsonException) {
+            $status = 503;
+            $data['notice'] = 'The Blog selection could not be confirmed. Check the selected release before trying again.';
+        }
+        return new Response($this->app->view()->render('customer/blog-website-change', $context + $data), $status,
+            ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+    }
+
+    /**
+     * @param list<int> $binding
+     * @return array{expires:int,generation:int,id:string,rollback:bool,action:string,plan:mixed}
+     */
+    private static function takeApproval(Request $request, array $binding): array
+    {
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
+            throw new BlogConflict('Your session changed. Open a fresh review before confirming.');
+        }
+        $nonce = $request->bodyInput('approval');
+        if (!is_string($nonce) || !preg_match('/^[a-f0-9]{48}$/D', $nonce)) {
+            throw new BlogConflict('Open a fresh review before confirming.');
+        }
+        $reviews = (array) ($_SESSION[self::REVIEWS] ?? []);
+        $approval = self::storedApproval($reviews[$nonce] ?? null, $binding);
+        if ($approval === null) {
+            throw new BlogConflict('This review expired or the saved draft changed. Open a fresh review before confirming.');
+        }
+        unset($reviews[$nonce]);
+        $_SESSION[self::REVIEWS] = $reviews;
+        return $approval;
+    }
+
+    /**
      * @param list<int> $binding
      * @return array{expires:int,generation:int,id:string,rollback:bool,action:string,plan:mixed}|null
      */
@@ -170,11 +245,12 @@ final class BlogReleaseController
         if (!is_array($record) || ($record['binding'] ?? null) !== $binding
             || !is_int($record['expires'] ?? null) || !is_int($record['generation'] ?? null)
             || !is_string($record['id'] ?? null) || !is_bool($record['rollback'] ?? null)
-            || !in_array($record['action'] ?? 'select', ['select', 'schedule'], true)) {
+            || !is_string($record['action'] ?? 'select')
+            || !in_array($record['action'] ?? 'select', ['select', 'schedule', 'keep'], true)) {
             return null;
         }
         return ['expires' => $record['expires'], 'generation' => $record['generation'], 'id' => $record['id'],
-            'rollback' => $record['rollback'], 'action' => ($record['action'] ?? 'select') === 'schedule' ? 'schedule' : 'select',
+            'rollback' => $record['rollback'], 'action' => (string) ($record['action'] ?? 'select'),
             'plan' => $record['plan'] ?? null];
     }
 

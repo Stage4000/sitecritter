@@ -46,6 +46,7 @@ for (const width of [390, 1440]) {
             const [code] = await completion;
             await browser?.close();
             assert.equal(code, 0, errors);
+            assert.doesNotMatch(errors, /(?:Warning|Fatal error|Notice):/);
         });
 
         function request(input) {
@@ -78,6 +79,12 @@ for (const width of [390, 1440]) {
             if (url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
             if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appStyles });
             if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
+            if (/^\/assets\/builder-(?:release-pages|website-preview)\.css$/.test(url.pathname)) {
+                return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+            }
+            if (/^\/assets\/(?:scenes\/[\w-]+|sitecritter-guide-mascot)\.webp$/.test(url.pathname)) {
+                return route.fulfill({contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+            }
             if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
             if (url.pathname === '/uploads/service-10/photo.png') return route.fulfill({ status: 204 });
             if (url.pathname.startsWith('/blog/')) {
@@ -88,13 +95,14 @@ for (const width of [390, 1440]) {
                 return route.fulfill({ contentType: suffix ? 'text/html' : 'image/png', body: Buffer.from(encoded, 'base64') });
             }
             const method = nativeRequest.method();
-            assert.match(url.pathname, /^\/services\/10\/(articles(?:\/[1-9][0-9]*\/(preview|release))?|builder\/blog-layout)$/);
+            assert.match(url.pathname, /^\/services\/10\/(articles(?:\/website-change|\/[1-9][0-9]*\/(preview|release))?|builder\/(?:blog-layout|releases))$/);
             const response = await request({ op: 'route', method, path: url.pathname,
                 query: Object.fromEntries(url.searchParams), form: Object.fromEntries(new URLSearchParams(nativeRequest.postData() || '')) });
             if (method === 'POST') posts.push(response.status);
             if (response.headers.Location) {
                 assert.equal(response.status, 303);
-                assert.equal(response.headers.Location, url.pathname);
+                assert.equal(response.headers.Location, url.pathname.endsWith('/website-change')
+                    ? '/services/10/articles?check_release=1#article-selected-release' : url.pathname);
                 // Keep the real 303 evidence and intercept the browser's next navigation too.
                 return route.fulfill({ status: 200, contentType: 'text/html', headers: { refresh: `0; url=${origin}${response.headers.Location}` }, body: '' });
             }
@@ -124,6 +132,8 @@ for (const width of [390, 1440]) {
             await main.getByRole('status').filter({ hasText: nextMessage }).waitFor();
         }
 
+        await page.goto(origin + '/services/10/builder/releases');
+        assert.equal(await main.getByRole('link', {name: /Check Blog release/}).count(), 0);
         await openReview(first);
         const prepared = main.getByRole('region', { name: 'Prepared release' });
         assert.match(await prepared.innerText(), /Spring notes.*Article version 1/);
@@ -301,6 +311,108 @@ for (const width of [390, 1440]) {
         await page.keyboard.press('Enter');
         await main.getByRole('heading', { name: 'Spring notes', exact: true }).waitFor();
         await main.getByRole('region', { name: 'More in Field notes', exact: true }).getByRole('link', { name: 'Scheduled story', exact: true }).waitFor();
+        await checkWebsiteChange({page, main, context, request, posts});
+        await keepArticles({page, main, first, request, posts});
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     });
+}
+
+// Continue with the same selected multi-article Blog. No script, provider or automatic reapproval.
+async function checkWebsiteChange({page, main, context, request, posts}) {
+    const start = posts.length;
+    const release = origin + '/services/10/builder/releases';
+    const path = '/services/10/articles?check_release=1#article-selected-release';
+    await page.goto(release);
+    const handoff = main.getByRole('link', {name: 'Check Blog release (new tab)'});
+    assert.equal(await handoff.getAttribute('href'), path);
+    assert.match(await main.innerText(), /Your Blog has a separate release/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await tabTo(page, main.getByRole('link', {name: 'Review checked release', exact: true}));
+    await page.keyboard.press('Enter');
+    await page.waitForURL(release + '#checked-release-confirmation');
+    const approve = main.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+    await tabTo(page, approve);
+    await page.keyboard.press('Space');
+    assert.equal(await approve.isChecked(), true);
+    await tabTo(page, main.getByRole('button', {name: 'Publish checked release'}));
+    await page.keyboard.press('Enter');
+    await main.getByRole('heading', {name: 'Next, check your Blog'}).waitFor();
+    assert.deepEqual(posts.slice(start), [200]);
+    const held = await request({op: 'delivery'});
+    assert.ok(held.files['index.html']);
+    assert.equal(held.files['blog/spring-notes/index.html'], undefined);
+
+    await tabTo(page, handoff);
+    const [library] = await Promise.all([context.waitForEvent('page'), page.keyboard.press('Enter')]);
+    library.setDefaultTimeout(8000);
+    const comparison = library.getByRole('region', {name: 'Selected Blog release'});
+    await comparison.getByText('Blog delivery is paused.', {exact: true}).waitFor();
+    assert.equal(library.url(), origin + path);
+    assert.equal(await library.evaluate(() => window.opener === null && document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(page.url(), release);
+    const review = library.getByRole('link', {name: 'Review Blog release: Spring notes'});
+    await tabTo(library, review);
+    await library.keyboard.press('Enter');
+    await library.getByRole('heading', {name: 'Review Blog release', exact: true}).waitFor();
+    assert.match(await library.getByRole('main').innerText(), /Held because the selected website release changed/);
+    assert.deepEqual(await request({op: 'delivery'}), held);
+    assert.deepEqual(posts.slice(start), [200]);
+
+    await tabTo(library, library.getByRole('main').getByRole('checkbox'));
+    await library.keyboard.press('Space');
+    await tabTo(library, library.getByRole('button', {name: 'Select checked release'}));
+    await library.keyboard.press('Enter');
+    await library.getByRole('status').filter({hasText: 'Checked Blog release selected.'}).waitFor();
+    assert.deepEqual(posts.slice(start), [200, 303]);
+    await library.goto(origin + path);
+    await comparison.getByText(/Counts cover/).waitFor();
+    assert.equal(await library.getByText('Blog delivery is paused.').count(), 0);
+    await library.goto(origin + '/blog/spring-notes/');
+    await library.getByRole('heading', {name: 'Spring notes', exact: true}).waitFor();
+    await library.getByRole('link', {name: 'Scheduled story', exact: true}).waitFor();
+}
+
+async function keepArticles({page, main, first, request, posts}) {
+    const before = await request({op: 'delivery'});
+    const start = posts.length;
+    const path = '/services/10/articles?check_release=1#article-selected-release';
+    await request({op: 'draft', article: first, title: 'Unapproved text', body: 'Private diary', revision: 1});
+    await request({op: 'remove-image'});
+    await request({op: 'website-settings', name: 'Autumn Harbor', accent: '#035', footer: 'Harbor in October'});
+    await request({op: 'publish-builder'});
+    await page.bringToFront();
+    await page.goto(origin + path);
+    const comparison = main.getByRole('region', {name: 'Selected Blog release'});
+    const link = comparison.getByRole('link', {name: 'Review with approved articles'});
+    await tabTo(page, link);
+    await page.keyboard.press('Enter');
+    await main.getByRole('heading', {name: 'Review with approved articles'}).waitFor();
+    const list = main.getByRole('region', {name: 'What stays'});
+    assert.match(await list.innerText(), /Spring notes.*Version 1/);
+    assert.match(await list.innerText(), /Scheduled story.*Version 1/);
+    assert.doesNotMatch(await main.innerText(), /Unapproved text|Private diary|Summer notes/);
+    assert.match(await main.getByRole('region', {name: 'From the selected website'}).innerText(), /Harbor in October/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal((await request({op: 'delivery'})).files['blog/index.html'], undefined);
+    assert.equal(posts.length, start);
+
+    const confirm = main.getByRole('checkbox', {name: /I approve this Blog release/});
+    await tabTo(page, confirm);
+    await page.keyboard.press('Space');
+    const keep = main.getByRole('button', {name: 'Keep approved articles'});
+    await tabTo(page, keep);
+    assert.ok((await keep.boundingBox()).height >= 44);
+    await page.keyboard.press('Enter');
+    await comparison.getByText(/Counts cover/).waitFor();
+    assert.equal(page.url(), origin + path);
+    assert.deepEqual(posts.slice(start), [303]);
+    assert.match(await main.innerText(), /The saved draft is version 2/);
+    const after = await request({op: 'delivery'});
+    const photos = Object.keys(before.files).filter(file => file.startsWith('blog/') && file.endsWith('.png'));
+    assert.ok(photos.length > 0);
+    for (const path of photos) assert.equal(after.files[path], before.files[path]);
+    await page.goto(origin + '/blog/spring-notes/');
+    await main.getByRole('heading', {name: 'Spring notes', exact: true}).waitFor();
+    assert.doesNotMatch(await main.innerText(), /Unapproved text|Private diary/);
+    assert.equal(await page.getByRole('contentinfo').innerText(), 'Harbor in October');
 }

@@ -36,7 +36,7 @@ return [
         $action = '/services/17#ssl';
         foreach ([
             ['id' => '17a'], ['id' => 0], ['status' => 'suspended'], ['status' => 'queued'],
-            ['parent_hold_service_id' => 3], ['billing_status' => 'overdue'], ['builder_enabled' => 0],
+            ['parent_hold_service_id' => 3], ['suspension_reason' => 'Held'], ['billing_status' => 'overdue'], ['builder_enabled' => 0],
             ['service_type' => 'email_service'], ['dashboard_domains' => []], ['website' => null],
             ['onboarding' => 'unavailable'], ['onboarding' => ['next_step' => false]],
         ] as $change) {
@@ -75,7 +75,7 @@ return [
             test_assert_true(!DashboardDesignTarget::canReviewOrderSample($pending, $stage));
         }
         foreach ([
-            ['service_type' => 'email_service'], ['builder_enabled' => 0], ['parent_hold_service_id' => 4],
+            ['service_type' => 'email_service'], ['builder_enabled' => 0], ['parent_hold_service_id' => 4], ['suspension_reason' => 'Held'],
             ['id' => '17a'], ['status' => 'suspended'], ['website' => $emptySite['website']],
         ] as $change) {
             test_assert_true(!DashboardDesignTarget::canReviewOrderSample($change + $pending, 'payment'));

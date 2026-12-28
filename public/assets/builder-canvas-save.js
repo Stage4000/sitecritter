@@ -1,6 +1,8 @@
+import {openLocalText} from './builder-canvas-local-text.js?v=1';
+
 // The form owns validation, the request, its receipt and the leave guard.
 // The visual editor reflects those decisions even if it opens mid-request.
-export function connectCanvasSave({form, dialog, close, commit, signal, missing, reviewInvalid}) {
+export function connectCanvasSave({form, dialog, payload, read, close, commit, signal, missing, reviewInvalid}) {
     const submit = form.querySelector('#builder-save-button');
     const status = form.querySelector('#builder-save-status');
     const feedback = form.querySelector('#builder-draft-feedback');
@@ -10,6 +12,12 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing,
     const issue = dialog.querySelector('[data-canvas-save-issue]');
     const message = dialog.querySelector('[data-canvas-save-message]');
     const review = dialog.querySelector('[data-canvas-review-save]');
+    const copyLocal = dialog.querySelector('[data-canvas-copy-local]');
+    copyLocal.addEventListener('click', () => {
+        if (signal.aborted || !snapshot().paused) return;
+        commit();
+        openLocalText({dialog, payload, read, signal});
+    }, {signal});
     let typing = false;
 
     function save() {
@@ -84,6 +92,7 @@ export function connectCanvasSave({form, dialog, close, commit, signal, missing,
         state.dataset.state = kind;
         announce(state, label);
 
+        copyLocal.hidden = !paused;
         issue.hidden = !paused && !rejected;
         if (!issue.hidden) {
             const reason = notice?.querySelector('[data-draft-errors] li span')

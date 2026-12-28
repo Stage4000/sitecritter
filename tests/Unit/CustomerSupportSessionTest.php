@@ -122,6 +122,8 @@ $fixture = static function (callable $exercise): void {
         INSERT INTO plans VALUES (1,'Test plan',1,1);
         CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, name TEXT, status TEXT, service_type TEXT, billing_status TEXT);
         INSERT INTO services VALUES (7,100,1,'Allowed website','active','website_hosting','paid'), (8,200,1,'Foreign website','active','website_hosting','paid');
+        ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
+        ALTER TABLE services ADD COLUMN suspension_reason TEXT;
         CREATE TABLE websites (id INTEGER PRIMARY KEY, service_id INTEGER, builder_enrolled INTEGER);
         INSERT INTO websites VALUES (70,7,1),(80,8,1);
         CREATE TABLE website_pages (id INTEGER PRIMARY KEY, website_id INTEGER, title TEXT, slug TEXT, is_homepage INTEGER,
@@ -196,6 +198,7 @@ return [
             test_assert_same(403, $part($request($app, 'POST', '/admin/customers/200/support/start', $start), 'status'));
             test_assert_same('/dashboard', $part($request($app, 'POST', '/admin/customers/100/support/start', $start), 'headers')['Location']);
             test_assert_same(1, $_SESSION['auth_user_id']);
+            $app->db()->pdo()->exec("UPDATE services SET suspension_reason = 'internal record only' WHERE id = 7");
             $dashboard = $app->router()->dispatch(new Request('GET', '/dashboard', [
                 'service_search' => 'Other', 'website_status' => 'active',
             ], [], '', []), $app);
@@ -205,6 +208,11 @@ return [
             test_assert_same('private, no-store, max-age=0', $part($dashboard, 'headers')['Cache-Control']);
             test_assert_same(true, $app->rendered['inCustomerSupport']);
             test_assert_same(['Allowed website'], array_column($app->rendered['services'], 'name'));
+            $site = $app->rendered['services'][0];
+            test_assert_same(1, (int) $site['recorded_website_hold']);
+            test_assert_same('on_hold', (new App\Services\SiteHealthChecklist())->displayStatus($site));
+            test_assert_same('active', $site['status']);
+            test_assert_true(!array_key_exists('suspension_reason', $site) && !array_key_exists('parent_hold_service_id', $site));
             test_assert_same([], $app->rendered['invoices']);
             test_assert_same(false, $app->auth()->inCustomerSupport());
             test_assert_same(200, $part($request($app, 'GET', '/support/services/7'), 'status'));

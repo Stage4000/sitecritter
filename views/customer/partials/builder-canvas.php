@@ -4,7 +4,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
 ?>
 <template data-canvas-dialog data-header-active="<?= !empty($website['theme']['site_header']) ? 'true' : 'false' ?>"
           data-footer-active="<?= !empty($website['theme']['site_footer']) ? 'true' : 'false' ?>">
-    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=6">
+    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=7">
     <link rel="stylesheet" href="/assets/builder-share-card.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=1">
@@ -19,7 +19,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-selection-list.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-try.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-place.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=4">
+    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=4">
     <link rel="stylesheet" href="/assets/builder-canvas-media.css?v=1">
@@ -27,15 +27,15 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-style-match.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=contact-retry-focus-3">
-    <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-setting-index.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=4">
+    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=2">
-    <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=2">
-    <link rel="stylesheet" href="/assets/builder-canvas-finder.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-canvas-finder.css?v=2">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=4">
     <template data-page-destinations>
         <?php foreach (($page_destinations ?? []) as $destinationPath => $destinationLabel): ?>
@@ -76,6 +76,31 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
             <div data-canvas-save-issue hidden>
                 <span role="alert" data-canvas-save-message></span>
                 <button type="button" data-canvas-review-save>Review in page editor</button>
+                <button type="button" data-canvas-copy-local aria-haspopup="dialog" hidden>Copy local text</button>
+                <template data-local-text-template>
+                    <dialog class="canvas-local-text" aria-labelledby="local-text-title" aria-describedby="local-text-description">
+                        <header>
+                            <h2 id="local-text-title" class="h5 mb-0">Text from this tab</h2>
+                            <button type="button" class="btn btn-outline-secondary" data-text-close>Close</button>
+                        </header>
+                        <p id="local-text-description">Keep this tab open. Copy a passage, then choose Review in page editor to compare versions. Links, photos and layout stay here.</p>
+                        <div data-text-fields>
+                            <div class="local-text-pickers">
+                                <label>Block<select class="form-select" data-text-section></select></label>
+                                <label>Passage<select class="form-select" data-text-passage></select></label>
+                            </div>
+                            <label>Your text<textarea class="form-control" readonly dir="auto" rows="4" spellcheck="false"></textarea></label>
+                            <div class="local-text-actions">
+                                <button type="button" class="btn" data-text-copy>
+                                    <svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></svg>
+                                    Copy text
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" data-text-select>Select text</button>
+                            </div>
+                        </div>
+                        <p role="status" class="small mt-2 mb-0"></p>
+                    </dialog>
+                </template>
             </div>
         </header>
         <div class="visual-workspace">

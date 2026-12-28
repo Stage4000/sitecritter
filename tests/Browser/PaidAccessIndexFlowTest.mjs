@@ -37,6 +37,11 @@ for (const [width, theme, zoom] of [[320, 'dark', 2], [768, 'light', 1], [1200, 
     test(`paid-access tasks, draft state and keyboard links at ${width}px ${theme}`, async t => {
         const page = await open(t, 'populated', width, theme);
         if (zoom !== 1) await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        const tools = page.getByRole('link', {name: 'Back to website tools', exact: true});
+        assert.equal(await tools.getAttribute('href'), '/services/10#site-content-hub-heading');
+        assert.ok((await tools.boundingBox()).height >= 44);
+        await page.keyboard.press('Tab');
+        assert.ok(await tools.evaluate(node => document.activeElement === node));
         const cards = page.locator('.paid-access-task');
         assert.equal(await cards.count(), 4);
         assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => new URL(node.href).pathname + new URL(node.href).hash)), [

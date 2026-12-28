@@ -20,6 +20,26 @@
     overscroll-behavior: contain;
     box-shadow: 0 20px 60px #0002;
 }
+.image-review [data-images-leave] {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(25rem, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: clamp(12px, 4vw, 24px);
+    border: var(--canvas-rule);
+    border-radius: 1rem;
+    color: var(--studio-ink);
+    background: var(--studio-surface);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding: .5rem;
+}
+.image-review [data-images-leave][open] { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.image-review [data-images-leave] h3 { font-size: 1.125rem; font-weight: 680; line-height: 1.2; }
+.image-review [data-images-leave] p { margin-bottom: 4px; line-height: 1.4; }
+.image-review [data-images-leave] button { padding: .4em .5em; white-space: normal; overflow-wrap: anywhere; }
+.image-review [data-images-leave]::backdrop,
 .image-review::backdrop { background: rgb(14 15 21 / 55%); }
 .image-review[open] {
     display: grid;

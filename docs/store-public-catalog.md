@@ -42,6 +42,12 @@ plain text with its approved items, option names, quantities and merchandise
 subtotal. It carries no checkout, shopper data or order; the download is
 refused if the approved catalog revision changes.
 
+Each estimate line links back to the relevant option or quantity. **Update list**
+recalculates using every current field. **Remove** omits the selected product
+and its option from that calculation, including any edits to other lines.
+Submitting with Enter still calculates the list. The download reflects the
+resulting quantities, with no removal command or hidden shopper identifier.
+
 The form carries the current public revision and only catalog item/option
 IDs and quantities. It has no name, contact, account or payment inputs;
 there is no server-side cart or intent record. Refreshing an estimate

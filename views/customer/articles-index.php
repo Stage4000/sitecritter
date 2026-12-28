@@ -8,6 +8,7 @@ if (($template ?? null) === 'customer/articles-index' && isset($scope) && $scope
     [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceOfferIndex', 'workspaceProductsIndex');
     [$articles, $articlePlans, $before, $nextBefore, $notice] = $scope('articles', 'articlePlans', 'before', 'nextBefore', 'notice');
     [$titleSearch, $topic, $savedTopics, $savedTopicsLimited] = $scope('titleSearch', 'topic', 'savedTopics', 'savedTopicsLimited');
+    [$canReviewAfterChange] = $scope('canReviewAfterChange');
     [$selectedBlogState, $selectedBlogVersions, $releaseCounts, $releaseFilter, $requestedReleaseFilter] = $scope('selectedBlogState', 'selectedBlogVersions', 'releaseCounts', 'releaseFilter', 'requestedReleaseFilter');
 }
 $articlesPath = '/services/' . (int) $service['id'] . '/articles';
@@ -162,6 +163,10 @@ $releaseTogglePath = $libraryPath($criteria + ['before' => $before, 'check_relea
                         aria-label="Edit draft: <?= e($draftTitle) ?>">Edit draft</a>
                     <a class="site-link" href="<?= e($draftPath . '/preview' . $previewQuery) ?>"
                         aria-label="Preview saved draft: <?= e($draftTitle) ?>">Preview saved draft</a>
+                    <?php if ($canReviewAfterChange ?? false): ?>
+                        <a class="site-link" href="<?= e($draftPath . '/release') ?>"
+                            aria-label="Review Blog release: <?= e($draftTitle) ?>">Review Blog release</a>
+                    <?php endif; ?>
                 </div>
                 <?php if (isset($articlePlans[(int)$item['id']])): ?>
                     <?php $savedPlan = $articlePlans[(int)$item['id']]; ?>

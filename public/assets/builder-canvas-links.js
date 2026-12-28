@@ -105,7 +105,7 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
         } else if (kind === 'page') {
             const selected = list.querySelector('input:checked');
             pending = selected?.value || '';
-            help.textContent = !choices.length ? 'No other saved pages or contact form yet. Try a web address instead.'
+            help.textContent = !choices.length ? 'No page or form available here. Try another link type.'
                 : !list.childElementCount ? 'No matches. Try a different name or page address.'
                 : list.childElementCount + (list.childElementCount === 1 ? ' destination' : ' destinations');
         } else {

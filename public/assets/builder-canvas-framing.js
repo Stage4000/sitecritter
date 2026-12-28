@@ -1,6 +1,6 @@
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
 import {placementImage} from './builder-canvas-image-placements.js?v=2';
-import {focusControl} from './builder-canvas-photos.js?v=6';
+import {focusControl} from './builder-canvas-photos.js?v=7';
 
 // Keep the actual image box, including the layout's fit, mask and default
 // position. Scale the whole viewport only after the browser has laid it out.

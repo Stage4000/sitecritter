@@ -124,6 +124,10 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
             command = 'back';
             text = 'Back to editing';
             detail = 'Members-only pages are available for owner preview. They cannot be published here.';
+        } else if (path && review.hasAttribute('data-check-domain')) {
+            detail = 'Connect a domain before previewing the whole website. You can still preview this page and save edits.';
+        } else if (path && review.hasAttribute('data-check-address')) {
+            detail = 'We can’t confirm the publishing address for a full website preview. You can still preview this page and save edits.';
         } else if (path) {
             detail = 'Next, check all saved pages and links together. You’ll approve the release separately.';
         } else if (saved) {
@@ -152,6 +156,19 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         panel.scrollTop = 0;
         close.focus({preventScroll: true});
     }
+
+    // Firefox can leave most of a tall, partly visible control below the
+    // dialog edge when focus advances at large text sizes. Scroll only this
+    // dialog, and leave pointer activation and the page underneath alone.
+    panel.addEventListener('focusin', event => {
+        const control = event.target;
+        if (!control.matches('a,button,summary') || control.matches(':active')) return;
+        const viewport = panel.getBoundingClientRect();
+        const box = control.getBoundingClientRect();
+        const gap = 6;
+        if (box.top >= viewport.top + gap && box.bottom <= viewport.bottom - gap) return;
+        panel.scrollTop += box.top + box.height / 2 - viewport.top - viewport.height / 2;
+    }, {signal});
 
     action.addEventListener('click', () => {
         const command = action.dataset.command;

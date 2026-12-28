@@ -358,6 +358,32 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             await editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key);
             assert.equal(await page.locator('main [data-builder-block]').count(), 5);
             assert.equal(await page.locator('main form').count(), 1);
+            if (key === 'portraits') {
+                // The edited, three-line title must not give the shorter lead
+                // an equally tall empty row between the photo and its caption.
+                const hero = page.locator('main .hero[data-layout="hero-captioned-reference"]');
+                for (const width of [960, 1200, 1440]) {
+                    await page.setViewportSize({width, height: 900});
+                    const bounds = await hero.evaluate(root => {
+                        const shell = root.querySelector('.shell.row');
+                        const box = name => root.querySelector(name).getBoundingClientRect();
+                        const photo = box('.hero-image img'), copy = box('.content-copy');
+                        const heading = box('h1'), lead = box('.lead'), action = box('.button');
+                        return {
+                            gap: parseFloat(getComputedStyle(shell).rowGap),
+                            separation: copy.top - photo.bottom,
+                            titleGap: lead.top - heading.bottom,
+                            columns: photo.right <= heading.left && copy.right <= lead.left,
+                            closesBoth: action.top >= Math.max(lead.bottom, copy.bottom)
+                                && action.left <= photo.left + 1 && action.right >= heading.right - 1,
+                        };
+                    });
+                    assert.ok(bounds.columns && bounds.closesBoth, 'Portrait column layout at ' + width);
+                    assert.ok(bounds.titleGap >= 0, 'Portrait heading and lead overlap at ' + width);
+                    assert.ok(bounds.separation >= 0 && bounds.separation <= 2 * bounds.gap,
+                        'Detached portrait caption at ' + width + ' / ' + JSON.stringify(bounds));
+                }
+            }
             if (key === 'flowers') {
                 // Each complete row spans the published grid. The fourth step
                 // stands alone on a phone and shares its row on wider screens.
@@ -535,6 +561,39 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await page.locator('form').count(), 0);
         if (property) assert.deepEqual(await courtyardSections(page), property);
         await page.goto(origin + base + '/releases');
+        if (key === 'courtyard') {
+            const size = page.locator('details.release-size');
+            const toggle = size.locator('summary');
+            await toggle.press('Enter');
+            const meter = size.getByRole('meter', {name: 'Space used in this release'});
+            await meter.waitFor();
+            assert.equal(await meter.getAttribute('max'), '6291456');
+            const total = Number(await meter.getAttribute('value'));
+            assert.ok(total > 1011328 && total <= 6291456);
+            const kb = Math.floor((6291456 - total) / 1000).toLocaleString('en-US');
+            assert.equal(await toggle.textContent(), 'Release size · ' + kb + ' KB left');
+            assert.deepEqual(await size.locator('dd').allTextContents(), [
+                '1,011,328 bytes', (total - 1011328).toLocaleString('en-US') + ' bytes',
+            ]);
+            assert.match(await size.innerText(), /largest image uses 571,810 bytes/);
+            const original = page.viewportSize();
+            for (const width of [320, 768, 1440]) {
+                await page.setViewportSize({width, height: 810});
+                await page.evaluate(zoom => document.documentElement.style.fontSize = zoom, width === 320 ? '200%' : '100%');
+                assert.ok(await size.evaluate(box => box.scrollWidth <= box.clientWidth && box.getBoundingClientRect().right <= innerWidth));
+                assert.ok(await size.locator('dd').evaluateAll(amounts => amounts.every(el => {
+                    const range = document.createRange();
+                    range.setStart(el.firstChild, 0);
+                    range.setEnd(el.firstChild, el.textContent.indexOf(' '));
+                    return range.getClientRects().length === 1;
+                })), 'each byte count stays on one line');
+            }
+            await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+            await page.setViewportSize(original);
+            await toggle.press('Space');
+            assert.equal(await meter.isVisible(), false);
+            assert.equal(await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).isChecked(), false);
+        }
         await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
         await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
         await page.getByRole('status').waitFor();

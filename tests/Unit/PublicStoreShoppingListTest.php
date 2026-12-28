@@ -71,6 +71,43 @@ return [
             test_assert_same($before,[$f->rows('store_catalog_publications'), $f->rows('store_catalog_publication_media'), $f->rows('audit_logs')]);
         } finally { $f->close(); }
     },
+    'Removing a public estimate line preserves other edits and never accepts another revision or invisible product' => static function (): void {
+        $f = new StoreCatalogPublicationFixture();
+        try {
+            $public = $f->publish([100, 102]);
+            $path = '/store/' . $public['key'] . '/list';
+            $version = (string) $f->service()->publicCatalog($public['key'])['publication']['revision'];
+            $f->actor = null;
+            $before = [$f->rows('store_catalog_publications'), $f->rows('audit_logs')];
+            $input = ['version' => $version, 'qty' => [100 => '4', 102 => '2'], 'choice' => [100 => '200']];
+            $get = static fn (array $extra): array => $f->dispatch('GET', $path, [], $extra + $input);
+            [$status, $headers, $body] = $get(['remove' => '102']);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+            test_assert_true(str_contains($body, 'Merchandise subtotal: 49.36 USD'));
+            test_assert_true(str_contains($body, 'Quantity: 4 · Option &lt;200&gt;'));
+            test_assert_true(str_contains($body, 'href="#choice-100"'));
+            test_assert_true(!str_contains($body, 'name="remove" value="102"'));
+            test_assert_true(!str_contains($body, 'qty%5B102%5D'));
+            [$status, , $noOption] = $get(['remove' => '100']);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($noOption, 'Merchandise subtotal: 199999999.98 USD'));
+            test_assert_true(!str_contains($noOption, 'value="200" selected'));
+            test_assert_true(str_contains($noOption, 'href="#qty-102"'));
+            foreach (['', '0', '0100', '101', '-1', '100.0', ['100'], str_repeat('9', 19)] as $invalid) {
+                test_assert_same(422, $get(['remove' => $invalid])[0]);
+            }
+            test_assert_same(422, $get(['remove' => '102', 'qty' => [100 => '1']])[0]);
+            test_assert_same(422, $get(['remove' => '100', 'choice' => [100 => '9999']])[0]);
+            test_assert_same(422, $get(['remove' => '102', 'qty' => [102 => '100']])[0]);
+            test_assert_same(422, $get(['remove' => '102', 'download' => '1'])[0]);
+            test_assert_same(409, $get(['remove' => '102', 'version' => '0'])[0]);
+            test_assert_same(0, $f->identityRefreshes);
+            test_assert_same($before, [$f->rows('store_catalog_publications'), $f->rows('audit_logs')]);
+        } finally {
+            $f->close();
+        }
+    },
     'public shopping list retains valid choices on a missing option, refuses invalid and foreign input, and fences stale revisions' => static function (): void {
         $f = new StoreCatalogPublicationFixture();
         try {

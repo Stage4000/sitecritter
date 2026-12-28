@@ -76,7 +76,14 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
     function shortcuts(event) {
         event.stopPropagation();
         if (event.isComposing || event.defaultPrevented) return;
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+            if (!discard.hidden || !edits.size || apply.disabled) return;
+            note.textContent = excluded.size
+                ? 'Apply the selected edits first. Then save the page.'
+                : 'Apply these edits first. Then save the page.';
+            apply.focus();
+        }
         if (event.key === 'Escape') {
             event.preventDefault();
             back();
@@ -388,6 +395,13 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
     find('leave').addEventListener('click', close);
     panel.addEventListener('keydown', shortcuts);
     panel.addEventListener('cancel', event => { event.preventDefault(); event.stopPropagation(); back(); });
+    // Until Apply these edits live only in the dialog. A temporarily
+    // unchecked suggestion can still be brought back in Review edits.
+    window.addEventListener('beforeunload', event => {
+        if (!edits.size && !excluded.size) return;
+        event.preventDefault();
+        event.returnValue = '';
+    }, {signal: controller.signal});
     signal.addEventListener('abort', close, {once: true});
     observer.observe(form, {attributes: true, attributeFilter: ['aria-busy', 'data-draft-paused']});
     progress.max = fields.length;

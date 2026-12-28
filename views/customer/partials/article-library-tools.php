@@ -85,14 +85,26 @@
         <?php else: ?>
             <?php if ($selectedBlogState === 'none'): ?>
                 <p>No checked Blog release is selected. Your saved drafts are still available below.</p>
+            <?php elseif ($selectedBlogState === 'builder-changed'): ?>
+                <p><strong>Blog delivery is paused.</strong> The website release has changed since this Blog was selected.</p>
+                <?php if ($canReviewAfterChange ?? false): ?>
+                    <p>Keep the articles and photos you already approved, or choose a draft below to review newer edits.</p>
+                <?php else: ?>
+                    <p>The website owner can review the Blog from their own account. Saved drafts are still available.</p>
+                <?php endif; ?>
             <?php else: ?>
                 <p>The selected release couldn’t be verified. Its article versions are unknown. Your saved drafts are still available below.</p>
             <?php endif; ?>
             <?php if (isset($requestedReleaseFilter) && $requestedReleaseFilter !== \App\Services\BlogDraftFilter::All): ?>
                 <p role="status">Showing drafts without a release filter.</p>
             <?php endif; ?>
-            <?php if ($selectedBlogState === 'unavailable' && isset($requestedReleaseFilter)): ?>
-                <a class="site-link" href="<?= e($libraryPath($criteria + $requestedReleaseFilter->query() + ['before' => $before])) ?>#article-selected-release">Check again</a>
+            <?php if ($selectedBlogState !== 'none' && isset($requestedReleaseFilter)): ?>
+                <div class="article-comparison-actions">
+                    <?php if ($canReviewAfterChange ?? false): ?>
+                        <a class="btn btn-primary" href="<?= e($articlesPath . '/website-change') ?>">Review with approved articles</a>
+                    <?php endif; ?>
+                    <a class="site-link" href="<?= e($libraryPath($criteria + $requestedReleaseFilter->query() + ['before' => $before])) ?>#article-selected-release">Check again</a>
+                </div>
             <?php endif; ?>
         <?php endif; ?>
     </section>

@@ -8,6 +8,7 @@ use App\Services\BuilderEnrollmentPolicy;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardInvoiceFilter;
 use App\Services\InvoicePaymentEvidence;
+use App\Services\SiteHealthChecklist;
 
 /**
  * Presentation of one initial order from the customer's already scoped dashboard records.
@@ -94,8 +95,7 @@ final class DashboardOrderProgress
         $base = '/services/' . $id;
         $website = $service['service_type'] === 'website_hosting';
         $status = $service['status'];
-        if (in_array($status, ['suspended', 'suspending', 'reactivating', 'on_hold'], true)
-            || !empty($service['parent_hold_service_id'])) {
+        if (self::held($service)) {
             return new self($invoice, $number, $amount, 'hold', 'Service access is on hold',
                 'Open the service to see its current status before making changes.', 'On hold', $base, 'Review service');
         }
@@ -127,6 +127,16 @@ final class DashboardOrderProgress
         }
         return new self($invoice, $number, $amount, 'unknown', 'Check your service status',
             'Setup has not been confirmed. Open the service to review the latest details.', 'Check status', $base, 'Review service');
+    }
+
+    /** @param array<mixed> $service */
+    public static function held(array $service): bool
+    {
+        if (($service['service_type'] ?? null) === 'website_hosting') {
+            return (new SiteHealthChecklist())->deliveryHeld($service);
+        }
+        return in_array($service['status'] ?? null, ['suspended', 'suspending', 'reactivating', 'on_hold'], true)
+            || !empty($service['parent_hold_service_id']);
     }
 
     /**

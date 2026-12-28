@@ -8,6 +8,7 @@ use App\Http\Response;
 use App\Services\BuilderRedirectPublication;
 use App\Services\BuilderReleaseDestination;
 use App\Services\BuilderReleaseDestinationUnavailable;
+use App\Services\BuilderReleaseDomainUnavailable;
 use App\Services\CheckedBuilderReleaseBackup;
 use Tests\Support\BuilderPublicationFixture;
 
@@ -31,6 +32,59 @@ return [
         }
         foreach ([null, false, 1, [], (object) $valid] as $missing) {
             test_assert_same(null, BuilderReleaseDestination::host($missing, 1, 20));
+        }
+    },
+
+    'A ready primary must stay unique and owned through review, delivery and rollback' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $db = $fixture->app->db()->pdo();
+            $publication = $fixture->publication;
+            $original = $fixture->publish();
+            $fixture->rename();
+            $ready = $publication->review(1, 10);
+            $candidate = $ready['candidate']['id'];
+            $revision = $fixture->revision();
+            test_assert_same(false, $ready['website']['checked_preview_unavailable']);
+            $db->exec("INSERT INTO domains VALUES (2,10,'alias.invalid',1,'ssl_active',0)");
+            test_assert_same(false, $publication->review(1, 10)['website']['checked_preview_unavailable']);
+            $get = static fn (): Response => (new CheckedBuilderReleaseHttp($publication))
+                ->respond(1, 10, 'site.customer-1.invalid', 'GET', '/');
+            $status = new ReflectionProperty(Response::class, 'status');
+            $body = new ReflectionProperty(Response::class, 'body');
+            $originalResponse = $get();
+            test_assert_same(200, $status->getValue($originalResponse));
+            foreach ([
+                "UPDATE domains SET status='pending' WHERE id=1",
+                "UPDATE domains SET domain_name='another.invalid' WHERE id=1",
+                'UPDATE domains SET customer_id=2 WHERE id=1',
+                'UPDATE domains SET is_primary=0 WHERE id=1',
+                'UPDATE domains SET is_primary=1 WHERE id=2',
+            ] as $change) {
+                $db->exec($change);
+                $review = $publication->review(1, 10);
+                test_assert_same(null, $review['candidate']);
+                test_assert_same(true, $review['website']['checked_preview_unavailable']);
+                test_assert_same($original, $review['redirect_state']['selected_release_id']);
+                test_assert_throws(fn () => $publication->assertDraftDestinationReady(1, 10), BuilderReleaseDomainUnavailable::class);
+                $response = $get();
+                test_assert_same(404, $status->getValue($response));
+                test_assert_same('', $body->getValue($response));
+                $db->exec("UPDATE domains SET customer_id=1, status='dns_ready', domain_name='site.customer-1.invalid', is_primary=1 WHERE id=1");
+                $db->exec("UPDATE domains SET is_primary=0 WHERE id=2");
+                $restored = $get();
+                test_assert_same(200, $status->getValue($restored));
+                test_assert_same($body->getValue($originalResponse), $body->getValue($restored));
+            }
+            $db->exec("UPDATE domains SET domain_name='changed.invalid' WHERE id=1");
+            test_assert_throws(fn () => $publication->publish(1, 10, 1, $revision, $candidate), BuilderReleaseDomainUnavailable::class);
+            test_assert_throws(fn () => $publication->rollback(1, 10, 1, $revision, $original), BuilderReleaseDomainUnavailable::class);
+            test_assert_same($revision, $fixture->revision());
+            $db->exec("UPDATE domains SET domain_name='site.customer-1.invalid', status='ssl_active' WHERE id=1");
+            test_assert_same($original, $publication->selected(1, 10)['id']);
+            test_assert_same($candidate, $publication->review(1, 10)['candidate']['id']);
+        } finally {
+            $fixture->cleanup();
         }
     },
 

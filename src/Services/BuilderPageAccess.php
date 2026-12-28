@@ -69,6 +69,12 @@ final class BuilderPageAccess
         return ['schema' => $schema, 'indices' => array_keys($included)];
     }
 
+    /** A legacy ID by itself can refer only to the first, never-edited version. */
+    public static function choice(int $id, int $revision): string
+    {
+        return $revision === 1 ? (string) $id : $id . ':' . $revision;
+    }
+
     /** @return list<array{id:int,revision:int,name:string}> */
     public function choices(int $website, int $page, string $lock = ''): array
     {
@@ -109,10 +115,20 @@ final class BuilderPageAccess
             || mb_strlen($copy, 'UTF-8') > 360 || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $copy) === 1) {
             throw new BuilderPageValidationException(['access_visitor_copy' => 'Enter a message visitors can see, using up to 360 characters.']);
         }
-        $offerId = $input['access_offer'] ?? null;
+        $choice = $input['access_offer'] ?? null;
+        if (!is_string($choice) && !is_int($choice)) {
+            throw new BuilderPageValidationException(['access_offer' => 'Choose an offer draft that includes this page.']);
+        }
+        $value = (string) $choice;
+        $offerId = explode(':', $value, 2)[0];
         foreach ($this->choices($website, $page, $lock) as $offer) {
-            if ((is_string($offerId) || is_int($offerId)) && (string) $offerId === (string) $offer['id']) {
+            if ($value === self::choice($offer['id'], $offer['revision'])) {
                 return ['mode' => 'members', 'offer_id' => $offer['id'], 'offer_revision' => $offer['revision'], 'visitor_copy' => trim($copy)];
+            }
+            if ($offerId === (string) $offer['id']) {
+                throw new BuilderPageValidationException([
+                    'access_offer' => 'The offer changed. Keep your edits and check the latest terms before choosing the current version.',
+                ]);
             }
         }
 

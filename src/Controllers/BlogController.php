@@ -410,6 +410,11 @@ final class BlogController
                 $context = array_replace($context, $this->app->blog()->savedVersions($customer, $service, $id,
                     $this->number($r->input('versions_before'), 1)));
             }
+            if ($mode === 'list' && ($context['selectedBlogState'] ?? '') === 'builder-changed') {
+                $publication = new BlogCheckedPublication($this->app);
+                $context['canReviewAfterChange'] = $publication->canGuideOwner($user)
+                    && \App\Services\BuilderService::usesCheckedReleases($this->app, $service);
+            }
             if ($mode === 'list') { $context['articlePlans'] = $this->app->blog()->publicationPlansForDrafts($customer, $service, array_column($context['articles'], 'id')); }
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}

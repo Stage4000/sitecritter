@@ -56,6 +56,15 @@ export function registerCanvasTextCases({test, fixture, mount, origin, base}) {
         assert.equal(await preview.locator('[data-visual-add],[data-canvas-toolbar],a[href],form[action],script').count(), 0);
         assert.ok(await previous.isDisabled());
         assert.ok(await controls.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth));
+        const photo = controls.getByRole('button', {name: 'Photo settings', exact: true});
+        assert.ok((await photo.boundingBox()).height >= 44 && (await photo.boundingBox()).width >= 44);
+        await photo.press('Enter');
+        const picker = dialog.locator('.studio-media-controls[open]');
+        assert.ok(await picker.locator('summary').evaluate(el => document.activeElement === el));
+        assert.equal(await picker.getByLabel('Choose from your media library').isVisible(), true);
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(saves(), []);
+        await picker.locator('summary').press('Enter');
         await next.press('Enter');
         assert.equal(await block.inputValue(), '1');
         assert.equal(await preview.locator('[data-selected]').getAttribute('data-canvas-block'), '1');

@@ -18,8 +18,8 @@ final class WebsiteDirectory
 
     private const FILTERS = [
         'builder' => "s.status = 'active' AND s.parent_hold_service_id IS NULL AND p.builder_enabled = 1 AND w.builder_enrolled = 1",
-        'setup' => "s.status IN ('pending','awaiting_payment','queued','provisioning','runtime_ready','reactivating') AND s.parent_hold_service_id IS NULL",
-        'attention' => "(s.parent_hold_service_id IS NOT NULL OR s.status IN ('failed','provisioning_failed','activation_failed','suspended','suspending','on_hold'))",
+        'setup' => "s.status IN ('pending','awaiting_payment','queued','provisioning','runtime_ready','reactivating') AND s.parent_hold_service_id IS NULL AND NOT " . SiteHealthChecklist::RECORDED_HOLD_SQL,
+        'attention' => "(" . SiteHealthChecklist::RECORDED_HOLD_SQL . " OR s.parent_hold_service_id IS NOT NULL OR s.status IN ('failed','provisioning_failed','activation_failed','suspended','suspending','on_hold'))",
     ];
 
     // Carry only the tool, never a record, draft, search or return URL from the original site.
@@ -60,7 +60,7 @@ final class WebsiteDirectory
     }
 
     /**
-     * @return array{sites:list<array{id:int,name:string,domain:string,service:string,status:string,builder:bool,shortcut:?string}>,
+     * @return array{sites:list<array{id:int,name:string,domain:string,service:string,status:string,state:string,builder:bool,shortcut:?string}>,
      *     activity:array<int,Activity>,show:string,layout:string,position:array<string,int>,
      *     query:string,tool:string,label:string,choices:array<string,string>,source:?int,from_tool:string,back_url:string,
      *     back_label:string,newer:?int,older:?int,notice:string,
@@ -161,6 +161,7 @@ final class WebsiteDirectory
         }
 
         $sql = "SELECT s.id, s.name AS service_name, s.status, s.parent_hold_service_id, s.service_type,
+                       CASE WHEN " . SiteHealthChecklist::RECORDED_HOLD_SQL . " THEN 1 ELSE 0 END AS recorded_website_hold,
                        p.builder_enabled, w.name AS website_name, w.id AS website_id, w.builder_enrolled, d.domain_name
                   FROM services s
                   JOIN plans p ON p.id = s.plan_id
@@ -199,7 +200,7 @@ final class WebsiteDirectory
         $statement = $pdo->prepare($sql);
         $statement->execute($parameters);
         /** @var list<array{id:int|string,service_name:string,status:string,service_type:string,parent_hold_service_id:int|string|null,
-         *     builder_enabled:int|string,website_id:int|string|null,website_name:?string,builder_enrolled:int|string|null,domain_name:?string}> $rows */
+         *     recorded_website_hold:int|string,builder_enabled:int|string,website_id:int|string|null,website_name:?string,builder_enrolled:int|string|null,domain_name:?string}> $rows */
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
         $more = count($rows) > self::PAGE_SIZE;
         if ($more) {
@@ -226,13 +227,16 @@ final class WebsiteDirectory
             if ($builder && $layout === 'cards') {
                 $websites[(int) $row['id']] = (int) $row['website_id'];
             }
+            $state = $row['parent_hold_service_id'] !== null || !empty($row['recorded_website_hold']) ? 'on_hold' : $row['status'];
             $result['sites'][] = [
                 'id' => (int) $row['id'], 'name' => trim($row['website_name'] ?? '') ?: $row['service_name'],
                 'domain' => $row['domain_name'] ?? '', 'service' => $row['service_name'],
-                'status' => $row['parent_hold_service_id'] !== null ? 'On hold' : match ($row['status']) {
+                'state' => $state,
+                'status' => match ($state) {
                     'active' => 'Active', 'awaiting_payment' => 'Payment needed', 'suspended' => 'Paused',
-                    'runtime_ready' => 'Not public yet', 'failed' => 'Needs attention',
-                    default => ucfirst(str_replace('_', ' ', $row['status'])),
+                    'runtime_ready' => 'Not public yet', 'provisioning' => 'Being set up',
+                    'failed', 'provisioning_failed', 'activation_failed' => 'Needs attention',
+                    default => ucfirst(str_replace('_', ' ', $state)),
                 },
                 'builder' => $builder, 'shortcut' => self::shortcut($tool, $available, $hasSite, $builder),
             ];
@@ -244,7 +248,7 @@ final class WebsiteDirectory
     /**
      * @param array{status:string,parent_hold_service_id:int|string|null,service_type:string,builder_enabled:int|string|null,
      *     website_id:int|string|null,builder_enrolled:int|string|null,id?:int|string,service_name?:string,
-     *     website_name?:string|null,domain_name?:string|null} $row
+     *     website_name?:string|null,domain_name?:string|null,recorded_website_hold?:int|string} $row
      * @return array{bool,bool,bool}
      */
     private static function access(array $row): array

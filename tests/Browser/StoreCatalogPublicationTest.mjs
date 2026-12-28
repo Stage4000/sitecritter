@@ -814,3 +814,72 @@ for (const theme of ['light', 'dark']) {
         assert.deepEqual(responses.at(-1).audit, baseline.audit);
     });
 }
+
+for (const [width, theme, size] of [[320, 'dark', '200%'], [1200, 'light', '100%']]) {
+    test('Visitors can edit and remove estimate items without losing other choices at ' + width, async t => {
+        const {page, fixture, responses, posts} = await environment(t, width, false, theme);
+        await page.goto(origin + path);
+        for (const id of [100, 102]) await page.locator('input[name="checked[]"][value="' + id + '"]').check();
+        await activate(page, page.getByRole('button', {name: 'Review public copy', exact: true}));
+        const key = responses.at(-1).publications[0].public_key;
+        await confirmPublish(page);
+        const before = responses.at(-1), priorPosts = posts.slice();
+        await page.goto(origin + '/store/' + key + '/list');
+        const qty = page.locator('#qty-100'), option = page.locator('#choice-100');
+        await qty.fill('1');
+        await option.selectOption('200');
+        await page.locator('#qty-102').fill('2');
+        await activate(page, page.getByRole('button', {name: 'Calculate list', exact: true}));
+        const estimate = page.getByRole('region', {name: 'Your merchandise estimate'});
+        await estimate.getByText('Merchandise subtotal: 200000012.32 USD', {exact: true}).waitFor();
+        await page.evaluate(size => document.documentElement.style.fontSize = size, size);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        assert.ok(await estimate.evaluate(box => {
+            const nodes = box.querySelectorAll('h2,.subtotal strong,.summary-list li > span:last-child');
+            return nodes.length === 4 && Array.from(nodes).every(el => {
+                const range = document.createRange();
+                return Array.from(el.textContent.matchAll(/[a-z]+|\d+\.\d+/gi)).every(match => {
+                    range.setStart(el.firstChild, match.index);
+                    range.setEnd(el.firstChild, match.index + match[0].length);
+                    return range.getClientRects().length === 1;
+                });
+            });
+        }), 'summary labels and prices stay readable at the chosen text size');
+        await activate(page, estimate.getByRole('link', {name: 'Edit Handmade <bowl>', exact: true}));
+        assert.equal(await option.evaluate(el => document.activeElement === el), true);
+        await page.keyboard.press('Tab');
+        assert.equal(await qty.evaluate(el => document.activeElement === el), true);
+        await qty.fill('3');
+        await activate(page, page.getByRole('button', {name: 'Update list for Handmade <bowl>'}));
+        await estimate.getByText('Merchandise subtotal: 200000037.00 USD', {exact: true}).waitFor();
+
+        // A removal must submit other edits too, even before an explicit recalculation.
+        await qty.fill('4');
+        const remove = estimate.locator('button[name="remove"][value="102"]');
+        assert.match(await remove.getAttribute('aria-label'), /^Remove .+ from list$/);
+        await activate(page, remove);
+        await estimate.getByText('Merchandise subtotal: 49.36 USD', {exact: true}).waitFor();
+        assert.equal(await option.inputValue(), '200');
+        assert.equal(await qty.inputValue(), '4');
+        assert.equal(await page.locator('#qty-102').inputValue(), '0');
+        const url = new URL(await estimate.getByRole('link', {name: 'Download estimate (text)'}).getAttribute('href'), origin);
+        assert.equal(url.searchParams.has('remove'), false);
+        assert.equal(url.searchParams.has('qty[102]'), false);
+        const file = await fixture({method: 'GET', path: url.pathname + url.search, actor: null});
+        assert.equal(file.status, 200);
+        assert.match(file.body, /Merchandise subtotal: 49\.36 USD/);
+
+        await qty.fill('2');
+        await Promise.all([page.waitForNavigation(), qty.press('Enter')]);
+        await estimate.getByText('Merchandise subtotal: 24.68 USD', {exact: true}).waitFor();
+        assert.equal(new URL(page.url()).searchParams.has('remove'), false);
+        await activate(page, estimate.getByRole('button', {name: 'Remove Handmade <bowl> from list'}));
+        await page.getByRole('alert').getByText(/Your list is empty/).waitFor();
+        assert.equal(await estimate.count(), 0);
+        assert.equal(await option.inputValue(), '');
+        assert.equal(await page.locator('script,form[method=post]').count(), 0);
+        assert.deepEqual(responses.at(-1).publications, before.publications);
+        assert.deepEqual(responses.at(-1).audit, before.audit);
+        assert.deepEqual(posts, priorPosts);
+    });
+}

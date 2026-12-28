@@ -1411,6 +1411,9 @@ test('a paid initial invoice explains the exact saved setup stage at 320px witho
         ['queued','Service setup is queued. There is no need to pay this invoice again.'],
         ['runtime_ready','Setup is prepared, but public access is still on hold.'],
         ['failed','Setup needs attention. Contact support with this invoice number before placing another order.'],
+        ['provisioning_failed','Setup needs attention. Contact support with this invoice number before placing another order.'],
+        ['activation_failed','Setup needs attention. Contact support with this invoice number before placing another order.'],
+        ['on_hold','Service access is on hold. Open the service to review its status.'],
     ]) {
         await page.goto(origin+'/dashboard?checkout_invoice=101&payment=success&checkout_setup_fixture='+state+'#invoice-101');
         const row = page.locator('#invoice-101');

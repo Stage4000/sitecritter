@@ -17,6 +17,11 @@ Choose the magnifying glass next to the page name, or press **Ctrl K**
 
 - **Tools** opens settings and reviews available for the current page. Try
   “SEO” for the search listing or “logo” for the site header.
+  To work on this website’s content, search for **Form inbox**, **Blog
+  articles**, **Store products**, **Forum** or **Paid access**. Choosing a
+  result focuses the link in **Page setup → Manage content**. Press Enter
+  to open it in a new tab. The editor stays open with your edits. Save
+  them before closing it. Links follow your website access.
 - **On page** finds blocks and editable text in this draft. Search for a
   price or a phrase and pick the matching field to select the text in
   Block settings. Draft-only blocks are labeled.
@@ -346,6 +351,12 @@ destination. A saved page may still need to be included in your release.
 
 ## Review button links before you publish
 
+On sites with checked releases, **Edit link** → **Page** leaves out pages and
+sections excluded from the next release. Existing buttons keep their URLs.
+Use **Review page choices** to inspect exclusions in another tab. Save any
+edits before reopening the editor to refresh the choices. Always recheck
+the saved site, since another tab can change the selection.
+
 A sample button might point to `/contact/` while your contact form is on
 the page you're editing. Choose **Review button links** in **Page settings**
 or **Before you publish** to find and fix links in the current draft. This
@@ -409,9 +420,11 @@ stay offline.
    The arrow keys move through the filtered pictures. Escape returns to
    Page images.
 6. **Apply** checks the preview and updates the draft in one undo step.
-   Escape from Page images discards unapplied changes. Confirmed uploads
-   remain in Media either way. Save the draft and review the website
-   separately before publishing.
+   With unapplied changes, Escape asks whether to leave. **Keep editing**
+   or press Escape again to resume. **Discard changes** leaves the draft
+   untouched. Confirmed uploads stay in Media either way. Ctrl+S or Cmd+S
+   points to **Apply** when the edits are ready. After applying, save the
+   draft and review the website separately before publishing.
 
 ## Design a contact form
 
@@ -625,6 +638,20 @@ be used. For a full design restore, save your work and open the latest
 
 ## Preview, save and publish
 
+On the first checked release, a starter homepage can still contain example
+rates, key facts or an after-submit message. **Personalize text** opens the
+saved revision in a new tab. Check the highlighted details, apply your edits,
+save the draft and review the latest release again. If the revision changed,
+follow **Review the latest saved website**. The reminder is optional and
+only recognizes specific fields from the original design. Check the rest of
+the page, including dates, availability and contact details, yourself.
+
+In **Personalize text**, Ctrl+S or Command+S moves to **Apply** when
+your selected edits are ready. Press Enter to apply them, then save the
+page. Use **Review edits** to bring back an unchecked suggestion before
+applying. Leaving the page can lose suggestions that are still in this
+window, even if the editor behind it says the draft is saved.
+
 1. **Preview** opens a read-only page at the device width you chose. Try
    other widths without changing the editing canvas. Use **Review to publish**
    here or **Publish** in the editor to see the next steps.
@@ -677,6 +704,38 @@ The block numbers follow the editor, including gaps for hidden sections.
 While the canvas catches up you can still compare screens. If Builder
 cannot match a block to the current draft, use **Back** and open **Preview**
 again once the editor has finished updating.
+
+## Check a publishing address
+
+If **Publish** offers **Check publishing** instead of a website preview,
+you can still **Preview page** and save your edits. Follow the review
+instructions. If a domain is already connected, **Review primary domain**
+opens the saved settings in a new tab. A saved address may still be waiting
+for setup or confirmation. Keep your DNS settings in place while you check.
+
+If SiteCritter needs to check the publishing address, use
+**Prepare a support note**. Copy the message into your usual support
+channel. It contains the service number, not page content, and nothing
+is sent automatically. Choose **Recheck saved pages** after the address
+has been checked. This does not confirm live hosting or change the site.
+
+## Fit the saved website into a release
+
+On the website review, **Release size** counts each included image file once.
+The total also includes pages, local fonts and other release files. This is
+the size of the assembled release, not the download for a single visit.
+
+If the site exceeds the limit, choose **Review large photos** when available.
+The review lists up to three of the largest bundled images. Follow the link
+for a specific block and image to open that photo in a separate tab. If the
+page has changed, recheck it first. Where only the page is known, open it
+and choose **Photos**. Replace the picture with a smaller file. Cropping
+changes the framing and keeps the original bytes. A shared picture still takes space until you replace every
+use. Change a site logo once in the header.
+
+Save each page and choose **Recheck release size** in the original tab.
+Recheck as you go to find more locations. The previous selection stays in
+place. Review the new candidate before approving it.
 
 ## Walk through the saved website
 

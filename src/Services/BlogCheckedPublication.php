@@ -29,6 +29,33 @@ final class BlogCheckedPublication
 
     public function __construct(private readonly Application $app) {}
 
+    /** Only offer the cross-workspace handoff in the customer's own session.
+     * @param array<mixed> $user
+     */
+    public function canGuideOwner(array $user): bool
+    {
+        $roles = (array) ($user['roles'] ?? []);
+        return in_array('customer', $roles, true)
+            && array_intersect($roles, ['admin', 'support', 'support_agent']) === []
+            && ($user['support_mode'] ?? null) !== 'admin_switch'
+            && !array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])
+            && !$this->app->auth()->inCustomerSupport();
+    }
+
+    // Presence only. Never load an article snapshot on the website review route,
+    // or treat a head as proof of delivery. An unavailable lookup is not "none".
+    public function hasSelection(int $customer, int $service): ?bool
+    {
+        try {
+            return $this->row('SELECT 1 FROM services s JOIN websites w ON w.service_id=s.id
+                JOIN website_blog_release_heads h ON h.website_id=w.id
+                WHERE s.id=:service AND s.customer_id=:customer LIMIT 1',
+                ['service' => $service, 'customer' => $customer]) !== null;
+        } catch (\PDOException) {
+            return null;
+        }
+    }
+
     public function available(int $customer, int $service): bool
     {
         if (!BuilderService::usesCheckedReleases($this->app, $service)) {
@@ -40,6 +67,63 @@ final class BlogCheckedPublication
         } catch (RuntimeException|\DomainException|\JsonException) {
             return false;
         }
+    }
+
+    /** @return array{generation:int,candidate:array<string,mixed>} */
+    public function reviewWebsiteChange(int $customer, int $service, int $actor): array
+    {
+        return $this->write($customer, $service, $actor, function (array $binding, array $head): array {
+            $next = $this->withApprovedArticles($binding, $head['release']);
+            return ['generation' => $head['generation'], 'candidate' => $this->ownerReviewCandidate($next)];
+        });
+    }
+
+    public function confirmWebsiteChange(int $customer, int $service, int $actor, int $generation, string $expected): void
+    {
+        $this->write($customer, $service, $actor, function (array $binding, array $head) use ($actor, $generation, $expected): void {
+            $this->requireGeneration($head['generation'], $generation);
+            $next = $this->withApprovedArticles($binding, $head['release']);
+            if (!hash_equals($expected, $next['id'])) {
+                throw new BlogConflict('The website or Blog changed. Check the selected releases again.');
+            }
+            $this->selectCandidate($binding, $next, $generation, $actor, retainedFrom: $head['release']);
+        });
+    }
+
+    /**
+     * Always start from the locked head. Never accept a historical release ID,
+     * article revision, layout or image supplied by the browser or a draft.
+     * @param BlogBinding $binding
+     * @return CheckedEnvelope
+     */
+    private function withApprovedArticles(array $binding, ?string $current): array
+    {
+        if ($current === null) {
+            throw new BlogConflict('No Blog release is selected. Check the Blog before continuing.');
+        }
+        $old = $this->load($binding, $current);
+        if ($binding['builderReleaseId'] === $old['builderReleaseId']) {
+            throw new BlogConflict('The selected Blog already matches this website release.');
+        }
+        $snapshot = $old['snapshot'];
+        if (!is_array($snapshot['website'] ?? null) || !is_array($snapshot['publication'] ?? null)
+            || !is_array($snapshot['publication']['layout'] ?? null) || $binding['builderAppearance'] === null) {
+            throw new BlogConflict('These older releases need a full review. Preview a saved article to get started.');
+        }
+        $snapshot['website']['name'] = $binding['name'];
+        $snapshot['publication']['theme'] = self::websiteTheme($binding['builderAppearance']);
+        // assemble only takes referenced, digest-verified images from the old files.
+        return $this->assemble($binding, $snapshot, $old['files']);
+    }
+
+    /** @param array{name:string,accent:string,footer_text:string}|null $appearance
+     * @return array{source?:string,accent:string,footer_text:string}
+     */
+    private static function websiteTheme(?array $appearance): array
+    {
+        return $appearance === null ? ['accent' => '#124a83', 'footer_text' => ''] : [
+            'source' => 'builder', 'accent' => $appearance['accent'], 'footer_text' => $appearance['footer_text'],
+        ];
     }
 
     /** @return array<mixed> */
@@ -339,7 +423,8 @@ final class BlogCheckedPublication
     /** @param BlogBinding $binding
      * @param CheckedEnvelope $release
      */
-    private function selectCandidate(array $binding, array $release, int $generation, int $actor, ?string $plannedAt = null): string
+    private function selectCandidate(array $binding, array $release, int $generation, int $actor,
+        ?string $plannedAt = null, ?string $retainedFrom = null): string
     {
         $article = $release['snapshot']['selected'] ?? null;
         if (!is_array($article) || !is_int($article['id'] ?? null) || !is_int($article['revision'] ?? null)) {
@@ -359,6 +444,9 @@ final class BlogCheckedPublication
         $audit = ['release_id' => $release['id'], 'article_id' => $article['id'], 'article_revision' => $article['revision']];
         if ($plannedAt !== null) {
             $audit['scheduled_for_utc'] = $plannedAt;
+        }
+        if ($retainedFrom !== null) {
+            $audit['retained_articles_from'] = $retainedFrom;
         }
         $this->app->audit()->log($actor, 'blog.checked_release_selected', 'website', $site, $audit);
         return $release['id'];
@@ -572,10 +660,7 @@ final class BlogCheckedPublication
             }
         }
         ksort($published, SORT_NUMERIC);
-        $appearance = $binding['builderAppearance'];
-        $theme = $appearance === null ? ['accent' => '#124a83', 'footer_text' => ''] : [
-            'source' => 'builder', 'accent' => $appearance['accent'], 'footer_text' => $appearance['footer_text'],
-        ];
+        $theme = self::websiteTheme($binding['builderAppearance']);
         return $this->assemble($binding, ['website' => ['id' => $binding['websiteId'], 'service_id' => $binding['serviceId'], 'name' => $binding['name']],
             'publication' => [
                 'layout' => $this->app->blog()->savedLayoutForRelease($binding['customerId'], $binding['serviceId']),
@@ -841,7 +926,8 @@ final class BlogCheckedPublication
     private function requireBuilderGeneration(array $binding, array $release): void
     {
         if ($binding['builderReleaseId'] !== $release['builderReleaseId']) {
-            throw new BlogConflict('The selected Builder release changed. Prepare and confirm the Blog release again.');
+            throw new BlogConflict('The selected Builder release changed. Prepare and confirm the Blog release again.',
+                builderChanged: true);
         }
     }
 

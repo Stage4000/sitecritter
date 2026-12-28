@@ -7,7 +7,7 @@
                     <?= count($pageLinks) ?> saved <?= count($pageLinks) === 1 ? 'page' : 'pages' ?></p>
             <?php endif; ?>
         </div>
-        <?php if ($savedPages !== [] && !$stale): ?>
+        <?php if ($savedPages !== [] && !$stale && !$addressHelp): ?>
             <button class="btn btn-outline-secondary" type="submit" name="action" value="recheck" form="release-edit" formnovalidate
                 formaction="<?= self::escape($basePath) ?>/releases#saved-link-checks">
                 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -30,17 +30,16 @@
         <?php if (($report['scanned_pages'] ?? null) === 0): ?>
             <p>No pages were checked. Save a public page in Builder and make sure it’s not left out of the next release.</p>
             <a class="d-inline-flex align-items-center" href="/services/<?= self::escape((string) $serviceId) ?>/builder">Open this site’s Builder</a>
-        <?php elseif ($release_error === null && ($report['scanned_pages'] ?? 0) > 0): ?>
+        <?php elseif (($release_error === null || $photoReview !== null || $addressHelp) && ($report['scanned_pages'] ?? 0) > 0): ?>
             <p class="release-check-clear">
                 <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16 9"/></svg>
                 No link issues found on the <?= $report['scanned_pages'] ?> saved <?= $report['scanned_pages'] === 1 ? 'page' : 'pages' ?> checked. This is not a check of the live site.</p>
         <?php endif; ?>
     <?php endif; ?>
-    <?php if ($release_error !== null): ?>
-        <p class="release-check-error" role="alert"><?= self::escape($release_error) ?></p>
-        <?php if (($service['domains'] ?? null) === [] && ($service['status'] ?? null) === 'active'
-            && empty($service['parent_hold_service_id']) && $serviceType === 'website_hosting'): ?>
-            <div class="release-check-guide">
+    <?php if ($release_error !== null && $photoReview === null): ?>
+        <?php if (!$addressHelp): ?><p class="release-check-error" role="alert"><?= self::escape($release_error) ?></p><?php endif; ?>
+        <?php if ($missingDomain): ?>
+            <div class="release-check-guide" id="release-domain-help" tabindex="-1">
                 <p class="mb-1">This website has no connected domain. Your saved pages are still here. Connect a domain, then return to recheck your pages.</p>
                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="/services/<?= $serviceId ?>#primary-domain"
                    target="_blank" rel="noopener">Connect a domain (new tab)</a>

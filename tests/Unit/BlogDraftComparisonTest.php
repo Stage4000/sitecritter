@@ -99,6 +99,50 @@ return [
             }
         }
     },
+    'Website selection warns only for the scoped Blog and never approves a newer article' => static function (): void {
+        $f = new BlogCheckedPublicationFixture();
+        $session = $_SESSION ?? null;
+        try {
+            $_SESSION = [];
+            $owner = ['roles' => ['customer']];
+            test_assert_true($f->blog->canGuideOwner($owner));
+            test_assert_same(false, $f->blog->canGuideOwner(['roles' => ['support', 'customer']]));
+            test_assert_same(false, $f->blog->canGuideOwner(['support_mode' => 'admin_switch'] + $owner));
+            $_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY] = [];
+            test_assert_same(false, $f->blog->canGuideOwner($owner));
+            $_SESSION = [];
+            $blog = $f->app->blog();
+            $id = $blog->saveDraft(1, 10, null, ['title' => 'River walk', 'body' => 'Friday.'], 0, 1);
+            test_assert_same(false, $f->blog->hasSelection(1, 10));
+            $first = $f->blog->prepare(1, 10, 1, $id, 1);
+            $f->blog->select(1, 10, 1, $id, 1, 0, $first['id']);
+            test_assert_same(true, $f->blog->hasSelection(1, 10));
+            test_assert_same(false, $f->blog->hasSelection(2, 10));
+            test_assert_same(false, $f->blog->hasSelection(1, 11));
+            $blog->saveDraft(1, 10, $id, ['title' => 'River walk', 'body' => 'Private edits.'], 1, 1);
+            $read = static fn (): array => $blog->workspace(1, 10, includeTopics: true, releaseFilter: BlogDraftFilter::Matching);
+            $f->app->builder()->saveDraft(1, 10, $f->source->homePageId,
+                ['title' => 'Home', 'slug' => '/', 'is_homepage' => 1, 'hero_heading' => 'Autumn walk', 'hero_body' => 'By the river.'], 1);
+            test_assert_same('verified', $read()['selectedBlogState']);
+            $f->publishBuilder();
+            $held = $read();
+            test_assert_same('builder-changed', $held['selectedBlogState']);
+            test_assert_same([2], array_column($held['articles'], 'revision'));
+            test_assert_true(!isset($held['releaseCounts']) && !isset($held['selectedBlogVersions']));
+            test_assert_same(BlogDraftFilter::Matching, $held['requestedReleaseFilter']);
+            test_assert_throws(fn () => $f->blog->selectedDelivery(1, 10), \App\Services\BlogConflict::class);
+            $f->pdo->exec('DROP TABLE website_blog_release_heads');
+            test_assert_same(null, $f->blog->hasSelection(1, 10));
+            test_assert_same('unavailable', $read()['selectedBlogState']);
+        } finally {
+            $f->close();
+            if ($session === null) {
+                unset($_SESSION);
+            } else {
+                $_SESSION = $session;
+            }
+        }
+    },
     'Missing and unverifiable release records keep drafts available without speculative counts' => static function (): void {
         $f = new BlogCheckedPublicationFixture();
         try {

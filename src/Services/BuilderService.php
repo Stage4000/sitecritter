@@ -54,7 +54,19 @@ class BuilderService
         $website['assets'] = $this->listAssets((int) $website['id']);
         $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id'], inboxSummary: true);
         $website['import_jobs'] = $this->app->imports()->recentForWebsite((int) $website['id']);
-        $website['checked_release_binding'] = isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId]);
+        /** @var mixed $bindings */
+        $bindings = $this->app->config('builder.release_bindings', []);
+        // Presence still holds the legacy publishing path closed, even for an
+        // invalid record. The editor hint is never authority to publish.
+        $website['checked_release_binding'] = isset(((array) $bindings)[$serviceId]);
+        $host = is_array($bindings)
+            ? BuilderReleaseDestination::host($bindings[$serviceId] ?? null, $customerId, (int) $website['id']) : null;
+        $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
+        $primary = PrimarySslRequest::primaryRequestTarget(array_filter($domains, 'is_array'))['domain'];
+        $website['checked_domain_missing'] = $host !== null && ($service['domains'] ?? null) === []
+            && ($service['service_type'] ?? null) === 'website_hosting';
+        $website['checked_preview_unavailable'] = $host === null || $primary === null
+            || !BuilderReleaseDestination::matchesPrimary($primary, $customerId, $host);
 
         return [
             'service' => $service,
@@ -92,7 +104,8 @@ class BuilderService
         $page['revisions'] = $this->fetchRevisions($pageId);
         $policy = BuilderPageAccess::policy($page['current_content']);
         $accessEditor = ['access_visibility' => $policy === null ? 'everyone' : 'members',
-            'access_offer' => (string) ($policy['offer_id'] ?? ''), 'access_visitor_copy' => $policy['visitor_copy'] ?? '',
+            'access_offer' => $policy === null ? '' : BuilderPageAccess::choice($policy['offer_id'], $policy['offer_revision']),
+            'access_visitor_copy' => $policy['visitor_copy'] ?? '',
             'access_revision' => (string) ($page['current_revision_id'] ?? 0)];
         $accessOffers = [];
         if ($page['published_revision_id'] === null && !(bool) $page['is_published']) {
@@ -1295,19 +1308,44 @@ class BuilderService
     }
 
     /**
+     * @param array<mixed> $context Authorized editor workspace
+     * @return array{page_destinations:array<string,string>,page_link_notice:string}
+     */
+    public function editorLinkOptions(array $context): array
+    {
+        $site = $context['website'] ?? null;
+        $service = is_array($context['service'] ?? null) ? $context['service'] : [];
+        if (!is_array($site) || empty($site['checked_release_binding'])) {
+            return ['page_destinations' => $this->pageLinkDestinations($context), 'page_link_notice' => ''];
+        }
+        $customer = CustomerSupportGrants::id($service['customer_id'] ?? null);
+        $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+        $website = CustomerSupportGrants::id($site['id'] ?? null);
+        $omitted = $customer !== null && $serviceId !== null && $website !== null
+            ? (new BuilderRedirectPublication($this->app))->linkExclusions($customer, $serviceId, $website) : null;
+        if ($omitted === null || !is_array($site['pages'] ?? null)) {
+            return ['page_destinations' => [], 'page_link_notice' => 'unavailable'];
+        }
+        return ['page_destinations' => $this->pageLinkDestinations($context, $omitted),
+            'page_link_notice' => $omitted === [] ? '' : 'excluded'];
+    }
+
+    /**
      * Only the page editor needs suggestions. Check just the addressed blocks
      * against the renderer, since a named but incomplete block can emit no HTML.
      *
      * @param array<mixed> $context Authorized editor context for this website.
+     * @param list<int> $omitted Saved exclusions apply both to page addresses and to section targets.
      * @return array<string, string> Site-local path to display label.
      */
-    public function pageLinkDestinations(array $context): array
+    public function pageLinkDestinations(array $context, array $omitted = []): array
     {
         $site = $context['website'] ?? null;
         if (!is_array($site) || !is_array($site['pages'] ?? null) || !is_array($context['page'] ?? null)) {
             return [];
         }
         $current = self::previewReferenceId($context['page']['id'] ?? null);
+        $hidden = array_fill_keys($omitted, true);
         $destinations = [];
         foreach ($site['pages'] as $page) {
             if (!is_array($page) || !is_string($page['title'] ?? null) || !is_string($page['current_content_json'] ?? null)) {
@@ -1315,7 +1353,7 @@ class BuilderService
             }
             $path = BuilderPageNavigation::href($page['slug'] ?? null);
             $id = self::previewReferenceId($page['id'] ?? null);
-            if ($path === null || $id === null || $id === $current) {
+            if ($path === null || $id === null || $id === $current || isset($hidden[$id])) {
                 continue;
             }
             /** @var mixed $schema */

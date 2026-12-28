@@ -61,7 +61,7 @@ export function connectStarterText(tools, catalog, publish) {
         tools.prepare();
         let review;
         try {
-            review = await import('./builder-canvas-sample-review.js?v=3');
+            review = await import('./builder-canvas-sample-review.js?v=4');
         } catch {
             if (signal.aborted) return;
             const message = document.createElement('span');

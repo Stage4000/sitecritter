@@ -113,6 +113,12 @@
             <button type="button" class="studio-button" data-images-undo hidden>Undo copy</button>
             <button type="button" class="studio-button studio-primary" data-images-apply disabled>Apply</button>
         </footer>
+        <dialog data-images-leave role="alertdialog" aria-labelledby="image-leave-heading" aria-describedby="image-leave-help">
+            <h3 id="image-leave-heading" data-images-leave-title></h3>
+            <p id="image-leave-help">Your draft won’t change. Uploads stay in Media.</p>
+            <button type="button" class="studio-button studio-primary" data-images-keep autofocus>Keep editing</button>
+            <button type="button" class="studio-button" data-images-discard>Discard changes</button>
+        </dialog>
         <div data-images-frame hidden></div>
         <template data-images-matching>
             <dialog class="photo-match" aria-labelledby="photo-match-heading">

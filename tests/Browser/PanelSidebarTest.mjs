@@ -162,7 +162,7 @@ for(const width of [390,1440])for(const mode of ['owner','support']){
     });
 }
 
-for(const mode of ['customer','staff','support'])test(`${mode} keeps the brand readable and Menu operable at 320px with 200% text`,async t=>{
+for(const mode of ['customer','owner','staff','support'])test(`${mode} keeps the brand readable and Menu operable at 320px with 200% text`,async t=>{
     const {page,menu,navigation}=await environment(t,{mode,width:320});
     await page.locator('html').evaluate(el=>{el.style.fontSize='200%';});
     const brand=navigation.locator('.site-brand > span:last-child');
@@ -175,6 +175,18 @@ for(const mode of ['customer','staff','support'])test(`${mode} keeps the brand r
     await menu.locator('summary').press('Enter');
     assert.equal(await menu.evaluate(el=>el.open),true);
     assert.equal(await menu.locator('.navbar-nav a').first().isVisible(),true);
+    const choices = menu.getByRole('radio');
+    assert.equal(await choices.count(), 3);
+    for (const choice of await choices.all()) {
+        const box = await choice.boundingBox();
+        assert.ok(box.width >= 44 && box.height >= 44, 'Each appearance icon keeps its touch target');
+    }
+    const clipped = await menu.locator('.nav-link, .site-nav-heading, button, input').evaluateAll(items => items.filter(item => {
+        const rect = item.getBoundingClientRect();
+        const parent = item.closest('.site-sidebar-links').getBoundingClientRect();
+        return rect.width && (rect.left < parent.left - 1 || rect.right > parent.right + 1 || item.scrollWidth > item.clientWidth + 1);
+    }).map(item => item.textContent.trim() || item.getAttribute('aria-label')));
+    assert.deepEqual(clipped, [], 'The open menu keeps links, appearance and session actions inside its content area');
     await widthCheck(page);
     if(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR,`${mode}-320-large.png`)});
 });

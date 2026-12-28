@@ -28,6 +28,34 @@ final class BuilderRedirectPublication
 
     public function __construct(private readonly Application $app) {}
 
+    /**
+     * Suggestions only. Read the saved exclusions without rendering a site,
+     * reading release payloads or requiring a publishable destination.
+     * @return list<int>|null Null means membership could not be checked.
+     */
+    public function linkExclusions(int $customer, int $service, int $website): ?array
+    {
+        try {
+            $q = $this->app->db()->prepare('SELECT d.website_id, d.omitted_json
+                FROM websites w JOIN services s ON s.id = w.service_id
+                LEFT JOIN website_redirect_drafts d ON d.website_id = w.id
+                WHERE w.id = :website AND s.id = :service AND s.customer_id = :customer');
+            $q->execute(['website' => $website, 'service' => $service, 'customer' => $customer]);
+            $row = $q->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                return null;
+            }
+            if ($row['website_id'] === null) {
+                return [];
+            }
+            return is_string($row['omitted_json'])
+                ? self::omittedPageIds(json_decode($row['omitted_json'], true, 8, JSON_THROW_ON_ERROR)) : null;
+        } catch (RuntimeException | \JsonException) {
+            // Leave the editor available without guessing what can be linked.
+            return null;
+        }
+    }
+
     /** Read the genuine checked origin gates without requiring any saved pages. */
     public function assertDraftDestinationReady(int $customer, int $service): void
     {
@@ -251,9 +279,17 @@ final class BuilderRedirectPublication
             if (!$report['complete'] || $report['errors'] !== [] || $this->broken($report)) {
                 throw new RuntimeException('Repair the listed internal links before publishing. External sites are not fetched or used to block publication.');
             }
-            $context['candidate'] = $this->candidate($context);
+            $context['candidate'] = $this->candidate($context, $report['positions']);
+        } catch (BuilderReleaseSizeExceeded $error) {
+            $context['release_error'] = $error->getMessage();
+            $context['photo_review'] = $error->review;
+        } catch (BuilderReleaseDomainUnavailable) {
+            $context['release_error'] = 'We couldn’t confirm a ready primary domain for this publishing address. Your saved pages are unchanged.';
+            $context['primary_unavailable'] = !empty($context['service']['domains'])
+                && ($context['service']['service_type'] ?? null) === 'website_hosting';
         } catch (BuilderReleaseDestinationUnavailable $error) {
             $context['release_error'] = $error->guidance($service);
+            $context['destination_unavailable'] = true;
         } catch (RuntimeException $error) {
             $context['release_error'] = $error->getMessage();
         }
@@ -551,16 +587,17 @@ final class BuilderRedirectPublication
 
     /**
      * @param array<mixed> $context
+     * @param array<int,list<int>>|null $positions
      * @return array{id:string,manifestJson:string,files:array<string,string>}
      */
-    private function candidate(array $context): array
+    private function candidate(array $context, ?array $positions = null): array
     {
         $state = self::redirectState($context['redirect_state'] ?? null);
         $origin = $this->origin($context);
         $service = is_array($context['service'] ?? null) ? $context['service'] : [];
         $artifact = $this->app->builder()->buildWebsiteRelease((int) $service['customer_id'], (int) $service['id'],
             $origin, $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
-        return (new BuilderReleaseAssets($this->app))->snapshot($artifact, $context);
+        return (new BuilderReleaseAssets($this->app))->snapshot($artifact, $context, $positions);
     }
 
     /** No origin from Host, form input or arbitrary URL. Installed runtime activation remains a separate held operation.
@@ -600,9 +637,8 @@ final class BuilderRedirectPublication
             $q = $pdo->prepare('SELECT customer_id, domain_name, status FROM domains WHERE service_id = :service AND is_primary = 1' . $lock);
             $q->execute(['service' => $serviceId]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
         }
-        if (count($domains) !== 1 || CustomerSupportGrants::id($domains[0]['customer_id'] ?? null) !== $customerId
-            || $domains[0]['domain_name'] !== $host || !in_array($domains[0]['status'], ['dns_ready', 'ssl_active'], true)) {
-            throw new RuntimeException('The public origin no longer belongs to this website or is not ready.');
+        if (count($domains) !== 1 || !BuilderReleaseDestination::matchesPrimary($domains[0], $customerId, $host)) {
+            throw new BuilderReleaseDomainUnavailable();
         }
         return $origin;
     }

@@ -63,7 +63,7 @@ final class PublicStoreCatalogController
 
             return $this->renderShoppingList($request, $key, $catalog['publication']['revision'], $saved['site']['name'],
                 StoreCatalogShoppingList::products($saved['products']), $request->input('version'),
-                $request->input('qty'), $request->input('choice'), $request->input('download'));
+                $request->input('qty'), $request->input('choice'), $request->input('download'), $request->input('remove'));
         } catch (Throwable) {
             return $this->unavailable($request, 503);
         }
@@ -71,18 +71,21 @@ final class PublicStoreCatalogController
 
     /** @param list<ShoppingProduct> $products */
     private function renderShoppingList(Request $request, string $key, int $revision, string $site,
-        array $products, mixed $submitted, mixed $quantities, mixed $options, mixed $download): Response
+        array $products, mixed $submitted, mixed $quantities, mixed $options, mixed $download, mixed $remove): Response
     {
         $status = 200;
         $notice = null;
         $list = StoreCatalogShoppingList::calculate($products, null, null);
-        if ($submitted !== null || $quantities !== null || $options !== null) {
+        if ($submitted !== null || $quantities !== null || $options !== null || $remove !== null) {
             if ($submitted !== (string)$revision) {
                 $status = 409;
                 $notice = 'The catalog version changed or was missing. Start a fresh list from the products shown below.';
             } else {
                 try {
-                    $list = StoreCatalogShoppingList::calculate($products, $quantities, $options);
+                    if ($remove !== null && $download !== null) {
+                        throw new InvalidArgumentException('Update your list before downloading an estimate.');
+                    }
+                    $list = StoreCatalogShoppingList::calculate($products, $quantities, $options, $remove);
                     if ($list['problemIds'] !== []) {
                         $status = 422;
                         $notice = 'Choose an available option for each marked product before calculating the list.';

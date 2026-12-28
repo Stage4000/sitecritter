@@ -194,6 +194,20 @@ return [
             test_assert_true(str_contains($initial,'access is not confirmed yet'));
             test_assert_true(str_contains($initial,'href="/dashboard?invoice_service=17#invoices"'));
             test_assert_true(str_contains($initial,'href="/services/17"')&&!str_contains($initial,'<form'));
+            foreach (["parent_hold_service_id=900", "suspension_reason='PRIVATE_HOLD_NOTE'", "status='on_hold'"] as $hold) {
+                $pdo->exec("UPDATE services SET status='active',parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=17");
+                $pdo->exec("UPDATE services SET $hold WHERE id=17");
+                [,,$heldInitial]=$send('/billing/invoices/205');
+                test_assert_true(str_contains($heldInitial, 'service access may be unavailable'), 'An initial paid invoice must reflect a saved hold.');
+                test_assert_true(!str_contains($heldInitial, 'service is marked active'));
+                test_assert_true(!str_contains($heldInitial, 'PRIVATE_HOLD_NOTE'));
+                test_assert_true(str_contains($heldInitial, 'href="/services/17"'));
+            }
+            $pdo->exec("UPDATE services SET status='activation_failed',parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=17");
+            [,,$failedInitial]=$send('/billing/invoices/205');
+            test_assert_true(str_contains($failedInitial, 'Payment is recorded. Setup needs attention.'));
+            test_assert_true(!str_contains($failedInitial, '<form'));
+            $pdo->exec("UPDATE services SET status='queued' WHERE id=17");
             $pdo->exec('UPDATE services SET parent_service_id=18 WHERE id=17');
             [,,$foreignParent]=$send('/billing/invoices/205');
             test_assert_true(!str_contains($foreignParent,'Service after first payment'));

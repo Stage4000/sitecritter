@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\View;
 
 use App\Services\BuilderLinkReview;
+use App\Services\BuilderReleaseAssets;
 use App\Services\BuilderReleaseImpact;
+use App\Services\BuilderReleasePhotoReview;
 use App\Support\CsrfToken;
 use RuntimeException;
 
@@ -67,12 +69,25 @@ final class BuilderPublicationView
         $checked = $candidateId !== null && $reviewManifest !== null && $release_error === null;
         $canSelect = $checked && $submitted === null;
         $roles = (array) ($actor['roles'] ?? []);
-        $canPreviewWebsite = $canSelect && ($service['status'] ?? null) === 'active'
+        $directCustomer = ($service['status'] ?? null) === 'active'
             && !isset($service['parent_hold_service_id']) && in_array('customer', $roles, true)
             && array_intersect($roles, ['admin', 'support', 'support_agent']) === []
             && ($actor['support_mode'] ?? null) !== 'admin_switch' && !($context['in_customer_support'] ?? false)
             && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
+        $canPreviewWebsite = $canSelect && $directCustomer;
         $customerId = self::integer($actor['customer_id'] ?? null);
+        $ownerGuidance = $directCustomer && $submitted === null && $selected_error === null
+            && $release_error !== null && ($context['candidate'] ?? null) === null
+            && $customerId > 0 && $customerId === self::integer($service['customer_id'] ?? null);
+        $missingDomain = ($service['domains'] ?? null) === [] && ($service['status'] ?? null) === 'active'
+            && empty($service['parent_hold_service_id']) && $serviceType === 'website_hosting';
+        $primaryHelp = $ownerGuidance && ($context['primary_unavailable'] ?? false) === true;
+        $addressHelp = $primaryHelp || ($ownerGuidance && ($context['destination_unavailable'] ?? false) === true);
+        $photoReview = $context['photo_review'] ?? null;
+        if (!$photoReview instanceof BuilderReleasePhotoReview || !$ownerGuidance
+            || !$photoReview->matches($customerId, $serviceId, self::integer($website['id'] ?? null), $linkRevisions)) {
+            $photoReview = null;
+        }
         $showCover = $canPreviewWebsite && $selected_error === null && isset($nextPagePaths['/'])
             && $customerId > 0 && self::integer($service['customer_id'] ?? null) === $customerId
             && ($reviewSite['customer_id'] ?? null) === $customerId && ($reviewSite['service_id'] ?? null) === $serviceId
@@ -192,7 +207,7 @@ final class BuilderPublicationView
     <?php if ($publication_notice !== null && !$selectionReceipt && !$restoreAttempt): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
     <?php if ($selected_error !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= self::escape($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
     <?php if ($canPreviewWebsite): ?><link rel="stylesheet" href="/assets/builder-release-pages.css?v=5"><?php endif; ?>
-    <section class="site-builder-release-summary" aria-labelledby="builder-release-state"
+    <section id="builder-review-result" tabindex="-1" class="site-builder-release-summary" aria-labelledby="builder-release-state"
         data-needs-review="<?= !$checked || $submitted !== null || $selected_error !== null ? 'true' : 'false' ?>">
         <div class="release-overview">
             <?php if ($showCover):
@@ -235,6 +250,15 @@ final class BuilderPublicationView
                     <?php elseif ($prioritizeLinks): ?>
                         <h2 id="builder-release-state"><?= $blockingCount ?> saved <?= $blockingCount === 1 ? 'link needs' : 'links need' ?> review</h2>
                         <a href="#saved-link-checks">See what needs fixing</a>
+                    <?php elseif ($addressHelp): ?>
+                        <h2 id="builder-release-state">Check the publishing address</h2>
+                        <a href="#release-address-help">See next steps</a>
+                    <?php elseif ($photoReview !== null): ?>
+                        <h2 id="builder-release-state">Reduce this release by at least <?= number_format($photoReview->reduceKB) ?> KB</h2>
+                        <a href="#release-photos">Review large photos</a>
+                    <?php elseif ($ownerGuidance && $missingDomain && $releaseIssues === []): ?>
+                        <h2 id="builder-release-state">No domain connected</h2>
+                        <a href="#release-domain-help">Review domain setup</a>
                     <?php elseif (!$checked): ?>
                         <h2 id="builder-release-state">Review needs attention</h2>
                         <a href="#saved-link-checks">See what needs fixing</a>
@@ -281,6 +305,27 @@ final class BuilderPublicationView
                             <?php endif; ?>
                         <?php endif; ?>
                     </ul>
+                    <?php $size = $showCover
+                        ? BuilderReleaseSize::measure($reviewManifest['files'] ?? null, $candidate['files'] ?? null)
+                        : null; ?>
+                    <?php if ($size !== null): ?>
+                        <details class="release-size">
+                            <summary>Release size · <?= self::escape(BuilderReleaseSize::remaining($size['remaining'])) ?></summary>
+                            <meter min="0" max="<?= BuilderReleaseAssets::SNAPSHOT_LIMIT ?>" value="<?= $size['used'] ?>"
+                                aria-label="Space used in this release"></meter>
+                            <p><?= number_format($size['used']) ?> of <?= number_format(BuilderReleaseAssets::SNAPSHOT_LIMIT) ?> bytes used.
+                                This limit covers all included pages and files together.</p>
+                            <?php if ($size['images'] > 0): ?>
+                                <dl>
+                                    <div><dt><?= $size['images'] ?> image <?= $size['images'] === 1 ? 'file' : 'files' ?></dt>
+                                        <dd><?= number_format($size['imageBytes']) ?> bytes</dd></div>
+                                    <div><dt>Pages and other files</dt><dd><?= number_format($size['used'] - $size['imageBytes']) ?> bytes</dd></div>
+                                </dl>
+                                <p>The largest image uses <?= number_format($size['largest']) ?> bytes. A reused file counts once.
+                                    To save space, replace it everywhere it appears with a smaller file. Cropping keeps the original.</p>
+                            <?php endif; ?>
+                        </details>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <?php if ($originChanged || $affected !== []): ?>
                     <div class="release-impact<?= $uncovered || $originChanged ? ' needs-review' : '' ?>">
@@ -332,6 +377,23 @@ final class BuilderPublicationView
             <a href="#redirect-draft">Edit redirect draft</a>
         </nav>
     </section>
+    <?php if ($addressHelp && $release_error !== null) {
+        require __DIR__ . '/../../views/customer/partials/builder-release-address.php';
+    } ?>
+    <?php if ($photoReview !== null) {
+        require __DIR__ . '/../../views/customer/partials/builder-release-photos.php';
+    } ?>
+    <?php if (array_key_exists('blog_selection', $context) && $context['blog_selection'] !== false): ?>
+        <section class="release-blog" aria-labelledby="release-blog-heading">
+            <div>
+                <h2 id="release-blog-heading"><?= $context['blog_selection'] === null
+                    ? 'Blog selection could not be checked'
+                    : ($selectionReceipt ? 'Next, check your Blog' : 'Your Blog has a separate release') ?></h2>
+                <p>Changing or withdrawing the website release can pause article delivery. Check the Blog after a change and before sharing links. Your drafts stay saved.</p>
+            </div>
+            <a class="site-link" href="/services/<?= $serviceId ?>/articles?check_release=1#article-selected-release" target="_blank" rel="noopener noreferrer">Check Blog release <span>(new tab)</span></a>
+        </section>
+    <?php endif; ?>
     <?php if ($prioritizeLinks): ?><?= $linkCheckMarkup ?><?php endif; ?>
     <section class="release-pages" aria-labelledby="release-saved-pages">
         <div class="release-pages-heading">
@@ -472,12 +534,19 @@ final class BuilderPublicationView
                         <?php if ($pageBinding !== null): ?> · Saved revision <?= $pageBinding['revision'] ?><?php endif; ?>
                     </p>
                     <?php endif; ?>
-                    <?php if ($showCover && $selectedId === null && $releases === [] && !$leftOut
+                    <?php
+                    $reminder = $showCover && $selectedId === null && $releases === [] && !$leftOut
                         && ($pageBinding['path'] ?? null) === '/'
-                        && BuilderListingReminder::matches($website, $id, $previewRevision)): ?>
-                        <p class="release-starter-review"><strong>Check the listing examples.</strong>
-                            Some Courtyard text is unchanged. Verify the location, price, property facts,
-                            viewing hours and form confirmation. In Edit page, open Visual editor and choose Personalize text.</p>
+                        ? BuilderListingReminder::forPage($website, $id, $previewRevision) : null;
+                    if ($reminder !== null): ?>
+                        <div class="release-starter-review">
+                            <strong><?= self::escape($reminder['heading']) ?></strong>
+                            <p><?= self::escape($reminder['details']) ?></p>
+                            <a href="/services/<?= $serviceId ?>/builder/pages/<?= $id ?>#design-1-samples-<?= $previewRevision ?>" target="_blank" rel="noopener noreferrer">
+                                Personalize text <span class="visually-hidden">on <?= self::escape($page['title']) ?> (new tab)</span>
+                                <span aria-hidden="true">↗</span>
+                            </a>
+                        </div>
                     <?php endif; ?>
                     <?php if ($areas !== [] && $areas !== ['new']): ?>
                         <p class="release-area-list">
@@ -603,6 +672,9 @@ final class BuilderPublicationView
             <a href="#saved-link-checks"><?= $issueCount === 0 ? 'Saved link checks' : ($issueCount === 1 ? '1 redirected link' : $issueCount . ' redirected links') ?></a>
         </nav>
         <p>This selects the reviewed files and saved redirects together. It does not activate hosting or deploy a live site.</p>
+        <?php if (!$alreadySelected && ($context['blog_selection'] ?? false) === true): ?>
+            <p class="release-impact needs-review">You may need to <a href="#release-blog-heading">review the Blog</a> again after selecting.</p>
+        <?php endif; ?>
         <?php if ($uncovered || $originChanged): ?>
             <div class="release-impact needs-review">
                 <strong><?= $originChanged ? 'Check the new website address before selecting.' : 'Some old links will have no destination.' ?></strong>

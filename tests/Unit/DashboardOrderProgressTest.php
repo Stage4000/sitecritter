@@ -82,6 +82,8 @@ return [
             ['billing_status'=>'unpaid'], ['parent_hold_service_id'=>23]] as $change) {
             test_assert_same('/services/15', $guide($change, [])?->destination);
         }
+        test_assert_same('hold', $guide(['suspension_reason'=>'Private hold reason'], [])?->stage);
+        test_assert_same('builder', $guide(['suspension_reason'=>'   '], [])?->stage);
         test_assert_same('/services/15#business-email', $guide(['service_type'=>'email_service'], [])?->destination);
     },
     'Assisted, preview and filtered dashboard visits keep the ordinary invoice register' =>

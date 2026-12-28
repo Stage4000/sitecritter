@@ -154,7 +154,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 <?php if ($website['pages'] !== [] && !$checkedPublicationHeld): ?><div class="d-flex gap-2">
                     <?php if (!empty($website['checked_release_binding'])): ?>
                     <?php if ($directSiteVisit): ?>
-                    <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
+                    <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases"><?= !empty($website['checked_preview_unavailable']) ? 'Check publishing' : 'Publish reviewed release' ?></a>
                     <?php else: ?><span class="small">The customer can review and publish a release when signed in directly.</span><?php endif; ?>
                     <?php else: ?>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/publish" class="m-0">

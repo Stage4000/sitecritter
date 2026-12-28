@@ -11,6 +11,7 @@
 }
 .dashboard-home .site-dashboard-intro h1 { margin: 0; }
 .dashboard-home .site-dashboard-intro > .site-link,
+.dashboard-home .dashboard-domain-step .site-link,
 .dashboard-home :is(.dashboard-address, .dashboard-back, .dashboard-first-billing .site-link) {
     display: inline-flex;
     align-items: center;
@@ -113,6 +114,12 @@
 }
 .dashboard-home .site-dashboard-service .site-dashboard-links { gap: .45rem; }
 .dashboard-home .site-dashboard-links a { min-block-size: 44px; }
+.dashboard-home .dashboard-domain-step {
+    padding: .75rem 1rem .25rem;
+    background: var(--dash-subtle);
+    border-inline-start: .2rem solid var(--dash-action);
+    border-radius: .4rem;
+}
 .dashboard-home .dashboard-address { gap: .2rem; }
 .dashboard-home .dashboard-address bdi { min-inline-size: 0; }
 .dashboard-home .dashboard-back { margin-block-start: .45rem; }

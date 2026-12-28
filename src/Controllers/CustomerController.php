@@ -16,6 +16,7 @@ use App\Services\DashboardRecentPages;
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardServices;
 use App\Services\DashboardWebsiteFilter;
+use App\Services\SiteHealthChecklist;
 use App\Services\DashboardWorkQueues;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
@@ -76,7 +77,8 @@ class CustomerController
         if ($inCustomerSupport) {
             $statement = $pdo->prepare(
                 'SELECT s.id, s.name, s.status, s.service_type, p.name AS product_name, pl.name AS plan_name,
-                        pl.builder_enabled, w.id AS website_id, w.builder_enrolled
+                        pl.builder_enabled, w.id AS website_id, w.builder_enrolled,
+                        CASE WHEN ' . SiteHealthChecklist::RECORDED_HOLD_SQL . ' THEN 1 ELSE 0 END AS recorded_website_hold
                  FROM services s JOIN plans pl ON pl.id = s.plan_id JOIN products p ON p.id = pl.product_id
                  LEFT JOIN websites w ON w.service_id = s.id
                  WHERE s.customer_id = :customer_id ORDER BY s.id DESC'

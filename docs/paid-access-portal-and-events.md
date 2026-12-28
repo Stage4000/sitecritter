@@ -49,6 +49,13 @@ message visitors can see. This stores the offer draft revision with the page
 revision. Keep the draft text-only. Page images, linked buttons and contact
 forms need their own protected delivery support.
 
+Builder shows the version of each offer draft. A save checks that exact version
+and page coverage again under the existing transaction. If the price, term or
+other details changed in another tab, keep your edits open. Review the current
+offer and select the intended version before retrying. A previously saved
+members-only policy stays pinned until a successful edit. An older form that
+sends only the offer ID cannot select a version later than the first.
+
 Open **Visitor**, **Payment pending** or **Active member** to see the saved
 draft with its theme. Visitor and payment-pending previews omit the private
 page title, metadata and body. The active-member preview is an owner-only

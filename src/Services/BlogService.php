@@ -165,9 +165,10 @@ final class BlogService
                 return [['selectedBlogState' => 'none', 'requestedReleaseFilter' => $filter], $where, $params];
             }
             [$expression, $bindings] = BlogDraftFilter::classification($versions);
-        } catch (\Throwable) {
+        } catch (\Throwable $error) {
             // A held or unverifiable release must never turn into "not included".
-            return [['selectedBlogState' => 'unavailable', 'requestedReleaseFilter' => $filter], $where, $params];
+            $state = $error instanceof BlogConflict && $error->builderChanged ? 'builder-changed' : 'unavailable';
+            return [['selectedBlogState' => $state, 'requestedReleaseFilter' => $filter], $where, $params];
         }
         $counts = array_fill_keys(array_column(BlogDraftFilter::cases(), 'value'), 0);
         $totals = $this->rows("SELECT $expression AS draft_state, COUNT(*) AS total" . $where . ' GROUP BY draft_state',

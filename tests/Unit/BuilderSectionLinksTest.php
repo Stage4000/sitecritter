@@ -6,6 +6,7 @@ use App\Services\BuilderBlockStack;
 use App\Services\BuilderPageValidationException;
 
 require_once dirname(__DIR__) . '/Support/BuilderMediaFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 
 return [
     'Section addresses are optional stable names separate from content and presentation' => static function (): void {
@@ -71,6 +72,35 @@ return [
                 '/repeated' => 'Page 8',
             ], $builder->pageLinkDestinations(['page' => ['id' => '2'], 'website' => ['pages' => $pages]]));
         });
+    },
+    'Editor suggestions exclude whole pages and their sections without guessing after an unreadable selection' => static function (): void {
+        $fixture = new Tests\Support\BuilderPublicationFixture();
+        try {
+            $builder = $fixture->app->builder();
+            $builder->saveDraft(1, 10, 2, [
+                'title' => 'Visit', 'slug' => '/visit', 'content_mode' => 'blocks',
+                'block_stack_json' => json_encode([['type' => 'content', 'heading' => 'Hours',
+                    'body' => 'Please call first.', 'anchor' => 'section-hours']], JSON_THROW_ON_ERROR),
+            ], 1);
+            $context = $builder->pageForCustomerService(1, 10, 1);
+            $offered = ['/visit' => 'Visit', '/visit/#section-hours' => 'Visit / Hours'];
+            test_assert_same($offered, $builder->editorLinkOptions($context)['page_destinations']);
+            $fixture->publication->save(1, 10, 1, $fixture->revision(), '', [2]);
+            test_assert_same(['page_destinations' => [], 'page_link_notice' => 'excluded'], $builder->editorLinkOptions($context));
+            $unreadable = ['page_destinations' => [], 'page_link_notice' => 'unavailable'];
+            $other = $context;
+            $other['service']['customer_id'] = 2;
+            test_assert_same($unreadable, $builder->editorLinkOptions($other));
+            $other = $context;
+            $other['website']['id'] = 99;
+            test_assert_same($unreadable, $builder->editorLinkOptions($other));
+            $fixture->app->db()->pdo()->exec("UPDATE website_redirect_drafts SET omitted_json='[false]' WHERE website_id=20");
+            test_assert_same($unreadable, $builder->editorLinkOptions($context));
+            $context['website']['checked_release_binding'] = false;
+            test_assert_same($offered, $builder->editorLinkOptions($context)['page_destinations']);
+        } finally {
+            $fixture->cleanup();
+        }
     },
     'Saved section links survive publication and only missing rendered targets appear in link review' => static function (): void {
         with_builder_media_fixture(static function ($fixture): void {

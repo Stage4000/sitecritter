@@ -113,6 +113,7 @@ $supportQuestion = match (true) {
                 'queued', 'provisioning' => 'Payment is recorded. Setup is queued or in progress; access is not confirmed yet.',
                 'runtime_ready' => 'Payment is recorded. Setup is prepared, but public availability is not confirmed.',
                 'active' => 'Payment is recorded, and the service is marked active. This is not a live availability check.',
+                'failed', 'provisioning_failed', 'activation_failed' => 'Payment is recorded. Setup needs attention. Contact support with this invoice number before placing another order.',
                 'suspended', 'suspending', 'on_hold', 'terminated' => 'Payment is recorded, but service access may be unavailable. Open the service to review its status.',
                 default => 'Payment is recorded. Open the service to see its latest saved setup status.',
             }) ?></p>

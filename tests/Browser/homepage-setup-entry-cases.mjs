@@ -117,8 +117,14 @@ export function homepageEntryCases({getBrowser, root, origin}) {
             assert.equal(await page.locator('[data-start-guide]').count(), 0);
             if (withoutDomain) {
                 await page.goto(origin + base + '/releases');
-                await page.getByRole('link', {name: 'See what needs fixing'}).press('Enter');
-                const action = page.getByRole('link', {name: 'Connect a domain (new tab)'});
+                await page.getByRole('heading', {name: 'No domain connected', exact: true}).waitFor();
+                const review = page.getByRole('link', {name: 'Review domain setup', exact: true});
+                assert.equal(await review.getAttribute('href'), '#release-domain-help');
+                await review.press('Enter');
+                const guide = page.locator('#release-domain-help:target');
+                await guide.waitFor();
+                assert.match(await guide.innerText(), /Your saved pages are still here/);
+                const action = guide.getByRole('link', {name: 'Connect a domain (new tab)', exact: true});
                 assert.equal(await action.getAttribute('href'), '/services/10#primary-domain');
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
                 assert.equal(await page.getByRole('button', {name: 'Publish checked release'}).count(), 0);

@@ -92,7 +92,7 @@ registerOrderProgressCases({ test, environment, origin, fit });
 registerInvoiceHelpCases({ test, environment, origin, fit, capture });
 registerWorkQueueCases({ test, environment, origin, fit, capture });
 
-test('dashboard directs a site without a domain to connection and an attached domain to review', async t => {
+test('dashboard puts website setup before DNS and keeps attached domains available for review', async t => {
     const { page } = await environment(t, { width: 390, javascript: false, websiteStates: true });
     await page.goto(origin + '/dashboard');
     const attached = page.getByRole('link', { name: 'Review primary domain', exact: true });
@@ -101,8 +101,28 @@ test('dashboard directs a site without a domain to connection and an attached do
     assert.equal(await page.getByText('Access paused', { exact: true }).count(), 1);
     assert.deepEqual(await attached.evaluateAll(links => links.map(link => link.getAttribute('href'))),
         ['/services/10#primary-domain', '/services/30#primary-domain']);
+    assert.equal(await connect.count(), 0, 'An unfinished website must not lead with a DNS change.');
+    const pending = page.locator('article').filter({ has: page.locator('#service-domains-31') });
+    assert.equal(await pending.getAttribute('aria-label'), 'Domains for service #31');
+    assert.equal(await page.getByRole('article', {name: 'New website'}).count(), 1);
+    assert.match(await pending.innerText(), /Keep your current nameservers/);
+    const review = pending.getByRole('link', { name: 'Review website setup for New website' });
+    assert.equal(await review.getAttribute('href'), '/services/31#website');
+    await review.focus();
+    await page.keyboard.press('Tab');
+    const summary = pending.locator('summary');
+    assert.ok(await summary.evaluate(el => el === document.activeElement));
+    assert.ok((await summary.boundingBox()).height >= 44);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    assert.ok(await connect.evaluate(el => el === document.activeElement));
     assert.equal(await connect.getAttribute('href'), '/services/31#primary-domain');
     assert.equal(await page.getByRole('link', { name: 'See domain options', exact: true }).getAttribute('href'), '/services/31#domains');
+    assert.equal(await pending.getByRole('link', { name: 'View DNS records' }).getAttribute('href'), '/services/31#dns-records');
+    assert.equal(await pending.getByRole('link', { name: 'Manage SSL' }).getAttribute('href'), '/services/31#ssl');
+    await fit(page);
+    await summary.press('Space');
+    assert.equal(await connect.count(), 0);
     await fit(page);
 });
 

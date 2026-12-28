@@ -20,6 +20,7 @@ $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $categoryFilters ??= \App\Services\ForumCategoryFilters::fromInput(null, null, $before ?? null);
 $forumCategoriesUrl = $categoryFilters->listUrl((int) $service['id']);
 $forumWorkspaceTitle = 'Forum';
+$forumBackToWebsiteTools = true;
 $forumWorkspaceDescription = 'Organize private discussion categories, read threads and review owner reports.';
 $forumWorkspaceSection = 'categories';
 $forumWorkspaceAction = ['href' => $categoryFilters->categoryUrl((int) $service['id'], null), 'label' => 'Add category'];

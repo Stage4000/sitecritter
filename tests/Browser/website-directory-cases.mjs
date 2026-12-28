@@ -410,6 +410,24 @@ export function registerDirectoryCases(browser) {
         });
     }
 
+    test('Website directory can repeatedly cross the compact breakpoint without dropping resize notifications', async t => {
+        const {page} = await directory(t, browser(), {width: 1440, saveData: true});
+        const errors = [];
+        await page.exposeFunction('recordLayoutError', message => errors.push(message));
+        await page.addInitScript(() => window.addEventListener('error', event => window.recordLayoutError(event.message)));
+        await page.goto(origin + '/websites');
+        const toggle = page.locator('.directory-toggle');
+        const search = page.locator('#directory-search');
+        for (const width of [390, 1440, 320, 1440]) {
+            await page.setViewportSize({width, height: 900});
+            await (width < 700 ? toggle : search).waitFor({state: 'visible'});
+            assert.equal(await toggle.isVisible(), width < 700);
+            assert.equal(await search.isVisible(), width >= 700);
+            await fits(page);
+        }
+        assert.deepEqual(errors, []);
+    });
+
     test('Website directory keeps focused search and draft controls across compact resize', async t => {
         const {page, cards, previews, fixture} = await directory(t, browser(), {width: 390, saveData: true});
         await page.goto(origin + '/websites');
@@ -469,6 +487,46 @@ export function registerDirectoryCases(browser) {
         assert.deepEqual(previews, []);
         await fits(page);
     });
+
+    for (const [width, script, theme] of [[320, false, 'light'], [1440, true, 'dark']]) {
+        test('Website directory offers the right setup step without replacing a selected tool at ' + width, async t => {
+            const {page, cards} = await directory(t, browser(), {width, theme, script, saveData: true});
+            await page.goto(origin + '/websites');
+            const pending = cards.getByRole('article', {name: 'Acorn Tools'});
+            const paused = cards.getByRole('article', {name: 'Slow Travel'});
+            const held = cards.getByRole('article', {name: 'City Coffee'});
+            const status = pending.getByRole('link', {name: /Check setup status/});
+            for (const layout of ['cards', 'list']) {
+                if (layout === 'list') {
+                    await page.locator('.directory-toolbar').getByRole('link', {name: 'List', exact: true}).press('Enter');
+                    await page.waitForURL(url => url.searchParams.get('layout') === 'list');
+                }
+                assert.equal(await status.count(), 1, 'A queued site needs a direct route to setup progress.');
+                assert.equal(await status.getAttribute('href'), '/services/6#website');
+                for (const [site, id] of [[held, 4], [paused, 5]]) {
+                    const hold = site.getByRole('link', {name: /Review hold/});
+                    assert.equal(await hold.getAttribute('href'), '/services/' + id + '#service-hold');
+                    assert.equal(await site.locator('a[href*="/builder"]').count(), 0);
+                }
+                const overview = pending.getByRole('link', {name: /Overview/});
+                assert.equal(await overview.getAttribute('href'), '/services/6');
+                await overview.focus();
+                await page.keyboard.press('Tab');
+                assert.ok(await status.evaluate(el => el === document.activeElement));
+                assert.doesNotMatch(await page.content(), /Hidden studio|Other customer/);
+                await fits(page);
+                await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+                await fits(page);
+                await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+            }
+            await page.goto(origin + '/websites?tool=health');
+            assert.equal(await pending.getByRole('link', {name: /Launch checklist/}).getAttribute('href'), '/services/6#site-health');
+            assert.equal(await status.count(), 0);
+            await page.goto(origin + '/websites?tool=connect-domain');
+            assert.equal(await pending.getByRole('link', {name: /Review domain setup/}).getAttribute('href'), '/services/6#primary-domain');
+            assert.equal(await held.getByRole('link', {name: /Review domain setup/}).getAttribute('href'), '/services/4#primary-domain');
+        });
+    }
 
     for (const script of [false, true]) {
         test('Website directory native search, filters and layout preserve the selected destination with script=' + script, async t => {

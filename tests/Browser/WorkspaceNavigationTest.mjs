@@ -56,7 +56,8 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
         if (['/assets/media-batch-upload.js', '/assets/media-photo-queue.js', '/assets/builder-canvas-media-source.js',
-            '/assets/media-photo-queue.css', '/assets/builder-design-picker.js', '/assets/design-comparison.js',
+            '/assets/media-photo-queue.css', '/assets/builder-release-address.js',
+            '/assets/builder-design-picker.js', '/assets/design-comparison.js',
             '/assets/design-comparison.css', '/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
             return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
@@ -163,6 +164,11 @@ for (const path of ['/forms','/builder/releases','/store/products','/store/produ
     test('Duplicated website navigation preserves keyboard context across responsive layouts in '+path, async t => {
         const {page,responses} = await environment(t,1440,{javaScriptEnabled:true});
         assert.equal((await page.goto(origin+root+path)).status(),200);
+        if (path === '/builder/releases') {
+            // The fixture has no operator-bound publishing destination. Check
+            // the local module initialized without copying or sending the note.
+            assert.equal(await page.locator('[data-copy-address-note]').evaluate(el => el.hidden), false);
+        }
         const nav = page.getByRole('navigation',{name:'Website navigation',exact:true});
         const wide = nav.locator('.site-navigation-wide');
         const compact = nav.locator('.site-navigation-compact');

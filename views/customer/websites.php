@@ -142,11 +142,24 @@ $hasPreview = false;
                     $home = $activity['home'] ?? null;
                     $first = ($activity['count'] ?? null) === 0;
                     $status = $site['status'];
-                    $setup = in_array($status, ['Pending', 'Queued', 'Provisioning', 'Payment needed', 'Not public yet', 'Reactivating'], true);
+                    $state = $site['state'];
+                    $setup = \App\Services\DashboardWebsiteFilter::bucket($state) === 'setup';
+                    $step = match ($state) {
+                        'awaiting_payment' => ['Review payment', '#website', 'Check the saved payment status before continuing.'],
+                        'pending', 'queued', 'provisioning' => ['Check setup status', '#website', 'Keep your current nameservers while setup is pending.'],
+                        'runtime_ready' => ['Review launch checks', '#site-health', 'Hosting is prepared. Public access still needs verification.'],
+                        'failed', 'provisioning_failed', 'activation_failed' => ['Review setup', '#website', 'Setup could not finish. Check the support steps before placing another order.'],
+                        'reactivating', 'suspended', 'suspending', 'on_hold' => ['Review hold', '#service-hold', 'Check the hold before changing settings or sharing this address.'],
+                        default => null,
+                    };
                     $scene = $site['builder'] ? 'builder-red-v2' : ($setup ? 'workshop-red-v2' : 'account-doorway-v1');
                     $shortcut = $site['shortcut'];
                     $action = $directory['label'];
-                    if ($tool === 'overview' && $site['builder']) {
+                    if ($tool === 'overview' && $step !== null) {
+                        [$action, $shortcut] = $step;
+                    } elseif ($tool === 'connect-domain' && $step !== null && $state !== 'runtime_ready') {
+                        $action = 'Review domain setup';
+                    } elseif ($tool === 'overview' && $site['builder']) {
                         $shortcut = '/builder';
                         $action = 'Edit website';
                         if ($recent !== null) {
@@ -189,7 +202,7 @@ $hasPreview = false;
                             <?php endif; ?>
                             <div class="directory-site">
                                 <div class="directory-meta">
-                                    <span class="directory-state <?= $status === 'Active' ? 'is-active' : ($setup ? 'is-setup' : '') ?>"><?= e($status) ?></span>
+                                    <span class="directory-state <?= $state === 'active' ? 'is-active' : ($setup ? 'is-setup' : '') ?>"><?= e($status) ?></span>
                                     <span>Website #<?= $id ?></span>
                                     <?php if ($current): ?><strong>Current website</strong><?php endif; ?>
                                 </div>
@@ -204,13 +217,10 @@ $hasPreview = false;
                                     <p class="directory-recent">Last edited · <bdi><?= e($recent['title']) ?></bdi><?php if ($recent['updated'] !== null): ?>
                                         · <time datetime="<?= e($recent['updated']->format(DATE_ATOM)) ?>"><?= e($recent['updated']->format('M j, Y')) ?></time>
                                     <?php endif; ?></p>
+                                <?php elseif ($step !== null && $tool === 'overview'): ?>
+                                    <p><?= e($step[2]) ?></p>
                                 <?php elseif ($layout === 'cards' && !$site['builder']): ?>
-                                    <p><?= match ($status) {
-                                        'Active' => 'Manage domains, backups and hosting settings.',
-                                        'Payment needed' => 'Review the outstanding payment to continue setup.',
-                                        'Pending', 'Queued', 'Provisioning', 'Not public yet', 'Reactivating' => 'Check setup progress in Overview.',
-                                        default => 'Review the service status in Overview.',
-                                    } ?></p>
+                                    <p><?= $state === 'active' ? 'Manage domains, backups and hosting settings.' : 'Review the service status in Overview.' ?></p>
                                 <?php endif; ?>
                                 <?php if ($activity !== null && !$first): ?>
                                     <a class="directory-pages" href="<?= e($base) ?>/builder#builder-pages"><?= $activity['count'] ?> <?= $activity['count'] === 1 ? 'page' : 'pages' ?> in Builder<span class="visually-hidden"> · Website #<?= $id ?></span></a>
@@ -242,6 +252,6 @@ $hasPreview = false;
         <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
     <?php if (!$emptyAccount && ($source === null || $hasPreview)): ?>
-        <script type="module" src="/assets/website-directory.js?v=preview-position-20261227"></script>
+        <script type="module" src="/assets/website-directory.js?v=directory-resize-20261228"></script>
     <?php endif; ?>
 </div>

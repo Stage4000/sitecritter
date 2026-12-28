@@ -33,6 +33,16 @@ try {
     };
     $app=new class($config,$fixture->app,$auth) extends Application {
         public function __construct(array $config,private Application $source,private AuthService $identity){parent::__construct($config);}
+        public string $destination = 'bound';
+        public function config(?string $key = null, mixed $default = null): mixed
+        {
+            if ($key === 'builder.release_bindings' && $this->destination !== 'bound') {
+                return $this->destination === 'missing' ? [] : [
+                    10 => ['customer_id' => 2, 'website_id' => 20, 'origin' => 'https://other-owner.invalid'],
+                ];
+            }
+            return parent::config($key, $default);
+        }
         public function db():App\Database\Database{return $this->source->db();}
         public function auth():AuthService{return $this->identity;}
     };
@@ -85,6 +95,12 @@ try {
                     $app->templates()->seedDefaults();
                     break;
                 case 'empty_pages':$pdo->exec('DELETE FROM website_page_revisions;DELETE FROM website_pages');break;
+                case 'missing_destination':$app->destination='missing';break;
+                case 'foreign_destination':$app->destination='foreign';break;
+                case 'restore_destination':$app->destination='bound';break;
+                case 'pending_primary':$pdo->exec("UPDATE domains SET status='pending' WHERE service_id=10");break;
+                case 'changed_primary':$pdo->exec("UPDATE domains SET status='ssl_active', domain_name='new-site.invalid' WHERE service_id=10");break;
+                case 'restore_primary':$pdo->exec("UPDATE domains SET status='ssl_active', domain_name='site.customer-1.invalid' WHERE service_id=10");break;
                 case 'remove_domain':$pdo->exec('DELETE FROM domains WHERE service_id=10');break;
                 case 'restore_photo':file_put_contents($photo,$png);break;
                 case 'delete_photo':if(is_file($photo))unlink($photo);break;

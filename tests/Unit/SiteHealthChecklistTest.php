@@ -5,6 +5,24 @@ use App\Services\SiteHealthChecklist;
 use App\Services\BackupRecoveryScope;
 
 return [
+    'Domain setup waits for hosting but saved records stay available' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $site = ['service_type' => 'website_hosting'];
+        foreach (['pending', 'awaiting_payment', 'queued', 'provisioning', 'failed', 'provisioning_failed',
+            'activation_failed', 'suspending', 'suspended', 'reactivating', 'on_hold'] as $status) {
+            $service = $site + ['status' => $status];
+            test_assert_true($policy->deferDomainSetup($service, false));
+            test_assert_true(!$policy->deferDomainSetup($service, true));
+        }
+        foreach (['active', 'runtime_ready'] as $status) {
+            $ready = $site + ['status' => $status];
+            test_assert_true(!$policy->deferDomainSetup($ready, false));
+            foreach (['parent_hold_service_id' => 11, 'suspension_reason' => 'Review'] as $key => $value) {
+                test_assert_true($policy->deferDomainSetup($ready + [$key => $value], false));
+                test_assert_true(!$policy->deferDomainSetup($ready + [$key => $value], true));
+            }
+        }
+    },
     'Launch checklist warns from the exact saved primary certificate within thirty days' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
