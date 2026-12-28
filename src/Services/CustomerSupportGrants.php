@@ -211,7 +211,10 @@ final class CustomerSupportGrants
         } else {
             $target = $this->identity((int) $row['customer_user_id'], 'customer', $session['customer_id'], $forUpdate);
         }
-        return $target !== null ? $target + ['support_mode' => $mode] : null;
+        return $target !== null ? $target + [
+            'support_mode' => $mode,
+            'support_ends_at' => min((int) $row['expires_at'], (int) $row['session_expires_at']),
+        ] : null;
     }
 
     /** @param array{grant_id:int, admin_id:int, customer_id:int} $session */

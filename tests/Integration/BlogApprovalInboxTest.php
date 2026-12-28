@@ -41,6 +41,11 @@ try{
     $page=$model->overview(1,10,BlogApprovalQuery::fromInput([]),$now);
     test_assert_same(['pending'=>1,'needs_review'=>1,'cancelled'=>1,'selected'=>1],$page['counts']);
     test_assert_same(true,array_column($page['entries'],null,'id')[$pending]['due']);
+    $dashboard = App\Services\DashboardWorkQueues::forCustomer(
+        $pdo, ['id'=>1,'customer_id'=>1,'roles'=>['customer']], [$app->services()->forCustomer(1, 10)], '', ''
+    );
+    test_assert_same(false, $dashboard['partial']);
+    test_assert_same(['approvals'=>$page['counts']['needs_review']], $dashboard['sites'][0]['counts']);
     $dueQuery = BlogApprovalQuery::fromInput(['state'=>'due']);
     $edge = $model->overview(1,10,$dueQuery,new DateTimeImmutable('2030-04-20T04:00:00-05:00'));
     test_assert_same(1,$edge['total']);test_assert_same(1,$edge['dueCount']);

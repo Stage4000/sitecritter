@@ -143,7 +143,7 @@
     background: white;
     color-scheme: light;
 }
-.site-directory .directory-preview {
+.site-directory .directory-cover .directory-preview {
     position: absolute;
     bottom: .65rem;
     right: .65rem;
@@ -219,7 +219,7 @@
     .site-directory .directory-query svg { display: none; }
     .site-directory #directory-search { padding-inline-start: .65rem; }
     .site-directory .directory-toolbar { margin-block-start: .6rem; }
-    .site-directory .directory-preview { padding: .25rem .5rem; }
+    .site-directory .directory-cover .directory-preview { padding: .25rem .5rem; }
 }
 @media (forced-colors: active) {
     .site-directory .directory-toolbar [aria-current] { outline: 2px solid Highlight; }
@@ -254,7 +254,8 @@
     .site-directory .directory-cards .directory-links { padding-top: .25rem; }
 }
 @container websites (max-width: 23rem) {
-    .site-directory .directory-toggle:not([hidden]) ~ nav:last-child span {
+    .site-directory .directory-toggle:not([hidden]) ~ nav:last-child span,
+    .directory-library .directory-toolbar nav:last-child span {
         position: absolute;
         clip-path: inset(50%);
         width: 1px;
@@ -264,4 +265,89 @@
 }
 @container websites (max-width: 15rem) {
     .site-directory .directory-toolbar #directory-filters a { flex-basis: 100%; }
+}
+
+.site-directory .directory-actions,
+.directory-library :is(.library-intro, .library-results, .library-scope, .library-website) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem .75rem;
+}
+.site-directory .directory-actions a { flex: 1 1 auto; }
+.directory-library .library-guide[open] { flex-basis: 100%; padding: 1rem; background: var(--dash-surface); border: 1px solid var(--dash-edge); border-radius: 1rem; }
+.directory-library .library-guide summary {
+    cursor: pointer;
+    color: var(--dash-action);
+    font-size: .92rem;
+    font-weight: 650;
+    padding-block: .65rem;
+    min-height: 44px;
+}
+.directory-library .library-guide p { font-size: .935rem; max-width: 68ch; }
+.directory-library .library-guide p + p { margin-top: .65rem; }
+.directory-library .library-results { margin-block: .75rem; min-height: 44px; }
+.directory-library .library-results h2 { margin: 0; }
+.directory-library .library-results > div { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem 1rem; }
+.directory-library .library-results > div a { color: var(--dash-action); text-decoration: underline; padding-inline: 0; }
+.directory-library .library-results > div > span { font-size: .91rem; color: var(--dash-muted); }
+.directory-library .library-scope { margin-bottom: .6rem; padding-bottom: .5rem; border-bottom: 1px solid var(--dash-edge); }
+.directory-library .directory-meta { justify-content: space-between; align-items: center; gap: .3rem; }
+.directory-library .directory-cards h3 { margin: .8rem 0 .2rem; }
+.directory-library .directory-site p { font-size: .875rem; }
+.directory-library .library-website { margin-top: .35rem; min-height: 44px; font-size: .89rem; }
+.directory-library .library-website a { font-size: .85rem; }
+.directory-library .directory-rows .directory-cover { overflow: visible; border: none; }
+.directory-library .directory-rows .directory-preview {
+    position: static;
+    max-width: 100%;
+    background: var(--dash-next);
+    color: var(--dash-action);
+    border-color: transparent;
+    box-shadow: none;
+}
+.directory-library .directory-rows .directory-preview:is(:hover, :focus-visible) { border-color: currentColor; outline-color: currentColor; }
+.directory-library .directory-rows :is(.directory-meta, .library-website) { justify-content: flex-start; gap: .2rem .8rem; }
+.directory-library .directory-rows .directory-meta { margin-bottom: .4rem; }
+.directory-library .directory-rows .library-website { margin-top: 0; }
+.directory-library .directory-rows .directory-site p { font-size: .875rem; }
+.directory-library .directory-preview-bar h2 { max-height: 4lh; overflow: auto; }
+@container websites (min-width: 61rem) {
+    .directory-library .directory-cards:has(> li:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .directory-library .directory-rows .directory-site {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 1rem;
+        align-items: center;
+    }
+    .directory-library .directory-rows .directory-meta { grid-area: 1 / 2; margin-bottom: 0; }
+    .directory-library .directory-rows h3 { margin: 0; }
+}
+@container websites (max-width: 44rem) {
+    .site-directory .directory-actions { flex: 1 0 100%; gap: .5rem; }
+    .directory-library .library-intro { margin-block-start: -.65rem; }
+    .directory-library .directory-back { margin-block-start: 0; }
+    .directory-library header { margin-bottom: .55rem; }
+    .directory-library header > div { flex-basis: auto; }
+    .directory-library header p { display: none; }
+    .directory-library .directory-toolbar.library-results nav { flex: 0 1 auto; }
+    .directory-library .directory-toolbar.library-results nav a { min-width: 44px; }
+    .directory-library .library-results > div { gap: 0 .65rem; }
+    .directory-library .directory-rows article { gap: .35rem; }
+    .directory-library .directory-rows .directory-preview { margin-bottom: .5rem; }
+    .directory-library .library-results { margin-block: .4rem; }
+    .directory-library .directory-controls { gap: .5rem; }
+    .directory-library .directory-cards .directory-site { padding-top: .75rem; }
+    .directory-library .directory-cards .library-website { margin-top: 0; }
+    .directory-library .directory-cards h3 { margin-top: .45rem; }
+    .directory-library .directory-links a { padding-inline: .5rem; }
+}
+@container websites (max-width: 21rem) {
+    .site-directory .directory-actions a { padding-inline: .35rem; font-size: .865rem; }
+    .site-directory .directory-actions svg { display: none; }
+    .directory-library form { padding: .75rem; }
+    .directory-library .library-intro { column-gap: .35rem; }
+    .directory-library .library-guide summary, .directory-library .directory-back { font-size: .85rem; }
+    .directory-library .library-results > div > span { display: none; }
 }

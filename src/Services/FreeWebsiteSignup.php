@@ -76,7 +76,10 @@ final class FreeWebsiteSignup
                 || PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null) !== $actorUserId) {
                 throw new RuntimeException('Super admin access is required.');
             }
-            $this->lockOffer($pdo, $planId);
+            $plan = $this->lockOffer($pdo, $planId);
+            if (!(new RawHostingPurchasePolicy($this->app))->allowsStandardOffer($plan)) {
+                throw new RuntimeException('The selected hosting plan is not available.');
+            }
             $customer = $pdo->prepare("SELECT id FROM customers WHERE id = ? AND status = 'active' FOR UPDATE");
             $customer->execute([$customerId]);
             if ($customer->fetchColumn() === false) {
@@ -134,6 +137,10 @@ final class FreeWebsiteSignup
                 return $serviceId;
             }
 
+            if (!(new RawHostingPurchasePolicy($this->app))->allowsStandardOffer($plan)) {
+                throw new RuntimeException('The selected hosting plan is not available.');
+            }
+
             $create = $pdo->prepare("INSERT INTO services
                 (customer_id, plan_id, name, service_type, status, billing_status, created_at, updated_at)
                 VALUES (?, ?, ?, 'website_hosting', 'queued', 'not_required', NOW(), NOW())");
@@ -165,7 +172,7 @@ final class FreeWebsiteSignup
     {
         // Serialize admission with other claims and removal from sale.
         $offer = $pdo->prepare('SELECT pl.id, pl.price_monthly, pl.currency, pl.billing_model, pl.billing_unit_amount,
-                pl.free_website_signup, pl.raw_hosting_pilot, pl.name AS plan_name, p.name AS product_name, p.service_type
+                pl.free_website_signup, pl.raw_hosting_pilot, pl.builder_enabled, pl.name AS plan_name, p.name AS product_name, p.service_type
             FROM plans pl JOIN products p ON p.id = pl.product_id
             WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1 FOR UPDATE');
         $offer->execute([$planId]);

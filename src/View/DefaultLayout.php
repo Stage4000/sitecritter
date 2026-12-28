@@ -24,8 +24,9 @@ final class DefaultLayout
         function apply() {
             const theme = preference === 'system' ? (device.matches ? 'dark' : 'light') : preference;
             document.documentElement.setAttribute('data-bs-theme', theme);
-            const select = document.querySelector('[data-site-appearance]');
-            if (select) select.value = preference;
+            for (const input of document.querySelectorAll('[data-site-appearance-control] input')) {
+                input.checked = input.value === preference;
+            }
         }
         // Resolve before styles load; this preference belongs to this browser, not an account.
         apply();
@@ -37,15 +38,15 @@ final class DefaultLayout
             apply();
         });
         document.addEventListener('DOMContentLoaded', () => {
-            const select = document.querySelector('[data-site-appearance]');
-            if (!select) return;
-            select.value = preference;
-            select.addEventListener('change', () => {
-                preference = allowed(select.value);
+            const control = document.querySelector('[data-site-appearance-control]');
+            if (!control) return;
+            apply();
+            control.addEventListener('change', event => {
+                preference = allowed(event.target.value);
                 try { localStorage.setItem(key, preference); } catch { /* Keep the current tab usable. */ }
                 apply();
             });
-            select.closest('[data-site-appearance-control]').hidden = false;
+            control.hidden = false;
         }, { once: true });
     })();
     </script>
@@ -112,8 +113,8 @@ final class DefaultLayout
     </script>
     <title><?= self::escape($layoutSupportInbox ? 'Support inbox | ' . ($platformDisplayName ?? $layoutAppLabel) : $documentTitle) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=reflow-20261214" rel="stylesheet">
-    <link href="/assets/panel-product.css?v=tool-search-20261213" rel="stylesheet">
+    <link href="/assets/app.css?v=appearance-icons-20261227-1" rel="stylesheet">
+    <link href="/assets/panel-product.css?v=workspace-certificate-layout-20261225-2" rel="stylesheet">
     <?php if ($layoutSupportInbox): ?>
         <link href="/support/inbox.css?v=red-support-20261211" rel="stylesheet">
     <?php endif; ?>
@@ -123,6 +124,12 @@ final class DefaultLayout
     <?php
     $panelSignedIn = $authUser !== null;
     $panelNavigationPath = parse_url(($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    if ($panelNavigationPath === '/websites') {
+        parse_str((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_QUERY), $directoryQuery);
+        if (($directoryQuery['view'] ?? null) === 'pages') {
+            $panelNavigationPath = '/websites?view=pages';
+        }
+    }
     $panelNavCurrent = static function (string $href) use ($panelNavigationPath): string {
         if (!is_string($panelNavigationPath) || $panelNavigationPath === '') return '';
         $matches = $panelNavigationPath === $href
@@ -135,6 +142,7 @@ final class DefaultLayout
         $paths = [
             'overview'=>'M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h5v5h-5z',
             'websites'=>'M3 4h14v12H3zM3 8h14M6 6h.01M8 6h.01',
+            'pages'=>'M6 2h11v12H6zM3 5v12h11M9 6h5m-5 4h3',
             'domains'=>'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM3 10h14M10 3c4 4 4 10 0 14-4-4-4-10 0-14Z',
             'email'=>'M3 5h14v10H3zM3 5l7 6 7-6',
             'people'=>'M12 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM3 17v-2a5 5 0 0 1 10 0v2M14 4a3 3 0 0 1 0 6M17 17v-2a5 5 0 0 0-2-4',
@@ -200,6 +208,9 @@ final class DefaultLayout
                         <p class="site-sidebar-label">Manage services</p>
                         <?php $websitesPath = PlatformSuperAdmin::isDirectSession() ? '/websites' : '/dashboard#websites'; ?>
                         <a class="nav-link" href="<?= $websitesPath ?>"<?= $panelNavCurrent($websitesPath) ?>><?= $panelIcon('websites') ?>Websites</a>
+                        <?php if ($websitesPath === '/websites'): ?>
+                            <a class="nav-link" href="/websites?view=pages"<?= $panelNavCurrent('/websites?view=pages') ?>><?= $panelIcon('pages') ?>Saved pages</a>
+                        <?php endif; ?>
                         <a class="nav-link" href="/dashboard#domains"><?= $panelIcon('domains') ?>Domains</a>
                         <a class="nav-link" href="/dashboard#email"><?= $panelIcon('email') ?>Email</a>
                         <p class="site-sidebar-label">Billing</p>
@@ -209,13 +220,27 @@ final class DefaultLayout
                 <?php endif; ?>
             <?php endif; ?>
                 <div class="d-flex align-items-center site-header-actions">
-                    <div class="site-appearance" data-site-appearance-control hidden>
-                        <label for="site-appearance">Appearance</label>
-                        <select id="site-appearance" class="form-select form-select-sm" data-site-appearance>
-                            <option value="system">Device setting</option>
-                            <option value="light">Light</option>
-                            <option value="dark">Dark</option>
-                        </select>
+                    <div class="site-appearance" role="radiogroup" aria-label="Appearance" data-site-appearance-control hidden>
+                        <span title="Light">
+                            <input type="radio" name="site-appearance" value="light" aria-label="Light">
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="4"/>
+                                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+                            </svg>
+                        </span>
+                        <span title="System · Follow your device">
+                            <input type="radio" name="site-appearance" value="system" aria-label="System">
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                                <rect x="2.5" y="4" width="19" height="13" rx="2.5"/>
+                                <path d="M12 17v3m-4 0h8"/>
+                            </svg>
+                        </span>
+                        <span title="Dark">
+                            <input type="radio" name="site-appearance" value="dark" aria-label="Dark">
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                                <path d="M20.5 14.7A9 9 0 0 1 9.3 3.5a9 9 0 1 0 11.2 11.2Z"/>
+                            </svg>
+                        </span>
                     </div>
                     <?php if ($supportLayout): ?>
                         <span class="small site-account-name">Customer support: <?= self::escape($layoutUserName) ?></span>

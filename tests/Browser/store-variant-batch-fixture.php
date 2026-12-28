@@ -10,6 +10,7 @@ with_store_variant_batch_fixture(static function($send,$pdo,$fixture,$app,$auth,
             switch($control){
                 case 'source-change':$pdo->exec('UPDATE website_store_products SET revision=revision+1 WHERE id='.(int)$ids['product']);break;
                 case 'lose-create-commit':$armed=true;break;
+                case 'edit-product-after-batch':$pdo->exec("UPDATE website_store_products SET revision=revision+1,name='Renamed source',price_usd='99.99' WHERE id=".(int)$ids['product']);break;
                 case 'edit-created':$pdo->exec("UPDATE website_store_variants SET stock_quantity=9,revision=revision+1,name='Later saved name' WHERE sku='BATCH-0'");break;
                 case 'revoke-role':$pdo->exec('DELETE FROM user_roles WHERE user_id=1');break;
                 default:throw new LogicException('Unknown disposable batch control.');

@@ -37,6 +37,72 @@ $renderLaunch = static function (array $changes, bool $showServiceInvoices = tru
 };
 
 return [
+    'assisted overview keeps domain and backup history without identity previews or unavailable actions' => static function () use ($renderLaunch): void {
+        $record = ['website' => [
+            'builder_enrolled' => 1, 'publish_status' => 'draft', 'pages' => [], 'site_path' => '/fixture/site',
+            'recent_submissions' => [[
+                'id' => 8, 'submitted_name' => 'Orchid fixture sender',
+                'created_at' => '2026-12-12 12:00:00', 'page_title' => 'Private inquiry',
+            ]],
+        ]];
+        $previous = $_SESSION ?? [];
+        try {
+            foreach ([false, true] as $assisted) {
+                $_SESSION = $assisted ? [\App\Services\CustomerSupportGrants::SESSION_KEY => ['synthetic' => true]] : [];
+                $view = $renderLaunch($record, !$assisted);
+                test_assert_same(1, $view->query('//*[@id="backups"]')->length);
+                test_assert_same(1, $view->query('//*[@id="domains"]')->length);
+                test_assert_same(!$assisted, str_contains($view->evaluate('string(.)'), 'Orchid fixture sender'));
+                test_assert_same(!$assisted, str_contains($view->evaluate('string(.)'), 'Private inquiry'));
+                foreach (['domains', 'domains/search', 'domains/register', 'backups'] as $path) {
+                    test_assert_same($assisted ? 0 : 1, $view->query('//form[@action="/services/71/' . $path . '"]')->length);
+                }
+                if ($assisted) {
+                    test_assert_same(0, $view->query('//form[@method="post"]')->length);
+                }
+            }
+        } finally {
+            $_SESSION = $previous;
+        }
+    },
+    'failed website setup offers a service reference without sending or suggesting a DNS switch' => static function () use ($renderLaunch): void {
+        $session = $_SESSION ?? [];
+        try {
+            $_SESSION = [];
+            $service = ['domains' => [], 'dns_nameservers' => ['ns1.example.test'], 'name' => 'Private account name'];
+            foreach (['failed', 'activation_failed', 'provisioning_failed'] as $status) {
+                $view = $renderLaunch(['status' => $status] + $service);
+                test_assert_same('Please check website service #71. Setup could not finish. What should I do next?',
+                    $view->evaluate('string(//*[@id="website-setup-note"]//textarea[@readonly and not(@name)])'));
+                test_assert_same(0, $view->query('//*[@id="website"]//form | //*[@id="site-dns-nameservers"]')->length);
+                test_assert_same('/services/71', $view->evaluate('string(//*[@id="website"]//a[.="Check status"]/@href)'));
+                test_assert_same(1, $view->query('//*[@id="primary-domain"]//details[not(@open)]//input[@id="attach-domain-name"]')->length);
+                test_assert_same(1, $view->query('//*[@id="domain-registration"]')->length);
+                $connected = $renderLaunch(['status' => $status, 'dns_nameservers' => ['ns1.example.test']]);
+                test_assert_same(1, $connected->query('//*[@id="site-dns-nameservers"]')->length);
+                test_assert_same(1, $connected->query('//*[@id="connected-domain-42"]')->length);
+            }
+            foreach (['pending', 'queued', 'provisioning', 'awaiting_payment', 'suspending', 'suspended', 'on_hold', 'reactivating'] as $status) {
+                $waiting = $renderLaunch(['status' => $status] + $service);
+                test_assert_same(0, $waiting->query('//*[@id="website-setup-note"] | //*[@id="site-dns-nameservers"]')->length);
+                test_assert_same(1, $waiting->query('//*[@id="primary-domain"]//a[@href="#website"]')->length);
+            }
+            foreach (['active', 'runtime_ready'] as $status) {
+                $ready = $renderLaunch(['status' => $status] + $service);
+                test_assert_same(0, $ready->query('//*[@id="website-setup-note"]')->length);
+                test_assert_same(1, $ready->query('//*[@id="site-dns-nameservers"]')->length);
+            }
+            $held = $renderLaunch(['status' => 'failed', 'parent_hold_service_id' => 9] + $service);
+            test_assert_same(0, $held->query('//*[@id="website-setup-note"]')->length);
+            foreach (['customer_support_session', 'admin_customer_preview'] as $key) {
+                $_SESSION = [$key => ['id' => 19]];
+                $view = $renderLaunch(['status' => 'failed'] + $service, false);
+                test_assert_same(0, $view->query('//*[@id="website-setup-note"] | //*[@id="website"]//a[@href="/services/71"]')->length);
+            }
+        } finally {
+            $_SESSION = $session;
+        }
+    },
     'website setup leads with one actionable status before the service facts and saved checklist' => static function () use ($renderLaunch): void {
         foreach ([
             'awaiting_payment' => ['Payment is needed', '/dashboard?invoice_service=71#invoices'],

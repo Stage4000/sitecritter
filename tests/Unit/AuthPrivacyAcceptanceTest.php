@@ -23,6 +23,47 @@ function auth_assert_private_session(): void
 }
 
 return [
+    'Public signup refuses markup, explicit web links, invisible and multiline names before account creation' => static function(): void {
+        foreach (['company_name', 'full_name'] as $field) {
+            foreach (['<a href="example.invalid">Studio</a>', '<img alt="studio">', 'Look HTTPS://example.invalid',
+                "A\nB", "A\0B", "\xff", "\u{a0}\u{200b}"] as $bad) {
+                with_auth_privacy(static function($app) use ($field, $bad): void {
+                    $input = auth_private_input([$field => $bad]);
+                    $response = auth_privacy_response($app, '/register', $input);
+                    test_assert_same('/register', $response['headers']['Location']);
+                    test_assert_same(0, $app->identity->registrations);
+                    test_assert_true(str_contains(serialize(consume_flashes()), 'Use plain text'));
+                    auth_assert_private_session();
+                });
+            }
+        }
+    },
+    'Registration name errors count toward the existing lockout without locking other emails' => static function(): void {
+        with_auth_privacy(static function($app): void {
+            $invalid = auth_private_input(['company_name' => '<b>Studio</b>']);
+            auth_privacy_response($app, '/register', $invalid);
+            consume_flashes();
+            $same = auth_privacy_response($app, '/register', auth_private_input(['email' => ' OWNER@EXAMPLE.INVALID ']));
+            test_assert_same('/register', $same['headers']['Location']);
+            test_assert_same(0, $app->identity->registrations);
+            test_assert_true(str_contains(serialize(consume_flashes()), 'Too many registration'));
+            $other = auth_privacy_response($app, '/register', auth_private_input(['email' => 'neighbor@example.invalid']));
+            test_assert_same('/catalog', $other['headers']['Location']);
+            test_assert_same(1, $app->identity->registrations);
+            auth_assert_private_session();
+        }, 1);
+    },
+    'Signup retains ordinary punctuation, international names, initials and domain businesses' => static function(): void {
+        foreach (['Studio <North>', 'Love <3 & Co.', 'atelier.example', 'A. O’Neil-Smith', 'زهرا نیک‌پی', '李', str_repeat('界', 255)] as $name) {
+            with_auth_privacy(static function($app) use ($name): void {
+                $input = auth_private_input(['company_name' => $name, 'full_name' => $name]);
+                test_assert_same('/catalog', auth_privacy_response($app, '/register', $input)['headers']['Location']);
+                test_assert_same(1, $app->identity->registrations);
+                test_assert_same(false, isset($_SESSION['_old_input']));
+                auth_assert_private_session();
+            });
+        }
+    },
     'Login failure and lockout retain only escaped email and never credentials' => static function(): void {
         with_auth_privacy(static function($app, $root): void {
             foreach ([1, 2] as $attempt) {

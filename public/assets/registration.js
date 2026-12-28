@@ -49,6 +49,7 @@
     // Native validation still blocks submission. Collect its invalid events
     // before moving focus once, even if several fields need attention.
     let pending;
+    let attempted = false;
     function summarize(focus) {
         const invalid = fields.filter(field => field.hasAttribute('data-entry-invalid'));
         if (invalid.length < 2) {
@@ -75,20 +76,27 @@
     const updates = [];
     for (const field of fields) {
         const container = field.closest('.entry-field');
-        const original = field.getAttribute('aria-describedby');
-        const hint = document.createElement('div');
+        // A rejected name already has a described hint in the native form.
+        // Reuse it until this field is edited, even if HTML validity passes.
+        const response = container.querySelector('[data-entry-response]');
+        const original = response ? null : field.getAttribute('aria-describedby');
+        const hint = response || document.createElement('div');
         hint.id = field.id + (original ? '-error' : '-hint');
         hint.className = 'form-text';
         hint.dataset.error = '';
         hint.setAttribute('role', 'status');
-        container.append(hint);
+        if (!response) container.append(hint);
+        let retained = Boolean(response);
 
         function update() {
+            if (retained) return;
             const validity = field.validity;
             if (validity.valid) {
                 if (!field.hasAttribute('data-entry-invalid')) return;
                 field.removeAttribute('data-entry-invalid');
-                field.removeAttribute('aria-invalid');
+                // A corrected native rule must not clear a separate password
+                // confirmation mismatch owned by the recovery form.
+                if (!field.hasAttribute('data-auth-password-mismatch')) field.removeAttribute('aria-invalid');
                 if (original) field.setAttribute('aria-describedby', original);
                 else field.removeAttribute('aria-describedby');
                 hint.textContent = '';
@@ -114,6 +122,7 @@
 
         updates.push(() => { if (field.hasAttribute('data-entry-invalid')) update(); });
         field.addEventListener('invalid', event => {
+            attempted = true;
             update();
             event.preventDefault();
             clearTimeout(pending);
@@ -126,9 +135,14 @@
             if (event.relatedTarget?.type !== 'submit' && !field.validity.valueMissing) update();
         });
         field.addEventListener('input', () => {
-            if (!field.hasAttribute('data-entry-invalid')) return;
+            retained = false;
+            const wasInvalid = field.hasAttribute('data-entry-invalid');
+            if (!attempted && !wasInvalid) return;
             update();
-            if (!summary.hidden && field.validity.valid) summarize(false);
+            // After a validation attempt, a corrected field may become
+            // invalid again. Keep the existing summary truthful without
+            // moving focus or recreating its shortcuts on every keystroke.
+            if ((attempted || !summary.hidden) && wasInvalid !== field.hasAttribute('data-entry-invalid')) summarize(false);
         });
         // Only check retained nonempty details after a server-side error.
         if (notices?.querySelector('[role="alert"]') && !field.validity.valueMissing) update();

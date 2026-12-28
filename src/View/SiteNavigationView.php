@@ -7,12 +7,27 @@ namespace App\View;
 final class SiteNavigationView
 {
     /** @param array<mixed>|null $actor */
+    public static function isDirectVisit(?array $actor): bool
+    {
+        return !isset($actor['support_mode']) && \App\Services\PlatformSuperAdmin::isDirectSession();
+    }
+
+    /** Help sessions can follow overview fragments, the Builder and statistics. The router enforces access.
+     * @param array<mixed>|null $actor
+     */
+    public static function offersPath(?array $actor, string $path): bool
+    {
+        return $path === '' || str_starts_with($path, '#')
+            || in_array($path, ['/builder', '/statistics'], true) || self::isDirectVisit($actor);
+    }
+
+    /** @param array<mixed>|null $actor */
     public static function switchLink(int $id, ?string $type, ?array $actor, string $section): string
     {
         $roles = (array) ($actor['roles'] ?? []);
         if ($id < 1 || ($type !== null && $type !== 'website_hosting')
             || !in_array('customer', $roles, true) || in_array('admin', $roles, true)
-            || isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) || isset($actor['support_mode'])) {
+            || !self::isDirectVisit($actor)) {
             return '';
         }
         $tool = \App\Services\WebsiteDirectory::tool($section);
@@ -68,7 +83,7 @@ $siteNavigationGroups = [
 $siteNavigationGroupLinks = [];
 $siteNavigationCurrent = '';
 foreach ($siteNavigationItems as $siteNavSection => [$siteNavPath, $siteNavLabel, $siteNavRequiresBuilder, $siteNavDescendant]) {
-    if ($siteNavSection === 'media' && isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { continue; }
+    if (!self::offersPath($authUser ?? null, $siteNavPath)) { continue; }
     if (in_array($siteNavSection, ['health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)
         && ($serviceType ?? '') !== 'website_hosting') {
         continue;
@@ -148,7 +163,8 @@ foreach ($siteNavigationGroups as $siteNavGroupKey => $siteNavGroup) {
     .site-navigation-current { display: inline-flex; align-items: center; column-gap: 12px; }
     .site-navigation-current::after { content: ''; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
     .site-navigation-compact[open] .site-navigation-current::after { transform: rotate(225deg); }
-    .site-navigation-compact .site-navigation-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 8px; padding: 16px 0 8px; }
+    /* Keep at most two groups across, but give larger text a full row. */
+    .site-navigation-compact .site-navigation-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(9rem, (100% - 8px) / 2)), 1fr)); gap: 16px 8px; padding: 16px 0 8px; }
     .site-navigation-compact .site-navigation-group-title { margin-inline: 12px; }
     .site-navigation-compact .site-link { overflow-wrap: anywhere; }
 }
@@ -179,6 +195,37 @@ foreach ($siteNavigationGroups as $siteNavGroupKey => $siteNavGroup) {
     if (window.siteWorkspaceNavigation) return;
     window.siteWorkspaceNavigation = true;
     const start = () => {
+        // Both layouts contain the same native links. CSS can hide the
+        // focused branch at several workspace-specific breakpoints. Restore
+        // focus only for that loss, after the browser has finished blurring.
+        for (const nav of document.querySelectorAll('.site-navigation')) {
+            const wide = nav.querySelector('.site-navigation-wide');
+            const compact = nav.querySelector('.site-navigation-compact');
+            if (!wide || !compact) continue;
+            nav.addEventListener('focusout', event => {
+                if (event.relatedTarget) return;
+                const from = wide.contains(event.target) ? wide : compact.contains(event.target) ? compact : null;
+                if (!from || from.getClientRects().length) return;
+                const to = from === wide ? compact : wide;
+                if (!to.getClientRects().length) return;
+                const links = [...to.querySelectorAll('a[href]')];
+                const index = [...from.querySelectorAll('a[href]')].indexOf(event.target);
+                let target;
+                if (index >= 0) {
+                    target = links[index];
+                    if (!target || target.getAttribute('href') !== event.target.getAttribute('href')) return;
+                } else if (from === compact && event.target === compact.querySelector('summary')) {
+                    target = wide.querySelector('a[aria-current]') || links[0];
+                }
+                if (!target) return;
+                requestAnimationFrame(() => {
+                    if (document.activeElement !== document.body || !document.hasFocus()
+                        || from.getClientRects().length || !to.getClientRects().length) return;
+                    if (to === compact) compact.open = true;
+                    if (target.getClientRects().length) target.focus();
+                });
+            });
+        }
         const guarded = '[data-article-draft], [data-store-draft], [data-paid-offer-draft], [data-forms-settings], [data-forum-editor], [data-forum-thread], [data-forum-reply], [data-forum-decision]';
         const forms = [...document.forms].filter(form => form.dataset?.inlineActive !== 'true' && form.method.toLowerCase() === 'post'
             && form.closest('.site-workspace, .publication-workspace')

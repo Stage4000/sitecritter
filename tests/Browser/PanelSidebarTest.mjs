@@ -61,7 +61,9 @@ async function openPanelMenu(menu){
 async function chooseAppearance(page,menu,theme){
     const wasOpen=await menu.evaluate(el=>el.open);
     await openPanelMenu(menu);
-    await page.getByLabel('Appearance',{exact:true}).selectOption(theme);
+    const choice=page.getByRole('radiogroup',{name:'Appearance'}).locator('input[value="'+theme+'"]');
+    await choice.press('Space');
+    assert.ok(await choice.isChecked());
     if(!wasOpen)await menu.locator('summary').press('Enter');
 }
 
@@ -82,6 +84,7 @@ for(const mode of Object.keys(links))for(const width of [390,1440]){
         assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);
         assert.deepEqual(await menu.locator('.navbar-nav a').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('href'))),links[mode]);
         assert.equal(await menu.locator('nav[aria-label="Customer management"]').count(),['customer','preview'].includes(mode)?1:0);
+        assert.equal(await menu.getByRole('link', {name: 'Saved pages', exact: true}).count(), mode === 'customer' ? 1 : 0);
         if (mode === 'preview') assert.equal(await menu.getByRole('link', {name: 'Websites'}).getAttribute('href'), '/dashboard#websites');
         assert.ok((await menu.locator('.navbar-nav a').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().height))).every(n=>n>=44));
         const form=navigation.locator('form');
@@ -99,7 +102,7 @@ for(const mode of Object.keys(links))for(const width of [390,1440]){
             assert.equal(await menu.evaluate(el=>el.contains(document.activeElement)),false,'Closed Menu controls are removed from the tab order');
             assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),false);
             await summary.focus();await openPanelMenu(menu);
-            const appearance=page.getByLabel('Appearance',{exact:true});
+            const appearance=page.getByRole('radiogroup',{name:'Appearance'}).locator('input:checked');
             for(let i=0;i<30&&!await appearance.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
             assert.equal(await appearance.evaluate(el=>el===document.activeElement),true,'Appearance remains keyboard reachable inside the reopened Menu');
         }
@@ -603,6 +606,33 @@ for (const [width, javascript] of [[320, false], [390, true], [1200, false], [14
         for (const element of await filter.locator('input:visible,select,button').all()) {
             const box = await element.boundingBox();
             assert.ok(box.x >= -1 && box.x + box.width <= width + 1, 'Each invoice filter fits at 200% text');
+        }
+    });
+}
+
+// The navigation must fit wide system fonts, including when scripts are blocked.
+for (const [mode, javascript] of [['customer', false], ['owner', true]]) {
+    test(`Panel brand and keyboard menu fit wide text on a narrow screen for ${mode}`, async t => {
+        const {page, menu, navigation} = await environment(t, {mode, width: 320, javascript});
+        const brand = navigation.locator('.site-brand');
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        await brand.evaluate(el => el.style.fontFamily = '"DejaVu Sans", sans-serif');
+        const name = brand.locator('span:last-child');
+        assert.equal(await name.innerText(), 'SiteCritter');
+        const summary = menu.locator('summary');
+        for (const width of [320, 568, 320]) {
+            await page.setViewportSize({width, height: 790});
+            const bounds = await name.boundingBox();
+            assert.ok(bounds.width > 0 && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+            assert.ok(await name.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            assert.ok(await navigation.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            await brand.focus();
+            await page.keyboard.press('Tab');
+            assert.ok(await summary.evaluate(el => el === document.activeElement));
+            await summary.press('Enter');
+            assert.ok(await menu.evaluate(el => el.open));
+            assert.ok(await navigation.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            await summary.press('Space');
         }
     });
 }

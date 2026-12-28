@@ -312,8 +312,5 @@ try {
 } catch (Throwable $e) {
     // Avoid SQL details, message contents or credentials in responses and logs.
     error_log('Support request failed: '.$e::class);
-    $message=in_array($action??'',['remember','revoke-device','revoke-other-devices'],true)
-        ? 'Device change could not be confirmed. Refresh your device list before trying again.'
-        : 'Request could not be confirmed. Retry using the same operation ID.';
-    support_reply(['error'=>$message],503);
+    support_reply(['error'=>SupportError::unavailableMessage($method ?? '', $action ?? '')],503);
 }

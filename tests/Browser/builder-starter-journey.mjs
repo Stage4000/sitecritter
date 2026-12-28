@@ -13,7 +13,7 @@ async function reveal(locator) {
     }
 }
 
-async function openStarter(t, browser, root, origin, business, starter) {
+export async function registerBuilderOwner(t, browser, root, origin, business, {entry = 'builder', withoutDomain = false} = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/builder-starter-journey.php')]);
     const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
     const completion = once(child, 'close');
@@ -36,7 +36,7 @@ async function openStarter(t, browser, root, origin, business, starter) {
         assert.deepEqual(errors, []);
     });
     const base = '/services/10/builder';
-    await page.route('**/*', async route => {
+    await page.context().route('**/*', async route => {
         const req = route.request();
         const url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
@@ -69,8 +69,13 @@ async function openStarter(t, browser, root, origin, business, starter) {
     await page.locator('form[action="/register"] button[type=submit]').click();
     await page.waitForURL('**/catalog?plan=1*');
     await page.getByText('Synthetic Builder Plan', {exact: false}).first().waitFor();
-    assert.equal((await call({activate: true})).status, 204);
-    await page.goto(origin + base);
+    assert.equal((await call({activate: true, without_domain: withoutDomain})).status, 204);
+    await page.goto(origin + ({dashboard: '/dashboard', website: '/services/10', builder: base})[entry]);
+    return {page, call, base};
+}
+
+async function openStarter(t, browser, root, origin, business, starter) {
+    const {page, call, base} = await registerBuilderOwner(t, browser, root, origin, business);
     const design = page.locator('.site-builder-inset, .starter-design').filter({has: page.getByText(starter, {exact: true})}).last();
     await reveal(design);
     const confirm = design.locator('[name=confirm_replace]');
@@ -98,7 +103,7 @@ async function openStarter(t, browser, root, origin, business, starter) {
     return {page, editor, heading, save, call};
 }
 
-async function publish(page, call, origin) {
+export async function publish(page, call, origin) {
     assert.notEqual((await call({public: true, path: '/'})).status, 200);
     await page.goto(origin + '/services/10/builder/releases');
     await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();

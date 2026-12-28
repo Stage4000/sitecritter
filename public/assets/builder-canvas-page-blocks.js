@@ -181,7 +181,7 @@ export function pageBlocks({panel, form, library, entries, toggle, render, signa
 
     // Check all referenced source pages again, once per page, before the
     // editor applies the group. Nothing from the preview DOM is persisted.
-    async function verify(cancel, candidate) {
+    async function verify(active) {
         const groups = new Map();
         for (const entry of entries) {
             const pin = copies.get(entry);
@@ -190,11 +190,6 @@ export function pageBlocks({panel, form, library, entries, toggle, render, signa
             if (!groups.has(key)) groups.set(key, []);
             groups.get(key).push(pin);
         }
-        const controller = new AbortController();
-        const abort = () => controller.abort();
-        cancel.addEventListener('abort', abort, {once: true});
-        const timer = setTimeout(abort, 20000);
-        const active = controller.signal;
         let title;
         try {
             if (privatePage()) return 'Only public drafts can receive these copies.';
@@ -202,17 +197,12 @@ export function pageBlocks({panel, form, library, entries, toggle, render, signa
                 const page = pins[0].page;
                 title = page.title;
                 const blocks = await page.read(active);
+                active.throwIfAborted();
                 if (pins.some(pin => JSON.stringify(blocks[pin.i]) !== pin.stamp)) throw new Error('stale');
             }
-            // Apply the destination's own media and typed block rules as well.
-            const result = await render(active, {blocks: JSON.stringify(candidate)});
-            active.throwIfAborted();
-            return result.issue || '';
+            return '';
         } catch (error) {
             return failure(error, title);
-        } finally {
-            clearTimeout(timer);
-            cancel.removeEventListener('abort', abort);
         }
     }
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
-use App\Hosting\ApacheSiteConfig;
 use PDO;
 use RuntimeException;
 
@@ -16,6 +15,7 @@ use RuntimeException;
  *     service:array<mixed>,website:array<mixed>,support_widget_enabled:bool,
  *     redirect_state:array{revision:int,rules_text:string,omitted_json:string,selected_release_id:?string},
  *     releases:array<mixed>,suggestions:list<string>,suggestion_tokens:array<string,string>,
+ *     restore_draft?:array{rules:string,omitted:list<int>}|null,
  *     selected_error:?string,selected_page_bindings:array<int,array{path:string,revision:int}>|null,
  *     selected_only_page_paths:list<string>,
  *     selected_routing:array{origin:string,redirects:list<array{from:non-empty-string,to:string}>}|null
@@ -36,9 +36,9 @@ final class BuilderRedirectPublication
 
 
     /** @return Workspace */
-    public function context(int $customer, int $service): array
+    public function context(int $customer, int $service, bool $includeRestore = false): array
     {
-        return $this->workspace($customer, $service)[0];
+        return $this->workspace($customer, $service, $includeRestore)[0];
     }
 
     /**
@@ -46,7 +46,7 @@ final class BuilderRedirectPublication
      * Keep those out of the public context even when preparing a new review.
      * @return array{Workspace,array<int,string>|null}
      */
-    private function workspace(int $customer, int $service): array
+    private function workspace(int $customer, int $service, bool $includeRestore = false): array
     {
         $selectedHtml = null;
         $websiteContext = $this->app->builder()->websiteForCustomerService($customer, $service);
@@ -121,6 +121,14 @@ final class BuilderRedirectPublication
             } catch (RuntimeException | \JsonException) {
                 // Keep recovery reachable without exposing backend exception details.
                 $context['selected_error'] = 'The saved release record or files could not be verified.';
+            }
+        }
+        if ($includeRestore && $state['selected_release_id'] !== null && $context['selected_error'] === null) {
+            $context['restore_draft'] = null;
+            try {
+                $context['restore_draft'] = $this->checkedRestoreDraft($site, $state['selected_release_id'], $context);
+            } catch (RuntimeException) {
+                // Incompatible historical settings must not block editing or publishing the current draft.
             }
         }
         return [$context, $selectedHtml];
@@ -208,16 +216,31 @@ final class BuilderRedirectPublication
             if ($id === null) {
                 throw new RuntimeException('There is no selected release to restore from. Your saved redirect draft was not changed.');
             }
-            $draft = $this->releaseDraft($site, $id);
-            $this->validateDraft($context, $draft['rules'], $draft['omitted']);
+            if ($context['selected_error'] !== null) {
+                throw new RuntimeException('The selected release could not be verified. Nothing was restored.');
+            }
+            $draft = $this->checkedRestoreDraft($site, $id, $context);
             $this->updateDraft($site, $draft['rules'], $draft['omitted']);
         });
     }
 
-    /** @return array<mixed> */
-    public function review(int $customer, int $service): array
+    /**
+     * Read the original draft, including intentional exclusions. A page
+     * missing from a release might simply have been created later.
+     * @param array<mixed> $context
+     * @return array{rules:string,omitted:list<int>}
+     */
+    private function checkedRestoreDraft(int $site, string $id, array $context): array
     {
-        [$context, $selectedHtml] = $this->workspace($customer, $service);
+        $draft = $this->releaseDraft($site, $id);
+        $this->validateDraft($context, $draft['rules'], $draft['omitted']);
+        return $draft;
+    }
+
+    /** @return array<mixed> */
+    public function review(int $customer, int $service, bool $includeRestore = false): array
+    {
+        [$context, $selectedHtml] = $this->workspace($customer, $service, $includeRestore);
         $state = $context['redirect_state'];
         $omitted = self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
         $report = $this->validateDraft($context, $state['rules_text'], $omitted);
@@ -229,6 +252,8 @@ final class BuilderRedirectPublication
                 throw new RuntimeException('Repair the listed internal links before publishing. External sites are not fetched or used to block publication.');
             }
             $context['candidate'] = $this->candidate($context);
+        } catch (BuilderReleaseDestinationUnavailable $error) {
+            $context['release_error'] = $error->guidance($service);
         } catch (RuntimeException $error) {
             $context['release_error'] = $error->getMessage();
         }
@@ -381,7 +406,7 @@ final class BuilderRedirectPublication
     }
 
     /**
-     * Fresh delivery data for the HTTP responder after trusted site admission.
+     * @psalm-api Fresh delivery data for the HTTP responder after trusted site admission.
      * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}|null
      */
     public function selectedHttpDelivery(int $customer, int $service): ?array
@@ -531,8 +556,10 @@ final class BuilderRedirectPublication
     private function candidate(array $context): array
     {
         $state = self::redirectState($context['redirect_state'] ?? null);
-        $artifact = $this->app->builder()->buildWebsiteRelease((int) $context['service']['customer_id'], (int) $context['service']['id'],
-            $this->origin($context), $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
+        $origin = $this->origin($context);
+        $service = is_array($context['service'] ?? null) ? $context['service'] : [];
+        $artifact = $this->app->builder()->buildWebsiteRelease((int) $service['customer_id'], (int) $service['id'],
+            $origin, $state['rules_text'], self::omittedPageIds(json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR)));
         return (new BuilderReleaseAssets($this->app))->snapshot($artifact, $context);
     }
 
@@ -542,31 +569,38 @@ final class BuilderRedirectPublication
      */
     private function origin(array $context, bool $pinDomain = false, ?array $observedDomains = null): string
     {
-        $service = $context['service'];
-        if ($service['status'] !== 'active' || !empty($service['parent_hold_service_id'])
-            || ($service['billing_status'] !== 'paid'
+        $service = is_array($context['service'] ?? null) ? $context['service'] : [];
+        $website = is_array($context['website'] ?? null) ? $context['website'] : [];
+        $serviceId = CustomerSupportGrants::id($service['id'] ?? null);
+        $customerId = CustomerSupportGrants::id($service['customer_id'] ?? null);
+        $websiteId = CustomerSupportGrants::id($website['id'] ?? null);
+        if ($serviceId === null || $customerId === null || $websiteId === null) {
+            throw new BuilderReleaseDestinationUnavailable();
+        }
+        if (($service['status'] ?? null) !== 'active' || !empty($service['parent_hold_service_id'])
+            || (($service['billing_status'] ?? null) !== 'paid'
                 && !(new FreeWebsiteSignup($this->app))->grantedTo($service)
                 && !(new InitialInvoiceWaiverProof($this->app))->currentlyGrantsPublication($service)
                 && !(new BuilderSubscriptionPayment($this->app))->currentlyGrantsPublication($service))) {
             throw new RuntimeException('This website is held or inactive. Publication is unavailable.');
         }
+        /** @var mixed $bindings */
         $bindings = $this->app->config('builder.release_bindings', []);
-        $binding = is_array($bindings) ? ($bindings[(int) $service['id']] ?? null) : null;
-        if (!is_array($binding) || (int) ($binding['website_id'] ?? 0) !== (int) $context['website']['id']
-            || (int) ($binding['customer_id'] ?? 0) !== (int) $service['customer_id'] || !is_string($binding['origin'] ?? null)) {
-            throw new RuntimeException('The operator has not bound a checked-release destination for this website. Production activation remains held.');
+        /** @var mixed $binding */
+        $binding = is_array($bindings) ? ($bindings[$serviceId] ?? null) : null;
+        $host = BuilderReleaseDestination::host($binding, $customerId, $websiteId);
+        if ($host === null) {
+            throw new BuilderReleaseDestinationUnavailable();
         }
-        $origin = $binding['origin'];
-        $host = parse_url($origin, PHP_URL_HOST);
-        if (!is_string($host) || $origin !== 'https://' . (new ApacheSiteConfig())->hostname($host)) { throw new RuntimeException('The public origin binding is invalid.'); }
+        $origin = 'https://' . $host;
         $domains = $observedDomains;
         if ($domains === null) {
             $pdo = $this->app->db()->pdo();
             $lock = $pinDomain && $pdo->inTransaction() && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $q = $pdo->prepare('SELECT customer_id, domain_name, status FROM domains WHERE service_id = :service AND is_primary = 1' . $lock);
-            $q->execute(['service' => $service['id']]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
+            $q->execute(['service' => $serviceId]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
         }
-        if (count($domains) !== 1 || (int) $domains[0]['customer_id'] !== (int) $service['customer_id']
+        if (count($domains) !== 1 || CustomerSupportGrants::id($domains[0]['customer_id'] ?? null) !== $customerId
             || $domains[0]['domain_name'] !== $host || !in_array($domains[0]['status'], ['dns_ready', 'ssl_active'], true)) {
             throw new RuntimeException('The public origin no longer belongs to this website or is not ready.');
         }
@@ -661,8 +695,12 @@ final class BuilderRedirectPublication
         $q = $this->app->db()->prepare('SELECT draft_json FROM website_builder_releases WHERE website_id = :site AND id = :id');
         $q->execute(['site' => $site, 'id' => $id]); $raw = $q->fetchColumn();
         if (!is_string($raw)) { throw new RuntimeException('Release unavailable.'); }
-        /** @var mixed $draft */
-        $draft = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        try {
+            /** @var mixed $draft */
+            $draft = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $exception) {
+            throw new RuntimeException('The saved release redirect draft is invalid.', 0, $exception);
+        }
         if (!is_array($draft) || !is_string($draft['rules'] ?? null)) {
             throw new RuntimeException('The saved release redirect draft is invalid.');
         }
