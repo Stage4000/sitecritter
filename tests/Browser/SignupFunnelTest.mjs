@@ -1,3 +1,4 @@
+import { registerCatalogBudgetCases } from './catalog-budget-cases.mjs';
 import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
 import { registerEmailCatalogParentCases } from './email-catalog-parent-cases.mjs';
 import { registerDesignReviewCases } from './design-review-cases.mjs';
@@ -20,6 +21,7 @@ after(async()=>browser?.close());
 
 registerPlanChoiceCases({ environment, origin });
 registerEmailCatalogParentCases(() => browser);
+registerCatalogBudgetCases({ environment, origin, register, checkFit: page => noOverflow(page) });
 
 async function environment(t,{width=390,theme='light',javascript=true,pilot=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot]);
@@ -41,7 +43,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/registration.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/registration.js',import.meta.url))});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname === '/assets/dashboard-billing.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url)) });
-  if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+  if(url.pathname==='/assets/catalog-budget.js'||url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   if(['/assets/website-directory.js','/assets/saved-page-preview.js',
