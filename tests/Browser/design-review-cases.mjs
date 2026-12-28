@@ -13,6 +13,111 @@ export function registerDesignReviewCases({test, environment, origin, register, 
     const flowers = origin + '/designs/flowers/review';
     const mixed = style => origin + '/designs/bakery/review?' + new URLSearchParams({design_sections: ids, design_style: style});
 
+    test('Stoneware prices keep their unit alongside the amount and align the three labels', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/stoneware/preview');
+        const labels = page.locator('[data-layout="section-pricing-photo-print-edition-three-labels"]');
+        assert.deepEqual(await labels.locator('.builder-price-value').allTextContents(), ['$32', '$86', '$144']);
+        assert.deepEqual(await labels.locator('.builder-price-unit').allTextContents(), ['each', 'each', 'per set']);
+        for (const [width, size] of [[1200, 16], [768, 16], [320, 16], [320, 32], [1200, 32]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator('html').evaluate((root, px) => { root.style.fontSize = px + 'px'; }, size);
+            const cards = await labels.locator('article').evaluateAll(items => items.map(item => {
+                const box = selector => item.querySelector(selector).getBoundingClientRect().toJSON();
+                return {
+                    card: item.getBoundingClientRect().toJSON(), amount: box('.builder-price-value'),
+                    unit: box('.builder-price-unit'), body: box('.content-copy'),
+                };
+            }));
+            for (const [index, {card, amount, unit, body}] of cards.entries()) {
+                assert.ok(amount.right <= unit.left && amount.top < unit.bottom && unit.top < amount.bottom);
+                assert.ok(Math.max(amount.bottom, unit.bottom) <= body.top && unit.right <= card.right);
+                if (width >= 768 && size === 16) {
+                    assert.equal(card.top, cards[0].card.top);
+                    assert.equal(card.bottom, cards[0].card.bottom);
+                    if (index) assert.ok(cards[index - 1].card.right <= card.left);
+                } else if (index) assert.ok(cards[index - 1].card.bottom <= card.top);
+            }
+            await noOverflow(page);
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
+    test('Portrait sessions keep all three choices aligned and readable at double type', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/portraits/preview');
+        const sessions = page.locator('[data-layout="section-cards-photo-session-brief-service-docket"]');
+        assert.deepEqual(await sessions.locator('h3').allTextContents(), ['The quick sit', 'Room to roam', 'A pair of pals']);
+        for (const [width, size] of [[1200, 16], [768, 16], [320, 16], [320, 32], [1200, 32]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator('html').evaluate((root, px) => { root.style.fontSize = px + 'px'; }, size);
+            const layout = await sessions.evaluate(section => {
+                const box = el => {
+                    const {left, right, top, bottom, width} = el.getBoundingClientRect();
+                    return {left, right, top, bottom, width};
+                };
+                return {
+                    title: box(section.querySelector('h2')),
+                    rows: [...section.querySelectorAll('article')].map(row => ({
+                        row: box(row), title: box(row.querySelector('h3')), body: box(row.querySelector('.content-copy')),
+                    })),
+                };
+            });
+            assert.equal(layout.rows.length, 3);
+            const first = layout.rows[0];
+            if (width >= 768 && size === 16) assert.ok(layout.title.right <= first.row.left);
+            else assert.ok(layout.title.bottom <= first.row.top);
+            for (const [index, item] of layout.rows.entries()) {
+                if (index) assert.ok(layout.rows[index - 1].row.bottom <= item.row.top);
+                assert.equal(item.title.left, first.title.left);
+                assert.equal(item.body.left, item.title.left);
+                assert.ok(item.title.bottom <= item.body.top && item.body.bottom <= item.row.bottom + 1);
+                if (size === 32 && width === 320) assert.ok(item.body.width > 240);
+            }
+            await noOverflow(page);
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
+    test('Dog portrait questions use the whole row and stay in reading order without scripts', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/portraits/preview');
+        const questions = page.locator('main .builder-faq-entries > details');
+        const prompts = questions.locator('summary');
+        assert.deepEqual(await prompts.allTextContents(), [
+            'Does my dog need to sit on cue?', 'Can we have the studio to ourselves?', 'What should I pack?'
+        ]);
+        for (const width of [1200, 768, 320]) {
+            await page.setViewportSize({width, height: 810});
+            const rows = await questions.evaluateAll(items => items.map(item => {
+                const row = item.getBoundingClientRect();
+                const prompt = item.querySelector('summary').getBoundingClientRect();
+                return {left: row.left, top: row.top, right: row.right, bottom: row.bottom,
+                    hitWidth: prompt.width, hitHeight: prompt.height};
+            }));
+            for (const row of rows) {
+                assert.ok(row.hitHeight >= 44);
+                assert.ok(row.hitWidth >= row.right - row.left - 4, 'Full prompt at ' + width);
+            }
+            assert.equal(rows[1].left, rows[2].left);
+            assert.equal(rows[1].right, rows[2].right);
+            assert.ok(rows[1].bottom <= rows[2].top);
+            if (width === 320) assert.ok(rows[0].bottom <= rows[1].top);
+            else assert.ok(rows[0].right <= rows[1].left);
+            await prompts.first().focus();
+            for (let i = 0; i < rows.length; i++) {
+                if (i) await page.keyboard.press('Tab');
+                assert.ok(await focused(prompts.nth(i)));
+                await page.keyboard.press('Enter');
+                assert.ok(await questions.nth(i).locator('.content-copy').isVisible());
+                await noOverflow(page);
+                await page.keyboard.press('Space');
+                assert.equal(await questions.nth(i).locator('.content-copy').isVisible(), false);
+            }
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Shared layout opens by keyboard in an independent tab and needs an explicit selection', async t => {
         const {page, requests} = await environment(t);
         await page.goto(origin);
@@ -268,6 +373,35 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         assert.equal(await stored(page), 'bakery:' + ids + '~' + botanical);
     });
 
+    test('Stoneware ordering stays in sequence across the desktop fold and phone view', async t => {
+        const {page, requests} = await environment(t, {width: 1440});
+        await page.goto(origin + '/designs/stoneware/review');
+        await ready(page);
+        const frame = page.frameLocator('iframe[title="Sample website"]');
+        const steps = frame.locator('#section-stoneware-process ol > li');
+        assert.deepEqual(await steps.locator('h3').allTextContents(),
+            ['Make a wish list', 'See the actual pieces', 'Collect at the workshop']);
+        for (const width of [1200, 390, 768]) {
+            await page.locator('[data-view="' + width + '"]').press('Enter');
+            const positions = await steps.evaluateAll(items => items.map(item => {
+                const {top, left, bottom, right} = item.getBoundingClientRect();
+                return {top, left, bottom, right, overflow: item.scrollWidth - item.clientWidth};
+            }));
+            assert.ok(positions.every(p => p.left >= 0 && p.right <= width && p.overflow <= 1));
+            for (const [i, current] of positions.slice(1).entries()) {
+                const previous = positions[i];
+                if (width === 390) {
+                    assert.ok(current.top >= previous.bottom);
+                    assert.equal(current.left, previous.left);
+                } else {
+                    assert.equal(current.top, previous.top);
+                    assert.ok(current.left >= previous.right);
+                }
+            }
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Shared layout comparison changes screens on phones, keeps the outline and fits enlarged text', async t => {
         const {page} = await environment(t, {width: 390, theme: 'dark'});
         await page.goto(mixed(journal));
@@ -448,6 +582,35 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         await noOverflow(page);
         await page.locator('[data-use-sample]').press('Enter');
         assert.equal(await stored(page), 'flowers:' + selection);
+    });
+
+    test('Shared layout keeps a full sample and reachable exit when resized without scripts', async t => {
+        const {page, requests} = await environment(t, {width: 1440, javascript: false});
+        await page.goto(flowers);
+        const frame = page.locator('.review-screen iframe');
+        const exit = page.locator('.review-browse');
+        assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+        const count = requests.length;
+        for (const [width, height] of [[390, 850], [850, 390], [320, 640], [1440, 900]]) {
+            await page.setViewportSize({width, height});
+            await page.waitForFunction(() => {
+                const frame = document.querySelector('.review-screen iframe').getBoundingClientRect();
+                const info = document.querySelector('.review-info').getBoundingClientRect();
+                return frame.height > 120 && (innerWidth < 535
+                    ? frame.width >= innerWidth - 40 && info.top >= frame.bottom
+                    : frame.width > 320 && info.left >= frame.right);
+            });
+            await noOverflow(page);
+            await exit.focus();
+            assert.ok(await focused(exit));
+            assert.ok(await exit.evaluate(link => {
+                const box = link.getBoundingClientRect();
+                return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+            }));
+        }
+        assert.equal(requests.length, count);
+        await exit.press('Enter');
+        await page.waitForURL(origin + '/#page-designs');
     });
 
     test('Shared layout offers a readable sample and a working exit without JavaScript', async t => {

@@ -76,15 +76,20 @@
     const updates = [];
     for (const field of fields) {
         const container = field.closest('.entry-field');
-        const original = field.getAttribute('aria-describedby');
-        const hint = document.createElement('div');
+        // A rejected name already has a described hint in the native form.
+        // Reuse it until this field is edited, even if HTML validity passes.
+        const response = container.querySelector('[data-entry-response]');
+        const original = response ? null : field.getAttribute('aria-describedby');
+        const hint = response || document.createElement('div');
         hint.id = field.id + (original ? '-error' : '-hint');
         hint.className = 'form-text';
         hint.dataset.error = '';
         hint.setAttribute('role', 'status');
-        container.append(hint);
+        if (!response) container.append(hint);
+        let retained = Boolean(response);
 
         function update() {
+            if (retained) return;
             const validity = field.validity;
             if (validity.valid) {
                 if (!field.hasAttribute('data-entry-invalid')) return;
@@ -130,6 +135,7 @@
             if (event.relatedTarget?.type !== 'submit' && !field.validity.valueMissing) update();
         });
         field.addEventListener('input', () => {
+            retained = false;
             const wasInvalid = field.hasAttribute('data-entry-invalid');
             if (!attempted && !wasInvalid) return;
             update();

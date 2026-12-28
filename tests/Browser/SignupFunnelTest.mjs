@@ -1,3 +1,4 @@
+import { registerCatalogBudgetCases } from './catalog-budget-cases.mjs';
 import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
 import { registerEmailCatalogParentCases } from './email-catalog-parent-cases.mjs';
 import { registerDesignReviewCases } from './design-review-cases.mjs';
@@ -20,6 +21,7 @@ after(async()=>browser?.close());
 
 registerPlanChoiceCases({ environment, origin });
 registerEmailCatalogParentCases(() => browser);
+registerCatalogBudgetCases({ environment, origin, register, checkFit: page => noOverflow(page) });
 
 async function environment(t,{width=390,theme='light',javascript=true,pilot=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot]);
@@ -41,10 +43,11 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot=''}=
   if(url.pathname==='/assets/registration.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/registration.js',import.meta.url))});
   if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname === '/assets/dashboard-billing.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url)) });
-  if(url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+  if(url.pathname==='/assets/catalog-budget.js'||url.pathname==='/assets/catalog-inbox-estimate.js'||url.pathname==='/assets/auth-password-visibility.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
-  if(['/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js',
+  if(['/assets/website-directory.js','/assets/saved-page-preview.js',
+      '/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js',
       '/assets/design-review.js','/assets/design-review.css','/assets/design-layout.js','/assets/design-layout-preview.js','/assets/design-layout-styles.js','/assets/builder-canvas-preview.js',
       '/assets/design-layout.css','/assets/design-layout-styles.css','/assets/design-sections.css','/assets/design-sections.webp'].includes(url.pathname)
     || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
@@ -81,13 +84,19 @@ const noOverflow=async page=>{
 registerPublicDesignCases({ environment, origin, register, noOverflow });
 registerDesignReviewCases({ test, environment, origin, register, noOverflow });
 
-async function contrast(page) {
- const ratios=await page.evaluate(()=>{
+async function contrast(page, action = '.site-home-button') {
+ const ratios=await page.evaluate(selector=>{
   const luminance=color=>{const values=color.match(/[\d.]+/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return values[0]*.2126+values[1]*.7152+values[2]*.0722;};
   const ratio=(a,b)=>{const values=[luminance(a),luminance(b)].sort((a,b)=>b-a);return (values[0]+.05)/(values[1]+.05);};
-  const button=getComputedStyle(document.querySelector('.site-home-button')),lead=getComputedStyle(document.querySelector('.site-home-lead')),home=getComputedStyle(document.querySelector('.site-home'));
-  return [ratio(button.color,button.backgroundColor),ratio(lead.color,home.backgroundColor)];
- });
+  const button = getComputedStyle(document.querySelector(selector));
+  const results = [ratio(button.color, button.backgroundColor)];
+  if (selector === '.site-home-button') {
+   const lead = getComputedStyle(document.querySelector('.site-home-lead'));
+   const home = getComputedStyle(document.querySelector('.site-home'));
+   results.push(ratio(lead.color, home.backgroundColor));
+  }
+  return results;
+ }, action);
  for(const ratio of ratios)assert.ok(ratio>=4.5,'Normal-size action and paragraph contrast >= 4.5:1');
 }
 for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
@@ -120,6 +129,45 @@ for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home
  assert.equal(responses.at(-1).state.users,2);assert.equal(requests.filter(r=>r.method==='POST').length,1);await noOverflow(page);
 
 });
+
+for (const [width, theme, javascript] of [[320,'dark',false],[390,'light',true],[768,'dark',true],[1440,'light',false]]) {
+ test('Homepage field notes and FAQ lead to real account recovery at '+width+'px',async t=>{
+  const {page,fixture,requests}=await environment(t,{width,theme,javascript,pilot:'no-runtime'});
+  await fixture({control:'website-inventory'});
+  await page.goto(origin);
+  if(width===320){
+   await page.evaluate(()=>document.documentElement.style.setProperty('font-size','200%','important'));
+   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize),'32px');
+  }
+  const nav=page.getByRole('navigation',{name:'Learn about SiteCritter'});
+  await nav.getByRole('link',{name:'Blog & tutorials'}).press('Enter');
+  await page.waitForURL(origin+'/#field-notes');
+  const notes=page.getByRole('region',{name:'Small changes for a better website.'});
+  assert.equal(await notes.getByRole('article').count(),3);
+  assert.equal(await notes.locator('summary').count(),3);
+  for(const control of await notes.locator('summary').all()){
+   assert.ok(await control.evaluate(el=>el.getBoundingClientRect().height>=44));
+   await control.press('Enter');
+   assert.equal(await control.locator('..').getByRole('listitem').count(),3);
+   assert.ok(await control.evaluate(el=>el===document.activeElement));
+   await noOverflow(page);
+   await control.press('Space');
+   assert.equal(await control.locator('..').getByRole('listitem').count(),0);
+  }
+  await nav.getByRole('link',{name:'FAQ'}).press('Enter');
+  await page.waitForURL(origin+'/#home-faq');
+  const faq=page.getByRole('region',{name:'Before you get started.'});
+  for(const control of await faq.locator('summary').all())await control.press('Enter');
+  assert.match(await faq.innerText(),/does not place an order/);
+  assert.match(await faq.innerText(),/no website plans available for public signup/);
+  assert.equal(await page.locator('.site-home a[href*="plan="],.site-home a[href="#page-designs"]').count(),0);
+  await noOverflow(page);
+  await faq.getByRole('link',{name:'Recover account access'}).press('Enter');
+  await page.waitForURL(origin+'/forgot-password');
+  assert.ok(await page.locator('#recovery-heading').isVisible());
+  assert.equal(requests.filter(request=>request.method==='POST').length,0);
+ });
+}
 
 test('desktop sign-in keeps its form first in keyboard order beside the optional scene',async t=>{
  const {page}=await environment(t,{width:1440,theme:'dark',javascript:false});
@@ -155,8 +203,22 @@ for(const entry of ['header','inline'])test(`${entry} existing-customer sign-in 
 test('native password limits and duplicate registration keep choice and escaped identity while clearing the password',async t=>{
  const {page,requests,responses}=await environment(t);await page.goto(origin+'/register?plan=22');
  await page.getByLabel('Business name',{exact:true}).fill('Synthetic Business');await page.getByLabel('Full name',{exact:true}).fill('<script>Draft Owner</script>');await page.getByLabel('Email',{exact:true}).fill('existing@example.invalid');await page.getByLabel('Password',{exact:true}).fill('short');await page.getByRole('button',{name:'Create account',exact:true}).click();assert.equal(requests.filter(r=>r.method==='POST').length,0);
- await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-FUNNEL-PASSWORD');await page.getByRole('button',{name:'Create account',exact:true}).click();await page.getByRole('alert').filter({hasText:'An account with that email already exists.'}).waitFor();
- assert.equal(await page.locator('[name=plan]').inputValue(),'22');assert.equal(await page.getByLabel('Full name',{exact:true}).inputValue(),'<script>Draft Owner</script>');assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');assert.equal(responses.at(-1).state.users,1);
+ const password=page.getByLabel('Password',{exact:true}),owner=page.getByLabel('Full name',{exact:true});
+ for(const [value,notice] of [
+  ['<script>Draft Owner</script>','Use plain text for both names'],
+  ['Draft Owner & Co.','An account with that email already exists.'],
+ ]){
+  await owner.fill(value);
+  await password.fill('SYNTHETIC-FUNNEL-PASSWORD');
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:notice}).waitFor();
+  assert.equal(await page.locator('[name=plan]').inputValue(),'22');
+  assert.equal(await owner.inputValue(),value);
+  assert.equal(await password.inputValue(),'');
+  assert.equal(responses.at(-1).state.users,1);
+  assert.equal(responses.at(-1).session_retains_password,false);
+  assert.doesNotMatch(responses.at(-1).body,/<script>Draft Owner<\/script>/);
+ }
 });
 for(const control of ['price','remove-plan'])test(`catalog revalidates ${control} during signup`,async t=>{
  const {page,fixture}=await environment(t);await page.goto(origin+'/register?plan=22');await fixture({control});await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
@@ -235,6 +297,90 @@ test('an approved account cannot order the pilot while payment confirmation is u
  await noOverflow(page);
 });
 
+for (const [width, javascript] of [[320, false], [1440, true]]) {
+    for (const [pilot, removed] of [['builder-only', false], ['builder-only', true], ['no-runtime', false]]) {
+        test(`Ordinary hosting held from discovery through catalog at ${width}px, ${pilot}, retired plan ${removed}`, async t => {
+            const available = pilot === 'builder-only' && !removed;
+            const {page, fixture, requests, responses} = await environment(t, {width, javascript, pilot});
+            await fixture({control: 'website-inventory'});
+            // The no-runtime case keeps both plans active. Neither can be ordered.
+            if (removed) await fixture({control: 'remove-plan'});
+            await page.goto(origin);
+            const home = page.locator('.site-home');
+            assert.doesNotMatch(await home.innerText(), /Bring a|Your own site|Business email|domain registration/i);
+            assert.equal(await home.locator('.home-plan-intent,[data-mail-offer],a[href*="plan=23"]').count(), 0);
+            assert.equal(await home.locator('.site-home-plan').count(), available ? 1 : 0);
+            await noOverflow(page);
+            if (available) {
+                assert.match(await home.locator('h1').innerText(), /Block by block/);
+                assert.match(await home.locator('.site-home-start').innerText(), /enable Builder on your new empty website/);
+                await home.getByRole('link', {name: 'Explore website plans'}).press('Enter');
+                await home.getByRole('link', {name: 'Choose Starter'}).press('Enter');
+                await page.waitForURL(origin + '/register?plan=22');
+                assert.match(await page.locator('.site-auth-plan').innerText(), /Builder included/);
+            } else {
+                assert.equal(await home.locator('a[href="#website-plans"],a[href="#page-designs"],.site-home-start').count(), 0);
+                await home.locator('.site-home-empty a').press('Enter');
+                await page.waitForURL(origin + '/register');
+                assert.equal(await page.locator('[name=plan]').count(), 0);
+            }
+            await noOverflow(page);
+            assert.doesNotMatch(await page.locator('main').innerText(), /Your own site|Bring a site/);
+            await register(page);
+            await page.waitForURL(origin + '/catalog' + (available ? '?plan=22#plan-22' : ''));
+            await noOverflow(page);
+            assert.equal(await page.locator('[data-signup-choice]').count(), available ? 1 : 0);
+            assert.equal(await page.locator('form[action="/orders"]').count(), available ? 1 : 0);
+            assert.doesNotMatch(await page.locator('main').innerText(), /free websites|Domain and HTTPS management/i);
+            await page.getByText('Account created.', {exact: false}).waitFor();
+            if (!available) {
+                await page.getByText('No plans are available', {exact: false}).waitFor();
+                assert.doesNotMatch(await page.locator('body').innerText(), /Explore plans for your website/i);
+            }
+            assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/register']);
+            assert.equal(responses.at(-1).state.users, 2);
+            await page.goto(origin + '/catalog?plan=23');
+            assert.equal(await page.locator('#plan-23,[data-signup-choice]').count(), 0);
+            assert.match(await page.locator('main').innerText(), /earlier plan choice is no longer available/);
+        });
+    }
+}
+
+for (const javascript of [true, false]) {
+    test(`A failed plan read can be retried without losing the selection at 320px, JS ${javascript}`, async t => {
+        const {page, fixture, requests} = await environment(t, {
+            width: 320, javascript, theme: javascript ? 'light' : 'dark',
+        });
+        await page.goto(origin + '/register?plan=22');
+        await register(page);
+        await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+        await page.locator('[data-signup-choice]').waitFor();
+
+        await fixture({control: 'interrupt-catalog'});
+        const failed = await page.reload();
+        assert.equal(failed.status(), 503);
+        assert.equal(failed.headers()['cache-control'], 'private, no-store');
+        await page.getByRole('heading', {name: 'We couldn’t load plans'}).waitFor();
+        assert.equal(await page.locator('.site-catalog form').count(), 0);
+        assert.doesNotMatch(await page.locator('body').innerText(), /no longer available|SQLSTATE|PDOException/);
+        assert.equal(await page.getByRole('link', {name: /Back to dashboard/}).getAttribute('href'), '/dashboard');
+        await noOverflow(page);
+
+        const retry = page.getByRole('link', {name: 'Try again', exact: true});
+        await contrast(page, '.site-catalog-heading .btn-primary');
+        await retry.hover();
+        await contrast(page, '.site-catalog-heading .btn-primary');
+        await fixture({control: 'restore-catalog'});
+        await retry.focus();
+        await retry.press('Enter');
+        await page.locator('[data-signup-choice]').waitFor();
+        assert.equal(new URL(page.url()).search, '?plan=22');
+        assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'), 'plan-22');
+        assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/register']);
+        await noOverflow(page);
+    });
+}
+
 test('an empty website catalog offers account setup without advertising email as standalone hosting',async t=>{
  const {page,fixture}=await environment(t);await fixture({control:'remove-all-plans'});await page.goto(origin);await page.getByRole('heading',{name:'Website plans aren’t available right now.'}).waitFor();assert.equal(await page.locator('.site-home-plan').count(),0);assert.equal(await page.locator('.site-home-empty a').getAttribute('href'),'/register');await noOverflow(page);
 });
@@ -268,12 +414,22 @@ for (const javascript of [true,false]) test(`business-email price guidance at 39
  await noOverflow(page);
 });
 
+test('approved free website guidance requires an eligible catalog row', async t => {
+ const {page,fixture}=await environment(t,{width:320,javascript:false});
+ await fixture({control:'approval-plan'});
+ await page.goto(origin+'/register?plan=22');await register(page);
+ await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ const note=page.getByRole('complementary',{name:'Before you order'});
+ assert.match(await note.innerText(),/Approved free websites do not create an invoice/);
+ await noOverflow(page);
+});
+
 test('plan categories go to the intended plan, with order and payment explained before any action',async t=>{
  const {page,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
  await page.goto(origin+'/register?plan=22');await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
  const note=page.getByRole('complementary',{name:'Before you order'});
  assert.match(await note.innerText(),/Ordering a paid plan creates an invoice\. Setup starts after payment/);
- assert.match(await note.innerText(),/Approved free websites do not create an invoice/);
+ assert.doesNotMatch(await note.innerText(),/free websites/i);
  const categories=page.getByRole('navigation',{name:'Plan categories',exact:true});
  assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting','Business email','Domains']);
  assert.deepEqual(await page.locator('.site-catalog-group .site-catalog-plan').count(),4);
@@ -313,6 +469,37 @@ test('website plan Back returns to Dashboard only for its literal origin without
  assert.equal(await back.count(),0);
  assert.deepEqual(await page.locator('.site-catalog-group h2').allTextContents(),['Website hosting','Business email','Domains']);
 });
+
+for (const [width, javascript] of [[320, false], [1200, true]]) {
+    test(`Held hosting keeps a new account's directory and plan filter truthful at ${width}px`, async t => {
+        const {page, requests} = await environment(t, {width, javascript, pilot: 'no-runtime'});
+        await page.goto(origin + '/register');
+        await register(page);
+        await page.waitForURL(origin + '/catalog');
+        await page.goto(origin + '/websites');
+        const main = page.locator('main');
+        assert.equal(await main.getByRole('link', {name: 'Review account'}).getAttribute('href'), '/account');
+        assert.equal(await main.getByRole('search').count(), 0);
+        assert.doesNotMatch(await main.innerText(), /Add website|Choose a hosting plan|Compare website plans/);
+        await noOverflow(page);
+        await main.getByRole('link', {name: 'Website plans', exact: true}).press('Enter');
+        const heading = main.getByRole('heading', {name: 'Website plans', level: 1, exact: true});
+        await heading.waitFor();
+        await main.getByText(/No website plans are available right now/).waitFor();
+        assert.equal(await page.locator('form[action="/orders"]').count(), 0);
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        await noOverflow(page);
+        assert.ok(await heading.evaluate(el => el.clientHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1),
+            'Website plans should fit without breaking either word at double text size');
+        await page.getByRole('link', {name: 'Back to Websites'}).press('Enter');
+        await page.waitForURL(origin + '/websites');
+        await page.goto(origin + '/websites?q=example');
+        await page.getByRole('search').waitFor();
+        await page.getByRole('link', {name: 'Clear search'}).press('Enter');
+        await page.getByRole('link', {name: 'Review account'}).waitFor();
+        assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/register']);
+    });
+}
 
 test('Add website opens only website plans and keeps recovery available without JavaScript', async t => {
  const {page,fixture,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
@@ -449,18 +636,47 @@ test('password reveal is not shown when JavaScript is unavailable',async t=>{
  }
 });
 
+test('appearance radios follow keyboard and device without submitting the login form', async t => {
+ const {page}=await environment(t,{width:320});
+ await page.goto(origin+'/login');
+ const group=page.getByRole('radiogroup',{name:'Appearance'});
+ const radio=name=>group.getByRole('radio',{name,exact:true});
+ const theme=()=>page.locator('html').getAttribute('data-bs-theme');
+ await radio('Light').focus();
+ await page.keyboard.press('ArrowRight');
+ assert.ok(await radio('System').isChecked());
+ assert.equal(await theme(),'dark');
+ await page.emulateMedia({colorScheme:'light'});
+ await page.waitForSelector('html[data-bs-theme="light"]');
+ await page.keyboard.press('ArrowRight');
+ assert.ok(await radio('Dark').isChecked());
+ assert.ok(await radio('Dark').evaluate(el=>el.matches(':focus-visible')));
+ assert.equal(await theme(),'dark');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('sitecritter:appearance')),'dark');
+ assert.equal(new URL(page.url()).pathname,'/login');
+ assert.ok(await group.evaluate(el=>el.getBoundingClientRect().right<=innerWidth && el.scrollWidth<=el.clientWidth));
+});
+
+test('scriptless login uses the device theme without inactive appearance controls', async t => {
+ const {page}=await environment(t,{width:320,javascript:false,theme:'dark'});
+ await page.goto(origin+'/login');
+ assert.equal(await page.getByRole('radiogroup',{name:'Appearance'}).count(),0);
+ assert.ok(await page.getByRole('button',{name:'Sign in',exact:true}).isVisible());
+ assert.equal(await page.locator('.site-header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 23, 26)');
+});
+
 test('phone sign-in keeps a selected plan and makes the next action visible above the fold', async t => {
  const {page}=await environment(t,{width:390,theme:'dark'});
  await page.goto(origin+'/login?plan=23');
  assert.equal(await page.getByRole('link',{name:'Sign in',exact:true}).count(),0);
  assert.ok(await page.locator('.site-header').evaluate(el => el.getBoundingClientRect().height < 100));
- assert.ok(await page.locator('.site-appearance select').evaluate(select => {
-   const style = getComputedStyle(select);
-   const canvas = document.createElement('canvas').getContext('2d');
-   canvas.font = style.font;
-   const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-   return canvas.measureText(select.selectedOptions[0].textContent).width <= available;
- }), 'the current appearance setting is fully legible');
+ const themes = page.getByRole('radiogroup',{name:'Appearance'});
+ assert.equal(await themes.getByRole('radio',{name:'Dark'}).isChecked(),true);
+ assert.equal(await themes.getByRole('radio').count(),3);
+ assert.ok(await themes.evaluate(group => [...group.querySelectorAll('svg')].every(icon => {
+   const bounds = icon.getBoundingClientRect(), box = group.getBoundingClientRect();
+   return bounds.width >= 20 && bounds.left >= box.left && bounds.right <= box.right && box.right <= innerWidth;
+ })), 'each appearance icon is fully visible');
  assert.ok(await page.getByRole('button',{name:'Sign in',exact:true}).evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
  assert.equal(await page.locator('#login-password').getAttribute('autocomplete'),'current-password');
  assert.equal(await page.getByRole('link',{name:'Forgot your password?'}).getAttribute('href'),'/forgot-password');
@@ -888,7 +1104,7 @@ for(const theme of ['light','dark']) for(const javascript of [true,false]) test(
   await measure('fresh');
   assert.equal(await page.getByRole('link',{name:'Choose Starter',exact:true}).getAttribute('href'),'/register?plan=22');
   assert.equal(await page.getByRole('link',{name:'Choose Your own site',exact:true}).getAttribute('href'),'/register?plan=23');
-  assert.equal(await page.locator('link[href="/assets/public-showcase.css?v=6"]').count(),1);
+  assert.equal(await page.locator('link[href="/assets/public-showcase.css?v=7"]').count(),1);
   if(!javascript){assert.equal(await page.locator('.home-price-tools').isVisible(),false);assert.equal(requests.length,1);continue;}
   const offer=page.getByRole('combobox',{name:'Email estimate',exact:true}),count=page.getByLabel('Inboxes',{exact:true}),capacity=page.getByRole('combobox',{name:'Min. storage',exact:true});
   const visible=page.locator('.site-home-plan:visible'),totals=visible.locator('.home-plan-total');

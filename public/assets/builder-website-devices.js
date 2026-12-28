@@ -77,7 +77,14 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
     dialog.addEventListener('focusout', event => {
         // A real move or explicit blur retires the previous control. A
         // container query can instead blur it only after it disappears.
-        if (event.relatedTarget || visible(event.target)) lastResponsiveControl = null;
+        if (event.relatedTarget || visible(event.target)) {
+            lastResponsiveControl = null;
+        } else if (event.target === lastResponsiveControl) {
+            // A brief layout change can hide the focused control and finish
+            // at the last observed size. Check again after the browser moves
+            // focus, even if ResizeObserver has no new dimensions to report.
+            requestAnimationFrame(recoverResponsiveFocus);
+        }
     });
 
     function recoverResponsiveFocus() {

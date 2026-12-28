@@ -12,10 +12,10 @@ const keep = page => page.locator('[data-gallery-keep]:enabled');
 
 // The signup fixture ends at a synthetic dashboard. Serve the actual empty
 // account view there and leave signup, previews and catalog on their own routes.
-async function firstVisit(page, origin, mode = 'customer') {
+async function firstVisit(page, origin, mode = 'customer', websiteGuide = 'both') {
     const fixture = fileURLToPath(new URL('./panel-sidebar-fixture.php', import.meta.url));
     const {html} = JSON.parse(execFileSync(process.env.PHP_BINARY || 'php', [fixture], {
-        input: JSON.stringify({surface: 'dashboard', mode}) + '\n', encoding: 'utf8',
+        input: JSON.stringify({surface: 'dashboard', mode, websiteGuide}) + '\n', encoding: 'utf8',
     }));
     await page.route(origin + '/dashboard', route => {
         assert.equal(route.request().method(), 'GET');
@@ -258,6 +258,28 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
         await noOverflow(page);
     });
 
+    for (const visibility of ['existing', 'none', 'error']) test('First dashboard does not offer a kept Builder layout without a visible Builder plan: ' + visibility, async t => {
+        const {page} = await environment(t, {width: 320});
+        const unexpected = [];
+        page.on('pageerror', error => unexpected.push(error.message));
+        await firstVisit(page, origin, 'customer', visibility);
+        await page.addInitScript(k => sessionStorage.setItem(k, 'vinyl'), storageKey);
+        await page.goto(origin + '/dashboard');
+        const welcome = page.locator('.site-dashboard-welcome');
+        assert.equal(await welcome.locator('[data-design-memory], .welcome-layout').count(), 0);
+        assert.equal(await page.evaluate(k => sessionStorage.getItem(k), storageKey), 'vinyl');
+        if (visibility === 'existing') {
+            assert.match(await welcome.innerText(), /Review hosting options for a website you already own/);
+            assert.equal(await welcome.getByRole('link', {name: 'Browse plans'}).getAttribute('href'), '/catalog');
+        } else {
+            assert.equal(await welcome.getByRole('heading', {name: 'Your account is ready'}).count(), 1);
+            assert.equal(await welcome.getByRole('link', {name: 'Review account'}).getAttribute('href'), '/account');
+            assert.match(await welcome.innerText(), visibility === 'error' ? /couldn’t check website plans/ : /Website plans aren’t available/);
+        }
+        await noOverflow(page);
+        assert.deepEqual(unexpected, []);
+    });
+
     for (const mode of ['preview', 'support']) test('First visit leaves tab picks out of ' + mode, async t => {
         const {page} = await environment(t, {width: 320});
         await firstVisit(page, origin, mode);
@@ -312,6 +334,41 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
         await page.waitForURL(origin + '/#website-plans');
         assert.equal(await page.locator('.kept-design').isVisible(), false);
         assert.ok(await page.getByRole('link', {name: 'Choose Starter'}).isVisible());
+    });
+
+    test('Wedding florist preview keeps the story and steps together as readers open questions by keyboard', async t => {
+        const {page, requests} = await environment(t, {javascript: false, width: 320});
+        await page.goto(origin);
+        const [sample] = await Promise.all([
+            page.waitForEvent('popup'),
+            card(page, 'flowers').press('Enter')
+        ]);
+        await sample.waitForLoadState();
+        const photo = sample.locator('#section-flowers-content img');
+        await photo.scrollIntoViewIfNeeded();
+        assert.ok(await photo.getAttribute('alt'));
+        const steps = sample.locator('#section-flowers-process li');
+        const questions = sample.locator('#section-flowers-faq details');
+        const first = questions.first().locator('summary');
+        await first.press('Enter');
+        await questions.first().locator('.content-copy').waitFor({state: 'visible'});
+        await sample.keyboard.press('Tab');
+        assert.ok(await questions.nth(1).locator('summary').evaluate(node => document.activeElement === node));
+
+        for (const [width, columns] of [[320, 1], [768, 2], [1200, 4]]) {
+            await sample.setViewportSize({width, height: 820});
+            const positions = await steps.evaluateAll(items => items.map(item => item.getBoundingClientRect().left));
+            assert.equal(positions.length, 4);
+            assert.equal(new Set(positions).size, columns, 'Steps at ' + width);
+            const bounds = await questions.evaluateAll(items => items.map(item => item.getBoundingClientRect()));
+            assert.ok(bounds.every((box, i) => !i || box.top >= bounds[i - 1].bottom));
+            assert.ok(await questions.first().locator('.content-copy').isVisible());
+            await noOverflow(sample);
+        }
+        await first.press('Space');
+        assert.equal(await questions.first().locator('.content-copy').isVisible(), false);
+        await sample.close();
+        assert.ok(requests.every(request => request.method === 'GET'));
     });
 
     test('Public design links work without scripts and the gallery is absent without a Builder plan', async t => {
