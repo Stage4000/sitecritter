@@ -6,6 +6,44 @@ import assert from 'node:assert/strict';
 export function registerPlanChoiceCases({ environment, origin }) {
     const account = (t, javascript = true) => environment(t, { width: 320, theme: 'dark', javascript });
 
+    for (const javascript of [true, false]) {
+        test('signup explains rejected names and keeps the plan through keyboard correction at 320px, JS ' + javascript, async t => {
+            const { page, responses } = await account(t, javascript);
+            await page.goto(origin + '/register?plan=22');
+            const initial = responses.at(-1).state;
+            const company = page.getByLabel('Business name', { exact: true });
+            const owner = page.getByLabel('Full name', { exact: true });
+            const password = page.getByLabel('Password', { exact: true });
+            const markup = '<a href="https://example.invalid">Studio</a>';
+            await company.fill(markup);
+            await owner.fill('Élodie O’Neill');
+            await page.getByLabel('Email', { exact: true }).fill('synthetic@example.invalid');
+            await password.fill('SYNTHETIC-FUNNEL-PASSWORD');
+            await password.press('Enter');
+            await page.getByText(/Use plain text for both names/).waitFor();
+            assert.deepEqual(responses.at(-1).state, initial);
+            assert.ok(responses.every(response => !response.session_retains_password));
+            assert.equal(await page.locator('form [name=plan]').inputValue(), '22');
+            assert.equal(await password.inputValue(), '');
+            assert.equal(await company.inputValue(), markup);
+            assert.equal(await owner.inputValue(), 'Élodie O’Neill');
+            assert.equal(await page.locator('a[href*="example.invalid"]').count(), 0);
+            assert.equal(await company.getAttribute('aria-invalid'), 'true');
+            const hint = await company.getAttribute('aria-describedby');
+            assert.match(await page.locator('#' + hint).innerText(), /Remove website links/);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            await company.fill('Atelier & Co.');
+            if (javascript) {
+                assert.equal(await company.getAttribute('aria-invalid'), null);
+                assert.equal(await company.getAttribute('aria-describedby'), null);
+            }
+            await password.fill('SYNTHETIC-FUNNEL-PASSWORD');
+            await password.press('Enter');
+            await page.waitForURL(origin + '/catalog?plan=22#plan-22');
+            assert.deepEqual(responses.at(-1).state, { ...initial, users: initial.users + 1, customers: initial.customers + 1 });
+        });
+    }
+
     for (const entry of ['/register', '/login']) {
         test(entry + ' switches the hint and terms together while preserving typed fields until explicit submission', async t => {
             const { page, requests, fixture } = await account(t);
