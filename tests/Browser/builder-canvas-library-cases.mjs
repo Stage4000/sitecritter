@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
-export function registerCanvasLibraryCases({test, fixture, mount, origin, base}) {
-    async function setup(t, width = 1440) {
-        const {context, requests, unexpected} = await mount(t, fixture(t), {width, js: true, dark: width < 600});
+export function registerCanvasLibraryCases({test, fixture, mount, origin, publicOrigin, base}) {
+    async function setup(t, width = 1440, {call = fixture(t), path = base + '/pages/create?design=studio', writes = []} = {}) {
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 600});
         const page = await context.newPage();
         page.setDefaultTimeout(9000);
         const errors = [];
@@ -10,7 +10,8 @@ export function registerCanvasLibraryCases({test, fixture, mount, origin, base})
         t.after(() => {
             assert.deepEqual(errors, []);
             assert.deepEqual(unexpected, []);
-            assert.deepEqual(requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas'), []);
+            assert.deepEqual(requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas')
+                .map(r => [r.path, r.result.status]), writes);
         });
         const editor = page.getByRole('dialog', {name: 'Visual editor'});
         const ready = () => editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
@@ -20,7 +21,7 @@ export function registerCanvasLibraryCases({test, fixture, mount, origin, base})
         const button = name => tray.getByRole('button', {name, exact: true});
         const search = tray.getByRole('searchbox', {name: 'Search blocks'});
         const items = tray.locator('[data-insert]');
-        await page.goto(origin + base + '/pages/create?design=studio#design');
+        await page.goto(origin + path + '#design');
         await ready();
         await add.press('Enter');
         return {page, editor, ready, stack, add, tray, button, search, items};
@@ -176,6 +177,153 @@ export function registerCanvasLibraryCases({test, fixture, mount, origin, base})
             }
         }
         assert.equal((await stack())[0].heading, heading);
+    });
+
+    test('Canvas library refinements count actual sample images, reject empty results and cancel without side effects', async t => {
+        const {page, tray, stack, button, search, items} = await setup(t, 390);
+        const original = await stack();
+        const dialog = tray.getByRole('dialog', {name: 'Industry and images'});
+        const input = dialog.getByLabel('Industry keyword');
+        const trigger = button('Industry and images');
+        await trigger.press('Enter');
+        assert.ok(await input.evaluate(el => el === document.activeElement));
+        const counts = await page.locator('[data-builder-authored-catalog]').evaluate(element => {
+            const counts = [0, 0, 0, 0, 0];
+            for (const {content} of JSON.parse(element.textContent)) {
+                const photos = JSON.stringify(content).split('/assets/builder-demos/').length - 1;
+                counts[0]++;
+                counts[photos ? 2 : 1]++;
+                if (photos) counts[photos === 1 ? 3 : 4]++;
+            }
+            return counts.map(String);
+        });
+        assert.deepEqual(await dialog.locator('.library-goal-count').allTextContents(), counts);
+        await input.fill('NoSuchIndustry');
+        await dialog.getByText(/No matching designs/).waitFor();
+        assert.ok(await button('Show designs').isDisabled());
+        await input.press('Enter');
+        await input.press('Control+s');
+        await input.press('Escape');
+        assert.ok(await trigger.evaluate(el => el === document.activeElement));
+        await trigger.press('Enter');
+        assert.equal(await input.inputValue(), '');
+        await button('Travel').click();
+        await button('Two or more').press('Enter');
+        const samples = dialog.locator('.library-refine-samples');
+        await samples.locator('img').first().evaluate(image => image.decode());
+        assert.ok((await samples.getAttribute('data-layouts')).includes('section-gallery-chapter-break-essay'));
+        for (const [width, height, font] of [[1200, 768, 100], [768, 1024, 100], [320, 568, 100],
+            [1200, 800, 200], [320, 568, 200], [390, 840, 100]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(value => document.documentElement.style.fontSize = value + '%', font);
+            await button('Show designs').focus();
+            assert.deepEqual(await dialog.evaluate(el => [el, ...el.querySelectorAll('.library-goals-header, .library-goals-body, button')]
+                .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1).map(node => node.className || node.textContent)),
+                [], width + 'px at ' + font + '%');
+        }
+        await button('Show designs').press('Enter');
+        assert.ok(await search.evaluate(el => el === document.activeElement));
+        const results = await items.locator('strong').allTextContents();
+        assert.ok(results.includes('Chapter-break image essay'));
+        assert.ok(!results.includes('Retreat picture poster'));
+        await search.fill('Retreat picture poster');
+        assert.equal(await items.count(), 0);
+        assert.match(await tray.locator('[data-palette-empty]').textContent(), /Reset starter filters/);
+        await button('Clear industry and images').press('Enter');
+        assert.equal(await items.first().locator('strong').textContent(), 'Retreat picture poster');
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Canvas library refinements cross goals, categories and favorites without losing the placement or narrowing future searches', async t => {
+        const {page, tray, button, search, items, ready, stack} = await setup(t);
+        const original = await stack();
+        await button('Before').press('Enter');
+        await button('Browse by goal').press('Enter');
+        await button('Welcome guests').press('Enter');
+        await search.fill('Retreat picture poster');
+        await button('Favorite block').press('Space');
+        await button('Favorites').press('Enter');
+        await button('Industry and images').press('Enter');
+        await button('Travel').press('Enter');
+        await button('With images').press('Enter');
+        assert.equal(await tray.locator('.library-refine-count').innerText(), '1 matching design');
+        await button('Show designs').press('Enter');
+        await search.fill('');
+        await button('Favorites').press('Enter');
+        await button('Welcome guests, change goal').press('Enter');
+        assert.equal(await button('Tell a story').isDisabled(), false);
+        await button('Tell a story').press('Enter');
+        assert.ok((await items.locator('strong').allTextContents()).includes('Chapter-break image essay'));
+        await button('Clear goal').press('Enter');
+        await button('Galleries & media').press('Enter');
+        assert.ok(!(await items.locator('strong').allTextContents()).includes('Retreat picture poster'));
+        await button('All blocks').press('Enter');
+        await button('Favorites').press('Enter');
+        assert.deepEqual(await items.locator('strong').allTextContents(), ['Retreat picture poster']);
+        await search.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await ready();
+        const [first, ...rest] = await stack();
+        assert.equal(first.style.layout, 'hero-retreat-picture-poster');
+        assert.deepEqual(rest, original);
+    });
+
+    test('Canvas library refinements preserve mixed selections through preview, explicit save and checked release', async t => {
+        const path = base + '/pages/1';
+        const call = fixture(t);
+        const initial = await call({path});
+        const saved = await call({path, method: 'POST', form: {
+            _csrf: 'authoring-release-token', title: 'City guide', slug: '/', is_homepage: '1',
+            access_revision: String(initial.pages.find(p => Number(p.id) === 1).current_revision_id),
+            content_mode: 'blocks', block_stack_json: JSON.stringify([{type: 'hero', heading: 'Explore the city'}]),
+        }});
+        assert.equal(saved.status, 302);
+        const {editor, page, tray, button, search, stack, ready} = await setup(t, 1440, {
+            call, path, writes: [[path, 200], [base + '/releases', 200]],
+        });
+        const expected = ['section-gallery-chapter-break-essay', 'section-content-studio-three-zone-article'];
+        const panel = editor.locator('dialog.block-selection[open]');
+        await button('Select multiple blocks').press('Enter');
+        for (const [industry, choice, title] of [['travel', 'Two or more', 'Chapter-break image essay'],
+            ['workspaces', 'One image', 'Studio three-zone article']]) {
+            await button('Industry and images').press('Enter');
+            const input = tray.getByLabel('Industry keyword');
+            await input.fill(industry);
+            await button(choice).press('Enter');
+            await input.press('Enter');
+            await search.fill(title);
+            await search.press('ArrowDown');
+            await page.keyboard.press('Space');
+            await button('Reset starter filters').press('Enter');
+        }
+        assert.equal((await stack()).length, 1);
+        await panel.locator('[data-selection-view=preview]').press('Enter');
+        await panel.locator('[data-selection-preview][aria-busy=false] iframe:visible').waitFor();
+        const frame = panel.frameLocator('[data-selection-preview] iframe:visible');
+        assert.deepEqual(await frame.locator('[data-selection-target]').evaluateAll(nodes => nodes.map(n => n.dataset.layout)), expected);
+        const add = panel.locator('[data-selection-add]');
+        if (!await add.isVisible()) await panel.locator('[data-selection-view=order]').press('Enter');
+        await add.press('Enter');
+        await ready();
+        assert.deepEqual((await stack()).slice(1).map(row => row.style.layout), expected);
+        await editor.locator('[data-canvas-publish]').press('Enter');
+        await editor.locator('[data-release-action]').press('Enter');
+        await editor.locator('[data-release-state][data-confirmed]').waitFor();
+        await editor.locator('[data-release-review]').press('Enter');
+        await page.waitForURL(origin + base + '/releases');
+        const approval = page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+        assert.ok(!await approval.isChecked());
+        assert.equal((await call({path: base})).selectedId, null);
+        await approval.check();
+        await page.getByRole('button', {name: 'Publish checked release'}).click();
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        assert.deepEqual(await page.locator('main [data-builder-block]').evaluateAll(nodes =>
+            nodes.slice(1).map(n => n.dataset.layout)), expected);
+        assert.equal(await page.locator('.library-refine, .library-refine-dialog').count(), 0);
+        const images = await page.locator('main img').evaluateAll(nodes => nodes.map(n => n.getAttribute('src')));
+        assert.ok(images.length >= 4);
+        for (const src of images) assert.match(src, /^\/media\/[0-9a-f]{64}\.webp$/);
     });
 
     test('Canvas library goals resolve once each in the live catalog and retain editorial order across pages', {timeout: 45000}, async t => {

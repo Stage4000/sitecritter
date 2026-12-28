@@ -82,16 +82,28 @@
                 <button type="button" class="studio-button" aria-pressed="true">Fit</button>
                 <button type="button" class="studio-button" aria-pressed="false">Phone</button>
             </div>
+            <div role="group" aria-label="Test details" data-test-details hidden>
+                <button type="button" class="studio-button" data-test-clear>Start blank</button>
+                <button type="button" class="studio-button" data-test-fill>Use sample</button>
+            </div>
             <div role="group" aria-label="Test results" data-test-results hidden>
                 <button type="button" class="studio-button" aria-pressed="true">Confirmation</button>
                 <button type="button" class="studio-button" aria-pressed="false">Inbox preview</button>
+                <button type="button" class="studio-button" aria-pressed="false" data-test-compare hidden>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                        <rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 4v16M5 9h4m6 0h4M5 13h3m7 0h3"/>
+                    </svg>
+                    Compare
+                </button>
             </div>
             <button type="button" class="studio-button" data-test-back hidden>Back to form</button>
             <p role="status" data-test-status>Loading your draft…</p>
             <button type="button" class="studio-button" data-test-retry hidden>Try again</button>
         </div>
         <div class="contact-test-paper" data-test-paper>
-            <div class="contact-test-inbox" data-test-inbox hidden>
+            <p class="test-side" data-test-visitor hidden>Visitor confirmation</p>
+            <p class="test-side" data-test-owner hidden>Your inbox</p>
+            <div class="contact-test-inbox" data-test-inbox tabindex="0" role="region" aria-label="Sample inbox message" hidden>
                 <article>
                     <p>Sample message</p>
                     <h3 data-sender dir="auto"></h3>

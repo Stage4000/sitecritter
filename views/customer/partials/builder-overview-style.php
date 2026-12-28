@@ -278,7 +278,7 @@
         .builder-desk .kept-design img { width: min(100%, 22rem); margin-inline: auto; }
         .builder-desk .kept-design > div { flex-basis: 100%; }
         .builder-desk .kept-actions { justify-content: space-between; gap: .5rem; }
-        .builder-desk .kept-actions a { width: 100%; justify-content: center; }
+        .builder-desk .kept-actions :is(a, [data-start-guide]) { width: 100%; justify-content: center; }
     }
     .builder-empty-start {
         display: flow-root;
@@ -295,7 +295,21 @@
         align-items: center;
     }
     .builder-first-options { gap: 0 1.25rem; margin-top: .35rem; }
-    .builder-empty-start :is(.builder-first-actions, .builder-first-options) a {
+    .builder-desk .kept-actions [data-start-guide] {
+        justify-content: center;
+        gap: .45rem;
+        padding-inline: .9rem;
+        text-decoration: none;
+        border: 1px solid var(--dash-muted);
+        color: var(--dash-ink);
+        background: var(--dash-surface);
+    }
+    .builder-desk .kept-actions [data-start-guide]:hover { background: var(--dash-next); }
+    .builder-first-actions [data-start-guide] { gap: .45rem; }
+    .site-builder-overview [data-start-guide][aria-busy="true"] { cursor: progress; }
+    .site-builder-overview [data-guide-unavailable]:not([hidden]) { flex-basis: 100%; }
+    .builder-empty-start :is(.builder-first-actions, .builder-first-options) a,
+    .builder-first-actions [data-start-guide]:not([hidden]) {
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -344,7 +358,7 @@
         .site-builder-overview .builder-desk .site-builder-overview-status { gap: .45rem .9rem; padding-inline: .95rem; }
         .site-builder-overview .builder-desk .site-builder-overview-tools { padding-inline: .45rem; gap: 0 .15rem; }
         .builder-empty-start .builder-welcome-scene { display: block; float: none; margin: 0 auto .9rem; width: min(80%, 180px); }
-        .builder-first-actions a { flex: 1 1 12rem; }
+        .builder-first-actions :is(a, button) { flex: 1 1 12rem; }
     }
 
     .site-builder-overview .page-designs {
@@ -625,5 +639,16 @@
         .page-designs .design-content > span { text-transform: none; letter-spacing: normal; }
         .page-designs .design-content h3 { font-size: 1rem; }
         .page-designs .design-content a { padding-inline: 6px; }
+    }
+    /* The catalog is nested inside Site tools. Keep the font names and
+       paging labels whole when enlarged text leaves a narrow card. */
+    #builder-font-picker { container: font-picker / inline-size; }
+    @media (max-width: 767.98px) {
+        .site-builder-overview .builder-tools-panel #builder-font-picker {
+            padding-inline: min(.65rem, max(8px, calc((100% - 6rem) / 2))) !important;
+        }
+    }
+    @container font-picker (max-width: 6rem) {
+        #builder-font-picker .btn { padding-inline: .25rem; }
     }
 </style>

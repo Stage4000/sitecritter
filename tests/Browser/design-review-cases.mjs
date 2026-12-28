@@ -13,6 +13,111 @@ export function registerDesignReviewCases({test, environment, origin, register, 
     const flowers = origin + '/designs/flowers/review';
     const mixed = style => origin + '/designs/bakery/review?' + new URLSearchParams({design_sections: ids, design_style: style});
 
+    test('Stoneware prices keep their unit alongside the amount and align the three labels', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/stoneware/preview');
+        const labels = page.locator('[data-layout="section-pricing-photo-print-edition-three-labels"]');
+        assert.deepEqual(await labels.locator('.builder-price-value').allTextContents(), ['$32', '$86', '$144']);
+        assert.deepEqual(await labels.locator('.builder-price-unit').allTextContents(), ['each', 'each', 'per set']);
+        for (const [width, size] of [[1200, 16], [768, 16], [320, 16], [320, 32], [1200, 32]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator('html').evaluate((root, px) => { root.style.fontSize = px + 'px'; }, size);
+            const cards = await labels.locator('article').evaluateAll(items => items.map(item => {
+                const box = selector => item.querySelector(selector).getBoundingClientRect().toJSON();
+                return {
+                    card: item.getBoundingClientRect().toJSON(), amount: box('.builder-price-value'),
+                    unit: box('.builder-price-unit'), body: box('.content-copy'),
+                };
+            }));
+            for (const [index, {card, amount, unit, body}] of cards.entries()) {
+                assert.ok(amount.right <= unit.left && amount.top < unit.bottom && unit.top < amount.bottom);
+                assert.ok(Math.max(amount.bottom, unit.bottom) <= body.top && unit.right <= card.right);
+                if (width >= 768 && size === 16) {
+                    assert.equal(card.top, cards[0].card.top);
+                    assert.equal(card.bottom, cards[0].card.bottom);
+                    if (index) assert.ok(cards[index - 1].card.right <= card.left);
+                } else if (index) assert.ok(cards[index - 1].card.bottom <= card.top);
+            }
+            await noOverflow(page);
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
+    test('Portrait sessions keep all three choices aligned and readable at double type', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/portraits/preview');
+        const sessions = page.locator('[data-layout="section-cards-photo-session-brief-service-docket"]');
+        assert.deepEqual(await sessions.locator('h3').allTextContents(), ['The quick sit', 'Room to roam', 'A pair of pals']);
+        for (const [width, size] of [[1200, 16], [768, 16], [320, 16], [320, 32], [1200, 32]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator('html').evaluate((root, px) => { root.style.fontSize = px + 'px'; }, size);
+            const layout = await sessions.evaluate(section => {
+                const box = el => {
+                    const {left, right, top, bottom, width} = el.getBoundingClientRect();
+                    return {left, right, top, bottom, width};
+                };
+                return {
+                    title: box(section.querySelector('h2')),
+                    rows: [...section.querySelectorAll('article')].map(row => ({
+                        row: box(row), title: box(row.querySelector('h3')), body: box(row.querySelector('.content-copy')),
+                    })),
+                };
+            });
+            assert.equal(layout.rows.length, 3);
+            const first = layout.rows[0];
+            if (width >= 768 && size === 16) assert.ok(layout.title.right <= first.row.left);
+            else assert.ok(layout.title.bottom <= first.row.top);
+            for (const [index, item] of layout.rows.entries()) {
+                if (index) assert.ok(layout.rows[index - 1].row.bottom <= item.row.top);
+                assert.equal(item.title.left, first.title.left);
+                assert.equal(item.body.left, item.title.left);
+                assert.ok(item.title.bottom <= item.body.top && item.body.bottom <= item.row.bottom + 1);
+                if (size === 32 && width === 320) assert.ok(item.body.width > 240);
+            }
+            await noOverflow(page);
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
+    test('Dog portrait questions use the whole row and stay in reading order without scripts', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/portraits/preview');
+        const questions = page.locator('main .builder-faq-entries > details');
+        const prompts = questions.locator('summary');
+        assert.deepEqual(await prompts.allTextContents(), [
+            'Does my dog need to sit on cue?', 'Can we have the studio to ourselves?', 'What should I pack?'
+        ]);
+        for (const width of [1200, 768, 320]) {
+            await page.setViewportSize({width, height: 810});
+            const rows = await questions.evaluateAll(items => items.map(item => {
+                const row = item.getBoundingClientRect();
+                const prompt = item.querySelector('summary').getBoundingClientRect();
+                return {left: row.left, top: row.top, right: row.right, bottom: row.bottom,
+                    hitWidth: prompt.width, hitHeight: prompt.height};
+            }));
+            for (const row of rows) {
+                assert.ok(row.hitHeight >= 44);
+                assert.ok(row.hitWidth >= row.right - row.left - 4, 'Full prompt at ' + width);
+            }
+            assert.equal(rows[1].left, rows[2].left);
+            assert.equal(rows[1].right, rows[2].right);
+            assert.ok(rows[1].bottom <= rows[2].top);
+            if (width === 320) assert.ok(rows[0].bottom <= rows[1].top);
+            else assert.ok(rows[0].right <= rows[1].left);
+            await prompts.first().focus();
+            for (let i = 0; i < rows.length; i++) {
+                if (i) await page.keyboard.press('Tab');
+                assert.ok(await focused(prompts.nth(i)));
+                await page.keyboard.press('Enter');
+                assert.ok(await questions.nth(i).locator('.content-copy').isVisible());
+                await noOverflow(page);
+                await page.keyboard.press('Space');
+                assert.equal(await questions.nth(i).locator('.content-copy').isVisible(), false);
+            }
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Shared layout opens by keyboard in an independent tab and needs an explicit selection', async t => {
         const {page, requests} = await environment(t);
         await page.goto(origin);
@@ -128,6 +233,57 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         assert.ok(requests.every(r => r.method === 'GET'));
     });
 
+    test('Shared layout does not allow a dismissed copy to overwrite a newly opened design', async t => {
+        const {page, requests} = await environment(t, {width: 390});
+        await page.addInitScript(() => {
+            window.pendingDesignCopies = [];
+            Object.defineProperty(navigator, 'clipboard', {value: {writeText: value => new Promise((resolve, reject) => {
+                window.pendingDesignCopies.push({
+                    value,
+                    finish: () => { window.copiedDesign = value; resolve(); },
+                    deny: () => reject(new DOMException('Denied')),
+                });
+            })}});
+        });
+        await page.goto(origin);
+        await page.locator('[data-start-design=flowers]').press('Enter');
+        const viewer = page.locator('.gallery-viewer');
+        const opener = viewer.locator('[data-design-review-link]:enabled');
+        await opener.press('Enter');
+        let share = page.getByRole('dialog', {name: 'Share this layout'});
+        await share.locator('[data-copy]').press('Enter');
+        await share.getByText('Copying…').waitFor();
+        await page.keyboard.press('Escape');
+        await share.waitFor({state: 'hidden'});
+        await viewer.getByRole('button', {name: 'Next design'}).press('Enter');
+        await opener.press('Enter');
+        share = page.getByRole('dialog', {name: 'Share this layout'});
+        const target = await share.getByRole('textbox').inputValue();
+        assert.notEqual(target, flowers);
+        const copy = share.locator('[data-copy]');
+        await copy.press('Enter');
+        assert.equal(await page.evaluate(() => window.pendingDesignCopies.length), 1, 'only one clipboard write across reopened dialogs');
+        assert.match(await share.locator('[role=status]').innerText(), /previous copy.*progress/i);
+        assert.ok(await focused(copy));
+        await page.evaluate(() => window.pendingDesignCopies[0].finish());
+        await copy.press('Enter');
+        await share.getByText('Copying…').waitFor();
+        assert.equal(await page.evaluate(() => window.pendingDesignCopies.length), 2);
+        const open = share.getByRole('link', {name: 'Open review'});
+        await open.focus();
+        await page.evaluate(() => window.pendingDesignCopies[1].deny());
+        await share.getByText('Copy unavailable. Select the link to copy it.').waitFor();
+        assert.ok(await focused(open), 'late denial must not move focus from the visitor’s chosen action');
+        assert.equal(await share.getByRole('textbox').inputValue(), target);
+        await copy.press('Enter');
+        await page.evaluate(() => window.pendingDesignCopies[2].finish());
+        await share.getByText('Layout link copied.').waitFor();
+        assert.equal(await page.evaluate(() => window.copiedDesign), target);
+        assert.ok(await focused(copy));
+        assert.ok(requests.every(r => r.method === 'GET'));
+        await noOverflow(page);
+    });
+
     test('Shared layout allows manual copying if clipboard and tab storage are blocked', async t => {
         const {page} = await environment(t, {width: 320});
         await page.addInitScript(() => {
@@ -167,6 +323,198 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         assert.match(await page.locator('#review-guidance').innerText(), /couldn’t keep/);
         assert.equal(await stored(page), 'flowers');
         assert.ok(await page.locator('.review-continue').isHidden());
+    });
+
+    test('Shared layout compares the same sample at two widths and follows either screen without another request', async t => {
+        const {page, requests} = await environment(t, {width: 1440});
+        await page.goto(mixed(botanical));
+        await ready(page);
+        const outline = page.locator('[data-review-section]');
+        const toggle = page.getByRole('button', {name: 'Compare desktop and phone'});
+        await outline.nth(1).press('Enter');
+        const count = requests.length;
+        await toggle.press('Enter');
+        const wide = page.locator('iframe[title="Desktop sample"]');
+        const phone = page.locator('.review-phone[aria-busy=false] iframe');
+        await phone.waitFor();
+        assert.equal(await phone.getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(await phone.getAttribute('referrerpolicy'), 'no-referrer');
+        assert.equal(await phone.getAttribute('src'), null);
+        const content = page.frameLocator('.review-phone iframe');
+        assert.equal(await content.locator('script,form,iframe,object,embed,a[href],.preview-banner').count(), 0);
+        assert.deepEqual(await content.locator('main [data-builder-block] :is(h1,h2)').allTextContents(),
+            await outline.locator('span:last-child').allTextContents());
+        const screenWidth = el => el.contentWindow.innerWidth;
+        const offset = el => el.contentWindow.scrollY;
+        assert.equal(await wide.evaluate(screenWidth), 1200);
+        assert.equal(await phone.evaluate(screenWidth), 390);
+        assert.ok(await phone.evaluate(offset) > 0);
+        assert.equal(await outline.nth(1).getAttribute('aria-current'), 'location');
+        await page.getByLabel('Desktop width').selectOption('1440');
+        await page.getByLabel('Phone width').selectOption('320');
+        assert.equal(await wide.evaluate(screenWidth), 1440);
+        assert.equal(await phone.evaluate(screenWidth), 320);
+        await phone.evaluate(el => el.contentWindow.scrollTo(0, 0));
+        await page.waitForFunction(() => document.querySelector('.review-screen iframe').contentWindow.scrollY === 0);
+        assert.equal(await outline.first().getAttribute('aria-current'), 'location');
+        await wide.evaluate(el => el.contentWindow.scrollTo(0, el.contentDocument.documentElement.scrollHeight));
+        await page.waitForFunction(() => {
+            const root = document.querySelector('.review-phone iframe').contentDocument.scrollingElement;
+            return root.scrollHeight - root.scrollTop - root.clientHeight <= 1;
+        });
+        assert.equal(await outline.last().getAttribute('aria-current'), 'location');
+        await outline.nth(2).press('Enter');
+        await toggle.press('Enter');
+        assert.equal(await outline.nth(2).getAttribute('aria-current'), 'location');
+        assert.equal(await page.locator('iframe').count(), 1);
+        assert.equal(await stored(page), null);
+        assert.equal(requests.length, count);
+        await page.locator('[data-use-sample]').press('Enter');
+        assert.equal(await stored(page), 'bakery:' + ids + '~' + botanical);
+    });
+
+    test('Stoneware ordering stays in sequence across the desktop fold and phone view', async t => {
+        const {page, requests} = await environment(t, {width: 1440});
+        await page.goto(origin + '/designs/stoneware/review');
+        await ready(page);
+        const frame = page.frameLocator('iframe[title="Sample website"]');
+        const steps = frame.locator('#section-stoneware-process ol > li');
+        assert.deepEqual(await steps.locator('h3').allTextContents(),
+            ['Make a wish list', 'See the actual pieces', 'Collect at the workshop']);
+        for (const width of [1200, 390, 768]) {
+            await page.locator('[data-view="' + width + '"]').press('Enter');
+            const positions = await steps.evaluateAll(items => items.map(item => {
+                const {top, left, bottom, right} = item.getBoundingClientRect();
+                return {top, left, bottom, right, overflow: item.scrollWidth - item.clientWidth};
+            }));
+            assert.ok(positions.every(p => p.left >= 0 && p.right <= width && p.overflow <= 1));
+            for (const [i, current] of positions.slice(1).entries()) {
+                const previous = positions[i];
+                if (width === 390) {
+                    assert.ok(current.top >= previous.bottom);
+                    assert.equal(current.left, previous.left);
+                } else {
+                    assert.equal(current.top, previous.top);
+                    assert.ok(current.left >= previous.right);
+                }
+            }
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
+    test('Shared layout comparison changes screens on phones, keeps the outline and fits enlarged text', async t => {
+        const {page} = await environment(t, {width: 390, theme: 'dark'});
+        await page.goto(mixed(journal));
+        await ready(page);
+        await page.getByLabel('Jump to section').selectOption('2');
+        await page.locator('[data-view="390"]').press('Enter');
+        const toggle = page.locator('[data-compare-sizes]');
+        await toggle.press('Enter');
+        await page.locator('.review-phone[aria-busy=false] iframe').waitFor();
+        for (const [width, height, scale] of [[320, 650, 1], [390, 770, 2], [535, 320, 2], [768, 950, 1], [640, 360, 1], [320, 600, 2]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(s => { document.documentElement.style.fontSize = s * 100 + '%'; }, scale);
+            await page.emulateMedia({forcedColors: height === 360 ? 'active' : 'none'});
+            for (const side of ['wide','phone']) {
+                await page.locator('[data-screen-choice=' + side + ']').press('Enter');
+                const frame = page.locator('.review-screen iframe:visible');
+                assert.equal(await frame.count(), 1);
+                assert.equal(await frame.evaluate(el => el.contentWindow.innerWidth), side === 'phone' ? 390 : 1200);
+                assert.equal(await page.locator('.review-jump select').inputValue(), '2');
+                assert.ok(await frame.evaluate(el => el.contentWindow.scrollY > 0));
+                assert.ok(await frame.evaluate(el => el.getBoundingClientRect().height >= 110), 'Visible sample at ' + width);
+                await noOverflow(page);
+                assert.deepEqual(await page.locator('.review-comparison,.review-switch,.review-stage,.review-bar').evaluateAll(
+                    list => list.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className)), []);
+            }
+        }
+        await toggle.press('Enter');
+        assert.equal(await page.locator('[data-view="390"]').getAttribute('aria-pressed'), 'true');
+        assert.equal(await stored(page), null);
+    });
+
+    for (const direction of ['wide to compact','compact to wide']) {
+        test('Shared layout comparison preserves keyboard context resizing ' + direction, async t => {
+            const compact = direction === 'compact to wide';
+            const {page, requests} = await environment(t,{width:compact?390:1440,theme:'dark'});
+            await page.goto(mixed(botanical));
+            await ready(page);
+            await pick(page,'surf');
+            const outline=page.locator('[data-review-section]');
+            const compare=page.locator('[data-compare-sizes]');
+            const phoneWidth=page.locator('[data-sample-width=phone]');
+            const phoneSwitch=page.locator('[data-screen-choice=phone]');
+            const wideWidth=page.locator('[data-sample-width=wide]');
+            const stage=page.locator('.review-stage');
+            if(compact) await page.getByLabel('Jump to section').selectOption('2');
+            else await outline.nth(2).press('Enter');
+            await compare.press('Enter');
+            await page.locator('.review-phone[aria-busy=false] iframe').waitFor({state:'attached'});
+            if(compact) await phoneSwitch.press('Enter');
+            else await phoneWidth.selectOption('320');
+            const disappearing=compact?phoneSwitch:phoneWidth;
+            const replacement=compact?phoneWidth:phoneSwitch;
+            const count=requests.length;
+            const side=await stage.getAttribute('data-side');
+            await disappearing.focus();assert.ok(await focused(disappearing));
+            await page.setViewportSize({width:compact?1440:390,height:850});
+            await disappearing.waitFor({state:'hidden'});await replacement.waitFor({state:'visible'});
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            assert.equal(await replacement.evaluate(node=>document.activeElement===node),true,
+                'Focus follows the visible corresponding control instead of '+await page.evaluate(()=>document.activeElement?.tagName));
+            assert.equal(await stage.getAttribute('data-side'),side);
+            assert.equal(await outline.nth(2).getAttribute('aria-current'),'location');
+            assert.equal(await page.locator('iframe').count(),2);
+            assert.equal(await phoneWidth.inputValue(),compact?'390':'320');
+            if(!compact) {
+                await wideWidth.waitFor({state:'visible'});
+                await wideWidth.focus();
+                await page.setViewportSize({width:1440,height:850});
+                await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+                assert.ok(await focused(wideWidth),'A control that stays visible keeps focus');
+                await phoneWidth.focus();
+                await page.evaluate(()=>document.activeElement.blur());
+                await page.setViewportSize({width:390,height:850});
+                await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+                assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,
+                    'An intentional blur does not become a focus restoration request');
+                await page.setViewportSize({width:1440,height:850});
+
+            }
+            await compare.focus();
+            await page.setViewportSize({width:390,height:850});
+            await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+            assert.ok(await focused(compare),'Resizing never steals focus from a visible toolbar control');
+            assert.equal(await compare.getAttribute('aria-pressed'),'true');
+            assert.equal(await stored(page),'surf');
+            assert.equal(requests.length,count);
+            await noOverflow(page);
+        });
+    }
+
+    test('Shared layout abandons an unavailable phone preview and can compare again without changing a prior pick', async t => {
+        const {page} = await environment(t, {width: 1440});
+        await page.goto(flowers);
+        await ready(page);
+        await pick(page, 'surf');
+        await page.evaluate(() => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'srcdoc');
+            Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', {...setter, set() {
+                Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', setter);
+                setter.set.call(this, '<main>Unavailable</main>');
+            }});
+        });
+        const toggle = page.locator('[data-compare-sizes]');
+        await toggle.press('Enter');
+        await page.getByText(/Phone preview unavailable/).waitFor();
+        assert.ok(await focused(toggle));
+        assert.equal(await page.locator('.review-screen iframe').count(), 1);
+        assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+        await toggle.press('Enter');
+        await page.locator('.review-phone[aria-busy=false] iframe').waitFor();
+        assert.doesNotMatch(await page.locator('#review-guidance').innerText(), /unavailable/);
+        await page.locator('[data-view=fit]').press('Enter');
+        assert.equal(await stored(page), 'surf');
     });
 
     test('Shared layout supports section navigation, phone to desktop previews and enlarged text', async t => {
@@ -234,6 +582,35 @@ export function registerDesignReviewCases({test, environment, origin, register, 
         await noOverflow(page);
         await page.locator('[data-use-sample]').press('Enter');
         assert.equal(await stored(page), 'flowers:' + selection);
+    });
+
+    test('Shared layout keeps a full sample and reachable exit when resized without scripts', async t => {
+        const {page, requests} = await environment(t, {width: 1440, javascript: false});
+        await page.goto(flowers);
+        const frame = page.locator('.review-screen iframe');
+        const exit = page.locator('.review-browse');
+        assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+        const count = requests.length;
+        for (const [width, height] of [[390, 850], [850, 390], [320, 640], [1440, 900]]) {
+            await page.setViewportSize({width, height});
+            await page.waitForFunction(() => {
+                const frame = document.querySelector('.review-screen iframe').getBoundingClientRect();
+                const info = document.querySelector('.review-info').getBoundingClientRect();
+                return frame.height > 120 && (innerWidth < 535
+                    ? frame.width >= innerWidth - 40 && info.top >= frame.bottom
+                    : frame.width > 320 && info.left >= frame.right);
+            });
+            await noOverflow(page);
+            await exit.focus();
+            assert.ok(await focused(exit));
+            assert.ok(await exit.evaluate(link => {
+                const box = link.getBoundingClientRect();
+                return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+            }));
+        }
+        assert.equal(requests.length, count);
+        await exit.press('Enter');
+        await page.waitForURL(origin + '/#page-designs');
     });
 
     test('Shared layout offers a readable sample and a working exit without JavaScript', async t => {

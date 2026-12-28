@@ -68,6 +68,40 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
     let width = startWidth, side = 'desktop';
     let comparing = false, linked = true;
     let desktop, mobile, mirror, timer, configure, current, previousNote;
+    const responsiveControls = new Set([wideSize, phoneSize, sync, ...sides, ...sizes]);
+    const visible = control => control?.isConnected && control.getClientRects().length > 0;
+    let lastResponsiveControl = null;
+    dialog.addEventListener('focusin', event => {
+        lastResponsiveControl = responsiveControls.has(event.target) ? event.target : null;
+    });
+    dialog.addEventListener('focusout', event => {
+        // A real move or explicit blur retires the previous control. A
+        // container query can instead blur it only after it disappears.
+        if (event.relatedTarget || visible(event.target)) {
+            lastResponsiveControl = null;
+        } else if (event.target === lastResponsiveControl) {
+            // A brief layout change can hide the focused control and finish
+            // at the last observed size. Check again after the browser moves
+            // focus, even if ResizeObserver has no new dimensions to report.
+            requestAnimationFrame(recoverResponsiveFocus);
+        }
+    });
+
+    function recoverResponsiveFocus() {
+        if (!comparing || !dialog.open || !document.hasFocus()) return;
+        const active = document.activeElement;
+        const previous = responsiveControls.has(active) ? active
+            : active === document.body ? lastResponsiveControl : null;
+        if (!previous || visible(previous)) return;
+        let replacement;
+        if (previous === wideSize || previous === phoneSize) {
+            replacement = sides.find(button => button.dataset.websiteSide === (previous === wideSize ? 'desktop' : 'phone'));
+        } else if (sides.includes(previous)) {
+            replacement = previous.dataset.websiteSide === 'phone' ? phoneSize : wideSize;
+        }
+        (visible(replacement) ? replacement : toggle).focus({preventScroll: true});
+    }
+
 
     function indicate(mark) {
         current = mark;
@@ -130,6 +164,7 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
         if (!desktop) return;
         align(desktop, compact || linked ? current : desktop.mark);
         align(mobile, compact || linked ? current : mobile?.mark);
+        recoverResponsiveFocus();
     }
 
     function clearPhone() {
@@ -253,6 +288,7 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
         },
         focusPhone: fromPhone => comparing && (small() ? side === 'phone' : fromPhone),
         reset() {
+            lastResponsiveControl = null;
             clearPhone();
             toggle.disabled = true;
             desktop = current = configure = null;

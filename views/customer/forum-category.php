@@ -75,7 +75,7 @@ $forumWorkspaceBack = ['href' => $forumCategoriesUrl, 'label' => 'Back to catego
     <?php endif; ?>
     <?php if (isset($categorySnapshot)): ?>
         <script type="application/json" data-category-snapshot><?= json_encode($categorySnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-        <script src="/assets/forum-category-save.js?v=category-inline-1" defer></script>
+        <script src="/assets/forum-category-save.js?v=category-inline-2" defer></script>
     <?php endif; ?>
     <script src="/assets/forum-editor.js?v=category-inline-1" defer></script>
 </div>

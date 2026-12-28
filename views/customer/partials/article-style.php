@@ -39,6 +39,7 @@
     color: var(--dash-action, #af2336); background: var(--dash-surface, #fff);
     border-color: var(--dash-action, #af2336);
 }
+.blog-editor-workspace .article-form button:is(:disabled,[aria-disabled=true]) { opacity: .65; cursor: default; }
 .blog-editor-workspace .article-form :is(button[name="body_action"], button[data-article-discard]):hover {
     color: var(--dash-on-action, #fff); background: var(--dash-action, #af2336);
 }

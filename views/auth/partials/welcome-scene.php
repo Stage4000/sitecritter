@@ -1,8 +1,8 @@
 <?php
 [$entryTopic, $entryTitle, $entryDescription] = match ($template ?? '') {
     'auth/register' => [
-        'Getting started', 'Your website starts here.',
-        'Set up your account, review hosting plans and order when you’re ready.',
+        'Getting started', 'A place for your work.',
+        'Create an account to see what’s available. You decide whether to place an order.',
     ],
     'auth/forgot-password' => ['Account recovery', 'Need a hand signing in?', !empty($recovery_available)
         ? 'Use the email address currently on your account. You won’t need your old password.'

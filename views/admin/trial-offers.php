@@ -66,11 +66,21 @@ $invoiceLabels = ['unpaid' => 'Needs payment', 'paid' => 'Paid', 'waived' => 'Pa
             <dl class="trial-record-facts">
                 <dt>Terms accepted</dt><dd><?= e($record['accepted_at']) ?> UTC</dd>
                 <dt>Recorded trial end</dt><dd><?= e($record['ends_at']) ?> UTC</dd>
-                <dt>Website service</dt><dd><?= $record['service_id'] === null ? 'Service missing or ownership changed' : '#'.e((string)$record['service_id']).' · '.e($serviceLabels[$record['service_state']] ?? 'State needs review') ?></dd>
+                <dt>Website service</dt><dd><?php if ($record['service_id'] === null): ?>Service missing or ownership changed<?php else: ?>
+                    <a class="d-inline-flex align-items-center" style="min-height:44px" href="/admin/services/<?= (int) $record['service_id'] ?>"
+                       aria-label="Review saved website service #<?= (int) $record['service_id'] ?>">#<?= (int) $record['service_id'] ?></a>
+                    · <?= e($serviceLabels[$record['service_state']] ?? 'State needs review') ?>
+                <?php endif; ?></dd>
                 <dt>Subscription</dt><dd><?= e(['trialing' => 'Trialing', 'active' => 'Active', 'canceled' => 'Canceled', 'suspended' => 'Suspended'][$record['subscription_state']] ?? 'Missing or unrecognized subscription') ?></dd>
                 <dt>Service billing</dt><dd><?= e(['trialing' => 'Trialing', 'trial_canceled' => 'Trial canceled', 'paid' => 'Paid', 'current' => 'Current', 'unpaid' => 'Unpaid'][$record['billing_state']] ?? 'Missing or unrecognized billing state') ?></dd>
                 <?php if ($record['state'] === 'converted'): ?>
-                    <dt>Conversion invoice</dt><dd><?= $record['invoice_id'] === null ? 'Original invoice unavailable; conversion remains recorded' : '#'.e((string)$record['invoice_id']).' · '.e($invoiceLabels[$record['invoice_state']] ?? 'Payment state needs review') ?></dd>
+                    <dt>Conversion invoice</dt><dd><?php if ($record['invoice_id'] === null): ?>Original invoice unavailable; conversion remains recorded<?php elseif ($record['invoice_linkable'] ?? false): ?>
+                        <a class="d-inline-flex align-items-center" style="min-height:44px" href="/admin/customers/<?= (int) $record['customer_id'] ?>#invoice-<?= (int) $record['invoice_id'] ?>"
+                           aria-label="Review recorded conversion invoice #<?= (int) $record['invoice_id'] ?>">#<?= (int) $record['invoice_id'] ?></a>
+                        · <?= e($invoiceLabels[$record['invoice_state']] ?? 'Payment state needs review') ?>
+                    <?php else: ?><?= '#'.e((string)$record['invoice_id']).' · '.e($invoiceLabels[$record['invoice_state']] ?? 'Payment state needs review') ?>
+                        <p class="small text-muted mb-0">The linked order could not be verified for this customer. Open customer details to review.</p>
+                    <?php endif; ?></dd>
                     <?php if ($record['converted_at'] !== null): ?><dt>Conversion recorded</dt><dd><?= e($record['converted_at']) ?> UTC</dd><?php endif; ?>
                 <?php endif; ?>
                 <?php if ($record['canceled_at'] !== null): ?><dt>Canceled</dt><dd><?= e($record['canceled_at']) ?> UTC</dd><?php endif; ?>

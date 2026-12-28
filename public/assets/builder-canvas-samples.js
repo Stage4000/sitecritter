@@ -10,6 +10,19 @@ export function connectStarterText(tools, catalog, publish) {
     const access = form.elements.namedItem('access_visibility');
     const samples = sampleIndex(catalog, JSON.parse(dialog.querySelector('[data-starter-samples]').textContent));
     const source = dialog.querySelector('[data-sample-dialog]');
+    // The guided editor already has the owner's opening and contact details.
+    // Invite them to check the remaining samples without interrupting editing.
+    const invitation = form.dataset.preparedHomepage === 'true'
+        ? dialog.querySelector('[data-sample-invitation]')?.content.firstElementChild.cloneNode(true) : null;
+    if (invitation) {
+        dialog.querySelector('[data-panel-body="content"]').prepend(invitation);
+        invitation.querySelector('[data-sample-open]').addEventListener('click', open, {signal});
+        invitation.querySelector('[data-sample-dismiss]').addEventListener('click', () => {
+            invitation.remove();
+            dialog.querySelector('[data-panel="content"]').focus();
+        }, {signal});
+        signal.addEventListener('abort', () => invitation.remove(), {once: true});
+    }
     let checked = new Set();
     let snapshot, loading = false;
 
@@ -27,6 +40,11 @@ export function connectStarterText(tools, catalog, publish) {
             : 'Check the starter page title in Page settings.';
         stage.hidden = !total;
         stage.querySelector('span').textContent = total + (total === 1 ? ' block' : ' blocks');
+        if (invitation) {
+            invitation.hidden = !pending.length;
+            invitation.querySelector('small').textContent = pending.length + (pending.length === 1 ? ' field in ' : ' fields in ')
+                + total + (total === 1 ? ' block' : ' blocks');
+        }
         settings.hidden = release.hidden = !fields.length;
         const prices = pending.filter(field => field.price).length;
         release.querySelector('small').textContent = prices ? prices + (prices === 1 ? ' sample price' : ' sample prices')
@@ -43,7 +61,7 @@ export function connectStarterText(tools, catalog, publish) {
         tools.prepare();
         let review;
         try {
-            review = await import('./builder-canvas-sample-review.js?v=2');
+            review = await import('./builder-canvas-sample-review.js?v=3');
         } catch {
             if (signal.aborted) return;
             const message = document.createElement('span');
@@ -73,7 +91,7 @@ export function connectStarterText(tools, catalog, publish) {
                 snapshot = payload.value;
                 refresh();
                 if (blocks && opener === release) publish();
-                else if (!blocks && opener.hidden) dialog.querySelector('#visual-section')?.focus();
+                else if (!blocks && opener.closest('[hidden]')) dialog.querySelector('#visual-section')?.focus();
             },
         });
     }

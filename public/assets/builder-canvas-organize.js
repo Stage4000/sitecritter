@@ -1,6 +1,7 @@
 import {draftPreview} from './builder-canvas-draft-preview.js?v=3';
 import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
-import {organizeStack} from './builder-canvas-organize-stack.js?v=1';
+import {organizeStack} from './builder-canvas-organize-stack.js?v=2';
+import {connectOrganizerMoves} from './builder-canvas-organize-drag.js?v=1';
 
 export function connectOrganizer(options, limit) {
     const {dialog, signal} = options;
@@ -32,6 +33,10 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         panel, render, signal: lifetime.signal, shortcuts, update, decorate, reveal,
         name: 'organize', title: 'Proposed page order',
     });
+    const cancelDrag = connectOrganizerMoves({
+        list, stack, signal: lifetime.signal,
+        move: (from, to) => action('move', to, from),
+    });
     let current = index;
     let value = original, problem = '';
 
@@ -43,11 +48,12 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         const pending = value !== preview.verified;
         find('apply').disabled = !changed || pending || Boolean(issue);
         find('undo').disabled = !stack.canUndo;
+        find('redo').disabled = !stack.canRedo;
         find('retry').hidden = !preview.issue || Boolean(blocked());
         note.classList.toggle('has-issue', Boolean(issue));
         find('summary').textContent = changed && !issue ? stack.summary() : '';
         note.textContent = issue || (changed ? pending ? 'Checking your changes…'
-            : 'Apply as one edit, then save in Builder.' : 'Select blocks to move, duplicate or change visibility.');
+            : 'Apply as one edit, then save in Builder.' : 'Drag a handle to move a block or a selection.');
         const empty = find('empty');
         empty.hidden = !issue && (pending || Boolean(find('frame').querySelector('iframe')?.contentDocument?.querySelector('[data-canvas-block]')));
         empty.textContent = issue ? 'Preview paused' : 'No blocks are visible to visitors.';
@@ -99,6 +105,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
     }
 
     function controls() {
+        cancelDrag();
         const {group, form, destinations, include, remaining} = stack.choices();
         const count = group.length;
         const total = stack.rows.length;
@@ -116,7 +123,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         visibility.disabled = !count || form;
         visibility.querySelector('span').textContent = include ? 'Include' : 'Draft only';
         find('slash').style.display = include ? 'none' : '';
-        let hint = 'Use Shift to select a range. Blocks keep their order.';
+        let hint = 'Shift selects a range. Alt + ↑ or ↓ moves blocks.';
         if (form) hint = 'You can move a form. Deselect it to duplicate or change visibility.';
         else if (count > remaining) hint = 'Up to ' + limit + ' blocks per page. Room for ' + remaining + ' more.';
         else if (count) hint = include ? 'Include returns these blocks to the next publish.'
@@ -126,6 +133,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
     }
 
     function choose(i, checked, range) {
+        cancelDrag();
         stack.select(i, checked, range);
         current = i;
         controls();
@@ -139,6 +147,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
             const label = document.createElement('label');
             const input = document.createElement('input');
             input.type = 'checkbox';
+            input.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End');
             const number = document.createElement('span');
             number.textContent = String(i + 1).padStart(2, '0');
             const title = document.createElement('strong');
@@ -154,7 +163,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
             });
             label.append(input, number, title, detail);
             label.title = row.title;
-            item.append(label);
+            item.append(label, find('handle').content.cloneNode(true));
             list.append(item);
         });
         check();
@@ -162,13 +171,19 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         list.children[current].scrollIntoView({block: 'nearest'});
     }
 
-    function action(kind) {
-        if (kind === 'undo') {
-            if (!stack.canUndo) return;
-            stack.undo();
-        } else if (!stack.change(kind, target.value ? Number(target.value) : null)) return;
+    function action(kind, position = target.value ? Number(target.value) : null, from) {
+        cancelDrag();
+        if (kind === 'undo' || kind === 'redo') {
+            if (!stack[kind]()) return;
+        } else if (!stack.change(kind, position, from)) return;
         current = stack.focus;
         draw();
+        const count = stack.selected.size;
+        const announcement = find('announcement');
+        if (kind === 'move') {
+            announcement.textContent = count === 1 ? 'Moved to position ' + (position + 1) + '.'
+                : 'Moved ' + count + ' blocks to positions ' + (position + 1) + ' through ' + (position + count) + '.';
+        } else announcement.textContent = '';
         const input = list.children[current].querySelector('input');
         if (input.offsetWidth) input.focus({preventScroll: true});
         else find('view').focus();
@@ -187,23 +202,25 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         if (event.isComposing) return;
         if (event.key === 'Escape') {
             event.preventDefault();
-            close();
+            if (!cancelDrag()) close();
         } else if (event.ctrlKey || event.metaKey) {
             const key = event.key.toLowerCase();
             if (['s', 'z', 'y'].includes(key)) event.preventDefault();
-            if (key === 'z' && !event.shiftKey) action('undo');
+            if (key === 'z') action(event.shiftKey ? 'redo' : 'undo');
+            if (key === 'y' && !event.shiftKey) action('redo');
         }
     }
 
     panel.addEventListener('keydown', shortcuts);
-    panel.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    panel.addEventListener('cancel', event => { event.preventDefault(); if (!cancelDrag()) close(); });
     for (const type of ['input', 'change']) panel.addEventListener(type, event => event.stopPropagation());
     target.addEventListener('change', () => { move.disabled = target.value === ''; });
     all.addEventListener('change', () => { stack.chooseAll(all.checked); controls(); });
     find('clear').addEventListener('click', () => { stack.chooseAll(false); controls(); all.focus(); });
-    for (const key of ['move', 'copy', 'visibility', 'undo']) find(key).addEventListener('click', () => action(key));
+    for (const key of ['move', 'copy', 'visibility', 'undo', 'redo']) find(key).addEventListener('click', () => action(key));
     find('close').addEventListener('click', close);
     find('view').addEventListener('click', event => {
+        cancelDrag();
         const show = panel.dataset.view === 'blocks';
         panel.dataset.view = show ? 'preview' : 'blocks';
         event.currentTarget.textContent = show ? 'Blocks' : 'Preview';

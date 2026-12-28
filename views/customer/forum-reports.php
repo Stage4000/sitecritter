@@ -95,7 +95,13 @@ $detailSuffix = '?' . http_build_query($detailQuery);
                 <p>There are no more reports in this group. You can return to the first page without changing the filter.</p>
                 <div><a class="site-link" href="<?= e($filterPath) ?>"><?= e($firstPage) ?></a></div>
             <?php elseif ($reportSearch->reportId !== null): ?>
-                <p>No report with that reference matches this view. Check the other status above or clear the category filter, if one is applied.</p>
+                <p>No report with that reference matches this view. A report may have moved between open and resolved.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="site-link" href="<?= e($resolved ? $openPath : $resolvedPath) ?>">Check <?= $resolved ? 'open' : 'resolved' ?> reports for this reference</a>
+                    <?php if ($reportCategory !== null): ?>
+                        <a class="site-link" href="<?= e($queuePath . '?' . http_build_query($stateQuery + $searchQuery + $sortQuery)) ?>">Look for this reference in all categories</a>
+                    <?php endif; ?>
+                </div>
             <?php elseif ($reportSearch->term !== ''): ?>
                 <p>No <?= $resolved ? 'resolved' : 'open' ?> reports match this search. Try a shorter title or reason, clear the search, or check the other status above.</p>
             <?php elseif ($reportCategory !== null): ?>

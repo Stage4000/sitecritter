@@ -16,27 +16,32 @@
             if (maximumQuantity < 1n || maximumMinor < 0n || (recordedStock !== null && recordedStock < 0n)) continue;
         } catch (_) { continue; }
         form.dataset.quoteEstimateReady = 'true';
-        const update = () => {
+        const show = text => {
             output.hidden = false;
+            if (output.textContent !== text) output.textContent = text;
+        };
+        const update = () => {
             const raw = quantity.value;
             if (!/^[0-9]{1,10}$/.test(raw) || BigInt(raw) < 1n || BigInt(raw) > maximumQuantity) {
-                output.textContent = 'Enter a positive whole number within the quantity limit to preview the subtotal.';
+                show('Enter a positive whole number within the quantity limit to preview the subtotal.');
                 return;
             }
             const count = BigInt(raw);
             if (recordedStock !== null && count > recordedStock) {
-                output.textContent = 'Choose a quantity within the recorded stock to preview the subtotal.';
+                show('Choose a quantity within the recorded stock to preview the subtotal.');
                 return;
             }
             const subtotal = count * unit;
             if (unit > maximumMinor || subtotal > maximumMinor) {
-                output.textContent = 'This amount is too large to preview. Review the quantity before saving.';
+                show('This amount is too large to preview. Review the quantity before saving.');
                 return;
             }
             const digits = subtotal.toString().padStart(3, '0');
-            output.textContent = 'Unsaved item subtotal: ' + digits.slice(0, -2) + '.' + digits.slice(-2) + ' USD.';
+            show('Unsaved item subtotal: ' + digits.slice(0, -2) + '.' + digits.slice(-2) + ' USD.');
         };
         quantity.addEventListener('input', update);
+        // History can restore a quantity after the initial script runs.
+        window.addEventListener('pageshow', update);
         update();
     }
 })();
