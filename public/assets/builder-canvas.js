@@ -18,18 +18,18 @@ import {connectPageFind} from './builder-canvas-find.js?v=5';
 import {revealMatch} from './builder-canvas-match.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=device-focus-5';
-import {connectSiteDesign} from './builder-canvas-site.js?v=13';
+import {connectSiteDesign} from './builder-canvas-site.js?v=1612-composed';
 import {connectCanvasSave} from './builder-canvas-save.js?v=5';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectBlockPlacement} from './builder-canvas-place.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=3';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
-import {connectReleasePanel} from './builder-canvas-release.js?v=device-focus-5';
+import {connectReleasePanel} from './builder-canvas-release.js?v=1612-composed';
 import {connectStarterText} from './builder-canvas-samples.js?v=2';
 import {connectImageReview} from './builder-canvas-image-review.js?v=5';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=2';
-import {connectCanvasFinder} from './builder-canvas-finder.js?v=1';
+import {connectCanvasFinder} from './builder-canvas-finder.js?v=2';
 import {browseLayouts} from './builder-canvas-layouts.js?v=4';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
