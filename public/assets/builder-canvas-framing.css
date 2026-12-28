@@ -1,0 +1,185 @@
+.image-review .studio-button[data-images-framing] {
+    width: 100%;
+    gap: .5rem;
+    color: var(--studio-accent);
+    margin-bottom: .6rem;
+}
+.photo-framing {
+    --gutter: clamp(.8rem, 2vw, 1.5rem);
+    container: framing / inline-size;
+    width: min(72rem, 96vw);
+    max-width: 100%;
+    max-height: 94dvh;
+    padding: 0;
+    margin: auto;
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    border: var(--canvas-rule);
+    border-radius: 1rem;
+    overscroll-behavior: contain;
+    overflow: auto;
+    box-shadow: 0 20px 80px #0004;
+}
+.photo-framing::backdrop { background: rgb(12 12 17 / .65); }
+.photo-framing :is(header,footer,.framing-original,figcaption) {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+}
+.photo-framing :is(header,footer) { padding: .8rem var(--gutter); }
+.photo-framing header { border-bottom: var(--canvas-rule); }
+.photo-framing header div { flex: 1; min-width: 0; }
+.photo-framing h2 { font-size: 1.15rem; font-weight: 700; color: inherit; letter-spacing: -.025em; }
+.photo-framing bdi { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.photo-framing footer { flex-wrap: wrap; justify-content: end; border-top: var(--canvas-rule); }
+.photo-framing footer p { flex: 1 1 14rem; }
+.framing-work {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: var(--gutter);
+    padding: var(--gutter);
+}
+.photo-framing .photo-focus {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .8rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.photo-framing .framing-original, .photo-framing figcaption {
+    font-size: .88rem;
+    font-weight: 650;
+    line-height: 1.4;
+    flex-wrap: wrap;
+}
+.photo-framing :is(.framing-original,figcaption) > span {
+    margin-inline-start: auto;
+    font-weight: 500;
+    font-size: .82rem;
+    color: var(--studio-muted);
+    font-variant-numeric: tabular-nums;
+}
+.photo-framing figcaption svg { color: var(--studio-accent); }
+.photo-framing .framing-original, .photo-framing .photo-surface { grid-column: 1 / -1; }
+.photo-framing .photo-surface img {
+    width: auto;
+    height: auto;
+    max-height: clamp(10rem, 49dvh, 29rem);
+}
+.photo-framing .photo-focus p { margin: 0; }
+.framing-results {
+    display: grid;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+.framing-results figure {
+    min-width: 0;
+    margin: 0;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: .6rem;
+}
+.framing-window {
+    min-height: clamp(8rem, 19dvh, 13rem);
+    position: relative;
+    overflow: hidden;
+    background-color: var(--studio-wash);
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--studio-muted) 22%, transparent) 1px, transparent 1px);
+    background-size: 11px 11px;
+    border-radius: .6rem;
+    border: var(--canvas-rule);
+}
+.photo-framing .framing-window iframe {
+    position: absolute;
+    inset: 0 auto auto 0;
+    max-width: none;
+    max-height: none;
+    border: none;
+    transform-origin: top left;
+    pointer-events: none;
+    visibility: hidden;
+}
+.photo-framing[data-ready] .framing-window iframe { visibility: visible; }
+@container framing (max-width: 45rem) {
+    .framing-work { grid-template-columns: minmax(0, 1fr); }
+    .framing-results {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: auto;
+        gap: .7rem;
+    }
+    .photo-framing .photo-surface img { max-height: clamp(8rem, 32dvh, 22rem); }
+    .framing-window { min-height: clamp(6rem, 18dvh, 12rem); }
+    .photo-framing figcaption { gap: .3rem; }
+    .photo-framing footer p { flex-basis: 100%; }
+}
+@container framing (max-width: 27rem) {
+    .photo-framing .photo-focus { grid-template-columns: minmax(0,1fr); gap: .4rem; }
+    .photo-framing :is(header,footer) { padding-block: .5rem; }
+    .photo-framing figcaption > span { flex-basis: 100%; }
+    .photo-framing footer button { flex: 1 0 auto; }
+}
+@container framing (max-width: 17rem) {
+    .framing-results { grid-template-columns: minmax(0,1fr); }
+    .photo-framing footer button { flex-basis: 100%; }
+}
+@media (max-width: 480px) {
+    .photo-framing { width: 100vw; max-height: 100dvh; border-radius: 0; border: 0; }
+}
+
+.photo-framing [data-framing-fit]:empty { display: none; }
+.photo-framing [data-framing-fit] { color: var(--studio-muted); font-size: .79rem; }
+.photo-framing .framing-results figcaption { min-height: 44px; }
+.photo-framing .framing-results [data-framing-guide] {
+    font-size: .8rem;
+    line-height: 1.25;
+    background: var(--studio-wash);
+    border: var(--canvas-rule);
+    gap: .35rem;
+}
+.photo-framing .framing-results [data-framing-guide][aria-pressed=true] {
+    color: var(--studio-accent);
+    border-color: currentColor;
+    background: var(--canvas-glow);
+}
+.framing-guide {
+    position: absolute;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 2px white, inset 0 0 0 3px #14141aa8, 0 0 0 100vmax rgb(12 13 26 / .45);
+}
+.photo-framing .photo-surface:has(.framing-guide:not([hidden])) .photo-marker { box-shadow: 0 0 0 2px #14141acc; }
+@container framing (max-width: 27rem) {
+    .photo-framing .framing-results figcaption { min-height: 5.75rem; align-content: start; }
+    .photo-framing .framing-results [data-framing-fit] { line-height: 44px; }
+}
+
+@container framing (min-width: 18rem) and (max-width: 27rem) {
+    .photo-framing .framing-results figcaption {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-rows: 1fr 1fr;
+        gap: 0 .25rem;
+        min-height: 44px;
+    }
+    .photo-framing figcaption > svg { display: none; }
+    .photo-framing .framing-results figcaption > span { margin: 0; }
+    .photo-framing figcaption > strong { font-size: .82rem; }
+    .photo-framing .framing-results [data-framing-fit],
+    .photo-framing .framing-results [data-framing-guide] { grid-area: 1 / 2 / 3 / 3; }
+    .photo-framing .framing-results [data-framing-fit] { line-height: 1.25; font-size: .75rem; max-width: min-content; overflow-wrap: normal; }
+    .photo-framing [data-framing-guide] span { display: none; }
+}
+@media (max-height: 720px) {
+    @container framing (min-width: 18rem) and (max-width: 45rem) {
+        .photo-framing .framing-work { padding-block: .4rem; gap: .5rem; }
+        .photo-framing .photo-focus { grid-template-columns: 1fr auto; gap: .3rem; }
+        .photo-framing .framing-original { grid-column: 1; gap: .25rem; }
+        .photo-framing .photo-focus .studio-button { grid-area: 1 / 2; }
+        .photo-framing .photo-focus p { display: none; }
+        .photo-framing .photo-surface img { max-height: max(7rem, 28dvh); }
+        .photo-framing .framing-results figure { gap: .3rem; }
+        .photo-framing :is(header,footer) { padding-block: .3rem; gap: .3rem; }
+        .photo-framing footer p { font-size: .8rem; }
+    }
+}
