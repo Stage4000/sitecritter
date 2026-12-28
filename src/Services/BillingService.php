@@ -146,6 +146,8 @@ class BillingService
                     throw new RuntimeException('The selected hosting plan changed or is not available.');
                 }
                 $rawPilot->assertMayOrder($pdo, $lockedPlan, $customerId, $lock);
+            } elseif (!$rawPilot->allowsStandardOffer($lockedPlan)) {
+                throw new RuntimeException('The selected hosting plan is not available.');
             }
             // Read the owned website under the purchase transaction, after
             // replay handling, so a committed parent hold can stop a new order.

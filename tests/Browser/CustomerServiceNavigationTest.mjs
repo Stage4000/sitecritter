@@ -7,6 +7,8 @@ import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {registerDirectoryCases} from './website-directory-cases.mjs';
+import {registerMailboxActionCases} from './mailbox-action-cases.mjs';
+import {registerSavedDnsReviewCases} from './saved-dns-review-cases.mjs';
 import {registerDelegationCases} from './domain-delegation-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const origin='https://navigation.example.test';
@@ -15,6 +17,8 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
 registerDirectoryCases(() => browser);
+registerMailboxActionCases(() => browser);
+registerSavedDnsReviewCases(() => browser);
 registerDelegationCases({test, environment, origin, fits});
 async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,blankMx=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
@@ -205,11 +209,21 @@ for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', t
     assert.equal(await content.getAttribute('href'), '/services/22#site-content-hub-heading');
     assert.equal(await builderSite.getByRole('link', {name: 'Edit design', exact: true}).getAttribute('href'), '/services/22/builder');
     const shortcuts = builderSite.getByRole('navigation', {name: 'Content shortcuts for Builder website'});
-    for (const [label, path] of [['Form inbox', '/forms'], ['Blog', '/articles'], ['Store', '/store/products']]) {
+    for (const [label, path] of [['Form inbox', '/forms'], ['Blog', '/articles'], ['Store', '/store/products'], ['Media library', '/media'], ['Estimates', '/store/estimates']]) {
         const link = shortcuts.getByRole('link', {name: label, exact: true});
         assert.equal(await link.getAttribute('href'), '/services/22' + path);
         assert.ok((await link.boundingBox()).height >= 44);
     }
+    const tools = builderSite.locator('details.site-dashboard-more');
+    await tools.locator('summary').press('Enter');
+    for (const [label, path] of [['Pages', '/builder#builder-pages'], ['Start a page', '/builder/pages/create'],
+        ['Forum', '/forum'], ['Paid access', '/paid-access'], ['Redirects and releases', '/builder/releases']]) {
+        const link = tools.getByRole('link', {name:label, exact:true});
+        assert.equal(await link.getAttribute('href'), '/services/22' + path);
+        assert.ok((await link.boundingBox()).height >= 44);
+    }
+    await fits(page);
+    await tools.locator('summary').press('Space');
     const customSite = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'First website', exact: true})});
     assert.equal(await customSite.getByRole('link', {name: 'Manage content', exact: true}).count(), 0);
     assert.equal(await customSite.getByRole('navigation', {name: /Content shortcuts/}).count(), 0);
@@ -450,7 +464,7 @@ async function readable(page){
 }
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/domain/email keyboard navigation and mailbox identity at ${width}px ${theme}`,async t=>{
     const {page,context}=await environment(t,{width,theme});await page.goto(origin+'/dashboard');
-    assert.equal(await page.getByRole('main').count(),1);await openPanelMenu(page);assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);assert.equal(await page.getByLabel('Appearance',{exact:true}).inputValue(),theme);await fits(page);
+    assert.equal(await page.getByRole('main').count(),1);await openPanelMenu(page);assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);assert.equal(await page.getByRole('radiogroup',{name:'Appearance'}).locator('input:checked').inputValue(),theme);await fits(page);
     const website=page.getByRole('article').filter({has:page.getByRole('heading',{name:'First website',exact:true})});
     await openServiceTools(website);
     await follow(page,website.getByRole('link',{name:'Website setup',exact:true}),origin+'/services/10#website');
@@ -484,7 +498,7 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
         assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id+' mailbox-password-hint-'+id);
         const cdp=await context.newCDPSession(page);const {root}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#mailbox-password-'+id});const ax=await cdp.send('Accessibility.getPartialAXTree',{nodeId,fetchRelatives:false});
         assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address+' Use 10 to 72 bytes. Some characters use more than one byte.');await cdp.detach();
-        for(const name of ['Update password for '+address,access+' mailbox '+address,'Save autoresponder for '+address]) {
+        for(const name of ['Update password for '+address,access+' mailbox '+address,'Save automatic reply for '+address]) {
             const action=mailbox.getByRole('button',{name,exact:true});await action.focus();
             assert.equal(await action.evaluate(el=>el===document.activeElement),true);assert.ok((await action.boundingBox()).height>=44);
             assert.equal(await action.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
@@ -492,7 +506,7 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
             assert.equal(await action.evaluate(el=>el.form.method),'post');
             assert.equal(await action.evaluate(el=>el.form.querySelector('[name=_csrf]').value),'synthetic-navigation-token');
         }
-        const responder=mailbox.getByLabel('Enable autoresponder',{exact:true});await responder.focus();await page.keyboard.press('Space');assert.equal(await responder.isChecked(),true);
+        const responder=mailbox.getByLabel('Enable automatic reply',{exact:true});await responder.focus();await page.keyboard.press('Space');assert.equal(await responder.isChecked(),true);
     }
     await fits(page);await readable(page);
     if(process.env.CUSTOMER_SERVICE_SCREENSHOTS){mkdirSync(process.env.CUSTOMER_SERVICE_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.CUSTOMER_SERVICE_SCREENSHOTS,`email-${width}-${theme}.png`),fullPage:true});}
@@ -629,7 +643,7 @@ for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1200, 'dark']]) te
     await password.fill('unsent-local-password');
     await actions.nth(1).locator('summary').press('Enter');
     assert.equal(await password.inputValue(), 'unsent-local-password');
-    assert.equal(await mailbox.getByRole('button', {name:'Save autoresponder for info@first.example.invalid'}).isVisible(), true);
+    assert.equal(await mailbox.getByRole('button', {name:'Save automatic reply for info@first.example.invalid'}).isVisible(), true);
     if (width === 320) await page.locator('html').evaluate(element => element.style.fontSize = '200%');
     await fits(page);
 });
@@ -871,6 +885,12 @@ test('customer dashboard searches saved names and domains and can clear the sear
         await page.locator('#services:focus').waitFor();
         assert.equal(await input.inputValue(),term);
     };
+    await searchBy('#10',input);
+    const result = page.getByRole('article',{name:'First website'});
+    assert.match(await result.innerText(), /Service #10/);
+    assert.equal(await page.getByRole('article',{name:'First email service'}).count(),0);
+    await searchBy('#1',submit);
+    assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
     await searchBy('FIRST.EXAMPLE.INVALID',input);
     assert.equal(await page.getByText('1 matching service',{exact:true}).count(),1);
     assert.equal(await page.getByRole('region',{name:'Your websites'}).getByRole('article',{name:'First website'}).count(),1);
@@ -1048,6 +1068,29 @@ test('primary HTTPS heading does not treat expired or former-host certificates a
     }
 });
 
+for (const [width,theme,javascript] of [[320,'dark',false],[1440,'light',true]]) {
+    test('customer certificate records identify only matched saved expiry approaching at '+width+'px',async t=>{
+        const {page}=await environment(t,{width,theme,javascript});
+        const record=page.locator('#saved-certificate-41');
+        await page.goto(origin+'/services/19?ssl_fixture=near-expiry#ssl');
+        const review=record.getByRole('region',{name:'Recorded expiry review',exact:true});
+        assert.ok(await review.isVisible());
+        assert.match(await review.innerText(),/Within 6 days of the saved expiry/);
+        assert.match(await review.innerText(),/does not verify live HTTPS or confirm that renewal is scheduled/);
+        assert.equal(await record.getByText('Recorded active',{exact:true}).count(),1);
+        const dns=record.getByRole('link',{name:'Review DNS for first.example.invalid',exact:true});
+        assert.equal(await dns.getAttribute('href'),'/services/19#connected-domain-21');
+        assert.ok((await dns.boundingBox()).height>=44);
+        await assertContrast(page,'#saved-certificate-41 [aria-label="Recorded expiry review"] strong,#saved-certificate-41 [aria-label="Recorded expiry review"] p',2);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+        for(const kind of ['far-expiry','former-near-expiry','expired-primary','unknown-date']){
+            await page.goto(origin+'/services/19?ssl_fixture='+kind+'#ssl');
+            assert.equal(await review.count(),0);
+        }
+    });
+}
+
 for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])test('saved DNS type filter keeps values and service context at '+width+'px',async t=>{
     const {page}=await environment(t,{width,theme,javascript});
     await page.goto(origin+'/services/10#dns-records');
@@ -1101,6 +1144,53 @@ test('saved DNS copy copies the exact filtered value and offers a keyboard fallb
     await fits(page);
 });
 
+test('saved DNS controls stay hidden without JavaScript and records stay legible in dark mode',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false,dnsZones:true});
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
+    const records=page.getByRole('list',{name:'Saved DNS records'});
+    assert.equal(await records.getByRole('listitem').count(),2);
+    assert.equal(await records.getByRole('button',{name:/Copy DNS/}).count(),0);
+    assert.equal(await records.locator('[data-dns-copy]').count(),4);
+    assert.equal(await records.locator('[data-dns-copy]:visible').count(),0);
+    await assertContrast(page,'[data-dns-copy-list] dt,[data-dns-copy-list] code',8);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+});
+
+test('saved DNS copy identifies duplicate hosts and does not steal focus after a delayed denial',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',dnsZones:true});
+    await page.goto(origin+'/services/10?dns_type=TXT&dns_host=selector#dns-records');
+    const records=page.getByRole('list',{name:'Saved DNS records'});
+    const first=records.getByRole('listitem').filter({hasText:'first.example.invalid'});
+    const second=records.getByRole('listitem').filter({hasText:'second.example.invalid'});
+    const copyFirst=first.getByRole('button',{name:/Copy DNS value for TXT selector.*first.example.invalid/});
+    const copySecond=second.getByRole('button',{name:/Copy DNS value for TXT selector.*second.example.invalid/});
+    const status=page.locator('[data-dns-copy-status]');
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+        writeText:value=>new Promise((resolve,reject)=>{
+            (window.copyRequests??=[]).push({value,resolve,reject});
+        })
+    }}));
+    await copyFirst.press('Enter');
+    await page.waitForFunction(()=>window.copyRequests?.length===1);
+    await copySecond.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(()=>window.copyRequests.length),1,'Cannot overlap clipboard operations');
+    assert.match(await status.innerText(),/Copy in progress/);
+    await page.evaluate(()=>window.copyRequests[0].reject(new DOMException('denied','NotAllowedError')));
+    await status.filter({hasText:'not copied'}).waitFor();
+    assert.equal(await copySecond.evaluate(el=>el===document.activeElement),true);
+    assert.match(await status.innerText(),/first.example.invalid/);
+    await copySecond.press('Enter');
+    await page.waitForFunction(()=>window.copyRequests?.length===2);
+    assert.equal(await page.evaluate(()=>window.copyRequests[1].value),'SECOND-ZONE-TXT');
+    await page.evaluate(()=>window.copyRequests[1].resolve());
+    await status.filter({hasText:'Value copied.'}).waitFor();
+    assert.match(await status.innerText(),/second.example.invalid/);
+    assert.equal(await copySecond.evaluate(el=>el===document.activeElement),true);
+    await fits(page);
+});
+
 test('saved DNS zone selection keeps same-host records and both downloads scoped without JavaScript',async t=>{
     const {page}=await environment(t,{width:390,javascript:false,dnsZones:true});
     await page.goto(origin+'/services/10#dns-records');
@@ -1151,7 +1241,7 @@ test('saved DNS host search combines with type and keeps raw record values priva
     const clearHost=dns.getByRole('link',{name:'Clear host search'});
     assert.equal(await clearHost.count(),1);
     assert.equal(await clearHost.getAttribute('href'),'/services/10?dns_type=TXT#dns-records');
-    await Promise.all([page.waitForURL(origin+'/services/10?dns_type=TXT#dns-records',{waitUntil:'commit'}),clearHost.press('Enter')]);
+    await followFromFocusedFragment(page,dns,clearHost,origin+'/services/10?dns_type=TXT#dns-records');
     assert.equal(await host.inputValue(),'');
     assert.equal(await dns.getByLabel('DNS record type',{exact:true}).inputValue(),'TXT');
     assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),1);
@@ -1504,7 +1594,7 @@ test('forwarder opens only its exact saved destination inbox across mailbox page
     await page.waitForURL(path+'?mailbox_reference=128&mailbox_search=team101&forwarder_search=support#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
-    await follow(page,forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
+    await followFromFocusedFragment(page,page.locator('#forwarders'),forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
     await fits(page);
@@ -1846,6 +1936,45 @@ test('keyboard copy uses the real Clipboard API and falls back to manual selecti
     await fits(page);
 });
 
+test('mail connection and mailbox notes cannot overlap clipboard writes or report a superseded copy',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark'});
+    await page.goto(origin+'/services/11#mail-connection');
+    const generic=page.locator('#mail-connection');
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    await generic.getByText('Copy mail app settings',{exact:true}).press('Enter');
+    await active.getByText('Set up this mailbox in a mail app',{exact:true}).press('Enter');
+    const genericButton=generic.getByRole('button',{name:'Copy settings',exact:true});
+    const mailboxButton=active.getByRole('button',{name:'Copy settings',exact:true});
+    const genericFeedback=generic.locator('[data-mail-copy-status]');
+    const mailboxFeedback=active.locator('[data-mail-copy-status]');
+    const genericValue=await generic.getByRole('textbox',{name:'Mail app setup note'}).inputValue();
+    const mailboxValue=await active.getByRole('textbox',{name:'Mail app setup note'}).inputValue();
+    assert.doesNotMatch(genericValue,/@/);
+    assert.match(mailboxValue,/Username: info@first.example.invalid/);
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+        writeText:value=>new Promise((resolve,reject)=>(window.mailCopyRequests??=[]).push({value,resolve,reject}))
+    }}));
+    await genericButton.press('Enter');
+    await page.waitForFunction(()=>window.mailCopyRequests?.length===1);
+    await mailboxButton.press('Enter');
+    assert.equal(await page.evaluate(()=>window.mailCopyRequests.length),1);
+    assert.match(await mailboxFeedback.innerText(),/Copy not started/);
+    await page.evaluate(()=>window.mailCopyRequests[0].resolve());
+    await genericFeedback.filter({hasText:'Mail app settings copied.'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.mailCopyRequests[0].value),genericValue);
+    await mailboxButton.press('Enter');
+    await page.waitForFunction(()=>window.mailCopyRequests?.length===2);
+    assert.equal(await genericFeedback.innerText(),'');
+    assert.equal(await page.evaluate(()=>window.mailCopyRequests[1].value),mailboxValue);
+    await active.getByText('Set up this mailbox in a mail app',{exact:true}).press('Enter');
+    await page.evaluate(()=>window.mailCopyRequests[1].reject(new DOMException('denied','NotAllowedError')));
+    assert.equal(await active.getByText('Set up this mailbox in a mail app',{exact:true}).evaluate(el=>el===document.activeElement),true);
+    await active.getByText('Set up this mailbox in a mail app',{exact:true}).press('Enter');
+    assert.match(await mailboxFeedback.innerText(),/Could not copy automatically/);
+    assert.equal(await genericFeedback.innerText(),'');
+    await fits(page);
+});
+
 test('mailbox domain filter selects the exact saved domain at 320px without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/25#business-email');
@@ -1927,6 +2056,55 @@ for (const width of [390, 1280]) test(`linked forwarding offers only the ready i
     assert.equal(await forwards.getByRole('button',{name:'Create forwarder',exact:true}).count(),0);
     assert.match(await forwards.innerText(),/Create and activate an inbox/);
 });
+
+for (const [width, theme, javascript] of [[320,'dark',false],[1440,'light',true]]) {
+    test(`forwarder replacement stays legible and uses all eligible saved inboxes at ${width}px`, async t => {
+        const {page} = await environment(t,{width,theme,javascript});
+        await page.goto(origin+'/services/11?replacement_fixture=ready&mailbox_search=billing&forwarder_search=sales#forwarders');
+        const row = page.locator('#forwarder-address-71');
+        const summary = row.getByText('Change destination',{exact:true});
+        const openDestination = async () => {
+            // Chromium can finish document load before native fragment focus
+            // lands. Wait for that focus before activating the details summary.
+            await page.waitForLoadState('load');
+            await page.locator('#forwarders').and(page.locator(':focus')).waitFor({state:'attached'});
+            await summary.focus();
+            await summary.and(page.locator(':focus')).waitFor({state:'visible'});
+            await page.keyboard.press('Enter');
+            await row.locator('details[open]').waitFor({state:'visible'});
+        };
+        await openDestination();
+        const select = row.getByRole('combobox',{name:'New destination inbox'});
+        const target = 'a'.repeat(48)+'@first.example.invalid';
+        assert.deepEqual(await select.locator('option').evaluateAll(options=>options.map(option=>option.value)),['',target]);
+        assert.equal(await select.inputValue(),'');
+        assert.equal(await select.evaluate(el=>el.validity.valueMissing),true);
+        assert.match(await row.innerText(),/Currently forwards to info@first.example.invalid/);
+        assert.ok(await row.getByText('Paused',{exact:true}).isVisible());
+        await select.focus();
+        await page.keyboard.press('End');
+        const form = row.locator('form').filter({has:page.getByRole('combobox',{name:'New destination inbox'})});
+        assert.equal(await form.getAttribute('action'),'/services/11/forwarders/71/destination');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('saved_destination')),'info@first.example.invalid');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('destination_address')),target);
+        assert.equal(await form.evaluate(el=>new FormData(el).get('mailbox_search')),'billing');
+        assert.equal(await form.evaluate(el=>new FormData(el).get('forwarder_search')),'sales');
+        assert.ok((await select.boundingBox()).height>=44);
+        assert.ok((await row.getByRole('button',{name:'Save destination'}).boundingBox()).height>=44);
+        await assertContrast(page,'#forwarder-address-71 details summary,#forwarder-address-71 details form p,#forwarder-address-71 details label,#forwarder-address-71 details select,#forwarder-address-71 details button',6);
+        await fits(page);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+        await page.goto(origin+'/services/11?replacement_fixture=none#forwarders');
+        await openDestination();
+        assert.equal(await row.getByRole('combobox').count(),0);
+        assert.equal(await row.getByRole('button',{name:'Save destination'}).count(),0);
+        assert.ok(await row.getByText(/No other eligible saved inbox/).isVisible());
+        await row.getByRole('link',{name:'Review saved mailboxes'}).press('Enter');
+        await page.waitForURL(url=>url.hash==='#saved-mailboxes');
+        assert.equal(await page.locator(':focus').getAttribute('id'),'saved-mailboxes');
+    });
+}
 
 for (const [state,title] of [['queued','Email setup is in progress'], ['failed','Email setup needs attention']]) {
     test(`Email setup explains saved ${state} state without opening another order`, async t => {
@@ -2148,6 +2326,38 @@ for (const [width, theme, path, expected] of [
         await fits(page);
     });
 }
+
+test('printed invoice keeps the saved payment review warning with both evidence types', async t => {
+    const {page} = await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    for (const [path,status] of [['130?payment_review=record','unpaid'],['132?payment_review=date','overdue']]) {
+        await page.goto(origin+'/billing/invoices/'+path);
+        const notice = page.getByText('This invoice still shows '+status+', but payment information is already recorded. Check with support before paying again.',{exact:true});
+        assert.equal(await notice.isVisible(),true);
+        await page.emulateMedia({media:'print'});
+        assert.equal(await notice.isVisible(),true,'A printed copy must not omit the warning about existing payment evidence');
+        assert.match(await page.locator('body').innerText(),/Check with support before paying again/);
+        assert.equal(await page.locator('main form').count(),0);
+        const pdf = await page.pdf({format:'A4'});
+        assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+        await page.emulateMedia({media:'screen'});
+        assert.equal(await notice.isVisible(),true);
+    }
+    await page.goto(origin+'/billing/invoices/130');
+    assert.equal(await page.getByText(/Check with support before paying again/).count(),0);
+});
+
+test('browser printing without JavaScript retains the configured platform identity and no account chrome', async t => {
+    const {page} = await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
+    await page.goto(origin+'/billing/invoices/130?invoice_brand=1');
+    const imprint = page.locator('.site-invoice-imprint');
+    assert.equal(await imprint.isVisible(),false);
+    await page.emulateMedia({media:'print'});
+    assert.equal(await imprint.isVisible(),true,'Printed invoice must identify its configured platform without running script');
+    assert.equal(await imprint.innerText(),'North & Field Studio');
+    assert.match(await page.locator('body').innerText(),/Invoice #130/);
+    assert.doesNotMatch(await page.locator('body').innerText(),/Synthetic Owner|Sign out/);
+    assert.equal((await page.pdf({format:'A4'})).subarray(0,5).toString(),'%PDF-');
+});
 
 test('a saved invoice total stays unchanged when recorded charges differ by a cent',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false,invoiceHistory:true});
@@ -2375,4 +2585,228 @@ test('failed or pending certificate requests do not present saved dates as issua
         if (label==='Failed') assert.match(await record.innerText(),/This certificate request did not complete/);
         await fits(page);
     }
+});
+
+for(const [width,theme,javascript] of [[320,'dark',false],[1440,'light',true]]) test(`Recent updates show exact saved times and readable long notifications at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme,javascript});
+    await page.goto(origin+'/dashboard?updates_fixture=1#updates');
+    const region=page.getByRole('region',{name:'Recent updates'});
+    const items=region.getByRole('listitem');
+    assert.equal(await items.count(),3);
+    assert.deepEqual(await items.getByRole('heading').allTextContents(),['First '+'x'.repeat(100),'Second saved update','Unknown timestamp update']);
+    assert.equal(await items.nth(0).locator('time').getAttribute('datetime'),'2026-12-25T10:03:04+00:00');
+    assert.equal(await items.nth(0).locator('time').innerText(),'Dec 25, 2026 · 10:03:04 AM UTC');
+    assert.equal(await items.nth(1).locator('time').getAttribute('datetime'),'2026-12-24T12:01:02+00:00');
+    assert.equal(await items.nth(2).locator('time').count(),0);
+    assert.equal(await items.nth(2).getByText('Time not recorded',{exact:true}).isVisible(),true);
+    assert.doesNotMatch(await region.innerText(),/invalid-internal-record/);
+    assert.equal(await items.nth(0).locator('img').count(),0);
+    assert.ok((await items.nth(0).textContent()).includes('Literal <img src=missing>\n'+'z'.repeat(150)));
+    await fits(page);await assertContrast(page,'.site-dashboard-updates h3,.site-dashboard-updates time,.site-dashboard-updates p,.site-dashboard-updates li span',9);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');await fits(page);
+    await region.getByRole('link',{name:'Account settings'}).focus();
+    assert.equal(await region.getByRole('link',{name:'Account settings'}).and(page.locator(':focus')).count(),1);
+    await page.goto(origin+'/dashboard#updates');
+    assert.equal(await region.getByText('No recent notifications.',{exact:true}).isVisible(),true);
+    assert.equal(await region.getByRole('listitem').count(),0);
+    await page.goto(origin+'/dashboard?updates_fixture=1&empty_websites_fixture=support');
+    assert.equal(await region.count(),0);
+    assert.equal(await page.getByText('Unknown timestamp update',{exact:true}).count(),0);
+});
+
+for (const theme of ['light','dark']) test('mailbox storage warnings remain readable with enlarged text '+theme,async t=>{
+    const {page}=await environment(t,{width:320,theme,javascript:false,mailboxStorageFixture:'near'});
+    const review=page.getByRole('region',{name:'Mailbox storage to review',exact:true});
+    const active=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+    const suspended=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    const capacity=active.getByLabel('Recorded mailbox capacity',{exact:true});
+    const textFits=async locator=>{
+        const result=await locator.evaluate(root=>{
+            const fragments=[];
+            const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+            while(walker.nextNode()){
+                const node=walker.currentNode;
+                if(!node.parentElement.checkVisibility()||node.parentElement.closest('time'))continue;
+                for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                    const range=document.createRange();range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                    const rects=[...range.getClientRects()].filter(rect=>rect.width>0&&rect.height>0);
+                    if(new Set(rects.map(rect=>Math.round(rect.y))).size>1)fragments.push(match[0]);
+                }
+            }
+            const box=root.getBoundingClientRect();
+            return {fragments,overflows:box.left<0||box.right>innerWidth+1||root.scrollWidth>root.clientWidth+2};
+        });
+        assert.deepEqual(result,{fragments:[],overflows:false});
+    };
+    await page.goto(origin+'/services/11#saved-mailboxes');
+    assert.match(await review.innerText(),/1 mailbox has a recent saved storage warning/);
+    assert.ok(await capacity.getByText('Near the mailbox limit when measured',{exact:true}).isVisible());
+    assert.match(await capacity.innerText(),/does not confirm a delivery problem/);
+    assert.match(await suspended.innerText(),/no verified measurement saved/);
+    const reading=active.getByText(/Recorded storage use:/);
+    const open=review.getByRole('link',{name:'Show mailboxes with storage warnings',exact:true});
+    for(const [width,scale] of [[320,100],[390,100],[768,100],[1440,100],[320,200],[390,200],[768,200],[1440,200]]){
+        await page.setViewportSize({width,height:950});
+        await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale);
+        await textFits(review);await textFits(capacity);await textFits(reading);
+        assert.ok((await open.boundingBox()).height>=44);
+        await fits(page);
+        if(scale===100||width>=768){
+            assert.equal(await review.evaluate(el=>getComputedStyle(el).paddingInlineStart),scale===100?'16px':'32px');
+        }
+    }
+    await page.setViewportSize({width:320,height:950});
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    await follow(page,open,origin+'/services/11?mailbox_storage=review#saved-mailboxes');
+    assert.equal(await active.count(),1);assert.equal(await suspended.count(),0);
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    await textFits(review);await textFits(capacity);
+    const clear=review.getByRole('link',{name:'Clear storage review filter',exact:true});
+    await followFromFocusedFragment(page,page.locator('#saved-mailboxes'),clear,origin+'/services/11#saved-mailboxes');
+    await suspended.waitFor({state:'visible'});
+    await page.goto(origin+'/services/11?storage_fixture=stale#saved-mailboxes');
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.match(await reading.innerText(),/less than 0.1 MiB of 1,024 MiB.*more than 24 hours old/s);
+    assert.equal(await capacity.count(),0);await textFits(reading);
+    await page.goto(origin+'/services/11?storage_fixture=fresh#saved-mailboxes');
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
+    assert.match(await reading.innerText(),/0 MiB of 1,024 MiB.*not a live reading/s);
+    await textFits(reading);await fits(page);
+});
+
+for(const [theme,javascript] of [['dark',false],['light',true]])test('Saved HTTPS certificate records retain ordinary words and status at enlarged text '+theme,async t=>{
+ const {page}=await environment(t,{width:320,theme,javascript});
+ const record=page.locator('#saved-certificate-41');
+ const failures=[];
+ for(const [kind,label] of [['near-expiry','Recorded active'],['expired-primary','Expired on record'],['former-primary','Different hostname'],['missing-hostname','Hostname unavailable'],['unknown-date','Expiry unknown'],['failed-with-dates','Failed'],['pending-with-dates','Pending']]){
+  await page.goto(origin+'/services/19?ssl_fixture='+kind+'#ssl');
+  await record.getByText(label,{exact:true}).waitFor();
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await record.evaluate(root=>{
+    const words=[],controls=[];
+    const outer=root.getBoundingClientRect();
+    const ssl=root.closest('#ssl'),summary=ssl.closest('details').querySelector(':scope > summary');
+    const walker=document.createTreeWalker(ssl,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      // Hostnames and explicit URL identifiers are intentionally breakable.
+      const token=node.textContent.slice(0,m.index).match(/\S*$/)[0]+m[0]+node.textContent.slice(m.index+m[0].length).match(/^\S*/)[0];
+      if(parent.closest('.text-break')&&/\w\.\w/.test(token))continue;
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,.status-pill,.badge')){
+     if(!el.getClientRects().length)continue;
+     const r=el.getBoundingClientRect();if(r.right>outer.right+1||r.left<outer.left-1||r.right>innerWidth+1)controls.push({text:el.innerText,left:r.left,right:r.right});
+    }
+    const rect=summary.getBoundingClientRect();
+    return{cardWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      summaryWidth:rect.width,font:parseFloat(getComputedStyle(root).fontSize),padding:parseFloat(getComputedStyle(root).paddingInlineStart),
+      statusFont:parseFloat(getComputedStyle(root.querySelector('.status-pill,.badge')).fontSize)};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({kind,width,scale,...report});
+   assert.equal(report.font,scale===200?32:16);
+   assert.ok(Math.abs(report.statusFont-(scale===200?23.36:11.68))<.02);
+   if(scale===100||width>=768){
+    const originalWidth=({320:202.8125,390:272.8125,768:516.40625,1440:849.21875})[width];
+    assert.ok(Math.abs(report.cardWidth-originalWidth)<1,'Ordinary card widths remain unchanged');
+    assert.equal(report.padding,scale===200?32:16);
+   }
+  }
+  assert.doesNotMatch(await record.innerHTML(),/Synthetic renewal worker diagnostic|backend-state\.log/);
+  if(kind==='near-expiry'){
+   const review=record.getByRole('region',{name:'Recorded expiry review'});
+   assert.match(await review.innerText(),/Within 6 days of the saved expiry/);
+   assert.match(await review.innerText(),/does not verify live HTTPS or confirm that renewal is scheduled/);
+   const dns=record.getByRole('link',{name:'Review DNS for first.example.invalid'});
+   assert.equal(await dns.getAttribute('href'),'/services/19#connected-domain-21');
+   await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+   await page.waitForLoadState('load');await dns.focus();await dns.and(page.locator(':focus')).waitFor({state:'visible'});
+   await Promise.all([page.waitForURL(origin+'/services/19#connected-domain-21'),page.keyboard.press('Enter')]);
+   await page.locator('#connected-domain-21').waitFor({state:'visible'});
+  }
+  if(kind==='former-primary')assert.equal(await record.getByRole('link',{name:'Review current domain'}).getAttribute('href'),'/services/19#connected-domain-21');
+  if(kind==='failed-with-dates'||kind==='pending-with-dates')assert.doesNotMatch(await record.innerText(),/Issued:|Expires:|Recorded expiry:/);
+ }
+ assert.deepEqual(failures,[]);
+});
+
+test('the full saved service workspace keeps native backup status inside its enlarged card',async t=>{
+ const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.goto(origin+'/services/10?backup_layout_fixture=1#backups');
+ const panel=page.locator('#backups');
+ await panel.waitFor({state:'visible'});
+ await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const select=panel.getByLabel('Backup status');
+ await select.waitFor({state:'visible'});
+ assert.deepEqual(await select.locator('option').allTextContents(),['All statuses','Completed','Failed','Queued or running','Has a saved restore request']);
+ assert.equal(await select.inputValue(),'');
+ assert.equal(await select.evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('#backups').getBoundingClientRect();return r.right<=p.right&&r.left>=p.left;}),true);
+ await fits(page);
+ const fragments=await panel.evaluate(root=>{
+  const words=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+  while(node=walker.nextNode()){
+   const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+   for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+    const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+    const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+   }
+  }
+  return words;
+ });
+ assert.deepEqual(fragments,[]);
+ const summary=panel.getByRole('region',{name:'Backup activity'});
+ assert.match(await summary.innerText(),/A completed entry does not verify that a restore will work/);
+ assert.deepEqual(await panel.locator('[id^="backup-record-"]').evaluateAll(rows=>rows.map(row=>row.id)),['backup-record-42','backup-record-41']);
+ assert.doesNotMatch(await panel.innerHTML(),/Synthetic private backup diagnostic/);
+});
+
+for(const [width,scale,theme] of [[320,'200%','dark'],[390,'200%','light'],[320,'100%','light'],[390,'100%','dark'],[768,'200%','dark'],[1200,'100%','light']])test('Saved subscription card keeps plan and service status words readable at '+width+'px '+scale,async t=>{
+ const {page}=await environment(t,{width,theme,javascript:false,invoiceHistory:true});
+ await page.goto(origin+'/dashboard?subscription_fixture=1#subscriptions');
+ await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
+ await page.evaluate(()=>document.fonts.ready);
+ const subscription=page.locator('.site-billing-subscription');
+ assert.equal(await subscription.count(),1);
+ assert.match(await subscription.innerText(),/Studio subscription/);
+ assert.match(await subscription.innerText(),/Owned website plan \/ Service status active/);
+ assert.match(await subscription.innerText(),/Saved billing rate:\s*\$19\.00 each month/);
+ assert.match(await subscription.innerText(),/Saved period end:\s*2026-12-15 00:00 UTC/);
+ assert.match(await subscription.innerText(),/Next invoice date on record:\s*2026-12-15 00:00 UTC/);
+ assert.equal(await subscription.getByRole('link',{name:'Review invoice #105',exact:true}).getAttribute('href'),'/dashboard?invoice_search=%23105#invoice-105');
+ assert.equal(await subscription.getByRole('link',{name:'Open billed service #10',exact:true}).getAttribute('href'),'/services/10');
+ assert.equal(await subscription.locator('form').count(),0);
+ const measures=await subscription.evaluate(card=>{
+  const head=card.firstElementChild,content=head.firstElementChild,bounds=head.getBoundingClientRect();
+  const words=[];
+  for(const el of content.children) {
+   const node=el.firstChild;
+   for(const word of node.textContent.matchAll(/[a-zA-Z]+/g)){
+    const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+    const rects=[...range.getClientRects()].map(r=>({width:r.width,left:r.left,right:r.right,top:r.top}));
+    const total=rects.reduce((sum,r)=>sum+r.width,0);
+    words.push({word:word[0],rects,total});
+   }
+  }
+  const badge=head.lastElementChild,pill=badge.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(badge);
+  return {headerWidth:head.clientWidth,contentWidth:content.clientWidth,left:bounds.left,right:bounds.right,pillLeft:pill.left,pillRight:pill.right,badgeText:badge.textContent,badgeRects:[...range.getClientRects()].map(r=>({left:r.left,right:r.right,width:r.width})),layout:getComputedStyle(head).flexDirection,words};
+ });
+ assert.equal(measures.layout,scale==='200%'&&width<=390?'column':'row','only constrained text-scaled cards stack');
+ for(const word of measures.words){
+  assert.equal(word.rects.length,1,'Do not crush ordinary saved plan words into fragments: '+JSON.stringify(measures));
+  for(const rect of word.rects)assert.ok(rect.left>=measures.left-1&&rect.right<=measures.right+1,'Plan text remains inside the card: '+JSON.stringify(measures));
+ }
+ assert.ok(measures.pillLeft>=measures.left-1&&measures.pillRight<=measures.right+1);
+ assert.equal(measures.badgeText,'active');assert.equal(measures.badgeRects.length,1);
+ assert.ok(measures.badgeRects.every(r=>r.width>0&&r.left>=measures.pillLeft-1&&r.right<=measures.pillRight+1));
+ for(const link of await subscription.getByRole('link').all()){
+  assert.ok(await link.evaluate(el=>{const r=el.getBoundingClientRect(),card=el.closest('.site-billing-subscription').getBoundingClientRect();return r.height>=44&&r.left>=card.left-1&&r.right<=card.right+1;}));
+  await link.focus();assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+ }
+ assert.equal(await page.locator('#invoice-130').getByRole('link',{name:'Review charges for invoice #130'}).getAttribute('href'),'/billing/invoices/130');
+ await fits(page);
 });

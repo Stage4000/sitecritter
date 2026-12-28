@@ -252,6 +252,82 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
     });
 }
 
+for (const [width,theme] of [[390,'dark'],[1440,'light']]) {
+    test('Native Store variant navigation releases an exact undo at '+width+'px', async t => {
+        const {page,fixture,posts} = await environment(t,{width,javascript:true,theme});
+        await seed(fixture);
+        const variants = base+'/products/1/variants';
+        const variant = variants+'/1';
+        const fields = {...csrf,revision:'0',name:'Blue glaze',sku:'MUG-BLUE',stock_quantity:'7',available:'1'};
+        assert.equal((await fixture({method:'POST',path:variants+'/new',form:fields})).status,302);
+        const baseline = (await fixture({path:variant})).state;
+        await page.goto(origin+variant);
+        const stock = page.getByLabel('Stock on hand',{exact:true});
+        const availability = page.getByLabel('Availability',{exact:true});
+        const status = page.locator('#store-save-status');
+        const originalStatus = await status.innerText();
+        await stock.click();
+        await stock.fill('8');
+        await availability.selectOption('0');
+        assert.match(await status.innerText(),/unsaved changes/);
+        await stock.fill('7');
+        await availability.selectOption('1');
+        const restoredStatus = await status.innerText();
+        const dialogs = [];
+        const accept = async dialog=>{dialogs.push(dialog.type());await dialog.accept();};
+        page.on('dialog',accept);
+        const back = page.getByRole('link',{name:'Back to variants and stock',exact:true});
+        await Promise.all([page.waitForURL(origin+variants),back.press('Enter')]);
+        page.off('dialog',accept);
+        assert.deepEqual(dialogs,[],'Exact stock and availability undo has no unsaved edit');
+        assert.equal(restoredStatus,originalStatus);
+        await page.goto(origin+variant);
+        await availability.selectOption('0');
+        const warning = page.waitForEvent('dialog').then(async dialog=>{
+            assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();
+        });
+        await back.press('Enter');
+        await warning;
+        assert.equal(await availability.inputValue(),'0','A different saved choice still requires protection');
+        await availability.selectOption('1');
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+        assert.deepEqual(posts,[]);
+        assert.deepEqual((await fixture({path:variant})).state,baseline);
+    });
+}
+
+test('Native Store variant validation retains protection when an unconfirmed value is exactly restored', async t => {
+    const {page,fixture,responses,posts} = await environment(t,{width:390,javascript:true,theme:'dark'});
+    await seed(fixture);
+    const variants = base+'/products/1/variants', variant = variants+'/1';
+    assert.equal((await fixture({method:'POST',path:variants+'/new',form:{
+        ...csrf,revision:'0',name:'Blue glaze',sku:'MUG-BLUE',stock_quantity:'7',available:'1'
+    }})).status,302);
+    const baseline = (await fixture({path:variant})).state;
+    await page.goto(origin+variant);
+    const stock = page.getByLabel('Stock on hand',{exact:true});
+    const status = page.locator('#store-save-status');
+    await stock.fill('9999999999');
+    await page.getByRole('button',{name:'Save variant draft'}).press('Enter');
+    await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await stock.inputValue(),'9999999999');
+    const retainedStatus = await status.innerText();
+    assert.match(retainedStatus,/not confirmed saved/);
+    await stock.fill('8');
+    await stock.fill('9999999999');
+    assert.equal(await status.innerText(),retainedStatus);
+    const warning = page.waitForEvent('dialog').then(async dialog=>{
+        assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();
+    });
+    await page.getByRole('link',{name:'Back to variants and stock',exact:true}).press('Enter');
+    await warning;
+    assert.equal(await stock.inputValue(),'9999999999');
+    assert.deepEqual(posts,[variant]);
+    assert.deepEqual((await fixture({path:variant})).state,baseline);
+});
+
 test('new Store links respect unsaved settings and paused conflict recovery', { timeout: 45000 }, async t => {
     const { page, fixture, responses, posts } = await environment(t, { width: 390, javascript: true });
     await page.goto(origin + base + '/settings');
