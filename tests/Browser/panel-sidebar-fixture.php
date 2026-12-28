@@ -76,7 +76,25 @@ while (($line = fgets(STDIN)) !== false) {
                 ['id' => 13, 'status' => 'suspended', 'dashboard_domains' => ['archive.example.test']] + $site,
             ];
         }
-        $content = $app->view()->renderStandalone('customer/dashboard', [
+        $guide = [];
+        if (isset($input['websiteGuide'])) {
+            $available = match ($input['websiteGuide']) {
+                'both' => [['service_type' => 'website_hosting', 'builder_enabled' => 1], ['service_type' => 'website_hosting', 'builder_enabled' => 0]],
+                'existing' => [['service_type' => 'website_hosting', 'builder_enabled' => 0]],
+                'none', 'error' => [],
+                default => throw new LogicException('Unknown synthetic website visibility case'),
+            };
+            $catalog = new class($available, $input['websiteGuide'] === 'error') extends App\Services\CatalogService {
+                public function __construct(private readonly array $visible, private readonly bool $failed) {}
+                public function listPlans(?int $customerId = null): array
+                {
+                    if ($this->failed) throw new PDOException('Synthetic optional catalog failure');
+                    return $this->visible;
+                }
+            };
+            $guide['websiteGuide'] = App\View\WebsitePlanGuide::forCustomer($catalog, 7);
+        }
+        $content = $app->view()->renderStandalone('customer/dashboard', $guide + [
             'invoiceFilterInput' => $invoiceQuery['invoice_status'] ?? null,
             'invoiceSearchInput' => $invoiceQuery['invoice_search'] ?? null,
             'invoiceDueFromInput' => $invoiceQuery['invoice_due_from'] ?? null,

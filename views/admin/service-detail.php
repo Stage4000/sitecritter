@@ -420,16 +420,24 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                             <p class="small text-muted mb-0">Read-only check. This does not test a restore, verify a remote copy, or change the website.</p>
                         </section>
                     <?php endif; ?>
-                    <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
+                    <?php if (empty($legacyBackupRestoreBlocked)): ?>
+                        <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
+                    <?php endif; ?>
                     <?php
                     $offsiteVisibleBackupIds = array_fill_keys(array_column($service['backups'], 'id'), true);
                     require __DIR__ . '/partials/offsite-backup-review.php';
                     ?>
+                    <?php $restorePending = array_intersect(['queued', 'running'], array_column($service['backup_restores'] ?? [], 'status')) !== []; ?>
                     <?php if (!empty($legacyBackupRestoreBlocked)): ?>
-                        <?php if (!empty($checkedReleaseBinding)): ?>
-                            <p class="small text-muted">Use a checked release backup to repair saved release data for this website. The owner controls which release is selected.</p>
+                        <?php if ($restorePending): ?>
+                            <p class="small">A restore is queued or running for this service. <a class="site-link" href="#service-restores">Check restore history</a> before requesting another repair.</p>
+                        <?php elseif (!empty($checkedReleaseBinding)): ?>
+                            <p class="small">Use a checked release backup to repair saved release data for this website. Repair leaves drafts and the current selection unchanged. Only the owner can select the repaired release.</p>
                         <?php else: ?>
-                            <p class="small text-warning-emphasis">Repair requires the original configured website binding.</p>
+                            <div class="border-start border-warning border-3 ps-3 mb-3">
+                                <h3 class="h6 mb-1">Release repair unavailable</h3>
+                                <p class="small mb-0">Check that the service is active and the original website, owner and primary address still match the configured destination. Leave the current selection in place until these checks pass.</p>
+                            </div>
                         <?php endif; ?>
                     <?php endif; ?>
                     <div class="vstack gap-3">
@@ -444,9 +452,9 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                             $legacyRestore = $format === 1 && empty($legacyBackupRestoreBlocked);
                             ?>
                             <div class="border rounded p-3 bg-white" id="saved-backup-<?= (int) $backup['id'] ?>" tabindex="-1">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                     <div>
-                                        <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
+                                        <div class="fw-semibold"><?= e(ucfirst((string) $backup['backup_type'])) ?> backup #<?= (int) $backup['id'] ?></div>
                                         <div class="small text-muted"><?= e((string) $backup['created_at']) ?></div>
                                     </div>
                                     <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
@@ -455,7 +463,7 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                                     <div class="small text-muted mb-2">
                                         <?= $format === 2 ? 'Checked release backup' : (!empty($summary['has_website']) ? 'Website snapshot' : 'Metadata-only snapshot') ?>
                                         <?php if (isset($backup['content_summary']['page_count'])): ?>
-                                            / <?= e((string) $backup['content_summary']['page_count']) ?> pages
+                                            / <?= e((string) $backup['content_summary']['page_count']) ?> <?= (string) $backup['content_summary']['page_count'] === '1' ? 'page' : 'pages' ?>
                                         <?php endif; ?>
                                         <?php if (!empty($backup['content_summary']['publish_status'])): ?>
                                             / <?= e((string) $backup['content_summary']['publish_status']) ?>
@@ -463,7 +471,10 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                                     </div>
                                 <?php endif; ?>
                                 <?php if ($backup['storage_path']): ?>
-                                    <div class="small text-muted"><code><?= e($backup['storage_path']) ?></code></div>
+                                    <details class="small text-muted">
+                                        <summary class="py-2" style="min-height:44px">Local storage path</summary>
+                                        <code class="text-break"><?= e($backup['storage_path']) ?></code>
+                                    </details>
                                 <?php endif; ?>
                                 <?php if ($backup['last_error']): ?>
                                     <div class="small text-danger"><?= e($backup['last_error']) ?></div>
@@ -481,16 +492,18 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                                         <?= csrf_input() ?>
                                         <button class="btn btn-outline-primary btn-sm" type="submit">Restore builder content and settings</button>
                                     </form>
-                                <?php elseif ($fullAdminPanel && $format === 2 && $backup['status'] === 'completed'): ?>
-                                    <?php if (empty($checkedReleaseBinding) || $releaseId === null): ?>
-                                        <p class="small text-warning-emphasis mt-2 mb-0">Repair requires the original website binding and complete verification details.</p>
+                                <?php elseif ($fullAdminPanel && !$restorePending && $format === 2 && $backup['status'] === 'completed'): ?>
+                                    <?php if ($releaseId === null || !is_string($backup['storage_path']) || trim($backup['storage_path']) === ''): ?>
+                                        <p class="small text-warning-emphasis mt-2 mb-0">This backup is missing the file location or verification details needed for repair.</p>
+                                    <?php elseif (empty($checkedReleaseBinding)): ?>
+                                        <p class="small mt-2 mb-0">Repair unavailable for this destination.</p>
                                     <?php elseif ($releaseId === ($selectedCheckedRelease ?? null)): ?>
                                         <p class="small mt-2 mb-0">The owner must withdraw this release or select another one before repair.</p>
                                     <?php else: ?>
                                         <form class="mt-3" method="post" action="/admin/services/<?= e((string) $service['id']) ?>/backups/<?= e((string) $backup['id']) ?>/restore">
                                             <?= csrf_input() ?>
                                             <input type="hidden" name="recovery_scope" value="<?= e(\App\Services\CheckedBuilderReleaseBackup::SCOPE) ?>">
-                                            <button class="btn btn-outline-primary btn-sm" type="submit">Repair saved release data</button>
+                                            <button class="btn btn-outline-primary btn-sm" style="min-height:44px" type="submit">Repair saved release data<span class="visually-hidden"> from backup #<?= (int) $backup['id'] ?></span></button>
                                         </form>
                                     <?php endif; ?>
                                 <?php endif; ?>

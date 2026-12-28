@@ -1,5 +1,6 @@
 <template data-image-review>
     <dialog class="image-review" aria-labelledby="image-review-heading">
+        <link rel="stylesheet" href="/assets/builder-canvas-framing.css?v=1">
         <header class="image-review-head">
             <button type="button" data-images-back aria-label="Back to images">
                 <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 5-7 7 7 7"/></svg>
@@ -70,6 +71,12 @@
                     <button type="button" data-images-restore>Restore photo</button>
                 </div>
                 <div data-images-focus></div>
+                <button type="button" data-images-framing class="studio-button" aria-haspopup="dialog" hidden>
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+                        <path d="M11 16H2V4h17v3M6 20h5M9 16v4"/><rect x="14" y="9" width="8" height="12" rx="1.5"/><path d="M17.5 18h1"/>
+                    </svg>
+                    Compare crops
+                </button>
                 <div class="image-location">
                     <span data-images-source></span>
                     <h3 data-images-name></h3>
@@ -141,6 +148,7 @@
                 </footer>
             </dialog>
         </template>
+        <?php require __DIR__ . '/builder-canvas-framing.php'; ?>
         <template data-images-preview>
             <dialog class="photo-preview" aria-labelledby="photo-preview-heading">
                 <header class="photo-review-bar">

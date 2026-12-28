@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import {registerDesignFit} from './builder-design-fit-cases.mjs';
 
 const memory = 'sitecritter.start-design';
 const fits = node => node.evaluate(el => el.scrollWidth <= el.clientWidth);
 const focused = node => node.evaluate(el => el.matches(':focus'));
 
 export function registerBuilderComparison({test, fixture, mount, origin, base, editAndPublish}) {
+    registerDesignFit({test, open, origin, base, editAndPublish});
+
     async function open(t, width, kept = '') {
         const call = fixture(t);
         const before = await call({path: base, control: 'empty_pages'});

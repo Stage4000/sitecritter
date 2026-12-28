@@ -105,8 +105,12 @@ export function registerCanvasHeaderCases(options) {
         await panel.locator('[data-header-brand]').fill('Birch Studio');
         await panel.locator('[data-header-mark=logo]').press('Enter');
         const picker = editor.locator('.visual-media[open]');
+        const choice = picker.getByRole('button', {name: 'Synthetic sample.png', exact:true});
+        await choice.waitFor({state: 'visible'});
         assert.equal(await picker.locator('[data-source=art]').isVisible(), false);
-        await picker.getByRole('button', {name: 'Synthetic sample.png'}).click();
+        assert.equal(await picker.getByRole('button', {name:'Preview Synthetic sample.png', exact:true}).count(), 1);
+        assert.equal(await choice.getAttribute('aria-disabled'), 'false');
+        await choice.click();
         await picker.getByRole('button', {name: 'Use logo'}).press('Enter');
         await panel.locator('[data-header-only]').check();
         await ready();

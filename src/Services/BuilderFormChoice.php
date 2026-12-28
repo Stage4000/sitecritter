@@ -92,6 +92,12 @@ final class BuilderFormChoice
         #contact .contact-choice input[type="radio"] {
             all:revert; margin:0; flex:none; width:1.15rem; height:1.15rem; accent-color:#1d394e; cursor:inherit;
         }
+        /* At large text sizes keep the full label usable, even inside a narrow form. */
+        @container contact-fields (max-width:12rem) {
+            #contact .contact-choice { padding-inline: 6px; }
+            #contact .contact-choice label { flex-direction:column; align-items:flex-start; gap:.35rem; padding-inline:8px; }
+            #contact .contact-choice label span { max-width:100%; }
+        }
         @container contact-fields (min-width:38rem) {
             #contact .contact-form:has(> .contact-choice) > .small-note { grid-column:1; }
             #contact .contact-form:has(> .contact-choice) > button[type] { grid-column:2; justify-self:end; }

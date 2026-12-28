@@ -25,5 +25,10 @@ try {
     $response=(new App\Controllers\BlogController($app))->version(new App\Http\Request('GET','/versions',[],[],'',[],[],['id'=>'10','articleId'=>(string)$id,'version'=>$argv[1]??'1']));
     if((int)$db->query('SELECT total_changes()')->fetchColumn()!==$before){throw new RuntimeException('GET comparison changed stored data.');}
     ob_start();$response->send();$html=(string)ob_get_clean();
+    if (($argv[3] ?? '') === 'full-layout' && http_response_code() === 200) {
+        $_SERVER['REQUEST_URI']='/services/10/articles/'.(int)$id.'/versions/'.($argv[1]??'1');
+        $html=\App\View\DefaultLayout::render($real,$auth->refreshUser(),[],'SiteCritter','Saved version review',null,false,$html);
+        test_assert_same($before,(int)$db->query('SELECT total_changes()')->fetchColumn());
+    }
     echo json_encode(['html'=>$html,'status'=>http_response_code(),'stored_revision'=>(int)$db->query('SELECT revision FROM website_articles')->fetchColumn()],JSON_THROW_ON_ERROR);
 } finally {$fixture->cleanup();}

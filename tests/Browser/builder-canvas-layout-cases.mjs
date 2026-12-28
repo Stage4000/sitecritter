@@ -436,15 +436,21 @@ export function registerCanvasLayoutCases({test, fixture, mount, origin, publicO
         await compare.press('Enter');
         await layout('hero-product-stage').press('Enter');
         await chosen();
+        const turnPage = async (name, range) => {
+            const button = panel.getByRole('button', {name, exact: true});
+            await button.focus();
+            assert.ok(await button.evaluate(el => el.matches(':focus')), name);
+            await page.keyboard.press('Enter');
+            assert.match(await panel.locator('[data-layout-count]').innerText(), range);
+            assert.ok(await panel.locator('[data-layout-id]').first().evaluate(el => el.matches(':focus')));
+        };
         for (const [width, height, font] of [
             [320, 568, 100], [390, 844, 100], [768, 950, 100], [1200, 800, 100],
             [320, 568, 200], [640, 360, 200], [1200, 800, 200],
         ]) {
             await page.setViewportSize({width, height});
             await page.evaluate(value => document.documentElement.style.fontSize = value + '%', font);
-            await panel.locator('[data-layout-next]').press('Enter');
-            assert.match(await panel.locator('[data-layout-count]').innerText(), /^9–16/);
-            assert.ok(await panel.locator('[data-layout-id]').first().evaluate(el => el.matches(':focus')));
+            await turnPage('Next layouts', /^9–16 of /);
             assert.ok(await panel.evaluate(el => {
                 const grid = el.querySelector('[data-layout-results]');
                 const items = Array.from(grid.children);
@@ -459,7 +465,7 @@ export function registerCanvasLayoutCases({test, fixture, mount, origin, publicO
                     });
                 });
             }), width + 'px / ' + font + '%');
-            await panel.locator('[data-layout-prev]').press('Enter');
+            await turnPage('Previous layouts', /^1–8 of /);
             for (const expanded of [false, true]) {
                 if (expanded) await expand.press('Enter');
                 const preview = await panel.evaluate(el => {

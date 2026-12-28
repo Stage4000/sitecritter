@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\FormInboxHistory;
 use App\Services\FormInboxSources;
 use App\Services\FormReviewQueue;
 use App\Services\InvalidFormAlertRecipient;
@@ -533,8 +534,24 @@ final class SiteWorkspaceController
             $context['canExportMessages'] = $directOwner;
             $context['directMessageOwner'] = $directSession;
             $context['canPreviewRetention'] = $context['directMessageOwner'];
-            $context['canBrowseForms'] = $directSession && !empty($context['canEdit'])
+            $customerOnly = $directSession
                 && array_intersect(['support', 'support_agent', 'admin'], (array) ($user['roles'] ?? [])) === [];
+            $address = self::historyAddress($context['message']['submitted_email'] ?? null);
+            if ($customerOnly && $submission !== null && $messageSearch !== null && $dates !== null && $review !== null
+                && $address !== null) {
+                $context['canFindByAddress'] = true;
+                $history = $this->historyPage($request->input('same_email'));
+                if ($history !== null) {
+                    $cursor = $history === 'recent' ? null : $history;
+                    $context['historyRequested'] = true;
+                    $context['historyBefore'] = $cursor;
+                    $context['addressHistory'] = FormInboxHistory::read(
+                        $this->app->db()->pdo(), (int)$user['customer_id'], $serviceId,
+                        $context['website']['id'], $submission, $address, $cursor,
+                    );
+                }
+            }
+            $context['canBrowseForms'] = $customerOnly && !empty($context['canEdit']);
             if ($context['canBrowseForms']) {
                 $customer = (int) $user['customer_id'];
                 $website = $context['website']['id'];
@@ -599,6 +616,17 @@ final class SiteWorkspaceController
     {
         $cursor = $request->input('before');
         return $cursor === null || $cursor === '' ? null : $this->positiveId($cursor);
+    }
+
+    private static function historyAddress(mixed $value): ?string
+    {
+        return is_string($value) && filter_var($value, FILTER_VALIDATE_EMAIL) !== false ? $value : null;
+    }
+
+    /** @return 'recent'|int|null */
+    private function historyPage(mixed $value): string|int|null
+    {
+        return $value === 'recent' ? 'recent' : $this->optionalCursor($value);
     }
 
     private function optionalCursor(mixed $value): ?int

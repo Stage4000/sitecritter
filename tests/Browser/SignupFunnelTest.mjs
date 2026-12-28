@@ -11,6 +11,7 @@ import {createInterface} from 'node:readline';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import { registerPlanGuideCases } from './register-plan-guide-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const origin='https://signup.example.test';
 const css=readFileSync(new URL('../../public/assets/app.css',import.meta.url));
@@ -83,6 +84,7 @@ const noOverflow=async page=>{
 };
 registerPublicDesignCases({ environment, origin, register, noOverflow });
 registerDesignReviewCases({ test, environment, origin, register, noOverflow });
+registerPlanGuideCases({ environment, origin, register });
 
 async function contrast(page, action = '.site-home-button') {
  const ratios=await page.evaluate(selector=>{

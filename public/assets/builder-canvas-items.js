@@ -31,7 +31,13 @@ function entryPicker(list) {
     const next = arrow('Next ' + noun, 1);
     const previous = arrow('Previous ' + noun, -1);
     picker.append(previous, select, next);
-    nav.append(footer, picker);
+    const editList = document.createElement('button');
+    editList.type = 'button';
+    editList.className = 'studio-button visual-edit-list';
+    editList.dataset.editList = '';
+    editList.textContent = 'Edit as a list';
+    editList.setAttribute('aria-haspopup', 'dialog');
+    nav.append(footer, picker, editList);
     list.before(nav);
     parent.classList.add('visual-item-editor');
     let entries = [];
@@ -93,7 +99,12 @@ function entryPicker(list) {
         if (rebuilt) choose(Number(list.dataset.itemIndex));
     }
 
+    // Inline typing mirrors the field before it becomes a draft edit.
+    // Reuse the normal item titles without running the form's input handler.
+    list.addEventListener('builder:entry-text', sync);
+
     function release() {
+        list.removeEventListener('builder:entry-text', sync);
         for (const [index, entry] of entries.entries()) {
             entry.hidden = false;
             if (entry.tagName === 'DETAILS') entry.open = expanded[index];

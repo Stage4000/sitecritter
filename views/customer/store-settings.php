@@ -15,6 +15,13 @@ if (($template ?? null) === 'customer/store-settings' && isset($scope) && $scope
     [$workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
 }
 ?><div class="site-workspace site-store-settings" data-store-settings data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
+    <style>
+    .site-store-settings { container: store-settings / inline-size; }
+    @container store-settings (max-width: 9.5rem) {
+        .site-store-settings > .card { padding-inline: .5rem !important; }
+        .site-store-settings [data-stock-preview] { padding-inline: .375rem !important; }
+    }
+    </style>
     <?php
     $storePageTitle = 'Store settings';
     $storePageDescription = 'Set the low-stock warning used in your private Store workspace.';

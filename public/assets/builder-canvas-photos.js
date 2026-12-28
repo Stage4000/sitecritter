@@ -46,9 +46,9 @@ function linkedImage(path) {
     return /^https?:\/\//i.test(path);
 }
 
-export function focusControl(src, focus, change) {
-    const panel = node('details', 'photo-focus');
-    const summary = node('summary', '', 'Image focus');
+export function focusControl(src, focus, change, preview) {
+    const panel = node(preview ? 'div' : 'details', 'photo-focus');
+    const summary = preview ? node('div', 'framing-original', 'Original photo') : node('summary', '', 'Image focus');
     const coordinates = node('span');
     summary.append(coordinates);
     const surface = node('button', 'photo-surface');
@@ -64,16 +64,21 @@ export function focusControl(src, focus, change) {
         set(null);
         surface.focus();
     });
-    const help = node('p', '', 'Choose the detail to keep in view when the layout crops this photo. Click or use the arrow keys.');
+    const help = node('p', '', preview
+        ? 'Drag or tap to set focus. Use the arrow keys, or hold Shift for smaller steps.'
+        : 'Choose the detail to keep in view when the layout crops this photo. Click or use the arrow keys.');
+    if (preview) surface.setAttribute('aria-description', help.textContent);
     const clamp = value => Math.min(100, Math.max(0, Math.round(value)));
     let point = focus;
-    function paint([x, y]) {
+    function paint(position) {
+        const [x, y] = position ?? [50, 50];
+        preview?.(position);
         marker.style.left = x + '%';
         marker.style.top = y + '%';
         coordinates.textContent = x + '% · ' + y + '%';
     }
     function update() {
-        paint(point ?? [50, 50]);
+        paint(point);
         if (!point) coordinates.textContent = 'Default';
         reset.disabled = !point;
         readout.textContent = point ? 'Focus at ' + point[0] + '% across and ' + point[1] + '% down.' : 'Using layout focus.';
@@ -121,7 +126,8 @@ export function focusControl(src, focus, change) {
     }, {once: true});
     surface.append(image, marker);
     panel.append(summary, surface, help, reset, readout);
-    panel.addEventListener('toggle', () => {
+    if (preview) image.src = src;
+    else panel.addEventListener('toggle', () => {
         if (panel.open && !image.hasAttribute('src')) image.src = src;
         reveal(panel);
     });

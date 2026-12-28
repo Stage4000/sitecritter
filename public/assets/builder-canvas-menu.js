@@ -1,4 +1,5 @@
 import {pickMenuSections} from './builder-canvas-menu-sections.js?v=1';
+import {menuDrag} from './builder-canvas-menu-order.js?v=1';
 
 // One ordered list serves the editor, the saved theme and the visitor header.
 // A move at the top level takes all of that page's sublinks with it.
@@ -9,13 +10,42 @@ export function headerMenu({find, edit, message, panel, signal, store, form}) {
     const jump = find('[data-menu-jump]');
     const history = [];
     const add = find('[data-menu-sections]');
+    const arrange = find('[data-menu-arrange]');
+    const container = find('[data-header-links]');
     let draft, pages, snapshot;
+    let arranging = false;
 
     const title = item => item.label || pages.get(item.id).title;
     const children = id => draft.items.filter(item => item.parent === id);
     const roots = () => draft.items.filter(item => !item.parent && item.id !== draft.action);
     const path = item => pages.get(item.id).path;
+    const peers = item => item.parent ? children(item.parent) : roots();
+    const stopDrag = menuDrag(list, panel, signal, id => {
+        const item = draft.items.find(link => link.id === id);
+        if (!arranging || !item || item.id === draft.action) return;
+        const group = peers(item);
+        if (group.length < 2) return;
+        return {
+            ids: group.map(link => link.id),
+            tails: group.map(link => children(link.id).at(-1)?.id || link.id),
+            commit: step => move(item, step),
+        };
+    });
     let reveal;
+
+    function mode(value) {
+        arranging = value;
+        container.toggleAttribute('data-arranging', value);
+        arrange.setAttribute('aria-pressed', String(value));
+        arrange.textContent = value ? 'Edit links' : 'Arrange links';
+        find('[data-arrange-help]').hidden = !value;
+    }
+
+    arrange.addEventListener('click', () => {
+        mode(!arranging);
+        render();
+        arrange.scrollIntoView({block: 'nearest'});
+    });
 
     // Remember only this frame's menu links before the preview strips hrefs.
     // Focusing a row can then show its group without writing or fetching a page.
@@ -60,7 +90,7 @@ export function headerMenu({find, edit, message, panel, signal, store, form}) {
 
     function focusLink(id, selector = 'input') {
         const row = Array.from(list.children).find(entry => entry.dataset.menuId === id);
-        row.querySelector(selector).focus();
+        row.querySelector(arranging ? '[data-menu-edit]' : selector).focus();
     }
 
     jump.addEventListener('change', () => {
@@ -79,21 +109,21 @@ export function headerMenu({find, edit, message, panel, signal, store, form}) {
     }
 
     function move(item, step) {
-        const siblings = item.parent ? children(item.parent) : roots();
+        const siblings = peers(item);
         const index = siblings.indexOf(item);
         const other = siblings[index + step];
-        if (index === -1 || !other) return;
+        if (index === -1 || !other || index + step === index) return;
         remember(item);
-        // Swap complete groups, leaving the featured button's slot intact.
+        // Insert within the sibling slots, preserving the featured button's
+        // original slot and taking all sublinks with their parent.
+        siblings.splice(index, 1);
+        siblings.splice(index + step, 0, item);
+        let next = 0;
         if (item.parent) {
-            const a = draft.items.indexOf(item);
-            const b = draft.items.indexOf(other);
-            [draft.items[a], draft.items[b]] = [other, item];
+            draft.items = draft.items.map(link => link.parent === item.parent ? siblings[next++] : link);
         } else {
-            const order = draft.items.filter(link => !link.parent);
-            const a = order.indexOf(item);
-            const b = order.indexOf(other);
-            [order[a], order[b]] = [other, item];
+            const order = draft.items.filter(link => !link.parent)
+                .map(link => link.id === draft.action ? link : siblings[next++]);
             draft.items = order.flatMap(link => [link, ...children(link.id)]);
         }
         changed(item, 'Moved ' + title(item) + ' to position ' + (index + step + 1) + '.');
@@ -130,6 +160,7 @@ export function headerMenu({find, edit, message, panel, signal, store, form}) {
             draft.layout = 'original';
         }
         if (previous.operation === 'add') {
+            mode(false);
             render();
             edit(true, true);
             add.focus();
@@ -216,7 +247,10 @@ export function headerMenu({find, edit, message, panel, signal, store, form}) {
     }
 
     function render() {
+        stopDrag();
         const main = roots();
+        arrange.hidden = main.length < 2 && !main.some(item => children(item.id).length > 1);
+        if (arrange.hidden) mode(false);
         const nested = draft.items.filter(item => item.parent);
         const featured = draft.items.find(item => item.id === draft.action);
         const total = main.length + (featured ? 1 : 0);
@@ -305,6 +339,31 @@ export function headerMenu({find, edit, message, panel, signal, store, form}) {
             split.addEventListener('click', () => ungroup(item));
 
             const siblings = item.parent ? children(item.parent) : main;
+            if (arranging) {
+                row.querySelector('[data-menu-grip]').hidden = item === featured || siblings.length < 2;
+                const editLink = row.querySelector('[data-menu-edit]');
+                editLink.querySelector('strong').textContent = title(item);
+                const group = item.parent ? 'Under ' + title(main.find(link => link.id === item.parent)) : row.querySelector('[data-menu-tag]').textContent;
+                editLink.querySelector('small').textContent = page.path + (group ? ' · ' + group : '');
+                editLink.setAttribute('aria-label', 'Edit ' + title(item) + ' · ' + page.path + (group ? ' · ' + group : ''));
+                if (siblings.length > 1 && item !== featured) {
+                    editLink.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
+                }
+                editLink.addEventListener('click', () => {
+                    mode(false);
+                    focusLink(item.id);
+                });
+                editLink.addEventListener('keydown', event => {
+                    if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+                    const index = siblings.indexOf(item);
+                    if (index < 0) return;
+                    const moves = {ArrowUp: -1, ArrowDown: 1, Home: -index, End: siblings.length - 1 - index};
+                    if (!Object.hasOwn(moves, event.key)) return;
+                    const step = moves[event.key];
+                    event.preventDefault();
+                    if (step) move(item, step);
+                });
+            }
             for (const button of row.querySelectorAll('[data-direction]')) {
                 const step = Number(button.dataset.direction);
                 button.disabled = item === featured || !siblings[siblings.indexOf(item) + step];
@@ -327,6 +386,7 @@ export function headerMenu({find, edit, message, panel, signal, store, form}) {
     }
 
     function install(value, links, state) {
+        mode(false);
         draft = value;
         snapshot = state;
         pages = new Map(links);

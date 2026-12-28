@@ -97,12 +97,22 @@ export function registerButtonReviewCases({test, fixture, mount, origin, publicO
         await items.nth(1).press('Enter');
         assert.ok(await focused(find('destination')));
         assert.match(await find('source').textContent(), /Card 1 · Mountain trail/);
+        const trail = 'Trails & maps';
+        await find('text').fill(trail);
+        await loaded();
+        assert.equal(await items.count(), 4, 'editing the label does not resolve a missing page');
+        assert.equal(await frame.locator('[data-link-current]').textContent(), trail);
         const address = '#section-around-the-lake';
         await choose(address);
         assert.equal(await frame.locator(address).count(), 1);
         assert.match(await find('description').textContent(), /Adds the section address/);
         assert.equal(await items.count(), 6);
+        await items.nth(2).press('Enter');
+        await find('text').fill('Reserve a boat');
+        await loaded();
         await items.first().press('Enter');
+        await find('text').fill('Plan your stay');
+        await loaded();
         await choose('#contact');
         assert.equal(await find('same').textContent(), 'Also change 2 matching buttons');
         await find('same').press('Enter');
@@ -110,7 +120,9 @@ export function registerButtonReviewCases({test, fixture, mount, origin, publicO
         assert.equal(await find('apply').textContent(), 'Apply 4');
         await find('undo').press('Enter');
         await loaded();
-        assert.equal(await find('apply').textContent(), 'Apply 2');
+        assert.equal(await find('apply').textContent(), 'Apply 3');
+        assert.equal(await items.nth(2).locator('strong').textContent(), 'Reserve a boat');
+        assert.equal(await items.nth(2).locator('bdi').textContent(), sample);
         await find('same').press('Enter');
         await loaded();
         await find('filter="changes"').press('Enter');
@@ -118,11 +130,14 @@ export function registerButtonReviewCases({test, fixture, mount, origin, publicO
         await find('target').press('Enter');
         assert.equal(await frame.locator('[data-link-current=section]').getAttribute('id'), 'contact');
         await find('locate').press('Enter');
-        assert.equal(await frame.locator('[data-link-current=button]').textContent(), 'Check dates');
+        assert.equal(await frame.locator('[data-link-current=button]').textContent(), 'Plan your stay');
         assert.deepEqual(await stack(), before);
 
         const expected = structuredClone(before);
         expected[0].button.url = expected[2].items[1].button.url = expected[4].plans[0].button.url = '#contact';
+        expected[0].button.label = 'Plan your stay';
+        expected[2].items[0].button.label = trail;
+        expected[2].items[1].button.label = 'Reserve a boat';
         expected[2].items[0].button.url = address;
         expected[3].anchor = address.slice(1);
         await find('apply').press('Enter');
@@ -156,6 +171,7 @@ export function registerButtonReviewCases({test, fixture, mount, origin, publicO
         assert.equal(await page.locator('[data-link-current],[data-link-option],.button-review,[data-canvas-block]').count(), 0);
         assert.equal(await page.getByText('Next season').count(), 0);
         const links = page.locator('main a:is(.button,.builder-price-action)');
+        assert.deepEqual(await links.allTextContents(), ['Plan your stay', trail, 'Reserve a boat', 'Check dates', 'Check dates', 'Explore']);
         assert.deepEqual(await links.evaluateAll(list => list.map(a => a.getAttribute('href'))),
             ['#contact', address, '#contact', '#contact', '/visit/#section-arrival', web.button.url]);
         await links.first().click();
@@ -221,6 +237,81 @@ export function registerButtonReviewCases({test, fixture, mount, origin, publicO
         assert.equal(await field.evaluate(el =>
             el.closest('.studio-destination').querySelector('select').dataset.linkEntry), '1');
         assert.deepEqual(await stack(), original);
+    });
+
+    test('Button review keeps typed edits on the same plan and verifies the exact new label before Apply', async t => {
+        const {open, page, find, stack, items, canvases, loaded, ready, frame} = await start(t);
+        const before = await stack();
+        await open();
+        const initial = JSON.parse(canvases().at(-1).result.body);
+        const input = find('text');
+        await find('search').fill('cedar');
+        assert.equal(await items.count(), 1);
+        assert.equal(await input.inputValue(), 'Check dates');
+        await page.route('**/builder/canvas', route => route.fulfill({json: initial}), {times: 1});
+        await input.fill('Reserve Cedar');
+        await find('retry').waitFor();
+        assert.match(await find('notice').textContent(), /didn’t match/);
+        assert.ok(await find('apply').isDisabled());
+        await find('retry').press('Enter');
+        await loaded();
+        assert.equal(await frame.locator('[data-link-current]').textContent(), 'Reserve Cedar');
+        await find('search').fill('reserve');
+        assert.equal(await items.count(), 1);
+        await input.selectText();
+        await input.pressSequentially('Book <Cedar> & save');
+        await loaded();
+        assert.equal(await find('search').inputValue(), '');
+        assert.equal(await frame.locator('[data-link-current]').textContent(), 'Book <Cedar> & save');
+        assert.equal(await frame.locator('cedar').count(), 0);
+        await input.press('Enter');
+        assert.ok(await focused(find('destination')));
+        await find('undo').press('Enter');
+        await loaded();
+        assert.equal(await input.inputValue(), 'Reserve Cedar');
+        await find('search').fill('check dates');
+        assert.equal(await items.count(), 3, 'the previous words remain searchable');
+        await find('filter="changes"').click();
+        assert.equal(await items.count(), 1);
+        await find('apply').press('Enter');
+        await ready();
+        const expected = structuredClone(before);
+        expected[4].plans[0].button.label = 'Reserve Cedar';
+        assert.deepEqual(await stack(), expected);
+    });
+
+    test('Button review blocks invalid text on other rows and discards pending phone edits on cancel', async t => {
+        const {open, page, find, stack, items, canvases, loaded, panel} = await start(t, {width: 390, touch: true});
+        const before = await stack();
+        await open();
+        const count = canvases().length;
+        const input = find('text');
+        await input.fill('  ');
+        assert.ok(await find('apply').isDisabled());
+        assert.match(await find('note').textContent(), /Enter button text/);
+        await input.fill('a'.repeat(27));
+        assert.match(await find('note').textContent(), /26 characters/);
+        await items.nth(1).tap();
+        await input.fill('湖'.repeat(41));
+        assert.match(await find('note').textContent(), /Shorten/);
+        assert.equal(await input.getAttribute('aria-invalid'), 'true');
+        assert.equal(canvases().length, count);
+        await find('search').fill('rowing');
+        await find('fix').tap();
+        assert.ok(await focused(input));
+        assert.equal(await input.inputValue(), 'a'.repeat(27));
+        await input.fill('Book a stay');
+        assert.ok(await find('apply').isDisabled());
+        await find('fix').tap();
+        assert.equal(await input.inputValue(), '湖'.repeat(41));
+        await input.fill('湖'.repeat(40));
+        await loaded();
+        assert.ok(await find('apply').isEnabled());
+        assert.ok(await find('fix').isHidden());
+        await input.fill('Another hike');
+        await page.keyboard.press('Escape');
+        await panel.waitFor({state: 'detached'});
+        assert.deepEqual(await stack(), before);
     });
 
     test('Button review matches exact addresses, excludes the target block and keeps untouched links intact', async t => {
@@ -326,6 +417,7 @@ export function registerButtonReviewCases({test, fixture, mount, origin, publicO
         await form.evaluate(el => { el.dataset.draftPaused = 'true'; });
         assert.ok(await find('apply').isDisabled());
         assert.match(await find('notice').textContent(), /page changed/);
+        assert.ok(await find('text').evaluate(input => input.readOnly));
         await panel.press('Escape');
         await form.evaluate(el => { delete el.dataset.draftPaused; });
         await trigger.press('Enter');

@@ -44,6 +44,7 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
                 Compare designs
             </button>
         </div>
+        <?php require __DIR__ . '/builder-design-fit.php'; ?>
         <div class="design-no-match" hidden>
             <strong>No designs match these filters.</strong>
             <p>Try a different section or search term. Your shortlist stays here.</p>

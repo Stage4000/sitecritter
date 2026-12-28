@@ -27,6 +27,20 @@ final class CheckedBuilderReleaseBackup
 
     public function __construct(private readonly Application $app) {}
 
+    /**
+     * Read the current site and primary address only. The worker must still
+     * verify the archive, its original destination and the current selection.
+     */
+    public function canRequestRepair(int $serviceId): bool
+    {
+        try {
+            (new BuilderRedirectPublication($this->app))->verifyBackupDestination($this->siteContext($serviceId));
+            return true;
+        } catch (RuntimeException) {
+            return false;
+        }
+    }
+
     /** @return array<mixed>|null */
     public function capture(int $serviceId): ?array
     {

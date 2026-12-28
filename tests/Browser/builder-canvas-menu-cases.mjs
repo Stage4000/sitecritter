@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerMenuArrangeCases} from './builder-canvas-menu-arrange-cases.mjs';
 import {siteDesignHarness} from './builder-site-design-harness.mjs';
 
 export function registerMenuCases(options) {
@@ -28,6 +29,8 @@ export function registerMenuCases(options) {
         const order = () => panel.locator('[data-menu-id]').evaluateAll(rows => rows.map(row => row.dataset.menuId));
         return {...editor, before, row, label, parent, order};
     }
+
+    registerMenuArrangeCases({test, menu, send, base, origin, publicOrigin, mount});
 
     async function withSections(t, width, second = false) {
         const editor = await open(t, width, '1');

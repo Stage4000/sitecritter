@@ -1,4 +1,4 @@
-import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=20261220';
+import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=20261222';
 
 // Only the owner's revision-bound, embedded preview can become a thumbnail.
 // Keep ordinary links usable without scripting, on metered networks and in old browsers.

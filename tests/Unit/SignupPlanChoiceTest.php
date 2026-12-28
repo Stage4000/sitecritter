@@ -79,6 +79,20 @@ return [
             test_assert_true(!str_contains($html, $privateValue));
         }
     },
+    'account entry compares decimal-only offers using the displayed monthly rates' => static function () use ($render): void {
+        $base = ['product' => 'Hosting', 'storage' => 10, 'builder' => true];
+        $choice = [
+            'selected' => ['id' => 22, 'name' => 'Starter', 'price' => '12.00'] + $base,
+            'alternatives' => [['id' => 23, 'name' => 'Plus', 'price' => '12.01'] + $base],
+            'approval' => false,
+        ];
+        foreach (['login', 'register'] as $route) {
+            $html = $render('auth/' . $route, '22', $choice);
+            preg_match_all('~data-monthly="([0-9]+)"~', $html, $matches);
+            test_assert_same(['1200', '1201'], $matches[1]);
+            test_assert_true(str_contains($html, '$12.00') && str_contains($html, '$12.01'));
+        }
+    },
     'signup alternatives are bounded escaped links on the same account route' => static function () use ($catalog, $website, $render): void {
         $plans = [$website];
         foreach (range(20, 26) as $id) {
@@ -88,6 +102,11 @@ return [
         foreach (['login', 'register'] as $route) {
             $html = $render('auth/' . $route, '7', $service->signupWebsitePlan('7'));
             test_assert_same(3, substr_count($html, 'href="/' . $route . '?plan='));
+            test_assert_same(8, substr_count($html, 'data-offer="'));
+            test_assert_same(8, substr_count($html, 'data-monthly="1250"'));
+            test_assert_true(str_contains($html, '<template data-other-offers>'));
+            test_assert_true(str_contains($html, 'data-offer="26"'));
+            test_assert_true(!str_contains($html, '?plan=26"'));
             test_assert_true(str_contains($html, 'href="/#website-plans"'));
             // Count the plan links, excluding controls in inert layout templates.
             test_assert_same(4, preg_match_all(
@@ -103,6 +122,7 @@ return [
             $html = $render('auth/register', '7', $choice);
             test_assert_true(str_contains($html, 'That plan can’t be confirmed right now.'));
             test_assert_true(!str_contains($html, '<details>') && !str_contains($html, '<script>'));
+            test_assert_true(!str_contains($html, 'data-plan-compare'));
         }
     },
 ];

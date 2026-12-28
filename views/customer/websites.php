@@ -242,6 +242,6 @@ $hasPreview = false;
         <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
     <?php if (!$emptyAccount && ($source === null || $hasPreview)): ?>
-        <script type="module" src="/assets/website-directory.js?v=directory-focus-20261225"></script>
+        <script type="module" src="/assets/website-directory.js?v=preview-position-20261227"></script>
     <?php endif; ?>
 </div>

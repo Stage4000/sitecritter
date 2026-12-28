@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerPhotoCopyCases} from './builder-photo-copy-cases.mjs';
 import {registerCanvasMediaCases} from './builder-canvas-media-cases.mjs';
 
 export function registerCanvasGalleryCases({test, fixture, mount, origin, publicOrigin, base}) {
@@ -46,6 +47,7 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
     }
 
     registerCanvasMediaCases({test, open, origin, publicOrigin, base});
+    registerPhotoCopyCases({test, open, origin});
 
     test('Gallery captions, decorative images, focus and keyboard order survive undo, saving and checked publication', async t => {
         const {page, editor, frame, stack, ready, writes, photo, command, focus, caption, access} = await open(t);

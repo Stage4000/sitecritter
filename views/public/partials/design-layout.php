@@ -97,6 +97,14 @@ $layoutChoices = array_map(static fn (array $item): array => [
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-7 7 7 7M4 12h16"/></svg>
                     </button>
                     <h3></h3>
+                    <div class="layout-cycle" role="group" aria-label="Preview matching sections" hidden>
+                        <button type="button" data-step="-1" aria-label="Preview previous section" title="Preview previous section">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+                        </button>
+                        <button type="button" data-step="1" aria-label="Preview next section" title="Preview next section">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                        </button>
+                    </div>
                 </div>
                 <div class="layout-filters">
                     <select aria-label="Insert section after" data-insert-after hidden></select>
@@ -139,7 +147,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         return style ??= new Promise((resolve, reject) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = '/assets/design-layout.css?v=5';
+            link.href = '/assets/design-layout.css?v=6';
             link.onload = resolve;
             link.onerror = () => { link.remove(); style = null; reject(new Error('Style unavailable')); };
             document.head.append(link);
@@ -163,7 +171,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         opener.setAttribute('aria-busy', 'true');
         opener.parentElement.querySelector('.layout-load-error')?.remove();
         try {
-            const [tools] = await Promise.all([import('/assets/design-layout.js?v=5'), stylesheet()]);
+            const [tools] = await Promise.all([import('/assets/design-layout.js?v=6'), stylesheet()]);
             if (opener.isConnected && opener.getClientRects().length && source() === url.href) {
                 tools.openLayout({template, opener, link, url, key, titles, industries, choices, accents, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
             }

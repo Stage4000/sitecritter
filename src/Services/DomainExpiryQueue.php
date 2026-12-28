@@ -9,7 +9,11 @@ use DateTimeZone;
 use PDO;
 use RuntimeException;
 
-/** Saved registrar dates only. This does not fetch, renew, or modify any domain. */
+/**
+ * Saved registrar dates only. This does not fetch, renew, or modify any domain.
+ *
+ * @phpstan-type ExpiryView 'due'|'passed'|'today'|'next-7-days'|'days-8-30'|'missing'|'update-failed'
+ */
 final class DomainExpiryQueue
 {
     public const PAGE_SIZE = 30;
@@ -22,28 +26,33 @@ final class DomainExpiryQueue
           AND d.domain_name <> ''";
     private const FAILED_UPDATE = " AND TRIM(COALESCE(d.registrar_last_error, '')) <> ''";
 
-    /** @return 'due'|'missing'|'update-failed' */
+    /** @return ExpiryView */
     public static function filter(mixed $input): string
     {
-        return match ($input) { 'missing' => 'missing', 'update-failed' => 'update-failed', default => 'due' };
+        return match ($input) {
+            'passed', 'today', 'next-7-days', 'days-8-30', 'missing', 'update-failed' => $input,
+            default => 'due',
+        };
     }
 
-    /** @param 'due'|'missing'|'update-failed' $filter */
+    /** @param ExpiryView $filter */
     public static function count(PDO $pdo, DateTimeImmutable $now, string $filter = 'due'): int
     {
         $statement = $pdo->prepare('SELECT COUNT(*) ' . self::SCOPE . self::where($pdo, $filter));
-        if ($statement === false || !$statement->execute($filter === 'due' ? [self::cutoff($now)] : [])) {
+        if ($statement === false || !$statement->execute(self::bounds($now, $filter))) {
             throw new RuntimeException('The saved domain expiry count is unavailable.');
         }
 
         return (int) $statement->fetchColumn();
     }
 
-    /** @param 'due'|'missing'|'update-failed' $filter
-     * @return array{records:list<array{id:int,serviceId:int,name:string,date:?string,past:bool,refreshFailed:bool}>,total:int,page:int,lastPage:int} */
+    /** @param ExpiryView $filter
+     * @return array{records:list<array{id:int,serviceId:int,name:string,date:?string,past:bool,refreshFailed:bool,daysUntil:?int}>,total:int,page:int,lastPage:int,reviewDay:string,deadlines:array<string,int>} */
     public static function listing(PDO $pdo, DateTimeImmutable $now, int $page, string $filter = 'due'): array
     {
-        $total = self::count($pdo, $now, $filter);
+        $deadlines = in_array($filter, ['missing', 'update-failed'], true) ? [] : self::deadlines($pdo, $now);
+        $total = $deadlines === [] ? self::count($pdo, $now, $filter)
+            : ($filter === 'due' ? array_sum($deadlines) : $deadlines[$filter]);
         $lastPage = min(self::MAX_PAGE, max(1, (int) ceil($total / self::PAGE_SIZE)));
         $page = max(1, min($lastPage, $page));
         $statement = $pdo->prepare("SELECT d.id, d.service_id, d.domain_name, d.expires_at,
@@ -52,7 +61,7 @@ final class DomainExpiryQueue
             . ' LIMIT ? OFFSET ?');
         if ($statement === false) { throw new RuntimeException('Saved domain expiry records are unavailable.'); }
 
-        $params = $filter === 'due' ? [self::cutoff($now)] : [];
+        $params = self::bounds($now, $filter);
         $params[] = self::PAGE_SIZE;
         $params[] = ($page - 1) * self::PAGE_SIZE;
         foreach ($params as $index => $value) {
@@ -65,24 +74,28 @@ final class DomainExpiryQueue
         /** @var list<array<string,mixed>> $rows */
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
         $records = [];
-        $today = $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d');
+        $midnight = $now->setTimezone(new DateTimeZone('UTC'))->setTime(0, 0);
+        $today = $midnight->format('Y-m-d');
         foreach ($rows as $row) {
             if (!is_string($row['domain_name'] ?? null)) {
                 continue;
             }
             $date = $filter === 'missing' ? null : DomainRenewalNotice::savedDate($row['expires_at'] ?? null);
-            if ($filter === 'due' && $date === null) {
+            if ($deadlines !== [] && $date === null) {
                 continue;
             }
             $records[] = ['id' => (int) $row['id'], 'serviceId' => (int) $row['service_id'],
                 'name' => $row['domain_name'], 'date' => $date, 'past' => $date !== null && $date < $today,
-                'refreshFailed' => (int) $row['refresh_failed'] === 1];
+                'refreshFailed' => (int) $row['refresh_failed'] === 1,
+                'daysUntil' => $date === null ? null
+                    : (int) $midnight->diff(new DateTimeImmutable($date, $midnight->getTimezone()))->format('%r%a')];
         }
 
-        return ['records' => $records, 'total' => $total, 'page' => $page, 'lastPage' => $lastPage];
+        return ['records' => $records, 'total' => $total, 'page' => $page, 'lastPage' => $lastPage,
+            'reviewDay' => $today, 'deadlines' => $deadlines];
     }
 
-    /** @param 'due'|'missing'|'update-failed' $filter */
+    /** @param ExpiryView $filter */
     private static function where(PDO $pdo, string $filter): string
     {
         if ($filter === 'update-failed') {
@@ -103,13 +116,64 @@ final class DomainExpiryQueue
             default => throw new RuntimeException('Saved domain expiry dates cannot be verified on this database.'),
         };
 
-        return $filter === 'missing'
-            ? " AND NOT COALESCE(($valid), 0)"
-            : " AND d.expires_at < ? AND ($valid)";
+        return match ($filter) {
+            'missing' => " AND NOT COALESCE(($valid), 0)",
+            'due', 'passed' => " AND d.expires_at < ? AND ($valid)",
+            default => " AND d.expires_at >= ? AND d.expires_at < ? AND ($valid)",
+        };
     }
 
-    private static function cutoff(DateTimeImmutable $now): string
+    /**
+     * Use inclusive calendar days in UTC. A date-only value for the first
+     * excluded day sorts before that day's midnight timestamp in SQLite.
+     *
+     * @param ExpiryView $filter
+     * @return list<string>
+     */
+    private static function bounds(DateTimeImmutable $now, string $filter): array
     {
-        return $now->setTimezone(new DateTimeZone('UTC'))->modify('+31 days')->format('Y-m-d') . ' 00:00:00';
+        [$today, $tomorrow, $dayEight, $end] = self::boundaries($now);
+        return match ($filter) {
+            'due' => [$end],
+            'passed' => [$today],
+            'today' => [$today, $tomorrow],
+            'next-7-days' => [$tomorrow, $dayEight],
+            'days-8-30' => [$dayEight, $end],
+            'missing', 'update-failed' => [],
+        };
+    }
+
+    /** @return array{string,string,string,string} */
+    private static function boundaries(DateTimeImmutable $now): array
+    {
+        $utc = $now->setTimezone(new DateTimeZone('UTC'));
+        return [
+            $utc->format('Y-m-d'),
+            $utc->modify('+1 day')->format('Y-m-d'),
+            $utc->modify('+8 days')->format('Y-m-d'),
+            $utc->modify('+31 days')->format('Y-m-d'),
+        ];
+    }
+
+    /** Count all four intervals before pagination in one pass over the due queue.
+     * @return array<string,int>
+     */
+    private static function deadlines(PDO $pdo, DateTimeImmutable $now): array
+    {
+        $statement = $pdo->prepare("SELECT CASE
+            WHEN d.expires_at < ? THEN 'passed'
+            WHEN d.expires_at < ? THEN 'today'
+            WHEN d.expires_at < ? THEN 'next-7-days'
+            ELSE 'days-8-30' END AS window_name, COUNT(*) AS registrations "
+            . self::SCOPE . self::where($pdo, 'due') . ' GROUP BY window_name');
+        if ($statement === false || !$statement->execute(self::boundaries($now))) {
+            throw new RuntimeException('The saved domain expiry summary is unavailable.');
+        }
+
+        $counts = ['passed' => 0, 'today' => 0, 'next-7-days' => 0, 'days-8-30' => 0];
+        foreach ($statement->fetchAll(PDO::FETCH_KEY_PAIR) as $window => $count) {
+            $counts[(string) $window] = (int) $count;
+        }
+        return $counts;
     }
 }

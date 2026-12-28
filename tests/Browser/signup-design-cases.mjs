@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {registerSampleLayoutCases} from './design-layout-cases.mjs';
 import { registerShortlistCases } from './signup-design-shortlist-cases.mjs';
 import { registerComparisonCases } from './signup-design-comparison-cases.mjs';
@@ -7,6 +9,19 @@ import assert from 'node:assert/strict';
 const storageKey = 'sitecritter.start-design';
 const card = (page, key) => page.locator('[data-start-design="' + key + '"]');
 const keep = page => page.locator('[data-gallery-keep]:enabled');
+
+// The signup fixture ends at a synthetic dashboard. Serve the actual empty
+// account view there and leave signup, previews and catalog on their own routes.
+async function firstVisit(page, origin, mode = 'customer', websiteGuide = 'both') {
+    const fixture = fileURLToPath(new URL('./panel-sidebar-fixture.php', import.meta.url));
+    const {html} = JSON.parse(execFileSync(process.env.PHP_BINARY || 'php', [fixture], {
+        input: JSON.stringify({surface: 'dashboard', mode, websiteGuide}) + '\n', encoding: 'utf8',
+    }));
+    await page.route(origin + '/dashboard', route => {
+        assert.equal(route.request().method(), 'GET');
+        return route.fulfill({contentType: 'text/html', body: html});
+    });
+}
 
 export function registerPublicDesignCases({ environment, origin, register, noOverflow }) {
     registerShortlistCases({ environment, origin, register, noOverflow, storageKey });
@@ -172,6 +187,106 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
         assert.equal(await page.evaluate(k => sessionStorage.getItem(k), storageKey), null);
         assert.equal(await suggestion.isVisible(), false);
         await noOverflow(page);
+    });
+
+    test('First dashboard lets the new owner review a kept layout and return to the same plan', async t => {
+        const {page, requests} = await environment(t, {width: 320, theme: 'dark'});
+        await firstVisit(page, origin);
+        await page.goto(origin);
+        await card(page, 'flowers').press('Enter');
+        await keep(page).press('Enter');
+        await page.getByRole('link', {name: 'Choose Starter'}).press('Enter');
+        await page.waitForURL(origin + '/register?plan=22');
+        await register(page);
+        const catalog = origin + '/catalog?plan=22#plan-22';
+        await page.waitForURL(catalog);
+        const back = page.getByRole('link', {name: 'Back to dashboard'});
+        await back.press('Enter');
+        const welcome = page.locator('.site-dashboard-welcome');
+        const review = welcome.getByRole('button', {name: 'Review layout'});
+        const plans = welcome.getByRole('link', {name: 'Return to plan'});
+        assert.equal(await plans.getAttribute('href'), '/catalog?plan=22#plan-22');
+        assert.equal(await welcome.locator('form, [data-use-kept]').count(), 0);
+        assert.match(await welcome.innerText(), /Choose a plan with Builder/);
+        assert.doesNotMatch(await welcome.innerText(), /one you already own/);
+        await noOverflow(page);
+
+        await review.press('Enter');
+        const dialog = page.locator('.design-layout[open]');
+        const frame = dialog.locator('[data-screen][aria-busy=false] iframe:visible');
+        await frame.waitFor();
+        assert.equal(await frame.getAttribute('src'), origin + '/designs/flowers/preview');
+        assert.equal(await frame.contentFrame().locator('a[href], form, script').count(), 0);
+        await dialog.locator('[data-show-styles]').press('Enter');
+        await dialog.getByRole('button', {name: 'Midnight'}).press('Enter');
+        await dialog.locator('[data-keep]:enabled').press('Enter');
+        assert.ok(await review.evaluate(el => el === document.activeElement));
+        assert.equal(await welcome.locator('.kept-style').innerText(), 'Midnight style');
+        await page.locator('html').evaluate(el => el.style.fontSize = '200%');
+        await noOverflow(page);
+        await plans.press('Enter');
+        await page.waitForURL(catalog);
+        assert.equal(await page.locator('#plan-22[data-signup-choice] .kept-style').innerText(), 'Midnight style');
+        await back.press('Enter');
+        await welcome.getByRole('button', {name: 'Forget design'}).press('Space');
+        assert.ok(await plans.evaluate(el => el === document.activeElement));
+        assert.equal(await page.evaluate(k => sessionStorage.getItem(k), storageKey), null);
+        assert.equal(await review.isVisible(), false);
+        assert.doesNotMatch(await welcome.innerText(), /use this layout/);
+        assert.match(await welcome.innerText(), /one you already own/);
+        assert.deepEqual(requests.filter(r => r.method !== 'GET').map(r => r.path), ['/register']);
+        assert.doesNotMatch(JSON.stringify(requests.filter(r => !r.path.startsWith('/designs/'))), /flowers|ocean/);
+    });
+
+    test('First dashboard ignores unrelated plan hints and malformed tab data', async t => {
+        const {page} = await environment(t, {width: 1200});
+        await firstVisit(page, origin);
+        const dashboard = origin + '/dashboard';
+        await page.goto(dashboard);
+        await page.evaluate(k => sessionStorage.setItem(k, 'https://other.example.test/'), storageKey);
+        for (const referer of ['https://other.example.test/catalog?plan=22', origin + '/register?plan=22',
+            origin + '/catalog?plan=022', origin + '/catalog?plan=22&plan=23', origin + '/catalog?plan=12345678901234567890']) {
+            await page.goto(dashboard, {referer});
+            const welcome = page.locator('.site-dashboard-welcome');
+            assert.equal(await welcome.getByRole('link', {name: 'Browse plans'}).getAttribute('href'), '/catalog');
+            assert.equal(await welcome.locator('.kept-design').isVisible(), false);
+        }
+        await page.evaluate(k => sessionStorage.setItem(k, 'vinyl'), storageKey);
+        await page.goto(dashboard);
+        assert.ok(await page.locator('.site-dashboard-welcome .kept-design').isVisible());
+        assert.equal(await page.getByRole('link', {name: 'Browse plans'}).getAttribute('href'), '/catalog');
+        await noOverflow(page);
+    });
+
+    for (const visibility of ['existing', 'none', 'error']) test('First dashboard does not offer a kept Builder layout without a visible Builder plan: ' + visibility, async t => {
+        const {page} = await environment(t, {width: 320});
+        const unexpected = [];
+        page.on('pageerror', error => unexpected.push(error.message));
+        await firstVisit(page, origin, 'customer', visibility);
+        await page.addInitScript(k => sessionStorage.setItem(k, 'vinyl'), storageKey);
+        await page.goto(origin + '/dashboard');
+        const welcome = page.locator('.site-dashboard-welcome');
+        assert.equal(await welcome.locator('[data-design-memory], .welcome-layout').count(), 0);
+        assert.equal(await page.evaluate(k => sessionStorage.getItem(k), storageKey), 'vinyl');
+        if (visibility === 'existing') {
+            assert.match(await welcome.innerText(), /Review hosting options for a website you already own/);
+            assert.equal(await welcome.getByRole('link', {name: 'Browse plans'}).getAttribute('href'), '/catalog');
+        } else {
+            assert.equal(await welcome.getByRole('heading', {name: 'Your account is ready'}).count(), 1);
+            assert.equal(await welcome.getByRole('link', {name: 'Review account'}).getAttribute('href'), '/account');
+            assert.match(await welcome.innerText(), visibility === 'error' ? /couldn’t check website plans/ : /Website plans aren’t available/);
+        }
+        await noOverflow(page);
+        assert.deepEqual(unexpected, []);
+    });
+
+    for (const mode of ['preview', 'support']) test('First visit leaves tab picks out of ' + mode, async t => {
+        const {page} = await environment(t, {width: 320});
+        await firstVisit(page, origin, mode);
+        await page.addInitScript(k => sessionStorage.setItem(k, 'vinyl'), storageKey);
+        await page.goto(origin + '/dashboard', {referer: origin + '/catalog?plan=22'});
+        assert.equal(await page.locator('[data-design-memory], a[href*="plan=22"]').count(), 0);
+        assert.equal(await page.evaluate(k => sessionStorage.getItem(k), storageKey), 'vinyl');
     });
 
     test('Public design picker keeps the selected artwork and remains usable with large type and a short viewport', async t => {
