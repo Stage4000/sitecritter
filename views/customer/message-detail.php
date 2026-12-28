@@ -56,6 +56,7 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
 ?>
 <div class="site-workspace site-messages site-message-detail">
     <style>
+        .site-message-detail { container: message-detail / inline-size; }
         .site-message-detail .site-module-header > div:first-child { flex-basis: 21rem; }
         .site-message-detail .site-module-header { gap: .4rem 1rem; }
         .site-message-detail .site-module-header h1 { text-wrap: balance; }
@@ -109,6 +110,15 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         .site-message-detail .site-message-actions .site-message-review-options { flex: 1 1 100%; }
         .site-message-detail .site-message-actions .site-message-review-options button { flex: 0 1 auto; }
         .site-message-detail .site-message-queue-help { margin: 0; width: 100%; font-size: .875rem; color: var(--dash-muted); }
+        @container message-detail (max-width: 15rem) {
+            .site-message-detail .site-message-meta { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+            .site-message-detail .site-message-meta dd { margin-bottom: .65rem !important; }
+        }
+        @container message-detail (max-width: 9rem) {
+            .site-message-detail .site-message-reader,
+            .site-message-detail .site-message-delivery { margin-inline: -.25rem; padding-inline: .25rem; }
+            .site-product-panel .site-message-detail .site-message-reader .btn { padding-inline: .5rem; }
+        }
         @media (max-width: 35.99rem) {
             .site-message-detail .site-message-queue > nav,
             .site-message-detail .site-message-actions > *,

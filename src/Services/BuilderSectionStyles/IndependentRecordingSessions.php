@@ -46,12 +46,12 @@ final class IndependentRecordingSessions
 [data-builder-block][data-layout="section-pricing-recording-studio-booking-scope-panel"] :is(.builder-price-unit,.builder-price-value,.builder-price-features,.content-copy,h3){color:inherit;margin-block:0;max-width:none}
 [data-builder-block][data-layout="section-pricing-recording-studio-booking-scope-panel"] .builder-price-value{font-size:clamp(1.06rem,2.5cqi,1.75rem);line-height:1.21}
 [data-builder-block][data-layout="section-pricing-recording-studio-booking-scope-panel"] .builder-price-badge{justify-self:start;max-width:100%;white-space:normal;color:inherit;background:var(--rs-book);border:1px solid var(--rs-line);border-radius:0}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.72rem;width:100%;min-width:0;max-width:none;box-sizing:border-box;margin:0;padding:clamp(10px,3.25cqi,28px);background:var(--rs-book);color:inherit;border:1px solid var(--rs-line);border-block-start:4px double var(--rs-line);border-radius:0;box-shadow:none}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form{display:grid;grid-template-columns:minmax(0,1fr);gap:1.1rem;min-width:0;width:100%;max-width:none;box-sizing:border-box;margin:0;padding:clamp(.9rem,3cqi,2.5rem);background:var(--rs-book);color:inherit;border:0;border-block-start:1px dashed var(--rs-line);border-radius:0;box-shadow:none}
 [data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form :is(label,.small-note){width:auto;min-width:0;color:inherit;margin:0}
 [data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form label>span{color:inherit;font-weight:735}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form :is(input,textarea){width:100%;min-width:0;min-height:46px;box-sizing:border-box;padding:.55rem;border:1px solid var(--rs-line);border-radius:0;background:var(--rs-bg);color:var(--rs-ink)}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form :is(input,textarea){width:100%;min-width:0;min-height:46px;box-sizing:border-box;margin-block-start:.38rem;padding:.65rem;border:1px solid var(--rs-line);border-radius:.2rem;background:var(--rs-bg);color:var(--rs-ink)}
 [data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form textarea{min-height:8rem;resize:vertical}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form>button{justify-self:stretch;justify-content:center;border-block-end:4px double var(--rs-line)}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form>button{justify-self:stretch;justify-content:center;background:var(--rs-ink);color:var(--rs-bg);font-weight:700;padding:.82rem 1.4rem;border:0;border-radius:.2rem}
 [data-builder-block][data-layout="section-gallery-recording-studio-session-room-and-notes"]>.shell>.gallery-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:.59rem;margin:0;padding:.53rem;border:1px solid var(--rs-line);background:var(--rs-quiet)}
 [data-builder-block][data-layout="section-gallery-recording-studio-session-room-and-notes"] .gallery-grid>.gallery-card{padding:.37rem;border:1px solid var(--rs-line)}
 [data-builder-block][data-layout="section-testimonials-recording-studio-session-close-prompts"] .builder-structured-list.row{gap:.65rem}
@@ -61,13 +61,28 @@ final class IndependentRecordingSessions
 [data-builder-block][data-layout="section-testimonials-recording-studio-session-close-prompts"] blockquote{margin:0;padding:0;min-width:0;font-size:clamp(1.02rem,2.44cqi,1.64rem);line-height:1.42;font-weight:675}
 [data-builder-block][data-layout="section-testimonials-recording-studio-session-close-prompts"] blockquote p{margin:0}
 [data-builder-block][data-layout="section-testimonials-recording-studio-session-close-prompts"] figcaption{display:grid;gap:.21rem;color:inherit;padding-block-start:.54rem;border-block-start:1px solid var(--rs-line)}
-[data-builder-block]:is([data-layout="section-features-recording-studio-take-notes-shortlist"],[data-layout="section-features-recording-studio-shared-listen-notes"]) .feature-list.row{gap:1px;list-style:none;background:var(--rs-line);border:1px solid var(--rs-line)}
+[data-builder-block][data-layout="section-features-recording-studio-take-notes-shortlist"] .feature-list.row{gap:1px;list-style:none;background:var(--rs-line);border:1px solid var(--rs-line)}
 [data-builder-block]:is([data-layout="section-features-recording-studio-take-notes-shortlist"],[data-layout="section-features-recording-studio-shared-listen-notes"]) .feature-list>li{display:block;line-height:1.55}
 [data-builder-block]:is([data-layout="section-content-recording-studio-session-start-window"],[data-layout="section-content-recording-studio-voice-session-guidance"]) .builder-block-copy{gap:clamp(.56rem,2.6cqi,1.74rem);border:1px solid var(--rs-line)}
 [data-builder-block]:is([data-layout="section-content-recording-studio-session-start-window"],[data-layout="section-content-recording-studio-voice-session-guidance"]) .builder-reading-after{padding:.63rem;max-width:none;border-block:4px double var(--rs-line);background:var(--rs-quiet)}
 [data-builder-block][data-layout="section-content-recording-studio-session-start-window"] .builder-block-copy h2{border-inline-end:5px solid var(--rs-line);padding-inline-end:.55rem}
-[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row{gap:1px;padding:1px;background:var(--rs-line)}
-[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list>li:first-child{background:var(--rs-quiet);border-inline-start:5px solid var(--rs-line)}
+/* Studio programme. The rule, cue and disc are decorative. Values and labels stay in reading order. */
+[data-builder-block]:is([data-layout="section-facts-recording-studio-session-start-keys"],[data-layout="section-features-recording-studio-shared-listen-notes"],[data-layout="section-form-recording-studio-session-request-brief"]):not([data-tone="tint"]):not([data-tone="dark"]){--rs-bg:#f8f3e9;--rs-book:#fffdf8;--rs-ink:#192922;--rs-line:#82624d;--rs-quiet:#ede3d0;--rs-cue:#ad3b16}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] h2{display:flex;align-items:center;gap:.45em;text-wrap:balance}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] h2::after{content:"";flex:1 0 0;block-size:.4em;background:repeating-linear-gradient(to right,var(--rs-cue,var(--rs-line)) 0 2px,transparent 2px 7px)}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row{gap:0;list-style:none;border-block:1px solid var(--rs-line);padding-block:.6rem}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li{display:grid;align-items:baseline;gap:.4rem 1.25rem;padding:1rem 0;background:transparent}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li+li{border-block-start:1px solid color-mix(in srgb,var(--rs-line) 38%,transparent)}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li strong{font-size:clamp(1.55rem,3.25cqi,2.9rem);line-height:1.1;letter-spacing:-.04em;color:var(--rs-cue,var(--rs-ink));font-variant-numeric:tabular-nums;margin:0}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li span{line-height:1.48}
+[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] .feature-list.row{list-style:none;counter-reset:cue;gap:0;border-block-end:1px solid var(--rs-line)}
+[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] .feature-list.row>li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:clamp(.7rem,3cqi,1.35rem);counter-increment:cue;background:transparent;border-block-start:1px solid var(--rs-line);padding:clamp(.95rem,2.2cqi,1.6rem) 0;line-height:1.6;overflow-wrap:anywhere}
+[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] .feature-list.row>li::before{content:counter(cue,decimal-leading-zero) / "";font-variant-numeric:tabular-nums;color:var(--rs-cue,var(--rs-ink));font-weight:750;letter-spacing:.04em}
+[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] h2{text-wrap:balance}
+[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"]:has(+ [data-builder-block][data-layout="section-form-recording-studio-session-request-brief"]){padding-block-end:0}
+@container recording-studios (min-width:32em) and (max-width:46.99em){
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+}
 [data-builder-block][data-layout="section-cta-recording-studio-availability-question"]>.shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.47rem}
 [data-builder-block][data-layout="section-cta-recording-studio-availability-question"]>.shell>.builder-block-copy{display:contents}
 [data-builder-block][data-layout="section-cta-recording-studio-availability-question"] h2{margin:0;padding:.64rem;border-block:5px double var(--rs-line);background:var(--rs-book)}
@@ -84,10 +99,11 @@ final class IndependentRecordingSessions
 [data-builder-block][data-layout="section-process-session-recording-start-to-handoff"] .builder-structured-list>.builder-entry:nth-child(2){background:var(--rs-quiet)}
 [data-builder-block][data-layout="section-features-recording-studio-take-notes-shortlist"] .feature-list>li:first-child{border-block-start:5px double var(--rs-line)}
 [data-builder-block][data-layout="section-features-recording-studio-take-notes-shortlist"] .feature-list>li:nth-child(4){border-inline-end:5px solid var(--rs-line);background:var(--rs-quiet)}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"]>.shell>.contact-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.62rem;min-width:0;width:100%;max-width:none;padding:0}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"]>.shell>.contact-shell>div{padding:.66rem;border-inline-start:5px solid var(--rs-line);background:var(--rs-quiet);min-width:0}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form{border-block-start:1px solid var(--rs-line)}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form>button{justify-self:start}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"]>.shell>.contact-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-width:0;width:100%;max-width:none;padding:0;background:var(--rs-quiet);border-block-start:.32rem solid var(--rs-cue,var(--rs-line))}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"]>.shell>.contact-shell>div{min-width:0;padding:clamp(.9rem,3cqi,2.5rem)}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-shell h2{font-size:var(--sc-text-heading-size,clamp(1.6rem,3.6cqi,3.15rem));margin-block-end:1rem;text-wrap:balance}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form>button:hover{text-decoration:underline;text-underline-offset:.23em}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-shell .small-note{color:inherit}
 [data-builder-block][data-layout="section-gallery-recording-studio-session-room-and-notes"]>.shell>.gallery-grid{padding:.53rem;border-block:5px double var(--rs-line)}
 [data-builder-block][data-layout="section-gallery-recording-studio-session-room-and-notes"] .gallery-grid>.gallery-card:first-child{border:3px double var(--rs-line);background:var(--rs-bg)}
 [data-builder-block][data-layout="section-testimonials-recording-studio-session-close-prompts"] .builder-structured-list>.builder-entry{border:1px solid var(--rs-line)}
@@ -96,8 +112,6 @@ final class IndependentRecordingSessions
 [data-builder-block][data-layout="section-facts-recording-studio-delivery-file-checklist"] .builder-fact-list.row{gap:.49rem}
 [data-builder-block][data-layout="section-facts-recording-studio-delivery-file-checklist"] .builder-fact-list>li{border:1px solid var(--rs-line)}
 [data-builder-block][data-layout="section-facts-recording-studio-delivery-file-checklist"] .builder-fact-list>li:nth-child(4){background:var(--rs-quiet);border-inline-end:5px solid var(--rs-line)}
-[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] .feature-list>li:nth-child(3){border-inline-start:5px solid var(--rs-line)}
-[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] .feature-list>li:nth-child(4){border-inline-end:5px solid var(--rs-line);background:var(--rs-quiet)}
 [data-builder-block][data-layout="section-faq-recording-studio-cancel-and-reschedule"] .builder-faq-entries.row{padding:.47rem;border:1px solid var(--rs-line);background:var(--rs-quiet)}
 [data-builder-block][data-layout="section-faq-recording-studio-cancel-and-reschedule"] .builder-faq-entries>details:nth-child(2){border-inline-start:5px solid var(--rs-line)}
 [data-builder-block][data-layout="section-cards-studio-session-prep-and-followup-resources"] .builder-structured-list>.builder-entry{border:1px solid var(--rs-line)}
@@ -108,9 +122,12 @@ final class IndependentRecordingSessions
 [data-builder-block][data-layout="section-content-recording-studio-session-start-window"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/1/span 2/2;max-width:36rem;align-self:center;justify-self:center;margin:0}
 [data-builder-block][data-layout="section-content-recording-studio-session-start-window"] .builder-reading-before{grid-area:2/2}
 [data-builder-block][data-layout="section-content-recording-studio-session-start-window"] .builder-reading-after{grid-area:3/1/4/-1}
-[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list>li:last-child:nth-child(even){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.6rem;align-items:baseline}
-[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list>li:first-child{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.6rem;align-items:baseline}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:2rem}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row:has(>li:nth-child(2):last-child,>li:nth-child(5):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li{align-content:start;gap:.8rem;padding-block:1.5rem}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li+li{border-block-start:0}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li:last-child:is(:only-child,:nth-child(4),:nth-child(5)){grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:1rem;padding:1.2rem 1.5rem;background:var(--rs-quiet)}
+[data-builder-block][data-layout="section-facts-recording-studio-session-start-keys"] .builder-fact-list.row>li:last-child:is(:only-child,:nth-child(4),:nth-child(5)) strong{color:inherit}
 [data-builder-block][data-layout="section-cta-recording-studio-availability-question"]>.shell{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-cta-recording-studio-availability-question"] h2{grid-column:1/-1}
 [data-builder-block][data-layout="section-cta-recording-studio-availability-question"]>.shell .content-copy{grid-area:2/1}
@@ -138,8 +155,9 @@ final class IndependentRecordingSessions
 [data-builder-block][data-layout="section-features-recording-studio-take-notes-shortlist"] .feature-list>li:nth-child(2){grid-column:span 4}
 [data-builder-block][data-layout="section-features-recording-studio-take-notes-shortlist"] .feature-list>li:nth-child(3){grid-column:span 8}
 [data-builder-block][data-layout="section-features-recording-studio-take-notes-shortlist"] .feature-list>li:nth-child(4){grid-column:5/-1}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"]>.shell>.contact-shell{grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start}
-[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"]>.shell>.contact-shell{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:stretch}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form{grid-template-columns:repeat(2,minmax(0,1fr));border-block-start:0;border-inline-start:1px dashed var(--rs-line);align-content:start}
+[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form>button{justify-self:start}
 [data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form>label:has(textarea),[data-builder-block][data-layout="section-form-recording-studio-session-request-brief"] .contact-form>:is(button,.small-note){grid-column:1/-1}
 [data-builder-block][data-layout="section-gallery-recording-studio-session-room-and-notes"]>.shell>.gallery-grid:has(>.gallery-card:nth-child(5)){grid-template-columns:repeat(12,minmax(0,1fr));align-items:center}
 [data-builder-block][data-layout="section-gallery-recording-studio-session-room-and-notes"] .gallery-grid:has(>.gallery-card:nth-child(5))>.gallery-card{grid-column:span 4}
@@ -159,8 +177,8 @@ final class IndependentRecordingSessions
 [data-builder-block][data-layout="section-facts-recording-studio-delivery-file-checklist"] .builder-fact-list>li:nth-child(3){grid-column:span 4}
 [data-builder-block][data-layout="section-facts-recording-studio-delivery-file-checklist"] .builder-fact-list>li:nth-child(4){grid-column:span 8}
 [data-builder-block][data-layout="section-facts-recording-studio-delivery-file-checklist"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.6rem;align-items:baseline}
-[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
+[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(1.6rem,5cqi,4rem);align-items:start}
+[data-builder-block][data-layout="section-features-recording-studio-shared-listen-notes"] h2::after{content:"";display:block;margin-block-start:.65em;width:min(100%,2.6em);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--rs-bg) 0 3%,var(--rs-cue,var(--rs-line)) 3.5% 25%,transparent 25.5%),repeating-radial-gradient(circle,var(--rs-ink) 0 6px,var(--rs-line) 6px 7px)}
 [data-builder-block][data-layout="section-faq-recording-studio-cancel-and-reschedule"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start;gap:.84rem}
 [data-builder-block][data-layout="section-faq-recording-studio-cancel-and-reschedule"]>.shell>h2{border-block:5px double var(--rs-line);padding-block:.56rem}
 [data-builder-block][data-layout="section-faq-recording-studio-cancel-and-reschedule"] .builder-faq-entries>details:nth-child(2){width:87%;margin-inline:auto}

@@ -640,4 +640,15 @@
         .page-designs .design-content h3 { font-size: 1rem; }
         .page-designs .design-content a { padding-inline: 6px; }
     }
+    /* The catalog is nested inside Site tools. Keep the font names and
+       paging labels whole when enlarged text leaves a narrow card. */
+    #builder-font-picker { container: font-picker / inline-size; }
+    @media (max-width: 767.98px) {
+        .site-builder-overview .builder-tools-panel #builder-font-picker {
+            padding-inline: min(.65rem, max(8px, calc((100% - 6rem) / 2))) !important;
+        }
+    }
+    @container font-picker (max-width: 6rem) {
+        #builder-font-picker .btn { padding-inline: .25rem; }
+    }
 </style>

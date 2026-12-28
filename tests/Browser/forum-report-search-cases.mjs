@@ -80,7 +80,7 @@ export function registerForumReportSearchCases({test, assert, environment, keybo
             }})).status,303);
         }
         const reports=origin+root+'/reports';
-        await page.goto(reports);
+        await page.goto(reports+'?category=1&sort=oldest');
         const search=page.getByRole('searchbox',{name:'Search thread titles or report reasons',exact:true});
         await search.fill('#1');
         await keyboard(page,page.getByRole('button',{name:'Search reports',exact:true}));
@@ -93,12 +93,17 @@ export function registerForumReportSearchCases({test, assert, environment, keybo
         await page.waitForURL(url=>url.pathname.endsWith('/reports/1'));
         await page.getByText(/Report #1 · Reported/).waitFor();
         await keyboard(page,page.getByRole('link',{name:'Back to owner reports',exact:true}));
-        await page.waitForURL(reports+'?q=%231');
+        await page.waitForURL(url=>url.pathname===root+'/reports'&&url.searchParams.get('q')==='#1');
         await keyboard(page,page.getByRole('link',{name:'Resolved reports',exact:true}));
-        await page.getByText(/No report with that reference matches this view/).waitFor();
+        const noMatch=page.getByRole('region',{name:'No matching reports',exact:true});
+        await noMatch.getByText(/No report with that reference matches this view/).waitFor();
         assert.equal(await search.inputValue(),'#1');
-        await keyboard(page,page.getByRole('link',{name:'Open reports',exact:true}));
+        const allCategories=noMatch.getByRole('link',{name:'Look for this reference in all categories',exact:true});
+        const allUrl=new URL(await allCategories.getAttribute('href'),origin);
+        assert.deepEqual(Object.fromEntries(allUrl.searchParams),{state:'resolved',q:'#1',sort:'oldest'});
+        await keyboard(page,noMatch.getByRole('link',{name:'Check open reports for this reference',exact:true}));
         await link.waitFor();
+        assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),{category:'1',q:'#1',sort:'oldest'});
         assert.equal((await fixture({path:root+'/reports?q=%231',customer:2})).status,404);
         await fits(page);
     });

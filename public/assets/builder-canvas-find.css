@@ -100,6 +100,40 @@
 }
 .visual-find .find-fields .studio-label { font-size: .85rem; }
 .visual-find .find-fields :is([type=search],[type=text]) { width: 100%; font-size: .94rem; }
+.visual-find .find-scope {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+.visual-find .find-scope select {
+    flex: 1 1 7rem;
+    min-width: 0;
+    min-height: 44px;
+    max-width: 100%;
+    border: var(--canvas-rule);
+    border-radius: .55rem;
+    padding-inline: .6rem;
+    background-color: var(--studio-surface);
+    color: var(--studio-ink);
+    text-overflow: ellipsis;
+    font-size: .9rem;
+}
+.visual-find .find-scope [data-filtered] {
+    border-color: currentColor;
+    background-color: var(--canvas-glow);
+    color: var(--studio-accent);
+    font-weight: 600;
+}
+.visual-find .find-scope option { color: var(--studio-ink); background: var(--studio-surface); }
+.visual-find .find-scope [data-find-reset] { color: var(--studio-accent); }
+@container page-find (max-width: 52rem) {
+    .visual-find .find-scope select { font-size: max(1rem,16px); }
+}
+@container page-find (max-width: 22rem) {
+    .visual-find .find-scope select { padding-inline: .25rem; }
+}
 .visual-find .find-options {
     display: grid;
     grid-template-columns: repeat(auto-fit,minmax(min(100%,9.65rem),1fr));
@@ -288,7 +322,7 @@
     .visual-find .find-header h2 { font-size: 1rem; }
     .visual-find .find-footer p { flex-basis: 100%; font-size: .79rem; }
     .visual-find .find-footer button { flex: 1; white-space: normal; font-size: .82rem; }
-    .visual-find .find-options { display: flex; flex-wrap: wrap; column-gap: .85rem; }
+    .visual-find .find-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .visual-find .find-toolbar { font-size: .8rem; }
     .visual-find [data-find-width] { display: none; }
 }
@@ -298,6 +332,7 @@
     .visual-find .find-toolbar button { padding-inline: .22rem; min-width: 36px; }
 }
 @container page-find (max-width: 17rem) {
+    .visual-find .find-options { grid-template-columns: minmax(0, 1fr); }
     .visual-find .find-header { flex-wrap: wrap; }
     .visual-find .find-header h2 { flex-basis: 100%; }
     .visual-find .find-count { flex-wrap: wrap; position: static; }

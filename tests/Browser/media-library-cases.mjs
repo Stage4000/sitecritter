@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
 import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
 import {environment, fits, png, webp} from './media-workspace-environment.mjs';
 
@@ -67,6 +68,46 @@ for (const [width, colorScheme] of [[320, 'dark'], [1440, 'light']]) {
     });
 }
 
+for (const [width, colorScheme] of [[320, 'dark'], [1440, 'light']]) {
+    test('Photo inspector downloads the exact displayed saved image at '+width+'px', {timeout:45000}, async t => {
+        const {page, context, control, origin, upload} = await environment(t,{viewport:{width,height:950},colorScheme,acceptDownloads:true});
+        assert.equal((await upload({name:'Lake.webp',mimeType:'image/webp',bytes:webp})).status(),303);
+        const first=(await control({op:'state'})).assets[0];
+        assert.equal((await upload({name:'Garden.webp',mimeType:'image/webp',bytes:webp})).status(),303);
+        const before=await control({op:'state'});
+        const second=before.assets.find(asset=>asset.id!==first.id);
+        await page.goto(origin+library);
+        await link(page,'Preview image: Garden.webp').press('Enter');
+        const dialog=preview(page);
+        const download=link(dialog,'Download image');
+        assert.equal(await download.getAttribute('href'),origin+library+'/'+second.id+'/image?download=1');
+        assert.ok((await download.boundingBox()).height>=44);
+        await download.focus();
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await dialog.locator('h2').innerText(),'Lake.webp');
+        assert.equal(await download.getAttribute('href'),origin+library+'/'+first.id+'/image?download=1');
+        assert.equal(await download.evaluate(el=>el===document.activeElement),true);
+        const [file]=await Promise.all([page.waitForEvent('download'),download.press('Enter')]);
+        try {
+            assert.equal(file.suggestedFilename(),'Site image - Lake.webp');
+            assert.deepEqual(readFileSync(await file.path()),webp);
+        } finally { await file.delete(); }
+        assert.ok(await dialog.isVisible());
+        assert.equal(await dialog.locator('h2').innerText(),'Lake.webp');
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+        assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(el=>el===document.activeElement,await link(page,'Preview image: Lake.webp').elementHandle());
+        assert.deepEqual(await control({op:'state'}),before);
+        for(const mode of ['?pick=1','?native_product=1']){
+            await page.goto(origin+library+mode);
+            await link(page,'Preview image: Garden.webp').press('Enter');
+            assert.equal(await preview(page).getByRole('link',{name:'Download image'}).count(),0);
+        }
+    });
+}
+
 test('Photo inspector hands an older reused image back to Builder without touching the draft until save', {timeout: 45000}, async t => {
     const {page, context, control, origin, upload} = await environment(t);
     assert.equal((await upload({name: 'Lodge.png', description: 'Rooms overlooking the lake.'})).status(), 303);
@@ -111,6 +152,10 @@ test('Photo inspector hands an older reused image back to Builder without touchi
     assert.deepEqual(await control({op: 'state'}), before, 'neither reuse nor selection writes to the website');
     await link(picker, 'Show all images').press('Enter');
     await picker.locator('.media-card').nth(23).waitFor();
+    // The native fragment targets the navigation; the deferred picker enhancement
+    // deliberately focuses its first page link without replacing the request token.
+    await picker.waitForLoadState('load');
+    await picker.waitForFunction(() => typeof window.SiteCritterMediaPicker?.open === 'function');
     await link(picker, 'Skip to image pages').press('Enter');
     assert.equal(await link(picker, 'Older images').evaluate(el => el === document.activeElement), true);
     assert.equal(new URL(picker.url()).hash, request);

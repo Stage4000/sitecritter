@@ -24,7 +24,7 @@ if (PHP_SAPI === 'cli-server') {
     }
     $app = WebsiteMediaFixture::open($root, $origin);
     $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
-    array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'media-batch-upload.js', 'builder-canvas-media-source.js', 'media-descriptions.css');
+    array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'media-batch-upload.js', 'builder-canvas-media-source.js', 'media-descriptions.css', 'media-descriptions-edit.js');
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
         header('Content-Type: image/webp');
         readfile(dirname(__DIR__, 2) . '/public' . $path);
@@ -349,8 +349,11 @@ try {
                 if (!(int)$page) { throw new RuntimeException('Synthetic download fixture homepage missing.'); }
                 if (($command['addForm'] ?? false) === true) {
                     $pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?')->execute([
-                        json_encode(['version'=>2,'sections'=>[['type'=>'form','enabled'=>true,
-                            'heading'=>'Synthetic form text must not appear in download recovery']]],JSON_THROW_ON_ERROR),
+                        json_encode(['version'=>2,'sections'=>[
+                            ['type'=>'features','heading'=>'Synthetic preceding features','items'=>['One']],
+                            ['type'=>'content','heading'=>'Synthetic preceding content'],
+                            ['type'=>'form','enabled'=>true,'heading'=>'Synthetic form text must not appear in download recovery'],
+                        ]],JSON_THROW_ON_ERROR),
                         (int)$page,
                     ]);
                 }

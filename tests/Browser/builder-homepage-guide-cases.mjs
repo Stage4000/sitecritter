@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {homepageEntryCases} from './homepage-setup-entry-cases.mjs';
 import {publish, registerBuilderOwner} from './builder-starter-journey.mjs';
 
 const headline = 'Saturday letters & pastry';
@@ -19,6 +20,7 @@ async function checkLayout(guide) {
 }
 
 export function homepageGuideCases({getBrowser, root, origin}) {
+    homepageEntryCases({getBrowser, root, origin});
     for (const [width, colorScheme] of [[320, 'dark'], [768, 'light'], [1200, 'light']]) {
         test('Homepage guide keeps a mixed design from registration to checked output at ' + width, {timeout: 60000}, async t => {
             const {page, call, base} = await registerBuilderOwner(t, getBrowser(), root, origin, 'Mill Studio');
@@ -144,9 +146,21 @@ export function homepageGuideCases({getBrowser, root, origin}) {
         assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), true);
         await guide.locator('[data-next]').press('Enter');
         await checkLayout(guide);
+        // The native close event runs after close() changes open, and before
+        // the guide's cleanup listener removes beforeunload and the dialog.
+        // Discarding edits must immediately unblock navigation in that interval.
+        await page.evaluate(() => {
+            const actual = document.querySelector('dialog.homepage-guide');
+            actual.addEventListener('close', () => {
+                window.guideDiscardUnblocked = !actual.open && actual.isConnected
+                    && window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+            }, {capture: true, once: true});
+        });
         page.once('dialog', prompt => prompt.accept());
         await page.keyboard.press('Escape');
-        await guide.waitFor({state: 'detached'});
+        await page.locator('dialog.homepage-guide').waitFor({state: 'detached'});
+        assert.equal(await page.evaluate(() => window.guideDiscardUnblocked), true,
+            'confirmed discard unblocks navigation before native close cleanup');
         assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), true);
     });
 

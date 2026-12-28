@@ -19,18 +19,19 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-selection-list.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-try.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-place.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=4">
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=4">
     <link rel="stylesheet" href="/assets/builder-canvas-media.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-style-match.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=contact-retry-focus-3">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-setting-index.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=4">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=2">

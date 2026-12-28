@@ -224,11 +224,28 @@ html:has(.health-phone:modal) { overflow: hidden; }
         toggle.textContent = expanded ? 'Hide QR code' : 'Show QR code';
     }
     toggle.addEventListener('click', () => expandCode(toggle.getAttribute('aria-expanded') !== 'true'));
+    // Wide containers show the code directly. Only recover a focused compact
+    // disclosure that disappeared, not an unrelated or explicitly blurred control.
+    const shown = control => control.getClientRects().length > 0;
+    let toggleFocused = false;
+    dialog.addEventListener('focusin', event => { toggleFocused = event.target === toggle; });
+    toggle.addEventListener('focusout', event => {
+        if (event.relatedTarget || shown(toggle)) toggleFocused = false;
+    });
+    function recoverToggleFocus() {
+        if (!dialog.open || !document.hasFocus() || shown(toggle) || !shown(copy)) return;
+        if (document.activeElement === toggle || (document.activeElement === document.body && toggleFocused)) {
+            copy.focus({preventScroll: true});
+        }
+    }
+    if (window.ResizeObserver) new ResizeObserver(recoverToggleFocus).observe(toggle);
+    else window.addEventListener('resize', recoverToggleFocus);
     let visit;
 
     function reset() {
         visit?.abort();
         visit = null;
+        toggleFocused = false;
         retry.hidden = ready.hidden = scan.hidden = toggle.hidden = true;
         expandCode(false);
         notice.classList.remove('visually-hidden');
@@ -306,9 +323,13 @@ html:has(.health-phone:modal) { overflow: hidden; }
             if (visit === current) feedback.textContent = 'Address copied.';
         } catch {
             if (visit !== current || !dialog.open) return;
-            feedback.textContent = 'Use your device’s Copy command to copy the address.';
-            link.focus();
-            window.getSelection()?.selectAllChildren(link);
+            if (document.activeElement === copy) {
+                feedback.textContent = 'Use your device’s Copy command to copy the address.';
+                link.focus();
+                window.getSelection()?.selectAllChildren(link);
+            } else {
+                feedback.textContent = 'Select the address and use your device’s Copy command.';
+            }
         } finally {
             if (visit === current) copy.removeAttribute('aria-busy');
         }

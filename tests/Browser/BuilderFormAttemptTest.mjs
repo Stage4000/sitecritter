@@ -76,7 +76,10 @@ test('Choice questions fit the saved preview and checked contact layouts without
         {cwd: root, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024}));
     const read = fixtureDocumentReader(styles);
     const designs = new Set(cases.map(item => item.id));
-    assert.ok(designs.size >= 7);
+    const writingLayouts = new Set(['section-form-property-enquiry-workbench', 'section-form-delivery-brief-desk',
+        'section-form-handling-preface', 'section-form-service-case-folio']);
+    for (const id of writingLayouts) assert.ok(designs.has(id), id);
+    assert.ok(designs.size >= 11);
     assert.equal(cases.length, designs.size * 2);
     const browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || undefined, args: ['--no-sandbox']});
     try {
@@ -104,12 +107,26 @@ test('Choice questions fit the saved preview and checked contact layouts without
                 }
                 for (const [width, scale] of [[1200, 100], [768, 100], [320, 100], [320, 200]]) {
                     await page.setViewportSize({width, height: 800});
-                    const errors = await form.evaluate((el, zoom) => {
+                    const errors = await form.evaluate((el, {zoom, checkWritingArea}) => {
                         document.documentElement.style.fontSize = zoom + '%';
                         const result = [];
                         if (document.documentElement.scrollWidth > innerWidth + 1) result.push('document overflow');
                         const rows = [...el.querySelectorAll(':scope > :is(label,fieldset,.small-note,button)')];
                         const answers = [...el.querySelectorAll('.contact-choice label')];
+                        // A question puts the form back into normal flow. It must
+                        // occupy the writing area, not a single name-input track.
+                        if (checkWritingArea) {
+                            const shell = el.closest('.contact-shell').getBoundingClientRect();
+                            const form = el.getBoundingClientRect();
+                            if (form.width < shell.width * .6 || Math.abs(form.right - shell.right) > 1) {
+                                result.push('unused contact area ' + Math.round(form.width) + '/' + Math.round(shell.width));
+                            }
+                            for (let i = 1; i < rows.length; i++) {
+                                if (rows[i].getBoundingClientRect().top + 1 < rows[i - 1].getBoundingClientRect().top) {
+                                    result.push('out of reading order ' + i);
+                                }
+                            }
+                        }
                         // Dark themes can override just the legend while the fieldset stays light.
                         function luminance(color) {
                             return color.match(/[\d.]+/g).slice(0, 3).reduce((sum, channel, index) => {
@@ -135,7 +152,7 @@ test('Choice questions fit the saved preview and checked contact layouts without
                             });
                         }
                         return result;
-                    }, scale);
+                    }, {zoom: scale, checkWritingArea: writingLayouts.has(item.id)});
                     if (errors.length) issues.push([item.id, item.phone, mode, width, scale, errors]);
                     checked++;
                 }
