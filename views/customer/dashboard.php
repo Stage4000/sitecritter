@@ -29,6 +29,7 @@ if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope inst
 ?><?php
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardWebsiteFilter;
+use App\Services\SiteHealthChecklist;
 
 $inCustomerSupport = !empty($inCustomerSupport);
 $canOrder = !$inCustomerSupport || !empty($support_ordering_enabled);
@@ -72,9 +73,10 @@ $websiteFilterUrl = static function (string $value, bool $keepSearch = true) use
     $query = $invoiceParams + ($keepSearch ? $serviceSearchParams : []) + ($value === '' ? [] : ['website_status'=>$value]);
     return '/dashboard' . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986)) . '#websites';
 };
+$siteHealth = new SiteHealthChecklist();
 $matchesService = static fn (array $service): bool => DashboardServiceSearch::matches($service, $serviceSearch)
     && ($websiteStatus === '' || ($service['service_type'] ?? '') !== 'website_hosting'
-        || DashboardWebsiteFilter::bucket($service['status'] ?? null) === $websiteStatus);
+        || DashboardWebsiteFilter::bucket($siteHealth->displayStatus($service)) === $websiteStatus);
 $visibleWebsites = array_filter($websiteServices, $matchesService);
 $directOwner = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession();
 $waitingSites = $directOwner ? ($workQueues['sites'] ?? []) : [];
@@ -83,7 +85,7 @@ $matchedServiceCount = count(array_filter($services, $matchesService));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
 $websiteCounts = ['active'=>0, 'setup'=>0, 'attention'=>0];
 foreach ($websiteServices as $websiteService) {
-    $bucket = DashboardWebsiteFilter::bucket($websiteService['status'] ?? null);
+    $bucket = DashboardWebsiteFilter::bucket($siteHealth->displayStatus($websiteService));
     if ($bucket !== '') { $websiteCounts[$bucket]++; }
 }
 $activeWebsiteCount = $websiteCounts['active'];
@@ -292,7 +294,8 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                 $serviceBase = ($inCustomerSupport ? '/support/services/' : '/services/') . $serviceId;
                                 $type = (string) ($service['service_type'] ?? '');
                                 $status = (string) ($service['status'] ?? '');
-                                $serviceStatusLabel = match ($status) {
+                                $displayStatus = $siteHealth->displayStatus($service);
+                                $serviceStatusLabel = match ($displayStatus) {
                                     'pending' => 'Order pending',
                                     'awaiting_payment' => 'Payment needed',
                                     'queued' => 'Setup queued',
@@ -301,7 +304,8 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                     'suspending' => 'Pausing access',
                                     'suspended' => 'Access paused',
                                     'reactivating' => 'Restoring access',
-                                    'failed' => 'Needs attention',
+                                    'failed', 'provisioning_failed', 'activation_failed' => 'Needs attention',
+                                    'on_hold' => 'On hold',
                                     default => ucfirst(str_replace('_', ' ', $status)),
                                 };
                                 $hasWebsite = $type === 'website_hosting' && is_array($service['website'] ?? null);
@@ -321,11 +325,11 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                         <p class="text-muted small mb-1"><?= e($service['product_name']) ?> · <?= e($service['plan_name']) ?> · Service #<?= $serviceId ?></p>
                                         <h4 class="h6 mb-1" id="dashboard-service-<?= $serviceId ?>" tabindex="-1"><?= e((string) ($service['name'] ?? $service['product_name'])) ?></h4>
                                     </div>
-                                    <span class="<?= e(status_class($status)) ?>"><?= e($serviceStatusLabel) ?></span>
+                                    <span class="<?= e(status_class($siteHealth->websiteSetupFailed($service) ? 'failed' : $displayStatus)) ?>"><?= e($serviceStatusLabel) ?></span>
                                 </div>
                                 <?php if ($inCustomerSupport): ?>
                                     <?php if ($canOrder): ?>
-                                        <p class="assist-step"><?= e(match ($status) {
+                                        <p class="assist-step"><?= e(match ($displayStatus) {
                                             'failed', 'activation_failed', 'provisioning_failed' => 'Setup needs review. Check the saved status before trying again.',
                                             'on_hold', 'suspended', 'suspending' => 'Check why access is paused before making changes.',
                                             'awaiting_payment' => 'Review the invoice status before continuing setup.',
@@ -381,8 +385,12 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                     <?php endif; ?>
                                     <div class="small text-muted">Billing: <?= e(ucfirst(str_replace('_', ' ', (string) $service['billing_status']))) ?></div>
                                     <div class="site-dashboard-service-actions">
-                                        <?php if ($builderAvailable && $hasWebsite): ?>
+                                        <?php if ($type === 'website_hosting' && $displayStatus === 'on_hold'): ?>
+                                            <a class="btn btn-primary" href="<?= e($serviceBase . '#service-hold') ?>">Review hold</a>
+                                        <?php elseif ($builderAvailable && $hasWebsite): ?>
                                             <a class="btn btn-primary" href="<?= e($serviceBase . '#site-content-hub-heading') ?>">Manage content</a>
+                                        <?php endif; ?>
+                                        <?php if ($builderAvailable && $hasWebsite): ?>
                                             <a class="btn btn-outline-secondary" href="<?= e($serviceBase . '/builder') ?>">Edit design</a>
                                         <?php elseif ($type === 'email_service' && $status === 'active'): ?>
                                             <a class="btn btn-primary" href="<?= e($serviceBase . '#business-email') ?>">Manage email</a>
@@ -463,12 +471,24 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                             <div class="site-dashboard-service-list">
                             <?php if ($websiteServices && !$visibleWebsites): ?><p class="text-muted mb-2">No matching websites to show connected domains for.</p><?php endif; ?>
                             <?php foreach ($visibleWebsites as $websiteService): ?>
-                                <?php $destination = '/services/' . (int) $websiteService['id']; ?>
-                                <article class="site-dashboard-service">
-                                    <h4 class="h6" tabindex="-1" id="service-domains-<?= (int) $websiteService['id'] ?>"><?= e((string) ($websiteService['name'] ?? $websiteService['product_name'])) ?></h4>
-                                    <?php $hasAttachedDomain = !empty($websiteService['dashboard_domains']); ?>
+                                <?php
+                                    $destination = '/services/' . (int) $websiteService['id'];
+                                    $domainSiteName = (string) ($websiteService['name'] ?? $websiteService['product_name']);
+                                    $hasAttachedDomain = !empty($websiteService['dashboard_domains']);
+                                    $reviewSetup = $directOwner && is_array($websiteService['dashboard_domains'] ?? null)
+                                        && $siteHealth->deferDomainSetup($websiteService, $hasAttachedDomain);
+                                ?>
+                                <article class="site-dashboard-service" aria-label="Domains for service #<?= (int) $websiteService['id'] ?>">
+                                    <h4 class="h6" tabindex="-1" id="service-domains-<?= (int) $websiteService['id'] ?>"><?= e($domainSiteName) ?></h4>
                                     <?php if ($hasAttachedDomain): ?>
                                         <ul class="mb-2 ps-4"><?php foreach ($websiteService['dashboard_domains'] as $domain): ?><li><?= e((string) $domain) ?></li><?php endforeach; ?></ul>
+                                    <?php elseif ($reviewSetup): ?>
+                                        <div class="dashboard-domain-step">
+                                            <p class="small mb-0">Keep your current nameservers. Check website setup before connecting a domain.</p>
+                                            <a class="site-link" href="<?= e($destination) ?>#website">Review website setup<span class="visually-hidden"> for <?= e($domainSiteName) ?></span></a>
+                                        </div>
+                                        <details class="site-dashboard-more">
+                                            <summary>Domain tools<span class="visually-hidden"> for <?= e($domainSiteName) ?></span></summary>
                                     <?php else: ?>
                                         <p class="small text-muted mb-2"><?= $inCustomerSupport ? 'Open the service to review its domains.' : 'No domains connected.' ?></p>
                                     <?php endif; ?>
@@ -478,6 +498,7 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                         <a href="<?= e($destination) ?>#dns-records">View DNS records</a>
                                         <a href="<?= e($destination) ?>#ssl"><?= $inCustomerSupport ? 'Review HTTPS' : 'Manage SSL' ?></a>
                                     </div>
+                                    <?php if ($reviewSetup): ?></details><?php endif; ?>
                                     <?php if (!$inCustomerSupport && $hasAttachedDomain): ?>
                                         <a class="dashboard-back" href="#dashboard-service-<?= (int) $websiteService['id'] ?>">
                                             Back to website<span class="visually-hidden"> <?= e((string) ($websiteService['name'] ?? $websiteService['product_name'])) ?></span>

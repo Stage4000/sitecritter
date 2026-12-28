@@ -135,10 +135,10 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
     ?>
     <?php if ($isWebsiteService): ?>
         <?php
-            $websiteHeld = (new \App\Services\SiteHealthChecklist())->deliveryHeld($service);
-            $websiteSetupFailed = in_array($service['status'], ['failed', 'provisioning_failed', 'activation_failed'], true);
-            $deferDomainSetup = !$hasSavedWebsiteDomains && ($websiteSetupFailed || $websiteHeld
-                || in_array($service['status'], ['pending', 'awaiting_payment', 'queued', 'provisioning'], true));
+            $siteHealth = new \App\Services\SiteHealthChecklist();
+            $websiteHeld = $siteHealth->deliveryHeld($service);
+            $websiteSetupFailed = $siteHealth->websiteSetupFailed($service);
+            $deferDomainSetup = $siteHealth->deferDomainSetup($service, $hasSavedWebsiteDomains);
             $primaryId = \App\Services\CustomerSupportGrants::id($primaryTlsDomain['id'] ?? null);
             $primaryDomainPath = '/services/' . (int) $service['id'] . ($primaryId !== null ? '#connected-domain-' . $primaryId : '#domains');
             require __DIR__ . '/partials/website-overview-style.php';
@@ -205,10 +205,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
     <?php endif; ?>
 
     <?php
-        $status = $service['status'];
-        if ($isWebsiteService && $websiteHeld && in_array($status, ['active', 'runtime_ready'], true)) {
-            $status = 'on_hold';
-        }
+        $status = $isWebsiteService ? $siteHealth->displayStatus($service) : $service['status'];
         $statusLabel = match (true) {
             $isWebsiteService && $status === 'runtime_ready' => 'Hosting prepared',
             $isWebsiteService && $status === 'active' => 'Hosting active',

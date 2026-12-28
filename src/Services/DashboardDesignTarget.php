@@ -25,7 +25,7 @@ final class DashboardDesignTarget
                 || ($service['onboarding']['next_step']['action_url'] ?? null) !== $action
                 || !preg_match('~^/services/' . $id . '(?:#(?:ssl|domains|connected-domain-[1-9][0-9]*)|/builder)$~D', $action)
                 || !is_array($service['dashboard_domains'] ?? null) || $service['dashboard_domains'] === []
-                || ($service['status'] ?? null) !== 'active' || !empty($service['parent_hold_service_id'])
+                || ($service['status'] ?? null) !== 'active' || (new SiteHealthChecklist())->deliveryHeld($service)
                 || !in_array($service['billing_status'] ?? null, ['current', 'paid', 'not_required', 'trialing'], true)
                 || !is_array($site) || !self::emptyDraft($service, $site, $id)) {
                 continue;
@@ -49,7 +49,7 @@ final class DashboardDesignTarget
     {
         $id = PlatformSuperAdmin::id($service['id'] ?? null);
         if ($id === null || ($service['service_type'] ?? null) !== 'website_hosting'
-            || empty($service['builder_enabled']) || !empty($service['parent_hold_service_id'])
+            || empty($service['builder_enabled']) || (new SiteHealthChecklist())->deliveryHeld($service)
             || !is_string($service['status'] ?? null) || !array_key_exists('website', $service)) {
             return false;
         }

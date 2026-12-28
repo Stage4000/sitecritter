@@ -14,6 +14,10 @@ use DateTimeZone;
 final class SiteHealthChecklist
 {
     private const CUSTOM_COVERAGE = 'SiteCritter backups do not protect this custom website’s files, uploads, or application database.';
+    // For read models using services AS s. Keep notes and parent IDs out of limited staff projections.
+    public const RECORDED_HOLD_SQL = "(s.service_type = 'website_hosting' AND s.status IN ('active','runtime_ready')
+        AND (s.parent_hold_service_id IS NOT NULL OR TRIM(COALESCE(s.suspension_reason, '')) <> ''))";
+
     private const DELIVERY_HOLD_STATUSES = ['suspending', 'suspended', 'on_hold', 'reactivating'];
 
     /** @param array<mixed> $service
@@ -421,6 +425,35 @@ final class SiteHealthChecklist
     }
 
     /**
+     * Hosting status for labels and filters only. Preserve separate draft and tool permissions.
+     * @param array<mixed> $service
+     * @psalm-api
+     */
+    public function displayStatus(array $service): string
+    {
+        $status = (string) ($service['status'] ?? '');
+        return in_array($status, ['active', 'runtime_ready'], true) && $this->deliveryHeld($service)
+            ? 'on_hold' : $status;
+    }
+
+    /** @param array<mixed> $service */
+    public function websiteSetupFailed(array $service): bool
+    {
+        return in_array($service['status'] ?? null, ['failed', 'provisioning_failed', 'activation_failed'], true);
+    }
+
+    /**
+     * Guide the first connection only. Saved records must remain easy to review during a hold.
+     * @param array<mixed> $service
+     * @psalm-api Used by the dashboard and website setup views.
+     */
+    public function deferDomainSetup(array $service, bool $hasSavedDomains): bool
+    {
+        return !$hasSavedDomains && ($this->websiteSetupFailed($service) || $this->deliveryHeld($service)
+            || in_array($service['status'] ?? null, ['pending', 'awaiting_payment', 'queued', 'provisioning'], true));
+    }
+
+    /**
      * A lifecycle hold takes precedence over older publication or certificate evidence.
      * @param array<mixed> $service
      * @psalm-api Used by the read-only Site Health template.
@@ -430,6 +463,7 @@ final class SiteHealthChecklist
         // Match the persisted connection check: SQL TRIM removes ordinary spaces only.
         return ($service['service_type'] ?? null) === 'website_hosting'
             && (in_array($service['status'] ?? null, self::DELIVERY_HOLD_STATUSES, true)
+                || !empty($service['recorded_website_hold'])
                 || !empty($service['parent_hold_service_id'])
                 || (is_string($service['suspension_reason'] ?? null)
                     ? trim($service['suspension_reason'], ' ') !== ''

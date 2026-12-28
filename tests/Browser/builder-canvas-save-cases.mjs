@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
 
-export function registerCanvasSaveCases({test, fixture, mount, origin, base}) {
+export function registerCanvasSaveCases({test, fixture, mount, origin, publicOrigin, base}) {
     const path = base + '/pages/1';
 
     async function session(t, {width = 1200, reply, native = false} = {}) {
@@ -47,11 +49,11 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, base}) {
         return {...editor, release};
     }
 
-    async function saveElsewhere(call, revision) {
+    async function saveElsewhere(call, revision, body = '') {
         const peer = await call({path, method: 'POST', form: {
             _csrf: 'authoring-release-token', title: 'Peer edit', slug: '/', is_homepage: '1',
             content_mode: 'blocks', access_revision: revision,
-            block_stack_json: JSON.stringify([{type: 'content', heading: 'Peer content'}]),
+            block_stack_json: JSON.stringify([{type: 'content', heading: 'Peer content', body}]),
         }});
         assert.equal(peer.status, 302);
     }
@@ -168,6 +170,213 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, base}) {
         assert.ok(await heading.evaluate(el => el.matches(':focus')));
         assert.equal(await frame.locator('[data-canvas-block="0"] h1').innerText(), 'Still typing');
         assert.deepEqual(saves().map(r => r.result.status), [200, 200]);
+    });
+
+    for (const [width, clipboard] of [[320, 'denied'], [390, 'missing'], [1200, 'available']]) {
+        test('Canvas keeps local text reachable after a conflicting save with clipboard ' + clipboard, async t => {
+            const {page, dialog, open, call, save, heading, revision, waitFor, saves} = await session(t, {width});
+            await page.evaluate(mode => {
+                window.copied = [];
+                Object.defineProperty(navigator, 'clipboard', {value: mode === 'missing' ? undefined : {
+                    async writeText(value) {
+                        if (mode === 'denied') throw new Error('Clipboard denied');
+                        window.copied.push(value);
+                    },
+                }});
+            }, clipboard);
+            await open();
+            const local = dialog.getByRole('button', {name: 'Copy local text'});
+            assert.equal(await local.count(), 0);
+            const original = await revision.inputValue();
+            const text = 'Hand-thrown bowls · <b>Summer & fall</b> 🌿';
+            await heading.fill(text);
+            await saveElsewhere(call, original);
+            await save.press('Enter');
+            await waitFor('paused');
+            assert.equal(await local.count(), 1, 'Offer a local way to rescue text without closing the visual editor.');
+            const payload = page.locator('[data-stack-input]');
+            const snapshot = await payload.inputValue();
+            await local.press('Enter');
+            const popup = page.getByRole('dialog', {name: 'Text from this tab'});
+            const passage = popup.getByRole('textbox', {name: 'Your text'});
+            assert.equal(await passage.inputValue(), text);
+            assert.ok(await passage.evaluate(node => node.readOnly && !node.name));
+            assert.doesNotMatch(await popup.innerHTML(), /authoring-release-token|access_revision|block_stack_json|Peer content|<b>Summer/);
+            if (process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS) {
+                const directory = process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS;
+                mkdirSync(directory, {recursive: true});
+                await page.screenshot({path: resolve(directory, 'local-text-' + width + '.png')});
+            }
+            if (width === 320) await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            assert.ok(await popup.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            const button = popup.getByRole('button', {name: 'Copy text', exact: true});
+            if (clipboard === 'missing') {
+                assert.equal(await button.count(), 0);
+                await popup.getByRole('button', {name: 'Select text'}).press('Enter');
+            } else {
+                await button.press('Enter');
+            }
+            if (clipboard === 'available') {
+                await popup.getByText('Text copied. Nothing was saved or sent.').waitFor();
+                assert.deepEqual(await page.evaluate(() => window.copied), [text]);
+            } else {
+                await popup.locator('textarea:focus').waitFor();
+                assert.ok(await passage.evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length));
+                assert.deepEqual(await page.evaluate(() => window.copied), []);
+            }
+            await page.keyboard.press('Escape');
+            await popup.waitFor({state: 'detached'});
+            assert.ok(await local.evaluate(node => node === document.activeElement));
+            assert.equal(await payload.inputValue(), snapshot);
+            assert.equal(await revision.inputValue(), original);
+            assert.ok(await save.isDisabled());
+            assert.deepEqual(saves().map(r => r.result.status), [409]);
+            await heading.fill('Another edit after the pause');
+            await local.press('Enter');
+            assert.equal(await passage.inputValue(), 'Another edit after the pause');
+            await popup.getByRole('button', {name: 'Close', exact: true}).press('Enter');
+            await popup.waitFor({state: 'detached'});
+            assert.equal(await heading.inputValue(), 'Another edit after the pause');
+        });
+    }
+
+    test('Canvas recovery keeps link targets private and ignores delayed copy feedback for a different passage', async t => {
+        const {page, dialog, open, call, heading, revision, save, waitFor, saves} = await session(t, {width: 320});
+        const seeded = await call({path, method: 'POST', form: {
+            _csrf: 'authoring-release-token', title: 'Open studio', slug: '/', is_homepage: '1',
+            content_mode: 'blocks', access_revision: await revision.inputValue(),
+            block_stack_json: JSON.stringify([
+                {type: 'hero', heading: 'Pottery', button: {label: 'Jump to the studio', url: '/private-booking'}},
+                {type: 'faq', draft_only: true, entries: [{question: 'What should I bring?', answer: 'Apron & towel'}]},
+            ]),
+        }});
+        assert.equal(seeded.status, 302);
+        await page.reload();
+        await page.evaluate(() => {
+            Object.defineProperty(navigator, 'clipboard', {value: {
+                writeText: value => new Promise(resolve => { window.finishCopy = () => resolve(value); }),
+            }});
+        });
+        await open();
+        await heading.fill('Summer at the studio');
+        await saveElsewhere(call, await revision.inputValue());
+        await save.press('Enter');
+        await waitFor('paused');
+        await dialog.locator('[data-canvas-review-save]:focus').waitFor();
+        await page.keyboard.press('Tab');
+        const opener = dialog.locator('[data-canvas-copy-local]');
+        assert.ok(await opener.evaluate(el => el.matches(':focus')));
+        await page.keyboard.press('Enter');
+        const popup = page.getByRole('dialog', {name: 'Text from this tab'});
+        const section = popup.getByRole('combobox', {name: 'Block'});
+        const passage = popup.getByRole('combobox', {name: 'Passage'});
+        const copy = popup.getByRole('button', {name: 'Copy text', exact: true});
+        const value = popup.getByRole('textbox', {name: 'Your text'});
+        assert.deepEqual(await passage.locator('option').allTextContents(), ['Heading', 'Button']);
+        await passage.selectOption({label: 'Button'});
+        assert.equal(await value.inputValue(), 'Jump to the studio');
+        assert.doesNotMatch(await popup.innerHTML(), /private-booking/);
+        await copy.press('Enter');
+        assert.equal(await copy.getAttribute('aria-disabled'), 'true');
+        assert.match(await section.locator('option').nth(1).innerText(), /draft/);
+        await section.selectOption({index: 1});
+        assert.equal(await value.inputValue(), 'What should I bring?');
+        await passage.selectOption({label: 'FAQ 1 · Answer'});
+        await passage.focus();
+        await page.evaluate(() => window.finishCopy());
+        assert.equal(await copy.getAttribute('aria-disabled'), null);
+        assert.equal(await popup.getByRole('status').innerText(), '');
+        assert.ok(await passage.evaluate(el => el.matches(':focus')));
+        assert.equal(await value.inputValue(), 'Apron & towel');
+        assert.deepEqual(saves().map(r => r.result.status), [409]);
+    });
+
+    test('Canvas recovery takes one passage into the fresh page, through undo and explicit publication', async t => {
+        const {page, dialog, open, call, save, heading, revision, waitFor, saves} = await session(t);
+        await open();
+        const text = 'Summer ceramics workshop';
+        const peerBody = 'Bring an apron to the studio.';
+        await heading.fill(text);
+        await saveElsewhere(call, await revision.inputValue(), peerBody);
+        await save.press('Enter');
+        await waitFor('paused');
+        await dialog.getByRole('button', {name: 'Copy local text'}).press('Enter');
+        const panel = page.getByRole('dialog', {name: 'Text from this tab'});
+        await panel.getByRole('button', {name: 'Select text'}).press('Enter');
+        const selected = await panel.locator('textarea').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
+        assert.equal(selected, text);
+        await panel.getByRole('button', {name: 'Close', exact: true}).press('Enter');
+        await dialog.locator('[data-canvas-review-save]').press('Enter');
+        const popup = page.context().waitForEvent('page');
+        await page.locator('[data-draft-recovery]:focus').press('Enter');
+        const fresh = await popup;
+        await fresh.waitForURL(origin + path);
+        await fresh.locator('[data-canvas-open]:visible').press('Enter');
+        const editor = fresh.locator('dialog.visual-editor');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        const current = editor.locator('.studio-heading-field input');
+        assert.equal(await current.inputValue(), 'Peer content');
+        assert.deepEqual(saves().map(r => r.result.status), [409]);
+        await current.fill(selected);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.equal(await current.inputValue(), 'Peer content');
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        assert.equal(await current.inputValue(), text);
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await editor.locator('[data-canvas-save-state][data-state="saved"]').waitFor({state: 'attached'});
+        await fresh.reload();
+        await fresh.locator('[data-canvas-open]:visible').press('Enter');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        assert.equal(await current.inputValue(), text);
+        await editor.locator('[data-canvas-publish]').click();
+        await editor.locator('[data-release-preview]').press('Enter');
+        const preview = editor.locator('[data-page-review]');
+        await preview.frameLocator('iframe:visible').getByRole('heading', {name: text}).waitFor();
+        await preview.locator('[data-review-next]').press('Enter');
+        await editor.locator('[data-release-review]').press('Enter');
+        await fresh.waitForURL(origin + base + '/releases');
+        const approval = fresh.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+        assert.equal(await approval.isChecked(), false);
+        assert.equal((await call({path: base})).selectedId, null);
+        await approval.check();
+        await fresh.getByRole('button', {name: 'Publish checked release'}).click();
+        await fresh.getByRole('status').waitFor();
+        await fresh.goto(publicOrigin + '/');
+        await fresh.getByRole('heading', {name: text}).waitFor();
+        await fresh.getByText(peerBody, {exact: true}).waitFor();
+        assert.doesNotMatch(await fresh.locator('body').innerText(), /Peer content|Copy local text/);
+        assert.deepEqual(saves().map(r => [r.path, r.result.status]), [[path, 409], [path, 200], [base + '/releases', 200]]);
+        assert.ok(await page.locator('#builder-save-button').isDisabled(), 'The old tab stays paused.');
+    });
+
+    test('A heading alone explains how to unblock release, then rechecks the saved body without publishing', async t => {
+        const {page, call, revision, saves} = await session(t, {width: 390});
+        await saveElsewhere(call, await revision.inputValue());
+        await page.goto(origin + base + '/releases');
+        const problem = page.locator('.release-check-error');
+        assert.match(await problem.innerText(), /Peer edit/);
+        assert.match(await problem.innerText(), /Add body text to block 1/);
+        const approve = page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+        assert.equal(await approve.count(), 0);
+        const opened = page.context().waitForEvent('page');
+        await page.getByRole('link', {name: 'Edit page Peer edit (new tab)'}).press('Enter');
+        const edit = await opened;
+        await edit.waitForURL(origin + path);
+        await edit.locator('[data-canvas-open]:visible').press('Enter');
+        const editor = edit.locator('dialog.visual-editor');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        await editor.locator('.studio-body-field textarea').fill('Join our open studio on Sundays.');
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await editor.locator('[data-canvas-save-state][data-state="saved"]').waitFor({state: 'attached'});
+        await edit.close();
+        await page.getByRole('button', {name: 'Recheck saved pages'}).press('Enter');
+        await page.getByText(/Saved pages rechecked/).waitFor();
+        assert.equal(await problem.count(), 0);
+        assert.equal(await approve.isChecked(), false);
+        assert.deepEqual(saves().map(r => [r.path, r.result.status]), [[path, 200], [base + '/releases', 200]]);
+        const state = await call({path: base});
+        assert.equal(state.selectedId, null);
+        assert.equal(state.releaseCount, 0);
     });
 
     for (const failure of ['conflict', 'wrong receipt']) {

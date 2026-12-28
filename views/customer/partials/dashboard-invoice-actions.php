@@ -25,13 +25,15 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
     $savedSetup = null;
     if (!$focusedOrder && !$inCustomerSupport && $invoice['status'] === 'paid' && $invoice['order_type'] === 'initial'
         && (int) ($invoice['billed_service_id'] ?? 0) > 0) {
-        $savedSetup = match ($invoice['billed_service_status'] ?? null) {
+        $billed = $orderServices[(int) $invoice['billed_service_id']] ?? null;
+        $held = is_array($billed) && \App\View\DashboardOrderProgress::held($billed);
+        $savedSetup = match ($held ? 'on_hold' : ($invoice['billed_service_status'] ?? null)) {
             'queued' => 'Service setup is queued. There is no need to pay this invoice again.',
             'provisioning' => 'Service setup is in progress.',
             'runtime_ready' => 'Setup is prepared, but public access is still on hold.',
             'active' => 'The service is marked active. Open the service to see its current access details.',
-            'suspending', 'suspended', 'reactivating' => 'Service access is on hold. Open the service to review its status.',
-            'failed' => 'Setup needs attention. Contact support with this invoice number before placing another order.',
+            'suspending', 'suspended', 'reactivating', 'on_hold' => 'Service access is on hold. Open the service to review its status.',
+            'failed', 'activation_failed', 'provisioning_failed' => 'Setup needs attention. Contact support with this invoice number before placing another order.',
             default => 'The saved service status does not confirm that setup has started yet.',
         };
     }

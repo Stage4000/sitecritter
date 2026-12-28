@@ -19,7 +19,7 @@ import {revealMatch} from './builder-canvas-match.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=device-focus-5';
 import {connectSiteDesign} from './builder-canvas-site.js?v=1612-composed';
-import {connectCanvasSave} from './builder-canvas-save.js?v=5';
+import {connectCanvasSave} from './builder-canvas-save.js?v=6';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
 import {connectBlockPlacement} from './builder-canvas-place.js?v=1';
@@ -132,7 +132,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         },
     });
     const saving = connectCanvasSave({
-        form, dialog, close, commit: inline.commit, signal,
+        form, dialog, payload, read, close, commit: inline.commit, signal,
         reviewInvalid() {
             // Only one contact form can be present. Its controls move from the
             // page form into the inspector and back as the selection changes.

@@ -319,7 +319,7 @@ while (($line = fgets(STDIN)) !== false) {
             $data['invoices'] = [['id'=>130,'status'=>'unpaid','paid_at'=>null] + $invoice, ['id'=>129,'status'=>'overdue','paid_at'=>null] + $invoice];
             for ($id=125;$id>=101;--$id) {
                 $setupStatus = $id === 101 ? ($query['checkout_setup_fixture'] ?? null) : null;
-                $setup = in_array($setupStatus,['queued','runtime_ready','failed'],true)
+                $setup = in_array($setupStatus,['queued','runtime_ready','failed','provisioning_failed','activation_failed','on_hold'],true)
                     ? ['order_type'=>'initial','billed_service_status'=>$setupStatus] : [];
                 $data['invoices'][] = ['id'=>$id,'status'=>'paid'] + $setup + $invoice;
             }

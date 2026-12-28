@@ -48,16 +48,17 @@ while (($line = fgets(STDIN)) !== false) {
         'hold' => ['paid','suspended'],
         'failed' => ['paid','failed'],
         'waived' => ['waived','queued'],
-        'active', 'existing', 'custom', 'email' => ['paid','active'],
+        'active', 'recorded-hold', 'existing', 'custom', 'email' => ['paid','active'],
     };
     $name = $scenario === 'long' ? 'Studio <img> & ' . str_repeat('Bluebell', 14)
         : ($scenario === 'email' ? 'Team email' : 'Studio web · Studio plan');
     $service = [
         'id'=>15, 'name'=>$name, 'status'=>$state, 'billing_status'=>$status,
+        'suspension_reason'=>$scenario === 'recorded-hold' ? 'PRIVATE_HOLD_REASON' : null,
         'service_type'=>$scenario === 'email' ? 'email_service' : 'website_hosting',
         'product_name'=>'Studio web', 'plan_name'=>'Studio plan', 'builder_enabled'=>1,
         'website'=>$state === 'active' ? [
-            'id'=>21, 'service_id'=>15, 'builder_enrolled'=>(int) in_array($scenario, ['active', 'existing'], true),
+            'id'=>21, 'service_id'=>15, 'builder_enrolled'=>(int) in_array($scenario, ['active', 'existing', 'recorded-hold'], true),
             'publish_status'=>'draft', 'published_at'=>null, 'import_jobs'=>[],
             'pages'=>$scenario === 'existing' ? [['id'=>1, 'title'=>'A saved page', 'slug'=>'saved']] : [],
         ] : null,
@@ -75,6 +76,7 @@ while (($line = fgets(STDIN)) !== false) {
         'invoices'=>[$invoice, ['id'=>205, 'order_type'=>'renewal', 'status'=>'unpaid', 'paid_at'=>null,
             'total_amount'=>'38.00', 'saved_payment'=>0] + $invoice],
         'invoiceSearchInput'=>$query['invoice_search'] ?? null, 'invoiceFilterInput'=>$query['invoice_status'] ?? null,
+        'websiteStatus'=>$query['website_status'] ?? null,
         'invoiceHistoryPageInput'=>$query['invoice_history_page'] ?? null,
         'checkoutReturn'=>array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]),
     ];

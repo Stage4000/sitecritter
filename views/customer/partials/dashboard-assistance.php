@@ -1,7 +1,7 @@
 <?php
 // The dashboard query for assistance contains service statuses, not domain or mailbox counts.
 $reviewSites = array_filter($websiteServices, static fn (array $site): bool =>
-    \App\Services\DashboardWebsiteFilter::bucket($site['status'] ?? null) === 'attention');
+    \App\Services\DashboardWebsiteFilter::bucket($siteHealth->displayStatus($site)) === 'attention');
 $openInvoices = $canOrder ? $invoicesNeedingPayment : 0;
 $editableSites = $canOrder ? array_filter($visibleWebsites, static fn (array $site): bool =>
     ($site['status'] ?? '') === 'active' && \App\Services\BuilderEnrollmentPolicy::allows($site)) : [];
@@ -146,7 +146,7 @@ $allServicesUrl = '/dashboard' . ($invoiceParams === [] ? '' : '?' . http_build_
                             <li>
                                 <a href="<?= isset($visibleWebsites[$reviewKey]) ? '' : e($allServicesUrl) ?>#dashboard-service-<?= (int) $reviewSite['id'] ?>">
                                     <bdi><?= e($reviewSite['name'] ?? $reviewSite['product_name']) ?></bdi>
-                                    <span><?= e(ucfirst(str_replace('_', ' ', $reviewSite['status']))) ?></span>
+                                    <span><?= e(ucfirst(str_replace('_', ' ', $siteHealth->displayStatus($reviewSite)))) ?></span>
                                 </a>
                             </li>
                         <?php endforeach; ?>

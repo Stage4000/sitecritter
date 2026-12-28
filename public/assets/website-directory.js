@@ -39,7 +39,17 @@ import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=2026122
             apply();
         });
         apply();
-        new ResizeObserver(apply).observe(root);
+        // Showing the filters changes the directory's height. Keep that layout write
+        // outside the observer's delivery cycle and re-read the latest width and focus.
+        let scheduled = false;
+        new ResizeObserver(() => {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(() => {
+                scheduled = false;
+                apply();
+            });
+        }).observe(root);
     }
 
     const dialog = root?.querySelector('.directory-dialog');

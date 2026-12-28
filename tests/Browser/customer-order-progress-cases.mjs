@@ -24,6 +24,36 @@ export function registerOrderProgressCases({ test, environment, origin, fit }) {
         await fit(page);
     });
 
+    test('Order progress distinguishes a paid receipt from permission to share a held site', async t => {
+        const { page, fixture } = await environment(t, { width: 320, order: true, javascript: false });
+        await fixture({ scenario: 'recorded-hold' });
+        await page.goto(returned('success'));
+        const order = page.locator('#invoice-204');
+        assert.equal(await order.getAttribute('data-order-stage'), 'hold');
+        assert.match(await order.innerText(), /Service access is on hold/);
+        assert.equal(await order.getByRole('link', {name: 'Review service'}).getAttribute('href'), '/services/15');
+        assert.equal(await order.locator('a[href*="/builder"]').count(), 0);
+        assert.equal(await order.locator('form').count(), 1);
+        assert.equal(await order.locator('form[method="get"][action="/dashboard"] input[name="invoice_search"]').inputValue(), '#204');
+        await order.getByRole('button', {name: 'Check for updates'}).press('Enter');
+        await page.waitForURL(origin + '/dashboard?invoice_search=%23204');
+        assert.equal(await page.locator('.dashboard-order').getAttribute('data-order-stage'), 'hold');
+        assert.doesNotMatch(await page.content(), /PRIVATE_HOLD_REASON/);
+        const card = page.locator('article[aria-labelledby="dashboard-service-15"]');
+        const filter = page.getByRole('navigation', {name: 'Website status'});
+        assert.equal(await card.locator('.site-dashboard-service-head > span').textContent(), 'On hold');
+        assert.equal(await card.getByRole('link', {name: 'Review hold'}).getAttribute('href'), '/services/15#service-hold');
+        assert.equal(await card.getByRole('link', {name: 'Edit design'}).getAttribute('href'), '/services/15/builder');
+        await filter.getByRole('link', {name: 'Active', exact: true}).press('Enter');
+        await page.waitForURL(/website_status=active#websites/);
+        assert.equal(await card.count(), 0);
+        await filter.getByRole('link', {name: 'Needs attention'}).press('Enter');
+        await page.waitForURL(/website_status=attention#websites/);
+        assert.equal(await card.count(), 1);
+        assert.doesNotMatch(await page.content(), /PRIVATE_HOLD_REASON/);
+        await fit(page);
+    });
+
     test('Order progress follows the original invoice from a return link to active Builder without a second checkout', async t => {
         const { page, fixture } = await environment(t, { width: 390, theme: 'dark', order: true });
         await page.goto(returned('success'));

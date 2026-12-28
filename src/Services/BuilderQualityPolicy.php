@@ -141,6 +141,7 @@ class BuilderQualityPolicy
         $errors = [];
         $warnings = [];
         $meaningful = false;
+        $headingBlock = null;
         foreach ($blocks as $index => $block) {
             if (($block['draft_only'] ?? null) === true) {
                 continue;
@@ -148,6 +149,9 @@ class BuilderQualityPolicy
             $label = 'Block ' . ($index + 1);
             $type = ($block['type'] ?? '');
             $heading = trim((string) ($block['heading'] ?? ''));
+            if ($heading !== '' && in_array($type, ['hero', 'content', 'cta'], true)) {
+                $headingBlock ??= $index + 1;
+            }
             $subheading = trim((string) ($block['subheading'] ?? ''));
             $body = trim((string) ($block['body'] ?? ''));
             $intro = trim((string) ($block['intro'] ?? ''));
@@ -271,7 +275,9 @@ class BuilderQualityPolicy
             }
         }
         if (!$meaningful) {
-            $errors[] = 'Add at least one block with content before publishing.';
+            $errors[] = $headingBlock === null
+                ? 'Add at least one block with content before publishing.'
+                : 'Add body text to block ' . $headingBlock . ' or add a block with content. A heading alone is not enough to publish.';
         }
         return [
             'errors' => array_values(array_unique($errors)),

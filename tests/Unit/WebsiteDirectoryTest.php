@@ -33,6 +33,7 @@ $database = static function (): PDO {
             (4,55,'Bring your own site',0),(5,18,'Private studio',1);
         INSERT INTO domains VALUES (1,2,101,'other-owner.example.invalid',1),(2,1,101,'blue.example.invalid',1),
             (3,1,101,'second.example.invalid',1),(4,1,101,'alias.example.invalid',0)");
+    $pdo->exec("ALTER TABLE services ADD COLUMN suspension_reason TEXT");
     return $pdo;
 };
 $find = static fn (PDO $pdo, array $query): array => WebsiteDirectory::find($pdo, 1, new Request('GET', '/websites', $query, [], '', []));
@@ -230,7 +231,7 @@ return [
     },
     'A website search pages both ways over gaps without skipping or repeating matches' => static function () use ($database, $find): void {
         $pdo = $database();
-        $insert = $pdo->prepare("INSERT INTO services VALUES (?,1,'website_hosting','Studio','active',1,NULL)");
+        $insert = $pdo->prepare("INSERT INTO services VALUES (?,1,'website_hosting','Studio','active',1,NULL,NULL)");
         for ($i = 1; $i <= 25; ++$i) {
             $insert->execute([200 + 3 * $i]);
         }
@@ -248,6 +249,19 @@ return [
         test_assert_same($second, $find($pdo, $query + ['newer'=>(string) $last['newer']]));
         test_assert_same($first, $find($pdo, $query + ['newer'=>(string) $second['newer']]));
     },
+    'Recorded holds take priority over active or prepared badges without disclosing the reason or changing draft access' => static function () use ($find, $database): void {
+        $pdo = $database();
+        $pdo->exec("UPDATE services SET suspension_reason = 'private operator note' WHERE id IN (101,33,18);
+            UPDATE services SET status = 'runtime_ready' WHERE id = 33;
+            UPDATE services SET suspension_reason = '   ' WHERE id = 72");
+        $attention = $find($pdo, ['show'=>'attention']);
+        test_assert_same([101,66,33], array_column($attention['sites'], 'id'));
+        test_assert_same(['On hold','On hold','On hold'], array_column($attention['sites'], 'status'));
+        test_assert_same([], $find($pdo, ['show'=>'setup'])['sites']);
+        test_assert_same([101], array_column($find($pdo, ['show'=>'builder'])['sites'], 'id'));
+        test_assert_same('Active', $find($pdo, [])['sites'][1]['status']);
+        test_assert_true(!str_contains(json_encode($attention, JSON_THROW_ON_ERROR), 'private operator note'));
+    },
     'Website filters precede pagination and cannot grant a shortcut or broaden customer scope' => static function () use ($find, $database): void {
         $pdo = $database();
         $ids = static fn (array $options): array => array_column($find($pdo, $options)['sites'], 'id');
@@ -262,7 +276,7 @@ return [
             test_assert_same('cards', $view['layout']);
             test_assert_same([101,72,66,55,44,33], array_column($view['sites'], 'id'));
         }
-        $insert = $pdo->prepare("INSERT INTO services VALUES (?,1,'website_hosting','Order',?,1,NULL)");
+        $insert = $pdo->prepare("INSERT INTO services VALUES (?,1,'website_hosting','Order',?,1,NULL,NULL)");
         for ($id = 200; $id < 226; ++$id) {
             $insert->execute([$id, $id % 2 ? 'provisioning' : 'suspended']);
         }
