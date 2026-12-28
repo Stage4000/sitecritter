@@ -16,7 +16,7 @@ try{
     $config=['url'=>'https://fixture.invalid','name'=>'Fixture','paths'=>['views'=>dirname(__DIR__,2).'/views'],
         'billing'=>['signup_trials_enabled'=>true], 'db'=>['dsn'=>$dsn.';dbname='.$database,'user'=>(string)getenv('MIGRATION_TEST_USER'),
         'pass'=>(string)getenv('MIGRATION_TEST_PASSWORD'),'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]]];
-    $app=new Application($config);$pdo=$app->db()->pdo();
+    $app=new Tests\Support\TrialLedgerApplication($config);$pdo=$app->db()->pdo();
     foreach(glob(dirname(__DIR__,2).'/migrations/*.sql')?:[] as $migration){$sql=file_get_contents($migration);test_assert_true(is_string($sql));$pdo->exec($sql);}
     $pdo->exec("INSERT INTO roles(id,name) VALUES(1,'admin'),(2,'customer');
         INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES(1,'One','one@example.invalid',NOW(),NOW()),(2,'Two','two@example.invalid',NOW(),NOW());

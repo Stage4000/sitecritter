@@ -57,6 +57,37 @@ return [
             test_assert_same(0, $other->query('//article//details[@open]')->length);
         }
     },
+    'monthly planning advertises only orderable rates and stays outside native checkout' => static function () use ($renderPlanCatalog): void {
+        $base = ['service_type' => 'website_hosting', 'product_name' => 'Hosting', 'currency' => 'USD',
+            'price_monthly' => '15.05', 'storage_gb' => 5, 'builder_enabled' => 1];
+        $mail = ['service_type' => 'email_service', 'product_name' => 'Mail', 'email_accounts' => 10] + $base;
+        $offers = [
+            ['id' => 1, 'name' => 'Monthly'] + $base,
+            ['id' => 2, 'name' => 'Higher than invoice limit', 'price_monthly' => '1000000.00'] + $base,
+            ['id' => 3, 'name' => 'Wrong currency', 'currency' => 'EUR'] + $base,
+            ['id' => 4, 'name' => 'Pilot', 'raw_hosting_pilot' => 1, 'builder_enabled' => 0] + $base,
+            ['id' => 5, 'name' => 'Free', 'free_website_signup' => 1, 'price_monthly' => '0.00'] + $base,
+        ];
+        // A single comparable price without a mail offer needs no calculator.
+        $alone = $renderPlanCatalog($offers);
+        test_assert_same(0, $alone->query('//*[@id="catalog-budget"] | //script[@src="/assets/catalog-budget.js"]')->length);
+
+        $catalog = $renderPlanCatalog(array_merge($offers, [
+            ['id' => 6, 'name' => 'Team </option><script>bad()</script>', 'billing_model' => 'email_per_inbox_month',
+                'billing_unit_amount' => '400000.00'] + $mail,
+            ['id' => 7, 'name' => 'Flat', 'currency' => 'usd', 'price_monthly' => '9.33'] + $mail,
+            ['id' => 8, 'name' => 'Unsupported', 'billing_model' => 'unsupported'] + $mail,
+        ]), '1', [], ['plans' => [1]]);
+        test_assert_same(1, $catalog->query('//*[@id="catalog-budget" and @hidden]')->length);
+        test_assert_same(1, $catalog->query('//article[@data-budget-cents]')->length);
+        test_assert_same('1505', $catalog->evaluate('string(//*[@id="plan-1"]/@data-budget-cents)'));
+        test_assert_same(0, $catalog->query('//*[@id="catalog-budget"]//*[self::form or @name or @type="submit" or self::script]')->length);
+        test_assert_same(0, $catalog->query('//form//*[@aria-controls="catalog-budget" or starts-with(@id,"budget-")]')->length);
+        test_assert_same(2, $catalog->query('//select[@id="budget-mail"]/option[@data-cents]')->length);
+        test_assert_same(1, $catalog->query('//option[@value="6" and @data-cents="40000000" and @data-maximum="2"]')->length);
+        test_assert_same(1, $catalog->query('//option[@value="7" and @data-cents="933" and @data-maximum="0"]')->length);
+        test_assert_same(1, $catalog->query('//*[@id="plan-1"]//a[@href="/trials/1"]')->length);
+    },
     'comparing free, trial and pilot plans keeps approval and ordering separate' => static function () use ($renderPlanCatalog): void {
         $base = ['service_type' => 'website_hosting', 'product_name' => 'Hosting', 'currency' => 'USD',
             'storage_gb' => 5, 'builder_enabled' => 1];

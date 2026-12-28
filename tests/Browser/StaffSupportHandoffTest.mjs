@@ -9,6 +9,7 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import {before,after,test} from 'node:test';
+import {registerStaffConversationCases} from './staff-conversation-cases.mjs';
 const root=fileURLToPath(new URL('../..',import.meta.url));
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const php=process.env.PHP_BINARY||'php';let browser;
@@ -71,6 +72,7 @@ async function environment(t,options={}){
  const state=()=>JSON.parse(run(['-r',`$db=new PDO('sqlite:'+${JSON.stringify(directory+'/fixture.sqlite')});echo json_encode(['messages'=>(int)$db->query('SELECT COUNT(*) FROM support_messages')->fetchColumn(),'ticket'=>$db->query('SELECT status,assigned_user_id,version FROM support_conversations WHERE id=${ids.native}')->fetch(PDO::FETCH_ASSOC)]);`.replace("'sqlite:'+","'sqlite:'.")]));
  return {context,origin,ids,sql,state,directory,bindRetries};
 }
+registerStaffConversationCases(environment);
 test('staff batch triage stays in-house and clears its selected evidence after staff authority is revoked',{timeout:45000},async t=>{
  const e=await environment(t,{width:390});const page=await e.context.newPage();await page.goto(e.origin+'/admin/support');
  await page.locator('#inbox button').first().waitFor();await page.locator('#support-batch>summary').press('Enter');

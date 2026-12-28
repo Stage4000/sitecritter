@@ -302,6 +302,17 @@ while (($line = fgets(STDIN)) !== false) {
             $data['invoices'][] = ['id'=>47,'status'=>'unpaid','paid_at'=>'2026-12-16 12:30:00'] + $invoice;
             $data['invoices'][] = ['id'=>48,'status'=>'overdue','saved_payment'=>1] + $invoice;
         }
+        if (($input['invoiceRecords'] ?? false) === true) {
+            // The dashboard links and the routed detail must refer to the same saved invoices.
+            $data['invoices'] = $app->db()->pdo()->query('SELECT i.*, o.order_type, s.id AS billed_service_id,
+                s.name AS billed_service_name, s.status AS billed_service_status,
+                EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id) AS saved_payment
+                FROM invoices i JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id'
+                . App\Services\ServiceQueryService::billedInvoiceServiceJoin()
+                . ' WHERE i.customer_id=1 ORDER BY i.id DESC')->fetchAll(PDO::FETCH_ASSOC);
+            $data['invoiceServiceInput'] = $query['invoice_service'] ?? null;
+            $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
+        }
         if (($input['invoiceHistory'] ?? false) === true) {
             $invoice = ['order_type'=>'renewal','due_at'=>'2026-12-10','total_amount'=>19.00,'currency'=>'USD','paid_at'=>'2026-12-01',
                 'billed_service_id'=>10,'billed_service_name'=>'Studio hosting'];

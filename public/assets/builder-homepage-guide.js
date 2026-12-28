@@ -5,7 +5,7 @@ function stylesheet() {
     return styles ??= new Promise((resolve, reject) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/assets/builder-homepage-guide.css?v=1';
+        link.href = '/assets/builder-homepage-guide.css?v=2';
         link.onload = resolve;
         link.onerror = () => {
             styles = null;
@@ -71,6 +71,52 @@ export async function openGuide(opener) {
     let deadline;
     let dirty = false;
     let leaving = false;
+
+    // A design owns its edits. Offer only the last successfully previewed
+    // opening, never addresses, button actions, form content or sample text.
+    const opening = {
+        title: 'page title',
+        hero_subheading: 'short line',
+        hero_heading: 'headline',
+        hero_body: 'introduction',
+    };
+    const reuse = find('.hg-reuse');
+    const reuseButton = find('[data-reuse-opening]');
+    let source;
+    function changed(draft) {
+        return Object.keys(opening).filter(key => draft.values[key] !== draft.initial[key]);
+    }
+
+    function offerReuse() {
+        const draft = drafts.get(current);
+        const canTry = source && current !== source.button && !changed(draft).length;
+        reuse.hidden = !draft.restore && !canTry;
+        if (reuse.hidden) return;
+        const from = draft.restore?.from ?? source.button;
+        const label = from.querySelector('span').textContent;
+        find('[data-reuse-title]').textContent = (draft.restore ? 'Copied from ' : 'Your writing in ') + label;
+        find('#hg-reuse-summary').textContent = (draft.restore?.keys ?? source.keys).map(key => opening[key]).join(' · ');
+        reuseButton.textContent = draft.restore ? 'Undo copy' : 'Copy here';
+    }
+
+    reuseButton.addEventListener('click', () => {
+        if (step !== 1 || reuse.hidden) return;
+        const draft = drafts.get(current);
+        if (draft.restore) {
+            for (const key of draft.restore.keys) draft.values[key] = draft.initial[key];
+            draft.restore = null;
+        } else {
+            if (!source || changed(draft).length || current === source.button) return;
+            const {button, keys, values} = source;
+            for (const key of keys) draft.values[key] = values[key];
+            draft.restore = {keys, from: button};
+        }
+        dirty = true;
+        populate(draft.values);
+        offerReuse();
+        if (reuse.hidden) fields.title.focus();
+        update();
+    });
 
     function focusSection() {
         const doc = rendered?.contentDocument;
@@ -176,7 +222,7 @@ export async function openGuide(opener) {
                 rendered = frame;
                 frame.style.visibility = '';
                 if (!drafts.has(current)) {
-                    drafts.set(current, {values: result.fields, addresses: {}});
+                    drafts.set(current, {initial: {...result.fields}, values: result.fields, addresses: {}});
                 }
                 if (step === 0) populate(drafts.get(current).values);
                 focusSection();
@@ -274,6 +320,11 @@ export async function openGuide(opener) {
             dirty = true;
             const draft = drafts.get(current);
             const key = input.dataset.field;
+            if (Object.hasOwn(opening, key)) {
+                if (source?.button === current) source = null;
+                draft.restore = null;
+                reuse.hidden = true;
+            }
             if (key === 'destination') {
                 draft.addresses[draft.values.destination] = fields.address.value;
                 setAddress();
@@ -286,7 +337,16 @@ export async function openGuide(opener) {
     find('[data-retry]').addEventListener('click', () => update());
 
     function show(index) {
+        if (step === 1 && index === 0 && form.elements.version.value) {
+            const draft = drafts.get(current);
+            const keys = changed(draft);
+            if (!draft.restore && keys.length) {
+                const values = Object.fromEntries(keys.map(key => [key, draft.values[key]]));
+                source = {button: current, keys, values};
+            }
+        }
         step = index;
+        if (step === 1) offerReuse();
         steps.forEach((panel, i) => { panel.hidden = i !== step; });
         all('ol li').forEach((item, i) => {
             if (i === step) item.setAttribute('aria-current', 'step');
