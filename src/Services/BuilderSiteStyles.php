@@ -12,8 +12,9 @@ use stdClass;
  * switches below belong to site_styles. The accent and font pair are the same
  * fields that Website settings edits.
  *
- * @phpstan-type Options array{palette:string,buttons:string,width:string,source:string}
- * @phpstan-type Design array{palette:string,buttons:string,width:string,source:string,font:string,color:string}
+ * @phpstan-import-type Icon from BuilderSiteIcon
+ * @phpstan-type Options array{palette:string,buttons:string,width:string,source:string,icon?:Icon}
+ * @phpstan-type Design array{palette:string,buttons:string,width:string,source:string,font:string,color:string,icon?:Icon}
  */
 final class BuilderSiteStyles
 {
@@ -38,15 +39,23 @@ final class BuilderSiteStyles
     /** @return Options|null */
     public static function stored(mixed $value): ?array
     {
-        if (!is_array($value) || count($value) !== count(self::DEFAULTS)
+        if (!is_array($value) || count($value) !== count(self::DEFAULTS) + (int) array_key_exists('icon', $value)
             || !is_string($value['palette'] ?? null) || !isset(self::PALETTES[$value['palette']])
             || !is_string($value['buttons'] ?? null) || !isset(self::RADII[$value['buttons']])
             || !is_string($value['width'] ?? null) || !isset(self::WIDTHS[$value['width']])
             || !is_string($value['source'] ?? null) || !in_array($value['source'], ['page', 'site'], true)) {
             return null;
         }
-        return ['palette' => $value['palette'], 'buttons' => $value['buttons'],
+        $options = ['palette' => $value['palette'], 'buttons' => $value['buttons'],
             'width' => $value['width'], 'source' => $value['source']];
+        if (array_key_exists('icon', $value)) {
+            $icon = BuilderSiteIcon::stored($value['icon']);
+            if ($icon === null) {
+                return null;
+            }
+            $options['icon'] = $icon;
+        }
+        return $options;
     }
 
     /** @param array<mixed> $theme
@@ -62,21 +71,25 @@ final class BuilderSiteStyles
 
     public static function fromRequest(mixed $json): self
     {
+        // Only a square of pixels needs more space. JSON can escape every slash.
+        if (!is_string($json) || strlen($json) > 1024 + 2 * BuilderSiteIcon::ENCODED_SIZE) {
+            throw new InvalidArgumentException('Check your site styles and icon.');
+        }
         /** @var mixed $input */
-        $input = is_string($json) && strlen($json) <= 1024 ? json_decode($json, true, 4) : null;
+        $input = json_decode($json, true, 4);
         if (is_array($input) && is_string($input['font'] ?? null) && BuilderTypography::valid($input['font'])
             && is_string($input['color'] ?? null) && preg_match('/\A#[a-f0-9]{6}\z/i', $input['color'])) {
             $options = self::stored(array_diff_key($input, ['font' => true, 'color' => true]));
-            if ($options !== null) {
+            if ($options !== null && (strlen($json) <= 1024 || ($options['icon']['type'] ?? null) === 'picture')) {
                 return new self($options + ['font' => $input['font'], 'color' => strtolower($input['color'])]);
             }
         }
-        throw new InvalidArgumentException('Choose an available palette, font, color, button shape and content width.');
+        throw new InvalidArgumentException('Choose an available palette, font, color, button shape, width and site icon.');
     }
 
     public function apply(stdClass $theme): void
     {
-        $options = array_intersect_key($this->design, self::DEFAULTS);
+        $options = array_intersect_key($this->design, self::DEFAULTS + ['icon' => true]);
         if ($options === self::DEFAULTS) {
             unset($theme->site_styles);
         } else {

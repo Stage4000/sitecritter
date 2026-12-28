@@ -369,3 +369,143 @@ test('Article keeps the discard pointer target stable when newer body edits outl
     await page.waitForFunction(()=>document.querySelector('form[data-article-draft]').dataset.unsaved==='false');
     assert.equal(await body.inputValue(),'Submitted saved body');assert.equal(await version(page).inputValue(),'2');assert.equal(posts.length,1);
 });
+
+
+for (const outcome of ['saved','validation','conflict','lost','lost while editing']) test(`Article keyboard Save retains focus through held ${outcome} acknowledgement`, {timeout:30000}, async t=>{
+    let release,arrived;
+    const gate=new Promise(resolve=>release=resolve);
+    const started=new Promise(resolve=>arrived=resolve);
+    const {page,fixture,posts,responses}=await environment(t,{width:320,theme:'dark',intercept:async(route,r,_,count)=>{
+        if(count===1){arrived();await gate;}
+        if(outcome.startsWith('lost')) return route.abort();
+        return deliver(route,r);
+    }});
+    const primary=page.getByRole('button',{name:'Save draft',exact:true});
+    const implicit=form(page).locator('.article-implicit-save');
+    await title(page).fill('Held article draft');
+    if(outcome==='validation'){
+        await page.getByText('Web address and search appearance',{exact:true}).click();
+        await page.getByLabel('Article web address',{exact:true}).fill('../invalid');
+    }
+    if(outcome==='conflict') await fixture({control:'peer'});
+    try{
+        await primary.press('Enter');
+        await started;
+        assert.equal(await primary.evaluate(el=>document.activeElement===el),true,'Pending Save retains focus on the visible primary action.');
+        assert.equal(await primary.getAttribute('aria-disabled'),'true');
+        assert.equal(await primary.isDisabled(),true);
+        assert.equal(await implicit.evaluate(el=>el.disabled),true);
+        assert.match(await page.locator('#article-save-status').innerText(),/Saving draft/);
+        await page.keyboard.press('Enter');
+        await form(page).evaluate(el=>el.requestSubmit());
+        assert.equal(posts.length,1);
+        if(outcome==='lost while editing') await title(page).fill('Newer article text');
+    }finally{release();}
+    if(outcome==='saved'){
+        await waitIdle(page);
+        assert.equal(await version(page).inputValue(),'2');
+        assert.equal(await primary.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await primary.isEnabled(),true);
+    }else if(outcome==='validation'){
+        await waitIdle(page);
+        assert.equal(responses.at(-1).status,422);
+        assert.equal(await primary.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await primary.isEnabled(),true);
+    }else{
+        await waitPaused(page);
+        const recovery=page.locator('[data-article-recovery]');
+        assert.equal(await(primary.isDisabled()),true);
+        assert.equal(await(outcome==='lost while editing'?title(page):recovery).evaluate(el=>document.activeElement===el),true);
+        if(outcome==='lost while editing') assert.equal(await title(page).inputValue(),'Newer article text');
+        assert.equal(await version(page).inputValue(),'1');
+    }
+    assert.equal(posts.length,1);
+    assert.equal(await primary.getAttribute('aria-disabled'),null);
+});
+
+for (const [width,fetch] of [[390,true],[1440,false]]) test('Native history-restored article text keeps its exact byte validation at '+width+'px',async t=>{
+ const {page,fixture,posts}=await environment(t,{width,fetch});
+ const body=page.getByLabel('Your article',{exact:true});
+ const meter=page.locator('[data-article-text-size=body]');
+ const baseline=(await fixture({path})).state;
+ const text='é'.repeat(24999)+'\n🙂';
+ const bytes=new TextEncoder().encode(fetch?text:text.replace(/\n/g,'\r\n')).length;
+ const expected=bytes.toLocaleString('en-US')+' of 50,000 bytes — '+(bytes-50000)+' bytes over the limit.';
+ await body.fill(text);
+ assert.equal(await meter.textContent(),expected);
+ assert.equal(await body.evaluate(el=>el.validity.customError),true);
+ page.on('dialog',async dialog=>await dialog.accept());
+ await page.getByRole('link',{name:'Back to saved drafts',exact:true}).press('Enter');
+ await page.waitForURL(origin+'/services/10/articles');
+ await page.goBack();
+ await page.waitForURL(origin+path);
+ await page.waitForLoadState('load');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0]?.type),'back_forward');
+ assert.equal(await body.inputValue(),text);
+ assert.equal(await meter.textContent(),expected);
+ assert.equal(await body.evaluate(el=>el.validity.customError),true);
+ await page.getByRole('button',{name:'Save draft',exact:true}).press('Enter');
+ assert.equal(await body.evaluate(el=>el===document.activeElement),true);
+ assert.equal(posts.length,0);
+ assert.equal(await version(page).inputValue(),'1');
+ assert.deepEqual((await fixture({path})).state,baseline);
+ await body.fill('Corrected native history draft');
+ assert.equal(await body.evaluate(el=>el.validity.customError),false);
+ assert.equal(await meter.textContent(),'30 of 50,000 bytes.');
+ await page.getByRole('button',{name:'Save draft',exact:true}).press('Enter');
+ await page.locator('form[data-article-draft][data-unsaved=false] [name=revision][value="2"]').waitFor({state:'attached'});
+ assert.equal(posts.length,1);
+ assert.equal(posts[0].body,'Corrected native history draft');
+ assert.equal((await fixture({path})).state.content.body,'Corrected native history draft');
+});
+
+for (const width of [390,1440]) test('History-restored draft exposes its actual unsaved status and discard at '+width+'px',async t=>{
+ const {page,fixture,posts}=await environment(t,{width});
+ const baseline=(await fixture({path})).state;
+ const body=page.getByLabel('Your article',{exact:true});
+ const discard=page.locator('[data-article-discard]');
+ const originalTitle=await title(page).inputValue();
+ const originalBody=await body.inputValue();
+ const revision=await version(page).inputValue();
+ await title(page).fill('Restored title');
+ await body.fill('Restored text, never saved');
+ assert.equal(await form(page).getAttribute('data-unsaved'),'true');
+ assert.equal(await discard.isEnabled(),true);
+ const dialogs=[];page.on('dialog',async dialog=>{dialogs.push(dialog.type());await dialog.accept();});
+ await page.getByRole('link',{name:'Back to saved drafts',exact:true}).press('Enter');
+ await page.waitForURL(origin+'/services/10/articles');
+ await page.goBack();
+ await page.waitForURL(origin+path);
+ await page.waitForLoadState('load');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0]?.type),'back_forward');
+ assert.equal(await title(page).inputValue(),'Restored title');
+ assert.equal(await body.inputValue(),'Restored text, never saved');
+ assert.equal(await form(page).getAttribute('data-unsaved'),'true');
+ assert.match(await page.locator('#article-save-status').textContent(),/unsaved changes/i);
+ assert.equal(await discard.isEnabled(),true);
+ assert.equal(await version(page).inputValue(),revision);
+ await discard.press('Enter');
+ assert.equal(await title(page).inputValue(),originalTitle);
+ assert.equal(await body.inputValue(),originalBody);
+ assert.equal(await form(page).getAttribute('data-unsaved'),'false');
+ assert.equal(await discard.isDisabled(),true);
+ assert.equal(await title(page).evaluate(el=>el===document.activeElement),true);
+ assert.equal(await version(page).inputValue(),revision);
+ assert.equal(posts.length,0);
+ assert.deepEqual((await fixture({path})).state,baseline);
+ assert.deepEqual(dialogs,['beforeunload','confirm']);
+ await page.getByRole('link',{name:'Back to saved drafts',exact:true}).press('Enter');
+ await page.waitForURL(origin+'/services/10/articles');
+ await page.goBack();
+ await page.waitForLoadState('load');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await form(page).getAttribute('data-unsaved'),'false');
+ assert.equal(await discard.isDisabled(),true);
+ assert.equal(await title(page).inputValue(),originalTitle);
+ assert.equal(await body.inputValue(),originalBody);
+ assert.equal(posts.length,0);
+ assert.deepEqual(dialogs,['beforeunload','confirm']);
+ assert.deepEqual((await fixture({path})).state,baseline);
+});

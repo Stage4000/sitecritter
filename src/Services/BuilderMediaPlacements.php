@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use App\View\BuilderPageVersion;
 use DomainException;
 use JsonException;
 use PDO;
@@ -15,10 +16,12 @@ use Throwable;
  * This cannot prove that an image is safe to remove from other content or live releases.
  *
  * @psalm-api Private read-only boundary used by the authenticated Media route.
- * @psalm-type BlockUse = array{position:int,label:string,uses:int,draft_only:bool}
- * @psalm-type PageUse = array{id:int,title:string,route:string,uses:int,blocks:list<BlockUse>,more_blocks:int}
- * @phpstan-type BlockUse array{position:int,label:string,uses:int,draft_only:bool}
- * @phpstan-type PageUse array{id:int,title:string,route:string,uses:int,blocks:list<BlockUse>,more_blocks:int}
+ * @psalm-type PhotoUse = array{item:?string,description:'default'|'custom'|'blank'|'unknown'}
+ * @psalm-type BlockUse = array{position:int,label:string,uses:int,draft_only:bool,photos:list<PhotoUse>}
+ * @psalm-type PageUse = array{id:int,title:string,route:string,version:string,revision:?int,uses:int,blocks:list<BlockUse>,more_blocks:int}
+ * @phpstan-type PhotoUse array{item:?string,description:'default'|'custom'|'blank'|'unknown'}
+ * @phpstan-type BlockUse array{position:int,label:string,uses:int,draft_only:bool,photos:list<PhotoUse>}
+ * @phpstan-type PageUse array{id:int,title:string,route:string,version:string,revision:?int,uses:int,blocks:list<BlockUse>,more_blocks:int}
  */
 final class BuilderMediaPlacements
 {
@@ -97,7 +100,8 @@ final class BuilderMediaPlacements
     private static function inspectCurrent(PDO $pdo, int $site, string $path, string $origin, bool $mysql): array
     {
         $length = $mysql ? 'OCTET_LENGTH(r.content_json)' : 'LENGTH(CAST(r.content_json AS BLOB))';
-        $query = $pdo->prepare('SELECT p.id,p.title,p.slug,CASE WHEN ' . $length . ' <= ' . self::MAX_SCHEMA_BYTES . ' THEN r.content_json ELSE NULL END AS schema_json'
+        $query = $pdo->prepare('SELECT p.id,p.title,p.slug,p.is_published,p.current_revision_id,p.published_revision_id,'
+            . ' CASE WHEN ' . $length . ' <= ' . self::MAX_SCHEMA_BYTES . ' THEN r.content_json ELSE NULL END AS schema_json'
             . ' FROM website_pages p LEFT JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id'
             . ' WHERE p.website_id=? ORDER BY p.is_homepage DESC,p.id LIMIT ' . (self::MAX_PAGES+1) . ($mysql ? ' FOR UPDATE' : ''));
         $query->execute([$site]);
@@ -114,7 +118,18 @@ final class BuilderMediaPlacements
             if ($placement === null || $id === false || !is_string($row['title'] ?? null) || !is_string($row['slug'] ?? null)) {
                 ++$unavailable;continue;
             }
-            if ($placement['uses'] > 0) { $pages[]=['id'=>$id,'title'=>$row['title'],'route'=>$row['slug']] + $placement; }
+            if ($placement['uses'] > 0) {
+                $pages[] = [
+                    'id' => $id,
+                    'title' => $row['title'],
+                    'route' => $row['slug'],
+                    'version' => BuilderPageVersion::fromPage($row)->value,
+                    'revision' => $placement['can_target'] ? BuilderPageVersion::revision($row['current_revision_id']) : null,
+                    'uses' => $placement['uses'],
+                    'blocks' => $placement['blocks'],
+                    'more_blocks' => $placement['more_blocks'],
+                ];
+            }
         }
         $query->closeCursor();
         return ['pages'=>$pages,'excluded'=>$excluded,'unavailable'=>$unavailable,'truncated'=>$truncated];
@@ -122,7 +137,7 @@ final class BuilderMediaPlacements
 
     /**
      * @param list<string> $aliases
-     * @return array{uses:int,blocks:list<BlockUse>,more_blocks:int}|'protected'|null
+     * @return array{can_target:bool,uses:int,blocks:list<BlockUse>,more_blocks:int}|'protected'|null
      */
     private static function placements(mixed $raw, array $aliases): array|string|null
     {
@@ -139,54 +154,102 @@ final class BuilderMediaPlacements
         } catch (JsonException|RuntimeException) { return null; }
         if ((array_key_exists('version',$schema) && !in_array($schema['version'],[1,2],true))
             || !is_array($schema['sections'] ?? null) || !array_is_list($schema['sections'])) { return null; }
-        $uses=0; $blocks=[]; $more=0; $position=0;
-        foreach ($schema['sections'] as $section) {
-            ++$position;
+        $stack = ($schema['version'] ?? null) === BuilderBlockStack::VERSION;
+        $sections = $schema['sections'];
+        $uses = $more = 0;
+        $blocks = [];
+        foreach ($sections as $index => $section) {
             if (!$section instanceof stdClass) { return null; }
-            $urls=self::sectionImages($section);
-            if ($urls === null) { return null; }
-            $blockUses=0;
-            foreach ($urls as $url) { if (in_array($url,$aliases,true)) { ++$blockUses; } }
-            if ($blockUses === 0) { continue; }
-            $uses += $blockUses;
+            $photos = self::matchingPhotos($section, $aliases, $stack);
+            if ($photos === null) { return null; }
+            if ($photos === []) { continue; }
+            $uses += count($photos);
             if (count($blocks) >= self::MAX_VISIBLE_BLOCK_USES) { ++$more; continue; }
-            $label=match($section->type ?? null){
-                'hero'=>'Hero', 'content'=>'Text', 'cards'=>'Service cards', 'gallery'=>'Gallery', 'testimonials'=>'Testimonials',
-                default=>'Image block',
-            };
-            $blocks[]=['position'=>$position,'label'=>$label,'uses'=>$blockUses,'draft_only'=>($section->draft_only ?? null) === true];
+            $blocks[] = [
+                'position' => $index + 1,
+                'label' => match ($section->type) {
+                    'hero' => 'Hero', 'content' => 'Text', 'cards' => 'Service cards', 'gallery' => 'Gallery',
+                    'testimonials' => 'Testimonials', default => 'Image block',
+                },
+                'uses' => count($photos),
+                'draft_only' => ($section->draft_only ?? null) === true,
+                'photos' => array_slice($photos, 0, BuilderBlockStack::MAX_ITEMS),
+            ];
         }
-        return ['uses'=>$uses,'blocks'=>$blocks,'more_blocks'=>$more];
+        // Classic pages rebuild their stack from form fields. Only a known, ordered
+        // block stack can use a position as an address in the visual editor.
+        return [
+            'can_target' => $stack && count($sections) <= BuilderBlockStack::MAX_BLOCKS,
+            'uses' => $uses, 'blocks' => $blocks, 'more_blocks' => $more,
+        ];
     }
 
-    /** @return list<string>|null */
-    private static function sectionImages(stdClass $section): ?array
+    /**
+     * Keep item numbers from the original list, including siblings without a photo.
+     * Never copy draft descriptions, captions or paths into the report.
+     *
+     * @param list<string> $aliases
+     * @return list<PhotoUse>|null
+     */
+    private static function matchingPhotos(stdClass $section, array $aliases, bool $stack): ?array
     {
-        if (!is_string($section->type ?? null)) { return null; }
-        $type=$section->type;
-        if (in_array($type,['hero','content'],true)) {
+        $type = $section->type ?? null;
+        if (!is_string($type)) { return null; }
+        if ($type === 'hero' || $type === 'content') {
             if (!isset($section->image_url)) { return []; }
-            return is_string($section->image_url) ? [$section->image_url] : null;
+            if (!is_string($section->image_url)) { return null; }
+            if (!in_array($section->image_url, $aliases, true)) { return []; }
+            // The classic hero renderer always uses the library alternative.
+            return [self::photo(null, $type === 'hero' && !$stack ? null : ($section->image_alt ?? null))];
         }
-        if (in_array($type,['cards','testimonials','gallery'],true)) {
-            $key=$type==='testimonials' ? 'quotes' : 'items';
-            if (!isset($section->{$key})) { return []; }
-            if (!is_array($section->{$key}) || !array_is_list($section->{$key})) { return null; }
-            $items=$section->{$key};
-            $images=[];
-            foreach ($items as $item) {
-                if ($type==='gallery') {
-                    if (!is_string($item)) { return null; }
-                    $images[]=$item;
-                } else {
-                    if (!$item instanceof stdClass) { return null; }
-                    if (!isset($item->image_url)) { continue; }
-                    if (!is_string($item->image_url)) { return null; }
-                    $images[]=$item->image_url;
+        if (!in_array($type, ['cards', 'testimonials', 'gallery'], true)) {
+            return in_array($type, ['features', 'form', 'cta', 'faq', 'facts', 'process', 'pricing'], true) ? [] : null;
+        }
+        $key = $type === 'testimonials' ? 'quotes' : 'items';
+        if (!isset($section->{$key})) { return []; }
+        $items = $section->{$key};
+        if (!is_array($items) || !array_is_list($items)) { return null; }
+        $settings = [];
+        if ($type === 'gallery' && isset($section->photo_settings)) {
+            try {
+                $settings = BuilderImageSettings::gallery($section->photo_settings, count($items));
+            } catch (DomainException) {
+                // We can still locate the image, but cannot pair it with a description.
+                $settings = null;
+            }
+        }
+        $matches = [];
+        foreach ($items as $index => $item) {
+            if ($type === 'gallery') {
+                if (!is_string($item)) { return null; }
+                if (!in_array($item, $aliases, true)) { continue; }
+                $label = 'Photo ' . ($index + 1);
+                $matches[] = $settings === null
+                    ? ['item' => $label, 'description' => 'unknown']
+                    : self::photo($label, $settings[$index]['alt'] ?? null);
+            } else {
+                if (!$item instanceof stdClass) { return null; }
+                if (!isset($item->image_url)) { continue; }
+                if (!is_string($item->image_url)) { return null; }
+                if (in_array($item->image_url, $aliases, true)) {
+                    $label = ($type === 'cards' ? 'Card ' : 'Quote ') . ($index + 1);
+                    $matches[] = self::photo($label, $item->image_alt ?? null);
                 }
             }
-            return $images;
         }
-        return in_array($type,['features','form','cta','faq','facts','process','pricing'],true) ? [] : null;
+        return $matches;
+    }
+
+    /** @return PhotoUse */
+    private static function photo(?string $item, mixed $description): array
+    {
+        // An explicit empty string opts out of the default, even if that default
+        // changes later. A decorative photo may intentionally have no text.
+        return ['item' => $item, 'description' => match (true) {
+            $description === null => 'default',
+            !is_string($description) => 'unknown',
+            trim($description) === '' => 'blank',
+            default => 'custom',
+        }];
     }
 }

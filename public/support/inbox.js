@@ -105,7 +105,7 @@ function showUnreadActivity(activity){
   if(!previous.has(key)){
    const link=node('a','Ticket #'+ticketId+' · '+item.subject);
    link.href=location.pathname+'?'+new URLSearchParams({workspace:String(workspace),ticket:String(ticketId)});
-   link.onclick=event=>{event.preventDefault();openTicket(ticketId)};
+   link.onclick=event=>{event.preventDefault();openTicket(ticketId,true)};
    row.append(link);
    const time=messageTime(item.created_at);if(time)row.append(time);
   }
@@ -139,7 +139,7 @@ function showAssignmentActivity(activity){
   if(!link){
    link=node('a','');
    link.href=location.pathname+'?'+new URLSearchParams({workspace:String(workspace),ticket:String(ticketId)});
-   link.onclick=event=>{event.preventDefault();openTicket(ticketId)};
+   link.onclick=event=>{event.preventDefault();openTicket(ticketId,true)};
    row.append(link);
    const time=messageTime(item.created_at,'Assigned');if(time)row.append(time);
   }
@@ -186,7 +186,7 @@ async function loadInbox(){
   const key=String(ticket.id),button=previousButtons.get(key)||node('button','');
   const label='Ticket #'+ticket.id+' · '+ticket.subject+' · '+ticket.status+' · '+ticket.unread+' unread';
   if(button.textContent!==label)button.textContent=label;
-  button.dataset.ticketId=key;button.type='button';button.onclick=()=>openTicket(ticket.id);buttons.push(button);
+  button.dataset.ticketId=key;button.type='button';button.onclick=()=>openTicket(ticket.id,true);buttons.push(button);
   const previous=known.get(ticket.id),unread=unreadCount(ticket);
   const isUnread=unread>0, candidate=Number(ticket.last_visitor_message_id);
   const lastVisitor=Number.isSafeInteger(candidate)&&candidate>=0?candidate:null;
@@ -229,7 +229,7 @@ async function loadInbox(){
   const current=$('inbox').children[index];if(current!==buttons[index])$('inbox').insertBefore(buttons[index],current||null);
  }
  for(const old of [...$('inbox').children])if(!buttons.includes(old)){
-  const focused=old===document.activeElement;old.remove();if(focused)buttons[0]?.focus();
+  const focused=old===document.activeElement;old.remove();if(focused)(buttons[0]||$('ticket-search')).focus();
  }
  if(focusedTicket&&buttons.includes(focusedTicket)&&document.activeElement!==focusedTicket){
   focusedTicket.focus({preventScroll:true});
@@ -302,12 +302,13 @@ $('download-ticket-transcript').onclick=async()=>{
 function clearTicketLink(){
  const url=new URL(location.href);url.searchParams.delete('ticket');history.replaceState(null,'',url.pathname+url.search+url.hash);
 }
-async function openTicket(id){
+async function openTicket(id,fromQueue=false){
  if(pending){state('Resolve the uncertain reply before switching tickets, or reload to abandon it.',true);return}
+ const queueFocus=panelSurface&&fromQueue?document.activeElement:null;
  const idNumber=Number(id);
  if(idNumber===conversation){
   const requestedEpoch=epoch;
-  try{await loadHistory()}catch(error){if(requestedEpoch===epoch&&idNumber===conversation)state(error.message,true)}
+  try{await loadHistory(queueFocus)}catch(error){if(requestedEpoch===epoch&&idNumber===conversation)state(error.message,true)}
   return;
  }
  if(!canLeave())return;
@@ -315,7 +316,7 @@ async function openTicket(id){
  $('ticket-reference').textContent='';$('ticket-reference').hidden=true;resetTicketHandoff();
  conversation=idNumber;cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();clearHistoryPage();$('internal').checked=false;updateReplyMode();epoch++;$('assign-self').disabled=true;
  const requestedEpoch=epoch;
- try{await loadHistory()}catch(e){
+ try{await loadHistory(queueFocus)}catch(e){
   if(requestedEpoch!==epoch||conversation!==idNumber)return;
   if(e.status===404){conversation=0;cursor=0;version=0;epoch++;$('subject').textContent='Ticket unavailable';clearTicketLink()}
   state(e.message,true);
@@ -323,6 +324,7 @@ async function openTicket(id){
 }
 function clearHistoryPage(){
  moreHistoryRequest=null;$('more-messages').hidden=true;$('more-messages').disabled=false;$('history-page-hint').hidden=true;
+ if(panelSurface)$('messages').dispatchEvent(new Event('support-history-change'));
 }
 $('more-messages').onclick=async()=>{
  if(!conversation||moreHistoryRequest)return;
@@ -333,7 +335,7 @@ $('more-messages').onclick=async()=>{
  }catch(error){if(moreHistoryRequest===request)state(error.message,true)}
  finally{if(moreHistoryRequest===request){moreHistoryRequest=null;$('more-messages').disabled=false}}
 };
-async function loadHistory(){
+async function loadHistory(queueFocus=null){
  if(!conversation)return;
  const generation=epoch,id=conversation,after=cursor,result=await api('history',{conversation:id,after},true);
  if(generation!==epoch||conversation!==id||after!==cursor||Number(result.ticket.version)<version)return;
@@ -346,20 +348,45 @@ async function loadHistory(){
  for(const message of result.messages){
   if(rendered.has(String(message.id)))continue;rendered.add(String(message.id));
   const row=node('article','','message'+(message.visibility==='internal'?' internal':''));
-  const meta=node('div',message.author_kind+(message.visibility==='internal'?' · Internal note':''),'meta'),time=messageTime(message.created_at);
-  if(time)meta.append(' · ',time);
-  row.append(meta,node('div',message.body));
+  const meta=node('div','','meta'),time=messageTime(message.created_at),body=node('div',message.body);
+  if(panelSurface){
+   row.dataset.messageType=message.visibility==='internal'?'note':message.author_kind;
+   row.tabIndex=-1;body.className='staff-message-body';
+   const author=message.visibility==='internal'?'Internal note':message.author_kind==='visitor'?'Requester':'Staff reply';
+   meta.append(node('span',author));
+   if(time)meta.append(time);
+  }else{
+   meta.textContent=message.author_kind+(message.visibility==='internal'?' · Internal note':'');
+   if(time)meta.append(' · ',time);
+  }
+  row.append(meta,body);
   $('messages').append(row);
  }
  cursor=Math.max(cursor,Number(result.cursor));
- $('more-messages').hidden=result.has_more!==true;$('history-page-hint').hidden=result.has_more!==true;
+ const hideMore=result.has_more!==true,moreChanged=$('more-messages').hidden!==hideMore;
+ $('more-messages').hidden=hideMore;$('history-page-hint').hidden=hideMore;
+ if(panelSurface&&(result.messages.length||moreChanged))$('messages').dispatchEvent(new Event('support-history-change'));
+ // Skip the remaining queue controls after an explicit staff selection. A
+ // poll, restored link or delayed response must never interrupt another task.
+ if(queueFocus&&document.activeElement===queueFocus&&document.visibilityState==='visible'&&Number(result.ticket.id)===id){
+  $('subject').focus({preventScroll:true});
+  $('subject').scrollIntoView({block:'start',behavior:'instant'});
+ }
  if(cursor&&document.visibilityState==='visible')await api('read',{conversation:id,message:cursor});
  return result.messages.length;
 }
 async function poll(){
  refreshQuietHours();
  if(!workspace||busy)return;busy=true;pollingInbox=true;
- try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}
+ // A poll can finish after the same ticket has been closed and reopened.
+ // Match the selection generation as well as the ticket's numeric ID.
+ const generation=epoch;
+ try{
+  await loadInbox();
+  if(generation===epoch)await loadHistory();
+ }catch(e){
+  if(generation===epoch)state(e.message+(pending?' '+pendingGuidance:''),true);
+ }
  finally{
   pollingInbox=false;busy=false;
   const filter=queuedTicketFilter;queuedTicketFilter=null;
@@ -539,6 +566,8 @@ function clearDeviceView(){
  $('device-password').value='';$('device-list').replaceChildren();$('devices').hidden=true;
  $('device-status').textContent='';$('device-expiry').value='all';deviceCursor='';$('more-devices').hidden=true;
 }
+// Keep exact device identity in memory only; never expose it as a DOM attribute.
+const deviceButtonIds=new WeakMap();
 async function loadDevices(before='',afterWrite=false){
  if(deviceBusy&&!afterWrite)return;
  const generation=epoch,read=++deviceReadVersion;
@@ -548,17 +577,22 @@ async function loadDevices(before='',afterWrite=false){
  catch(error){if(generation!==epoch||read!==deviceReadVersion)return;throw error}
  if(generation!==epoch||read!==deviceReadVersion)return;
  if(Number(result.user_id)!==activeUser){clearPrivate('Account changed. Reload support to continue.');state('Account changed. Reload support to continue.',true);return}
+ const focusedDevice=deviceButtonIds.get(document.activeElement);let restoreFocus;
  $('device-list').replaceChildren();deviceCursor=result.cursor;$('more-devices').hidden=!result.has_more;
  for(const device of result.devices){
   const date=value=>new Date(Number(value)*1000).toLocaleString();
   const text=device.workspace+' · Device '+device.id.slice(-8)+(device.current?' · This browser':'')+
    ' · Created '+date(device.created_at)+' · Expires '+date(device.expires_at)+' · Idle access ends '+date(device.idle_until)+(device.expired?' · Expired':'');
   const row=node('li',text),button=node('button','Sign out device '+device.id.slice(-8));button.type='button';
+  deviceButtonIds.set(button,device.id);if(device.id===focusedDevice)restoreFocus=button;
   button.onclick=()=>deviceChange('revoke-device',{device:device.id});row.append(button);$('device-list').append(row);
  }
  const description=expiry==='unexpired'?'not expired by date':(expiry==='expired'?'expired by date':'of any expiration');
  $('device-status').textContent=result.devices.length?'Showing your remembered support devices '+description+'.':
   (expiry==='all'?'No remembered support devices on this page.':'No remembered devices '+description+' on this page.');
+ // Reconcile only a control removed by this result, never a newer focus choice.
+ if(focusedDevice&&document.activeElement===document.body&&!$('devices').hidden)
+  (restoreFocus||$('devices-title')).focus({preventScroll:Boolean(restoreFocus)});
 }
 async function showDevices(){
  $('devices').hidden=false;$('devices-title').focus();
@@ -569,6 +603,8 @@ async function deviceChange(action,data={}){
  if(!$('device-form').reportValidity())return;
  const password=$('device-password').value;$('device-password').value='';
  const generation=epoch,write=++deviceReadVersion;deviceBusy=true;$('device-expiry').disabled=true;
+ $('device-status').textContent=action==='remember'?'Remembering this device…':
+  action==='revoke-other-devices'?'Signing out other remembered devices…':'Signing out the selected device…';
  try{
   await api(action,{...data,password});
   if(generation!==epoch||write!==deviceReadVersion)return;

@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/assets/builder-canvas-footer.css?v=1">
 <div class="site-design-tabs" role="group" aria-label="Footer settings">
     <button type="button" data-design-tab="design" aria-pressed="true">Design</button>
     <button type="button" data-design-tab="details" aria-pressed="false">Details</button>
@@ -76,8 +77,47 @@
             <span class="studio-label">Button text</span>
             <input type="text" data-footer-field="actionLabel" maxlength="48" autocomplete="off">
         </label>
-        <h3>Page links</h3>
-        <p>Choose up to eight public pages. The featured page appears only as a button.</p>
+        <div class="footer-link-summary">
+            <h3>Page links <span data-footer-count></span></h3>
+            <button type="button" data-footer-choose aria-haspopup="dialog">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <path d="M2 4l1.5 1.5L7 2M9 4h9M2 10l1.5 1.5L7 8m2 2h9M2 16l1.5 1.5L7 14m2 2h9"/>
+                </svg>
+                Choose pages
+            </button>
+        </div>
+        <p data-footer-links-help>Use the arrows or Alt + Up and Alt + Down to reorder links.</p>
+        <div data-footer-reserved hidden>
+            <strong></strong>
+            <p>This page appears only as a button. Its usual link keeps its place and label.</p>
+            <button type="button" data-footer-restore>Return to links</button>
+            <button type="button" data-footer-release>Free link slot</button>
+        </div>
+        <dialog class="footer-chooser" aria-labelledby="footer-chooser-title" aria-describedby="footer-chooser-help">
+            <header>
+                <h2 id="footer-chooser-title">Choose footer pages</h2>
+                <button type="button" data-footer-cancel aria-label="Close page chooser">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                        <path d="M4 4l12 12M4 16 16 4"/>
+                    </svg>
+                </button>
+            </header>
+            <div class="footer-chooser-body">
+                <p id="footer-chooser-help">Keep the links you want. New links follow in the order you select them.</p>
+                <div class="footer-chooser-controls">
+                    <input type="search" placeholder="Find a title or address" aria-label="Find footer pages" maxlength="255" autocomplete="off" data-footer-search>
+                    <button type="button" data-footer-chosen aria-pressed="false">Selected only</button>
+                </div>
+                <p data-footer-slot-note hidden></p>
+                <p role="status" data-footer-found></p>
+                <div data-footer-choices role="group" aria-label="Public pages"></div>
+                <button type="button" data-footer-clear hidden>Show all pages</button>
+            </div>
+            <div class="footer-chooser-actions">
+                <strong data-footer-tally role="status"></strong>
+                <button type="button" class="studio-primary" data-footer-apply>Update links</button>
+            </div>
+        </dialog>
         <ol data-footer-items aria-label="Footer page links"></ol>
         <label class="studio-field">
             <span class="studio-label">Add a page link</span>
@@ -117,6 +157,7 @@
             <span class="studio-label"></span>
             <input type="text" data-footer-label maxlength="48" autocomplete="off">
         </label>
+        <button type="button" data-footer-feature>Use as button</button>
         <label class="studio-field" data-footer-profile-url>
             <span class="studio-label">Profile URL</span>
             <input type="url" placeholder="https://…" maxlength="1000" autocomplete="off" spellcheck="false">

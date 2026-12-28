@@ -27,7 +27,7 @@ $canPublish ??= false;
 $publicationPausedReason ??= null;
 ?>
 <div class="site-workspace forum-workspace forum-publication">
-    <link rel="stylesheet" href="/assets/forum-publication.css">
+    <link rel="stylesheet" href="/assets/forum-publication.css?v=review-layout-20261225">
     <?php if ($canPrepare): ?>
         <?php
         $forumWorkspaceTitle = 'Public discussions';
