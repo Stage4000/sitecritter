@@ -205,6 +205,12 @@ html:has(.health-review:modal) { overflow: hidden; }
     .site-health .review-summary :is(.site-health-priority, .site-health-coverage-notice) { padding: .5rem; }
     .site-health .review-summary .site-health-priority svg { display: none; }
 }
+@container launch-review (max-width: 8.5rem) {
+    .health-review :is(.review-top, .review-lead, .review-record, .review-summary, .review-controls) {
+        padding-inline: .5rem;
+    }
+    .health-review #launch-review-site { white-space: normal; overflow-wrap: anywhere; }
+}
 @media (forced-colors: active) {
     .site-health .review-button,
     .site-health .review-steps button,

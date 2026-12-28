@@ -300,3 +300,129 @@ test('a draft with a removed page leads directly to its page choices without sav
     assert.equal(await page.getByRole('button',{name:'Save and review draft',exact:true}).count(),0);
     assert.deepEqual(responses.at(-1).state,empty.state);
 });
+
+for (const [width,js] of [[320,false],[1440,true]]) test(`duplicate and unavailable page titles retain exact saved page references in offer choices and comparisons at ${width}px`,{timeout:30000},async t=>{
+    const {page,fixture,ready,responses}=await environment(t,width,js);
+    if(js) await page.emulateMedia({colorScheme:'dark'});
+    const home=String(ready.home),contact=String(ready.contact);
+    await fixture({path:base+'/new',duplicateFixturePageTitles:true});
+    await page.goto(origin+base+'/new');
+    const first=page.getByRole('checkbox',{name:new RegExp('Shared lesson title.*Page #'+home+'\\b')});
+    const second=page.getByRole('checkbox',{name:new RegExp('Shared lesson title.*Page #'+contact+'\\b')});
+    assert.equal(await first.getAttribute('value'),home);
+    assert.equal(await second.getAttribute('value'),contact);
+    assert.match(await first.locator('..').innerText(),/\/.*Page #/s);
+    assert.match(await second.locator('..').innerText(),/\/contact.*Page #/s);
+    assert.doesNotMatch(await page.locator('main').innerText(),/Another site page|External page/);
+    await page.getByLabel('Offer name',{exact:true}).fill('Exact pages');
+    await page.getByLabel('Price in USD',{exact:true}).fill('3.50');
+    await first.check();await second.check();
+    await keyboard(page,page.getByRole('button',{name:'Save and review draft',exact:true}));
+    await page.getByRole('heading',{name:'Review offer draft',exact:true}).waitFor();
+    const included=page.getByRole('list',{name:'Included saved pages',exact:true});
+    assert.equal(await included.getByRole('listitem').count(),2);
+    assert.match(await included.getByRole('listitem').filter({hasText:'Page #'+home}).innerText(),/Shared lesson title/);
+    assert.match(await included.getByRole('listitem').filter({hasText:'Page #'+contact}).innerText(),/\/contact/);
+    assert.equal((await fixture({method:'POST',path:base+'/1',form:{_csrf:'paid-access-fixture',name:'Exact pages',term:'once',price:'3.50',revision:'1',pages:[contact]}})).status,302);
+    await page.goto(origin+base+'/1/review');
+    await keyboard(page,page.getByText('Compare with saved version 1',{exact:true}));
+    const removed=page.getByRole('list',{name:'Removed pages',exact:true});
+    assert.match(await removed.innerText(),new RegExp('Page #'+home+'\\b'));
+    assert.doesNotMatch(await removed.innerText(),new RegExp('Page #'+contact+'\\b'));
+    const expected=await fixture({path:base+'/1/review',removeFixtureContactPage:true});
+    await page.goto(origin+base+'/1/review');
+    const unavailable=included.getByRole('listitem');
+    assert.match(await unavailable.innerText(),new RegExp('Unavailable page.*Saved page #'+contact,'s'));
+    assert.doesNotMatch(await unavailable.innerText(),/Shared lesson title|\/contact/);
+    assert.deepEqual(responses.at(-1).state,expected.state);
+    assert.equal((await fixture({path:base+'/1/review',customer:2})).status,404);
+    if(js) await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+});
+
+for(const theme of ['light','dark'])test('Native paid access home keeps all task labels and saved offer links readable at enlarged text '+theme,async t=>{
+ const {page,fixture,ready,responses}=await environment(t,320,false);
+ await page.emulateMedia({colorScheme:theme});
+ const posts=[];page.on('request',req=>{if(req.method()==='POST')posts.push(new URL(req.url()).pathname);});
+ await page.goto(origin+base);
+ const tasks=page.locator('.paid-access-task');
+ const labels=['Offer drafts','Members and access','Private pages','Member downloads'];
+ const descriptions=['Review a saved price and the pages it includes.','Add members and manage their current access.','Prepare the content members can read.','Manage files available through member access.'];
+ const paths=[base+'#paid-access-offers',base+'/members',base+'/private-pages',base+'/member-downloads'];
+ const assertTasks=async()=>{
+  assert.deepEqual(await tasks.locator('strong').allTextContents(),labels);
+  assert.deepEqual(await tasks.locator('small').allTextContents(),descriptions);
+  assert.deepEqual(await tasks.evaluateAll(nodes=>nodes.map(node=>new URL(node.href).pathname+new URL(node.href).hash)),paths);
+  assert.deepEqual(await tasks.locator('.paid-access-task-number').allTextContents(),['01','02','03','04']);
+  assert.deepEqual(await tasks.locator('.paid-access-task-arrow').allTextContents(),['↗','↗','↗','↗']);
+  assert.match(await page.getByRole('status').innerText(),/Offer drafts stay private\.[\s\S]*Checkout is unavailable/);
+ };
+ const problems=[],compact=[];
+ const inspect=async stage=>{
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await page.locator('.paid-access-home').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent?.getClientRects().length||parent.closest('[hidden],script,style,option,nav,.visually-hidden'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+      const edge=(parent.closest('.paid-access-task,.paid-access-state,.paid-access-offer,.paid-access-empty,button,a')||root).getBoundingClientRect();
+      if(rects.some(r=>r.left<edge.left-1||r.right>edge.right+1))outside.push(m[0]);
+     }
+    }
+    for(const el of root.querySelectorAll('.paid-access-task-number,.paid-access-task-arrow,.paid-access-task strong,.paid-access-task small,.paid-access-offer .btn')){
+     const r=el.getBoundingClientRect(),edge=el.closest('.paid-access-task,.paid-access-offer').getBoundingClientRect();
+     if(!r.width||!r.height||r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1)outside.push(el.className||el.tagName);
+    }
+    const task=root.querySelector('.paid-access-task'),number=task.querySelector('.paid-access-task-number'),arrow=task.querySelector('.paid-access-task-arrow');
+    return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth,
+     textWidth:task.querySelector('strong').getBoundingClientRect().width,
+     titleSize:parseFloat(getComputedStyle(task.querySelector('strong')).fontSize),
+     descriptionSize:parseFloat(getComputedStyle(task.querySelector('small')).fontSize),
+     markerWidth:number.getBoundingClientRect().width,arrowSize:parseFloat(getComputedStyle(arrow).fontSize),
+     padding:parseFloat(getComputedStyle(task).paddingInlineStart),
+     columns:getComputedStyle(root.querySelector('.paid-access-task-grid')).gridTemplateColumns.split(' ').length};
+   });
+   if(report.words.length||report.outside.length||report.overflow>1)problems.push({stage,width,scale,...report});
+   assert.equal(report.titleSize,scale===200?32:16);
+   assert.ok(Math.abs(report.descriptionSize-(scale===200?27.2:13.6))<.1);
+   assert.ok(Math.abs(report.markerWidth-(scale===200?73.6:36.8))<.1);
+   assert.ok(Math.abs(report.arrowSize-(scale===200?35.2:17.6))<.1);
+   if(scale===100){assert.equal(report.padding,width<640?16:20);assert.equal(report.columns,width<640?1:2);}
+   if(scale===200&&[768,1024].includes(width))compact.push(report.columns);
+  }
+ };
+ const empty=responses.at(-1).state;
+ await assertTasks();await page.getByRole('heading',{name:'Create your first offer draft',exact:true}).waitFor();
+ await inspect('empty');assert.equal(posts.length,0);assert.deepEqual((await fixture({path:base})).state,empty);
+ await page.goto(origin+base+'/new');
+ await page.getByLabel('Offer name',{exact:true}).fill('Professional workshop membership');
+ await page.getByLabel('Price in USD',{exact:true}).fill('19.90');
+ await page.getByLabel('How often members pay',{exact:true}).selectOption('monthly');
+ await page.locator('input[name="pages[]"][value="'+ready.home+'"]').check();
+ await keyboard(page,page.getByRole('button',{name:'Save and review draft',exact:true}));
+ await page.getByRole('heading',{name:'Review offer draft',exact:true}).waitFor();
+ await page.goto(origin+base);await page.getByRole('link',{name:'Professional workshop membership',exact:true}).waitFor();
+ const saved=responses.at(-1).state;assert.equal(posts.length,1);assert.equal(saved.offers.length,1);
+ await assertTasks();assert.equal(await page.getByRole('heading',{name:'Create your first offer draft',exact:true}).count(),0);
+ const offer=page.locator('.paid-access-offer');
+ assert.equal(await offer.locator('.paid-access-offer-label').innerText(),'PRIVATE DRAFT · VERSION 1');
+ assert.equal(await offer.locator('p').last().innerText(),'19.90 USD · Monthly subscription');
+ assert.equal(await offer.getByRole('link',{name:'Professional workshop membership',exact:true}).getAttribute('href'),base+'/1/review');
+ await inspect('populated');assert.deepEqual((await fixture({path:base})).state,saved);
+ await page.setViewportSize({width:1024,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ for(const task of await tasks.all()){
+  for(let i=0;i<50&&!await task.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+  assert.ok(await task.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().height>=44&&getComputedStyle(el).outlineStyle!=='none'));
+ }
+ await keyboard(page,offer.getByRole('link',{name:'Review draft : Professional workshop membership',exact:true}));
+ await page.getByRole('heading',{name:'Review offer draft',exact:true}).waitFor();
+ await page.getByText('19.90 USD',{exact:true}).waitFor();await page.getByText(/Checkout is unavailable/).waitFor();
+ assert.equal(posts.length,1);assert.deepEqual(responses.at(-1).state,saved);
+ const denied=await fixture({path:base,customer:2});assert.equal(denied.status,404);
+ assert.doesNotMatch(denied.body,/Professional workshop membership/);assert.deepEqual(denied.state,saved);
+ assert.deepEqual(problems,[]);assert.deepEqual(compact,[1,1,1,1]);
+});

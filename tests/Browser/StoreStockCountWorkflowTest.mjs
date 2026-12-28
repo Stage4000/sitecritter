@@ -124,10 +124,15 @@ async function apply(e){
     await keyboard(e.page,e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}));
 }
 
-for(const[width,dark]of[[390,false],[1440,true]])test(`native count review confirmation receipt and history ${width}px ${dark?'dark':'light'}`,async t=>{
+for(const[width,dark]of[[320,false],[390,false],[1440,true]])test(`native count review confirmation receipt and history ${width}px ${dark?'dark':'light'}`,async t=>{
     const e=await environment(t,width,dark),before=await enter(e);assert.deepEqual(stock(before),[[1,7,1,1],[2,3,1,1],[3,0,1,0]]);
     assert.equal(await e.page.getByLabel('Counted units for Option 3',{exact:true}).inputValue(),'');
     await review(e);assert.deepEqual(e.responses.at(-1).response.state,before,'review saves no quantities, audits or receipt');
+    const reviewSummary=e.page.getByRole('region',{name:'Reviewed count overview'});
+    assert.deepEqual(await reviewSummary.locator('dt').allTextContents(),['Counted options','Increases','Decreases','Unchanged']);
+    assert.deepEqual(await reviewSummary.locator('dd').allTextContents(),['2','1','1','0']);
+    assert.match(await reviewSummary.innerText(),/option records, not total units/);
+
     assert.match(await e.page.locator('main').innerText(),/Saved 7\s*→\s*Counted 0\s*·\s*Difference -7/);
     assert.equal(await e.page.getByRole('heading',{name:'Option 3',exact:true}).count(),0,'blank option is absent from the reviewed change list');
     assert.ok((await e.page.locator('main').innerText()).includes(note));
@@ -139,6 +144,10 @@ for(const[width,dark]of[[390,false],[1440,true]])test(`native count review confi
     const operation=e.posts.at(-1);assert.equal(operation.response.status,302);assert.match(operation.response.headers.Location,/\/receipts\/[a-f0-9]{64}$/);
     const after=e.responses.at(-1).response.state;assert.deepEqual(stock(after),[[1,0,2,1],[2,5,2,1],[3,0,1,0]]);
     assert.equal(after.operations,1);assert.equal(after.stockAudits.length-before.stockAudits.length,2);unchangedSideEffects(before,after);
+    const receiptSummary=e.page.getByRole('region',{name:'Recorded count overview'});
+    assert.deepEqual(await receiptSummary.locator('dd').allTextContents(),['2','1','1','0']);
+    assert.equal(await reviewSummary.count(),0);
+
     assert.ok((await e.page.locator('main').innerText()).includes(note));assert.equal(await e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}).count(),0);
     if(dark)await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');await fits(e.page);await capture(e,'receipt');
     const history=e.page.getByRole('link',{name:'View this option’s saved stock history',exact:true}).first();assert.equal(await history.getAttribute('href'),variants+'/1/stock-history');
@@ -158,10 +167,13 @@ test('native blank-count validation retains the note and explicit unchanged zero
     await e.page.locator('#count-note').fill(note);await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));await e.page.getByRole('alert').waitFor();
     assert.equal(e.responses.at(-1).response.status,422);assert.deepEqual(e.responses.at(-1).response.state,before);
     assert.equal(await e.page.locator('#count-note').inputValue(),note);assert.match(await e.page.getByRole('alert').innerText(),/Zero is a valid count/);
-    const boundaryNote='界'.repeat(500);await review(e,{3:'0'},boundaryNote);assert.ok((await e.page.locator('main').innerText()).includes(boundaryNote));await keyboard(e.page,e.page.getByRole('button',{name:'Edit these counts',exact:true}));
+    const boundaryNote='界'.repeat(500);await review(e,{3:'0'},boundaryNote);
+    assert.deepEqual(await e.page.getByRole('region',{name:'Reviewed count overview'}).locator('dd').allTextContents(),['1','0','0','1']);
+    assert.ok((await e.page.locator('main').innerText()).includes(boundaryNote));await keyboard(e.page,e.page.getByRole('button',{name:'Edit these counts',exact:true}));
     await e.page.getByRole('heading',{name:'Enter stock counts',exact:true}).waitFor();assert.equal(await e.page.getByLabel('Counted units for Option 3',{exact:true}).inputValue(),'0');assert.equal(await e.page.locator('#count-note').inputValue(),boundaryNote);
     await keyboard(e.page,e.page.getByRole('button',{name:'Review counts',exact:true}));await apply(e);await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
     const after=e.responses.at(-1).response.state;assert.deepEqual(stock(after),stock(before));assert.equal(after.stockAudits.length,before.stockAudits.length);assert.equal(after.operations,1);unchangedSideEffects(before,after);
+    assert.deepEqual(await e.page.getByRole('region',{name:'Recorded count overview'}).locator('dd').allTextContents(),['1','0','0','1']);
     assert.match(await e.page.locator('main').innerText(),/Unchanged; no stock edit was needed/);assert.ok((await e.page.locator('main').innerText()).includes(boundaryNote),'all500 Unicode note characters survive the native entry, review and receipt');await fits(e.page);
 });
 
@@ -265,4 +277,126 @@ test('an unavailable stock count stays visible without hiding other receipts or 
     assert.match(await e.page.locator('main').innerText(),/Verified private count/);
     assert.deepEqual(e.responses.at(-1).response.state,after.state);
     await fits(e.page);
+});
+
+for(const dark of [false,true])test('Native stock counts keep exact overview and review words readable at enlarged text '+(dark?'dark':'light'),{timeout:30000},async t=>{
+ const e=await environment(t,320,dark),before=await enter(e),failures=[];
+ const audit=async state=>{
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[390,100],[1440,100]]){
+   await e.page.setViewportSize({width,height:950});await e.page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await e.page.locator('.store-stock-count').evaluate(root=>{
+    const outer=root.getBoundingClientRect(),words=[],controls=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent||!parent.getClientRects().length||parent.closest('[hidden],script,style,.visually-hidden,option,.site-navigation')||parent.closest('details:not([open])')&&!parent.closest('summary'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push({word:m[0],tag:parent.tagName});
+     }
+    }
+    for(const el of root.querySelectorAll('a,button,input:not([type=hidden]),select,textarea,summary')){
+     if(!el.getClientRects().length||el.closest('.site-navigation')||el.closest('details:not([open])')&&!el.closest('summary'))continue;
+     const r=el.getBoundingClientRect();if(r.left<outer.left-1||r.right>outer.right+1||r.right>innerWidth+1)controls.push({text:el.innerText||el.id,left:r.left,right:r.right});
+    }
+    const overview=root.querySelector('.stock-count-overview'),card=overview?.querySelector('.card-body');
+    return{contentWidth:outer.width,words,controls,pageOverflow:document.documentElement.scrollWidth-innerWidth,
+      overview:overview&&{cardPadding:parseFloat(getComputedStyle(card).paddingInlineStart),labelFont:parseFloat(getComputedStyle(overview.querySelector('dt')).fontSize),countFont:parseFloat(getComputedStyle(overview.querySelector('dd')).fontSize),columns:getComputedStyle(overview).gridTemplateColumns.split(' ').length}};
+   });
+   if(report.words.length||report.controls.length||report.pageOverflow>1)failures.push({state,width,scale,...report});
+   if(report.overview){
+    assert.equal(report.overview.labelFont,scale===200?32:16);
+    const expectedFont=scale===200?({320:41.76,390:41.97,768:43.104})[width]:({320:21.36,390:21.57,1440:24})[width];
+    assert.ok(Math.abs(report.overview.countFont-expectedFont)<.05,'Saved numeric type stays full size');
+    const columns=scale===200?({320:1,390:1,768:2})[width]:({320:1,390:2,1440:6})[width];
+    assert.equal(report.overview.columns,columns,'Existing grid tracks stay unchanged');
+    if(scale===100||width!==320)assert.ok(Math.abs(report.overview.cardPadding-(scale===200?(width<768?35.2:44.8):width===1440?22.4:17.6))<.1,'Ordinary summary gutters stay unchanged');
+   }
+  }
+ };
+ assert.deepEqual(stock(before),[[1,7,1,1],[2,3,1,1],[3,0,1,0]]);
+ await keyboard(e.page,e.page.locator('#saved-stock-counts > summary'));
+ await audit('entry');
+ await review(e,{1:'0',2:'5',3:'0'});
+ assert.deepEqual(e.responses.at(-1).response.state,before);
+ const overview=e.page.getByRole('region',{name:'Reviewed count overview'});
+ assert.deepEqual(await overview.locator('dt').allTextContents(),['Counted options','Increases','Decreases','Unchanged']);
+ assert.deepEqual(await overview.locator('dd').allTextContents(),['3','1','1','1']);
+ assert.match(await overview.innerText(),/option records, not total units/);
+ await audit('review');
+ const count=e.posts.length;await keyboard(e.page,e.page.getByRole('button',{name:'Apply reviewed counts',exact:true}));assert.equal(e.posts.length,count);
+ await apply(e);await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+ const after=e.responses.at(-1).response.state;
+ assert.deepEqual(stock(after),[[1,0,2,1],[2,5,2,1],[3,0,1,0]]);
+ assert.equal(after.operations,1);assert.equal(after.stockAudits.length-before.stockAudits.length,2);unchangedSideEffects(before,after);
+ const receipt=e.page.getByRole('region',{name:'Recorded count overview'});
+ assert.deepEqual(await receipt.locator('dd').allTextContents(),['3','1','1','1']);
+ assert.ok((await e.page.locator('main').innerText()).includes(note));
+ await audit('receipt');
+ assert.equal(e.posts.filter(p=>p.path===base+'/apply').length,1);
+ assert.deepEqual(failures,[]);
+});
+
+for(const dark of [false,true])test('Saved stock chronology keeps exact recorded counts readable at enlarged text '+(dark?'dark':'light'),async t=>{
+ const e=await environment(t,320,dark,false),before=await enter(e);
+ await review(e);await apply(e);
+ await e.page.getByRole('heading',{name:'Recorded stock count',exact:true}).waitFor();
+ const counted=e.responses.at(-1).response.state;
+ assert.deepEqual(stock(counted),[[1,0,2,1],[2,5,2,1],[3,0,1,0]]);
+ unchangedSideEffects(before,counted);
+ const postCount=e.posts.length;
+ const history=e.page.getByRole('link',{name:'View this option’s saved stock history',exact:true}).first();
+ await keyboard(e.page,history);await e.page.getByRole('heading',{name:'Saved stock history',exact:true}).waitFor();
+ assert.equal(new URL(e.page.url()).pathname,variants+'/1/stock-history');
+ const row=e.page.getByRole('list',{name:'Saved stock records',exact:true}).getByRole('listitem');
+ assert.equal(await row.count(),1);
+ assert.equal(await row.getByRole('heading',{name:'Stock changed',exact:true}).count(),1);
+ assert.match(await row.innerText(),/2026-12-04 12:00:00 · Sample owner/);
+ assert.deepEqual(await row.locator('dt').allTextContents(),['Previous stock on hand','Saved stock on hand','Quantity change','Saved variant version']);
+ assert.deepEqual(await row.locator('dd').allTextContents(),['7','0','-7','2']);
+ assert.ok(await e.page.getByText('Currently saved stock on hand: 0',{exact:true}).isVisible());
+ assert.match(await e.page.locator('main').innerText(),/SKU MUG-1/);
+ const download=e.page.getByRole('link',{name:'Download these stock records',exact:true});
+ const href=await download.getAttribute('href'),pinned=new URL(href,origin);
+ assert.equal(pinned.pathname,variants+'/1/stock-history');
+ assert.ok(Number(pinned.searchParams.get('through'))>0);
+ assert.match(pinned.searchParams.get('page'),/^[0-9a-f]{64}$/);
+ const problems=[];
+ for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[320,100],[390,100],[1440,100]]){
+  await e.page.setViewportSize({width,height:950});await e.page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+  const report=await row.evaluate(card=>{
+   const words=[],outside=[],walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);let node;
+   while(node=walker.nextNode()){
+    const parent=node.parentElement;if(!parent?.getClientRects().length||parent.closest('[hidden],script,style'))continue;
+    for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+     const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+     const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+     if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+     const edge=card.getBoundingClientRect();
+     if(rects.some(r=>r.left<edge.left-1||r.right>edge.right+1))outside.push(m[0]);
+    }
+   }
+   const dl=card.querySelector('dl'),dt=card.querySelector('dt');
+   return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth,
+    padding:parseFloat(getComputedStyle(card).paddingInlineStart),
+    headingSize:parseFloat(getComputedStyle(card.querySelector('h3')).fontSize),
+    labelSize:parseFloat(getComputedStyle(dt).fontSize),
+    ratio:dt.getBoundingClientRect().width/dl.getBoundingClientRect().width};
+  });
+  if(report.words.length||report.outside.length||report.overflow>1)problems.push({width,scale,...report});
+  assert.equal(report.headingSize,scale===200?40:20);
+  assert.equal(report.labelSize,scale===200?32:16);
+  if(scale===100){
+   assert.equal(report.padding,24);assert.ok(Math.abs(report.ratio-(width<576?1:.5))<.01);
+  }
+  assert.equal(await download.getAttribute('href'),href);
+ }
+ await e.page.setViewportSize({width:320,height:950});await e.page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await tabTo(e.page,download);assert.equal(await download.evaluate(el=>el===document.activeElement),true);
+ assert.equal(e.posts.length,postCount);
+ assert.deepEqual(e.responses.at(-1).response.state,counted);
+ for(const route of [{path:variants+'/1/stock-history',customer:2},{path:variants.replace('/services/10/','/services/11/')+'/1/stock-history',customer:1}]){
+  const denied=await e.fixture(route);assert.equal(denied.status,404);
+  assert.doesNotMatch(denied.body.toString('utf8'),/Sample owner|MUG-1/);
+ }
+ assert.deepEqual((await e.fixture({path:variants+'/1/stock-history'})).state,counted);
+ assert.deepEqual(problems,[]);
 });

@@ -118,6 +118,10 @@ export function registerAddressReviewCases({ environment, origin, base }) {
             const reopened = page.waitForEvent('popup');
             await editor.getByRole('link', {name: 'Open latest draft in a new tab'}).press('Enter');
             const latest = await reopened;
+            // A popup can expose an attached textarea before its text has
+            // been parsed. Read the actual saved form, not the partial document.
+            await latest.waitForURL(origin + path + '#redirect-draft', {waitUntil: 'domcontentloaded'});
+            assert.equal(await latest.locator('#release-edit input[name=revision]').inputValue(), String(saved.revision));
             assert.equal(await latest.getByLabel('Same-site redirects').inputValue(), '/newer -> /contact');
             assert.equal(await retained.inputValue(), '/older -> /');
             assert.equal(posts.length, 1);

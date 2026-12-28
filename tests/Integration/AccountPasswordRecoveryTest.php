@@ -124,6 +124,48 @@ try {
     test_assert_same(false, str_contains(serialize($_SESSION), $token));
     echo "[PASS] Generic request result, queued mail, hash-only token storage, private no-referrer response and no duplicate delivery\n";
 
+    $probe = $csrf + ['token' => $token, 'password' => 'SYNTHETIC-PROBE-PASSWORD', 'password_confirmation' => 'SYNTHETIC-PROBE-PASSWORD'];
+    $privateFailure = static function (array $response) use ($token, $probe): void {
+        test_assert_same(503, $response['status']);
+        test_assert_same('no-store', $response['headers']['Cache-Control']);
+        test_assert_same('no-referrer', $response['headers']['Referrer-Policy']);
+        test_assert_same('noindex, nofollow', $response['headers']['X-Robots-Tag']);
+        test_assert_true(str_contains($response['body'], 'Password reset unavailable'));
+        test_assert_true(str_contains($response['body'], 'href="/login"'));
+        foreach ([$token, $probe['password'], 'SQLSTATE', 'SYNTHETIC-WRITE-FAILURE', 'name="token"',
+            'type="password"', 'Try a new reset link', 'Request another link', 'already used'] as $private) {
+            test_assert_same(false, str_contains($response['body'], $private));
+        }
+    };
+    $unchanged = $pdo->query('SELECT password_hash, auth_generation FROM users ORDER BY id')->fetchAll();
+    $pdo->exec('RENAME TABLE account_password_resets TO synthetic_held_resets');
+    try {
+        $privateFailure(recovery_response($app, 'GET', '/reset-password?token=' . $token));
+        $privateFailure(recovery_response($app, 'POST', '/reset-password', $probe));
+        $privateFailure(recovery_response($app, 'POST', '/reset-password', ['_csrf' => 'stale'] + $probe));
+    } finally {
+        $pdo->exec('RENAME TABLE synthetic_held_resets TO account_password_resets');
+    }
+    // Fail after the credential update, so the real reset transaction must roll it back.
+    $pdo->exec("CREATE TRIGGER reject_reset_cleanup BEFORE DELETE ON account_password_resets FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SYNTHETIC-WRITE-FAILURE'");
+    try {
+        $failedChange = recovery_response($app, 'POST', '/reset-password', $probe);
+        $privateFailure($failedChange);
+        test_assert_true(str_contains($failedChange['body'], 'Try signing in with the new password'));
+    } finally {
+        $pdo->exec('DROP TRIGGER reject_reset_cleanup');
+    }
+    test_assert_same($unchanged, $pdo->query('SELECT password_hash, auth_generation FROM users ORDER BY id')->fetchAll());
+    test_assert_same(true, $service->valid($token));
+    $stale = recovery_response($app, 'POST', '/reset-password', ['_csrf' => 'stale'] + $probe);
+    test_assert_same(422, $stale['status']);
+    test_assert_same(1, substr_count($stale['body'], $token));
+    test_assert_same(false, str_contains($stale['body'], $probe['password']));
+    test_assert_same(false, str_contains(serialize($_SESSION), $probe['password']));
+    test_assert_same(false, str_contains(serialize($_SESSION), $token));
+    echo "[PASS] Temporary reset failures stay private, preserve credentials and permit a fresh attempt with a valid link\n";
+
     $read = recovery_response($app, 'GET', '/reset-password?token=' . $token);
     test_assert_same(200, $read['status']);
     test_assert_true(str_contains($read['body'], 'Choose a new password'));
@@ -183,7 +225,14 @@ try {
     $missingKey = new AccountPasswordRecovery($pdo, $sender, 'https://recovery.example.invalid', true, null, $dispatch);
     test_assert_same(false, $missingKey->available());
     $disabled->request('owner@example.invalid');
-    $disabledPage = (new PasswordRecoveryController($app, $disabled))->showRequest(new Request('GET', '/forgot-password', [], [], '', []));
+    $offline = new PasswordRecoveryController($app, $disabled);
+    $unavailable = $offline->showReset(new Request('GET', '/reset-password', ['token' => $token], [], '', []));
+    test_assert_same(503, (new ReflectionProperty(Response::class, 'status'))->getValue($unavailable));
+    $offlineBody = (new ReflectionProperty(Response::class, 'body'))->getValue($unavailable);
+    test_assert_true(str_contains($offlineBody, 'Password reset unavailable'));
+    test_assert_same(false, str_contains($offlineBody, 'Request another link'));
+    test_assert_same(false, str_contains($offlineBody, $token));
+    $disabledPage = $offline->showRequest(new Request('GET', '/forgot-password', [], [], '', []));
     $pageBody = (new ReflectionProperty(Response::class, 'body'))->getValue($disabledPage);
     test_assert_true(str_contains($pageBody, 'Email recovery is unavailable right now.'));
     test_assert_same(false, str_contains($pageBody, 'Send reset link'));

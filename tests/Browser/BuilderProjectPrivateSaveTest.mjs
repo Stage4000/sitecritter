@@ -243,9 +243,16 @@ test('a fresh download refusal explains an unsupported saved block without chang
     await page.getByRole('heading',{name:'This project couldn’t be downloaded',exact:true}).waitFor();
     assert.match(await page.locator('body').innerText(),/A saved draft uses a block that can’t be copied into an editable project/);
     assert.match(await page.locator('body').innerText(),/Nothing was downloaded or published/);
-    assert.doesNotMatch(await page.locator('body').innerText(),/Synthetic form text|DomainException/);
+    const blocked=page.getByRole('region',{name:'First blocked saved draft'});
+    assert.equal(await blocked.locator('dd').first().innerText(),'/');
+    assert.equal(await blocked.locator('dd').nth(1).innerText(),'3');
+    assert.match(await blocked.innerText(),/position in the saved draft at the time of the download check/);
+    assert.doesNotMatch(await page.locator('body').innerText(),/Synthetic form text|Synthetic preceding|DomainException/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const retry=page.getByRole('link',{name:'Return to project review',exact:true});
+    assert.ok((await retry.boundingBox()).height>=44);
     assert.equal(await retry.getAttribute('href'),'/services/13/builder/project-source-review');
     await retry.press('Enter');
     await page.waitForURL(review);
@@ -257,5 +264,5 @@ test('a fresh download refusal explains an unsupported saved block without chang
     await login('other-media-owner@example.test');
     const foreign=await context.request.post(root+'/project-download',{form:{_csrf:token}});
     assert.ok([403,404].includes(foreign.status()));
-    assert.doesNotMatch(await foreign.text(),/Return to project review|a block|Synthetic form text/i);
+    assert.doesNotMatch(await foreign.text(),/Return to project review|a block|Synthetic form text|First blocked saved draft/i);
 });

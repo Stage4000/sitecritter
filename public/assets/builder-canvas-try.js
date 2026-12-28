@@ -1,10 +1,11 @@
+import {tryText} from './builder-canvas-try-text.js?v=1';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {fitPreview} from './builder-canvas-preview.js?v=6';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
 
 // While comparing, keep at most two independent, inert previews. Changing
 // the active side or device never needs another request.
-function previewPane({panel, entry, plan, render, shortcuts, resize, update}) {
+function previewPane({panel, entry, plan, render, shortcuts, resize, update, words}) {
     const paper = panel.querySelector('[data-try-pane]').content.firstElementChild.cloneNode(true);
     const viewport = paper.querySelector('[data-try-frame]');
     const overlay = paper.querySelector('.try-overlay');
@@ -18,11 +19,18 @@ function previewPane({panel, entry, plan, render, shortcuts, resize, update}) {
     tab.append(letter, title);
     let controller, timer, section, verified, lastSize;
 
-    function cancel() {
+    function cancel(keepImage = false) {
         clearTimeout(timer);
         controller?.abort();
         section = verified = lastSize = null;
-        viewport.replaceChildren();
+        // Keep the last picture behind a busy label while typing. It cannot
+        // receive input or be selected, and carries no verification marker.
+        const frame = keepImage && viewport.querySelector('iframe:not([hidden])');
+        overlay.toggleAttribute('data-refresh', Boolean(frame));
+        if (frame) {
+            frame.inert = true;
+            frame.contentDocument.querySelector('[data-try-block]')?.removeAttribute('data-try-block');
+        } else viewport.replaceChildren();
         viewport.setAttribute('aria-busy', 'false');
     }
 
@@ -34,10 +42,21 @@ function previewPane({panel, entry, plan, render, shortcuts, resize, update}) {
         update();
     }
 
-    async function show() {
-        cancel();
-        const {issue, blocks, offset} = plan(entry);
-        if (issue) return fail(issue);
+    // Drop the previous receipt immediately, even during the typing delay.
+    function queue() {
+        cancel(true);
+        viewport.setAttribute('aria-busy', 'true');
+        status.textContent = 'Updating preview…';
+        overlay.hidden = false;
+        retry.hidden = true;
+        update();
+        timer = setTimeout(() => show(true), 280);
+    }
+
+    async function show(refresh = false) {
+        cancel(refresh === true);
+        const {issue, blocks, offset, local} = plan(entry);
+        if (issue) return fail(issue, !local);
         if (document.activeElement === retry) panel.querySelector('[data-try-close]').focus();
         const serialized = JSON.stringify(blocks);
         controller = new AbortController();
@@ -49,7 +68,8 @@ function previewPane({panel, entry, plan, render, shortcuts, resize, update}) {
         update();
         timer = setTimeout(() => fail('This preview took too long. Your draft is unchanged.'), 15000);
         try {
-            const result = await loadBlockFrame({render, viewport, signal, blocks: serialized, title: 'Page with ' + entry.title});
+            const result = await loadBlockFrame({render, viewport, signal, retain: refresh === true,
+                blocks: serialized, title: 'Page with ' + entry.title});
             if (signal.aborted) return;
             if (result.issue) return fail(result.issue);
             const current = plan(entry);
@@ -57,7 +77,8 @@ function previewPane({panel, entry, plan, render, shortcuts, resize, update}) {
             const {doc, frame} = result;
             const targets = doc.querySelectorAll('main [data-canvas-block="' + offset + '"]');
             if (current.offset !== offset || JSON.stringify(current.blocks) !== serialized ||
-                targets.length !== 1 || targets[0].dataset.layout !== entry.content.style.layout) {
+                targets.length !== 1 || targets[0].dataset.layout !== entry.content.style.layout ||
+                !words.matches(entry, targets[0])) {
                 return fail('This preview did not match the requested block.');
             }
             clearTimeout(timer);
@@ -74,6 +95,7 @@ function previewPane({panel, entry, plan, render, shortcuts, resize, update}) {
             });
             doc.head.append(style);
             frame.hidden = false;
+            result.previous?.remove();
             overlay.hidden = true;
             viewport.setAttribute('aria-busy', 'false');
             verified = serialized;
@@ -102,8 +124,8 @@ function previewPane({panel, entry, plan, render, shortcuts, resize, update}) {
         return width;
     }
 
-    retry.addEventListener('click', show);
-    return {entry, paper, tab, fit, show, fail, get verified() { return verified; },
+    retry.addEventListener('click', () => show());
+    return {entry, paper, tab, fit, show, queue, fail, get verified() { return verified; },
         locate() { lastSize = null; resize(); },
         remove() { cancel(); paper.remove(); tab.remove(); }};
 }
@@ -187,6 +209,12 @@ export function tryBlock({dialog, form, library, read, render, payload, signal, 
     let active, pinned, candidate;
     const links = sampleLinks(panel, library, () => active.show());
 
+    const words = tryText({panel, find, changed(type) {
+        for (const pane of [pinned, candidate]) {
+            if (pane?.entry.content.type === type) pane.queue();
+        }
+    }});
+
     function plan(choice) {
         const issue = blocked();
         if (issue) return {issue};
@@ -196,6 +224,8 @@ export function tryBlock({dialog, form, library, read, render, payload, signal, 
         }
         const result = library.plan([choice], offset);
         if (result.issue) return result;
+        const invalid = words.apply(choice, result.blocks[offset]);
+        if (invalid) return {issue: invalid, local: true};
         links.apply(choice, result.blocks[offset]);
         return {offset, blocks: result.blocks, issue: problem(result.blocks)};
     }
@@ -218,10 +248,10 @@ export function tryBlock({dialog, form, library, read, render, payload, signal, 
         if (event.isComposing) return;
         if (event.key === 'Escape') {
             event.preventDefault();
-            close();
+            if (!words.close()) close();
         } else if (event.ctrlKey || event.metaKey) {
             const key = event.key.toLowerCase();
-            if (key === 's' || (event.target !== search && ['z', 'y'].includes(key))) event.preventDefault();
+            if (key === 's' || (!event.target.matches('input,textarea') && ['z', 'y'].includes(key))) event.preventDefault();
         }
     }
 
@@ -254,6 +284,7 @@ export function tryBlock({dialog, form, library, read, render, payload, signal, 
         pin.setAttribute('aria-pressed', String(Boolean(pinned)));
         pin.querySelector('span').textContent = pinned ? 'End comparison' : 'Compare';
         pin.title = pinned ? 'End comparison' : 'Pin this design to compare another';
+        words.sync(active.entry);
         const hint = links.sync(active.entry);
         find('hint').textContent = issue || (pinned && !candidate
             ? 'First block pinned. Choose another to compare.'
@@ -278,7 +309,7 @@ export function tryBlock({dialog, form, library, read, render, payload, signal, 
         else if (candidate?.entry === choice) active = candidate;
         else {
             candidate?.remove();
-            const pane = previewPane({panel, entry: choice, plan, render, shortcuts, resize, update});
+            const pane = previewPane({panel, entry: choice, plan, render, shortcuts, resize, update, words});
             candidate = active = pane;
             pages.append(pane.paper);
             tabs.append(pane.tab);
@@ -425,7 +456,7 @@ export function tryBlock({dialog, form, library, read, render, payload, signal, 
     });
     find('close').addEventListener('click', close);
     panel.addEventListener('keydown', shortcuts);
-    panel.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    panel.addEventListener('cancel', event => { event.preventDefault(); if (!words.close()) close(); });
     signal.addEventListener('abort', close, {once: true});
     library.palette.addEventListener('builder:palette-closed', close, {signal: lifetime.signal});
     state.observe(form, {attributes: true, attributeFilter: ['aria-busy', 'data-draft-paused']});
