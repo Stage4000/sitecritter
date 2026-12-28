@@ -79,6 +79,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         }
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
+        if (url.pathname === '/assets/store-quote-options.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-quote-options.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url), 'utf8') });
         if (['/assets/block-studio.js','/assets/block-studio.css'].includes(url.pathname)) {
             // Native forms keep the product's real layout CSS while the optional
