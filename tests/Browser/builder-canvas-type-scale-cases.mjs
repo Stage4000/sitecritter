@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 async function inspect({editor}) {
     const details = editor.locator('[data-panel-body="design"] [data-design-type]');
-    if (!await details.evaluate(el => el.open)) await details.locator('summary').press('Enter');
+    if (!await details.evaluate(el => el.open)) await details.locator(':scope > summary').press('Enter');
     const palette = details.locator('.visual-type-palette');
     const field = name => palette.getByRole('group', {name: 'Text to style'}).getByRole('button', {name, exact: true});
     const role = name => palette.locator('[data-type-role="' + name + '"]');
@@ -144,6 +144,39 @@ export function registerTypeScaleCases({test, open, origin, base, publicOrigin})
             expected[index].text_styles = {[key]: role};
             assert.deepEqual(await stack(), expected);
         }
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Text palette follows a setting search and keeps native edits and keyboard choices in sync', async t => {
+        const session = await open(t, 320);
+        const {editor, page, stack, ready, press, writes} = session;
+        const before = await stack();
+        await press('Find a block setting');
+        const search = editor.getByRole('searchbox', {name: 'Search settings and values'});
+        await search.fill('Body font');
+        await search.press('Enter');
+        const native = editor.getByRole('combobox', {name: 'Body style', exact: true});
+        await native.waitFor();
+        assert.ok(await native.evaluate(el => el === document.activeElement));
+        const {palette, field, role} = await inspect(session);
+        assert.equal(await field('Body').getAttribute('aria-pressed'), 'true');
+        assert.deepEqual(await stack(), before);
+        await page.keyboard.press('End');
+        await ready();
+        assert.equal(await role('small').getAttribute('aria-pressed'), 'true');
+        assert.deepEqual((await stack())[0].text_styles, {body: 'small'});
+        await role('heading').press('Enter');
+        await ready();
+        assert.equal(await native.inputValue(), 'heading');
+        assert.deepEqual((await stack())[0].text_styles, {body: 'heading'});
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        assert.ok(await palette.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await press('Undo block change');
+        await ready();
+        assert.deepEqual((await stack())[0].text_styles, {body: 'small'});
+        await press('Undo block change');
+        await ready();
+        assert.deepEqual(await stack(), before);
         assert.deepEqual(writes(), []);
     });
 

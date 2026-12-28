@@ -28,7 +28,7 @@ function measure(doc, template) {
 export function mountTypePalette(dialog, tools) {
     const details = dialog.querySelector('[data-panel-body="design"] [data-design-type]');
     const template = dialog.querySelector('[data-type-palette]');
-    if (!details || !template) return;
+    if (!details || !template?.content.querySelector('[data-type-all]')) return;
     const labels = [...details.querySelectorAll(':scope > .studio-field')];
     const fields = labels.map(label => label.querySelector('select'));
     const names = fields.map(field => field.getAttribute('aria-label'));
@@ -100,10 +100,13 @@ export function mountTypePalette(dialog, tools) {
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.textContent = name.replace(/ style$/, '');
-        tab.addEventListener('click', () => {
+        const activate = () => {
             current = index;
             paint();
-        });
+        };
+        tab.addEventListener('click', activate);
+        fields[index].addEventListener('focus', activate, {signal});
+        fields[index].addEventListener('change', activate, {signal});
         tabs.append(tab);
     });
     for (const button of buttons) {
@@ -113,7 +116,6 @@ export function mountTypePalette(dialog, tools) {
             if (field.value === role || field.disabled || !field.isConnected) return;
             field.value = role;
             field.dispatchEvent(new Event('change', {bubbles: true}));
-            paint();
         });
     }
     locate.addEventListener('click', () => {
@@ -144,7 +146,9 @@ export function mountTypePalette(dialog, tools) {
 
     details.before(original);
     tools.after(details);
-    for (const label of labels) label.hidden = true;
+    // Setting search opens ancestor disclosures and focuses the original select.
+    // Keep those controls indexed without duplicating the form or its events.
+    palette.querySelector('[data-type-all]').append(...labels);
     details.append(palette);
     details.addEventListener('toggle', schedule, {signal});
     resize.observe(palette);
@@ -155,8 +159,7 @@ export function mountTypePalette(dialog, tools) {
         busy.disconnect();
         cancelAnimationFrame(animation);
         frame?.removeEventListener('canvas-dispose', detach);
-        palette.remove();
-        for (const label of labels) label.hidden = false;
+        palette.replaceWith(...labels);
         original.replaceWith(details);
     }};
 }

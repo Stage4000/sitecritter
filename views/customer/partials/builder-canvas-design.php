@@ -41,6 +41,9 @@
             <?php endforeach; ?>
         </div>
         <p data-type-note role="status"></p>
+        <details class="studio-entry" data-type-all>
+            <summary>Edit all text styles</summary>
+        </details>
         <template data-type-measures>
             <?php foreach (\App\Services\BuilderTextTypography::ROLES as $typeRole => $typeLabel): ?>
                 <span data-measure="<?= e($typeRole) ?>" style="<?= e(\App\Services\BuilderTextTypography::roleStyle($typeRole)) ?>"></span>

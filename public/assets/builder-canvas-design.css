@@ -196,7 +196,7 @@
 
 /* Keep the page's type scale in the inspector, next to the other block settings. */
 .visual-fields .visual-style-tools + [data-design-type] { margin: 0 0 1rem; }
-.visual-fields [data-design-type] > .studio-field[hidden] { display: none; }
+.visual-type-palette [data-type-all] { margin: .65rem 0 0; }
 .visual-type-palette {
     padding: .65rem;
     container-type: inline-size;
