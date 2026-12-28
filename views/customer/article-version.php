@@ -19,7 +19,7 @@ if (($template ?? null) === 'customer/article-version' && isset($scope) && $scop
 <p class="fw-semibold text-break"><?= e((string) $content['title']) ?></p>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
 <style>
-.article-version-review .article-version-comparison { overflow-wrap: anywhere; }
+.article-version-review .article-version-comparison { overflow-wrap: anywhere; container: article-version-comparison / inline-size; }
 .article-version-review .article-version-index,
 .article-version-review .article-version-field {
     border: 1px solid var(--dash-edge, var(--bs-border-color));
@@ -48,7 +48,13 @@ if (($template ?? null) === 'customer/article-version' && isset($scope) && $scop
     outline: 3px solid var(--dash-action, var(--bs-emphasis-color)); outline-offset: 3px;
 }
 @media (min-width: 48rem) {
-    .article-version-review .article-version-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @container article-version-comparison (min-width: 20rem) {
+        .article-version-review .article-version-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+}
+@container article-version-comparison (max-width: 9rem) {
+    .article-version-review .article-version-field.p-3 { padding-inline: 8px !important; }
+    .article-version-review .article-version-values > div { padding-inline: 8px; }
 }
 @media (forced-colors: active) {
     .article-version-review :is(.article-version-index, .article-version-field, .article-version-values > div) { border: 1px solid CanvasText; }
