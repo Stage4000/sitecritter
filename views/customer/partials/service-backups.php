@@ -1,8 +1,18 @@
             <?php
             // The manual snapshot includes Builder data only when a Builder website is saved.
             $manualIncludesBuilder = is_array($service['website'] ?? null);
-            $manualCoverage = $manualIncludesBuilder ? \App\Services\BackupRecoveryScope::DESCRIPTION
-                : \App\Services\BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION;
+            $manualCheckedRelease = ($builderSelection ?? null) instanceof \App\Services\BuilderLaunchSelection
+                && $builderSelection->matches($service);
+            $manualCoverage = match (true) {
+                $manualCheckedRelease => \App\Services\BackupRecoveryScope::CHECKED_DESCRIPTION,
+                $manualIncludesBuilder => \App\Services\BackupRecoveryScope::DESCRIPTION,
+                default => \App\Services\BackupRecoveryScope::SERVICE_ONLY_DESCRIPTION,
+            };
+            $manualLabel = match (true) {
+                $manualCheckedRelease => 'Back up selected release',
+                $manualIncludesBuilder => 'Back up builder content and settings',
+                default => 'Back up service information',
+            };
             $manualBackupPending = !empty($manual_backup_pending);
             // The service query returns backup history newest first.
             $latestBackupEntry = $service['backups'][0] ?? null;
@@ -43,7 +53,7 @@
             foreach ($service['backups'] as $entry) {
                 $id = $backupReference($entry['id'] ?? null);
                 if ($id !== false) {
-                    $visibleBackupReferences[$id] = true;
+                    $visibleBackupReferences[$id] = $entry;
                 }
             }
             $restoreStatusLabel = static fn (mixed $status): string => match ($status) {
@@ -140,6 +150,18 @@
             $latestRestoreTimes = $latestRestore === null ? null
                 : \App\Services\BackupRecoveryScope::savedRestoreTimes($latestRestore, $clock);
             $latestRestoreBackup = $latestRestoreReference !== false ? $backupByRestore[$latestRestoreReference] : false;
+            // Match the repair to its own backup, even when a newer backup is on the first page.
+            $repairedBackup = $latestRestoreBackup === false ? null : ($visibleBackupReferences[$latestRestoreBackup] ?? null);
+            $repairedRelease = null;
+            if (($latestRestore['status'] ?? null) === 'completed' && ($latestRestoreTimes['outcome'] ?? null) !== null
+                && ($repairedBackup['status'] ?? null) === 'completed'
+                && $backupReference($latestRestore['service_id'] ?? null) === (int) $service['id']
+                && $backupReference($repairedBackup['service_id'] ?? null) === (int) $service['id']
+                && ($service['connection_workspace_available'] ?? false) === true
+                && ($service['status'] ?? null) === 'active' && ($websiteHeld ?? true) === false
+                && \App\Services\BuilderEnrollmentPolicy::allows($service)) {
+                $repairedRelease = \App\Services\BackupRecoveryScope::checkedReleaseId($repairedBackup['content_summary'] ?? null);
+            }
             $restoreOutsideHistory = $latestRestoreBackup !== false && !in_array($latestRestoreBackup, $visibleHistoryIds, true);
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
             $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
@@ -155,13 +177,17 @@
                         <?php if (\App\View\SiteNavigationView::isDirectVisit($authUser ?? null)): ?>
                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/backups" class="m-0 d-grid d-sm-block">
                             <?= csrf_input() ?>
-                            <button class="btn btn-primary btn-sm" style="min-height:44px" type="submit" aria-describedby="backup-request-coverage<?= $manualBackupPending ? ' backup-request-status' : '' ?>"<?= $manualBackupPending ? ' disabled' : '' ?>><?= $manualIncludesBuilder ? 'Back up builder content and settings' : 'Back up service information' ?></button>
+                            <button class="btn btn-primary btn-sm" style="min-height:44px" type="submit" aria-describedby="backup-request-coverage<?= $manualBackupPending ? ' backup-request-status' : '' ?>"<?= $manualBackupPending ? ' disabled' : '' ?>><?= e($manualLabel) ?></button>
                         </form>
                         <?php else: ?>
                         <span class="small site-backup-muted">The customer must sign in directly to request a backup.</span>
                     <?php endif; ?>
                     </div>
-                    <p id="backup-request-coverage" class="small site-backup-muted mb-3"><strong>What a new backup includes:</strong> <?= e($manualCoverage) ?></p>
+                    <p id="backup-request-coverage" class="small site-backup-muted mb-3"><strong>What a new backup includes:</strong> <?= e($manualCoverage) ?>
+                        <?php if ($manualCheckedRelease): ?>
+                            The selection is read when the backup runs. Check the completed backup before changing releases.
+                        <?php endif; ?>
+                    </p>
                     <?php if ($manualBackupPending): ?><p id="backup-request-status" role="status">A manual backup is queued or running. No new request is needed. Refresh this page to check its status.</p><?php endif; ?>
                     <?php if ($latestBackupEntry !== null): ?>
                         <section class="site-backup-record rounded p-3 mb-3" aria-labelledby="backup-summary-heading">
@@ -230,6 +256,13 @@
                                                 }) ?>
                                             </div>
                                             <a class="site-link site-backup-jump" href="#restore-request-<?= $latestRestoreReference ?>">View restore request #<?= $latestRestoreReference ?></a>
+                                            <?php if ($repairedRelease !== null): ?>
+                                                <div class="mt-2 border-top pt-2">
+                                                    <strong>Review the repaired release</strong>
+                                                    <p class="small mb-0">Repair leaves your drafts and current selection in place. Look for <code class="text-break"><?= e(substr($repairedRelease, 0, 12)) ?></code> in the release list. Changing the selection requires your approval.</p>
+                                                    <a class="site-link site-backup-jump" href="/services/<?= (int) $service['id'] ?>/builder/releases#release-history">Review previous releases</a>
+                                                </div>
+                                            <?php endif; ?>
                                         </dd>
                                     </div>
                                 <?php endif; ?>

@@ -174,6 +174,31 @@ return [
             test_assert_same($selectedCheckedRelease === $releaseId, str_contains($output, 'withdraw this release or select another one'));
         }
 
+        foreach (['queued', 'running'] as $status) {
+            $service['backup_restores'] = [[
+                'id' => 4, 'status' => $status, 'backup_id' => 1, 'created_at' => '2026-10-19',
+                'requested_by_name' => 'Admin', 'started_at' => null, 'completed_at' => null, 'last_error' => null, 'notes' => null,
+            ]];
+            $selectedCheckedRelease = null;
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/admin/service-detail.php';
+            $output = (string) ob_get_clean();
+            test_assert_true(str_contains($output, 'Check restore history'));
+            test_assert_true(!str_contains($output, '/backups/1/restore'));
+        }
+        $service['backup_restores'] = [];
+        $checkedReleaseBinding = false;
+        $selectedCheckedRelease = null;
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/admin/service-detail.php';
+        $output = (string) ob_get_clean();
+        test_assert_true(str_contains($output, 'Release repair unavailable'));
+        test_assert_true(str_contains($output, 'original website, owner and primary address'));
+        test_assert_true(!str_contains($output, 'withdraw this release'));
+        test_assert_true(!str_contains($output, '/backups/1/restore'));
+        test_assert_true(!str_contains($output, \App\Services\BackupRecoveryScope::DESCRIPTION));
+        $checkedReleaseBinding = true;
+
         $app->db()->pdo()->exec("INSERT INTO users VALUES(2,1);
             CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT);INSERT INTO roles VALUES(1,'admin');
             CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER);INSERT INTO user_roles VALUES(2,1);

@@ -175,6 +175,15 @@ try {
         VALUES (10, $legacyBackupId, 'completed', NOW())");
     $legacyRestoreId = (int) $pdo->lastInsertId();
 
+    // The administrator may still have an old form open when the primary domain changes.
+    $pdo->exec('UPDATE domains SET is_primary = 0 WHERE id = 1');
+    $jobCount = $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
+    test_assert_throws(fn () => $backups->queueRestore(10, $backupId, 2, $scope), DomainException::class, 'not queued');
+    test_assert_same($jobCount, $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM backup_restores WHERE backup_id = $backupId")->fetchColumn());
+    $assertMissing();
+    $pdo->exec('UPDATE domains SET is_primary = 1 WHERE id = 1');
+
     $restoreJob = $claim($backups->queueRestore(10, $backupId, 2, $scope), 'backup.restore');
     $restoreId = (int) $restoreJob['payload']['backup_restore_id'];
     $restoreStatus = static fn (): string => (string) $pdo->query('SELECT status FROM backup_restores WHERE id = ' . $restoreId)->fetchColumn();
