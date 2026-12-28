@@ -13,6 +13,72 @@ export function registerDesignReviewCases({test, environment, origin, register, 
     const flowers = origin + '/designs/flowers/review';
     const mixed = style => origin + '/designs/bakery/review?' + new URLSearchParams({design_sections: ids, design_style: style});
 
+    test('Stoneware prices keep their unit alongside the amount and align the three labels', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/stoneware/preview');
+        const labels = page.locator('[data-layout="section-pricing-photo-print-edition-three-labels"]');
+        assert.deepEqual(await labels.locator('.builder-price-value').allTextContents(), ['$32', '$86', '$144']);
+        assert.deepEqual(await labels.locator('.builder-price-unit').allTextContents(), ['each', 'each', 'per set']);
+        for (const [width, size] of [[1200, 16], [768, 16], [320, 16], [320, 32], [1200, 32]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator('html').evaluate((root, px) => { root.style.fontSize = px + 'px'; }, size);
+            const cards = await labels.locator('article').evaluateAll(items => items.map(item => {
+                const box = selector => item.querySelector(selector).getBoundingClientRect().toJSON();
+                return {
+                    card: item.getBoundingClientRect().toJSON(), amount: box('.builder-price-value'),
+                    unit: box('.builder-price-unit'), body: box('.content-copy'),
+                };
+            }));
+            for (const [index, {card, amount, unit, body}] of cards.entries()) {
+                assert.ok(amount.right <= unit.left && amount.top < unit.bottom && unit.top < amount.bottom);
+                assert.ok(Math.max(amount.bottom, unit.bottom) <= body.top && unit.right <= card.right);
+                if (width >= 768 && size === 16) {
+                    assert.equal(card.top, cards[0].card.top);
+                    assert.equal(card.bottom, cards[0].card.bottom);
+                    if (index) assert.ok(cards[index - 1].card.right <= card.left);
+                } else if (index) assert.ok(cards[index - 1].card.bottom <= card.top);
+            }
+            await noOverflow(page);
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
+    test('Portrait sessions keep all three choices aligned and readable at double type', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/portraits/preview');
+        const sessions = page.locator('[data-layout="section-cards-photo-session-brief-service-docket"]');
+        assert.deepEqual(await sessions.locator('h3').allTextContents(), ['The quick sit', 'Room to roam', 'A pair of pals']);
+        for (const [width, size] of [[1200, 16], [768, 16], [320, 16], [320, 32], [1200, 32]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator('html').evaluate((root, px) => { root.style.fontSize = px + 'px'; }, size);
+            const layout = await sessions.evaluate(section => {
+                const box = el => {
+                    const {left, right, top, bottom, width} = el.getBoundingClientRect();
+                    return {left, right, top, bottom, width};
+                };
+                return {
+                    title: box(section.querySelector('h2')),
+                    rows: [...section.querySelectorAll('article')].map(row => ({
+                        row: box(row), title: box(row.querySelector('h3')), body: box(row.querySelector('.content-copy')),
+                    })),
+                };
+            });
+            assert.equal(layout.rows.length, 3);
+            const first = layout.rows[0];
+            if (width >= 768 && size === 16) assert.ok(layout.title.right <= first.row.left);
+            else assert.ok(layout.title.bottom <= first.row.top);
+            for (const [index, item] of layout.rows.entries()) {
+                if (index) assert.ok(layout.rows[index - 1].row.bottom <= item.row.top);
+                assert.equal(item.title.left, first.title.left);
+                assert.equal(item.body.left, item.title.left);
+                assert.ok(item.title.bottom <= item.body.top && item.body.bottom <= item.row.bottom + 1);
+                if (size === 32 && width === 320) assert.ok(item.body.width > 240);
+            }
+            await noOverflow(page);
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Dog portrait questions use the whole row and stay in reading order without scripts', async t => {
         const {page, requests} = await environment(t, {width: 1200, javascript: false});
         await page.goto(origin + '/designs/portraits/preview');
