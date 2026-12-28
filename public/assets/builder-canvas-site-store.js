@@ -1,6 +1,8 @@
+import {validIcon} from './builder-canvas-icon.js?v=1';
+
 // Keep each site design independent of the page form and its revision.
 // A receipt from another tab, site, account or operation cannot mark this edit saved.
-export function siteStore(form, identity, part) {
+export function siteStore(form, identity, part, panel) {
     const service = form.dataset.serviceId;
     const endpoint = '/services/' + service + '/builder/' + part;
     const local = new RegExp('^/uploads/service-' + service + '/[A-Za-z0-9_-]{1,160}\\.(?:png|jpe?g|webp|gif)$');
@@ -39,7 +41,9 @@ export function siteStore(form, identity, part) {
         }
         const design = snapshot.design;
         if (part === 'styles') {
-            return pages.size === 0 && design && Object.keys(design).length === 6 &&
+            const hasIcon = design && Object.hasOwn(design, 'icon');
+            return pages.size === 0 && design && Object.keys(design).length === (hasIcon ? 7 : 6) &&
+                (!hasIcon || validIcon(design.icon, panel)) &&
                 ['page','site'].includes(design.source) && typeof design.color === 'string' && /^#[\da-f]{6}$/.test(design.color) &&
                 ['original','linen','grove','coast','clay','iris','slate'].includes(design.palette) &&
                 ['original','modern','editorial','humanist'].includes(design.font) &&
