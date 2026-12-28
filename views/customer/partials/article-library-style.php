@@ -96,6 +96,12 @@
     background: var(--dash-surface);
 }
 .article-library .article-comparison h2 { font-size: 1.12rem; margin: 0; }
+.article-library .article-comparison-actions {
+    display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin-top: .85rem;
+}
+.article-library .article-comparison-actions a {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; max-width: 100%; white-space: normal;
+}
 .article-library .article-comparison p { font-size: .85rem; color: var(--dash-muted); margin: .5rem 0 0; }
 .article-library .article-comparison nav {
     display: grid;

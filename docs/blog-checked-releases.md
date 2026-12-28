@@ -16,6 +16,38 @@ selects the new Builder release and confirms a matching Blog release.
 Earlier Builder releases without appearance data use the standard Blog
 appearance. Earlier Blog releases still serve and restore their original bytes.
 
+## After a website release changes
+
+The website review checks for a Blog selection on the same customer and service.
+This reads only the presence of a head. It does not verify the Blog, fetch article
+bodies or change publication eligibility. Owners can open **Check Blog release**
+in a new tab, or use **Check selected release** from their article library.
+
+When the selected website changes, delivery of the previous Blog stays on hold.
+The library offers two paths only after it verifies the Blog and identifies a
+different website release at the same origin.
+
+- **Review with approved articles** rebuilds the Blog pages using the selected
+  website appearance, retaining the last selected article revisions, photos and
+  Blog layout. Check the inventory, topics and website details, then explicitly
+  confirm **Keep approved articles**. No draft or schedule is approved this way.
+- **Review Blog release** on a draft prepares that saved revision and the saved
+  Blog layout. Inspect any changes before confirming.
+
+The first path requires an owner session, an active checked binding and a
+verifiable layout and website appearance. A separate one-use review ties the
+customer, service, actor, Blog generation and candidate digest to the confirmation.
+The transaction rereads both selections and verifies the original article
+snapshots and media again. The selection audit records the source Blog release.
+No arbitrary historical release may be substituted. Check scheduled work again
+after changing a selection. A successful check does not establish live hosting.
+
+Withdrawal, a changed origin, a missing reservation or an unverifiable release
+does not authorize this recovery. Resolve the website selection or binding first.
+Legacy releases without the required settings need a full article review.
+
+## Topic archives
+
 When **Show author and topic** is on, visitors can browse topic archives from
 the Blog index and article pages. An archive contains only the approved
 versions assigned to its exact topic, even when another draft uses that topic.

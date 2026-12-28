@@ -175,6 +175,55 @@ return [
             $f->close();
         }
     },
+    'Reconnecting uses checked articles and layout only and rechecks both selections inside the transaction' => static function (): void {
+        $f = new BlogCheckedPublicationFixture();
+        try {
+            $blog = $f->app->blog();
+            $review = static fn () => $f->blog->reviewWebsiteChange(1, 10, 1);
+            $confirm = static fn (array $proof) => $f->blog->confirmWebsiteChange(1, 10, 1, $proof['generation'], $proof['candidate']['id']);
+            $selectSite = static function (string $name) use ($f): void {
+                $f->app->builder()->updateWebsiteSettings(1, 10,
+                    ['website_name' => $name, 'accent_color' => '#036', 'footer_text' => 'New season'], 1);
+                $f->publishBuilder();
+            };
+            test_assert_throws($review, BlogConflict::class);
+            $id = $blog->saveDraft(1, 10, null, ['title' => 'First walk', 'body' => 'Original walk.', 'asset_id' => 1], 0, 1);
+            $first = $f->blog->prepare(1, 10, 1, $id, 1);
+            $f->blog->select(1, 10, 1, $id, 1, 0, $first['id']);
+            test_assert_throws($review, BlogConflict::class);
+            $blog->saveLayout(1, 10, 0, 'feature', false, 1);
+            $blog->saveDraft(1, 10, $id, ['title' => 'Private title', 'body' => 'Never approved.'], 1, 1);
+            $selectSite('West gate');
+            $stale = $review();
+            $selectSite('East gate');
+            test_assert_throws(fn () => $confirm($stale), BlogConflict::class);
+            $proof = $review();
+            test_assert_same('East gate', $proof['candidate']['websiteAppearance']['name']);
+            test_assert_same('reading', $proof['candidate']['layout']['layout']);
+            test_assert_same('First walk', $proof['candidate']['articles'][0]['title']);
+            test_assert_throws(fn () => $f->blog->confirmWebsiteChange(1, 10, 1, 0, $proof['candidate']['id']), BlogConflict::class);
+            test_assert_throws(fn () => $f->blog->confirmWebsiteChange(1, 10, 2, 1, $proof['candidate']['id']), DomainException::class);
+            $f->pdo->exec("CREATE TRIGGER reject_reconnect BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'test failure'); END");
+            test_assert_throws(fn () => $confirm($proof), RuntimeException::class);
+            test_assert_same(1, (int) $f->pdo->query('SELECT COUNT(*) FROM website_blog_checked_releases')->fetchColumn());
+            test_assert_same($first['id'], $f->pdo->query('SELECT release_id FROM website_blog_release_heads')->fetchColumn());
+            $f->pdo->exec('DROP TRIGGER reject_reconnect');
+            $confirm($proof);
+            $selected = $f->pdo->query('SELECT release_id FROM website_blog_release_heads')->fetchColumn();
+            test_assert_same($proof['candidate']['id'], $selected);
+            test_assert_same([$id => 1], $f->blog->selectedArticleVersions(1, 10));
+            test_assert_same(2, $blog->workspace(1, 10, $id)['article']['revision']);
+            test_assert_same('feature', $blog->savedLayoutForRelease(1, 10)['layout']);
+            test_assert_throws(fn () => $confirm($proof), BlogConflict::class);
+            $selectSite('Harbor');
+            $final = $review();
+            $f->pdo->exec("UPDATE website_blog_checked_releases SET payload_json='{}'");
+            test_assert_throws(fn () => $confirm($final), RuntimeException::class);
+            test_assert_same($selected, $f->pdo->query('SELECT release_id FROM website_blog_release_heads')->fetchColumn());
+        } finally {
+            $f->close();
+        }
+    },
     'Blog delivery independently denies changed Builder selection and refuses corrupted release bytes' => static function (): void {
         $f = new BlogCheckedPublicationFixture();
         try {

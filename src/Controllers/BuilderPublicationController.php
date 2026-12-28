@@ -8,6 +8,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\View\BuilderPublicationView;
 use App\View\DefaultLayout;
+use App\Services\BlogCheckedPublication;
 use App\Services\BuilderRedirectPublication;
 use App\Services\BuilderReleaseDestinationUnavailable;
 use App\Support\CsrfToken;
@@ -117,6 +118,10 @@ final class BuilderPublicationController
         $context['restore_attempt'] = $restoreAttempt;
         $context['missing_restore_confirmation'] = $missingRestoreConfirmation;
         $context['in_customer_support'] = $this->app->auth()->inCustomerSupport();
+        $blog = new BlogCheckedPublication($this->app);
+        if ($blog->canGuideOwner($user)) {
+            $context['blog_selection'] = $blog->hasSelection($customer, $service);
+        }
         if ($recheck && $submitted !== null) {
             $context['rechecked'] = true;
             if (self::sameRedirectDraft($context['redirect_state'] ?? null, $submitted)) {

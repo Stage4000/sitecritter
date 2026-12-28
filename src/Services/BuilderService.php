@@ -92,7 +92,8 @@ class BuilderService
         $page['revisions'] = $this->fetchRevisions($pageId);
         $policy = BuilderPageAccess::policy($page['current_content']);
         $accessEditor = ['access_visibility' => $policy === null ? 'everyone' : 'members',
-            'access_offer' => (string) ($policy['offer_id'] ?? ''), 'access_visitor_copy' => $policy['visitor_copy'] ?? '',
+            'access_offer' => $policy === null ? '' : BuilderPageAccess::choice($policy['offer_id'], $policy['offer_revision']),
+            'access_visitor_copy' => $policy['visitor_copy'] ?? '',
             'access_revision' => (string) ($page['current_revision_id'] ?? 0)];
         $accessOffers = [];
         if ($page['published_revision_id'] === null && !(bool) $page['is_published']) {

@@ -65,9 +65,9 @@ final class StoreCatalogShoppingList
 
     /**
      * @param list<ShoppingProduct> $products validated public snapshot only
-     * @return array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:string}>,subtotal:?string}
+     * @return array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{id:int,name:string,quantity:int,option:?string,amount:string}>,subtotal:?string}
      */
-    public static function calculate(array $products, mixed $rawQuantities, mixed $rawOptions): array
+    public static function calculate(array $products, mixed $rawQuantities, mixed $rawOptions, mixed $remove = null): array
     {
         $byId = [];
         foreach ($products as $entry) {
@@ -75,6 +75,16 @@ final class StoreCatalogShoppingList
         }
         $quantities = self::numbers($rawQuantities, $byId, 2);
         $options = self::numbers($rawOptions, $byId, 19);
+        // This only changes this calculation. Keep the public revision and
+        // validate every submitted ID and quantity before removing a line.
+        $omit = null;
+        if ($remove !== null) {
+            if (!is_string($remove) || preg_match('/\A[1-9][0-9]{0,18}\z/D', $remove) !== 1
+                || ($omit = filter_var($remove, FILTER_VALIDATE_INT)) === false
+                || !isset($byId[$omit]) || !is_array($rawQuantities) || !isset($rawQuantities[$omit])) {
+                throw new InvalidArgumentException('Choose an item on this list to remove.');
+            }
+        }
         $problemIds = [];
         $lines = [];
         $subtotal = 0;
@@ -94,6 +104,10 @@ final class StoreCatalogShoppingList
                     }
                 }
             }
+            if ($id === $omit && ($option === 0 || $optionName !== null)) {
+                unset($quantities[$id], $options[$id]);
+                continue;
+            }
             if (($option !== 0 && $optionName === null) || ($quantity !== 0 && $product['options'] !== [] && $optionName === null)) {
                 $problemIds[] = $id;
                 unset($options[$id]);
@@ -108,7 +122,7 @@ final class StoreCatalogShoppingList
             // A nonnegative decimal(10,2) times at most 99 × 50 fits 64-bit integer cents.
             $line = ((int)$dollars * 100 + (int)$cents) * $quantity;
             $subtotal += $line;
-            $lines[] = ['name'=>$product['name'], 'quantity'=>$quantity, 'option'=>$optionName, 'amount'=>self::decimal($line)];
+            $lines[] = ['id'=>$id, 'name'=>$product['name'], 'quantity'=>$quantity, 'option'=>$optionName, 'amount'=>self::decimal($line)];
         }
         return ['quantities'=>$quantities, 'options'=>$options, 'problemIds'=>$problemIds,
             'lines'=>$problemIds === [] ? $lines : [],
@@ -145,7 +159,7 @@ final class StoreCatalogShoppingList
         return $values;
     }
 
-    /** @param list<array{name:string,quantity:int,option:?string,amount:string}> $lines */
+    /** @param list<array{id:int,name:string,quantity:int,option:?string,amount:string}> $lines */
     public static function estimateText(string $site, array $lines, string $subtotal): string
     {
         $lineText = static fn(string $value): string => trim(preg_replace('/[\x00-\x1f\x7f]+/', ' ', $value) ?? '');

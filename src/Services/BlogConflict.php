@@ -10,6 +10,7 @@ final class BlogConflict extends \RuntimeException
         private readonly ?BlogPlanConflictReason $planReason = null,
         private readonly ?BlogPlannerMoveConflictReason $plannerMoveReason = null,
         private readonly ?BlogTopicsConflictReason $topicsReason = null,
+        public readonly bool $builderChanged = false,
     ) {
         parent::__construct($message, $code, $previous);
     }

@@ -75,6 +75,16 @@
         .publication-workspace .site-navigation-compact summary { padding-block: .35rem; font-size: .875rem; }
         .publication-workspace .release-review-heading h1 { margin-bottom: .25rem; }
     }
+    .publication-workspace .release-blog {
+        display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.5rem;
+        padding: 1rem; border-radius: .85rem; background: var(--builder-stage-next); overflow-wrap: anywhere;
+    }
+    .release-blog > div { flex: 1 1 28rem; min-width: 0; }
+    .publication-workspace .release-blog h2 { font-size: 1.05rem; margin: 0 0 .25rem; scroll-margin-top: 6rem; }
+    .publication-workspace .release-blog p { max-width: 66ch; margin: 0; }
+    .publication-workspace .release-blog a { display: inline-block; padding: .75rem; min-height: 44px; max-width: 100%; }
+    .release-blog a span { font-weight: 400; }
+    .publication-workspace .release-blog h2 { font-weight: 700; }
     .release-next, .release-steps, .release-impact {
         display: flex;
         flex-wrap: wrap;
@@ -132,6 +142,15 @@
     }
     .release-counts strong { font-variant-numeric: tabular-nums; color: var(--builder-stage-accent); }
     .publication-workspace .release-counts .release-changes span { display: inline; min-height: 0; font-weight: 600; }
+    .release-size { font-size: .9rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .release-size summary { cursor: pointer; font-weight: 650; color: var(--builder-stage-accent); padding-block: .65rem; }
+    .release-size meter { display: block; width: 100%; height: 1rem; margin-bottom: .5rem; }
+    .release-size dl { display: grid; gap: .5rem; padding: .85rem; border: 1px solid var(--builder-stage-edge); border-radius: .8rem; }
+    .release-size dl > div { display: flex; flex-wrap: wrap; gap: .25rem 1rem; justify-content: space-between; align-items: baseline; }
+    .publication-workspace .release-size :is(dt,dd) { margin: 0; }
+    @media (max-width: 30rem) {
+        .release-size dl { padding-inline: 0; border-inline: 0; border-radius: 0; }
+    }
     .release-review-status {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));

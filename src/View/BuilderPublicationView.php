@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\View;
 
 use App\Services\BuilderLinkReview;
+use App\Services\BuilderReleaseAssets;
 use App\Services\BuilderReleaseImpact;
 use App\Support\CsrfToken;
 use RuntimeException;
@@ -281,6 +282,27 @@ final class BuilderPublicationView
                             <?php endif; ?>
                         <?php endif; ?>
                     </ul>
+                    <?php $size = $showCover
+                        ? BuilderReleaseSize::measure($reviewManifest['files'] ?? null, $candidate['files'] ?? null)
+                        : null; ?>
+                    <?php if ($size !== null): ?>
+                        <details class="release-size">
+                            <summary>Release size · <?= self::escape(BuilderReleaseSize::remaining($size['remaining'])) ?></summary>
+                            <meter min="0" max="<?= BuilderReleaseAssets::SNAPSHOT_LIMIT ?>" value="<?= $size['used'] ?>"
+                                aria-label="Space used in this release"></meter>
+                            <p><?= number_format($size['used']) ?> of <?= number_format(BuilderReleaseAssets::SNAPSHOT_LIMIT) ?> bytes used.
+                                This limit covers all included pages and files together.</p>
+                            <?php if ($size['images'] > 0): ?>
+                                <dl>
+                                    <div><dt><?= $size['images'] ?> image <?= $size['images'] === 1 ? 'file' : 'files' ?></dt>
+                                        <dd><?= number_format($size['imageBytes']) ?> bytes</dd></div>
+                                    <div><dt>Pages and other files</dt><dd><?= number_format($size['used'] - $size['imageBytes']) ?> bytes</dd></div>
+                                </dl>
+                                <p>The largest image uses <?= number_format($size['largest']) ?> bytes. A reused file counts once.
+                                    To save space, replace it everywhere it appears with a smaller file. Cropping keeps the original.</p>
+                            <?php endif; ?>
+                        </details>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <?php if ($originChanged || $affected !== []): ?>
                     <div class="release-impact<?= $uncovered || $originChanged ? ' needs-review' : '' ?>">
@@ -332,6 +354,17 @@ final class BuilderPublicationView
             <a href="#redirect-draft">Edit redirect draft</a>
         </nav>
     </section>
+    <?php if (array_key_exists('blog_selection', $context) && $context['blog_selection'] !== false): ?>
+        <section class="release-blog" aria-labelledby="release-blog-heading">
+            <div>
+                <h2 id="release-blog-heading"><?= $context['blog_selection'] === null
+                    ? 'Blog selection could not be checked'
+                    : ($selectionReceipt ? 'Next, check your Blog' : 'Your Blog has a separate release') ?></h2>
+                <p>Changing or withdrawing the website release can pause article delivery. Check the Blog after a change and before sharing links. Your drafts stay saved.</p>
+            </div>
+            <a class="site-link" href="/services/<?= $serviceId ?>/articles?check_release=1#article-selected-release" target="_blank" rel="noopener noreferrer">Check Blog release <span>(new tab)</span></a>
+        </section>
+    <?php endif; ?>
     <?php if ($prioritizeLinks): ?><?= $linkCheckMarkup ?><?php endif; ?>
     <section class="release-pages" aria-labelledby="release-saved-pages">
         <div class="release-pages-heading">
@@ -603,6 +636,9 @@ final class BuilderPublicationView
             <a href="#saved-link-checks"><?= $issueCount === 0 ? 'Saved link checks' : ($issueCount === 1 ? '1 redirected link' : $issueCount . ' redirected links') ?></a>
         </nav>
         <p>This selects the reviewed files and saved redirects together. It does not activate hosting or deploy a live site.</p>
+        <?php if (!$alreadySelected && ($context['blog_selection'] ?? false) === true): ?>
+            <p class="release-impact needs-review">You may need to <a href="#release-blog-heading">review the Blog</a> again after selecting.</p>
+        <?php endif; ?>
         <?php if ($uncovered || $originChanged): ?>
             <div class="release-impact needs-review">
                 <strong><?= $originChanged ? 'Check the new website address before selecting.' : 'Some old links will have no destination.' ?></strong>

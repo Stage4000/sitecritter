@@ -1,4 +1,4 @@
-import {canEditPreview, previewControls} from './builder-canvas-preview-controls.js?v=1';
+import {canEditPreview, previewControls} from './builder-canvas-preview-controls.js?v=2';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=3';
 import {createInspector} from './builder-canvas-inspector.js?v=18';
@@ -16,7 +16,7 @@ import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=2';
 import {connectPageFind} from './builder-canvas-find.js?v=5';
 import {revealMatch} from './builder-canvas-match.js?v=2';
-import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
+import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=7';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=device-focus-5';
 import {connectSiteDesign} from './builder-canvas-site.js?v=1612-composed';
 import {connectCanvasSave} from './builder-canvas-save.js?v=6';
@@ -392,11 +392,34 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         return guide;
     }
 
+    function photoSummary() {
+        return [...fields.querySelectorAll('.studio-media-controls > summary')]
+            .find(control => !control.closest('[data-editor-entry][hidden]'));
+    }
+
+    function revealSetting(control) {
+        inspector.reveal(control);
+        if (control?.matches('.studio-media-controls[open] > summary')) {
+            // Opening the picker can leave its thumbnail outside the mobile
+            // scrollport. Resolve this selected image so its status is accurate.
+            const thumbnail = control.closest('.photo-single')?.querySelector('.studio-images img');
+            if (thumbnail && !thumbnail.complete) thumbnail.loading = 'eager';
+            control.parentElement.scrollIntoView({block: 'start'});
+        }
+    }
+
     const fallback = previewControls({
         preview,
         choose(delta) {
             const next = index + delta;
             if (!insertion && read().blocks[next]) inspect(next);
+        },
+        photo() {
+            if (insertion || !read().blocks[index]) return;
+            showPage(false);
+            tools.hide();
+            inspector.show('content');
+            revealSetting(photoSummary());
         },
         edit() {
             const block = read().blocks[index];
@@ -422,7 +445,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         insertion?.align();
         mover?.sync();
         if (insertion) fallback.hide();
-        else fallback.show(index, read().blocks);
+        else fallback.show(index, read().blocks, Boolean(photoSummary()));
         inspector.paintSelection(target);
         selection.sync();
         locator.track(activeFrame, selected);
@@ -577,6 +600,12 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             if (event.target.closest?.('.contact-form label') && contactControl(event, fields) === document.activeElement) {
                 event.preventDefault();
             }
+            // Firefox can leave focus inside the frame when a repeated photo
+            // click targets the same disclosure. Keep the current inspector focus.
+            if (event.target.closest?.('img, .hero-image, .canvas-image-note')
+                && document.activeElement?.matches('.studio-media-controls > summary')) {
+                event.preventDefault();
+            }
         });
         doc.addEventListener('click', event => {
             if (event.defaultPrevented || event.target.closest('[data-canvas-text], [data-canvas-move], [data-canvas-action]')) return;
@@ -607,7 +636,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             tools.hide();
             const control = contactControl(event, fields) || propertyFor(event.target);
             inspector.show('content');
-            if (!control || !inline.begin(event.target, target, control)) inspector.reveal(control);
+            if (!control || !inline.begin(event.target, target, control)) revealSetting(control);
         });
         doc.addEventListener('keydown', event => {
             if (event.defaultPrevented || event.target.closest('[data-canvas-text], [data-canvas-move]')) return;
@@ -644,13 +673,14 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
                     insertStyles, dropStyles, canvasTextStyles,
                 ] : []),
                 '.canvas-image-note { display: grid; place-items:center; text-align:center; padding:1rem; min-height:7rem; background:#f1ecea; color:#372f31; border:1px dashed currentColor; border-radius:1rem; font:600 .95rem/1.4 system-ui }',
+                '.canvas-image-hint { min-height: 44px; padding: .55rem; margin-block: .35rem; font-size: .875rem }',
                 '[data-canvas-block][data-selected] { outline: 2px solid #c32440; outline-offset: -2px; box-shadow: inset 0 0 0 3px #fff }',
                 '[data-canvas-guide] { box-sizing:border-box; display:grid; place-content:center; gap:.4rem; width:calc(100% - 2rem); margin:1rem; min-height:10rem; padding:1rem; border:2px dashed #bb1834; border-radius:.75rem; background:#fff6f7; color:#5a3842; cursor:pointer; font:400 .95rem/1.45 system-ui; text-align:center; overflow-wrap:anywhere }',
                 '[data-canvas-guide] strong { color:#a11530; font:650 1rem/1.35 system-ui }',
                 locateStyles,
             ].join('\n');
             doc.head.append(style);
-            localImages(doc);
+            localImages(doc, frame);
             doc.querySelectorAll('button, input, textarea, select').forEach(el => { el.inert = true; });
             doc.querySelectorAll('summary').forEach(el => { el.tabIndex = -1; });
             doc.querySelectorAll('a, form').forEach(el => {

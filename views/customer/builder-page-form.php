@@ -373,15 +373,27 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                                     <option value="members"<?= $access_editor['access_visibility'] === 'members' ? ' selected' : '' ?>>Members with an offer</option>
                                 </select>
                                 <label class="form-label" for="builder-access-offer">Offer draft</label>
-                                <select id="builder-access-offer" class="form-select" name="access_offer">
+                                <select id="builder-access-offer" class="form-select" name="access_offer" style="min-height:44px"
+                                    aria-describedby="builder-offer-guide"<?= isset($draftErrors['access_offer']) ? ' aria-invalid="true"' : '' ?>>
                                     <option value="">Choose a saved offer</option>
                                     <?php foreach (($access_offers ?? []) as $offer): ?>
-                                        <option value="<?= (int) $offer['id'] ?>"<?= (string) $offer['id'] === $access_editor['access_offer'] ? ' selected' : '' ?>><?= e($offer['name']) ?></option>
+                                        <?php $choice = \App\Services\BuilderPageAccess::choice((int) $offer['id'], (int) $offer['revision']); ?>
+                                        <option value="<?= e($choice) ?>"<?= $choice === $access_editor['access_offer'] ? ' selected' : '' ?>><?= e($offer['name']) ?> · version <?= (int) $offer['revision'] ?></option>
                                     <?php endforeach; ?>
                                 </select>
-                                <?php if (($access_offers ?? []) === []): ?>
-                                    <p class="form-text"><a href="/services/<?= (int) $service['id'] ?>/paid-access">Open Paid access</a> and save an offer that includes this page.</p>
-                                <?php endif; ?>
+                                <p class="form-text" id="builder-offer-guide">
+                                    <?php if (isset($access_policy['offer_revision'])): ?>
+                                        The last save used version <?= (int) $access_policy['offer_revision'] ?> of offer #<?= (int) $access_policy['offer_id'] ?>.
+                                    <?php endif; ?>
+                                    <?php if (($access_offers ?? []) === []): ?>
+                                        <a target="_blank" rel="noopener noreferrer" href="/services/<?= (int) $service['id'] ?>/paid-access">Open Paid access in a new tab</a>
+                                        to check for an offer that includes this page.
+                                    <?php else: ?>
+                                        <a target="_blank" rel="noopener noreferrer" href="/services/<?= (int) $service['id'] ?>/paid-access">Review offer terms in a new tab</a>
+                                        before choosing an offer. If it changes while you edit, keep this tab open and
+                                        <a target="_blank" rel="noopener noreferrer" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>#builder-access-visibility">check the latest choices in a new tab</a>.
+                                    <?php endif; ?>
+                                </p>
                                 <label class="form-label mt-2" for="builder-access-copy">Message visitors can see</label>
                                 <textarea id="builder-access-copy" class="form-control" name="access_visitor_copy" rows="3" maxlength="360"><?= e($access_editor['access_visitor_copy']) ?></textarea>
                                 <p class="form-text">Members-only drafts are available for owner preview. Protected publishing is unavailable.</p>

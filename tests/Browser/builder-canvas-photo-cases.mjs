@@ -11,7 +11,7 @@ export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
         return result;
     }
 
-    async function setup(t, width = 1440, blocks = null) {
+    async function setup(t, width = 1440, blocks = null, restrictEvents = false) {
         const call = fixture(t);
         const path = base + (blocks ? '/pages/1' : '/pages/create?design=studio');
         if (blocks) {
@@ -25,6 +25,17 @@ export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
         }
         const {context, unexpected, requests} = await mount(t, call, {width, js: true, dark: width < 600});
         const page = await context.newPage();
+        if (restrictEvents) {
+            // Keep the real sandbox and exercise the outside-frame controls even
+            // in engines that normally allow the editor's parent listeners.
+            await page.addInitScript(() => {
+                document.addEventListener('load', ({target}) => {
+                    if (target.matches?.('[data-canvas-preview] iframe')) {
+                        target.contentDocument.addEventListener('canvas-probe', event => event.stopImmediatePropagation(), true);
+                    }
+                }, true);
+            });
+        }
         page.setDefaultTimeout(9000);
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
@@ -215,6 +226,47 @@ export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
         assert.deepEqual(writes(), []);
     });
 
+    test('Photo settings outside an event-restricted frame support keyboard choice, undo, redo and draft reload', async t => {
+        const {page, editor, search, tiles, button, command, ready, stack, writes, browse, media} = await setup(t, 320, null, true);
+        await page.setViewportSize({width: 320, height: 740});
+        const before = await stack();
+        const frame = editor.locator('[data-canvas-preview] iframe:visible');
+        const controls = editor.getByRole('group', {name: 'Block preview controls'});
+        await controls.waitFor();
+        assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(await frame.getAttribute('referrerpolicy'), 'no-referrer');
+        const glyph = button('Photo settings').locator('svg[aria-hidden=true] path');
+        assert.ok(await glyph.evaluate(path => {
+            const box = path.getBoundingClientRect();
+            return box.width >= 14 && box.height >= 12 && getComputedStyle(path).stroke !== 'none';
+        }), 'the keyboard shortcut has a visible photo icon');
+        await browse(() => button('Photo settings').press('Enter'));
+        assert.ok(await media.locator('summary').evaluate(el => el === document.activeElement));
+        await search.fill('sample');
+        await search.press('Enter');
+        assert.ok(await tiles.evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Enter');
+        await ready();
+        assert.equal((await stack())[0].image_url, sample);
+        await command('undo');
+        await ready();
+        assert.deepEqual(await stack(), before);
+        await command('redo');
+        await ready();
+        assert.equal((await stack())[0].image_url, sample);
+        assert.deepEqual(writes(), []);
+        await command('save');
+        await page.waitForURL(/\/builder\/pages\/\d+#design-1$/);
+        await ready();
+        assert.equal((await stack())[0].image_url, sample);
+        await button('Photo settings').press('Enter');
+        // The native details toggle builds the site picker after the key event.
+        await media.locator('[data-site-image][aria-pressed=true]').waitFor();
+        assert.equal(await media.getByLabel('Choose from your media library').inputValue(), sample);
+        assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(writes().length, 1);
+    });
+
     test('Canvas photo search keeps the chosen image visible across reset, reopen and a real draft save', async t => {
         const {page, editor, media, panel, search, tiles, command, ready, stack, writes, toggle, browse} = await setup(t, 320);
         const image = editor.frameLocator('[data-canvas-preview] iframe:visible').locator('[data-selected] img').first();
@@ -228,6 +280,7 @@ export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
         assert.ok(await searchInView());
         await image.click();
         assert.ok(await searchInView(), 'clicking the photo again reveals the open picker');
+        assert.ok(await media.locator('summary').evaluate(el => el === document.activeElement));
         await search.fill('sample');
         await search.press('Enter');
         assert.ok(await tiles.evaluate(el => el === document.activeElement));

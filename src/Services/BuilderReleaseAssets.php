@@ -10,7 +10,7 @@ use RuntimeException;
 /** Capture owned uploads and pinned library illustrations; never fetch remote URLs. */
 final class BuilderReleaseAssets
 {
-    private const SNAPSHOT_LIMIT = 6291456;
+    public const SNAPSHOT_LIMIT = 6291456;
     private const IMAGE_LIMIT = 2097152;
     private const MAX_UPLOAD_ENTRIES = 16384;
 

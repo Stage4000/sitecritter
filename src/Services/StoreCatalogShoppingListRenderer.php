@@ -14,7 +14,7 @@ final class StoreCatalogShoppingListRenderer
 {
     /**
      * @param list<ShoppingProduct> $products
-     * @param array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{name:string,quantity:int,option:?string,amount:string}>,subtotal:?string} $list
+     * @param array{quantities:array<int,int>,options:array<int,int>,problemIds:list<int>,lines:list<array{id:int,name:string,quantity:int,option:?string,amount:string}>,subtotal:?string} $list
      */
     public function render(string $key, int $revision, string $site, array $products, array $list, ?string $notice, ?string $downloadUrl = null): string
     {
@@ -61,11 +61,21 @@ final class StoreCatalogShoppingListRenderer
     .actions button{cursor:pointer;color:var(--paper)}
     .actions button:hover{filter:brightness(1.07)}
     .estimate-download{font-weight:700}
-    @media(max-width:24rem){main{padding-inline:.85rem}.card{padding:1rem}.summary-list li{grid-template-columns:1fr}.summary-list li>span:last-child{text-align:left}}
+    .line-tools{display:flex;align-items:center;gap:.25rem 1.15rem;flex-wrap:wrap;grid-column:1/-1;grid-row:3}
+    .line-tools :is(a,button),.line-update{font:inherit;font-weight:650;cursor:pointer;max-width:100%;overflow-wrap:anywhere}
+    .line-tools button{color:var(--warn);background:none;padding:0;border:0;text-decoration:underline;text-underline-offset:.21em}
+    .line-update{display:block;margin-top:.85rem;border-radius:.55rem;padding:.45rem .9rem;background:var(--surface);color:var(--action);border:1px solid currentColor}
+    .card:target,.card:focus-within{border-color:var(--action)}
+    .card :is(select,input){scroll-margin-top:6rem}
+    .summary-list li>strong{grid-row:1}
+    .summary-list li>span{grid-row:2}
+    @media(max-width:24rem){.summary-list li>span:last-child{grid-row:3}.line-tools{grid-row:4}}
+    @container estimate (max-width:17em){.summary-list li>span:last-child{grid-row:3}.line-tools{grid-row:4}}
+    @media(max-width:24rem){main{padding-inline:min(.85rem,3vw)}.results{padding-inline:min(1.25rem,4vw)}.card{padding:1rem}.summary-list li{grid-template-columns:1fr}.summary-list li>span:last-child{text-align:left}}
     /* Stack at the actual text-scaled estimate width, not just the viewport. */
-    @container estimate (max-width:17em){.summary-list li{grid-template-columns:1fr}.summary-list li>span:last-child{text-align:left}}
+    @container estimate (max-width:17em){.results h2,.results .subtotal{font-size:1.05rem}.summary-list li{grid-template-columns:1fr}.summary-list li>span:last-child{text-align:left}}
     @media(forced-colors:active){.intro::before,.kicker::before{display:none}.intro,.results,.card{border-color:CanvasText}}
-    @media print{:root{color-scheme:light;--ink:#000;--muted:#333}nav,form,.notice,.estimate-download{display:none}body,.intro,.results{background:white;color:black}main{padding:0}}
+    @media print{:root{color-scheme:light;--ink:#000;--muted:#333}nav,form,.notice,.estimate-download,.actions,.line-tools{display:none}body,.intro,.results{background:white;color:black}main{padding:0}}
     </style>
 </head>
 <body>
@@ -84,12 +94,23 @@ final class StoreCatalogShoppingListRenderer
             </ul><?php endif; ?>
         </div>
     <?php endif; ?>
+    <!-- Keep Calculate first in form order so pressing Enter never removes an item. -->
+    <div class="actions">
+        <button type="submit" form="shopping-list">Calculate list</button>
+        <a href="<?= $e($action) ?>">Start over</a>
+    </div>
     <?php if ($list['lines'] !== []): ?>
         <section class="results" aria-labelledby="list-summary">
             <h2 id="list-summary">Your merchandise estimate</h2>
             <ul class="summary-list">
                 <?php foreach ($list['lines'] as $line): ?><li>
                     <strong><?= $e($line['name']) ?></strong>
+                    <div class="line-tools">
+                        <a href="#<?= $line['option'] === null ? 'qty' : 'choice' ?>-<?= $line['id'] ?>"
+                           aria-label="Edit <?= $e($line['name']) ?>">Edit</a>
+                        <button type="submit" form="shopping-list" name="remove" value="<?= $line['id'] ?>"
+                                aria-label="Remove <?= $e($line['name']) ?> from list">Remove</button>
+                    </div>
                     <span>Quantity: <?= $line['quantity'] ?><?= $line['option'] === null ? '' : ' · ' . $e($line['option']) ?></span>
                     <span><?= $e($line['amount']) ?> USD</span>
                 </li><?php endforeach; ?>
@@ -99,9 +120,8 @@ final class StoreCatalogShoppingListRenderer
             <?php if ($downloadUrl !== null): ?><a class="estimate-download" download="sitecritter-shopping-estimate.txt" href="<?= $e($downloadUrl) ?>">Download estimate (text)</a><?php endif; ?>
         </section>
     <?php endif; ?>
-    <form method="get" action="<?= $e($action) ?>" aria-label="Build your shopping list">
+    <form method="get" action="<?= $e($action) ?>" id="shopping-list" aria-label="Build your shopping list">
         <input type="hidden" name="version" value="<?= $revision ?>">
-        <div class="actions"><button type="submit">Calculate list</button><a href="<?= $e($action) ?>">Start over</a></div>
         <div class="products">
         <?php foreach ($products as $product):
             $id = $product['id']; $idText = $e((string)$id); $problem = in_array($id, $list['problemIds'], true);
@@ -122,6 +142,9 @@ final class StoreCatalogShoppingListRenderer
                 <?php endif; ?>
                 <label for="qty-<?= $idText ?>">Quantity</label>
                 <input id="qty-<?= $idText ?>" name="qty[<?= $idText ?>]" type="number" min="0" max="99" step="1" inputmode="numeric" value="<?= $e((string)($list['quantities'][$id] ?? 0)) ?>">
+                <?php if (isset($list['quantities'][$id])): ?>
+                    <button type="submit" class="line-update" aria-label="Update list for <?= $e($product['name']) ?>">Update list</button>
+                <?php endif; ?>
             </fieldset>
         <?php endforeach; ?>
         </div>

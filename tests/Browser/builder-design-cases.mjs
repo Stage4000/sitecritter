@@ -535,6 +535,39 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await page.locator('form').count(), 0);
         if (property) assert.deepEqual(await courtyardSections(page), property);
         await page.goto(origin + base + '/releases');
+        if (key === 'courtyard') {
+            const size = page.locator('details.release-size');
+            const toggle = size.locator('summary');
+            await toggle.press('Enter');
+            const meter = size.getByRole('meter', {name: 'Space used in this release'});
+            await meter.waitFor();
+            assert.equal(await meter.getAttribute('max'), '6291456');
+            const total = Number(await meter.getAttribute('value'));
+            assert.ok(total > 1011328 && total <= 6291456);
+            const kb = Math.floor((6291456 - total) / 1000).toLocaleString('en-US');
+            assert.equal(await toggle.textContent(), 'Release size · ' + kb + ' KB left');
+            assert.deepEqual(await size.locator('dd').allTextContents(), [
+                '1,011,328 bytes', (total - 1011328).toLocaleString('en-US') + ' bytes',
+            ]);
+            assert.match(await size.innerText(), /largest image uses 571,810 bytes/);
+            const original = page.viewportSize();
+            for (const width of [320, 768, 1440]) {
+                await page.setViewportSize({width, height: 810});
+                await page.evaluate(zoom => document.documentElement.style.fontSize = zoom, width === 320 ? '200%' : '100%');
+                assert.ok(await size.evaluate(box => box.scrollWidth <= box.clientWidth && box.getBoundingClientRect().right <= innerWidth));
+                assert.ok(await size.locator('dd').evaluateAll(amounts => amounts.every(el => {
+                    const range = document.createRange();
+                    range.setStart(el.firstChild, 0);
+                    range.setEnd(el.firstChild, el.textContent.indexOf(' '));
+                    return range.getClientRects().length === 1;
+                })), 'each byte count stays on one line');
+            }
+            await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+            await page.setViewportSize(original);
+            await toggle.press('Space');
+            assert.equal(await meter.isVisible(), false);
+            assert.equal(await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).isChecked(), false);
+        }
         await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
         await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
         await page.getByRole('status').waitFor();

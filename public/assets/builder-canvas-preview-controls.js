@@ -7,7 +7,7 @@ export function canEditPreview(doc) {
     return received;
 }
 
-export function previewControls({preview, choose, edit}) {
+export function previewControls({preview, choose, edit, photo}) {
     const bar = document.createElement('div');
     bar.className = 'visual-preview-controls';
     bar.setAttribute('role', 'group');
@@ -26,6 +26,20 @@ export function previewControls({preview, choose, edit}) {
 
     const previous = button('Previous block', () => step(-1));
     const current = button('Edit block', edit);
+    const image = button('Photo settings', photo);
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('width', '20');
+    icon.setAttribute('height', '20');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    const outline = document.createElementNS(icon.namespaceURI, 'path');
+    outline.setAttribute('fill', 'none');
+    outline.setAttribute('stroke', 'currentColor');
+    outline.setAttribute('stroke-width', '1.8');
+    outline.setAttribute('stroke-linejoin', 'round');
+    outline.setAttribute('d', 'M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M17 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0');
+    icon.append(outline);
+    image.append(icon);
     const next = button('Next block', () => step(1));
     const position = document.createElement('span');
     const label = document.createElement('strong');
@@ -39,10 +53,11 @@ export function previewControls({preview, choose, edit}) {
         if (bar.contains(wasFocused) && wasFocused.disabled) current.focus();
     }
 
-    function show(index, blocks) {
+    function show(index, blocks, hasPhoto) {
         const block = blocks[index];
         bar.hidden = !block;
         if (!block) return;
+        image.hidden = !hasPhoto;
         previous.disabled = index === 0;
         next.disabled = index === blocks.length - 1;
         position.textContent = (index + 1) + ' / ' + blocks.length;

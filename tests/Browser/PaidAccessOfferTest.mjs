@@ -13,7 +13,7 @@ const origin = 'https://offers.example.test', base = '/services/10/paid-access';
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
-async function environment(t, width, javaScriptEnabled = true) {
+async function environment(t, width, javaScriptEnabled = true, builder = false) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./paid-offer-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -39,7 +39,29 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (url.pathname === '/assets/paid-access-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/paid-access-workspace.css', import.meta.url)) });
         if (url.pathname === '/assets/paid-offer-draft.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/paid-offer-draft.js', import.meta.url), 'utf8') });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
-        assert.ok(/^\/services\/(10|11)\/paid-access(?:\/[a-z0-9/]+)?$/.test(url.pathname));
+        const editedPage = '/services/10/builder/pages/' + ready.home;
+        if (builder && req.method() === 'GET' && url.pathname === editedPage + '/preview') {
+            const preview = await fixture({method: 'GET', path: url.pathname + url.search});
+            assert.equal(preview.status, 200);
+            return route.fulfill({status: preview.status, contentType: 'text/html', body: preview.body});
+        }
+        // Firefox requests the collapsed studio's local CSS and thumbnails
+        // even with JavaScript off. Keep these resources in the fixture.
+        if (builder && req.method() === 'GET' && [
+            '/assets/block-studio.css', '/assets/sitecritter-guide-mascot.webp',
+            '/assets/builder-layout-comparison.css', '/assets/builder-canvas-store.css',
+            '/assets/media-photo-queue.css', '/assets/builder-canvas-inspect.css',
+            '/assets/builder-canvas-footer.css', '/assets/builder-canvas-history-text.css',
+            '/assets/builder-canvas-framing.css', '/assets/builder-demos/studio-hero-thumb.webp',
+            '/assets/builder-demos/table-detail-thumb.webp', '/assets/builder-demos/stay-hero-thumb.webp',
+            '/assets/scenes/sitecritter-release-scene-v1-640.webp', '/assets/scenes/sitecritter-guide-red-v2-512.webp',
+        ].includes(url.pathname)) {
+            return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
+        if (!builder || url.pathname !== editedPage) {
+            assert.ok(/^\/services\/(10|11)\/paid-access(?:\/[a-z0-9/]+)?$/.test(url.pathname), url.pathname);
+        }
         const params = new URLSearchParams(req.postData() || '');
         const form = Object.fromEntries(params);
         // Match PHP's normal pages[] form decoding; keep every selected page.
@@ -426,3 +448,53 @@ for(const theme of ['light','dark'])test('Native paid access home keeps all task
  assert.doesNotMatch(denied.body,/Professional workshop membership/);assert.deepEqual(denied.state,saved);
  assert.deepEqual(problems,[]);assert.deepEqual(compact,[1,1,1,1]);
 });
+
+for (const width of [320, 1200]) {
+    test('A repriced offer requires a fresh choice in Builder without losing private edits at ' + width, async t => {
+        const {page, context, fixture, ready, responses} = await environment(t, width, false, true);
+        const created = await fixture({method: 'POST', path: base + '/new', form: {
+            _csrf: 'paid-access-fixture', revision: '0', create_key: 'a'.repeat(32), name: 'Studio drawing',
+            term: 'once', price: '5.00', pages: [String(ready.home)],
+        }});
+        assert.equal(created.status, 302);
+        const url = origin + '/services/10/builder/pages/' + ready.home;
+        await page.goto(url);
+        const choice = page.getByLabel('Offer draft', {exact: true});
+        const visibility = page.getByLabel('Who can see this?', {exact: true});
+        // Private drafts must be text only. Remove the sample button and
+        // inquiry form with the native editor before choosing member access.
+        await page.locator('[name=button_label]').fill('');
+        await page.locator('[name=button_url]').fill('');
+        await page.locator('#form_enabled').uncheck();
+        await visibility.selectOption('members');
+        await choice.selectOption({label: 'Studio drawing · version 1'});
+        await page.locator('#builder-access-copy').fill('Join the drawing club');
+        await page.locator('#builder-page-title').fill('A private lesson');
+        const pricing = await context.newPage();
+        await pricing.goto(origin + base + '/1');
+        await pricing.getByLabel('Price in USD', {exact: true}).fill('18.00');
+        await pricing.getByLabel('How often members pay', {exact: true}).selectOption('monthly');
+        await pricing.getByRole('button', {name: 'Save and review draft'}).press('Enter');
+        await pricing.waitForURL(origin + base + '/1/review');
+        const before = responses.at(-1).state;
+        const save = page.locator('#builder-save-button');
+        await save.press('Enter');
+        await page.getByText(/The offer changed/).first().waitFor();
+        assert.equal(responses.at(-1).status, 422);
+        assert.deepEqual(responses.at(-1).state, before);
+        assert.equal(await visibility.inputValue(), 'members');
+        assert.equal(await choice.inputValue(), '');
+        assert.equal(await page.locator('#builder-page-title').inputValue(), 'A private lesson');
+        assert.equal(await page.locator('#builder-access-copy').inputValue(), 'Join the drawing club');
+        if (width === 320) await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.ok(await choice.evaluate(el => el.getBoundingClientRect().right <= innerWidth && el.offsetHeight >= 44));
+        await choice.selectOption({label: 'Studio drawing · version 2'});
+        await save.press('Enter');
+        await page.getByRole('navigation', {name: 'Saved page access preview'}).waitFor();
+        assert.equal(await choice.inputValue(), '1:2');
+        assert.equal(await page.locator('#builder-page-title').inputValue(), 'A private lesson');
+        const current = responses.at(-1).state;
+        assert.deepEqual(current.revisions, before.revisions);
+        assert.deepEqual(current.publication, before.publication);
+    });
+}
