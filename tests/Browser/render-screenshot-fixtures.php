@@ -435,9 +435,9 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'newer' => null, 'older' => null, 'notice' => '',
                 'sites' => [
                     ['id'=>10, 'name'=>'Synthetic Garden', 'domain'=>'garden.example.test',
-                        'service'=>'Synthetic Garden', 'status'=>'Active', 'builder'=>true, 'shortcut'=>$switching ? '/builder' : null],
+                        'service'=>'Synthetic Garden', 'status'=>'Active', 'state'=>'active', 'builder'=>true, 'shortcut'=>$switching ? '/builder' : null],
                     ['id'=>11, 'name'=>'Synthetic Studio', 'domain'=>'studio.example.test',
-                        'service'=>'Synthetic Studio', 'status'=>'Active', 'builder'=>true, 'shortcut'=>$switching ? '/builder' : null],
+                        'service'=>'Synthetic Studio', 'status'=>'Active', 'state'=>'active', 'builder'=>true, 'shortcut'=>$switching ? '/builder' : null],
                 ],
             ];
         }
