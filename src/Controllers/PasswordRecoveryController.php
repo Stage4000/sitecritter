@@ -17,11 +17,13 @@ final class PasswordRecoveryController
     {
     }
 
-    public function showRequest(Request $request): Response
+    /** @psalm-api Registered GET /forgot-password route. */
+    public function showRequest(Request $_request): Response
     {
         return $this->private($this->app->render('auth/forgot-password', ['recovery_available' => $this->service()->available()]));
     }
 
+    /** @psalm-api Registered POST /forgot-password route. */
     public function request(Request $request): Response
     {
         if (!CsrfToken::verify($this->input($request, '_csrf'))) {
@@ -50,36 +52,64 @@ final class PasswordRecoveryController
         return $this->private($this->app->redirect('/forgot-password'));
     }
 
+    /** @psalm-api Registered GET /reset-password route. */
     public function showReset(Request $request): Response
     {
-        $token = $this->input($request, 'token');
-        $valid = $this->service()->valid($token);
-        return $this->private($this->app->render('auth/reset-password', ['reset_token' => $valid ? $token : '', 'reset_valid' => $valid], $valid ? 200 : 410));
+        return $this->resetForm($this->input($request, 'token'));
     }
 
+    /** @psalm-api Registered POST /reset-password route. */
     public function reset(Request $request): Response
     {
         $token = $this->input($request, 'token');
         if (!CsrfToken::verify($this->input($request, '_csrf'))) {
-            return $this->resetError($token, 'Your session expired. Please open the reset link again.');
+            return $this->resetForm($token, 'Your session expired. Enter the password again to continue.');
         }
         $password = $this->input($request, 'password');
         if (strlen($password) < 12 || strlen($password) > 1024 || $password !== $this->input($request, 'password_confirmation')) {
-            return $this->resetError($token, 'Choose a password of at least 12 characters and enter it the same way twice.');
+            return $this->resetForm($token, 'Choose a password of at least 12 characters and enter it the same way twice.');
         }
-        try { $complete = $this->service()->reset($token, $password); }
-        catch (\Throwable) { return $this->resetError($token, 'We could not save the new password. Please try again.'); }
-        if (!$complete) return $this->resetError('', 'This link has expired or was already used. Request a new one.');
+        try {
+            $service = $this->service();
+            $complete = $service->available() ? $service->reset($token, $password) : null;
+        } catch (\Throwable) {
+            // A failed acknowledgement cannot tell us whether the change committed.
+            return $this->resetUnavailable(true);
+        }
+        if ($complete === null) return $this->resetUnavailable();
+        if (!$complete) return $this->expiredLink();
         FlashMessages::add('success', 'Your password has been changed. Sign in with the new password.');
         return $this->private($this->app->redirect('/login'));
     }
 
-    private function resetError(string $token, string $message): Response
+    private function resetForm(string $token, ?string $error = null): Response
     {
-        try { $valid = $token !== '' && $this->service()->valid($token); }
-        catch (\Throwable) { $valid = false; }
+        try {
+            $service = $this->service();
+            $valid = $service->available() ? $service->valid($token) : null;
+        } catch (\Throwable) {
+            return $this->resetUnavailable();
+        }
+        if ($valid === null) return $this->resetUnavailable();
+        if (!$valid) return $this->expiredLink();
         return $this->private($this->app->render('auth/reset-password',
-            ['reset_token' => $valid ? $token : '', 'reset_valid' => $valid, 'reset_error' => $message], $valid ? 422 : 410));
+            ['reset_token' => $token, 'reset_valid' => true, 'reset_error' => $error], $error === null ? 200 : 422));
+    }
+
+    private function expiredLink(): Response
+    {
+        return $this->private($this->app->render('auth/reset-password', ['reset_valid' => false], 410));
+    }
+
+    private function resetUnavailable(bool $changeUnconfirmed = false): Response
+    {
+        return $this->private($this->app->render('auth/reset-password', [
+            'reset_valid' => false,
+            'reset_unavailable' => true,
+            'reset_error' => $changeUnconfirmed
+                ? 'We couldn’t confirm your password change. Try signing in with the new password. If that doesn’t work, reopen the link from your email later.'
+                : 'We can’t check your link right now. Reopen the link from your email later. If this continues, contact support.',
+        ], 503));
     }
 
     private function service(): AccountPasswordRecovery
@@ -89,7 +119,11 @@ final class PasswordRecoveryController
 
     private function input(Request $request, string $key): string
     {
-        $value = $request->input($key);
+        return self::stringValue($request->input($key));
+    }
+
+    private static function stringValue(mixed $value): string
+    {
         return is_string($value) ? $value : '';
     }
 

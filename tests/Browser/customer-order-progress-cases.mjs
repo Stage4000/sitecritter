@@ -204,6 +204,202 @@ export function registerOrderProgressCases({ test, environment, origin, fit }) {
         assert.match(await help.getByRole('status').innerText(), /selected text/);
     });
 
+    test('Order progress support copy retains keyboard focus and does not interrupt another action after denial', async t => {
+        const {page,fixture,requests}=await environment(t,{width:390,theme:'dark',order:true});
+        await page.addInitScript(()=>{
+            Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+                writeText:value=>new Promise((resolve,reject)=>(window.orderCopies??=[]).push({value,resolve,reject}))
+            }});
+        });
+        await fixture({scenario:'review'});
+        await page.goto(returned('success'));
+        const order=page.locator('.dashboard-order');
+        const help=order.locator('.order-support');
+        await help.locator('summary').press('Enter');
+        const copy=help.getByRole('button',{name:'Copy message'});
+        const status=help.getByRole('status');
+        const text=help.locator('textarea');
+        await copy.press('Enter');
+        await page.waitForFunction(()=>window.orderCopies?.length===1);
+        assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
+        await page.keyboard.press('Enter');
+        assert.equal(await page.evaluate(()=>window.orderCopies.length),1);
+        assert.match(await status.innerText(),/Copying message/);
+        await page.evaluate(()=>window.orderCopies[0].resolve());
+        await status.filter({hasText:'Copied.'}).waitFor();
+        assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
+        assert.equal(await page.evaluate(()=>window.orderCopies[0].value),await text.inputValue());
+        await copy.press('Enter');
+        await page.waitForFunction(()=>window.orderCopies?.length===2);
+        const updates=order.getByRole('button',{name:'Check for updates'});
+        await updates.focus();
+        await page.evaluate(()=>window.orderCopies[1].reject(new DOMException('denied','NotAllowedError')));
+        await status.filter({hasText:'Could not copy automatically'}).waitFor();
+        assert.equal(await updates.evaluate(el=>el===document.activeElement),true);
+        await copy.press('Enter');
+        await page.waitForFunction(()=>window.orderCopies?.length===3);
+        await help.locator('summary').press('Enter');
+        await page.evaluate(()=>window.orderCopies[2].reject(new DOMException('denied','NotAllowedError')));
+        assert.equal(await help.locator('summary').evaluate(el=>el===document.activeElement),true);
+        await help.locator('summary').press('Enter');
+        assert.match(await status.innerText(),/Could not copy automatically/);
+        assert.equal(await order.locator('form[action="/billing/checkout"]').count(),0);
+        assert.ok(requests.every(request=>request.method==='GET'));
+        await fit(page);
+    });
+
+    test('Pending support copy preserves keyboard focus and a late rejection never steals it', async t => {
+        const { page, fixture } = await environment(t, {width: 390, order: true});
+        await page.addInitScript(() => {
+            window.copies = [];
+            Object.defineProperty(navigator, 'clipboard', {value: {
+                writeText(value) {
+                    window.copies.push(value);
+                    return new Promise((resolve, reject) => {
+                        window.resolveCopy = resolve;
+                        window.rejectCopy = () => reject(new Error('Clipboard unavailable'));
+                    });
+                },
+            }});
+        });
+        await fixture({scenario: 'review'});
+        await page.goto(returned('success'));
+        const order = page.locator('.dashboard-order');
+        const help = order.locator('.order-support');
+        await help.locator('summary').press('Enter');
+        const copy = help.getByRole('button', {name: 'Copy message'});
+        const text = await help.locator('textarea').inputValue();
+        await copy.press('Space');
+        await page.waitForFunction(() => window.copies.length === 1);
+        assert.equal(await copy.evaluate(el => el === document.activeElement), true);
+        assert.equal(await copy.getAttribute('aria-disabled'), 'true');
+        await page.keyboard.press('Enter');
+        assert.deepEqual(await page.evaluate(() => window.copies), [text]);
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await help.locator('textarea').evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await help.locator('summary').evaluate(el => el === document.activeElement), true);
+        await page.evaluate(() => window.rejectCopy());
+        await help.getByRole('status').filter({hasText: /could not copy automatically/i}).waitFor();
+        assert.equal(await help.locator('summary').evaluate(el => el === document.activeElement), true);
+        assert.match(await help.getByRole('status').innerText(), /select.*message/i);
+        assert.equal(await copy.getAttribute('aria-disabled'), null);
+        await copy.press('Enter');
+        await page.waitForFunction(() => window.copies.length === 2);
+        await page.evaluate(() => window.resolveCopy());
+        await help.getByRole('status').filter({hasText:'Copied.'}).waitFor();
+        assert.equal(await copy.evaluate(el => el === document.activeElement), true);
+        assert.deepEqual(await page.evaluate(() => window.copies), [text,text]);
+        assert.equal(await copy.getAttribute('aria-disabled'), null);
+        await copy.press('Enter');
+        await page.waitForFunction(() => window.copies.length === 3);
+        await page.evaluate(() => window.rejectCopy());
+        await help.locator('textarea:focus').waitFor();
+        assert.equal(await help.locator('textarea').evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd)), text);
+        assert.match(await help.getByRole('status').innerText(), /selected text/);
+        assert.deepEqual(await page.evaluate(() => window.copies), [text,text,text]);
+        await copy.press('Enter');
+        await page.waitForFunction(() => window.copies.length === 4);
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Enter');
+        assert.equal(await help.getAttribute('open'), null);
+        await page.evaluate(() => window.rejectCopy());
+        await page.waitForFunction(() => !document.querySelector('.order-support button').hasAttribute('aria-disabled'));
+        assert.equal(await help.locator('summary').evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Enter');
+        assert.match(await help.getByRole('status').innerText(), /select.*message/i);
+        assert.deepEqual(await page.evaluate(() => window.copies), [text,text,text,text]);
+    });
+
+    for (const outcome of ['copied','denied after leaving the control']) test(`Order support message keeps keyboard focus through delayed clipboard ${outcome}`, async t=>{
+        const {page,fixture}=await environment(t,{width:320,order:true});
+        await page.addInitScript(()=>{
+            window.copies=[];
+            Object.defineProperty(navigator,'clipboard',{value:{writeText(value){
+                window.copies.push(value);
+                return new Promise((resolve,reject)=>{window.finishCopy=resolve;window.rejectCopy=reject;});
+            }}});
+        });
+        await fixture({scenario:'review'});
+        const writes=[];
+        page.on('request',request=>{if(request.method()!=='GET')writes.push(request.url());});
+        await page.goto(returned('success'));
+        const help=page.locator('.dashboard-order .order-support');
+        const summary=help.locator('summary');
+        await summary.press('Enter');
+        const copy=help.getByRole('button',{name:'Copy message'});
+        const text=await help.locator('textarea').inputValue();
+        assert.equal(text,'Invoice #204 — Please check the payment status before I try again.');
+        await copy.press('Enter');
+        await page.waitForFunction(()=>window.copies.length===1);
+        assert.equal(await copy.evaluate(el=>document.activeElement===el),true,'Pending clipboard acknowledgement retains keyboard focus.');
+        assert.equal(await copy.getAttribute('aria-disabled'),'true');
+        assert.equal(await copy.isDisabled(),true);
+        assert.match(await help.getByRole('status').innerText(),/Copying message/);
+        await page.keyboard.press('Enter');
+        await copy.evaluate(el=>el.click());
+        assert.deepEqual(await page.evaluate(()=>window.copies),[text]);
+        if(outcome==='copied'){
+            await page.evaluate(()=>window.finishCopy());
+            await help.getByRole('status').filter({hasText:'Copied.'}).waitFor();
+            assert.equal(await copy.evaluate(el=>document.activeElement===el),true);
+        }else{
+            await summary.focus();
+            await page.evaluate(()=>window.rejectCopy(new DOMException('Denied','NotAllowedError')));
+            await help.getByRole('status').filter({hasText:'Select the message'}).waitFor();
+            assert.equal(await summary.evaluate(el=>document.activeElement===el),true,'A denied clipboard cannot steal newer keyboard focus.');
+        }
+        assert.equal(await copy.isEnabled(),true);
+        assert.equal(await copy.getAttribute('aria-disabled'),null);
+        assert.equal(await help.locator('textarea').inputValue(),text);
+        assert.deepEqual(writes,[]);
+        assert.equal(page.url(),returned('success'));
+        await fit(page);
+    });
+
+    for(const moved of [false,true])test('A pointer copy without focus selects the message only if focus stayed unchanged: '+moved,async t=>{
+        const {page,fixture,requests}=await environment(t,{width:390,order:true});
+        await page.addInitScript(()=>{
+            window.pointerCopies=[];
+            Object.defineProperty(navigator,'clipboard',{value:{writeText(text){
+                window.pointerCopies.push(text);
+                return new Promise((resolve,reject)=>{window.rejectPointer=()=>reject(new Error('denied'));});
+            }}});
+        });
+        await fixture({scenario:'review'});
+        await page.goto(returned('success'));
+        const help=page.locator('.dashboard-order .order-support');
+        const summary=help.locator('summary');
+        const copy=help.getByRole('button',{name:'Copy message'});
+        const text=help.locator('textarea');
+        await summary.press('Enter');
+        // Model a native pointer control that does not receive focus.
+        await page.evaluate(()=>document.activeElement.blur());
+        assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+        await copy.evaluate(el=>el.addEventListener('mousedown',event=>event.preventDefault(),{once:true}));
+        await copy.click();
+        assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+        await page.waitForFunction(()=>window.pointerCopies.length===1);
+        if(moved){
+            await summary.focus();
+            await summary.evaluate(el=>el.blur());
+            assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+        }
+        await page.evaluate(()=>window.rejectPointer());
+        await help.getByRole('status').filter({hasText:/Copy command/}).waitFor();
+        if(moved){
+            assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+            assert.match(await help.getByRole('status').innerText(),/Select the message/);
+        }else{
+            assert.equal(await text.evaluate(el=>el===document.activeElement),true);
+            assert.equal(await text.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await text.inputValue());
+            assert.match(await help.getByRole('status').innerText(),/selected text/);
+        }
+        assert.deepEqual(await page.evaluate(()=>window.pointerCopies),[await text.inputValue()]);
+        assert.ok(requests.every(request=>request.method==='GET'));
+    });
+
     test('Order progress fits narrow screens, long service names, doubled text and both themes', async t => {
         const { page, fixture } = await environment(t, {width: 1440, order: true, theme: 'dark'});
         for (const scenario of ['long', 'offline', 'active', 'hold']) {

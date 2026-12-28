@@ -123,6 +123,14 @@ function forms_fixture_restore_preserves_receipts(Application $app, Application 
     $inbox = $app->forms()->workspace(1, 10)['messages'];
     $archive = $app->forms()->workspace(1, 10, null, null, true)['messages'];
     test_assert_same(count($beforeReceipts) - 1, count($inbox));
+    $dashboard = App\Services\DashboardWorkQueues::forCustomer(
+        $pdo, ['id'=>1,'customer_id'=>1,'roles'=>['customer']], [$app->services()->forCustomer(1, 10)], '', ''
+    );
+    test_assert_same(false, $dashboard['partial']);
+    test_assert_same(['messages' => count($app->forms()->workspace(1, 10, review: 'needs')['messages'])],
+        $dashboard['sites'][0]['counts']);
+    test_assert_same($detached, $received());
+    test_assert_same($beforeIntents, $delivery());
     test_assert_same([$archivedId], array_map('intval', array_column($archive, 'id')));
     test_assert_same('Contact', $inbox[0]['page_title']);
     test_assert_same('Contact', $archive[0]['page_title']);

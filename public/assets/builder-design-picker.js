@@ -137,6 +137,59 @@ function reset() {
     terms.focus();
 }
 
+function togglePick(design) {
+    const {pick} = design;
+    const removing = picks.delete(design);
+    if (!removing) picks.add(design);
+    pick.setAttribute('aria-pressed', String(!removing));
+    pick.title = removing ? 'Shortlist this design' : 'Remove from shortlist';
+    update();
+    return removing;
+}
+
+// The preview can move far beyond its opener. Use the same verified link as
+// "Use design", never the opener, selected label or a URL supplied by the frame.
+const preview = document.querySelector('.builder-quick-preview');
+if (preview?.showModal) {
+    const edit = preview.querySelector('[data-edit-preview]');
+    const pick = preview.querySelector('.quick-pick');
+    const view = preview.querySelector('.quick-shortlist');
+    const current = () => preview.open && !edit.hidden && edit.hasAttribute('href')
+        ? designs.find(design => design.edit === edit.href) : null;
+
+    function syncPreview() {
+        const design = current();
+        pick.hidden = !design;
+        view.hidden = !design || !picks.size;
+        if (!design) return;
+        const selected = picks.has(design);
+        pick.setAttribute('aria-pressed', String(selected));
+        pick.setAttribute('aria-label', 'Shortlist ' + design.title);
+        pick.title = design.pick.title;
+        view.querySelector('[data-pick-count]').textContent = String(picks.size);
+        view.setAttribute('aria-label', 'View shortlist on this page (' + picks.size + ')');
+    }
+
+    pick.addEventListener('click', () => {
+        const design = current();
+        if (!design) return;
+        togglePick(design);
+        syncPreview();
+    });
+    view.addEventListener('click', () => {
+        if (!current() || !picks.size) return;
+        terms.value = '';
+        section.value = '';
+        filter = 'picks';
+        update();
+        preview.close();
+        shortlist.focus();
+    });
+    // Also support a gallery whose tools loaded after the first preview opened.
+    new MutationObserver(syncPreview).observe(edit, {attributeFilter: ['href', 'hidden']});
+    syncPreview();
+}
+
 for (const button of filters) button.addEventListener('click', () => {
     filter = button.dataset.show;
     update();
@@ -145,11 +198,7 @@ for (const [position, design] of designs.entries()) {
     const {pick, card} = design;
     pick.hidden = false;
     pick.addEventListener('click', () => {
-        const removing = picks.delete(design);
-        if (!removing) picks.add(design);
-        pick.setAttribute('aria-pressed', String(!removing));
-        pick.title = removing ? 'Shortlist this design' : 'Remove from shortlist';
-        update();
+        const removing = togglePick(design);
         if (card.hidden) {
             const remaining = designs.filter(item => !item.card.hidden);
             const next = remaining.find(item => designs.indexOf(item) > position) ?? remaining.at(-1);

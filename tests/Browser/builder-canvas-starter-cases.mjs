@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerStarterOutlineCases} from './builder-canvas-starter-outline-cases.mjs';
 
 export function registerCanvasStarterCases({test, fixture, mount, origin, publicOrigin, base}) {
     const create = base + '/pages/create';
@@ -93,6 +94,8 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         return {call, page, editor, context, chooser, search, use, preview, ready, command, opener, noWrites, requests};
     }
 
+    registerStarterOutlineCases({test, open, origin, create});
+
     test('Canvas page designs preview every active single page without writing or following links', {timeout: 90000}, async t => {
         const {page, chooser, use, preview, noWrites, requests} = await open(t);
         const covers = await chooser.locator('.starter-art').evaluateAll(nodes => nodes.map(node =>
@@ -101,7 +104,7 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         assert.equal(new Set(covers).size, 19, 'every installed page set has its own cover');
         const buttons = chooser.locator('[data-starter-page]');
         const paths = await buttons.evaluateAll(nodes => nodes.map(node => node.dataset.starterPage));
-        assert.equal(paths.length, 73, '57 installed pages plus all 16 standalone designs');
+        assert.equal(paths.length, 76, '57 installed pages plus all 19 standalone designs');
         assert.equal(new Set(paths).size, paths.length, 'each preview destination is unique');
         assert.equal(paths.filter(path => path.startsWith(create + '?template_page_id=')).length, 57);
         assert.equal(requests.filter(r => r.path === create).length, 1, 'no preview until a page is chosen');
@@ -114,7 +117,10 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
             assert.equal(await use.getAttribute('target'), null);
             assert.equal(await chooser.locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
             assert.equal(await preview.locator('a[href],form,script').count(), 0);
-            assert.ok(await preview.locator('main [data-builder-block]').count() >= 2);
+            const blocks = await preview.locator('main [data-builder-block]').count();
+            assert.ok(blocks >= 2);
+            assert.equal(await chooser.locator('.starter-outline button').count(), blocks);
+            assert.equal(await chooser.locator('[data-outline-jump] option').count(), blocks);
             for (const width of [320, 768, 1200]) {
                 await page.setViewportSize({width, height: width === 320 ? 568 : 860});
                 await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));

@@ -33,6 +33,10 @@
         padding: .9rem 1.2rem;
     }
     .builder-quick-preview .quick-toolbar h2 { font-size: 1.1rem; font-weight: 700; margin: 0; }
+    .builder-quick-preview .quick-shortlist { order: 1; margin-inline-start: auto; }
+    .builder-quick-preview .quick-shortlist svg,
+    .builder-quick-preview .quick-pick[aria-pressed=true] svg { fill: currentColor; }
+    .builder-quick-preview :is(.quick-shortlist, .quick-pick) { min-height: 44px; }
     .builder-quick-preview .quick-close { order: 1; }
     .builder-quick-preview .quick-page-choice {
         display: flex;
@@ -42,9 +46,9 @@
         max-width: 35rem;
     }
     .builder-quick-preview .quick-page-choice .btn { flex: 0 0 44px; padding: 0; }
-    .quick-page-choice select { min-width: 0; text-overflow: ellipsis; min-height: 44px; }
+    .quick-page-choice select { min-width: 0; white-space: normal; text-overflow: ellipsis; min-height: 44px; }
     .builder-quick-preview .quick-size { width: auto; min-width: 0; min-height: 44px; max-width: 100%; }
-    .builder-quick-preview .quick-phone[aria-pressed="true"] {
+    .builder-quick-preview :is(.quick-phone, .quick-pick)[aria-pressed="true"] {
         background: var(--dash-next);
         border-color: var(--dash-action);
         color: var(--dash-action);
@@ -86,12 +90,21 @@
     @media (max-width: 36rem) {
         .builder-quick-preview { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
         .builder-quick-preview .quick-toolbar .quick-phone { display: none; }
+        .builder-quick-preview .quick-toolbar:has(.quick-shortlist:not([hidden])) { column-gap: .35rem; }
+        .builder-quick-preview .quick-toolbar:has(.quick-shortlist:not([hidden])) h2 { font-size: 1rem; }
+        .builder-quick-preview .quick-toolbar :is(.quick-shortlist, .quick-close) { min-width: 44px; padding-inline: .4rem; }
         .builder-quick-preview footer > .btn { flex-grow: 1; }
     }
 </style>
 <dialog class="builder-quick-preview" aria-labelledby="builder-preview-title" aria-describedby="builder-preview-note">
     <div class="quick-toolbar">
         <h2 id="builder-preview-title">Saved preview</h2>
+        <button class="btn btn-outline-secondary quick-shortlist" type="button" title="View shortlist on this page" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>
+            </svg>
+            <span class="d-none d-lg-inline">View shortlist</span> <span data-pick-count></span>
+        </button>
         <button class="btn btn-outline-secondary quick-close" type="button" autofocus>Close</button>
         <div class="quick-page-choice">
             <button class="btn btn-outline-secondary" type="button" data-step="-1" aria-label="Previous page">
@@ -123,6 +136,12 @@
         <?php if (isset($designCreate)): ?>
             <button type="button" class="btn btn-outline-primary" data-mix-design="dashboard" aria-haspopup="dialog" hidden>Customize</button>
         <?php endif; ?>
+        <button type="button" class="btn btn-outline-secondary quick-pick" aria-pressed="false" hidden>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/>
+            </svg>
+            Shortlist
+        </button>
         <a class="btn btn-primary" data-edit-preview>Edit page</a>
     </footer>
 </dialog>
@@ -275,7 +294,10 @@
         pages = [];
         select.replaceChildren();
         if (document.activeElement === document.body || dialog.contains(document.activeElement)) {
-            opener.focus({preventScroll: true});
+            // Removing the opener from a filtered shortlist can hide its card.
+            if (opener.closest('[data-page-design][hidden]')) {
+                document.querySelector('.page-designs .design-search input')?.focus();
+            } else opener.focus({preventScroll: true});
         }
     });
     select.addEventListener('change', () => render(select.selectedIndex));

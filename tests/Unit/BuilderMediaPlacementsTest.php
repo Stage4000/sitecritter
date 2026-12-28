@@ -41,7 +41,7 @@ return [
             $home=$fixture->builder->homePageId;$contact=$fixture->builder->contactPageId;
             $beforeP=$pdo->query('SELECT current_revision_id FROM website_pages WHERE id='.$contact)->fetchColumn();
             $pdo->prepare('UPDATE website_pages SET published_revision_id=? WHERE id=?')->execute([$beforeP,$contact]);
-            media_placement_write_revision($pdo,$home,['version'=>2,'sections'=>[
+            $revision=media_placement_write_revision($pdo,$home,['version'=>2,'sections'=>[
                 ['type'=>'hero','image_url'=>$path,'heading'=>'Hero'],
                 ['type'=>'gallery','items'=>[$path,$sameOwnerOtherSite['public_path']], 'draft_only'=>true],
                 ['type'=>'content','image_url'=>$abs,'body'=>'A real native absolute alias'],
@@ -57,11 +57,11 @@ return [
             $before=$fixture->state();
             $report=(new BuilderMediaPlacements($app))->inspect(1,10,7,$image['id']);
             test_assert_same(['image_id'=>$image['id'],'image_name'=>'Shared image.png','header_logo'=>false,'pages'=>[
-                ['id'=>$home,'title'=>'Home','route'=>'/','uses'=>4,'blocks'=>[
-                    ['position'=>1,'label'=>'Hero','uses'=>1,'draft_only'=>false],
-                    ['position'=>2,'label'=>'Gallery','uses'=>1,'draft_only'=>true],
-                    ['position'=>3,'label'=>'Text','uses'=>1,'draft_only'=>false],
-                    ['position'=>4,'label'=>'Service cards','uses'=>1,'draft_only'=>false],
+                ['id'=>$home,'title'=>'Home','route'=>'/','version'=>'Draft only','revision'=>$revision,'uses'=>4,'blocks'=>[
+                    ['position'=>1,'label'=>'Hero','uses'=>1,'draft_only'=>false,'photos'=>[['item'=>null,'description'=>'default']]],
+                    ['position'=>2,'label'=>'Gallery','uses'=>1,'draft_only'=>true,'photos'=>[['item'=>'Photo 1','description'=>'default']]],
+                    ['position'=>3,'label'=>'Text','uses'=>1,'draft_only'=>false,'photos'=>[['item'=>null,'description'=>'default']]],
+                    ['position'=>4,'label'=>'Service cards','uses'=>1,'draft_only'=>false,'photos'=>[['item'=>'Card 1','description'=>'default']]],
                 ],'more_blocks'=>0]],
                 'excluded'=>1,'unavailable'=>1,'truncated'=>false],$report);
             foreach (['private-member','Private member','malformed-private','Malformed private','Private warning',$path] as $excluded) {
@@ -76,6 +76,75 @@ return [
             test_assert_throws(static fn()=>$service->inspect(2,10,8,$image['id']),DomainException::class);
             test_assert_throws(static fn()=>$service->inspect(1,10,9,$image['id']),DomainException::class);
             test_assert_same($before,$fixture->state());
+        } finally { $fixture->cleanup(); }
+    },
+    'Media distinguishes local and inherited descriptions without printing draft text or renumbering items' => static function (): void {
+        $fixture = media_placement_fixture(getenv('SITECRITTER_BUILDER_MEDIA_USAGE_MYSQL') === '1');
+        try {
+            $pdo = $fixture->source->db()->pdo();
+            $image = $fixture->seed(10, 'Selected photo.png', 'A default shared across the site');
+            $path = $image['public_path'];
+            $other = $fixture->seed(10, 'A similar photo.png')['public_path'];
+            $home = $fixture->builder->homePageId;
+            $service = new BuilderMediaPlacements($fixture->source);
+            $classic = media_placement_write_revision($pdo, $home, ['version'=>1, 'sections'=>[
+                ['type'=>'hero', 'image_url'=>$path, 'image_alt'=>'Ignored classic text'],
+            ]]);
+            $pdo->prepare('UPDATE website_pages SET is_published=1,published_revision_id=? WHERE id=?')->execute([$classic, $home]);
+            $page = $service->inspect(1, 10, 7, $image['id'])['pages'][0];
+            test_assert_same(null, $page['revision']);
+            test_assert_same('Published revision', $page['version']);
+            test_assert_same('default', $page['blocks'][0]['photos'][0]['description']);
+
+            $next = media_placement_write_revision($pdo, $home, ['version'=>2, 'sections'=>[
+                ['type'=>'hero', 'image_url'=>$path, 'image_alt'=>'Custom draft text'],
+                ['type'=>'content', 'image_url'=>$path, 'image_alt'=>''],
+                ['type'=>'gallery', 'items'=>[$other, $path, $path, $path], 'photo_settings'=>[
+                    ['alt'=>'Not the selected image'], null, ['alt'=>'0'], ['alt'=>'', 'caption'=>'A private caption'],
+                ]],
+                ['type'=>'cards', 'items'=>[['heading'=>'No photo'], ['image_url'=>$other], ['image_url'=>$path, 'image_alt'=>'Card text']]],
+                ['type'=>'testimonials', 'quotes'=>[['image_url'=>$other], ['image_url'=>$path, 'image_alt'=>'']]],
+            ]]);
+            $before = $fixture->state();
+            $page = $service->inspect(1, 10, 7, $image['id'])['pages'][0];
+            test_assert_same('Unpublished edits', $page['version']);
+            test_assert_same($next, $page['revision']);
+            test_assert_same(7, $page['uses']);
+            test_assert_same([
+                [['item'=>null, 'description'=>'custom']],
+                [['item'=>null, 'description'=>'blank']],
+                [['item'=>'Photo 2', 'description'=>'default'], ['item'=>'Photo 3', 'description'=>'custom'], ['item'=>'Photo 4', 'description'=>'blank']],
+                [['item'=>'Card 3', 'description'=>'custom']],
+                [['item'=>'Quote 2', 'description'=>'blank']],
+            ], array_column($page['blocks'], 'photos'));
+            $encoded = json_encode($page, JSON_THROW_ON_ERROR);
+            foreach (['Custom draft text', 'A private caption', 'No photo', 'Card text', 'Ignored classic text', 'uploads'] as $secret) {
+                test_assert_true(!str_contains($encoded, $secret));
+            }
+            test_assert_same($before, $fixture->state());
+        } finally { $fixture->cleanup(); }
+    },
+    'Media withholds uncertain description and editor targets on malformed saved blocks' => static function (): void {
+        $fixture = media_placement_fixture();
+        try {
+            $pdo = $fixture->source->db()->pdo();
+            $image = $fixture->seed(10);
+            $home = $fixture->builder->homePageId;
+            $service = new BuilderMediaPlacements($fixture->source);
+            $sections = array_fill(0, 30, ['type'=>'features']);
+            $sections[] = ['type'=>'gallery', 'items'=>[$image['public_path'], $image['public_path']],
+                'photo_settings'=>[['alt'=>'Cannot match just one entry']]];
+            media_placement_write_revision($pdo, $home, ['version'=>2, 'sections'=>$sections]);
+            $page = $service->inspect(1, 10, 7, $image['id'])['pages'][0];
+            test_assert_same(null, $page['revision']);
+            test_assert_same(2, $page['uses']);
+            test_assert_same(['unknown', 'unknown'], array_column($page['blocks'][0]['photos'], 'description'));
+            media_placement_write_revision($pdo, $home, ['version'=>2, 'sections'=>[
+                ['type'=>'unsupported'], ['type'=>'content', 'image_url'=>$image['public_path']],
+            ]]);
+            $report = $service->inspect(1, 10, 7, $image['id']);
+            test_assert_same([], $report['pages']);
+            test_assert_same(1, $report['unavailable']);
         } finally { $fixture->cleanup(); }
     },
     'Builder image placement breakdown preserves totals while capping block rows' => static function ():void {

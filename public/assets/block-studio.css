@@ -847,6 +847,52 @@ body:has(.visual-editor[open]) { overflow: hidden; }
     padding: .45rem 0;
 }
 .visual-summary [data-canvas-width] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.visual-block-picker #visual-section { contain: paint; }
+.visual-summary .visual-site-action { min-width: min-content; overflow-wrap: normal; }
+/* Scriptless frame fallback. Keep these actions outside the scaled preview. */
+.visual-preview-controls:not([hidden]) {
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: .375rem;
+    min-width: 0;
+    padding-top: .375rem;
+}
+.visual-preview-controls button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: .3rem .625rem;
+    gap: .6rem;
+    border-radius: .65rem;
+    border: var(--canvas-rule);
+    color: var(--studio-ink);
+    background: var(--studio-surface);
+    font: inherit;
+    font-size: .875rem;
+    line-height: 1.25;
+}
+.visual-preview-controls button:nth-child(2) { min-width: 0; color: var(--studio-accent); }
+.visual-preview-controls span { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--studio-muted); }
+.visual-preview-controls strong { overflow-wrap: anywhere; }
+.visual-preview-controls button:enabled:hover { background: var(--canvas-glow); border-color: var(--studio-accent); }
+.visual-preview-controls button:empty::before {
+    content: '';
+    width: .6rem;
+    height: .6rem;
+    border: solid currentColor;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+}
+.visual-preview-controls button:first-child::before { transform: rotate(-135deg); }
+@container dock-stage (height < 180px) {
+    .visual-preview-controls:not([hidden]) { display: none; }
+}
+@container visual (max-width: 24rem) {
+    .visual-preview-controls span { display: none; }
+}
 .visual-preview {
     position: relative;
     justify-self: center;

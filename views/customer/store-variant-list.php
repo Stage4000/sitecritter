@@ -22,6 +22,7 @@ $stockFilter = $stockFilter ?? '';
 $stockFilterInvalid = $stockFilterInvalid ?? false;
 $variantSearch = $variantSearch ?? '';
 $variantSearchInvalid = $variantSearchInvalid ?? false;
+$variantFiltersInvalid = $stockFilterInvalid || $variantSearchInvalid;
 $variantListSuffix = static function (?int $cursor = null) use ($stockFilter, $variantSearch): string {
     $query = $stockFilter === '' ? [] : ['stock' => $stockFilter];
     if ($variantSearch !== '') { $query['q'] = $variantSearch; }
@@ -39,7 +40,7 @@ $worksheetUrl = $variantsPath . '/stock-count' . ($worksheetQuery === [] ? '' : 
     <?php
     $storePageTitle = 'Variants and stock';
     $storePageDescription = 'Manage saved options and on-hand quantities, or review retained stock records.';
-    $storePageAction = ['href' => $variantsPath . '/new' . $variantListSuffix($before), 'label' => 'Add variant'];
+    $storePageAction = ['href' => $variantsPath . '/new' . ($variantFiltersInvalid ? '' : $variantListSuffix($before)), 'label' => 'Add variant'];
     $storeNavigationSection = 'products';
     require __DIR__ . '/partials/store-workspace.php';
     ?>
@@ -57,11 +58,11 @@ $worksheetUrl = $variantsPath . '/stock-count' . ($worksheetQuery === [] ? '' : 
         <div class="site-filter-field">
             <label class="form-label fw-semibold" for="variant-search">Find a variant by name or SKU</label>
             <input class="form-control" style="min-height:48px" type="search" id="variant-search" name="q" maxlength="80"
-                value="<?= e($variantSearch) ?>"<?= $variantSearchInvalid ? ' aria-invalid="true"' : '' ?>>
+                value="<?= e($variantSearch) ?>"<?= $variantSearchInvalid ? ' aria-invalid="true" aria-describedby="variant-search-error"' : '' ?>>
         </div>
         <div class="site-filter-field">
             <label class="form-label fw-semibold" for="variant-stock-filter">Show variants by stock status</label>
-            <select id="variant-stock-filter" name="stock" class="form-select" style="min-height:44px">
+            <select id="variant-stock-filter" name="stock" class="form-select" style="min-height:44px"<?= $stockFilterInvalid ? ' aria-invalid="true" aria-describedby="variant-stock-error"' : '' ?>>
                 <option value="">All variants</option>
                 <option value="out"<?= $stockFilter === 'out' ? ' selected' : '' ?>>Out of stock</option>
                 <option value="low"<?= $stockFilter === 'low' ? ' selected' : '' ?>>Low stock</option>
@@ -72,9 +73,9 @@ $worksheetUrl = $variantsPath . '/stock-count' . ($worksheetQuery === [] ? '' : 
             <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Filter</button>
             <?php if ($stockFilter !== '' || $stockFilterInvalid || $variantSearch !== '' || $variantSearchInvalid): ?><a class="site-link" href="<?= e($variantsPath) ?>">Clear filters</a><?php endif; ?>
         </div>
-        <p class="small text-muted w-100 mt-2 mb-0">Low stock means available variants with 1 through <?= (int) $lowStockThreshold ?> units (none when the threshold is zero); out of stock means zero units. These are saved draft settings, not checkout readiness.</p>
-        <?php if ($stockFilterInvalid): ?><p class="w-100" role="alert">Choose All variants, Out of stock, Low stock or Unavailable.</p><?php endif; ?>
-        <?php if ($variantSearchInvalid): ?><p class="w-100" role="alert">Enter a single search of 80 characters or fewer, without line breaks.</p><?php endif; ?>
+        <?php if (!$variantFiltersInvalid): ?><p class="small text-muted w-100 mt-2 mb-0">Low stock means available variants with 1 through <?= (int) $lowStockThreshold ?> units (none when the threshold is zero); out of stock means zero units. These are saved draft settings, not checkout readiness.</p><?php endif; ?>
+        <?php if ($stockFilterInvalid): ?><p class="w-100" role="alert" id="variant-stock-error">Choose All variants, Out of stock, Low stock or Unavailable.</p><?php endif; ?>
+        <?php if ($variantSearchInvalid): ?><p class="w-100" role="alert" id="variant-search-error">Enter a single search of 80 characters or fewer, without line breaks.</p><?php endif; ?>
     </form>
 
     <section class="mb-4" aria-label="Stock count worksheet">
@@ -86,7 +87,12 @@ $worksheetUrl = $variantsPath . '/stock-count' . ($worksheetQuery === [] ? '' : 
         <?php else: ?><p class="mb-0">Correct the filters before downloading a worksheet.</p><?php endif; ?>
     </section>
 
-    <?php if ($variants === []): ?>
+    <?php if ($variantFiltersInvalid): ?>
+        <section class="card card-body mb-3" aria-labelledby="variant-filter-correction">
+            <h3 class="h5" id="variant-filter-correction">Correct the variant filters</h3>
+            <p class="mb-0">No variants are shown until the filters are valid. Correct the marked fields and filter again, or clear the filters.</p>
+        </section>
+    <?php elseif ($variants === []): ?>
         <div class="card site-empty-state">
             <div class="card-body p-4">
                 <h3 class="h5"><?= $stockFilter !== '' || $variantSearch !== '' ? ($before === null ? 'No matching variants' : 'No older matching variants') : ($before === null ? 'No variants yet' : 'No older variants') ?></h3>
@@ -121,7 +127,7 @@ $worksheetUrl = $variantsPath . '/stock-count' . ($worksheetQuery === [] ? '' : 
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
-    <?php if ($nextBefore !== null || $before !== null): ?>
+    <?php if (!$variantFiltersInvalid && ($nextBefore !== null || $before !== null)): ?>
         <nav aria-label="Variant pages">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($variantListUrl()) ?>">Newest variants</a><?php endif; ?>
             <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($variantListUrl((int) $nextBefore)) ?>">Older variants</a><?php endif; ?>

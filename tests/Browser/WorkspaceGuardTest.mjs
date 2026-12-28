@@ -10,7 +10,7 @@ function environment(fields, { retained = false, guarded = false, orphaned = fal
         closest: selector => selector.includes('data-workspace-unsaved') ? retained : selector.includes('data-article-draft') ? guarded : true,
         addEventListener: (name, fn) => { handlers[name] = fn; } };
     const window = { addEventListener: (name, fn) => { events[name] = fn; } };
-    const document = { forms: [form], readyState: 'complete', querySelectorAll: () => orphaned ? [{ contains: () => false }] : retained ? [{ contains: candidate => candidate === form }] : [] };
+    const document = { forms: [form], readyState: 'complete', querySelectorAll: selector => selector !== '[data-workspace-unsaved="true"]' ? [] : orphaned ? [{ contains: () => false }] : retained ? [{ contains: candidate => candidate === form }] : [] };
     vm.runInNewContext(source, { window, document });
     const leave = () => { let prevented = false; events.beforeunload({ preventDefault: () => { prevented = true; } }); return prevented; };
     return { form, events, handlers, leave };
@@ -54,7 +54,7 @@ test('saving retained edits does not mistake a sibling confirmation form for ano
         addEventListener: (name, fn) => { (handlers[index] ??= {})[name] = fn; } }));
     vm.runInNewContext(source, {
         window: { addEventListener: (name, fn) => { events[name] = fn; } },
-        document: { forms, readyState: 'complete', querySelectorAll: () => [{ contains: form => forms.includes(form) }] },
+        document: { forms, readyState: 'complete', querySelectorAll: selector => selector === '[data-workspace-unsaved="true"]' ? [{ contains: form => forms.includes(form) }] : [] },
     });
     handlers[0].submit({ defaultPrevented: false });
     let warned = false; events.beforeunload({ preventDefault: () => { warned = true; } });

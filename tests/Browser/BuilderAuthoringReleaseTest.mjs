@@ -20,6 +20,7 @@ import {registerCanvasStarterCases} from './builder-canvas-starter-cases.mjs';
 import {registerCanvasHeaderCases} from './builder-canvas-header-cases.mjs';
 import {registerCanvasFooterCases} from './builder-canvas-footer-cases.mjs';
 import {registerCanvasHistoryCases} from './builder-canvas-history-cases.mjs';
+import {registerCanvasIconCases} from './builder-canvas-icon-cases.mjs';
 import {registerCanvasStyleCases} from './builder-canvas-styles-cases.mjs';
 import {registerCanvasContactCases} from './builder-canvas-contact-cases.mjs';
 import {registerCanvasMoveCases} from './builder-canvas-move-cases.mjs';
@@ -42,7 +43,35 @@ import {once} from 'node:events';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createInterface} from 'node:readline';
-import {before,after,test} from 'node:test';
+import {before,after,test as nodeTest} from 'node:test';
+
+// Direct runs keep every registration in its original order. Both CI
+// profiles spread authoring across the same existing two jobs: the first
+// has the lighter surrounding work, while the second runs other suites.
+const standardAuthoringShard = process.env.BUILDER_STANDARD_AUTHORING_SHARD ?? '';
+const compatibilityAuthoringShard = process.env.BUILDER_COMPAT_AUTHORING_SHARD ?? '';
+const standardAuthoringBatch = process.env.BUILDER_STANDARD_AUTHORING_BATCH ?? '';
+const compatibilityAuthoringBatch = process.env.BUILDER_COMPAT_AUTHORING_BATCH ?? '';
+assert.ok(['', '1', '2'].includes(standardAuthoringShard), 'Invalid standard Builder authoring shard');
+assert.ok(['', '1', '2'].includes(compatibilityAuthoringShard), 'Invalid compatibility Builder authoring shard');
+assert.ok(!standardAuthoringShard || !compatibilityAuthoringShard, 'Choose one Builder authoring profile');
+assert.ok(['', '1', '2'].includes(standardAuthoringBatch) && (!standardAuthoringBatch || standardAuthoringShard === '1'),
+    'Standard Builder authoring batches belong only to shard one');
+assert.ok(['', '1', '2'].includes(compatibilityAuthoringBatch) && (!compatibilityAuthoringBatch || compatibilityAuthoringShard === '1'),
+    'Compatibility Builder authoring batches belong only to shard one');
+const authoringShard = standardAuthoringShard || compatibilityAuthoringShard;
+const authoringBatch = standardAuthoringBatch || compatibilityAuthoringBatch;
+let authoringCase = 0;
+const test = (...args) => {
+    const registration = ++authoringCase;
+    const shard = registration % 3 === 0 ? '2' : '1';
+    // Start a fresh process halfway through the heavier lane. Each batch
+    // preserves registration order; neither retains the other's fixtures.
+    const batch = Math.floor((registration - 1) / 3) % 2 === 0 ? '1' : '2';
+    if (authoringShard === '' || (authoringShard === shard && (!authoringBatch || authoringBatch === batch))) {
+        return nodeTest(...args);
+    }
+};
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
@@ -194,6 +223,7 @@ registerCanvasStarterCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasHeaderCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasFooterCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasStyleCases({test, fixture, mount, origin, publicOrigin, base});
+registerCanvasIconCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasHistoryCases({test, fixture, mount, origin, publicOrigin, base, save});
 registerCanvasContactCases({test, fixture, mount, origin, publicOrigin, base});
 registerCanvasMoveCases({test, fixture, mount, origin, publicOrigin, base});

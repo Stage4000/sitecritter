@@ -80,6 +80,7 @@ body.support-inbox-page:has([data-support-surface="admin-panel"]),
 [data-support-surface="admin-panel"] #ticket-search-form label { margin-top: 0; }
 [data-support-surface="admin-panel"] #ticket-search-form button { margin: 0; }
 [data-support-surface="admin-panel"] #inbox { max-height: 28rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: .25rem; margin-bottom: .75rem; }
+[data-support-surface="admin-panel"] #inbox button:focus-visible { outline-offset: -4px; }
 [data-support-surface="admin-panel"] #messages { max-height: 34rem; min-height: 12rem; }
 [data-support-surface="admin-panel"] #reply textarea { min-height: 10rem; }
 [data-support-surface="admin-panel"] :is(#staff-support-queue,#subject) { scroll-margin-top: 1.25rem; }
@@ -96,3 +97,116 @@ body.support-inbox-page:has([data-support-surface="admin-panel"]),
     [data-support-surface="admin-panel"] .support-ticket-actions { grid-column: auto; }
 }
 [data-support-surface="admin-panel"] #ticket-form { align-items: start; }
+
+/* Keep handoff actions and the optional finder above the original live log. */
+[data-support-surface="admin-panel"] .support-thread { container: staff-thread / inline-size; }
+[data-support-surface="admin-panel"] #subject { font-weight: 700; margin-block-end: .25rem; }
+[data-support-surface="admin-panel"] #ticket-reference { display: inline-block; margin-block-end: .5rem; }
+[data-support-surface="admin-panel"] #ticket-reference[hidden] + #staff-thread-back { display: none; }
+[data-support-surface="admin-panel"] #staff-thread-back {
+    margin: 0 0 .5rem .5rem;
+    padding-inline: .5rem;
+    border-color: transparent;
+    color: var(--accent);
+    font-size: .9375rem;
+    font-weight: 600;
+}
+[data-support-surface="admin-panel"] #ticket-handoff,
+[data-support-surface="admin-panel"] :is(.staff-thread-bar, .staff-thread-fields, .staff-thread-results, .staff-thread-navigation) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+[data-support-surface="admin-panel"] #ticket-handoff { margin-block-end: .875rem; }
+[data-support-surface="admin-panel"] #ticket-handoff :is(p, #ticket-link-fallback) { margin: 0; flex: 1 0 100%; min-width: 0; }
+[data-support-surface="admin-panel"] #ticket-handoff p:empty { display: none; }
+[data-support-surface="admin-panel"] #ticket-link-address { width: 100%; }
+[data-support-surface="admin-panel"] #staff-thread-tools {
+    border-top: 1px solid var(--line);
+    padding-block: .625rem;
+    scroll-margin-block-start: .5rem;
+    font-size: .9375rem;
+}
+[data-support-surface="admin-panel"] #staff-thread-tools :is(p, #staff-thread-count) {
+    color: var(--muted);
+    margin: 0;
+    font-size: .875rem;
+    line-height: 1.45;
+}
+[data-support-surface="admin-panel"] #staff-thread-tools button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .375rem;
+    font-weight: 600;
+    padding: .5rem .625rem;
+    line-height: 1.25;
+}
+[data-support-surface="admin-panel"] .staff-thread-bar svg { flex: none; }
+[data-support-surface="admin-panel"] #staff-thread-toggle { color: var(--accent); border-color: var(--accent); }
+[data-support-surface="admin-panel"] #staff-thread-toggle[aria-expanded="true"] { background: var(--tint); }
+[data-support-surface="admin-panel"] #staff-thread-latest { margin-inline-start: auto; border-color: transparent; }
+[data-support-surface="admin-panel"] #staff-thread-finder {
+    margin-top: .5rem;
+    padding: .75rem;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    background: var(--bg);
+}
+[data-support-surface="admin-panel"] .staff-thread-fields { align-items: end; }
+[data-support-surface="admin-panel"] .staff-thread-fields .support-field { flex: 1 1 9.75rem; }
+[data-support-surface="admin-panel"] .staff-thread-fields .support-field:first-child { flex: 2 1 12rem; }
+[data-support-surface="admin-panel"] .staff-thread-fields label { font-size: .875rem; margin-bottom: .25rem; }
+[data-support-surface="admin-panel"] .staff-thread-fields :is(input, select) { font-size: 1rem; }
+[data-support-surface="admin-panel"] #staff-thread-tools :is(#staff-thread-help, #staff-thread-partial) { margin-top: .5rem; }
+[data-support-surface="admin-panel"] .staff-thread-results { justify-content: space-between; margin-top: .625rem; }
+[data-support-surface="admin-panel"] #staff-thread-tools #staff-thread-status { color: var(--text); font-weight: 650; }
+[data-support-surface="admin-panel"] #staff-thread-read { color: var(--accent); border-color: var(--accent); }
+[data-support-surface="admin-panel"] #messages { align-content: start; }
+[data-support-surface="admin-panel"] #messages:not(:empty) { min-height: 0; }
+[data-support-surface="admin-panel"] .message .meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .125rem .5rem;
+    flex-wrap: wrap;
+    margin-bottom: .25rem;
+    font-weight: 400;
+}
+[data-support-surface="admin-panel"] .message .meta span { font-weight: 700; color: var(--text); }
+[data-support-surface="admin-panel"] .message.internal { background: color-mix(in srgb, #ab6500 9%, var(--panel)); }
+[data-support-surface="admin-panel"] .message[aria-current="true"] {
+    box-shadow: inset 0 0 0 2px var(--accent);
+    background: var(--tint);
+}
+[data-support-surface="admin-panel"] .message:focus-visible { outline-offset: -4px; }
+[data-support-surface="admin-panel"] .staff-message-body::highlight(staff-message-match) {
+    color: var(--accent-ink);
+    background-color: var(--accent);
+}
+@container staff-inbox (max-width: 23em) {
+    [data-support-surface="admin-panel"] .support-thread { padding-inline: min(.625rem, 10px); }
+}
+@container staff-thread (max-width: 32em) {
+    [data-support-surface="admin-panel"] #messages { max-height: min(34rem, 48vh); }
+    [data-support-surface="admin-panel"] #staff-thread-count { order: 1; flex-basis: 100%; }
+    [data-support-surface="admin-panel"] .staff-thread-fields .support-field:first-child { flex-basis: 100%; }
+    [data-support-surface="admin-panel"] .staff-thread-navigation { flex: 1 1 100%; }
+    [data-support-surface="admin-panel"] .staff-thread-navigation button { flex: auto; }
+    [data-support-surface="admin-panel"] #ticket-handoff button { flex: 1 1 auto; }
+}
+@container staff-thread (max-width: 19em) {
+    [data-support-surface="admin-panel"] #staff-thread-finder { padding: .5rem; }
+    [data-support-surface="admin-panel"] #staff-thread-tools button { padding-inline: .5rem; }
+    [data-support-surface="admin-panel"] #staff-thread-read span { display: none; }
+}
+@container staff-thread (max-width: 12em) {
+    [data-support-surface="admin-panel"] #staff-thread-finder { border-width: 0; padding-inline: 0; background: none; }
+    [data-support-surface="admin-panel"] #staff-thread-tools :is(input, select, button) { padding-inline: .25rem; font-size: .9375rem; }
+    [data-support-surface="admin-panel"] #staff-thread-tools select { font-size: .875rem; }
+    [data-support-surface="admin-panel"] .staff-thread-bar svg { display: none; }
+}
+@media (forced-colors: active) {
+    [data-support-surface="admin-panel"] .message[aria-current="true"] { outline: 3px solid Highlight; outline-offset: -3px; }
+}

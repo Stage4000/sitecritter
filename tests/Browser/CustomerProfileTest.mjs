@@ -124,6 +124,37 @@ for (const width of [390, 1440]) {
     });
 }
 
+for (const outcome of ['confirmed','invalid']) {
+    test('Keyboard save remains focused and unavailable during '+outcome+' acknowledgement', async t => {
+        let release; const held = new Promise(resolve=>{release=resolve;});
+        let entered; const started = new Promise(resolve=>{entered=resolve;});
+        const {page,posts,documents}=await inlineProfile(t,async(route,values)=>{
+            entered(); await held;
+            return outcome==='confirmed' ? jsonReply(route,200,{ok:true,profile:receipt(values)})
+                : jsonReply(route,422,{ok:false,errors:{full_name:'Use a valid name.'}});
+        }, {width:320});
+        await page.locator('[name=full_name]').fill('Edited Owner');
+        const button=page.getByRole('button',{name:'Save names',exact:true});
+        try {
+            await button.press('Enter');
+            await waitStatus(page,'Saving names');
+            await started;
+            assert.equal(await button.evaluate(el=>el===document.activeElement),true,'Keyboard focus must not jump back to the document while saving');
+            assert.equal(await button.isDisabled(),true);
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Space');
+            assert.equal(posts.length,1,'Pending saves never issue duplicate requests');
+        } finally {release();}
+        await waitStatus(page,outcome==='confirmed'?'Account names saved.':'Your edits are unsaved.');
+        await page.waitForFunction(()=>document.getElementById('account-profile').getAttribute('aria-busy')===null);
+        assert.equal(await button.isDisabled(),false);
+        assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+        assert.equal(documents(),1);
+        assert.equal(posts.length,1);
+        assert.equal(await page.locator('[name=full_name]').inputValue(),'Edited Owner');
+    });
+}
+
 test('one in-flight save preserves newer typing, focus and navigation warning until a later explicit save', async t => {
     let release; const held = new Promise(resolve => { release = resolve; });
     const { page, posts } = await inlineProfile(t, async (route, values, count) => {
@@ -184,7 +215,7 @@ for (const failure of ['401', '403', '419', '503', 'network', 'html', 'wrong-ide
             return jsonReply(route, Number(failure), { ok: false, message: 'PRIVATE DATABASE DETAIL' });
         });
         await page.locator('[name=full_name]').fill('Retained Draft'); await save(page);
-        await page.waitForFunction(() => !document.querySelector('#account-profile button').disabled);
+        await page.waitForFunction(() => !document.getElementById('account-profile').hasAttribute('aria-busy'));
         assert.equal(await page.locator('[name=full_name]').inputValue(), 'Retained Draft');
         assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
         assert.equal(await page.locator('#profile-feedback').isVisible(), true);
@@ -193,6 +224,124 @@ for (const failure of ['401', '403', '419', '503', 'network', 'html', 'wrong-ide
         assert.equal(posts.length, 1);
     });
 }
+
+const freshToken = 'e'.repeat(64);
+const accountConfirmed = { ok: true, identity: '1:1', csrf: freshToken };
+
+test('keyboard reconnection preserves the revision, checks once and waits for an explicit save', async t => {
+    const { page, posts, documents } = await inlineProfile(t, (route, values, count) => {
+        if (count === 1) return jsonReply(route, 401, { ok: false });
+        if (count === 2) return jsonReply(route, 409, { ok: false, current: receipt({
+            full_name: 'Other tab', company_name: 'Saved Company',
+        }) });
+        return jsonReply(route, 200, { ok: true, profile: receipt(values) });
+    }, { width: 320 });
+    await page.evaluate(() => document.body.insertAdjacentHTML('afterbegin',
+        '<nav class="site-header"><form method="post" action="/logout"><input type="hidden" name="_csrf" value="old"></form></nav>'));
+    const owner = page.locator('[name=full_name]');
+    const signIn = page.getByRole('link', { name: 'Sign in (new tab)' });
+    const check = page.getByRole('button', { name: 'Check account' });
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const requests = [];
+    await page.route('http://profile.test/account', async route => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        requests.push(route.request());
+        await gate;
+        return jsonReply(route, 200, accountConfirmed);
+    });
+    await owner.fill('Kept draft');
+    await page.getByRole('button', { name: 'Save names' }).press('Enter');
+    await signIn.waitFor();
+    assert.equal(await page.locator('#profile-resume-title').evaluate(el => el === document.activeElement), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await signIn.evaluate(el => el === document.activeElement), true);
+    assert.equal(await signIn.getAttribute('href'), '/login');
+    assert.equal(await signIn.getAttribute('target'), '_blank');
+    assert.equal(await signIn.getAttribute('rel'), 'noopener noreferrer');
+    await page.keyboard.press('Tab');
+    assert.equal(await check.evaluate(el => el === document.activeElement), true);
+    try {
+        await page.keyboard.press('Space');
+        await page.locator('#profile-check[aria-disabled=true]').waitFor();
+        await page.keyboard.press('Enter');
+        await owner.fill('Still typing');
+        await owner.press('Enter');
+        assert.equal(await page.locator('#profile-actions').isHidden(), true);
+    } finally { release(); }
+    await waitStatus(page, 'Account confirmed');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].headers()['x-sitecritter-profile'], '1:1');
+    assert.equal(requests[0].headers().accept, 'application/json');
+    assert.equal(requests[0].postData(), null);
+    assert.equal(await owner.evaluate(el => el === document.activeElement), true);
+    assert.equal(await owner.inputValue(), 'Still typing');
+    assert.equal(await page.locator('nav [name=_csrf]').inputValue(), freshToken);
+    assert.equal(posts.length, 1);
+    assert.equal(await page.locator('[data-profile-discard]').isDisabled(), true);
+    await save(page);
+    await waitStatus(page, 'Review the saved names');
+    assert.equal(posts[1].profile_version, posts[0].profile_version);
+    assert.equal(posts[1]._csrf, freshToken);
+    assert.match(await page.locator('#profile-comparison').innerText(), /Saved Company/);
+    assert.equal(await owner.inputValue(), 'Still typing');
+    await save(page);
+    await waitStatus(page, 'Account names saved.');
+    assert.equal(posts[2].profile_version, 'b'.repeat(64));
+    assert.equal(documents(), 1);
+});
+
+test('stale session checks reject other accounts and malformed replies without exposing data or sending edits', async t => {
+    const { page, posts } = await inlineProfile(t, route => jsonReply(route, 419, { ok: false }));
+    const replies = [
+        [401, { ok: false }], [403, { ok: false }], [503, { ok: false }],
+        [200, { ...accountConfirmed, identity: '2:1' }], [200, { ...accountConfirmed, csrf: 'bad' }],
+    ];
+    await page.route('http://profile.test/account', route => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        if (!replies.length) return route.fulfill({ contentType: 'text/html', body: 'PRIVATE RESPONSE' });
+        const [code, result] = replies.shift();
+        return jsonReply(route, code, { ...result, message: 'PRIVATE RESPONSE' });
+    });
+    await page.locator('[name=company_name]').fill('Never replay');
+    await save(page);
+    const check = page.getByRole('button', { name: 'Check account' });
+    await check.waitFor();
+    for (const hint of ['Sign in to the same', 'original account', ...Array(4).fill('Couldn’t check')]) {
+        await check.press('Enter');
+        await page.locator('#profile-check:not([aria-disabled])').waitFor();
+        assert.ok((await page.locator('#profile-resume-help').innerText()).includes(hint));
+        assert.equal(await page.locator('#profile-actions').isHidden(), true);
+        assert.equal(await page.locator('#account-profile [name=_csrf]').inputValue(), posts[0]._csrf);
+        assert.equal(await page.locator('[name=company_name]').inputValue(), 'Never replay');
+        assert.doesNotMatch(await page.locator('body').innerText(), /PRIVATE RESPONSE/);
+    }
+    assert.equal(replies.length, 0);
+    assert.equal(posts.length, 1);
+});
+
+test('restored pages reject an account check that was pending before navigation', async t => {
+    const { page, posts } = await inlineProfile(t, route => jsonReply(route, 403, { ok: false }));
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('http://profile.test/account', async route => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        await gate;
+        try { await jsonReply(route, 200, accountConfirmed); } catch { /* Aborted on history restoration. */ }
+    });
+    await page.locator('[name=full_name]').fill('Kept');
+    await save(page);
+    await page.getByRole('button', { name: 'Check account' }).press('Enter');
+    try {
+        await page.locator('#profile-check[aria-disabled=true]').waitFor();
+        await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    } finally { release(); }
+    await page.getByText(/account check stopped/).waitFor();
+    assert.equal(await page.locator('#profile-check').getAttribute('aria-disabled'), null);
+    assert.equal(await page.locator('#account-profile [name=_csrf]').inputValue(), posts[0]._csrf);
+    assert.equal(await page.locator('#profile-actions').isHidden(), true);
+    assert.equal(posts.length, 1);
+});
 
 test('lost acknowledgement allows an explicit identical retry using the original revision', async t => {
     const { page, posts } = await inlineProfile(t, (route, values, count) => count === 1
@@ -212,7 +361,7 @@ test('simulated persisted pageshow cannot adopt a delayed acknowledgement from b
     await page.locator('[name=full_name]').fill('Pending Owner'); await save(page);
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
     await page.locator('[name=full_name]').fill('Restored Draft'); release();
-    await page.waitForFunction(() => !document.querySelector('#account-profile button').disabled);
+    await page.waitForFunction(() => !document.getElementById('account-profile').hasAttribute('aria-busy'));
     assert.equal(await page.locator('[name=full_name]').inputValue(), 'Restored Draft');
     assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
     assert.equal((await statusText(page)).includes('Unsaved'), true);
@@ -363,4 +512,62 @@ test('profile guide is optional and the real workspace CSS reflows at 320px with
     await guide.locator('summary').press('Enter');
     assert.notEqual(await guide.getAttribute('open'), null);
     assert.match(await guide.textContent(), /sign-in and billing email stay as shown above/);
+});
+
+for (const width of [390,1280]) test('Native Back restores exact unsaved names and their discard state at '+width+'px',async t=>{
+    const {page,posts}=await inlineProfile(t,null,{width});
+    // Route the existing password recovery link to a separate document.
+    await page.route('http://profile.test/forgot-password',route=>route.fulfill({contentType:'text/html',body:'<h1>Other account page</h1>'}));
+    const owner=page.locator('[name=full_name]'),company=page.locator('[name=company_name]');
+    const reset=page.getByRole('link',{name:'Request a password reset link'});
+    const discard=page.locator('[data-profile-discard]');
+    const dialogs=[];
+    let dismissNext=false, canceled;
+    const canceledLeave=new Promise(resolve=>canceled=resolve);
+    page.on('dialog',async dialog=>{
+        dialogs.push(dialog.type());
+        if (dismissNext) {await dialog.dismiss();canceled();} else await dialog.accept();
+    });
+    await owner.fill('Unsaved restored owner');
+    await company.fill('Unsaved restored business');
+    await reset.focus();await page.keyboard.press('Enter');
+    await page.getByRole('heading',{name:'Other account page'}).waitFor();
+    assert.deepEqual(dialogs,['beforeunload']);
+    await page.goBack();
+    await page.waitForLoadState('load');
+    await page.waitForFunction(()=>document.querySelector('[name=company_name]').value==='Unsaved restored business');
+    assert.equal(await page.evaluate(()=>window.documentMarker),undefined,'A newly loaded history document, not BFCache');
+    assert.equal(await owner.inputValue(),'Unsaved restored owner');
+    assert.equal(await company.inputValue(),'Unsaved restored business');
+    assert.equal(await page.locator('[name=profile_version]').inputValue(),'a'.repeat(64));
+    assert.equal(await page.locator('.site-account-name').textContent(),'Synthetic Owner');
+    assert.match(await statusText(page),/Unsaved account edits/);
+    assert.equal(await discard.isVisible(),true);
+    assert.equal(await discard.isDisabled(),false);
+    assert.equal(posts.length,0);
+    dismissNext=true;
+    await reset.focus();await page.keyboard.press('Enter');
+    await canceledLeave;
+    assert.equal(page.url(),'http://profile.test/account');
+    assert.deepEqual(dialogs,['beforeunload','beforeunload']);
+    assert.equal(await owner.inputValue(),'Unsaved restored owner');
+    assert.equal(await company.inputValue(),'Unsaved restored business');
+    dismissNext=false;
+    await discard.focus();await page.keyboard.press('Enter');
+    await waitStatus(page,'No changes were saved.');
+    assert.equal(await owner.inputValue(),'Synthetic Owner');
+    assert.equal(await company.inputValue(),'Synthetic Business');
+    assert.equal(await owner.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await discard.isHidden(),true);
+    assert.equal(posts.length,0);
+    await reset.focus();await page.keyboard.press('Enter');
+    await page.getByRole('heading',{name:'Other account page'}).waitFor();
+    assert.deepEqual(dialogs,['beforeunload','beforeunload']);
+    await page.goBack();
+    await page.waitForLoadState('load');
+    assert.equal(await owner.inputValue(),'Synthetic Owner');
+    assert.equal(await company.inputValue(),'Synthetic Business');
+    assert.equal(await statusText(page),'No unsaved account edits.');
+    assert.equal(await discard.isHidden(),true);
+    assert.equal(posts.length,0);
 });
