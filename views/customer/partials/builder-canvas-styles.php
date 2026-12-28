@@ -16,8 +16,10 @@ $stylePalettes = \App\Services\BuilderSiteStyles::PALETTES;
         <button type="button" data-design-tab="looks" aria-pressed="true">Looks</button>
         <button type="button" data-design-tab="colors" aria-pressed="false">Colors</button>
         <button type="button" data-design-tab="details" aria-pressed="false">Type &amp; layout</button>
+        <button type="button" data-design-tab="icon" aria-label="Site icon" aria-pressed="false">Icon</button>
     </div>
 </div>
+<?php require __DIR__ . '/builder-canvas-icon.php'; ?>
 <div data-design-content="looks">
     <h3>Choose a look</h3>
     <p>Try a palette, accent, font and layout together. Fine-tune any part in the other tabs.</p>

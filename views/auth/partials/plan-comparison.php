@@ -200,6 +200,9 @@
         .signup-plan-actions [data-plan-compare] svg { display: none; }
     }
     @container entry (width < 20rem) {
+        .site-auth-entry .site-auth-steps:has(~ .site-auth-plan [data-plan-compare]:not([hidden])) {
+            margin-block-end: .5rem;
+        }
         .site-auth.site-auth-entry .site-auth-plan:has([data-plan-compare]:not([hidden])) {
             margin-bottom: .5rem;
             padding: .5rem .625rem;
