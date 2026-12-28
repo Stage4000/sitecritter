@@ -365,7 +365,7 @@ dialog.design-layout[open] {
     .layout-top .layout-heading > div { position: absolute; width: 1px; clip-path: inset(50%); }
     .layout-top .layout-changes { flex: none; }
     .design-layout .layout-width { flex-shrink: 0; gap: 0; padding: 2px; }
-    .design-layout .layout-top button { min-width: clamp(35px, 11vw, 44px); padding: 3px; }
+    .design-layout .layout-top button { min-width: clamp(35px, 10.2vw, 44px); padding: 3px; }
     .design-layout .layout-top svg { width: min(1.25rem, 24px); height: min(1.25rem, 24px); }
     .design-layout .layout-preview-area { padding: .5rem; }
     .design-layout .layout-panel { border-left: none; border-top: 1px solid var(--edge); }
@@ -440,4 +440,42 @@ dialog.design-layout[open] {
 @media (forced-colors: active) {
     .design-layout :is(li:has([aria-current=true]), [aria-pressed=true]) { outline: 2px solid Highlight; outline-offset: -2px; }
     .design-layout button:disabled { color: GrayText; opacity: 1; }
+}
+
+.layout-browser .layout-cycle {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: .125rem;
+    margin-inline-start: auto;
+}
+.design-layout .layout-cycle button {
+    border-radius: .65rem;
+    background: var(--desk);
+    border-color: var(--edge);
+    padding: 0;
+    width: 2.5rem;
+    min-width: 40px;
+}
+.design-layout .layout-cycle button:hover { border-color: var(--brand); color: var(--brand); }
+.design-layout .layout-options [data-section-option]:focus-visible { outline-offset: -3px; }
+@container customizer (max-width: 19rem) {
+    .design-layout .layout-browser .layout-label { flex-wrap: wrap; }
+    .design-layout .layout-cycle button { width: 44px; }
+}
+@media (max-width: 48rem) {
+    .design-layout .layout-browser .layout-search { padding: .1rem .75rem .35rem; }
+    .design-layout .layout-browser .layout-search input { min-height: 40px; }
+}
+
+/* When the inspector is too short for a complete card below the filters,
+   let the entire browser scroll together. The Apply row stays reachable. */
+.design-layout .layout-browser { container: section-browser / size; }
+@container section-browser (max-height: 18rem) {
+    .design-layout .layout-browser .layout-options { flex: none; overflow: visible; }
+}
+@media (max-width: 479px) and (max-height: 740px) {
+    dialog.design-layout[open]:has(.layout-browser:not([hidden])) {
+        grid-template-rows: auto minmax(0, 27%) minmax(0, 1fr);
+    }
 }
