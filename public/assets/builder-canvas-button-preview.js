@@ -1,6 +1,6 @@
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
 import {fitPreview} from './builder-canvas-preview.js?v=6';
-import {verifyButtons} from './builder-canvas-button-targets.js?v=1';
+import {verifyButtons} from './builder-canvas-button-targets.js?v=2';
 
 export function buttonPreview({panel, render, rows, changes, choose, shortcuts, ready, failed}) {
     const find = name => panel.querySelector('[data-links-' + name + ']');
@@ -52,7 +52,7 @@ export function buttonPreview({panel, render, rows, changes, choose, shortcuts, 
         locate();
     }
 
-    async function show(serialized) {
+    function show(serialized, delay = 0) {
         stop();
         controller = new AbortController();
         const {signal} = controller;
@@ -60,6 +60,11 @@ export function buttonPreview({panel, render, rows, changes, choose, shortcuts, 
         find('retry').hidden = true;
         overlay.hidden = false;
         viewport.setAttribute('aria-busy', 'true');
+        if (delay) timeout = setTimeout(() => load(serialized, signal), delay);
+        else load(serialized, signal);
+    }
+
+    async function load(serialized, signal) {
         timeout = setTimeout(() => fail('The preview took too long. Your draft is unchanged.'), 15000);
         try {
             const result = await loadBlockFrame({
