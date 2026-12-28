@@ -181,6 +181,14 @@ function singlePhoto(media, {block, sameOriginImage, descriptionInput, removeIma
     let panel;
     let image;
     let previousAlt;
+    const entry = media.closest('[data-editor-entry]');
+
+    // Only the selected card or quote needs a result before the owner
+    // scrolls. Leave the hidden entries and gallery thumbnails lazy.
+    function checkSelection() {
+        if (image && !entry?.hidden) image.loading = 'eager';
+    }
+    entry?.addEventListener('toggle', checkSelection);
 
     // Opening the picker inserts thumbnails above the original description
     // field. Reveal it again after that layout change, without moving focus.
@@ -247,6 +255,7 @@ function singlePhoto(media, {block, sameOriginImage, descriptionInput, removeIma
             }
             return;
         }
+        checkSelection();
         if (image.complete && !image.naturalWidth) return unavailable();
         change.dataset.preview = '';
         if (image.complete) dimensions();
@@ -263,6 +272,7 @@ function singlePhoto(media, {block, sameOriginImage, descriptionInput, removeIma
     function release() {
         detachImage();
         if (image) positionPhoto(image, null);
+        entry?.removeEventListener('toggle', checkSelection);
         picker.removeEventListener('toggle', revealDescription);
         media.classList.remove('photo-single');
         info.remove();

@@ -57,7 +57,7 @@ return [
             $owner = ['roles' => ['customer'], 'customer_id' => 1];
             $render = static fn (array $data, array $actor, ?array $edits = null): string =>
                 BuilderPublicationView::body($data, $actor, null, null, $edits);
-            $link = '#design-4-review-' . $first['revision_id'];
+            $link = '#design-4-review-' . $first['revision_id'] . '-photo-2';
             $body = $render($review, $owner);
             test_assert_true(str_contains($body, $link) && str_contains($body, 'Site logo'));
             test_assert_true(!str_contains($body, 'private label') && !str_contains($body, 'largest.webp'));

@@ -57,6 +57,7 @@ INSERT INTO plans VALUES(22,1,'Starter','12.00',NULL,NULL,'USD',10,0,1,1),(23,1,
 INSERT INTO services VALUES(701,1,22,'Existing site','active','website_hosting');
 ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
 ALTER TABLE services ADD COLUMN billing_status TEXT;
+ALTER TABLE services ADD COLUMN suspension_reason TEXT;
 CREATE TABLE service_events(service_id INTEGER,event_type TEXT);
 CREATE TABLE free_website_enrollments(customer_id INTEGER,plan_id INTEGER,consumed_at TEXT,service_id INTEGER,
     PRIMARY KEY(customer_id,plan_id),UNIQUE(service_id));

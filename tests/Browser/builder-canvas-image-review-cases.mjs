@@ -85,6 +85,99 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
 
     registerFramingCases({test, photos, hero, gallery, cards, portrait, story, base, path, origin, publicOrigin});
 
+    test('Page images keeps unapplied descriptions on Escape and requires an explicit discard', async t => {
+        const {page, panel, shortcut, stack, find, items, canvases} = await photos(t);
+        const before = await stack();
+        const requests = canvases().length;
+        const changed = 'A cedar lodge beneath the first snow';
+        const caption = 'West terrace in winter';
+        await items.first().press('Enter');
+        await find('text').fill(changed);
+        await find('copy').press('Enter');
+        await items.nth(2).press('Enter');
+        await find('caption').fill(caption);
+        assert.equal(await find('apply').textContent(), 'Apply 2');
+        const leaveBlocked = () => page.evaluate(() =>
+            !window.dispatchEvent(new Event('beforeunload', {cancelable: true})));
+        const protectedBeforeLeaving = await leaveBlocked();
+        await page.keyboard.press('Escape');
+        assert.ok(await panel.isVisible(), 'Escape must not erase two unapplied edits');
+        assert.ok(protectedBeforeLeaving, 'The page must ask before leaving an unapplied review');
+        const confirmation = panel.getByRole('alertdialog', {name: 'Discard 2 image changes?'});
+        const keep = confirmation.getByRole('button', {name: 'Keep editing'});
+        const discard = confirmation.getByRole('button', {name: 'Discard changes'});
+        await keep.waitFor();
+        assert.ok(await focused(keep));
+        for (const [width, height, zoom] of [[1440, 900, 100], [768, 920, 100], [390, 844, 100],
+            [667, 375, 100], [320, 640, 200]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(zoom => document.documentElement.style.fontSize = zoom + '%', zoom);
+            assert.ok(await confirmation.evaluate(p => p.scrollWidth <= p.clientWidth + 1 &&
+                p.getBoundingClientRect().right <= innerWidth + 1 &&
+                p.querySelector(':focus').getBoundingClientRect().top >= p.getBoundingClientRect().top &&
+                p.querySelector(':focus').getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom &&
+                [...p.querySelectorAll('button')].every(b => b.scrollWidth <= b.clientWidth + 1 &&
+                    b.getBoundingClientRect().height >= 44)), 'confirmation at ' + width);
+        }
+        await page.keyboard.press('Escape');
+        await confirmation.waitFor({state: 'hidden'});
+        assert.equal(await find('caption').inputValue(), caption);
+        assert.equal(await find('text').inputValue(), changed);
+        assert.ok(await focused(find('caption')));
+        await page.keyboard.press('Control+s');
+        assert.ok(await focused(find('apply')));
+        assert.match(await find('notice').textContent(), /Apply.*save/i);
+        await find('close').press('Enter');
+        await keep.press('Enter');
+        assert.ok(await focused(find('close')));
+        assert.deepEqual(await stack(), before);
+        assert.equal(canvases().length, requests);
+        await find('close').press('Enter');
+        await discard.press('Enter');
+        await panel.waitFor({state: 'detached'});
+        assert.ok(await focused(shortcut));
+        assert.equal(await leaveBlocked(), false);
+        assert.deepEqual(await stack(), before);
+        assert.equal(canvases().length, requests);
+    });
+
+    test('Page images interrupts Apply while deciding whether to discard and can apply a later edit', async t => {
+        const {page, panel, find, items, stack, call, ready} = await photos(t, {width: 390});
+        const original = await stack();
+        await items.first().press('Enter');
+        await find('text').fill('A first draft');
+
+        // Hold a valid reply until after the owner has started leaving.
+        let received;
+        const pending = new Promise(resolve => { received = resolve; });
+        await page.route('**/builder/canvas', route => received(route), {times: 1});
+        await find('apply').press('Enter');
+        const route = await pending;
+        const request = route.request();
+        const response = await call({path: base + '/canvas', method: 'POST',
+            form: Object.fromEntries(new URLSearchParams(request.postData())),
+            headers: {HTTP_ACCEPT: request.headers().accept}});
+        assert.equal(response.status, 200);
+        assert.ok(await find('apply').isDisabled());
+        await find('close').press('Enter');
+        await panel.getByRole('alertdialog', {name: 'Discard 1 image change?'}).waitFor();
+        await route.fulfill({status: response.status, headers: response.headers, body: response.bytes});
+        await find('keep').press('Enter');
+        await panel.locator('[data-images-apply]:enabled').waitFor();
+        assert.equal(await find('text').inputValue(), 'A first draft');
+        assert.deepEqual(await stack(), original);
+        assert.ok(await find('retry').isHidden());
+
+        await find('text').fill('Sunlight on the lodge roof');
+        await page.keyboard.press('Meta+s');
+        assert.ok(await focused(find('apply')));
+        await page.keyboard.press('Enter');
+        await panel.waitFor({state: 'detached'});
+        await ready();
+        original[0].image_alt = 'Sunlight on the lodge roof';
+        assert.deepEqual(await stack(), original);
+    });
+
     test('Page images pairs a filtered batch, compares both layouts and publishes one undoable change', async t => {
         const {editor, stack, shortcut, page, panel, find, items, choose, place, match, slots, preview, ready, release, publish} =
             await photos(t, {writes: [[path, 200], [base + '/releases', 200]]});
@@ -335,6 +428,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         assert.ok(await find('apply').isDisabled());
         assert.deepEqual(await stack(), before);
         await panel.press('Escape');
+        await find('discard').press('Enter');
         assert.ok(await focused(shortcut));
         assert.deepEqual(await stack(), before);
     });
@@ -375,6 +469,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         assert.equal(await find('apply').textContent(), 'Apply 1');
         await find('back').tap();
         await find('close').tap();
+        await find('discard').tap();
         await panel.waitFor({state: 'detached'});
         assert.deepEqual(await stack(), before);
     });
@@ -412,6 +507,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         assert.equal(await find('apply').textContent(), 'Apply 1');
         assert.equal(await panel.locator('[src*="service-11"]').count(), 0);
         await find('close').click();
+        await find('discard').click();
         assert.deepEqual(await stack(), before);
     });
 
@@ -562,6 +658,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         await find('copy').press('Enter');
         await page.keyboard.press('Control+s');
         await page.keyboard.press('Escape');
+        await find('discard').press('Enter');
         await panel.waitFor({state: 'detached'});
         assert.ok(await focused(settings));
         assert.deepEqual(await stack(), original);
@@ -674,6 +771,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         await find('notice').getByText(/page changed/).waitFor();
         assert.ok(await find('apply').isDisabled());
         await panel.press('Escape');
+        await find('discard').press('Enter');
         await ready();
         assert.ok(await focused(trigger));
         assert.deepEqual(await stack(), original);
@@ -724,6 +822,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
                 assert.match(await find('notice').textContent(), /page changed/);
                 assert.ok(await find('apply').isDisabled());
                 await panel.press('Escape');
+                await find('discard').press('Enter');
                 assert.deepEqual(await stack(), before);
             });
         }

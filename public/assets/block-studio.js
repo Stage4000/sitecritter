@@ -1908,7 +1908,7 @@
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
     const contentLink = document.querySelector('[data-builder-content-link]');
-    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-(link|review)-([1-9]\d{0,18}))?)?$/;
+    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-(link|review|samples)-([1-9]\d{0,18})(?:-photo-([1-9]\d?))?)?)?$/;
     if (canPreview) {
         // Inert template links keep the classic and no-JS forms independent of
         // the editor bundle. Wait for the whole workspace before moving fields.
@@ -1933,13 +1933,15 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=address-52'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=photos-57'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
                     form, list, payload, template: canvasTemplate, sameOriginImage, mediaBindings, spacingSteps,
                     rememberUpload, hasUploads: () => assets.length > 0, compareHistory,
+                    reviewPhoto: launch && requested[4] && location.hash === requested[0]
+                        ? {block: Number(requested[1]) - 1, number: Number(requested[4])} : null,
                     reviewTarget: launch && location.hash === requested[0] ? requested[2] : null,
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
@@ -2130,10 +2132,11 @@
     const requested = designTarget.exec(location.hash);
     // A link repair or website preview can refer to another block after a reorder.
     const fromPreview = requested?.[2] === 'review';
+    const fromRelease = requested?.[2] === 'samples';
     const requestedBlock = requested?.[1] && stack[Number(requested[1]) - 1];
     const staleTarget = requested?.[2] && (requested[3] !== form.elements.namedItem('access_revision')?.value
         || !requestedBlock || (fromPreview && requestedBlock.draft_only));
-    const launch = canPreview && requested && !staleTarget && !form.querySelector('[aria-invalid="true"]')
+    const launch = canPreview && requested && (!requested[4] || fromPreview) && !staleTarget && !form.querySelector('[aria-invalid="true"]')
         && form.dataset.draftPaused !== 'true' && form.dataset.unsaved !== 'true';
     // The first native details toggle also sets the active block. Draw the
     // requested one open so it cannot race the lazy visual editor import.
@@ -2149,12 +2152,13 @@
     if (launch) canvasButton.click();
     if (canPreview && staleTarget) {
         const message = studio.querySelector('[data-canvas-error]');
-        message.textContent = fromPreview ? 'The page changed after this preview. ' : 'The page changed after the link check. ';
+        message.textContent = fromRelease ? 'The page changed after this release review. '
+            : fromPreview ? 'The page changed after this preview. ' : 'The page changed after the link check. ';
         const review = form.querySelector('[data-preview-review]');
         if (review && !review.hidden) {
             const back = document.createElement('a');
-            back.href = review.href + (fromPreview ? '' : '#saved-link-checks');
-            back.textContent = fromPreview ? 'Review the latest saved website' : 'Review the latest saved links';
+            back.href = review.href + (fromPreview || fromRelease ? '' : '#saved-link-checks');
+            back.textContent = fromPreview || fromRelease ? 'Review the latest saved website' : 'Review the latest saved links';
             message.append(back);
         }
         message.hidden = false;

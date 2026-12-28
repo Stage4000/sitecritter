@@ -162,7 +162,7 @@ final class HeroEntryways
 }
 @container captioned-reference (min-width:52em) {
     .hero[data-layout="hero-captioned-reference"] > .shell.row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.625rem clamp(2rem,6cqi,5rem); }
-    .hero[data-layout="hero-captioned-reference"] > .shell.row:has(> .hero-image) { grid-template-rows:1fr 1fr auto auto; }
+    .hero[data-layout="hero-captioned-reference"] .shell:has(> .hero-image) :is(h1,h2) { font-size:clamp(3rem,5.5cqi,5.1rem); }
     .hero[data-layout="hero-captioned-reference"] .hero-image { grid-column:1; grid-row:1 / 3; align-self:center; }
     .hero[data-layout="hero-captioned-reference"] .content-copy { grid-column:1; grid-row:3; }
     .hero[data-layout="hero-captioned-reference"] :is(h1,h2) { grid-column:2; grid-row:1; align-self:end; }

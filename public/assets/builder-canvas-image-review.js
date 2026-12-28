@@ -2,8 +2,8 @@ import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
 import {photoPicker} from './builder-canvas-photo-picker.js?v=4';
 import {previewPhotos} from './builder-canvas-photo-preview.js?v=1';
-import {focusControl} from './builder-canvas-photos.js?v=6';
-import {compareCrops} from './builder-canvas-framing.js?v=1';
+import {focusControl} from './builder-canvas-photos.js?v=7';
+import {compareCrops} from './builder-canvas-framing.js?v=2';
 import {
     imagePlacements, imageProposal, imageFocus, galleryCaption, descriptionError, renderedDescriptions,
 } from './builder-canvas-image-placements.js?v=2';
@@ -22,17 +22,24 @@ export function connectImageReview(tools, {sameOriginImage, showPhoto, publish, 
         ? [] : imagePlacements(JSON.parse(payload.value), recovery.names);
 
     function open(event) {
-        const opener = event.currentTarget;
+        showReview(event.currentTarget);
+    }
+
+    function showReview(opener, location = null) {
         if (opener.hidden || dialog.querySelector('.image-review[open]')) return;
         tools.prepare();
         const images = rows();
         if (!images.length) return;
+        // Count only rendered images in this exact block. Incomplete cards
+        // and blank gallery slots may have gaps in their source indexes.
+        const target = location && images.filter(row => row.index === location.block)[location.number - 1];
+        if (location && !target) return;
         const panel = template.content.firstElementChild.cloneNode(true);
         dialog.append(panel);
         const selected = opener === shortcut ? tools.read().index : -1;
         const tile = dialog.querySelector('[data-visual-photo][aria-pressed=true]');
         const item = dialog.querySelector('.visual-fields [data-editor-entry]:not([hidden])');
-        const initial = images.find(row => row.index === selected &&
+        const initial = target ?? images.find(row => row.index === selected &&
             (row.gallery === undefined || String(row.gallery) === tile?.dataset.visualPhoto) &&
             (row.entry === undefined || String(row.entry) === item?.dataset.editorEntry))
             ?? images.find(row => row.index === selected);
@@ -84,6 +91,9 @@ export function connectImageReview(tools, {sameOriginImage, showPhoto, publish, 
     for (const trigger of [settings, shortcut, review, stage]) trigger.addEventListener('click', open, {signal});
     access?.addEventListener('change', availability, {signal});
     return {
+        openLocation(location) {
+            showReview(stage, location);
+        },
         sync(index, block, fields) {
             availability();
             shortcut.hidden = !block || block.draft || access?.value === 'members' || !fields.querySelector('.studio-photo')
@@ -107,6 +117,7 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
     const caption = find('caption');
     const save = find('apply');
     const viewport = find('frame');
+    const leave = find('leave');
     const blocked = orderGuard({form, payload, saving}, 'Page images');
     const original = payload.value;
     const edits = new Map();
@@ -158,9 +169,19 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         observer.disconnect();
         lifetime.abort();
         controller?.abort();
+        leave.close();
         panel.close();
         panel.remove();
         if (!signal.aborted && opener.isConnected) opener.focus({preventScroll: true});
+    }
+
+    function requestClose() {
+        if (!edits.size) return close();
+        if (leave.open) return;
+        // A late preview must never apply behind the owner's decision.
+        controller?.abort(leave);
+        find('leave-title').textContent = 'Discard ' + count(edits.size, 'image change') + '?';
+        leave.showModal();
     }
 
     // Only the same site and the built-in library can supply thumbnails.
@@ -377,7 +398,7 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
                 render, signal: request.signal, viewport, blocks: JSON.stringify(blocks), title: 'Check page images',
                 inspect: doc => renderedDescriptions(doc, images, checking),
             }).catch(() => ({issue: 'Couldn’t check the preview. Your draft is unchanged.'}));
-            if (!panel.open || blocked() || checking.size !== edits.size ||
+            if (!panel.open || request.signal.reason === leave || blocked() || checking.size !== edits.size ||
                 [...checking].some(([row, value]) => edits.get(row) !== value)) return;
             if (request.signal.aborted) failure = 'The preview took too long. Try again.';
             else if (result.issue) failure = result.issue;
@@ -576,17 +597,37 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         tiles.get(row).click();
         (captionError(row) ? caption : input).focus();
     });
-    find('close').addEventListener('click', close);
+    find('close').addEventListener('click', requestClose);
+    find('keep').addEventListener('click', () => leave.close());
+    find('discard').addEventListener('click', close);
     find('retry').addEventListener('click', check);
     save.addEventListener('click', check);
     // The Media picker is a sibling dialog. A late save or revision change
     // while it held focus must also disable operations back on this sheet.
     panel.addEventListener('focusin', () => { if (blocked()) update(); });
-    panel.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    panel.addEventListener('cancel', event => {
+        event.preventDefault();
+        requestClose();
+    });
     panel.addEventListener('keydown', event => {
         event.stopPropagation();
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
+        if (event.defaultPrevented || event.isComposing) return;
+        const reviewing = event.target.closest('dialog') === panel;
+        if (reviewing && event.key === 'Escape' && edits.size) {
+            event.preventDefault();
+            requestClose();
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+            if (!reviewing || save.disabled) return;
+            find('notice').textContent = 'Apply these changes first. Then save the page.';
+            save.focus();
+        }
     });
+    window.addEventListener('beforeunload', event => {
+        if (!edits.size) return;
+        event.preventDefault();
+        event.returnValue = '';
+    }, {signal: lifetime.signal});
     signal.addEventListener('abort', close, {once: true});
     observer.observe(form, {attributes: true, attributeFilter: ['aria-busy', 'data-draft-paused']});
     find('title').textContent = form.elements.namedItem('title').value || 'Untitled page';

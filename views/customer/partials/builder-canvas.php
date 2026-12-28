@@ -4,7 +4,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
 ?>
 <template data-canvas-dialog data-header-active="<?= !empty($website['theme']['site_header']) ? 'true' : 'false' ?>"
           data-footer-active="<?= !empty($website['theme']['site_footer']) ? 'true' : 'false' ?>">
-    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=6">
+    <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=7">
     <link rel="stylesheet" href="/assets/builder-share-card.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=1">
@@ -34,8 +34,8 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=2">
-    <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=2">
-    <link rel="stylesheet" href="/assets/builder-canvas-finder.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-canvas-finder.css?v=2">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=4">
     <template data-page-destinations>
         <?php foreach (($page_destinations ?? []) as $destinationPath => $destinationLabel): ?>

@@ -36,6 +36,19 @@
     .visual-identity > div { padding-inline-start: 0; }
     .visual-identity [data-canvas-save-state] { line-height: 1.25; }
 }
+/* At 320px with doubled text reserve a full word for the save state.
+   Icon labels are already collapsed at this size. Keep the tap height. */
+@container visual (max-width: 13rem) {
+    .visual-editor :is(.visual-identity, .visual-finish) { gap: 1px; padding-inline: 2px; }
+    .visual-editor :is(.visual-identity, .visual-finish) button[type=button] {
+        flex: 0 0 34px;
+        min-width: 34px;
+        min-height: 44px;
+        padding-inline: 0;
+        margin-inline: 0;
+    }
+    .visual-identity [data-state]::before { display: none; }
+}
 @media (min-width: 736px), (min-width: 640px) and (max-height: 475px) {
     @container visual (max-width: 43rem) {
         .visual-editor .visual-top { gap: 6px; padding: 6px 8px; }

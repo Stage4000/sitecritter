@@ -16,6 +16,7 @@ if (($template ?? null) === 'customer/paid-access-index' && isset($scope) && $sc
     <header class="paid-access-heading">
         <div>
             <p class="paid-access-eyebrow"><?= e((string) $website['name']) ?> · Website content</p>
+            <a class="site-workspace-home" href="/services/<?= (int) $service['id'] ?>#site-content-hub-heading">Back to website tools</a>
             <h1>Paid access</h1>
             <p>Set up private pages, choose who can read them, and prepare offer drafts for this website.</p>
         </div>

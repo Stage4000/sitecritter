@@ -65,34 +65,7 @@ export function fitPreview(preview, size) {
     return width + ' px';
 }
 
-export function localImages(doc, frame = null) {
-    // In a scriptless srcdoc, Firefox may report a blocked lazy photo as
-    // incomplete even after frame load, without delivering another error event.
-    // Check only visible editor images. Never retry a request or change its URL.
-    const Observer = frame && doc.defaultView?.IntersectionObserver;
-    const visible = Observer && new Observer(entries => {
-        for (const {target, isIntersecting} of entries) {
-            if (!isIntersecting) continue;
-            visible.unobserve(target);
-            if (!target.isConnected || target.complete) continue;
-            target.decode().catch(error => {
-                if (error.name === 'EncodingError' && frame.isConnected && frame.contentDocument === doc
-                    && target.isConnected && !target.naturalWidth) {
-                    // The browser may still display its native alternative text.
-                    // Keep it and the original image target, alongside the hint.
-                    const hint = doc.createElement('span');
-                    hint.className = 'canvas-image-note canvas-image-hint';
-                    hint.textContent = 'Image unavailable in this preview';
-                    target.after(hint);
-                    const clear = () => hint.remove();
-                    target.addEventListener('load', clear, {once: true});
-                    target.addEventListener('error', clear, {once: true});
-                }
-            });
-        }
-    });
-    if (visible) frame.addEventListener('canvas-dispose', () => visible.disconnect(), {once: true});
-
+export function localImages(doc) {
     // The preview policy permits local images only. Keep the editing
     // target usable even when a link is external or a local file is gone.
     for (const image of Array.from(doc.images)) {
@@ -108,7 +81,6 @@ export function localImages(doc, frame = null) {
             unavailable('Image unavailable');
         } else {
             image.addEventListener('error', () => unavailable('Image unavailable'), {once: true});
-            if (image.loading === 'lazy' && !image.complete && typeof image.decode === 'function') visible?.observe(image);
         }
     }
 }

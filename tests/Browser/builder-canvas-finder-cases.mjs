@@ -26,6 +26,92 @@ function finder(editor) {
 }
 
 export function registerFinderCases({test, start, fixture, mount, origin, publicOrigin, base}) {
+    test('Builder finder connects website tools to the same site and keeps a working draft open', async t => {
+        const {page, editor, stack} = await start(t, {width: 390});
+        const original = await stack();
+        const {choose} = finder(editor);
+        const tools = editor.locator('[data-website-tools]');
+        assert.equal(await tools.count(), 1, 'The canvas should expose website content tools');
+        await choose('seo', 'Search listing');
+        const title = editor.locator('[data-page-field=seo_title]');
+        await title.fill('Lake holidays in spring');
+        const owner = page.url();
+        const tabs = () => page.context().pages().length;
+        const initial = tabs();
+        const destinations = [
+            ['articles', 'Blog articles', '/articles'],
+            ['products', 'Store products', '/store/products'],
+            ['discussions', 'Forum', '/forum'],
+            ['offers', 'Paid access', '/paid-access'],
+            ['enquiries', 'Form inbox', '/forms'],
+        ];
+        assert.equal(await tools.locator('a').count(), destinations.length);
+        for (const [query, label, suffix] of destinations) {
+            await choose(query, label);
+            const link = tools.getByRole('link', {name: label, exact: true});
+            assert.ok(await focused(link), query);
+            assert.equal(await link.getAttribute('href'), '/services/10' + suffix);
+            assert.equal(await link.getAttribute('target'), '_blank');
+            assert.match(await link.getAttribute('rel'), /\bnoopener\b/);
+            assert.equal(tabs(), initial, 'Finding a tool does not open another tab');
+        }
+        const popup = page.context().waitForEvent('page');
+        await page.keyboard.press('Enter');
+        const inbox = await popup;
+        await inbox.getByRole('heading', {name: 'Website messages', exact: true}).waitFor();
+        assert.equal(inbox.url(), origin + '/services/10/forms');
+        assert.equal(await inbox.evaluate(() => window.opener === null), true);
+        await inbox.close();
+        assert.equal(page.url(), owner);
+        assert.equal(await title.inputValue(), 'Lake holidays in spring');
+        assert.deepEqual(await stack(), original);
+        assert.ok(await editor.isVisible());
+        const summary = tools.locator('summary');
+        await summary.press('Enter');
+        assert.ok(await tools.locator('a').first().isHidden());
+        await summary.press('Space');
+        await page.keyboard.press('Tab');
+        assert.ok(await focused(tools.getByRole('link', {name: 'Form inbox', exact: true})));
+        for (const [width, height, zoom] of [[1440, 900, 100], [768, 920, 100],
+            [390, 844, 100], [667, 375, 100], [320, 640, 200]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(zoom => document.documentElement.style.fontSize = zoom + '%', zoom);
+            await summary.scrollIntoViewIfNeeded();
+            const status = editor.locator('[data-canvas-save-state]');
+            assert.equal(await status.textContent(), 'Unsaved');
+            assert.ok(await status.evaluate(el => {
+                const label = document.createRange();
+                label.selectNodeContents(el);
+                return label.getClientRects().length === 1 && el.scrollWidth <= el.clientWidth + 1;
+            }), 'unbroken save status at ' + width);
+            assert.ok(await tools.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
+                [...node.querySelectorAll('summary,a')].every(control =>
+                    control.scrollWidth <= control.clientWidth + 1 && control.getBoundingClientRect().height >= 44)),
+            'content at ' + width);
+        }
+    });
+
+    test('Builder content links preserve account and session boundaries on both routes', async t => {
+        const call = fixture(t);
+        const design = base + '/pages/1';
+        const messages = '/services/10/forms';
+        const owner = await call({path: design});
+        assert.equal(owner.status, 200);
+        assert.match(owner.body, /data-website-tools/);
+        for (const [actor, editorRedirect, inboxRedirect] of [
+            [2, base, null], [3, '/admin', '/admin'], [null, '/login', '/login'],
+        ]) {
+            const page = await call({actor, path: design});
+            assert.equal(page.status, 302);
+            assert.equal(page.headers.Location, editorRedirect);
+            assert.doesNotMatch(page.body, /data-website-tools|visual-content-note/);
+            const inbox = await call({actor, path: messages});
+            assert.equal(inbox.status, inboxRedirect ? 302 : 404);
+            if (inboxRedirect) assert.equal(inbox.headers.Location, inboxRedirect);
+            assert.doesNotMatch(inbox.body, /Website messages|data-message-reader/);
+        }
+    });
+
     test('Builder finder returns to an open drawer, respects nested dialogs and never submits a search', async t => {
         const {page, editor, stack, bar, query} = await start(t);
         const before = await stack();

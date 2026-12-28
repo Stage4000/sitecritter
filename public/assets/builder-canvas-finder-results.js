@@ -10,7 +10,7 @@ function editorTools({dialog, showPage, pick}, {blocks, index}) {
     const settings = () => showPage(true, false);
     const section = () => pick(index);
     function add(title, caption, keywords, icon, selector, reveal) {
-        const control = find(selector);
+        const control = typeof selector === 'string' ? find(selector) : selector;
         if (!control || control.hidden || control.disabled) return;
         choices.push({
             title, caption, keywords, icon,
@@ -60,6 +60,12 @@ function editorTools({dialog, showPage, pick}, {blocks, index}) {
     const preview = find('.visual-finish [data-canvas-review]').getClientRects().length ? '.visual-finish' : '.visual-tools';
     add('Preview page', 'Compare your draft on different screens', 'desktop tablet phone mobile', 'preview', preview + ' [data-canvas-review]');
     add('Review before publishing', 'Check this draft and your next steps', 'publish release launch', 'check', '[data-canvas-publish]');
+    // Focus the real link. Opening another tab is a separate, deliberate
+    // action. Never index a URL, inbox contents or data from another page.
+    for (const link of dialog.querySelectorAll('[data-website-tools] a')) {
+        add(link.querySelector('strong').textContent, 'Show link in Manage content',
+            link.querySelector('small').textContent, 'link', link, settings);
+    }
     return choices;
 }
 

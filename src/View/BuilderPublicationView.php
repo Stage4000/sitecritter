@@ -534,12 +534,19 @@ final class BuilderPublicationView
                         <?php if ($pageBinding !== null): ?> · Saved revision <?= $pageBinding['revision'] ?><?php endif; ?>
                     </p>
                     <?php endif; ?>
-                    <?php if ($showCover && $selectedId === null && $releases === [] && !$leftOut
+                    <?php
+                    $reminder = $showCover && $selectedId === null && $releases === [] && !$leftOut
                         && ($pageBinding['path'] ?? null) === '/'
-                        && BuilderListingReminder::matches($website, $id, $previewRevision)): ?>
-                        <p class="release-starter-review"><strong>Check the listing examples.</strong>
-                            Some Courtyard text is unchanged. Verify the location, price, property facts,
-                            viewing hours and form confirmation. In Edit page, open Visual editor and choose Personalize text.</p>
+                        ? BuilderListingReminder::forPage($website, $id, $previewRevision) : null;
+                    if ($reminder !== null): ?>
+                        <div class="release-starter-review">
+                            <strong><?= self::escape($reminder['heading']) ?></strong>
+                            <p><?= self::escape($reminder['details']) ?></p>
+                            <a href="/services/<?= $serviceId ?>/builder/pages/<?= $id ?>#design-1-samples-<?= $previewRevision ?>" target="_blank" rel="noopener noreferrer">
+                                Personalize text <span class="visually-hidden">on <?= self::escape($page['title']) ?> (new tab)</span>
+                                <span aria-hidden="true">↗</span>
+                            </a>
+                        </div>
                     <?php endif; ?>
                     <?php if ($areas !== [] && $areas !== ['new']): ?>
                         <p class="release-area-list">

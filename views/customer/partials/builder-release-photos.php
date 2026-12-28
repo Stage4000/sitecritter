@@ -13,7 +13,8 @@
                 <?php foreach ($photo['uses'] as $i => $use):
                     $pageId = $use['page'];
                     $block = $use['block'];
-                    $target = $block !== null && $block > 0 ? '-' . $block . '-review-' . $linkRevisions[$pageId] : ''; ?>
+                    $target = $block !== null && $block > 0
+                        ? '-' . $block . '-review-' . $linkRevisions[$pageId] . '-photo-' . $use['image'] : ''; ?>
                     <?php if ($i === 2): ?><details><summary>Show <?= $places - 2 ?> more</summary><?php endif; ?>
                     <a target="_blank" rel="noopener noreferrer" href="<?= self::escape($basePath) ?>/pages/<?= $pageId ?>#design<?= self::escape($target) ?>">
                         <?php if ($block === 0): ?>

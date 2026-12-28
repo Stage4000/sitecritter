@@ -46,6 +46,9 @@ async function fixture(t, width) {
 for (const width of [320, 768, 1280]) {
     test(`category cards wrap and retain readable theme colors at ${width}px`, async t => {
         const { page, requests } = await fixture(t, width);
+        const tools = page.getByRole('link', {name: 'Back to website tools', exact: true});
+        assert.equal(await tools.getAttribute('href'), '/services/10#site-content-hub-heading');
+        assert.ok((await tools.boundingBox()).height >= 44);
         assert.equal(await page.locator('.forum-category').count(), 2);
         assert.equal(await page.locator('.forum-category script, .forum-category img').count(), 0);
         assert.equal(await page.evaluate(() => window.forumInjected), undefined);

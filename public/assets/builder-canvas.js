@@ -1,7 +1,7 @@
-import {canEditPreview, previewControls} from './builder-canvas-preview-controls.js?v=2';
+import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=3';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=3';
-import {createInspector} from './builder-canvas-inspector.js?v=19';
+import {createInspector} from './builder-canvas-inspector.js?v=20';
 import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
@@ -16,7 +16,7 @@ import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=2';
 import {connectPageFind} from './builder-canvas-find.js?v=5';
 import {revealMatch} from './builder-canvas-match.js?v=2';
-import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=7';
+import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=device-focus-5';
 import {connectSiteDesign} from './builder-canvas-site.js?v=1612-composed';
 import {connectCanvasSave} from './builder-canvas-save.js?v=6';
@@ -26,15 +26,15 @@ import {connectBlockPlacement} from './builder-canvas-place.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=4';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
 import {connectReleasePanel} from './builder-canvas-release.js?v=address-1';
-import {connectStarterText} from './builder-canvas-samples.js?v=2';
-import {connectImageReview} from './builder-canvas-image-review.js?v=5';
+import {connectStarterText} from './builder-canvas-samples.js?v=3';
+import {connectImageReview} from './builder-canvas-image-review.js?v=8';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=2';
-import {connectCanvasFinder} from './builder-canvas-finder.js?v=2';
+import {connectCanvasFinder} from './builder-canvas-finder.js?v=3';
 import {browseLayouts} from './builder-canvas-layouts.js?v=4';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null}) {
+export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -680,7 +680,8 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
                 locateStyles,
             ].join('\n');
             doc.head.append(style);
-            localImages(doc, frame);
+            localImages(doc);
+            watchLazyImages(doc, frame);
             doc.querySelectorAll('button, input, textarea, select').forEach(el => { el.inert = true; });
             doc.querySelectorAll('summary').forEach(el => { el.tabIndex = -1; });
             doc.querySelectorAll('a, form').forEach(el => {
@@ -912,8 +913,22 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             // phone keyboard before the owner has chosen a starting point.
             if (form.dataset.pageId === '0') showPage(true, false);
             add.focus();
+        } else if (reviewTarget === 'samples') {
+            // The stage shortcut is temporarily hidden while the first
+            // preview loads. Use the persistent Page setup control instead.
+            const opener = dialog.querySelector('[data-sample-open="setup"]');
+            if (!opener.hidden && !compareHistory) {
+                showPage(true, false);
+                opener.focus();
+                opener.click();
+            } else {
+                picker.focus();
+            }
         } else if (reviewTarget === 'review') {
             picker.focus();
+            if (reviewPhoto && !compareHistory && reviewPhoto.block === read().index) {
+                images.openLocation(reviewPhoto);
+            }
         } else if (reviewTarget === 'link') {
             // Only move to a specific button if its destination is unambiguous.
             // For cards and pricing plans the owner can choose the named item.

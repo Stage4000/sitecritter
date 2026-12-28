@@ -95,7 +95,8 @@ export function registerReleaseRecoveryCases({test, fixture, mount, save, origin
         }
         const replace = async (name, block, index) => {
             const link = report.getByRole('link', {name});
-            assert.match(await link.getAttribute('href'), new RegExp('#design-' + block + '-review-[0-9]+$'));
+            const href = await link.getAttribute('href');
+            assert.match(href, new RegExp('#design-' + block + '-review-[0-9]+-photo-' + (index + 1) + '$'));
             const [tab] = await Promise.all([page.waitForEvent('popup'), link.press('Enter')]);
             tab.setDefaultTimeout(10000);
             await tab.setViewportSize({width: 1440, height: 900});
@@ -103,10 +104,11 @@ export function registerReleaseRecoveryCases({test, fixture, mount, save, origin
             await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
             assert.equal(await tab.evaluate(() => window.opener), null);
             assert.equal(await editor.locator('#visual-section').inputValue(), String(block - 1));
-            await editor.locator('[data-images-stage]').press('Enter');
             const panel = editor.locator('dialog.image-review[open]');
             await panel.locator('[data-images-search]:enabled').waitFor();
-            await panel.locator('[data-images-list] button').nth(index).press('Enter');
+            const tile = panel.locator('[data-images-list] button').nth(index);
+            assert.equal(await tile.getAttribute('aria-pressed'), 'true');
+            assert.equal(await panel.locator('[data-images-list] button[aria-pressed=true]').count(), 1);
             await panel.locator('[data-images-replace]').press('Enter');
             const library = editor.locator('dialog.visual-media[open]');
             await library.locator('[data-source=art]').press('Enter');
@@ -116,6 +118,12 @@ export function registerReleaseRecoveryCases({test, fixture, mount, save, origin
             await panel.waitFor({state: 'detached'});
             await editor.locator('[data-canvas-save]').press('Enter');
             await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+            await tab.goto(origin + base);
+            await tab.goto(origin + href);
+            const stale = tab.locator('[data-canvas-error]:visible');
+            await stale.waitFor();
+            assert.match(await stale.innerText(), /page changed/);
+            assert.equal(await editor.count(), 0);
             await tab.close();
             await report.getByRole('button', {name: 'Recheck release size'}).press('Enter');
         };

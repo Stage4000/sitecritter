@@ -8,6 +8,35 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 
 return [
+    'Starter reminders require multiple matching layouts and a current public sample field' => static function (): void {
+        $review = static function (array $schema, int $revision = 1): ?string {
+            $website = ['pages' => [[
+                'id' => 1, 'current_revision_id' => 1,
+                'current_content_json' => json_encode($schema, JSON_THROW_ON_ERROR),
+            ]]];
+            return \App\View\BuilderListingReminder::forPage($website, 1, $revision)['details'] ?? null;
+        };
+        foreach (\App\Services\BuilderPageDesigns::directory() as $key => $design) {
+            $schema = \App\Services\BuilderPageDesigns::page($key)['content'];
+            $schema['sections'][0]['heading'] = 'Our new opening';
+            test_assert_true(is_string($review($schema)), $key);
+            test_assert_same(null, $review($schema, 2));
+            $schema['sections'] = [end($schema['sections'])];
+            test_assert_same(null, $review($schema), 'A single shared form is not a starter.');
+        }
+        $rooms = \App\Services\BuilderPageDesigns::page('rooms')['content'];
+        $blocks = &$rooms['sections'];
+        $blocks[4]['enabled'] = false;
+        $blocks[1]['plans'] = array_reverse($blocks[1]['plans']);
+        $blocks[1]['plans'][0]['price'] = '$312';
+        test_assert_same('Review the example prices before publishing.', $review($rooms));
+        $blocks[1]['draft_only'] = true;
+        test_assert_same(null, $review($rooms));
+        $blocks[4]['enabled'] = true;
+        test_assert_same('Review the example form confirmation before publishing.', $review($rooms));
+        $blocks[4]['success_message'] = 'Ask about the $145 package.';
+        test_assert_same(null, $review($rooms), 'A price outside the pricing field must not trigger a reminder.');
+    },
     'First listing review gives the owner a contextual reminder without changing publication' => static function (): void {
         $fixture = new BuilderPublicationFixture();
         $session = $_SESSION ?? [];

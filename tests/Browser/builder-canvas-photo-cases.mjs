@@ -180,6 +180,18 @@ export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
         ]) {
             await nav.selectOption(String(index));
             if (key === 'items') await editor.getByLabel('Edit card').selectOption(String(item));
+            if (key === 'quotes') {
+                const photos = editor.locator('[data-editor-entry] .photo-single .studio-photo img');
+                assert.deepEqual(await photos.evaluateAll(nodes => nodes.map(img => img.loading)), ['eager', 'lazy']);
+                const quotes = editor.getByLabel('Edit quote', {exact: true});
+                await quotes.selectOption('1');
+                await editor.locator('[data-editor-entry="1"] .photo-single .studio-photo img[loading="eager"]')
+                    .waitFor({state: 'attached'});
+                await quotes.selectOption('0');
+            }
+            if (note === 'Image unavailable') {
+                assert.equal(await editor.locator('.photo-single .studio-photo img').evaluate(el => el.loading), 'eager');
+            }
             if (note) await button('Replace image').getByText(note).waitFor();
             await button('Remove image').press('Enter');
             await ready();

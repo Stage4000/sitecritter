@@ -58,7 +58,7 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
         <?php $headerAccent = false; require __DIR__ . '/builder-accent-controls.php'; ?>
         <p data-site-color-note hidden>Site styles use <strong></strong> on every page. Your page accent stays saved for later.</p>
         <?php require __DIR__ . '/builder-share-card.php'; ?>
-        <details class="visual-page-search">
+        <details class="visual-page-search visual-page-disclosure">
             <summary>
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
                 Search listing
@@ -90,6 +90,38 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                 </figure>
             </div>
         </details>
+        <?php if ($sectionLibraryAllowed && !empty($siteNavigationGroupLinks['content'])): ?>
+            <details class="visual-page-disclosure" data-website-tools>
+                <summary>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                        <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+                    </svg>
+                    Manage content
+                </summary>
+                <p id="visual-content-note">Opens in a new tab. Your design stays here.</p>
+                <?php
+                // Use only destinations offered by this website's navigation.
+                foreach ([
+                    'messages' => ['Form inbox', 'Read messages and enquiries'],
+                    'articles' => ['Blog articles', 'Write posts and review drafts'],
+                    'products' => ['Store products', 'Edit the catalog and variants'],
+                    'forum' => ['Forum', 'Manage discussions and replies'],
+                    'paid-access' => ['Paid access', 'Review offers and access settings'],
+                ] as $toolKey => [$toolTitle, $toolHint]):
+                    if (!isset($siteNavigationGroupLinks['content'][$toolKey])) { continue; }
+                ?>
+                    <a href="<?= e($siteNavigationBase . $siteNavigationItems[$toolKey][0]) ?>" target="_blank" rel="noopener"
+                       aria-labelledby="visual-tool-<?= e($toolKey) ?>" aria-describedby="visual-hint-<?= e($toolKey) ?> visual-content-note">
+                        <strong id="visual-tool-<?= e($toolKey) ?>"><?= e($toolTitle) ?></strong>
+                        <small id="visual-hint-<?= e($toolKey) ?>"><?= e($toolHint) ?></small>
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M8 4H4v12h12v-4M11 3h6v6m0-6-8 8"/>
+                        </svg>
+                    </a>
+                <?php endforeach; ?>
+            </details>
+        <?php endif; ?>
         <button type="button" data-sample-open="setup" aria-haspopup="dialog" hidden>
             <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h13v4m-7-4v15H6m6-4 7-7 3 3-7 7-4 1z"/></svg>
             Personalize text

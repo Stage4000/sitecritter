@@ -12,50 +12,109 @@ use RuntimeException;
 /** A hint for a first release. Never interpolate customer or example text. */
 final class BuilderListingReminder
 {
-    /** @param array<mixed> $website */
-    public static function matches(array $website, int $pageId, int $revision): bool
+    /**
+     * @param array<mixed> $website
+     * @return array{heading:string,details:string}|null
+     */
+    public static function forPage(array $website, int $pageId, int $revision): ?array
     {
         if ($revision < 1 || !is_array($website['pages'] ?? null)) {
-            return false;
+            return null;
         }
         foreach ($website['pages'] as $page) {
             if (!is_array($page) || (int) ($page['id'] ?? 0) !== $pageId) {
                 continue;
             }
             if ((int) ($page['current_revision_id'] ?? 0) !== $revision) {
-                return false;
+                return null;
             }
             try {
                 $schema = BuilderPageAccess::publicSchema($page['current_content_json'] ?? null);
             } catch (RuntimeException | \TypeError) {
-                return false;
+                return null;
             }
             $blocks = BuilderBlockStack::stored($schema);
             if ($blocks === null || $blocks === []) {
-                return false;
+                return null;
             }
 
-            // A shared block alone doesn't identify a Courtyard composition.
-            $starter = BuilderBlockStack::stored(BuilderPageDesigns::page('courtyard')['content']);
-            $examples = array_column($starter ?? [], null, 'type');
+            return self::reminder($blocks);
+        }
+        return null;
+    }
+
+    /**
+     * Match typed fields against this design's own examples. One reused
+     * layout on a custom page does not identify a starter. Never guess from
+     * the page name, a generic heading, or a number in free text.
+     *
+     * @param list<array<string,mixed>> $blocks
+     * @return array{heading:string,details:string}|null
+     */
+    private static function reminder(array $blocks): ?array
+    {
+        $examples = BuilderPageDesigns::choices();
+        $fields = [];
+        foreach (array_keys(BuilderPageDesigns::directory()) as $key) {
             $layouts = [];
-            $unchanged = false;
+            $checks = [];
             foreach ($blocks as $block) {
-                $type = $block['type'] ?? null;
-                if (!is_string($type) || !isset($examples[$type])) {
+                if (!is_string($block['type'] ?? null)) {
                     continue;
                 }
-                $example = $examples[$type];
-                if (!is_array($example['style'] ?? null) || !is_string($example['style']['layout'] ?? null)
-                    || ($block['style']['layout'] ?? null) !== $example['style']['layout']) {
+                $type = $block['type'];
+                $example = $examples[$key . '.' . $type] ?? null;
+                if ($example === null || ($block['style']['layout'] ?? null) !== $example['style']['layout']) {
                     continue;
                 }
                 $layouts[$type] = true;
-                $unchanged = $unchanged || self::hasExample($block, $example);
+                $field = self::exampleField($key, $block, $example);
+                if ($field !== null) {
+                    $checks[$field] = true;
+                }
             }
-            return count($layouts) >= 2 && $unchanged;
+            if (count($layouts) < 2) {
+                continue;
+            }
+            if (isset($checks['listing'])) {
+                return [
+                    'heading' => 'Check the listing examples.',
+                    'details' => 'Some Courtyard text is unchanged. Verify the location, price, property facts, viewing hours and form confirmation.',
+                ];
+            }
+            $fields += $checks;
         }
-        return false;
+        if ($fields === []) { return null; }
+        $names = array_keys($fields);
+        $last = array_pop($names);
+        $items = $names === [] ? $last : implode(', ', $names) . ' and ' . $last;
+        return ['heading' => 'Check the starter examples.', 'details' => 'Review the example ' . $items . ' before publishing.'];
+    }
+
+    /**
+     * @param array<string,mixed> $block
+     * @param array<mixed> $example
+     */
+    private static function exampleField(string $key, array $block, array $example): ?string
+    {
+        if ($key === 'courtyard') {
+            return self::hasExample($block, $example) ? 'listing' : null;
+        }
+
+        return match ($example['type']) {
+            'pricing' => self::overlap(
+                array_column((array) ($block['plans'] ?? []), 'price'),
+                array_column((array) ($example['plans'] ?? []), 'price')
+            ) ? 'prices' : null,
+            'facts' => self::overlap(
+                array_column((array) ($block['facts'] ?? []), 'value'),
+                array_column((array) ($example['facts'] ?? []), 'value')
+            ) ? 'key facts' : null,
+            'form' => ($block['enabled'] ?? true) && !empty($example['success_message'])
+                && ($block['success_message'] ?? null) === $example['success_message']
+                ? 'form confirmation' : null,
+            default => null,
+        };
     }
 
     /**
