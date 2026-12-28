@@ -1,5 +1,5 @@
 // The owner chooses when to copy. No message is sent by the dashboard.
-for (const panel of document.querySelectorAll('.dashboard-order .order-support')) {
+for (const panel of document.querySelectorAll('.dashboard-order .order-support, .site-invoice .invoice-support')) {
     const button = panel.querySelector('button');
     const input = panel.querySelector('textarea');
     const notice = panel.querySelector('[role=status]');

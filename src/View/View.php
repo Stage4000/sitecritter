@@ -38,6 +38,9 @@ class View
                 'auth/forgot-password' => 'Reset password',
                 'auth/reset-password' => 'Choose a new password',
                 'customer/dashboard' => 'Dashboard',
+                'support/service' => 'Service overview',
+                'support/draft' => 'Edit draft',
+                'support/unavailable' => 'Unavailable during customer support',
                 'customer/catalog' => 'Plans',
                 'customer/profile' => 'Account settings',
                 'customer/signup-trial' => 'Website trial',
@@ -110,6 +113,9 @@ class View
             $layoutData['signup_plan_id'] = CatalogService::signupPlanId($data['signup_plan_id'] ?? null);
             $layoutData['staffSupportInbox'] = ($data['staffSupportInbox'] ?? false) === true;
             if (realpath($this->basePath) === dirname(__DIR__, 2) . '/views') {
+                if ($this->app->auth()->inCustomerSupport()) {
+                    $content = $this->renderFile('support/session-context', $shared) . $content;
+                }
                 return DefaultLayout::render(
                     $this->app,
                     $shared['authUser'],

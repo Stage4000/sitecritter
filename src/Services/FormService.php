@@ -660,7 +660,10 @@ class FormService
         );
         $statement->execute(['page_id' => $pageId, 'website_id' => $websiteId]);
         $page = $statement->fetch(PDO::FETCH_ASSOC);
-        if ($page !== false && isset(((array) $this->app->config('builder.release_bindings', []))[(int) $page['service_id']])) {
+        if ($page === false) {
+            return false;
+        }
+        if (BuilderService::usesCheckedReleases($this->app, (int) $page['service_id'])) {
             try {
                 $selected = (new BuilderRedirectPublication($this->app))->selected((int) $page['customer_id'], (int) $page['service_id']);
                 if ($selected === null) { return false; }
@@ -671,7 +674,7 @@ class FormService
             } catch (RuntimeException) { return false; }
             return false;
         }
-        return $page;
+        return BuilderService::needsReleaseReview($this->app, (int) $page['service_id']) ? false : $page;
     }
 
     private function lockPublishedWebsite(PDO $pdo, int $serviceId, int $websiteId, string $lock): bool

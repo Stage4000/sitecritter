@@ -45,7 +45,10 @@ export function supportRead(entry, request, origin) {
     }
     if (entry.view === 'customer/builder-support-widget' && entry.role === 'customer'
         && request.url() === origin + '/services/10/builder/support') {
-        return {user_id: 2, origin: null, choices: [], selected: 0, has_more: false};
+        return {
+            user_id: 2, service_id: 10, website_id: 20, version: 0, csrf: 'read-only-fixture',
+            origin: null, choices: [], selected: 0, configured: false, has_more: false,
+        };
     }
     return null;
 }

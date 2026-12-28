@@ -126,6 +126,7 @@ try {
                     });
                 }
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/store-quote-options.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-quote-options.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-catalog-publication.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/dashboard-order-progress.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/dashboard-order-progress.js') return route.fulfill({contentType:'text/javascript', body:readFileSync(resolve(root, 'public' + url.pathname))});

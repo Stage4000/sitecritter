@@ -24,6 +24,27 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
             $failedSteps[] = $index;
         }
     }
+    // Keep the newest records and anything needing attention in the initial view.
+    // Preserve the original keys so jump links still point to the right failed step.
+    $recordGroups = static function (array $records, ?callable $routine = null): array {
+        $visible = $more = [];
+        foreach ($records as $key => $record) {
+            if (count($visible) < 2 || ($routine !== null && !$routine($record))) {
+                $visible[$key] = $record;
+            } else {
+                $more[$key] = $record;
+            }
+        }
+        return $more ? [$visible, $more] : [$visible];
+    };
+    $moreRecords = static function (string $label, int $remaining, int $total): void {
+        ?>
+        <summary>
+            <span class="record-show">View more <?= e($label) ?></span><span class="record-hide">Show fewer <?= e($label) ?></span>
+            <span><span class="record-show"><?= $total - $remaining ?> of </span><?= $total ?> shown</span>
+        </summary>
+        <?php
+    };
     $failureNumber = 0;
 ?>
 <div class="container py-4 site-admin staff-service-record" data-service-record="<?= (int) $recordId ?>">
@@ -195,6 +216,116 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                     </div>
                 </div>
             </div>
+        </div>
+
+        <div class="service-record-group">
+            <div class="card table-card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3" id="service-events" tabindex="-1">Service events</h2>
+                    <?php if (!$service['events']): ?><p class="text-muted mb-0">No service events recorded.</p><?php endif; ?>
+                    <div class="vstack gap-3">
+                        <?php $groups = $recordGroups($service['events'], static fn ($event) => in_array($event['event_type'] ?? null, [
+                            'page_created', 'page_saved', 'page_draft_restored', 'website_published',
+                            'website_settings_updated', 'template_applied', 'email_service_provisioned',
+                        ], true)); ?>
+                        <?php foreach ($groups as $extra => $rows): ?>
+                            <?php if ($extra): ?>
+                                <details class="service-more">
+                                    <?php $moreRecords('events', count($rows), count($groups[0]) + count($rows)); ?>
+                                    <div class="vstack gap-3">
+                            <?php endif; ?>
+                            <?php foreach ($rows as $event): ?>
+                                <div class="border rounded p-3 bg-white">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <div class="fw-semibold"><?= e(ucfirst(str_replace('_', ' ', $event['event_type']))) ?></div>
+                                            <div class="small text-muted"><?= e(\App\Services\BackupActivityCopy::display((string) $event['event_type'], (string) $event['message'])) ?></div>
+                                        </div>
+                                        <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                            <?php if ($extra): ?></div></details><?php endif; ?>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3" id="provisioning-steps" tabindex="-1">Provisioning steps</h2>
+                    <div class="service-setup-context">
+                        <div>
+                            <a href="#service-readiness">Service #<?= (int) $recordId ?> · <?= e($service['name']) ?></a>
+                            <p><?= e($service['customer_name']) ?> · <?= e(ucfirst(str_replace('_', ' ', $service['status']))) ?></p>
+                        </div>
+                        <a data-service-back href="/admin/services">Back to services</a>
+                    </div>
+                    <div class="vstack gap-3">
+                        <?php if (empty($service['provisioning_steps'])): ?>
+                            <p class="text-muted mb-0">No provisioning step telemetry recorded yet.</p>
+                        <?php endif; ?>
+                        <?php $groups = $recordGroups($serviceSteps, static fn ($step) => ($step['status'] ?? null) === 'completed'); ?>
+                        <?php foreach ($groups as $extra => $rows): ?>
+                            <?php if ($extra): ?>
+                                <details class="service-more">
+                                    <?php $moreRecords('steps', count($rows), count($groups[0]) + count($rows)); ?>
+                                    <div class="vstack gap-3">
+                            <?php endif; ?>
+                            <?php foreach ($rows as $index => $step): ?>
+                                <?php
+                                // Never render persisted worker messages, arbitrary step keys or provider context.
+                                [$stepLabel, $nextCheck, $stepStatus] = \App\Services\ProvisioningStepPresentation::describe(
+                                    $step['step_key'] ?? null, $step['status'] ?? null
+                                );
+                                $jobId = \App\Services\CustomerSupportGrants::id($step['job_id'] ?? null);
+                                $stepServiceId = \App\Services\CustomerSupportGrants::id($step['service_id'] ?? null);
+                                if ($stepServiceId !== \App\Services\CustomerSupportGrants::id($service['id'] ?? null)) {
+                                    $jobId = null;
+                                }
+                                $linkedFailure = ($failedSteps[$failureNumber] ?? null) === $index;
+                                ?>
+                                <div class="border rounded p-3 bg-white"<?= $linkedFailure ? ' id="service-step-' . $index . '" tabindex="-1"' : '' ?>>
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <div>
+                                            <div class="fw-semibold"><?= e($stepLabel) ?></div>
+                                            <?php if ($stepStatus === 'Failed'): ?>
+                                                <p class="small text-muted mb-1"><?= e($nextCheck) ?></p>
+                                            <?php endif; ?>
+                                        </div>
+                                        <span class="<?= e(status_class(strtolower($stepStatus))) ?>"><?= e($stepStatus) ?></span>
+                                    </div>
+                                    <?php if ($jobId !== null && $stepServiceId !== null): ?>
+                                        <?php if ($fullAdminPanel): ?>
+                                            <a class="btn btn-outline-secondary mb-2" href="/admin/jobs/<?= $jobId ?>#provisioning-step-timeline">Review provisioning job #<?= $jobId ?></a>
+                                        <?php else: ?>
+                                            <p class="small mb-1">Provisioning job reference: #<?= $jobId ?></p>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                    <div class="small text-muted">
+                                        Started <?= e((string) $step['started_at']) ?>
+                                        <?php if (!empty($step['completed_at'])): ?>
+                                            / completed <?= e((string) $step['completed_at']) ?>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if ($linkedFailure): ?>
+                                        <?php $failureNumber++; ?>
+                                        <div class="service-step-return">
+                                            <span>Failure <?= $failureNumber ?> of <?= count($failedSteps) ?></span>
+                                            <?php if (isset($failedSteps[$failureNumber])): ?>
+                                                <a href="#service-step-<?= $failedSteps[$failureNumber] ?>">Next failed step</a>
+                                            <?php else: ?>
+                                                <a href="#service-sections">Back to service sections</a>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+                            <?php if ($extra): ?></div></details><?php endif; ?>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
 
             <div class="card table-card mt-4">
                 <div class="card-body">
@@ -216,95 +347,6 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="service-record-group">
-            <div class="card table-card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3" id="service-events" tabindex="-1">Service events</h2>
-                    <?php if (!$service['events']): ?><p class="text-muted mb-0">No service events recorded.</p><?php endif; ?>
-                    <div class="vstack gap-3">
-                        <?php foreach ($service['events'] as $event): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <div class="fw-semibold"><?= e(ucfirst(str_replace('_', ' ', $event['event_type']))) ?></div>
-                                        <div class="small text-muted"><?= e(\App\Services\BackupActivityCopy::display((string) $event['event_type'], (string) $event['message'])) ?></div>
-                                    </div>
-                                    <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card table-card mt-4">
-                <div class="card-body">
-                    <h2 class="h5 mb-3" id="provisioning-steps" tabindex="-1">Provisioning steps</h2>
-                    <div class="service-setup-context">
-                        <div>
-                            <a href="#service-readiness">Service #<?= (int) $recordId ?> · <?= e($service['name']) ?></a>
-                            <p><?= e($service['customer_name']) ?> · <?= e(ucfirst(str_replace('_', ' ', $service['status']))) ?></p>
-                        </div>
-                        <a data-service-back href="/admin/services">Back to services</a>
-                    </div>
-                    <div class="vstack gap-3">
-                        <?php if (empty($service['provisioning_steps'])): ?>
-                            <p class="text-muted mb-0">No provisioning step telemetry recorded yet.</p>
-                        <?php endif; ?>
-                        <?php foreach ($serviceSteps as $index => $step): ?>
-                            <?php
-                            // Never render persisted worker messages, arbitrary step keys or provider context.
-                            [$stepLabel, $nextCheck, $stepStatus] = \App\Services\ProvisioningStepPresentation::describe(
-                                $step['step_key'] ?? null, $step['status'] ?? null
-                            );
-                            $jobId = \App\Services\CustomerSupportGrants::id($step['job_id'] ?? null);
-                            $stepServiceId = \App\Services\CustomerSupportGrants::id($step['service_id'] ?? null);
-                            if ($stepServiceId !== \App\Services\CustomerSupportGrants::id($service['id'] ?? null)) {
-                                $jobId = null;
-                            }
-                            $linkedFailure = ($failedSteps[$failureNumber] ?? null) === $index;
-                            ?>
-                            <div class="border rounded p-3 bg-white"<?= $linkedFailure ? ' id="service-step-' . $index . '" tabindex="-1"' : '' ?>>
-                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($stepLabel) ?></div>
-                                        <?php if ($stepStatus === 'Failed'): ?>
-                                            <p class="small text-muted mb-1"><?= e($nextCheck) ?></p>
-                                        <?php endif; ?>
-                                    </div>
-                                    <span class="<?= e(status_class(strtolower($stepStatus))) ?>"><?= e($stepStatus) ?></span>
-                                </div>
-                                <?php if ($jobId !== null && $stepServiceId !== null): ?>
-                                    <?php if ($fullAdminPanel): ?>
-                                        <a class="btn btn-outline-secondary mb-2" href="/admin/jobs/<?= $jobId ?>#provisioning-step-timeline">Review provisioning job #<?= $jobId ?></a>
-                                    <?php else: ?>
-                                        <p class="small mb-1">Provisioning job reference: #<?= $jobId ?></p>
-                                    <?php endif; ?>
-                                <?php endif; ?>
-                                <div class="small text-muted">
-                                    Started <?= e((string) $step['started_at']) ?>
-                                    <?php if (!empty($step['completed_at'])): ?>
-                                        / completed <?= e((string) $step['completed_at']) ?>
-                                    <?php endif; ?>
-                                </div>
-                                <?php if ($linkedFailure): ?>
-                                    <?php $failureNumber++; ?>
-                                    <div class="service-step-return">
-                                        <span>Failure <?= $failureNumber ?> of <?= count($failedSteps) ?></span>
-                                        <?php if (isset($failedSteps[$failureNumber])): ?>
-                                            <a href="#service-step-<?= $failedSteps[$failureNumber] ?>">Next failed step</a>
-                                        <?php else: ?>
-                                            <a href="#service-sections">Back to service sections</a>
-                                        <?php endif; ?>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>
@@ -505,24 +547,33 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                         <?php if (empty($service['website']) || empty($service['website']['recent_submissions'])): ?>
                             <p class="text-muted mb-0">No form submissions recorded.</p>
                         <?php endif; ?>
-                        <?php foreach (($service['website']['recent_submissions'] ?? []) as $submission): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($submission['submitted_name']) ?></div>
-                                        <div class="small text-muted"><?= e($submission['submitted_email']) ?><?php if ($submission['submitted_phone']): ?> / <?= e($submission['submitted_phone']) ?><?php endif; ?></div>
+                        <?php $groups = $recordGroups(($service['website']['recent_submissions'] ?? [])); ?>
+                        <?php foreach ($groups as $extra => $rows): ?>
+                            <?php if ($extra): ?>
+                                <details class="service-more">
+                                    <?php $moreRecords('submissions', count($rows), count($groups[0]) + count($rows)); ?>
+                                    <div class="vstack gap-3">
+                            <?php endif; ?>
+                            <?php foreach ($rows as $submission): ?>
+                                <div class="border rounded p-3 bg-white">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <div class="fw-semibold"><?= e($submission['submitted_name']) ?></div>
+                                            <div class="small text-muted"><?= e($submission['submitted_email']) ?><?php if ($submission['submitted_phone']): ?> / <?= e($submission['submitted_phone']) ?><?php endif; ?></div>
+                                        </div>
+                                        <div class="small text-muted"><?= e((string) $submission['created_at']) ?></div>
                                     </div>
-                                    <div class="small text-muted"><?= e((string) $submission['created_at']) ?></div>
+                                    <div class="small text-muted mb-2">Page <?= e($submission['page_title']) ?></div>
+                                    <?php if (isset($submission['choice_question'], $submission['choice_answer'])): ?>
+                                        <dl class="small mb-2 text-break">
+                                            <dt dir="auto"><?= e($submission['choice_question']) ?></dt>
+                                            <dd dir="auto"><?= e($submission['choice_answer']) ?></dd>
+                                        </dl>
+                                    <?php endif; ?>
+                                    <div class="small"><?= nl2br(e($submission['submitted_message'])) ?></div>
                                 </div>
-                                <div class="small text-muted mb-2">Page <?= e($submission['page_title']) ?></div>
-                                <?php if (isset($submission['choice_question'], $submission['choice_answer'])): ?>
-                                    <dl class="small mb-2 text-break">
-                                        <dt dir="auto"><?= e($submission['choice_question']) ?></dt>
-                                        <dd dir="auto"><?= e($submission['choice_answer']) ?></dd>
-                                    </dl>
-                                <?php endif; ?>
-                                <div class="small"><?= nl2br(e($submission['submitted_message'])) ?></div>
-                            </div>
+                            <?php endforeach; ?>
+                            <?php if ($extra): ?></div></details><?php endif; ?>
                         <?php endforeach; ?>
                     </div>
                 </div>
@@ -575,11 +626,20 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                         <?php if (!$service['mail_forwarders']): ?>
                             <p class="text-muted mb-0">No forwarders configured.</p>
                         <?php endif; ?>
-                        <?php foreach ($service['mail_forwarders'] as $forwarder): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="fw-semibold"><?= e($forwarder['source_address']) ?></div>
-                                <div class="small text-muted">Destination <?= e($forwarder['destination_address']) ?></div>
-                            </div>
+                        <?php $groups = $recordGroups($service['mail_forwarders']); ?>
+                        <?php foreach ($groups as $extra => $rows): ?>
+                            <?php if ($extra): ?>
+                                <details class="service-more">
+                                    <?php $moreRecords('forwarders', count($rows), count($groups[0]) + count($rows)); ?>
+                                    <div class="vstack gap-3">
+                            <?php endif; ?>
+                            <?php foreach ($rows as $forwarder): ?>
+                                <div class="border rounded p-3 bg-white">
+                                    <div class="fw-semibold"><?= e($forwarder['source_address']) ?></div>
+                                    <div class="small text-muted">Destination <?= e($forwarder['destination_address']) ?></div>
+                                </div>
+                            <?php endforeach; ?>
+                            <?php if ($extra): ?></div></details><?php endif; ?>
                         <?php endforeach; ?>
                     </div>
                 </div>
@@ -592,23 +652,34 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                         <?php if (empty($service['website']) || empty($service['website']['import_jobs'])): ?>
                             <p class="text-muted mb-0">No import jobs recorded.</p>
                         <?php endif; ?>
-                        <?php foreach (($service['website']['import_jobs'] ?? []) as $job): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($job['original_filename']) ?></div>
-                                        <div class="small text-muted">Stage <?= e($job['stage']) ?></div>
+                        <?php $groups = $recordGroups(($service['website']['import_jobs'] ?? []), static fn ($job) =>
+                            ($job['status'] ?? null) === 'completed' && empty($job['last_error'])
+                            && empty($job['report']['unsupported_or_missing'])); ?>
+                        <?php foreach ($groups as $extra => $rows): ?>
+                            <?php if ($extra): ?>
+                                <details class="service-more">
+                                    <?php $moreRecords('imports', count($rows), count($groups[0]) + count($rows)); ?>
+                                    <div class="vstack gap-3">
+                            <?php endif; ?>
+                            <?php foreach ($rows as $job): ?>
+                                <div class="border rounded p-3 bg-white">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <div class="fw-semibold"><?= e($job['original_filename']) ?></div>
+                                            <div class="small text-muted">Stage <?= e($job['stage']) ?></div>
+                                        </div>
+                                        <span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span>
                                     </div>
-                                    <span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span>
+                                    <div class="small text-muted mb-2">Imported pages <?= e((string) $job['imported_pages']) ?></div>
+                                    <?php if (!empty($job['report']['unsupported_or_missing'])): ?>
+                                        <div class="small text-muted mb-2">Unsupported: <?= e(implode('; ', $job['report']['unsupported_or_missing'])) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($job['last_error']): ?>
+                                        <div class="small text-danger"><?= e($job['last_error']) ?></div>
+                                    <?php endif; ?>
                                 </div>
-                                <div class="small text-muted mb-2">Imported pages <?= e((string) $job['imported_pages']) ?></div>
-                                <?php if (!empty($job['report']['unsupported_or_missing'])): ?>
-                                    <div class="small text-muted mb-2">Unsupported: <?= e(implode('; ', $job['report']['unsupported_or_missing'])) ?></div>
-                                <?php endif; ?>
-                                <?php if ($job['last_error']): ?>
-                                    <div class="small text-danger"><?= e($job['last_error']) ?></div>
-                                <?php endif; ?>
-                            </div>
+                            <?php endforeach; ?>
+                            <?php if ($extra): ?></div></details><?php endif; ?>
                         <?php endforeach; ?>
                     </div>
                 </div>

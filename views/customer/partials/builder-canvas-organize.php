@@ -9,14 +9,25 @@
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><path d="M6 6l12 12M6 18 18 6"/></svg>
             </button>
         </header>
-        <p class="visually-hidden" id="organize-help">Choose blocks in page order. Use Shift to select a range. Changes stay here until you apply them.</p>
+        <p class="visually-hidden" id="organize-help">Choose blocks in page order. Use Shift to select a range. Move a checked group or a single unchecked block with Alt and an arrow, Home or End. Changes stay here until you apply them.</p>
         <div class="organize-work">
             <section class="organize-sidebar" aria-label="Blocks in page order">
                 <div class="organize-summary">
                     <label><input type="checkbox" data-organize-all aria-label="Select all blocks"><span data-organize-count role="status"></span></label>
                     <button type="button" data-organize-clear disabled>Clear</button>
+                    <span data-organize-placement aria-hidden="true" hidden></span>
                 </div>
+                <template data-organize-handle>
+                    <div data-organize-grip aria-hidden="true" title="Drag to move. Use Alt + ↑ or ↓ on a checkbox.">
+                        <svg width="20" height="22" viewBox="0 0 20 22" fill="currentColor">
+                            <circle cx="7" cy="5" r="1.6"/><circle cx="13" cy="5" r="1.6"/>
+                            <circle cx="7" cy="11" r="1.6"/><circle cx="13" cy="11" r="1.6"/>
+                            <circle cx="7" cy="17" r="1.6"/><circle cx="13" cy="17" r="1.6"/>
+                        </svg>
+                    </div>
+                </template>
                 <ol data-organize-list></ol>
+                <span class="visually-hidden" data-organize-announcement role="status"></span>
                 <div class="organize-actions">
                     <div class="organize-position">
                         <select data-organize-target aria-label="Move selected blocks to"></select>
@@ -40,9 +51,13 @@
         <footer class="organize-footer">
             <div role="status"><strong data-organize-summary></strong><p data-organize-note></p></div>
             <button type="button" data-organize-retry class="studio-button" hidden>Retry preview</button>
-            <button type="button" data-organize-undo class="studio-button" disabled>
+            <button type="button" data-organize-undo class="studio-button" title="Undo (Ctrl or ⌘ + Z)" aria-label="Undo" disabled>
                 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 4-5 5 5 5M3 9h12a6 6 0 1 1 0 12h-5"/></svg>
-                Undo
+                <span>Undo</span>
+            </button>
+            <button type="button" data-organize-redo class="studio-button" title="Redo (Ctrl or ⌘ + Shift + Z)" aria-label="Redo" disabled>
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="m16 4 5 5-5 5M21 9H9a6 6 0 1 0 0 12h5"/></svg>
+                <span>Redo</span>
             </button>
             <button type="button" data-organize-apply class="studio-button studio-primary" disabled>Apply changes</button>
         </footer>
