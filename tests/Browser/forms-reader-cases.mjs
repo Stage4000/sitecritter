@@ -125,6 +125,83 @@ export function registerReaderCases({test, environment, startFixture, checkWidth
         });
     }
 
+    async function resizeReader(page, width) {
+        await page.evaluate(() => {
+            window.readerBreakpoint = new Promise(resolve => {
+                matchMedia('(max-width: 47rem)').addEventListener('change', () => requestAnimationFrame(resolve), {once:true});
+            });
+        });
+        await page.setViewportSize({width, height:900});
+        await page.evaluate(() => window.readerBreakpoint);
+    }
+
+    test('Inbox reader preserves a focused message choice when the desktop becomes compact', async t => {
+        const {page, fixture, unexpected} = await environment(t, {width:1200, javascript:true});
+        const initial = await fixture({...list, seedInbox:true});
+        const requests = [];
+        page.on('request', req => {
+            if (req.headers().accept === type) requests.push(req.url());
+            assert.notEqual(req.method(), 'POST');
+        });
+        await page.goto(inbox+'?organize=1');
+        const dialog = reader(page);
+        await open(page,27).press('Enter');
+        await loaded(dialog,'Sample visitor 27');
+        await dialog.locator('[data-select]').check();
+        const choices = dialog.locator('#reader-list button');
+        const next = choices.nth(1);
+        await choices.first().press('ArrowDown');
+        assert.equal(await next.evaluate(el => el === document.activeElement), true);
+        await resizeReader(page, 390);
+        assert.equal(await dialog.locator('[data-list]').getAttribute('aria-expanded'), 'true');
+        assert.equal(await next.evaluate(el => el === document.activeElement), true);
+        assert.equal(await dialog.locator('.reader-pane').isHidden(), true);
+        assert.equal(await dialog.locator('[data-position]').textContent(), '1 of 25');
+        assert.deepEqual(requests, [inbox+'/27?organize=1']);
+        await page.keyboard.press('Enter');
+        await loaded(dialog,'Sample visitor 26');
+        assert.equal(await dialog.locator('[data-select]').isChecked(), false);
+        assert.deepEqual(requests, [27,26].map(id => inbox+'/'+id+'?organize=1'));
+        await press(dialog, 'View selection (1)');
+        await dialog.getByRole('heading',{name:'1 message selected'}).waitFor();
+        assert.deepEqual(await dialog.locator('form input[name="selection[]"]').evaluateAll(nodes => nodes.map(node => node.value)), ['27:0']);
+        assert.deepEqual((await fixture(list)).state,initial.state);
+        await checkFit(dialog);
+        assert.deepEqual(unexpected, []);
+    });
+
+    test('Inbox reader replaces a hidden compact list toggle without moving an active confirmation', async t => {
+        const {page, fixture, unexpected} = await environment(t, {width:390, javascript:true});
+        const initial = await fixture({...list, seedInbox:true});
+        const requests = [];
+        page.on('request', req => {
+            if (req.headers().accept === type) requests.push(req.url());
+            assert.notEqual(req.method(), 'POST');
+        });
+        await page.goto(inbox+'?organize=1');
+        const dialog = reader(page);
+        await open(page,27).press('Enter');
+        await loaded(dialog,'Sample visitor 27');
+        const toggle = dialog.locator('[data-list]');
+        await toggle.focus();
+        await resizeReader(page,1200);
+        assert.equal(await toggle.isHidden(), true);
+        assert.equal(await dialog.locator('#reader-list [aria-current]').evaluate(el => el === document.activeElement), true);
+        await loaded(dialog,'Sample visitor 27');
+        await dialog.locator('[data-select]').check();
+        await press(dialog, 'View selection (1)');
+        const heading = dialog.getByRole('heading',{name:'1 message selected'});
+        await heading.waitFor();
+        assert.equal(await heading.evaluate(el => el === document.activeElement), true);
+        await resizeReader(page,390);
+        assert.equal(await heading.evaluate(el => el === document.activeElement), true);
+        assert.deepEqual(await dialog.locator('form input[name="selection[]"]').evaluateAll(nodes => nodes.map(node => node.value)), ['27:0']);
+        assert.deepEqual(requests, [inbox+'/27?organize=1']);
+        assert.deepEqual((await fixture(list)).state,initial.state);
+        await checkFit(dialog);
+        assert.deepEqual(unexpected, []);
+    });
+
     test('Inbox reader encodes one address and never turns visitor text into mail headers', async t => {
         const {page, fixture, unexpected} = await environment(t, {width:390, javascript:true});
         const addresses = {

@@ -102,7 +102,8 @@ return [
                         public function __construct() {}
                         public function forCustomer(int $customerId, int $serviceId): ?array {
                             return $customerId === 1 && $serviceId === 10
-                                ? ['id'=>10,'backups'=>[['id'=>41,'status'=>'completed','storage_path'=>'/private/not-opened']],
+                                ? ['id'=>10,'backups'=>[['id'=>41,'status'=>'completed','storage_path'=>'/private/not-opened',
+                                        'created_at'=>'2026-12-07 10:00:00','completed_at'=>'2026-12-07 10:25:01']],
                                     'backup_restores'=>[['id'=>7,'backup_id'=>41,'status'=>'failed',
                                         'created_at'=>'2026-12-07 12:00:00','completed_at'=>'2026-12-07 12:12:01',
                                         'last_error'=>'secret path /private/restore','target'=>'private-host.example'],
@@ -124,6 +125,8 @@ return [
             test_assert_same('private, no-store, max-age=0',$read($owned,'headers')['Cache-Control']);
             test_assert_same('attachment; filename="sitecritter-backup-41.txt"',$read($owned,'headers')['Content-Disposition']);
             test_assert_true(!str_contains($read($owned,'body'),'/private/'));
+            test_assert_true(str_contains($read($owned,'body'),'Recorded: 2026-12-07 10:00:00 UTC'));
+            test_assert_true(str_contains($read($owned,'body'),'Completed: 2026-12-07 10:25:01 UTC'));
             foreach ([[$request(11,'41'),404],[$request(10,'42'),404],[$request(10,['41']),404]] as [$response,$code]) {
                 test_assert_same($code,$read($response,'status'));
             }

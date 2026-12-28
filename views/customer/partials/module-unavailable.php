@@ -5,7 +5,17 @@ $recoveryStatus = $responseStatus ?? $status ?? ((!empty($temporary) || !empty($
 $recoveryTemporary = $recoveryStatus >= 500;
 $recoveryRestricted = $recoveryStatus === 403;
 ?>
-<section class="site-workspace py-4" id="<?= e($moduleRecovery['id']) ?>" aria-labelledby="<?= e($moduleRecovery['id']) ?>-heading">
+<style>
+.module-recovery { container: module-recovery / inline-size; }
+@container module-recovery (max-width: 14rem) {
+    .module-recovery > .card { padding-inline: .5rem !important; }
+    .module-recovery .btn { padding-inline: .5rem; }
+}
+@media (max-width: 575.98px) {
+    .site-product-panel #sitecritter-app-main > .module-recovery { width: min(100%, max(calc(100% - 2.5rem), 9.5rem)); }
+}
+</style>
+<section class="site-workspace module-recovery py-4" id="<?= e($moduleRecovery['id']) ?>" aria-labelledby="<?= e($moduleRecovery['id']) ?>-heading">
     <div class="card p-4 p-md-5">
         <p class="text-muted small fw-semibold mb-2"><?= $recoveryTemporary ? 'Temporarily unavailable' : 'Access unavailable' ?></p>
         <h1 class="h2 mb-3" id="<?= e($moduleRecovery['id']) ?>-heading"><?= e($moduleRecovery['title']) ?></h1>

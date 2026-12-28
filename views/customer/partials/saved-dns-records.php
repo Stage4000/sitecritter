@@ -1,3 +1,23 @@
+<style>
+/* The saved DNS disclosure shares space with the service navigation even on
+   desktop. Reclaim nested gutters only when that actual space is constrained. */
+.site-service-tasks:has(> .site-saved-dns-task) { container: service-task-column / inline-size; }
+@container service-task-column (max-width: 14rem) {
+    .site-service-tasks > .site-saved-dns-task { padding-inline: .3rem; }
+    .site-service-tasks > .site-saved-dns-task > summary { padding-inline: .45rem; }
+    .site-saved-dns-task #dns-records > .card-body { padding-inline: .25rem; }
+    .site-product-panel .site-saved-dns-task .site-dns-help { padding-inline: .25rem; }
+    .site-saved-dns-task [data-dns-copy-list] > li.p-3 { padding-inline: .25rem !important; }
+    .site-saved-dns-task [aria-label="Filter saved DNS records"] label { flex-basis: 100%; }
+    .site-saved-dns-task [aria-label="Filter saved DNS records"] :is(input, select) { width: 100% !important; }
+    .site-saved-dns-task [aria-label="Filter saved DNS records"] select {
+        padding-inline: .35rem 1.25rem;
+        background-position: right .35rem center;
+    }
+    .site-product-panel .site-saved-dns-task .btn { padding-inline: .25rem; }
+    .site-saved-dns-task :is(.site-link, .site-task-secondary) { max-inline-size: 100%; }
+}
+</style>
 <?php $savedDnsFilter = $dnsRecordFilter ?? \App\Services\SavedDnsRecordFilter::apply($service['dns_records'], null); ?>
 <?php if (!$service['dns_records']): ?>
     <p class="text-muted mb-0"><?= $parentId > 0 ? 'No DNS records are listed for the linked website yet.' : 'No DNS records generated yet.' ?></p>
@@ -37,7 +57,11 @@
             <span class="small text-muted d-block">For review or migration planning, not a live-zone backup or an import file. Spreadsheet-safe CSV fields may start with an apostrophe; JSON keeps the original values.</span>
         </p>
     <?php endif; ?>
-    <p class="small text-muted">Showing <?= count($savedDnsFilter['records']) ?> of <?= count($service['dns_records']) ?> saved records.</p>
+    <p class="small text-muted">Showing <?= count($savedDnsFilter['records']) ?> of <?= count($service['dns_records']) ?> saved records.
+        <?php if ($savedDnsFilter['zone'] !== '' && $savedDnsFilter['notice'] === ''): ?>
+            <span class="d-block text-break">Applied zone: <?= e($savedDnsFilter['zone']) ?></span>
+        <?php endif; ?>
+    </p>
     <?php if (!$savedDnsFilter['records']): ?>
         <p class="small text-muted" role="status">No saved DNS records match these filters.</p>
         <?php if ($savedDnsFilter['host'] !== '' && $savedDnsFilter['notice'] === ''
@@ -49,10 +73,17 @@
                 to keep your other filters.</p>
         <?php endif; ?>
     <?php endif; ?>
-    <p class="small text-muted" role="status" data-dns-copy-status hidden></p>
+    <p class="small text-muted text-break" role="status" data-dns-copy-status hidden></p>
     <ul class="vstack gap-3 list-unstyled mb-0" aria-label="Saved DNS records" role="list" data-dns-copy-list>
-        <?php foreach ($savedDnsFilter['records'] as $record): ?>
-            <li class="border rounded p-3 bg-white">
+        <?php
+        $recordNumber = 0;
+        foreach ($savedDnsFilter['records'] as $record):
+            $recordNumber++;
+            $copyContext = $record['type'] . ' ' . $record['host'] . ' in zone ' . $record['zone_name']
+                . ' (shown record ' . $recordNumber . ' of ' . count($savedDnsFilter['records']) . ')';
+        ?>
+            <li class="border rounded p-3 bg-body text-body" data-dns-record-context="<?= e($copyContext) ?>">
+                <p class="small text-muted mb-2">Shown record <?= $recordNumber ?> of <?= count($savedDnsFilter['records']) ?></p>
                 <dl class="row g-2 mb-0">
                     <div class="col-12 col-sm-8">
                         <dt>Zone</dt>
@@ -66,18 +97,18 @@
                         <dt>Host</dt>
                         <dd class="mb-0" data-dns-copy-field>
                             <code class="text-break" style="white-space:pre-wrap" tabindex="-1"><?= e($record['host']) ?></code>
-                            <button class="btn btn-outline-secondary btn-sm d-inline-block mw-100 text-break ms-2" type="button" style="min-height:44px"
+                            <button class="btn btn-outline-secondary btn-sm mw-100 text-break ms-2" type="button" style="min-height:44px"
                                     data-dns-copy="host" data-dns-value="<?= e(json_encode($record['host'], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)) ?>"
-                                    aria-label="Copy DNS host for <?= e($record['type']) ?> <?= e($record['host']) ?>" hidden>Copy host</button>
+                                    aria-label="Copy DNS host for <?= e($copyContext) ?>" hidden>Copy host</button>
                         </dd>
                     </div>
                     <div class="col-12">
                         <dt>Value</dt>
                         <dd class="mb-0" data-dns-copy-field>
                             <code class="text-break" style="white-space:pre-wrap" tabindex="-1"><?= e($record['value']) ?></code>
-                            <button class="btn btn-outline-secondary btn-sm d-inline-block mw-100 text-break ms-2" type="button" style="min-height:44px"
+                            <button class="btn btn-outline-secondary btn-sm mw-100 text-break ms-2" type="button" style="min-height:44px"
                                     data-dns-copy="value" data-dns-value="<?= e(json_encode($record['value'], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)) ?>"
-                                    aria-label="Copy DNS value for <?= e($record['type']) ?> <?= e($record['host']) ?>" hidden>Copy value</button>
+                                    aria-label="Copy DNS value for <?= e($copyContext) ?>" hidden>Copy value</button>
                         </dd>
                     </div>
                     <?php if (isset($record['ttl'])): ?>

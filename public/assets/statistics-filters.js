@@ -93,7 +93,9 @@
     const table = document.getElementById('statistics-traffic-table');
     if (table) {
         const reveal = () => { table.open = true; };
-        if (location.hash !== '#' + table.id) table.open = false;
+        // The native table may already be in use when this enhancement
+        // arrives. Do not close a disclosure containing the current focus.
+        if (location.hash !== '#' + table.id && !table.contains(document.activeElement)) table.open = false;
         for (const link of document.querySelectorAll('a[href="#statistics-traffic-table"]')) {
             link.addEventListener('click', reveal);
         }

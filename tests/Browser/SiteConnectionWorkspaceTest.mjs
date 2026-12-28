@@ -210,6 +210,23 @@ test('exact stored failure stays readable without JavaScript after a later check
     assert.equal(await advice.getAttribute('href'),'/services/10/connection#connection-file-instructions');
     assert.equal(await page.getByRole('article',{name:'Saved connection check #'+id}).locator('form').count(),0);
     assert.equal(await page.getByRole('link',{name:'Back to launch checklist'}).getAttribute('href'),'/services/10#site-health');
+    const savedSummary=page.getByRole('link',{name:'Download summary for check #'+id,exact:true});
+    assert.equal(await savedSummary.getAttribute('href'),path+'?summary_check='+id);
+    const [downloaded]=await Promise.all([page.waitForEvent('download'),activate(page,savedSummary)]);
+    assert.equal(downloaded.url(),origin+path+'?summary_check='+id);
+    const savedText=readFileSync(await downloaded.path(),'utf8');
+    assert.match(savedText,/Verification file: Needs attention/);
+    assert.doesNotMatch(savedText,/Verification file: Passed/);
+    assert.match(savedText,/Saved observation only/);
+    assert.equal(requests.filter(r=>r.method==='POST').length,before);
+    assert.equal((await call({op:'state'})).calls,2);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await page.emulateMedia({forcedColors:'active'});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'saved evidence fits a narrow enlarged high-contrast screen');
+    assert.ok((await savedSummary.boundingBox()).height>=44);
+    assert.match(await results.locator('dd').nth(2).innerText(),/Needs attention/);
+    await page.emulateMedia({forcedColors:'none'});
+    await page.evaluate(()=>document.documentElement.style.fontSize='');
     await capture('saved-record-at-phone-width');
     const current=page.getByRole('link',{name:'Open current website connection'});
     await Promise.all([page.waitForURL(origin+path),activate(page,current)]);
@@ -729,4 +746,81 @@ test('current verification history explains missing and changed-address files wi
     assert.equal((await call({op:'state'})).calls,1);
     assert.equal(requests.filter(x=>x.method==='POST').length,posts);
     assert.ok(requests.slice(-3).every(x=>x.method==='GET'&&x.path===path));
+});
+
+for(const [width,scale,theme,js] of [[320,'200%','dark',false],[390,'200%','light',true],[768,'200%','dark',false],[1280,'200%','light',true],[320,'100%','light',false],[390,'100%','dark',true],[1440,'100%','light',false]])test('Connection setup and recorded results keep ordinary words readable at '+width+'px '+scale,{timeout:45000},async t=>{
+ const e=await environment(t,width,theme,js),{page,call,origin,requests}=e;
+ await page.goto(origin+path);
+ const measured=[];
+ const measure=async state=>{
+  await page.evaluate(scale=>document.documentElement.style.setProperty('font-size',scale,'important'),scale);
+  await page.evaluate(()=>document.fonts.ready);
+  const result=await page.locator('.site-connection').evaluate(root=>{
+   const fragments=[],clipped=[],controls=[];
+   const visit=root.querySelectorAll('.site-module-header,.connection-panel');
+   for(const card of visit){
+    if(!card.checkVisibility())continue;
+    const box=card.getBoundingClientRect(),style=getComputedStyle(card),capacity=card.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd);
+    const walk=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+    while(walk.nextNode()){
+     const node=walk.currentNode,el=node.parentElement;
+     if(!el?.closest('h1,h2,h3,p,a,label,button,summary,dt,.connection-state')||!el.checkVisibility()||el.closest('[hidden],script,style,svg,code,time,.visually-hidden'))continue;
+     for(const word of node.textContent.matchAll(/[A-Za-z]+/g)){
+      const token=node.textContent.slice(0,word.index).match(/\S*$/)[0]+node.textContent.slice(word.index).match(/^\S*/)[0];
+      if(token.includes('.')&&/\.[A-Za-z]{2,}/.test(token))continue;
+      const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0),wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+      if(rects.length>1&&wordWidth<=innerWidth-32)fragments.push({word:word[0],lines:rects.length,wordWidth,capacity,owner:el.id||el.className||el.tagName});
+      if(rects.some(r=>r.left<box.left-1||r.right>box.right+1||r.left<0||r.right>innerWidth))clipped.push({word:word[0],owner:el.id||el.className||el.tagName});
+     }
+    }
+    for(const el of card.querySelectorAll('button')){
+     if(!el.checkVisibility())continue;
+     const rect=el.getBoundingClientRect();
+     if(rect.width<24||rect.height<44||rect.left<box.left-1||rect.right>box.right+1)controls.push({control:el.textContent.trim(),w:rect.width,h:rect.height});
+    }
+   }
+   const file=root.querySelector('#connection-file-instructions'),fileHeading=file.querySelector('h2'),result=root.querySelector('.connection-result'),jump=root.querySelector('.connection-jump');
+   return {fragments,clipped,controls,viewport:innerWidth,rootFont:parseFloat(getComputedStyle(document.documentElement).fontSize),
+    fileHeadingFont:parseFloat(getComputedStyle(fileHeading).fontSize),panelPadding:parseFloat(getComputedStyle(file).paddingInlineStart),
+    resultPadding:result?parseFloat(getComputedStyle(result).paddingInlineStart):null,
+    jumpArrow:jump?jump.querySelector('span[aria-hidden=true]')?.textContent:null,
+    jumpFont:jump?parseFloat(getComputedStyle(jump).fontSize):null};
+  });
+  measured.push({state,...result});
+ };
+ await measure('initial');
+ assert.equal((await call({op:'state'})).calls,0);
+ await activate(page,page.getByRole('button',{name:'Prepare verification file',exact:true}));
+ await waitNotice(page,'Verification file prepared.');
+ await measure('prepared');
+ const download=page.getByRole('link',{name:'Download verification file',exact:true});
+ assert.match(await download.getAttribute('href'),/\/connection\/challenge\/[a-f0-9]{32}/);
+ await activate(page,page.getByRole('button',{name:'Run check',exact:true}));
+ await waitNotice(page,'Connection check recorded.');
+ const latest=page.getByRole('region',{name:'Latest recorded check',exact:true});
+ await latest.getByText('Passed',{exact:true}).first().waitFor();
+ await measure('recorded');
+ assert.equal(await latest.getByText('Passed',{exact:true}).count(),3);
+ assert.equal(await latest.getByRole('link',{name:'Open checked website (new tab)',exact:true}).getAttribute('href'),'https://example.com/');
+ assert.equal((await call({op:'state'})).calls,1);
+ assert.equal(requests.filter(r=>r.method==='POST').length,2);
+ for(const result of measured){
+  assert.deepEqual(result.fragments,[],'Ordinary connection words should not fragment: '+JSON.stringify(measured));
+  assert.deepEqual(result.clipped,[],'No clipped connection wording: '+JSON.stringify(measured));
+  assert.deepEqual(result.controls,[],'Native controls stay contained: '+JSON.stringify(measured));
+  assert.ok(Math.abs(result.fileHeadingFont-1.25*result.rootFont)<.1);
+  const normalPad=width<=420?Math.min(result.rootFont,Math.max(10,width*.04)):Math.min(1.5*result.rootFont,Math.max(.85*result.rootFont,width*.021));
+  if(width===320&&scale==='200%'){
+   assert.ok(result.panelPadding<normalPad);
+   if(result.resultPadding!==null)assert.ok(result.resultPadding<.75*result.rootFont);
+  }else{
+   assert.ok(Math.abs(result.panelPadding-normalPad)<.1);
+   if(result.resultPadding!==null)assert.ok(result.resultPadding>=.75*result.rootFont);
+  }
+  if(result.jumpArrow!==null){
+   assert.equal(result.jumpArrow,'↓');
+   assert.ok(Math.abs(result.jumpFont-result.rootFont)<.1);
+  }
+ }
 });

@@ -23,11 +23,14 @@
     };
     editor.addEventListener('input', edited);
     editor.addEventListener('change', edited);
-    if (!savePaused) editor.addEventListener('submit', () => { changed = false; });
+    if (!savePaused) editor.addEventListener('submit', event => {
+        if (!event?.defaultPrevented) changed = false;
+    });
     window.addEventListener('pageshow', () => {
         // History can restore field values without input/change events, including
         // a cached document whose submit handler previously released the guard.
-        if (!changed && controls.some((control, index) => control.value !== originalValues[index])) {
+        if (!changed && (editor.dataset.sectionChanges === 'true'
+            || controls.some((control, index) => control.value !== originalValues[index]))) {
             changed = true;
             if (status) status.textContent = 'This page contains restored edits. Check the latest saved draft before saving again.';
         }
@@ -44,12 +47,13 @@
         const status = document.getElementById('article-save-status'), feedback = form.querySelector('[data-article-feedback]');
         const message = feedback?.querySelector('[data-article-message]'), recovery = feedback?.querySelector('[data-article-recovery]');
         const buttons = [...form.querySelectorAll('button[type=submit]')];
+        const primary = form.querySelector('.article-actions > button[type=submit]');
         const discard = form.querySelector('[data-article-discard]'), discardHelp = form.querySelector('[data-article-discard-help]');
         const copyLink = form.querySelector('[data-article-copy-link]');
         const validRevision = value => typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value);
         if (!/^[1-9][0-9]{0,18}$/.test(service) || !/^[1-9][0-9]{0,18}$/.test(article) || form.getAttribute('action') !== path
             || !revision || !validRevision(revision.value) || !identity || !/^[1-9][0-9]*(?::[1-9][0-9]*){4}$/.test(identity.value)
-            || !status || !message || recovery?.getAttribute('href') !== path || !buttons.length || fields.some(field => !controls[field])) return false;
+            || !status || !message || recovery?.getAttribute('href') !== path || !primary || !buttons.includes(primary) || fields.some(field => !controls[field])) return false;
         const values = () => Object.fromEntries(fields.map(field => [field, controls[field].value]));
         const equal = (a,b) => fields.every(field => a[field] === b[field]);
         const defaults = field => {
@@ -67,7 +71,13 @@
             message.textContent = text; feedback.hidden = false;
         };
         const update = () => {
-            for (const button of buttons) button.disabled = !!pending || paused;
+            // Keep the visible Save action in the keyboard order while the
+            // receipt is pending. Implicit and body-composition submits remain blocked.
+            const moveToRecovery = paused && document.activeElement === primary;
+            for (const button of buttons) button.disabled = paused || (!!pending && button !== primary);
+            if (pending && !paused) primary.setAttribute('aria-disabled','true');
+            else primary.removeAttribute('aria-disabled');
+            if (moveToRecovery) recovery.focus();
             if (discard) {
                 discard.hidden = !savedTrusted;
                 discard.disabled = !savedTrusted || !dirty() || !!pending || paused || uncertain;
@@ -110,7 +120,7 @@
             event.preventDefault();
             if (pending || paused || !form.reportValidity()) return;
             const id = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2,'0')).join('');
-            const operation = {generation:++generation,controller:new AbortController(),revision:revision.value,identity:identity.value,values:values(),id,focus:buttons.includes(document.activeElement)};
+            const operation = {generation:++generation,controller:new AbortController(),revision:revision.value,identity:identity.value,values:values(),id};
             const body = new URLSearchParams(new FormData(form)); body.set('draft_request_id',id);
             for (const nativeNotice of form.parentElement.querySelectorAll('[data-article-native-notice]')) nativeNotice.hidden = true;
             pending = operation; recovery.hidden = true; notice('Saving your draft. Newer typing or photo choices will remain unsaved.','info'); update();
@@ -142,7 +152,6 @@
                 clearTimeout(timer);
                 if (operation.generation === generation) {
                     pending = null; update();
-                    if (operation.focus && document.activeElement === document.body) (paused ? recovery : buttons[0]).focus();
                 }
             }
         });
@@ -150,7 +159,9 @@
         window.addEventListener('pagehide',() => { ++generation; pending?.controller.abort(); });
         window.addEventListener('pageshow',event => {
             composing = false;
-            if (!event.persisted) return;
+            // A fresh history document can restore authored controls after scripts run.
+            // Recompute against the current rendered baseline without changing the revision.
+            if (!event.persisted) { update(); return; }
             ++generation; pending?.controller.abort(); pending = null;
             pause('This editor was restored from browser history. Keep your edits and compare the latest saved draft before saving again.'); update();
         });

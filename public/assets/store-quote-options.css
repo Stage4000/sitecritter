@@ -1,0 +1,15 @@
+.store-quote-options {
+    container: store-quote-options / inline-size;
+}
+
+@container store-quote-options (max-width: 9rem) {
+    /* Also override the empty card's Bootstrap p-4 utility at this width. */
+    .store-quote-options .card-body {
+        padding-inline: .25rem !important;
+    }
+    .store-quote-options li .card-body > div {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        overflow-wrap: anywhere;
+    }
+}

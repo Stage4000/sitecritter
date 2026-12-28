@@ -84,7 +84,7 @@ class Router
                 if ($request->method() !== 'GET') {
                     return new Response('Customer support ended. No action was taken.', 403, $headers);
                 }
-                return new Response('', 303, ['Location' => '/admin/customers/' . $session['customer_id']] + $headers);
+                return $this->supportEnded($session['customer_id'], $headers);
             }
             $path = $request->path();
             $method = $request->method();
@@ -101,18 +101,26 @@ class Router
             );
             $templatePreview = ($customer['support_mode'] ?? null) === 'admin_switch'
                 && $method === 'GET' && preg_match('#\A/templates/[1-9][0-9]*/preview\z#D', $path) === 1;
-            if (!$read && !$editor && !$ordering && !$builderWork && !$templatePreview) {
-                return $app->render('support/unavailable', ['canEnd' => true], 403)->withHeaders($headers);
-            }
-            $response = $app->auth()->renderInCustomerSupport($customer, fn (): Response => $this->dispatchRoute($request, $app));
+            // Keep even the recovery page in the admitted workspace until an explicit exit.
+            $allowed = $read || $editor || $ordering || $builderWork || $templatePreview;
+            $response = $app->auth()->renderInCustomerSupport($customer, fn (): Response => $allowed
+                ? $this->dispatchRoute($request, $app)
+                : $app->render('support/unavailable', ['canEnd' => true], 403));
             if ($method === 'GET' && $grants->admit($session, $admin) === null) {
                 unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);
-                return new Response('', 303, ['Location' => '/admin/customers/' . $session['customer_id']] + $headers);
+                return $this->supportEnded($session['customer_id'], $headers);
             }
             return $response->withHeaders($headers);
         } catch (Throwable) {
             return new Response('Customer support access or the result could not be verified. Check the current state before retrying.', 503, $headers);
         }
+    }
+
+    /** @param array<string, string> $headers */
+    private function supportEnded(int $customerId, array $headers): Response
+    {
+        \App\Support\FlashMessages::add('warning', 'Customer access has ended. Check the customer record before starting another session.');
+        return new Response('', 303, ['Location' => '/admin/customers/' . $customerId] + $headers);
     }
 
     private function dispatchRoute(Request $request, Application $app): Response

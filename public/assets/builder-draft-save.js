@@ -9,6 +9,7 @@
     const message = feedback?.querySelector('[data-draft-message]');
     const errors = feedback?.querySelector('[data-draft-errors]');
     const recovery = feedback?.querySelector('[data-draft-recovery]');
+    const signIn = feedback?.querySelector('[data-draft-sign-in]');
     const previewLink = feedback?.querySelector('[data-saved-preview-link]');
     const previewWarning = form.querySelector('[data-preview-warning]');
     const review = form.querySelector('[data-preview-review]');
@@ -181,7 +182,8 @@
                 : 'Since this editor finished loading.'));
             if (retained) header.append(element('p', 'small mt-2 mb-0', 'Earlier edits already on the page may also need saving.'));
             if (paused) header.append(element('p', 'alert alert-warning small mt-2 mb-0',
-                'Saving is paused. Keep this tab open and compare the saved page before reapplying edits.'));
+                signIn && !signIn.hidden ? message.textContent
+                    : 'Saving is paused. Keep this tab open and compare the saved page before reapplying edits.'));
             panel.append(header);
             const list = element('ul', 'list-unstyled mb-0');
             const add = (label, detail, target, reason = '') => {
@@ -243,10 +245,15 @@
             if (list.children.length) panel.append(list);
             else panel.append(element('p', 'p-3 mb-0', 'No individual changes to list. Check the page and its settings before leaving.'));
             if (paused) {
-                const footer = element('div', 'p-3');
-                const open = recovery.cloneNode(true);
-                open.removeAttribute('data-draft-recovery');
-                footer.append(open);
+                const footer = element('div', 'p-3 d-flex flex-wrap gap-2');
+                for (const action of [signIn, recovery]) {
+                    if (!action || action.hidden) continue;
+                    const open = action.cloneNode(true);
+                    open.removeAttribute('data-draft-recovery');
+                    open.removeAttribute('data-draft-sign-in');
+                    open.removeAttribute('aria-describedby');
+                    footer.append(open);
+                }
                 panel.append(footer);
             }
             dialog = panel;
@@ -295,7 +302,18 @@
         }
         errors.hidden = false;
     };
-    const pause = text => { paused = true; uncertain = true; recovery.hidden = false; notice(text); };
+    const pause = (text, needsLogin = false) => {
+        paused = true;
+        uncertain = true;
+        recovery.hidden = false;
+        // Both the form and the visual editor focus the first available step.
+        if (signIn) {
+            signIn.hidden = !needsLogin;
+            signIn.toggleAttribute('data-draft-recovery', needsLogin);
+            recovery.toggleAttribute('data-draft-recovery', !needsLogin);
+        }
+        notice(text);
+    };
     const changed = () => {
         // A successful notice must not keep claiming that newer typing is saved.
         if (!pending && !paused && dirty()) feedback.hidden = true;
@@ -311,7 +329,7 @@
         if (pending || paused || !form.reportValidity()) return;
         const id = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
         const operation = { generation: ++generation, controller: new AbortController(), revision: revision.value,
-            values: serialize(), id, focus: buttons.includes(document.activeElement) };
+            values: serialize(), id, focusedSave: buttons.find(button => button === document.activeElement) };
         const body = new URLSearchParams(new FormData(form)); body.set('draft_request_id', id);
         clearErrors(); recovery.hidden = true; pending = operation;
         notice('Saving your draft. You can keep typing; newer edits will remain unsaved.', 'info'); update();
@@ -348,6 +366,10 @@
                 notice(result.errors._form || 'This draft is too large to save. Shorten it and choose Save draft again.', 'danger');
             } else if (response.status === 422 && result.ok === false && validErrors(result.errors) && !result.errors._form) {
                 fieldErrors(result.errors); notice('Your draft was not saved. Correct the listed fields and choose Save draft again.', 'danger');
+            } else if (response.status === 401 && result.ok === false && !receipt) {
+                pause('You were signed out during this save. Sign in, then return to this tab to compare the saved page and copy over your edits.', true);
+            } else if (response.status === 419 && result.ok === false && !receipt) {
+                pause('Your session changed. Keep this tab open. Check the account in the new tab before copying your unsaved edits to the saved page.');
             } else if (response.status === 409 && result.ok === false) {
                 pause('This draft changed in another save. Keep your edits here and compare a fresh saved copy before saving again.');
             } else throw new Error('Unconfirmed save');
@@ -358,8 +380,12 @@
             clearTimeout(timer);
             if (operation.generation === generation) {
                 pending = null; update();
-                if (operation.focus && document.activeElement === document.body) {
-                    if (paused) recovery.focus(); else if (!errors.hidden || feedback.classList.contains('site-notice--danger')) feedback.focus(); else buttons[0].focus();
+                // Disabling Save can leave focus on that button in WebKit.
+                // Do not move it if the owner has continued editing elsewhere.
+                if (operation.focusedSave && (document.activeElement === document.body || document.activeElement === operation.focusedSave)) {
+                    if (paused) feedback.querySelector('[data-draft-recovery]').focus();
+                    else if (!errors.hidden || feedback.classList.contains('site-notice--danger')) feedback.focus();
+                    else buttons[0].focus();
                 }
             }
         }
