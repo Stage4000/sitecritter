@@ -71,3 +71,125 @@ test('Controller rejects cross-origin, missing CSRF, changed actor and non-integ
  const cross=await e.context.request.post(e.origin+'/services/7/builder/support',{headers:{Origin:'https://other.example.test','X-Support-User':'1'},data:{site:1,version:0,operation:'browser-cross-origin01',password,_csrf:state.csrf}});
  assert.equal(cross.status(),403);assert.equal(e.counts().audits,0);
 });
+
+const widget = (page, name) => page.locator('#builder-support-' + name);
+
+test('Only changed choices ask for a password and the preview follows keyboard edits without contacting visitors', {timeout: 30000}, async t => {
+    const {page, site, pw, counts} = await environment(t, 320);
+    const traffic = [];
+    page.on('request', request => traffic.push(request.url()));
+    assert.equal(await widget(page, 'saved').textContent(), 'Off');
+    assert.equal(await widget(page, 'clear').isVisible(), false);
+    assert.equal(await pw.isVisible(), false);
+    assert.match(await widget(page, 'detail').textContent(), /your own support inbox/);
+    await site.focus();
+    await site.press('ArrowDown');
+    assert.equal(await widget(page, 'widget').getAttribute('data-preview'), 'enabled');
+    assert.match(await widget(page, 'detail').textContent(), /Client A support through Client A widget/);
+    assert.equal(await widget(page, 'saved').textContent(), 'Off');
+    await page.keyboard.press('Tab');
+    assert.equal(await pw.evaluate(el => el === document.activeElement), true);
+    await pw.fill(password);
+    await site.press('ArrowDown');
+    assert.equal(await pw.inputValue(), '');
+    assert.equal(await widget(page, 'outcome').textContent(), 'Support is disabled');
+    assert.equal(await widget(page, 'widget').getAttribute('data-preview'), 'off');
+    await widget(page, 'revert').press('Enter');
+    assert.equal(await site.evaluate(el => el === document.activeElement), true);
+    assert.equal(await site.inputValue(), '0');
+    assert.equal(await pw.isVisible(), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(counts().audits, 0);
+    assert.deepEqual(traffic, []);
+});
+
+test('An offline attempt cannot lock the visitor inbox choice or store a phantom retry', {timeout: 30000}, async t => {
+    const e = await environment(t);
+    await e.context.setOffline(true);
+    await e.submit(1);
+    await e.page.getByText('You are offline.', {exact: false}).waitFor();
+    assert.equal(await e.page.evaluate(() => sessionStorage.length), 0);
+    assert.equal(await widget(e.page, 'clear').isVisible(), false);
+    await e.context.setOffline(false);
+    await e.submit(4);
+    await e.page.getByText('Widget setting saved.', {exact: false}).waitFor();
+    assert.equal(e.counts().binding[0].site_id, 4);
+    assert.match(await widget(e.page, 'saved').textContent(), /Disabled A widget/);
+    assert.equal(await e.pw.isVisible(), false);
+    await e.site.selectOption('0');
+    assert.match(await widget(e.page, 'outcome').textContent(), /Remove/);
+    assert.match(await widget(e.page, 'detail').textContent(), /Existing conversations/);
+});
+
+test('A malformed success cannot confirm a save and a rejected retry keeps the same operation', {timeout: 30000}, async t => {
+    const e = await environment(t);
+    const ids = [];
+    await e.page.route('**/builder/support', async route => {
+        if (route.request().method() !== 'POST') return route.continue();
+        ids.push(route.request().postDataJSON().operation);
+        const response = await route.fetch();
+        if (ids.length === 1) return route.fulfill({json: {user_id: 1, selected: 1}});
+        await route.fulfill({response});
+    });
+    await e.submit(1);
+    await e.page.getByText('The save could not be confirmed.', {exact: false}).waitFor();
+    assert.equal(await e.site.isDisabled(), true);
+    assert.equal(await widget(e.page, 'clear').isVisible(), true);
+    await e.pw.fill('wrong');
+    await e.save.click();
+    await e.page.getByText('Current password was not accepted.', {exact: true}).waitFor();
+    assert.equal(await e.site.isDisabled(), true);
+    assert.equal(await e.pw.inputValue(), '');
+    await e.pw.fill(password);
+    await e.save.click();
+    await e.page.getByText('Widget setting saved.', {exact: false}).waitFor();
+    assert.equal(new Set(ids).size, 1);
+    assert.equal(ids.length, 3);
+    assert.equal(e.counts().receipts, 1);
+    assert.equal(e.counts().audits, 1);
+    assert.equal(await e.page.evaluate(() => sessionStorage.length), 0);
+});
+
+test('Clearing an uncertain retry fetches the saved setting and drops the old choice', {timeout: 30000}, async t => {
+    const e = await environment(t);
+    await e.page.route('**/builder/support', route => route.abort('failed'), {times: 1});
+    await e.submit(1);
+    await e.page.getByText('The save could not be confirmed.', {exact: false}).waitFor();
+    e.fixture('other-change');
+    await widget(e.page, 'clear').click();
+    await e.page.getByText('Current widget setting loaded.', {exact: false}).waitFor();
+    assert.equal(await e.site.inputValue(), '4');
+    assert.equal(await widget(e.page, 'clear').isVisible(), false);
+    assert.equal(await e.pw.isVisible(), false);
+    assert.equal(await e.page.evaluate(() => sessionStorage.length), 0);
+    assert.equal(e.counts().audits, 1);
+});
+
+test('Workspace and domain setup have actionable empty states without password prompts', {timeout: 30000}, async t => {
+    const e = await environment(t);
+    e.fixture('revoke');
+    await widget(e.page, 'reload').click();
+    await e.page.getByText('Add this exact website address', {exact: false}).waitFor();
+    assert.equal(await e.site.isVisible(), false);
+    assert.equal(await e.pw.isVisible(), false);
+    await e.page.route('**/builder/support', async route => {
+        const response = await route.fetch();
+        await route.fulfill({json: {...await response.json(), origin: null}});
+    });
+    await widget(e.page, 'reload').click();
+    await e.page.getByText('Connect a primary HTTPS domain', {exact: false}).waitFor();
+    assert.equal(await e.save.isVisible(), false);
+    assert.equal(e.counts().audits, 0);
+});
+
+test('Non-JSON session denial clears the account, selected workspace, password and retry identity', {timeout: 30000}, async t => {
+    const e = await environment(t);
+    await e.page.route('**/builder/support', route => route.fulfill({status: 403, contentType: 'text/html', body: 'Sign in'}));
+    await e.submit(1);
+    await e.page.getByRole('alert').waitFor();
+    assert.doesNotMatch(await widget(e.page, 'widget').textContent(), /Client A|client-a\.example/);
+    assert.equal(await e.pw.inputValue(), '');
+    assert.equal(await e.site.isDisabled(), true);
+    assert.equal(await e.page.evaluate(() => sessionStorage.length), 0);
+    assert.equal(e.counts().audits, 0);
+});
