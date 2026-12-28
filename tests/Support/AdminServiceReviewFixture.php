@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/SiteConnectionFixture.php';
 
 /** Read-only GETs through the staff dispatcher, including a full page of newer matches. */
-function admin_service_review_fixture(bool $withNewer = false, bool $resolved = false): Tests\Support\SiteConnectionFixture
+function admin_service_review_fixture(bool $withNewer = false, bool $resolved = false, bool $history = false): Tests\Support\SiteConnectionFixture
 {
     $fixture = new Tests\Support\SiteConnectionFixture();
     $fixture->actor = 4;
@@ -61,6 +61,15 @@ function admin_service_review_fixture(bool $withNewer = false, bool $resolved = 
             (1,11,38,'website.ensure_baseline_content','completed',NULL,'{}','2026-12-11 08:50:20','2026-12-11 08:50:33',NULL),
             (2,11,39,'filesystem.ensure_site_structure','failed','PRIVATE_WORKER_DETAIL','{}','2026-12-12 08:14:28','2026-12-12 08:14:32',NULL);
         INSERT INTO service_events VALUES(1,11,'provisioning_failed','Website setup paused.','2026-12-12 08:14:32')");
+    if ($history) {
+        $step = $fixture->pdo->prepare("INSERT INTO provisioning_steps VALUES
+            (?,11,?,'website.ensure_baseline_content','completed',NULL,'{}','2026-12-13 08:50:20','2026-12-13 08:50:33',NULL)");
+        $event = $fixture->pdo->prepare("INSERT INTO service_events VALUES(?,11,'page_saved',?,'2026-12-13 08:51:00')");
+        for ($id = 3; $id <= 9; $id++) {
+            $step->execute([$id, 100 + $id]);
+            $event->execute([$id, "Saved revision $id"]);
+        }
+    }
     if ($withNewer) {
         $insert = $fixture->pdo->prepare("INSERT INTO services(id,customer_id,name,status,service_type)
             VALUES (?,1,?,'activation_failed','website_hosting')");

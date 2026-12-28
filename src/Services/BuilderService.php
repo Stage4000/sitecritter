@@ -22,7 +22,7 @@ class BuilderService
     }
 
     /**
-     * @return array<mixed>
+     * @return array<string, mixed>
      */
     public function websiteForCustomerService(int $customerId, int $serviceId): array
     {
@@ -620,6 +620,7 @@ class BuilderService
         try {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
+            self::assertLegacyOutputAllowed($this->app, $serviceId);
             $pages = $this->listPages($websiteId);
             $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
             if ($pages === []) {
@@ -964,6 +965,9 @@ class BuilderService
         $pdo->beginTransaction();
 
         try {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages((int) $website['id'], $customerId, $serviceId, $lock);
+            self::assertLegacyOutputAllowed($this->app, $serviceId);
             $updatePages = $pdo->prepare(
                 'UPDATE website_pages
                  SET is_published = 0, updated_at = NOW()
@@ -1593,10 +1597,29 @@ class BuilderService
     }
 
     /** Checked releases cannot be regenerated from mutable legacy rows or incomplete legacy backups. */
-    public static function assertLegacyOutputAllowed(Application $app, int $serviceId): void
+    public static function assertNoCheckedBinding(Application $app, int $serviceId): void
     {
         if (self::usesCheckedReleases($app, $serviceId)) {
             throw new RuntimeException('This website uses checked releases. Legacy output or recovery is held until its complete release data and runtime are verified.');
+        }
+    }
+
+    public static function assertLegacyOutputAllowed(Application $app, int $serviceId): void
+    {
+        self::assertNoCheckedBinding($app, $serviceId);
+        if (self::needsReleaseReview($app, $serviceId)) {
+            throw new RuntimeException('We couldn’t verify publishing for this website. Review the publishing setup in Builder before trying again.');
+        }
+    }
+
+    /** Missing configuration alone cannot establish that this is a legacy site. */
+    public static function needsReleaseReview(Application $app, int $serviceId): bool
+    {
+        try {
+            return $app->backups()->hasCheckedReleaseHistory($serviceId);
+        } catch (PDOException) {
+            // Keep drafts accessible, but do not generate output from unverified rows.
+            return true;
         }
     }
 
@@ -2098,6 +2121,11 @@ class BuilderService
         $contentLanguage = htmlspecialchars(BuilderSiteSettings::documentLanguage($websiteTheme['content_language'] ?? null) ?? 'en', ENT_QUOTES, 'UTF-8');
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
         $siteAccent = ($websiteTheme['site_styles']['source'] ?? '') === 'site';
+        $siteIcon = BuilderSiteIcon::tag(
+            $websiteTheme['site_styles']['icon'] ?? null,
+            BuilderSiteSettings::fullAccent($websiteTheme['accent'] ?? null),
+            $this->accentTextColor(...)
+        );
         $accent = $siteAccent
             ? BuilderSiteSettings::fullAccent($websiteTheme['accent'])
             : BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
@@ -2373,7 +2401,7 @@ HTML;
 <head>
     <meta charset="utf-8">{$canvasHead}
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{$title}</title>
+    <title>{$title}</title>{$siteIcon}
     <meta name="description" content="{$description}">{$canonicalTag}{$searchVisibilityTag}
     <style>
         :root { --accent: {$accent}; --accent-text: {$accentText}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
@@ -2925,6 +2953,11 @@ HTML;
         .builder-entry .content-copy { max-width: 65ch; }
         .builder-entry-image { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; }
         .builder-entry-action { display: inline-flex; margin-top: 1.25rem; min-height: 44px; align-items: center; max-width: 100%; white-space: normal; padding: .65rem 1.25rem; border: 1px solid transparent; border-radius: .75rem; background: var(--accent); text-decoration: none; font-weight: 700; }
+        @media (max-width: 24rem) {
+            /* Basic layouts keep their type size as text grows; use fluid
+               phone gutters instead of spending enlarged rems on whitespace. */
+            main section[data-builder-block]:is([data-layout="split"],[data-layout="stacked"]) > .shell { padding-inline: min(1.25rem, 5vw); }
+        }
         .builder-process .builder-structured-list { list-style: none; counter-reset: builder-step; }
         .builder-process .builder-entry { display: flex; align-items: flex-start; gap: 1rem; padding: clamp(1.25rem, 3vw, 2rem); counter-increment: builder-step; }
         .builder-process .builder-entry::before { content: counter(builder-step, decimal-leading-zero); font-size: 1.5rem; font-weight: 700; line-height: 1.35; flex: 0 0 2ch; }
