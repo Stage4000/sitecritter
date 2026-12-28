@@ -93,7 +93,12 @@ function entryPicker(list) {
         if (rebuilt) choose(Number(list.dataset.itemIndex));
     }
 
+    // Inline typing mirrors the field before it becomes a draft edit.
+    // Reuse the normal item titles without running the form's input handler.
+    list.addEventListener('builder:entry-text', sync);
+
     function release() {
+        list.removeEventListener('builder:entry-text', sync);
         for (const [index, entry] of entries.entries()) {
             entry.hidden = false;
             if (entry.tagName === 'DETAILS') entry.open = expanded[index];

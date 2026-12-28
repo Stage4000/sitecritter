@@ -89,3 +89,70 @@
     .visual-editor .visual-controls [data-locate][data-direction] { outline: 2px solid Highlight; outline-offset: -4px; }
     .visual-location [data-location-state]::before { background: Highlight; }
 }
+
+.visual-summary:has(.visual-writing) :is([data-canvas-status], .visual-location, .sample-shortcut) { display: none; }
+.visual-writing {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: .45rem;
+    color: var(--studio-ink);
+    font-size: .8rem;
+    font-weight: 650;
+}
+.visual-writing span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.visual-editor .visual-writing button,
+.visual-summary .visual-inline-action {
+    text-decoration: none;
+    flex: none;
+    min-height: 44px;
+    padding-inline: .75rem;
+    background: var(--studio-selected);
+    color: var(--studio-accent);
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    border-radius: .65rem;
+    font-size: .8rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+.visual-editor .visual-writing button:first-of-type {
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    border: var(--canvas-rule);
+}
+.visual-editor .visual-writing button:last-child {
+    background: var(--studio-accent);
+    color: var(--studio-active);
+}
+.visual-editor :is(.visual-writing button, .visual-inline-action):hover { box-shadow: inset 0 0 0 1px currentColor; }
+.visual-editor :is(.visual-writing button, .visual-inline-action):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+.visual-location:has(.visual-inline-action:not([hidden])) kbd { display: none; }
+@container canvas-actions (max-width: 26rem) {
+    .visual-summary:has(.visual-writing, .visual-inline-action:not([hidden])) [data-canvas-width] { display: none; }
+    .visual-writing, .visual-location:has(.visual-inline-action:not([hidden])) { flex: 1; justify-content: end; }
+    .visual-writing span, .visual-location:has(.visual-inline-action:not([hidden])) [data-location-name] { margin-inline-end: auto; }
+    .visual-location:has(.visual-inline-action:not([hidden])) [data-location-state] { display: none; }
+}
+@container canvas-actions (max-width: 14rem) {
+    .visual-writing span { display: none; }
+    .visual-editor .visual-writing button { padding-inline: .25rem; }
+}
+
+.visual-editor > .visual-writing {
+    grid-area: 3 / 1 / 4 / -1;
+    padding: 3px 8px;
+    background: var(--studio-surface);
+    border-top: var(--canvas-rule);
+}
+.visual-editor > .visual-writing span { margin-inline-end: auto; }
+.visual-editor:has(> .visual-writing) :is(.visual-tools, .visual-devices) { display: none; }
+@container dock-stage (height < 220px) {
+    .visual-location .visual-inline-action { display: none; }
+}
