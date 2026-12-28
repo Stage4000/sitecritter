@@ -6,10 +6,18 @@ $firstPageService = (int) $homepageStep['homepage_service_id'];
 ?>
 <link rel="stylesheet" href="/assets/first-homepage.css">
 <section class="first-homepage" aria-labelledby="first-homepage-title">
-    <div>
+    <div class="first-homepage-intro">
         <p class="site-dashboard-kicker"><?= e((string) ($homepageStep['service_name'] ?? 'Website Builder')) ?></p>
         <h2 id="first-homepage-title">Design your homepage</h2>
-        <p id="first-homepage-hint">Start in the editor before connecting a domain. Your draft stays private until you publish.</p>
+        <p id="first-homepage-hint">Start before connecting a domain. Your draft stays private until you publish.</p>
+    </div>
+    <div class="first-homepage-art" aria-hidden="true">
+        <img src="/assets/scenes/sitecritter-builder-red-v2-512.webp"
+             srcset="/assets/scenes/sitecritter-builder-red-v2-512.webp 512w, /assets/scenes/sitecritter-builder-red-v2-1024.webp 1024w"
+             sizes="(min-width: 64rem) 20rem, 8rem" alt="" width="1536" height="1024" decoding="async">
+    </div>
+    <div class="first-homepage-actions">
+        <?php $setupServiceId = $firstPageService; require __DIR__ . '/homepage-setup-shortcut.php'; ?>
         <form action="/services/<?= $firstPageService ?>/builder/pages/create#design" method="get">
             <?php if ($homepageStep['homepages'] !== []): ?>
                 <label for="first-homepage-choice">Starting design</label>
@@ -26,11 +34,6 @@ $firstPageService = (int) $homepageStep['homepage_service_id'];
             <?php endif; ?>
         </form>
         <a class="first-homepage-domain" href="<?= e((string) $homepageStep['action_url']) ?>">Connect your domain first</a>
-    </div>
-    <div class="first-homepage-art" aria-hidden="true">
-        <img src="/assets/scenes/sitecritter-builder-red-v2-512.webp"
-             srcset="/assets/scenes/sitecritter-builder-red-v2-512.webp 512w, /assets/scenes/sitecritter-builder-red-v2-1024.webp 1024w"
-             sizes="(min-width: 64rem) 20rem, 8rem" alt="" width="1536" height="1024" decoding="async">
     </div>
 </section>
 <?php

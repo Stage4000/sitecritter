@@ -85,12 +85,32 @@ try {
         ALTER TABLE plans ADD COLUMN raw_hosting_pilot INTEGER DEFAULT 0");
     BuilderStarterSchema::prepare($pdo);
     BuilderStarterLibrary::install($app);
+    // Empty account history for the routed customer dashboard.
+    $pdo->exec("ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
+        ALTER TABLE backups ADD COLUMN backup_type TEXT;
+        ALTER TABLE domains ADD COLUMN delegation_error TEXT;
+        ALTER TABLE mailboxes ADD COLUMN service_hold INTEGER DEFAULT 0;
+        ALTER TABLE certificates ADD COLUMN common_name TEXT;
+        ALTER TABLE certificates ADD COLUMN status TEXT;
+        ALTER TABLE certificates ADD COLUMN provider TEXT;
+        ALTER TABLE certificates ADD COLUMN issued_at TEXT;
+        ALTER TABLE certificates ADD COLUMN expires_at TEXT;
+        ALTER TABLE certificates ADD COLUMN last_error TEXT;
+        CREATE TABLE invoices (id INTEGER PRIMARY KEY, customer_id INTEGER, order_id INTEGER);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+        CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
+        CREATE TABLE payments (invoice_id INTEGER);
+        CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, last_invoice_id INTEGER);
+        CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER, status TEXT)");
     $router = $app->router();
+    $router->get('/dashboard', [CustomerController::class, 'dashboard']);
+    $router->get('/services/{id}', [CustomerController::class, 'serviceDetail']);
     $router->get('/register', [AuthController::class, 'showRegister']);
     $router->post('/register', [AuthController::class, 'register']);
     $router->get('/catalog', [CustomerController::class, 'catalog']);
     $base = '/services/{id}/builder';
     $router->get($base, [BuilderController::class, 'index']);
+    $router->get($base . '/pages/create', [BuilderController::class, 'createPage']);
     $router->post($base . '/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
     $router->post($base . '/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
     $router->post($base . '/pages', [BuilderController::class, 'storePage']);
@@ -110,6 +130,9 @@ try {
                 throw new LogicException('Expected the owner created by registration.');
             }
             $pdo->exec("UPDATE services SET customer_id = 1, status = 'active' WHERE id = 10 AND status = 'pending'");
+            if (!empty($input['without_domain'])) {
+                $pdo->exec('DELETE FROM domains WHERE service_id = 10');
+            }
             $response = new Response('', 204);
         } elseif (isset($input['public'])) {
             $response = $delivery->respond(1, 10, 'site.customer-1.invalid', 'GET', $input['path']);

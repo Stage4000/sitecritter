@@ -18,7 +18,7 @@ $guideIdentity = implode(':', [
                 </svg>
                 <div>
                     <h2 id="homepage-guide-title">Homepage setup</h2>
-                    <span><?= e((string) $website['name']) ?></span>
+                    <span><?= e((string) ($website['name'] ?? $service['name'] ?? 'Your website')) ?></span>
                 </div>
             </div>
             <ol aria-label="Setup progress">
@@ -70,6 +70,13 @@ $guideIdentity = implode(':', [
                 <section data-step="1" hidden>
                     <h3 tabindex="-1">Make it yours</h3>
                     <p>Tell visitors what you offer and give them one clear next step.</p>
+                    <div class="hg-reuse" hidden>
+                        <div>
+                            <strong data-reuse-title></strong>
+                            <span id="hg-reuse-summary"></span>
+                        </div>
+                        <button type="button" data-reuse-opening aria-describedby="hg-reuse-summary"></button>
+                    </div>
                     <label>Page title <input data-field="title" maxlength="100" required></label>
                     <label>Short line <small>Optional</small><input data-field="hero_subheading" maxlength="800"></label>
                     <label>Headline <input data-field="hero_heading" maxlength="300" required></label>
@@ -143,7 +150,7 @@ $guideIdentity = implode(':', [
             notice.hidden = true;
             start.setAttribute('aria-busy', 'true');
             try {
-                const guide = await import('/assets/builder-homepage-guide.js?v=1');
+                const guide = await import('/assets/builder-homepage-guide.js?v=2');
                 await guide.openGuide(start);
             } catch {
                 notice.textContent = 'Setup could not load. Try again or open a design directly.';
