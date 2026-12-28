@@ -11,7 +11,7 @@ let browser;
 before(async()=>browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'}));
 after(async()=>browser?.close());
 const render=(version='1',identity='owner')=>JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,version,identity],{encoding:'utf8'}));
-for(const width of [390,1280])test('review changed saved fields before restore without JavaScript at '+width+'px',async t=>{
+for(const width of [320,390,1280])test('review changed saved fields before restore without JavaScript at '+width+'px',async t=>{
     const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});t.after(()=>context.close());const page=await context.newPage();
     const result=render();assert.equal(result.status,200);assert.equal(result.stored_revision,2);
     await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body>'+result.html+'</body></html>');
@@ -19,6 +19,21 @@ for(const width of [390,1280])test('review changed saved fields before restore w
     assert.ok((await summary.boundingBox()).height>=44);
     await page.keyboard.press('Tab');await summary.focus();await summary.press('Enter');
     const disclosure=summary.locator('..');assert.equal(await disclosure.evaluate(el=>el.open),true);
+    const index=disclosure.getByRole('navigation',{name:'Changed saved fields'});
+    assert.equal(await index.count(),1);
+    assert.match(await index.innerText(),/5 saved fields differ/);
+    const links=index.getByRole('link');
+    assert.deepEqual(await links.allTextContents(),['Title','Article text','Summary','Topic','Web address']);
+    assert.equal(await page.getByText('Article #1', {exact:true}).count(),1);
+    const topicJump=index.getByRole('link',{name:'Topic',exact:true});
+    assert.ok((await topicJump.boundingBox()).height>=44);
+    await topicJump.press('Enter');
+    const topic=disclosure.getByRole('region',{name:'Topic',exact:true});
+    await topic.and(page.locator(':focus')).waitFor({state:'visible',timeout:1500});
+    const back=topic.getByRole('link',{name:'Back to changed fields'});
+    assert.ok((await back.boundingBox()).height>=44);
+    await back.press('Enter');
+    await index.locator(':focus').waitFor({state:'visible',timeout:1500});
     const title=disclosure.getByRole('region',{name:'Title',exact:true});
     assert.match(await title.innerText(),/Old <script>title<\/script>.*Current saved title/s);
     assert.equal(await title.locator('script').count(),0);
@@ -27,6 +42,11 @@ for(const width of [390,1280])test('review changed saved fields before restore w
     assert.match(await disclosure.getByRole('region',{name:'Topic',exact:true}).innerText(),/Old topic.*0/s);
     assert.match(await disclosure.innerText(),/Unsaved editor changes are not included/);
     assert.equal(await disclosure.locator('form,input,button').count(),0);
+    assert.equal(await page.locator('input[name=confirm_restore]').isChecked(),false);
+    const columns=await title.locator('.article-version-values').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+    assert.equal(columns,width>=1280?2:1);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.equal(await page.getByRole('checkbox',{name:'Yes, use this saved version as my new draft.',exact:true}).isChecked(),false);
     assert.equal(await page.locator('input[name=current_revision]').inputValue(),'2');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -35,6 +55,7 @@ test('current saved version comparison has no differences and offers no restore 
     const context=await browser.newContext({javaScriptEnabled:false});t.after(()=>context.close());const page=await context.newPage();const result=render('2');assert.equal(result.status,200);await page.setContent(result.html);
     const summary=page.getByText('Compare with current saved draft',{exact:true});await summary.press('Enter');
     await page.getByText('No saved field differences were found.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('navigation',{name:'Changed saved fields'}).count(),0);
     assert.equal(await page.getByRole('button',{name:'Restore as a new draft',exact:true}).count(),0);
 });
 test('saved comparison rejects absent and foreign revisions without exposing content',()=>{

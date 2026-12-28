@@ -61,6 +61,7 @@ class OnboardingService
      */
     public function dashboardSummary(array $services): array
     {
+        $waiting = null;
         $optional = null;
 
         foreach ($services as $service) {
@@ -85,11 +86,19 @@ class OnboardingService
                 $summary['homepage_service_id'] = $nextStep['homepage_service_id'];
             }
 
-            if (empty($nextStep['optional'])) {
+            // A newer service can still be queued while another needs a
+            // decision. Keep the first service within each priority.
+            if (!empty($nextStep['optional'])) {
+                $optional ??= $summary;
+            } elseif (($nextStep['status'] ?? null) === 'waiting') {
+                $waiting ??= $summary;
+            } else {
                 return $summary;
             }
+        }
 
-            $optional ??= $summary;
+        if ($waiting !== null) {
+            return $waiting;
         }
 
         if ($optional !== null) {

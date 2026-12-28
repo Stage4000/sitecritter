@@ -6,7 +6,7 @@ use App\View\BuilderPageOutline;
 if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $available_google_fonts, $blockingPages, $builderPageQuality, $builderPageRows] = $scope('authUser', 'available_google_fonts', 'blockingPages', 'builderPageQuality', 'builderPageRows');
     [$builderPageSearch, $builderPagesUrl, $builderVisiblePages, $builder_content_export_allowed, $builder_project_export_allowed] = $scope('builderPageSearch', 'builderPagesUrl', 'builderVisiblePages', 'builder_content_export_allowed', 'builder_project_export_allowed');
-    [$builderChangesOnly] = $scope('builderChangesOnly');
+    [$builderChangesOnly, $checkedPublicationHeld] = $scope('builderChangesOnly', 'checkedPublicationHeld');
     [$canEdit, $candidateSlug, $caption, $errors, $field] = $scope('canEdit', 'candidateSlug', 'caption', 'errors', 'field');
     [$fontInput, $homepageCandidate, $homepageMarkers, $homepageTarget, $homepageTargets] = $scope('fontInput', 'homepageCandidate', 'homepageMarkers', 'homepageTarget', 'homepageTargets');
     [$id, $isHomepage, $issue, $job, $key] = $scope('id', 'isHomepage', 'issue', 'job', 'key');
@@ -25,8 +25,10 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     [$value, $warnings, $website, $workspaceArticleIndex, $workspaceBuilderEditor] = $scope('value', 'warnings', 'website', 'workspaceArticleIndex', 'workspaceBuilderEditor');
     [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
 }
+$directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null);
 ?><div class="container py-4 site-workspace site-builder-overview">
     <?php
+        $checkedPublicationHeld = ($checkedPublicationHeld ?? false) === true;
         $qualitySummary = (array) ($website['quality_summary'] ?? ['errors' => 0, 'warnings' => 0, 'blocking_pages' => 0]);
         $blockingPages = (int) ($qualitySummary['blocking_pages'] ?? 0);
         $totalErrors = (int) ($qualitySummary['errors'] ?? 0);
@@ -53,20 +55,25 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
             <?php endif; ?>
             <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create#design">Create page</a>
         </header>
-        <?php if (!$website['pages'] && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+        <?php if (!$website['pages'] && $directSiteVisit): ?>
             <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
         <?php endif; ?>
         <dl class="site-builder-overview-status" aria-label="Saved Builder status">
-            <div><dt>Publish status</dt><dd><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span></dd></div>
+            <div><dt>Publish status</dt><dd><?php if ($checkedPublicationHeld): ?>Review needed<?php else: ?><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span><?php endif; ?></dd></div>
             <div><dt>Pages</dt><dd><?= count($website['pages']) ?></dd></div>
             <div><dt><?= ($website['publish_status'] ?? '') === 'unpublished' ? 'Unpublished' : 'Last published' ?></dt><dd><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></dd></div>
         </dl>
+        <?php if ($checkedPublicationHeld): ?>
+            <?php require __DIR__ . '/partials/builder-publishing-held.php'; ?>
+        <?php endif; ?>
         <nav class="site-builder-overview-tools" aria-label="Builder tools">
             <?php if ($website['pages']): ?><a href="#builder-designs" data-show-designs>One-page designs</a><?php endif; ?>
             <?php if ($website['available_templates']): ?><a href="#builder-starters" data-open-starters>Browse page starters</a><?php endif; ?>
             <a href="#link-review">Review links</a>
+            <?php if ($directSiteVisit): ?>
             <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
             <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
+            <?php endif; ?>
             <a href="#builder-tools" data-open-site-tools>Site tools</a>
         </nav>
     </div>
@@ -144,9 +151,11 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
                 <h2 class="h5 mb-0" id="builder-pages-heading" tabindex="-1">Pages</h2>
-                <?php if ($website['pages'] !== []): ?><div class="d-flex gap-2">
+                <?php if ($website['pages'] !== [] && !$checkedPublicationHeld): ?><div class="d-flex gap-2">
                     <?php if (!empty($website['checked_release_binding'])): ?>
+                    <?php if ($directSiteVisit): ?>
                     <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
+                    <?php else: ?><span class="small">The customer can review and publish a release when signed in directly.</span><?php endif; ?>
                     <?php else: ?>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/publish" class="m-0">
                         <?= csrf_input() ?>
@@ -161,6 +170,10 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Start from scratch or customize one of the designs below. Your homepage starts as a draft. Saving does not change the live site.</p>
                     <div class="builder-first-actions">
+                        <?php if (\App\Services\PlatformSuperAdmin::isDirectSession() && !empty($authUser['id'])
+                            && ($service['status'] ?? null) === 'active' && !isset($service['parent_hold_service_id'])): ?>
+                            <?php require __DIR__ . '/partials/builder-homepage-guide.php'; ?>
+                        <?php endif; ?>
                         <a class="btn btn-primary" data-start-blank href="/services/<?= e((string) $service['id']) ?>/builder/pages/create#design">Create your first page</a>
                         <a class="btn btn-outline-secondary" href="#builder-designs" data-show-designs>View one-page designs</a>
                     </div>
@@ -168,7 +181,9 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                         <?php if ($website['available_templates']): ?>
                             <a href="#builder-starters" data-open-starters>Choose a starter design</a>
                         <?php endif; ?>
+                        <?php if ($directSiteVisit): ?>
                         <a href="/services/<?= (int) $service['id'] ?>/builder/project-preview">Preview a SiteCritter project</a>
+                        <?php endif; ?>
                     </div>
                     <details class="border rounded bg-body text-body px-3 mt-2">
                         <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: plan your homepage</summary>
@@ -419,7 +434,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     </tbody>
                 </table>
             </div>
-            <?php if ($homepageTargets !== []): ?>
+            <?php if ($directSiteVisit && $homepageTargets !== []): ?>
                 <details class="border rounded bg-body text-body px-3 mb-3" id="builder-homepage-switch">
                     <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Change the saved homepage</summary>
                     <?php if ($homepageMarkers === 1 && $savedHomepage !== null): ?>
@@ -447,7 +462,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                 </details>
             <?php endif; ?>
             <?php endif; ?>
-            <?php if (empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
+            <?php if (!$checkedPublicationHeld && empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
                 <details class="border rounded bg-body text-body px-3 mb-3" id="unpublish-homepage" style="scroll-margin-top:5rem">
                     <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Unpublish Builder homepage</summary>
                     <p id="unpublish-homepage-effect">Visitors to the published homepage will see an unpublished notice. Your saved drafts stay in Builder. This does not confirm that copies of other pages are gone.</p>
@@ -677,19 +692,26 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                 </div>
             </div>
 
-            <?php if (!empty($support_widget_enabled)) { require __DIR__ . '/builder-support-widget.php'; } ?>
+            <?php if ($directSiteVisit && !empty($support_widget_enabled)) { require __DIR__ . '/builder-support-widget.php'; } ?>
             <div class="card table-card" id="builder-media">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Media library</h2>
+                    <?php if ($directSiteVisit): ?>
                     <p>Upload, preview and find this website’s images in the shared Media workspace. The same images are available in page design and Articles.</p>
-                    <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?><a class="btn btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/media">Open Media</a><?php else: ?><p>Image uploads are available when the customer signs in directly.</p><?php endif; ?>
+                    <a class="btn btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/media">Open Media</a>
+                    <?php else: ?>
+                    <p class="mb-0">The customer can manage media, import content and read form messages when signed in directly.</p>
+                    <?php endif; ?>
                 </div>
             </div>
 
+            <?php if ($directSiteVisit): ?>
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site import</h2>
-                    <?php if (!empty($website['checked_release_binding'])): ?>
+                    <?php if ($checkedPublicationHeld): ?>
+                        <p>Imports are paused while the <a href="#publishing-setup">publishing setup</a> needs review.</p>
+                    <?php elseif (!empty($website['checked_release_binding'])): ?>
                         <p class="mb-3">Imports are unavailable on this site because it uses reviewed releases. To bring in pages from another site, use a separate empty Builder site before it uses reviewed releases. Previous import reports remain below.</p>
                     <?php else: ?>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports" enctype="multipart/form-data" class="mb-4">
@@ -758,6 +780,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
         </div>
 
         <div class="col-lg-7" style="flex:1 1 20rem">
@@ -978,5 +1001,5 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=5" defer></script>
+<script src="/assets/settings-save.js?v=6" defer></script>
 <script src="/assets/builder-font-catalog.js?v=2" defer></script>

@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { registerArticleSectionCases } from './article-section-cases.mjs';
 import { registerBlogMagazineCases } from './blog-magazine-cases.mjs';
 import { registerBlogChronicleCases } from './blog-chronicle-cases.mjs';
 
@@ -66,6 +67,7 @@ async function keyboard(page, target, activate = 'Enter') {
     await page.keyboard.press(activate);
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+registerArticleSectionCases({environment, fits, origin, base});
 registerBlogMagazineCases({test,assert,environment,keyboard,fits,origin,base});
 registerBlogChronicleCases({test,assert,environment,keyboard,fits,origin,base});
 async function add(page, label) {
@@ -149,6 +151,48 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         const reviewed = await fixture({path:base + '/1/versions/3'});
         assert.deepEqual(reviewed.state,selected.state);
         assert.deepEqual(reviewed.selected,selected.selected);
+    });
+}
+
+for (const [width,over] of [[390,true],[1280,false]]) {
+    test('Structured article body budget follows the native history-restored text at '+width+'px', async t=>{
+        const {page,fixture,requests}=await environment(t,width,true,'dark');
+        await page.goto(origin+base+'/new');
+        await page.getByLabel('Article title',{exact:true}).fill('History budget');
+        await page.getByLabel('Your article',{exact:true}).fill('Original draft');
+        await page.getByText('Headings, lists and inline photos',{exact:true}).press('Enter');
+        await page.getByRole('button',{name:'Write with sections',exact:true}).press('Enter');
+        await page.getByRole('heading',{name:'Your article sections',exact:true}).waitFor();
+        await page.getByRole('button',{name:'Save draft',exact:true}).press('Enter');
+        await page.waitForURL(origin+base+'/1');
+        await page.locator('[name=revision][value="1"]').waitFor({state:'attached'});
+        const baseline=(await fixture({path:base+'/1'})).state;
+        const postCount=requests.filter(request=>request.method==='POST').length;
+        const input=page.getByLabel('Paragraph text for section 1',{exact:true});
+        const budget=page.locator('[data-body-budget]');
+        await budget.filter({hasText:'68 of 50,000 document bytes'}).waitFor();
+        const body='Café 👋\n'+(over?'x'.repeat(50000):'Second line');
+        const encoded=new TextEncoder().encode(JSON.stringify({format:1,blocks:[{type:'paragraph',text:body.replace(/\n/g,'\r\n')}]})).length;
+        const expected=encoded.toLocaleString('en-US')+' of 50,000 document bytes across all sections'+(over?' — shorten the body before saving.':'.');
+        await input.fill(body);
+        assert.equal(await budget.innerText(),expected);
+        assert.equal(await budget.getAttribute('data-over'),String(over));
+        const back=page.getByRole('link',{name:'Back to saved drafts',exact:true});
+        page.on('dialog',async dialog=>await dialog.accept());
+        await Promise.all([page.waitForURL(origin+base),back.press('Enter')]);
+        await page.goBack();
+        await page.waitForURL(origin+base+'/1');
+        await page.waitForLoadState('load');
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0]?.type),'back_forward');
+        assert.equal(await input.inputValue(),body,'Native history restores the authored bytes');
+        assert.equal(await budget.innerText(),expected);
+        assert.equal(await budget.getAttribute('data-over'),String(over));
+        assert.equal(await page.locator('[name=revision]').inputValue(),'1');
+        assert.equal(requests.filter(request=>request.method==='POST').length,postCount);
+        assert.deepEqual((await fixture({path:base+'/1'})).state,baseline);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
     });
 }
 

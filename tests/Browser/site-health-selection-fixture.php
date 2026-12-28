@@ -23,6 +23,25 @@ try {
         $_SESSION['admin_customer_preview'] = true;
     }
     $fixture->publish();
+    if ($mode === 'collection') {
+        $fixture->rename('/contact');
+        foreach (range(3, 100) as $index) {
+            $title = match ($index) {
+                3 => 'Café menu & prices',
+                4 => 'Coffee subscriptions',
+                5 => 'Wholesale enquiries',
+                6 => 'Café opening hours',
+                7 => 'Roasting club',
+                8 => 'Meet our growers',
+                100 => 'Atelier <b>private</b> ' . str_repeat('Abc', 20),
+                default => 'Roaster notes ' . $index,
+            };
+            $fixture->app->builder()->createPage(1, 10, [
+                'title' => $title, 'slug' => '/coffee-' . $index,
+                'hero_heading' => 'Coffee ' . $index, 'hero_body' => 'Outside the release.',
+            ], 1);
+        }
+    }
     if ($mode === 'changed') {
         $fixture->rename('/contact');
     }
@@ -73,7 +92,7 @@ try {
         ? $app->auth()->renderInCustomerSupport($app->auth()->user(), $render)
         : $render();
     test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
-    if (in_array($mode, ['current', 'changed', 'omitted'], true)) {
+    if (in_array($mode, ['current', 'changed', 'omitted', 'collection'], true)) {
         $headers = (new ReflectionProperty(Response::class, 'headers'))->getValue($response);
         test_assert_same('private, no-store', $headers['Cache-Control'] ?? null);
     }

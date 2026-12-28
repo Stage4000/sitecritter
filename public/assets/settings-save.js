@@ -22,6 +22,18 @@
             || (field.endsWith('_family') && /^google-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value[field]) && value[field].length <= 107));
     if (!validValues(initial.values)) return;
     let saved = initial.values, uncertain = form.dataset.unsaved === 'true', pending = false, generation = 0, controller;
+    // Preserve the user's keyboard position while the acknowledgement is pending.
+    const setSavePending = busy => {
+        pending = busy;
+        button.classList.toggle('disabled', busy);
+        if (busy) {
+            button.setAttribute('aria-disabled', 'true');
+            form.setAttribute('aria-busy', 'true');
+        } else {
+            button.removeAttribute('aria-disabled');
+            form.removeAttribute('aria-busy');
+        }
+    };
     const dirty = () => uncertain || fields.some(field => controls[field].value !== saved[field]);
     const markDirty = () => { status.textContent = pending ? 'Saving settings. Newer edits will remain unsaved.' : dirty() ? 'Unsaved settings changes. Save before leaving this page.' : 'No unsaved settings changes.'; };
     const notice = (message, type = 'warning') => {
@@ -42,6 +54,9 @@
         }
         comparison.hidden = false; comparison.open = true;
     };
+    // Suppress activation before native validation while pending. The submit
+    // guard also handles direct requestSubmit and any other submit events.
+    button.addEventListener('click', event => { if (pending) event.preventDefault(); });
     form.addEventListener('input', markDirty); form.addEventListener('change', markDirty);
     form.addEventListener('submit', async event => {
         event.preventDefault(); if (pending) return;
@@ -49,7 +64,7 @@
         const sent = Object.fromEntries(fields.map(field => [field, controls[field].value]));
         const body = new FormData(form), requestController = new AbortController(); controller = requestController;
         const timer = setTimeout(() => requestController.abort(), 30000);
-        pending = true; button.disabled = true; form.setAttribute('aria-busy', 'true');
+        setSavePending(true);
         feedback.hidden = true; comparison.hidden = true;
         const serverErrors = document.getElementById('builder-settings-errors'); if (serverErrors) serverErrors.hidden = true;
         for (const id of ['settings-name-error', 'settings-font-error', 'settings-language-error']) {
@@ -93,13 +108,13 @@
             if (requestGeneration !== generation) return;
             uncertain = true; notice('Saving could not be confirmed. Your edits remain here. Review the saved settings before retrying.', 'danger'); status.textContent = 'Save unconfirmed. Your settings edits remain here.';
         } finally {
-            clearTimeout(timer); if (requestGeneration === generation) { pending = false; button.disabled = false; form.removeAttribute('aria-busy'); }
+            clearTimeout(timer); if (requestGeneration === generation) { setSavePending(false); }
         }
     });
     window.addEventListener('beforeunload', event => { if (pending || dirty()) { event.preventDefault(); event.returnValue = ''; } });
     window.addEventListener('pageshow', event => {
         if (!event.persisted || !pending) return;
-        ++generation; controller?.abort(); pending = false; uncertain = true; button.disabled = false; form.removeAttribute('aria-busy');
+        ++generation; controller?.abort(); uncertain = true; setSavePending(false);
         notice('Saving could not be confirmed after returning to this page. Review the saved settings before retrying.', 'danger'); markDirty();
     });
     form.dataset.inlineActive = 'true';

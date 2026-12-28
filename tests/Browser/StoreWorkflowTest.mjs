@@ -23,7 +23,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width, javaScriptEnabled = true) {
+async function environment(t, width, javaScriptEnabled = true, theme = "light") {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./store-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -35,7 +35,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled });
+    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled, colorScheme: theme });
     t.after(() => context.close());
     const responses = [];
     await context.route('**/*', async route => {
@@ -46,6 +46,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (/^\/assets\/scenes\/sitecritter-builder-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url))});
+        if (url.pathname === '/assets/store-quote-options.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-quote-options.css', import.meta.url))});
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url))});
         if (['/assets/dashboard-recent-pages.css', '/assets/dashboard-recent-pages.js',
             '/assets/saved-page-preview.css', '/assets/saved-page-preview.js'].includes(url.pathname)) {
@@ -124,6 +125,53 @@ test('variant name or SKU search keeps filtered context on a narrow no-JS screen
     assert.equal(await page.getByRole('link', {name:'Back to filtered variants'}).count(), 1);
     await fits(page);
 });
+for (const [width,js] of [[320,false],[1440,true]]) test(`invalid Store product and variant filters pause results rather than silently broadening at ${width}px`, {timeout:45000}, async t=>{
+    const {page,fixture,responses}=await environment(t,width,js);
+    const products=base+'/products',variants=product+'/variants';
+    assert.equal((await fixture({method:'POST',path:products+'/new',form:productFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:products+'/new',form:{...productFields,name:'Canvas bag',sku:'BAG-01'}})).status,302);
+    assert.equal((await fixture({method:'POST',path:variants+'/new',form:{...variantFields,stock_quantity:'0'}})).status,302);
+    assert.equal((await fixture({method:'POST',path:variants+'/new',form:{...variantFields,name:'Red clay',sku:'MUG-RED'}})).status,302);
+    const prior=await fixture({path:variants});
+    await page.goto(origin+products+'?q=canvas&availability=unknown&before=999');
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.getByRole('link',{name:'Canvas bag',exact:true}).count(),0,'an invalid availability must not broaden the valid name search');
+    await page.getByRole('heading',{name:'Correct the product filters',exact:true}).waitFor();
+    assert.equal(await page.getByRole('searchbox',{name:'Find a product draft by name or SKU'}).inputValue(),'canvas');
+    assert.equal(await page.getByRole('link',{name:'Studio mug',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:/Prepare quote for/}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Download matching product drafts (CSV)',exact:true}).count(),0);
+    assert.equal(await page.getByRole('navigation',{name:'Product page shortcuts',exact:true}).count(),0);
+    assert.equal(await page.getByRole('combobox',{name:'Product availability setting'}).getAttribute('aria-invalid'),'true');
+    await page.getByRole('combobox',{name:'Product availability setting'}).selectOption('available');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.getByRole('link',{name:'Canvas bag',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Studio mug',exact:true}).count(),0);
+    await page.goto(origin+products+'?q%5B%5D=malformed');
+    await page.getByRole('heading',{name:'Correct the product filters',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Canvas bag',exact:true}).count(),0);
+    await page.goto(origin+variants+'?q%5B%5D=malformed&stock=out&before=999');
+    await page.getByRole('heading',{name:'Correct the variant filters',exact:true}).waitFor();
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.getByRole('combobox',{name:'Show variants by stock status'}).inputValue(),'out');
+    assert.equal(await page.getByRole('link',{name:'Blue glaze',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Red clay',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Download stock count worksheet (CSV)',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Enter and review stock counts',exact:true}).count(),0);
+    assert.equal(await page.getByRole('navigation',{name:'Variant pages',exact:true}).count(),0);
+    const search=page.getByRole('searchbox',{name:'Find a variant by name or SKU'});
+    assert.equal(await search.getAttribute('aria-invalid'),'true');
+    await search.fill('blue');
+    await keyboard(page,page.getByRole('button',{name:'Filter',exact:true}));
+    await page.getByRole('link',{name:'Blue glaze',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Red clay',exact:true}).count(),0);
+    assert.deepEqual(responses.at(-1).state,prior.state);
+    if(js) await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+    const denied=await fixture({path:variants+'?q%5B%5D=bad',customer:2});
+    assert.equal(denied.status,404);
+});
+
 test('product draft search works on a phone without JavaScript', async t => {
     const { page, fixture } = await environment(t, 390, false);
     assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: productFields })).status, 302);
@@ -856,6 +904,37 @@ for (const [width,javascript] of [[390,true],[1280,true],[390,false]]) test('uns
     assert.equal(responses.at(-1).state.website_store_checkout_drafts.length,1);
 });
 
+for (const [width,value,expected] of [[390,'7','Unsaved item subtotal: 0.70 USD.'],[1280,'2147483648','Enter a positive whole number within the quantity limit to preview the subtotal.']]) {
+    test('Quote subtotal follows the native history-restored quantity at '+width+'px',async t=>{
+        const {page,fixture,responses}=await environment(t,width,true);
+        await fixture({method:'POST',path:base+'/products/new',form:{...productFields,price:'0.10'}});
+        const initial=await fixture({path:product+'/quote'});
+        const quoteUrl=origin+product+'/quote';
+        await page.goto(quoteUrl);
+        const quantity=page.getByLabel('Quantity',{exact:true});
+        const output=page.locator('[data-quote-subtotal]');
+        await output.waitFor();
+        assert.equal(await quantity.inputValue(),'1');
+        assert.equal(await output.innerText(),'Unsaved item subtotal: 0.10 USD.');
+        await quantity.fill(value);
+        assert.equal(await output.innerText(),expected);
+        page.on('dialog',async dialog=>await dialog.accept());
+        const back=page.getByRole('link',{name:'Back to source draft',exact:true});
+        const destination=origin+await back.getAttribute('href');
+        await Promise.all([page.waitForURL(destination),back.press('Enter')]);
+        await page.goBack();
+        await page.waitForURL(quoteUrl);
+        await page.waitForLoadState('load');
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0]?.type),'back_forward');
+        assert.equal(await quantity.inputValue(),value,'The native history entry restores the edited quantity');
+        assert.equal(await output.innerText(),expected,'The displayed subtotal must reflect the restored quantity, not the initial server value');
+        assert.deepEqual(responses.at(-1).state,initial.state);
+        await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+        await fits(page);
+    });
+}
+
 test('quote subtotal arithmetic stays exact for zero cents maximum bounds and overflow',async t=>{
     const page=await browser.newPage();t.after(()=>page.close());
     const script=readFileSync(new URL('../../public/assets/store-quote-estimate.js',import.meta.url),'utf8');
@@ -1185,13 +1264,19 @@ test('copying a private quote reference requires keyboard intent and clipboard a
     const requests=responses.length;
     await keyboard(page,copy);
     await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true,'Pending clipboard acknowledgement retains keyboard focus.');
+    assert.equal(await copy.getAttribute('aria-disabled'),'true');
     assert.equal(await copy.isDisabled(),true);
+    assert.notEqual(await copy.evaluate(el=>getComputedStyle(el).outlineWidth),'0px');
+    await page.keyboard.press('Enter');
     await copy.evaluate(el=>el.click());
     assert.deepEqual(await page.evaluate(()=>window.quoteCopies),['#1']);
     assert.equal(await status.innerText(),'Copying quote reference...');
     await page.evaluate(()=>window.finishQuoteCopy());
     await status.filter({hasText:'Quote reference copied.'}).waitFor();
     assert.equal(await copy.isEnabled(),true);
+    assert.equal(await copy.getAttribute('aria-disabled'),null);
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
     assert.equal(page.url(),origin+base+'/quotes/1?q=MUG-01&before=2');
     assert.equal(responses.length,requests);assert.deepEqual(responses.at(-1).state,before);
     await fits(page);
@@ -1221,10 +1306,17 @@ test('quote reference copy denial selects manual text, permits retry and keeps a
     assert.equal(await page.evaluate(()=>window.copiedQuote),'#1');
     await page.evaluate(()=>navigator.clipboard.writeText=()=>new Promise((resolve,reject)=>window.rejectQuoteCopy=reject));
     await copy.click();await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    assert.equal(await copy.evaluate(el=>el===document.activeElement),true);
     const back=page.getByRole('link',{name:'Back to checkout drafts',exact:true});await back.focus();
     await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
     await status.filter({hasText:'Select the reference above'}).waitFor();
     assert.equal(await back.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await copy.isEnabled(),true);
+    await copy.press('Enter');await status.filter({hasText:'Copying quote reference...'}).waitFor();
+    await copy.evaluate(el=>el.blur());
+    await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
+    await status.filter({hasText:'Select the reference above'}).waitFor();
+    assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
     assert.equal(await copy.isEnabled(),true);
     assert.deepEqual(responses.at(-1).state,before);await fits(page);
 });
@@ -1402,4 +1494,146 @@ test('Stock history downloads the page viewed before another saved count',{timeo
     assert.deepEqual(responses.at(-1).state,state);
     assert.equal(page.url(),historyURL);
     await fits(page);
+});
+
+for(const width of [390,1440])for(const moved of [false,true])test('Quote reference pointer denial respects '+(moved?'newer':'untouched')+' focus at '+width+'px',async t=>{
+ const {page,context,fixture,responses}=await environment(t,width);
+ const before=await referenceQuote(fixture);
+ await context.addInitScript(()=>{
+  window.quoteCopies=[];
+  Object.defineProperty(navigator,'clipboard',{value:{writeText:value=>{
+   window.quoteCopies.push(value);return new Promise((resolve,reject)=>window.rejectQuoteCopy=reject);
+  }}});
+ });
+ await page.goto(origin+base+'/quotes/1?q=MUG-01&before=2');
+ const input=page.getByRole('textbox',{name:'Quote reference',exact:true});
+ const copy=page.getByRole('button',{name:'Copy quote reference',exact:true});
+ const status=page.locator('[data-quote-reference-status]');
+ const requests=responses.length;
+ await copy.evaluate(el=>el.addEventListener('mousedown',event=>event.preventDefault()));
+ await page.evaluate(()=>document.activeElement.blur());
+ await copy.click();
+ await status.filter({hasText:'Copying quote reference...'}).waitFor();
+ assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'actual pointer may leave focus on the document');
+ if(moved){
+  const back=page.getByRole('link',{name:'Back to checkout drafts',exact:true});
+  await back.focus();await back.evaluate(el=>el.blur());
+  assert.equal(await page.evaluate(()=>document.activeElement===document.body),true);
+ }
+ await page.evaluate(()=>window.rejectQuoteCopy(new DOMException('Denied','NotAllowedError')));
+ await page.waitForFunction(()=>document.querySelector('[data-quote-reference-status]').textContent!=='Copying quote reference...');
+ if(moved){
+  assert.equal(await page.evaluate(()=>document.activeElement===document.body),true,'late denial must not displace newer focus');
+  assert.match(await status.innerText(),/Select the reference above/);
+ }else{
+  assert.deepEqual(await input.evaluate(el=>({focused:el===document.activeElement,selected:el.value.slice(el.selectionStart,el.selectionEnd)})),{focused:true,selected:'#1'});
+  assert.match(await status.innerText(),/The reference is selected/);
+ }
+ assert.deepEqual(await page.evaluate(()=>window.quoteCopies),['#1']);
+ assert.equal(await copy.isEnabled(),true);
+ assert.equal(page.url(),origin+base+'/quotes/1?q=MUG-01&before=2');
+ assert.equal(responses.length,requests);assert.deepEqual(responses.at(-1).state,before);await fits(page);
+});
+
+
+for(const theme of ['light','dark']) test('Native quote variant choices retain exact available identity and readable cards at enlarged text '+theme,{timeout:45000},async t=>{
+    const {page,fixture,responses}=await environment(t,320,false,theme);
+    const title='Professional ceramic mug';
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:title}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Other ceramic mug',sku:'MUG-02'}})).status,302);
+    for(let i=1;i<=26;i++)assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Professional configuration '+i,sku:'QUOTE-'+i}})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Unavailable configuration',sku:'UNAVAILABLE',stock_quantity:'0'}})).status,302);
+    const path=product+'/quote',context='product_q=ceramic&product_availability=available&product_before=2&quantity=3';
+    const before=await fixture({path});
+    const heading=page.getByRole('heading',{name:'Choose a variant for your quote',exact:true});
+    const search=page.getByRole('search',{name:'Find quote variants',exact:true});
+    const input=search.getByRole('searchbox');
+    const inspect=async(label,empty=false)=>{
+        await page.waitForLoadState('load');await heading.waitFor();
+        assert.equal(await page.getByRole('heading',{name:title,exact:true}).count(),1);
+        assert.equal(await page.getByText('19.90 USD per unit',{exact:true}).count(),1);
+        assert.equal(await page.getByRole('link',{name:'Unavailable configuration',exact:true}).count(),0);
+        for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[1280,200],[320,100],[390,100],[768,100],[1280,100]]){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+            const geometry=await page.evaluate(()=>{
+                const root=document.querySelector('main>.site-workspace'),cards=[...root.querySelectorAll('.card-body')],bad=[];
+                for(const card of cards){
+                    const bounds=card.getBoundingClientRect(),walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+                    while(walker.nextNode()){
+                        const node=walker.currentNode,el=node.parentElement;
+                        if(!el?.getClientRects().length||el.closest('script,style,.visually-hidden,option'))continue;
+                        for(const match of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                            const range=document.createRange();
+                            range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+                            const rects=[...range.getClientRects()];
+                            if(new Set(rects.map(r=>Math.round(r.top))).size>1||rects.some(r=>r.left<bounds.left-1||r.right>bounds.right+1))bad.push(match[0]);
+                        }
+                    }
+                }
+                return{bad:[...new Set(bad)],padding:cards.map(card=>parseFloat(getComputedStyle(card).paddingInlineStart)),
+                    font:parseFloat(getComputedStyle(cards[0]).fontSize),scroll:document.documentElement.scrollWidth,
+                    sheet:!!document.querySelector('link[href="/assets/store-quote-options.css?v=1"]')?.sheet};
+            });
+            const hint=theme+' '+label+' '+width+'/'+scale;
+            assert.deepEqual(geometry.bad,[],hint+' ordinary words remain entirely in their cards');
+            assert.ok(geometry.scroll<=width,hint+' viewport fits');
+            assert.equal(geometry.font,scale===200?32:16,hint+' full type');
+            const expected=scale===200?(width===320?8:width===390?35.2:44.8):(width<=430?17.6:22.4);
+            for(const [i,padding] of geometry.padding.entries()){
+                const target=empty&&i===1&&!(width===320&&scale===200)?24*(scale/100):expected;
+                assert.ok(Math.abs(padding-target)<.15,hint+' original or constrained card spacing');
+            }
+            assert.ok(geometry.sheet,hint+' actual scoped stylesheet');
+        }
+        assert.deepEqual(responses.at(-1).state,before.state,label+' read-only state');
+    };
+    await page.goto(origin+path+'?'+context);
+    await inspect('available');
+    assert.equal(await page.getByRole('link',{name:'Professional configuration 26',exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'Professional configuration 1',exact:true}).count(),0);
+    assert.equal(await page.getByText('SKU QUOTE-26',{exact:true}).count(),1);
+    assert.ok(await page.getByText('Stock on hand 7',{exact:true}).count()>0);
+    await input.fill('QUOTE-1');await keyboard(page,search.getByRole('button',{name:'Search choices',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('q')==='QUOTE-1'&&url.searchParams.get('quantity')==='3');
+    await inspect('filtered');
+    const chosen=page.getByRole('link',{name:'Professional configuration 1',exact:true});
+    assert.equal(await chosen.count(),1);
+    const chosenHref=new URL(await chosen.getAttribute('href'),origin);
+    assert.equal(chosenHref.pathname,variant+'/quote');
+    assert.equal(chosenHref.searchParams.get('choices_q'),'QUOTE-1');
+    assert.equal(chosenHref.searchParams.get('quantity'),'3');
+    await input.fill('no such choice');await keyboard(page,search.getByRole('button',{name:'Search choices',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('q')==='no such choice');
+    await inspect('empty',true);
+    assert.equal(await page.getByText('No matching available variants',{exact:true}).count(),1);
+    await page.goto(origin+path+'?'+context+'&q%5B%5D=wrong');
+    await inspect('invalid',true);
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.getByRole('alert').getByText(/Enter a single variant name or SKU/).count(),1);
+    assert.equal(await page.getByRole('link',{name:/Professional configuration/}).count(),0);
+    await keyboard(page,search.getByRole('link',{name:'Clear choice search',exact:true}));
+    await page.waitForURL(url=>!url.searchParams.has('q')&&url.searchParams.get('quantity')==='3');
+    await page.waitForLoadState('load');
+    const olderLink=page.getByRole('link',{name:'Older choices',exact:true});await olderLink.waitFor({state:'visible'});
+    await keyboard(page,olderLink);
+    await page.waitForURL(url=>url.searchParams.has('before')&&url.searchParams.get('quantity')==='3');
+    await page.waitForLoadState('load');await chosen.waitFor({state:'visible'});
+    const older=page.url();
+    assert.equal(await chosen.count(),1);assert.equal(await page.getByText('SKU QUOTE-1',{exact:true}).count(),1);
+    await keyboard(page,chosen);
+    await page.waitForURL(url=>url.pathname===variant+'/quote');
+    assert.equal(await page.getByLabel('Quantity',{exact:true}).inputValue(),'3');
+    const back=page.getByRole('link',{name:'Back to these variant choices',exact:true});
+    const canonical=value=>{const u=new URL(value,origin);u.searchParams.sort();return u.href;};
+    assert.equal(canonical(await back.getAttribute('href')),canonical(older));
+    await keyboard(page,back);await page.waitForURL(url=>canonical(url.href)===canonical(older));
+    const products=page.getByRole('link',{name:'Back to product results',exact:true});
+    const expected=origin+base+'/products?q=ceramic&availability=available&before=2';
+    assert.equal(new URL(await products.getAttribute('href'),origin).href,expected);
+    await keyboard(page,products);await page.waitForURL(expected);
+    assert.equal(await page.getByRole('link',{name:title,exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'Other ceramic mug',exact:true}).count(),0);
+    assert.deepEqual((await fixture({path})).state,before.state);
+    assert.ok(responses.every(response=>[200,422].includes(response.status)),'native browsing never submits a quote or reserves stock');
 });
