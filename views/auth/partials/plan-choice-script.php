@@ -1,7 +1,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const panel = document.querySelector('.site-auth-plan');
-    const hint = document.querySelector('.site-auth-form input[type="hidden"][name="plan"]');
+    const hint = document.querySelector('.site-auth-form input[name="plan"]');
     if (!panel || !hint) return;
     const current = panel.querySelector('[data-current-plan]');
     const picker = panel.querySelector('details');
