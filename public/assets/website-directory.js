@@ -13,11 +13,21 @@ import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=2026122
         const search = form.querySelector('input[type="search"]');
         let expanded = Boolean(search.value || form.querySelector('[name="show"]')
             || form.querySelector('select').value !== 'overview' || location.hash === '#directory-search');
+        let wasCompact;
         function apply() {
             const compact = root.clientWidth <= 44 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const focused = document.activeElement;
+            // A responsive transition must not close the search or filters
+            // while a customer is using them. Keep an explicit collapse
+            // when focus is elsewhere.
+            if (compact && !wasCompact && (form.contains(focused) || filters.contains(focused))) {
+                expanded = true;
+            }
             toggle.hidden = !compact;
             filters.hidden = form.hidden = compact && !expanded;
             toggle.setAttribute('aria-expanded', String(!form.hidden));
+            wasCompact = compact;
+            if (!compact && focused === toggle) search.focus();
         }
         toggle.addEventListener('click', () => {
             expanded = !expanded;

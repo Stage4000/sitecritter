@@ -178,12 +178,54 @@ return [
         $first = registrar_hold_queue_request($app,['view'=>'registrar-holds']);
         test_assert_same(200,$first['status']);
         test_assert_same('private, no-store',$first['headers']['Cache-Control']);
-        foreach (['hold-15.example.test','hold-14.example.test','/admin/jobs/15','/admin/jobs/14','raw-fixture-provider-body','context_sha256','<form'] as $hidden) {
+        foreach (['hold-15.example.test','hold-14.example.test','/admin/jobs/15','/admin/jobs/14','raw-fixture-provider-body','context_sha256'] as $hidden) {
             test_assert_true(!str_contains($first['body'],$hidden), 'Unexpected disclosure: ' . $hidden);
         }
+        test_assert_true(preg_match('/<form\b[^>]*method="get"/i', $first['body']) === 1);
+        test_assert_true(preg_match('/<form\b[^>]*method=["\']post/i', $first['body']) === 0);
         test_assert_true(str_contains($first['body'],'Inspect job #13'));
         test_assert_true(str_contains($first['body'],'/admin/registrar-holds?before=3'));
         test_assert_same($changes,$pdo->query('SELECT total_changes()')->fetchColumn());
+    },
+    'Exact hold lookup finds older unresolved references and preserves unverified redaction without mutation' => static function (): void {
+        [$app,$pdo]=registrar_hold_queue_fixture();
+        $before=$pdo->query('SELECT total_changes()')->fetchColumn();
+        $ledger=new RegistrarOperationLedger($pdo);
+        test_assert_same([1],array_column($ledger->unresolvedPage(null,1)['rows'],'operationId'));
+        test_assert_same([15],array_column($ledger->unresolvedPage(1,15)['rows'],'operationId'));
+        test_assert_same(['rows'=>[], 'nextBefore'=>null],$ledger->unresolvedPage(null,12));
+        $lookup=registrar_hold_queue_request($app,['view'=>'registrar-holds','hold'=>'#1','before'=>'3']);
+        test_assert_same(200,$lookup['status']);
+        test_assert_same('private, no-store',$lookup['headers']['Cache-Control']);
+        test_assert_true(str_contains($lookup['body'],'Inspect job #1'));
+        test_assert_true(!str_contains($lookup['body'],'Inspect job #13'));
+        test_assert_true(!str_contains($lookup['body'],'Older holds'));
+        foreach ([14,15] as $id) {
+            $hidden=registrar_hold_queue_request($app,['view'=>'registrar-holds','hold'=>(string)$id]);
+            test_assert_same(200,$hidden['status']);
+            test_assert_true(str_contains($hidden['body'],'Hold #'.$id));
+            test_assert_true(str_contains($hidden['body'],'Could not verify the original job or site'));
+            test_assert_true(!str_contains($hidden['body'],'hold-'.$id.'.example.test'));
+            test_assert_true(!str_contains($hidden['body'],'/admin/jobs/'.$id));
+            test_assert_true(!str_contains($hidden['body'],'raw-fixture-provider-body'));
+        }
+        foreach (['12','999'] as $absent) {
+            $response=registrar_hold_queue_request($app,['view'=>'registrar-holds','hold'=>$absent]);
+            test_assert_same(200,$response['status']);
+            test_assert_true(str_contains($response['body'],'No unresolved hold matches #'.$absent));
+        }
+        foreach (['#0','##1','1 OR 1=1',['1'],str_repeat('9',50)] as $invalid) {
+            $response=registrar_hold_queue_request($app,['view'=>'registrar-holds','hold'=>$invalid]);
+            test_assert_same(422,$response['status']);
+            test_assert_true(str_contains($response['body'],'Enter one valid hold number'));
+            test_assert_true(!str_contains($response['body'],'Inspect job #'));
+            test_assert_true(!str_contains($response['body'],'hold-13.example.test'));
+            test_assert_true(str_contains($response['body'],'Clear hold lookup'));
+        }
+        test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
+        [$noAccess]=registrar_hold_queue_fixture(false);
+        $denied=registrar_hold_queue_request($noAccess,['view'=>'registrar-holds','hold'=>'#1']);
+        test_assert_same('/dashboard',$denied['headers']['Location']);
     },
     'Registrar hold recovery keeps ordinary Jobs usable and refuses non-admin access before query' => static function (): void {
         [$app,$pdo] = registrar_hold_queue_fixture();

@@ -39,7 +39,8 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
                         </div>
                     <?php endforeach; ?>
                     <p id="profile-save-status" class="site-account-status" role="status"><?= $unsaved ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.' ?></p>
-                    <div class="site-account-actions">
+                    <?php require __DIR__ . '/partials/profile-reconnect.php'; ?>
+                    <div class="site-account-actions" id="profile-actions">
                         <button type="submit" class="btn btn-primary" style="min-height:44px">Save names</button>
                         <button type="button" class="btn btn-outline-secondary" style="min-height:44px" data-profile-discard hidden>Discard unsaved edits</button>
                         <span class="small" id="profile-discard-help" hidden>A save is unconfirmed. Reload saved names before discarding edits.</span>
@@ -89,6 +90,10 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
     const feedback = document.getElementById('profile-feedback');
     const comparison = document.getElementById('profile-comparison');
     const button = form.querySelector('button[type=submit]');
+    const actions = document.getElementById('profile-actions');
+    const resume = document.getElementById('profile-resume');
+    const help = document.getElementById('profile-resume-help');
+    const check = document.getElementById('profile-check');
     const discard = form.querySelector('[data-profile-discard]');
     const discardHelp = document.getElementById('profile-discard-help');
     const identity = form.elements.namedItem('profile_identity');
@@ -102,6 +107,19 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
     let controller;
     let canDiscard = form.dataset.discardSafe === 'true';
     let confirmedVersion = form.dataset.savedProfileVersion;
+    // Keep the submit control in the keyboard sequence while the request is
+    // pending. The submit handler below prevents every additional submission,
+    // including Enter from a field, until the current acknowledgement arrives.
+    const setSavePending = busy => {
+        button.classList.toggle('disabled', busy);
+        if (busy) {
+            button.setAttribute('aria-disabled', 'true');
+            form.setAttribute('aria-busy', 'true');
+        } else {
+            button.removeAttribute('aria-disabled');
+            form.removeAttribute('aria-busy');
+        }
+    };
     const syncDiscard = () => {
         discard.hidden = !dirty;
         discard.disabled = pending || !canDiscard || !dirty;
@@ -110,7 +128,7 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
     const updateDirty = () => { dirty = uncertain || fields.some(field => controls[field].value !== saved[field]); syncDiscard(); };
     const markDirty = () => {
         updateDirty();
-        status.textContent = pending ? 'Saving names. Any newer edits will remain unsaved.' : dirty ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.';
+        status.textContent = !resume.hidden ? 'Your edits are unsaved.' : pending ? 'Saving names. Any newer edits will remain unsaved.' : dirty ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.';
     };
     form.addEventListener('input', markDirty);
     form.addEventListener('change', markDirty);
@@ -118,7 +136,63 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
     const validSnapshot = (value, expectedIdentity) => value && value.identity === expectedIdentity && identity.value === expectedIdentity
         && typeof value.version === 'string' && /^[a-f0-9]{64}$/.test(value.version)
         && fields.every(field => typeof value[field] === 'string' && value[field].length > 0 && value[field].length <= 1020);
+    const resumeHint = code => {
+        if (code === 401) return 'Sign in to the same account in a new tab. Return here and choose Check account.';
+        if (code === 403) return 'This tab needs the original account. In the new tab, switch back to that account, then check again here.';
+        return 'Choose Check account to reconnect. If you need to sign in, use the new tab and return here.';
+    };
+    check.addEventListener('click', async () => {
+        if (pending || resume.hidden) return;
+        const requestGeneration = ++generation;
+        const expectedIdentity = identity.value;
+        const requestController = new AbortController();
+        controller = requestController;
+        const timer = setTimeout(() => requestController.abort(), 15000);
+        pending = true;
+        check.setAttribute('aria-disabled', 'true');
+        help.textContent = 'Checking account…';
+        try {
+            // Send the form identity only, never the edited names or an old session token.
+            const response = await fetch('/account', {
+                mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+                headers: { Accept: 'application/json', 'X-SiteCritter-Profile': expectedIdentity },
+                signal: requestController.signal,
+            });
+            if (response.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') throw new Error();
+            const result = await response.json();
+            if (requestGeneration !== generation) return;
+            if ([401, 403].includes(response.status) && result?.ok === false) {
+                help.textContent = resumeHint(response.status);
+                return;
+            }
+            if (response.status !== 200 || result?.ok !== true || result.identity !== expectedIdentity
+                || identity.value !== expectedIdentity || typeof result.csrf !== 'string' || !/^[a-f0-9]{64}$/.test(result.csrf)) {
+                throw new Error();
+            }
+            const moveFocus = resume.contains(document.activeElement);
+            form.elements.namedItem('_csrf').value = result.csrf;
+            // The header's sign-out form belongs to the same authenticated session.
+            const signOut = document.querySelector('nav.site-header form[method="post"][action="/logout"] input[type="hidden"][name="_csrf"]');
+            if (signOut) signOut.value = result.csrf;
+            // Keep the original profile version so edits from another tab still require comparison.
+            actions.hidden = false;
+            resume.hidden = true;
+            feedback.hidden = true;
+            status.textContent = 'Account confirmed. Review your edits, then choose Save names.';
+            if (moveFocus) controls.full_name.focus();
+        } catch {
+            if (requestGeneration === generation) help.textContent = 'Couldn’t check your account. Keep this tab open and try again.';
+        } finally {
+            clearTimeout(timer);
+            if (requestGeneration === generation) {
+                pending = false;
+                check.removeAttribute('aria-disabled');
+                updateDirty();
+            }
+        }
+    });
     form.addEventListener('submit', async event => {
+        if (!resume.hidden) { event.preventDefault(); return; }
         if (!window.fetch || !window.FormData || !window.AbortController) { submitting = true; return; }
         event.preventDefault();
         if (pending) return;
@@ -131,8 +205,7 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
         const timer = setTimeout(() => requestController.abort(), 30000);
         pending = true;
         syncDiscard();
-        button.disabled = true;
-        form.setAttribute('aria-busy', 'true');
+        setSavePending(true);
         feedback.hidden = true;
         comparison.hidden = true;
         for (const field of fields) {
@@ -179,9 +252,15 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
                 showFeedback(typeof result.errors.form === 'string' ? result.errors.form : 'The submitted names need correction. Review your edits and save again.');
                 status.textContent = 'Your edits are unsaved.';
             } else if ([401, 403, 419].includes(response.status) && result.ok === false) {
+                const moveFocus = document.activeElement === button || document.activeElement === document.body;
                 uncertain = true; canDiscard = false;
-                showFeedback('Account access or your session changed. Keep your edits and reopen your account before retrying.');
+                discardHelp.textContent = 'Reload saved names to discard these edits.';
+                showFeedback('Check your account before saving these names.');
                 status.textContent = 'Your edits are unsaved.';
+                help.textContent = resumeHint(response.status);
+                actions.hidden = true;
+                resume.hidden = false;
+                if (moveFocus) document.getElementById('profile-resume-title').focus();
             } else throw new Error('Unconfirmed response');
         } catch {
             if (requestGeneration !== generation) return;
@@ -192,8 +271,7 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
             clearTimeout(timer);
             if (requestGeneration === generation) {
                 pending = false;
-                button.disabled = false;
-                form.removeAttribute('aria-busy');
+                setSavePending(false);
                 updateDirty();
             }
         }
@@ -216,11 +294,24 @@ $profileHasNotice = $profileMessage !== '' || $profileFormError !== '';
     syncDiscard();
     window.addEventListener('pageshow', event => {
         submitting = false;
-        if (!event.persisted || !pending) return;
+        // A newly loaded history entry can restore names without input/change
+        // events. Reconcile only the editable values with the rendered baseline;
+        // keep server-reported uncertainty and pending BFCache recovery intact.
+        if (!event.persisted) {
+            if (!uncertain) markDirty();
+            return;
+        }
+        if (!pending) return;
         ++generation;
         controller?.abort();
+        if (!resume.hidden) {
+            pending = false;
+            check.removeAttribute('aria-disabled');
+            help.textContent = 'The account check stopped. Choose Check account to try again.';
+            return;
+        }
         pending = false; uncertain = true; canDiscard = false;
-        button.disabled = false; form.removeAttribute('aria-busy');
+        setSavePending(false);
         showFeedback('Saving could not be confirmed after returning to this page. Review your account before retrying.');
         markDirty();
     });

@@ -225,4 +225,13 @@
 }
 .dashboard-first-billing h2 { margin: 0 0 .2rem; font-size: .95rem; font-weight: 650; }
 .dashboard-first-billing p { margin: 0; font-size: .9rem; color: var(--dash-muted); }
+.dashboard-tools {
+    display: grid;
+    gap: .875rem;
+    padding-block: .75rem;
+    border-block-start: 1px solid var(--dash-edge);
+}
+.dashboard-tools h5 { font-size: .9rem; font-weight: 700; margin: 0; }
+.dashboard-tools .site-dashboard-links { margin-block-start: .4rem; }
+.dashboard-tools a:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 2px; }
 </style>

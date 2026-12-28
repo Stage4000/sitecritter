@@ -28,10 +28,29 @@ final class DashboardServiceSearch
             return true;
         }
 
+        if (preg_match('/\A#[1-9][0-9]*\z/', $query) === 1) {
+            /** @var mixed $id */
+            $id = $service['id'] ?? null;
+            return (is_int($id) || is_string($id)) && (string) $id === substr($query, 1);
+        }
+
+        $site = self::websiteName($service);
         /** @var mixed $name */
         $name = $service['name'] ?? $service['product_name'] ?? '';
         return (is_string($name) && self::contains($name, $query))
+            || ($site !== null && self::contains($site, $query))
             || self::matchingDomain($service, $query) !== null;
+    }
+
+    /** @param array<mixed> $service */
+    public static function websiteName(array $service): ?string
+    {
+        if (($service['service_type'] ?? '') !== 'website_hosting' || !is_array($service['website'] ?? null)) {
+            return null;
+        }
+        /** @var mixed $name */
+        $name = $service['website']['name'] ?? null;
+        return is_string($name) && trim($name) !== '' ? trim($name) : null;
     }
 
     /**

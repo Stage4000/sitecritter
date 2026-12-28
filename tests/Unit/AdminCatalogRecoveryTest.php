@@ -72,7 +72,7 @@ return [
     },
     'stale edits preserve their draft separately without silently adopting the newer saved version' => static function (): void {
         $f=new AdminCatalogFixture();try {
-            $before=$f->state();$saved=$f->app->catalog()->listPlans()[0];$version=CatalogService::productEditVersion($saved);$f->app->fault='stale';
+            $before=$f->state();$saved=$f->app->catalog()->plansForManagement()[0];$version=CatalogService::productEditVersion($saved);$f->app->fault='stale';
             $r=$f->send('POST','/admin/products/1/edit',['_csrf'=>'catalog-fixture-token','product_name'=>'Unsaved replacement','plan_name'=>'Unsaved plan','description'=>'Not saved','price'=>'29.00','edit_version'=>$version]);
             test_assert_same(409,$r['status']);test_assert_same($before,$r['state']);$x=admin_catalog_xpath($r['body']);
             test_assert_same(0,$x->query('//form[@action="/admin/products/1/edit"]')->length);

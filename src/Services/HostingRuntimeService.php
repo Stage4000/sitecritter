@@ -32,17 +32,33 @@ class HostingRuntimeService
         }
     }
 
+    /** Read-only policy check for new offers, never authority for an effect. */
+    public function trialPolicyAccepted(): bool
+    {
+        try {
+            $this->assertTrialSupport();
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     /** Read-only acceptance/target checks before reserving a trial lifecycle intent.
      * @param array<mixed> $service
      */
     public function preflightTrial(array $service): RuntimeTarget
+    {
+        $this->assertTrialSupport();
+        return $this->preflight($service,'provision');
+    }
+
+    private function assertTrialSupport(): void
     {
         $this->assertAvailable('provision');
         if (!$this->adapter instanceof \App\Hosting\TrialEntitledHostingRuntime) {
             throw new RuntimeException('Trial provisioning requires independently accepted trial-aware runtime support.');
         }
         $this->adapter->assertTrialPolicyAccepted();
-        return $this->preflight($service,'provision');
     }
 
     /**

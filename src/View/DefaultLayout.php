@@ -24,8 +24,9 @@ final class DefaultLayout
         function apply() {
             const theme = preference === 'system' ? (device.matches ? 'dark' : 'light') : preference;
             document.documentElement.setAttribute('data-bs-theme', theme);
-            const select = document.querySelector('[data-site-appearance]');
-            if (select) select.value = preference;
+            for (const input of document.querySelectorAll('[data-site-appearance-control] input')) {
+                input.checked = input.value === preference;
+            }
         }
         // Resolve before styles load; this preference belongs to this browser, not an account.
         apply();
@@ -37,15 +38,15 @@ final class DefaultLayout
             apply();
         });
         document.addEventListener('DOMContentLoaded', () => {
-            const select = document.querySelector('[data-site-appearance]');
-            if (!select) return;
-            select.value = preference;
-            select.addEventListener('change', () => {
-                preference = allowed(select.value);
+            const control = document.querySelector('[data-site-appearance-control]');
+            if (!control) return;
+            apply();
+            control.addEventListener('change', event => {
+                preference = allowed(event.target.value);
                 try { localStorage.setItem(key, preference); } catch { /* Keep the current tab usable. */ }
                 apply();
             });
-            select.closest('[data-site-appearance-control]').hidden = false;
+            control.hidden = false;
         }, { once: true });
     })();
     </script>
@@ -112,8 +113,8 @@ final class DefaultLayout
     </script>
     <title><?= self::escape($layoutSupportInbox ? 'Support inbox | ' . ($platformDisplayName ?? $layoutAppLabel) : $documentTitle) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=reflow-20261214" rel="stylesheet">
-    <link href="/assets/panel-product.css?v=tool-search-20261213" rel="stylesheet">
+    <link href="/assets/app.css?v=appearance-icons-20261227-1" rel="stylesheet">
+    <link href="/assets/panel-product.css?v=workspace-certificate-layout-20261225-2" rel="stylesheet">
     <?php if ($layoutSupportInbox): ?>
         <link href="/support/inbox.css?v=red-support-20261211" rel="stylesheet">
     <?php endif; ?>
@@ -219,13 +220,27 @@ final class DefaultLayout
                 <?php endif; ?>
             <?php endif; ?>
                 <div class="d-flex align-items-center site-header-actions">
-                    <div class="site-appearance" data-site-appearance-control hidden>
-                        <label for="site-appearance">Appearance</label>
-                        <select id="site-appearance" class="form-select form-select-sm" data-site-appearance>
-                            <option value="system">Device setting</option>
-                            <option value="light">Light</option>
-                            <option value="dark">Dark</option>
-                        </select>
+                    <div class="site-appearance" role="radiogroup" aria-label="Appearance" data-site-appearance-control hidden>
+                        <span title="Light">
+                            <input type="radio" name="site-appearance" value="light" aria-label="Light">
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="4"/>
+                                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+                            </svg>
+                        </span>
+                        <span title="System · Follow your device">
+                            <input type="radio" name="site-appearance" value="system" aria-label="System">
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                                <rect x="2.5" y="4" width="19" height="13" rx="2.5"/>
+                                <path d="M12 17v3m-4 0h8"/>
+                            </svg>
+                        </span>
+                        <span title="Dark">
+                            <input type="radio" name="site-appearance" value="dark" aria-label="Dark">
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+                                <path d="M20.5 14.7A9 9 0 0 1 9.3 3.5a9 9 0 1 0 11.2 11.2Z"/>
+                            </svg>
+                        </span>
                     </div>
                     <?php if ($supportLayout): ?>
                         <span class="small site-account-name">Customer support: <?= self::escape($layoutUserName) ?></span>

@@ -25,7 +25,7 @@ try {
     $config = ['url' => 'https://fixture.invalid', 'db' => [
         'dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password, 'options' => $options],
         'notifications' => ['email_transport' => 'log']];
-    $disabled = new Application($config);
+    $disabled = new Application($config, new Tests\Support\BuilderOfferRuntime());
     $pdo = $disabled->db()->pdo();
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $file) {
         $sql = file_get_contents($file);
@@ -42,8 +42,8 @@ try {
         UPDATE platform_owner SET user_id=1,bound_at=NOW() WHERE singleton=1;
         INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
         INSERT INTO plans(id,product_id,name,price_monthly,currency,created_at,updated_at) VALUES(1,1,'Synthetic hosting',90,'USD',NOW(),NOW())");
-    $app = new Application($config + ['billing' => ['initial_invoice_waivers_enabled' => true]]);
-    $competing = new Application($config + ['billing' => ['initial_invoice_waivers_enabled' => true]]);
+    $app = new Application($config + ['billing' => ['initial_invoice_waivers_enabled' => true]], new Tests\Support\BuilderOfferRuntime());
+    $competing = new Application($config + ['billing' => ['initial_invoice_waivers_enabled' => true]], new Tests\Support\BuilderOfferRuntime());
     $_SESSION = ['auth_user_id' => 1];
     $serviceOf = static function (int $invoice) use ($pdo): int {
         return (int) $pdo->query('SELECT oi.service_id FROM order_items oi JOIN invoices i ON i.order_id=oi.order_id WHERE i.id='.$invoice)->fetchColumn();
