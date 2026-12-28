@@ -14,6 +14,7 @@ final class BuilderReleaseImpact
     public const AREAS = [
         'new' => 'New page',
         'details' => 'Page details',
+        'icon' => 'Site icon',
         'styles' => 'Styles',
         'header' => 'Header and menu',
         'content' => 'Page sections',
@@ -144,6 +145,13 @@ final class BuilderReleaseImpact
             $offset = $end + strlen($marker);
         }
         [$head, $styles, $meta, $bodyStart, $content, $rest] = $parts;
+        // Isolate the renderer's single-line icon, including its newline so
+        // adding or removing it alone doesn't imply search details changed.
+        $icon = '';
+        if (preg_match('~\n    <link rel="icon" type="image/(?:png|svg\+xml)" sizes="(?:any|64x64)" href="data:image/(?:png|svg\+xml);base64,[a-zA-Z0-9+/]+=*">~', $head, $match)) {
+            $icon = $match[0];
+            $head = str_replace($icon, '', $head);
+        }
         // The body carries site typography, before the actual header.
         $tagEnd = strpos($bodyStart, '>');
         if ($tagEnd === false || !str_starts_with(ltrim($bodyStart), '<body')) {
@@ -155,6 +163,7 @@ final class BuilderReleaseImpact
         $footerEnd = $footer === false ? 0 : $footer + strlen('</footer>');
         return [
             'details' => $head . $meta,
+            'icon' => $icon,
             'styles' => $styles . $body,
             'header' => $header,
             'content' => $content,

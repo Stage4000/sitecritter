@@ -4,6 +4,46 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 $with = static function(callable $test): void {$f=new BuilderPublicationFixture();try {$test($f);}finally{$f->cleanup();}};
 return [
+    'redirect restore checks the chosen release independently of the current draft' => static function () use ($with): void {
+        $with(static function (BuilderPublicationFixture $f): void {
+            $service = $f->publication;
+            $service->save(1, 10, 1, $f->revision(), '/old  ->  /', []);
+            $f->publish();
+            $pdo = $f->app->db()->pdo();
+            $pdo->exec("UPDATE website_redirect_drafts SET rules_text = 'invalid rule'");
+            $before = $pdo->query('SELECT total_changes()')->fetchColumn();
+            test_assert_same(false, array_key_exists('restore_draft', $service->context(1, 10)));
+            $context = $service->context(1, 10, includeRestore: true);
+            test_assert_same(['rules' => '/old  ->  /', 'omitted' => []], $context['restore_draft']);
+            test_assert_same($before, $pdo->query('SELECT total_changes()')->fetchColumn());
+            $service->revert(1, 10, 1, $f->revision());
+            $review = $service->review(1, 10);
+            test_assert_same(false, array_key_exists('restore_draft', $review));
+            test_assert_same('/old  ->  /', $review['redirect_state']['rules_text']);
+        });
+    },
+    'unreadable settings and unverified releases cannot replace a valid draft' => static function () use ($with): void {
+        $with(static function (BuilderPublicationFixture $f): void {
+            $id = $f->publish();
+            $service = $f->publication;
+            $service->save(1, 10, 1, $f->revision(), '/draft -> /', []);
+            $pdo = $f->app->db()->pdo();
+            foreach ([
+                ['draft_json', '{bad', 'redirect draft is invalid'],
+                ['draft_json', '{"rules":"","omitted":[999]}', 'pages belonging to this website'],
+                ['payload_json', '{}', 'could not be verified'],
+            ] as [$field, $value, $message]) {
+                $set = $pdo->prepare("UPDATE website_builder_releases SET $field = :value WHERE id = :id");
+                $set->execute(['value' => $value, 'id' => $id]);
+                $before = $pdo->query('SELECT total_changes()')->fetchColumn();
+                $review = $service->review(1, 10, includeRestore: true);
+                test_assert_same(null, $review['restore_draft'] ?? null);
+                test_assert_same('/draft -> /', $review['redirect_state']['rules_text']);
+                test_assert_throws(fn () => $service->revert(1, 10, 1, $f->revision()), RuntimeException::class, $message);
+                test_assert_same($before, $pdo->query('SELECT total_changes()')->fetchColumn());
+            }
+        });
+    },
     'invalid stored release choices preserve redirect draft and audit history' => static function () use ($with): void {
         $with(static function ($f): void {
             $id = $f->publish();

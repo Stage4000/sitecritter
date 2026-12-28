@@ -409,6 +409,56 @@
     .release-review-advanced :is(textarea,pre) { font-family: var(--bs-font-monospace); }
     .release-review-advanced pre { white-space: pre-wrap; max-height: 12rem; overflow: auto; }
     .release-review-advanced legend { font-size: 1rem; font-weight: 600; }
+    .redirect-restore {
+        margin-top: 1.25rem;
+        border-top: 1px solid var(--builder-stage-edge);
+        scroll-margin-top: 1rem;
+    }
+    .redirect-restore > summary { color: var(--builder-stage-accent); }
+    .restore-compare {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+        gap: .8rem;
+        margin-block: 1rem;
+    }
+    .restore-settings {
+        background: var(--builder-stage-surface);
+        border: 1px solid var(--builder-stage-edge);
+        border-radius: .8rem;
+        padding: 1rem;
+        min-width: 0;
+    }
+    .redirect-restore > summary { scroll-margin-top: 1rem; }
+    .restore-settings:last-child { background: var(--builder-stage-next); }
+    .restore-settings:last-child h3 { color: var(--builder-stage-accent); }
+    .restore-settings h4 { font-size: .86rem; font-weight: 650; margin: .9rem 0 .25rem; }
+    .restore-settings ul { margin: 0; padding-left: 1.15rem; font-size: .9rem; }
+    .restore-settings code { display: inline; margin-inline-start: .25rem; }
+    .restore-settings pre {
+        font-size: .85rem;
+        max-width: 100%;
+        padding: .6rem;
+        color: inherit;
+        background: var(--builder-stage-surface);
+        border: 1px solid var(--builder-stage-edge);
+        border-radius: .45rem;
+        overflow-wrap: anywhere;
+        margin: 0;
+    }
+    .redirect-restore .restore-confirmation {
+        display: flex;
+        align-items: center;
+        gap: .7rem;
+        min-height: 44px;
+        margin: .5rem 0;
+        cursor: pointer;
+    }
+    .restore-confirmation input { flex-shrink: 0; margin: 0; }
+    .restore-confirmation input[aria-invalid="true"]:not(:checked) { outline: 2px solid var(--builder-stage-accent); outline-offset: 2px; }
+    @container publish (max-width: 35rem) {
+        .redirect-restore button { width: 100%; white-space: normal; }
+        .restore-settings { padding: .75rem; }
+    }
     .release-review-advanced p { margin-block: .45rem; font-size: .9rem; color: var(--dash-muted); }
     @container publish (max-width: 37rem) {
         .publication-workspace .release-review-heading { margin-block: 0 .75rem; }
