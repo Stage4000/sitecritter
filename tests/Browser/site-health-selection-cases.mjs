@@ -11,13 +11,13 @@ const fixture = fileURLToPath(new URL('./site-health-selection-fixture.php', imp
 const origin = 'https://health.example.test';
 const html = new Map();
 
-async function openChecklist(browser, mode, width, colorScheme) {
+async function openChecklist(browser, mode, width, colorScheme, jsEnabled = width === 390 || width === 1200) {
     if (!html.has(mode)) {
         const page = execFileSync(process.env.PHP_BINARY || 'php', [fixture, mode], { encoding: 'utf8' });
         assert.doesNotMatch(page, /Warning:|Fatal error:|Notice:/);
         html.set(mode, page);
     }
-    const page = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled: width === 390 || width === 1200, colorScheme });
+    const page = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled: jsEnabled, colorScheme });
     page.setDefaultTimeout(6000);
     const unexpected = [];
     await page.route('**/*', route => {
@@ -39,7 +39,7 @@ async function openChecklist(browser, mode, width, colorScheme) {
     });
     await page.goto(origin + '/services/10');
     const shortcut = page.locator('#website a[href="#site-health-drafts"]');
-    if (mode === 'changed' || mode === 'omitted') {
+    if (['changed', 'omitted', 'collection'].includes(mode)) {
         await shortcut.press('Enter');
         await page.locator('#site-health-drafts:focus').waitFor();
         assert.equal(await page.locator('.health-drafts').evaluate(el => el.open), true);
@@ -124,4 +124,83 @@ test('Omissions are distinct from new edits and comparison is private to the act
         }
         await page.close();
     }
+});
+
+
+test('An owner can narrow a hundred drafts without changing the selection or disclosing a search', async t => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+    t.after(() => browser.close());
+    for (const [width, scheme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light']]) {
+        const page = await openChecklist(browser, 'collection', width, scheme, true);
+        const extra = [];
+        page.on('request', request => extra.push(request.url()));
+        const drafts = page.locator('.health-drafts');
+        const summary = drafts.locator('summary');
+        const status = drafts.getByRole('status');
+        const search = drafts.getByRole('searchbox', { name: 'Find a draft by title' });
+        const rows = drafts.getByRole('listitem');
+        const share = page.locator('#site-launch-share-text');
+        const report = await share.inputValue();
+        const href = page.url();
+        await summary.press('Enter');
+        assert.equal(await rows.count(), 100);
+        assert.equal(await status.innerText(), '100 of 100 pages.');
+        const before = await rows.nth(1).getByRole('link').first().getAttribute('href');
+        await page.keyboard.press('Tab');
+        assert.equal(await page.locator(':focus').getAttribute('value'), 'all');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await rows.count(), 1);
+        assert.match(await status.innerText(), /1 of 100 pages.*differ/);
+        assert.equal(await rows.getByRole('link').first().getAttribute('href'), before);
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await rows.count(), 98);
+        await page.keyboard.press('Tab');
+        assert.ok(await search.evaluate(el => el === document.activeElement));
+        await search.fill('  CAFE ');
+        assert.deepEqual(await rows.locator('bdi').allTextContents(), ['Café menu & prices', 'Café opening hours']);
+        await search.fill('hours  CAFÉ');
+        assert.equal(await rows.getByRole('link').last().getAttribute('href'), '/services/10/builder/pages/6#design');
+        await search.fill('<b>private</b>');
+        assert.equal(await rows.count(), 1);
+        assert.equal(await rows.locator('bdi b').count(), 0);
+        const fits = () => drafts.evaluate(root => [root, ...root.querySelectorAll('.health-page-filters, fieldset, label, li:not([hidden])')]
+            .every(node => node.scrollWidth <= node.clientWidth + 1) && document.documentElement.scrollWidth <= innerWidth);
+        assert.ok(await fits(), 'Long title and filters fit at ' + width);
+        await page.emulateMedia({ forcedColors: 'active' });
+        await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        assert.ok(await fits(), 'Enlarged filters fit at ' + width);
+        await search.fill('unlisted draft');
+        assert.equal(await rows.count(), 0);
+        assert.match(await status.innerText(), /No matching pages/);
+        await summary.press('Space');
+        await summary.press('Space');
+        assert.equal(await rows.count(), 0);
+        await drafts.getByRole('button', { name: 'Reset filters' }).press('Enter');
+        assert.equal(await search.inputValue(), '');
+        assert.ok(await search.evaluate(el => el === document.activeElement));
+        assert.equal(await rows.count(), 100);
+        await page.keyboard.press('Tab');
+        assert.match(await page.locator(':focus').getAttribute('href'), /\/1\/preview\?reviewed_revision=\d+$/);
+        await drafts.getByRole('radio', { name: /Same revision/ }).check();
+        assert.equal(await rows.count(), 1);
+        assert.equal(await share.inputValue(), report);
+        assert.doesNotMatch(report, /private|Café|subscriptions|unlisted draft|reviewed_revision/);
+        assert.equal(page.url(), href);
+        assert.deepEqual(extra, []);
+        await page.close();
+    }
+});
+
+test('The complete saved comparison and revision links still work without scripts', async t => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+    t.after(() => browser.close());
+    const page = await openChecklist(browser, 'collection', 390, 'light', false);
+    const drafts = page.locator('.health-drafts');
+    await drafts.locator('summary').press('Space');
+    assert.equal(await drafts.getByRole('searchbox').count(), 0);
+    assert.equal(await drafts.getByRole('radio').count(), 0);
+    assert.equal(await drafts.getByRole('listitem').count(), 100);
+    assert.equal(await drafts.getByRole('link', { name: /Preview draft/ }).count(), 100);
+    await drafts.getByRole('link', { name: 'Back to page comparison' }).press('Enter');
+    await page.locator('#site-health-drafts:focus').waitFor();
 });

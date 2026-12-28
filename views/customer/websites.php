@@ -1,11 +1,12 @@
 <?php
 if (($template ?? null) === 'customer/websites' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$directory] = $scope('directory');
+    [$directory, $websiteGuide] = $scope('directory', 'websiteGuide');
 }
 if (isset($directory['page_library'])) {
     require __DIR__ . '/partials/website-saved-pages.php';
     return;
 }
+$websiteUnavailable = isset($websiteGuide) && !$websiteGuide->hasWebsite();
 $sites = $directory['sites'];
 $search = $directory['query'];
 $tool = $directory['tool'];
@@ -21,6 +22,9 @@ $directoryUrl = static function (array $changes = []) use ($path, $tool, $search
     $params = http_build_query(array_diff_assoc($values, ['tool' => 'overview', 'q' => '', 'show' => 'all', 'layout' => $defaultLayout, 'from_tool' => 'overview']), '', '&', PHP_QUERY_RFC3986);
     return $path . ($params !== '' ? '?' . $params : '') . '#website-results';
 };
+// A filtered or failed lookup still needs its controls and recovery links.
+$emptyAccount = $websiteUnavailable && $source === null && $sites === [] && $show === 'all'
+    && $search === '' && $tool === 'overview' && $directory['notice'] === '';
 $hasPreview = false;
 ?>
 <div class="container site-workspace site-directory py-3">
@@ -37,7 +41,7 @@ $hasPreview = false;
             <?php elseif ($source !== null): ?>
                 <p>Choose a website or pick a tool to open there.</p>
             <?php else: ?>
-                <p>Manage your sites or pick up where you left off in Builder.</p>
+                <p>Manage the websites linked to this account.</p>
             <?php endif; ?>
         </div>
         <?php if ($source === null): ?>
@@ -48,13 +52,18 @@ $hasPreview = false;
                         Saved pages
                     </a>
                 <?php endif; ?>
-                <a class="btn btn-primary" href="/catalog?category=websites">
-                    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3v14M3 10h14"/></svg>
-                    Add website
-                </a>
+                <?php if ($websiteUnavailable): ?>
+                    <a class="btn btn-outline-secondary" href="/catalog?category=websites">Website plans</a>
+                <?php else: ?>
+                    <a class="btn btn-primary" href="/catalog?category=websites">
+                        <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3v14M3 10h14"/></svg>
+                        Add website
+                    </a>
+                <?php endif; ?>
             </nav>
         <?php endif; ?>
     </header>
+    <?php if (!$emptyAccount): ?>
     <form method="get" action="<?= e($path) ?>#website-results" role="search" aria-label="Find a website" id="directory-search-form">
         <?php if ($fromTool !== 'overview'): ?><input type="hidden" name="from_tool" value="<?= e($fromTool) ?>"><?php endif; ?>
         <?php if ($layout !== $defaultLayout): ?><input type="hidden" name="layout" value="<?= e($layout) ?>"><?php endif; ?>
@@ -78,9 +87,11 @@ $hasPreview = false;
             <button type="submit" class="btn btn-outline-secondary">Search</button>
         </div>
     </form>
+    <?php endif; ?>
     <section aria-labelledby="website-results">
         <h2 id="website-results" tabindex="-1"<?= $search === '' ? ' class="visually-hidden-focusable"' : '' ?>><?= $search === '' ? $filters[$show] : 'Results for “' . e($search) . '”' ?></h2>
         <?php if ($search !== ''): ?><a href="<?= e($directoryUrl(['q' => ''])) ?>">Clear search</a><?php endif; ?>
+        <?php if (!$emptyAccount): ?>
         <div class="directory-toolbar">
             <?php if ($source === null): ?>
                 <button type="button" class="btn btn-outline-secondary directory-toggle" aria-controls="directory-search-form directory-filters" aria-expanded="true" hidden>
@@ -95,6 +106,7 @@ $hasPreview = false;
             </nav>
             <?php require __DIR__ . '/partials/website-layout.php'; ?>
         </div>
+        <?php endif; ?>
         <?php if ($directory['notice'] !== '' || !$sites): ?>
             <div class="directory-empty">
                 <img src="/assets/scenes/sitecritter-guide-red-v2-512.webp" width="152" height="134" alt="">
@@ -104,6 +116,9 @@ $hasPreview = false;
                 <?php elseif ($search !== ''): ?>
                     <p>No websites match “<?= e($search) ?>”. Check the spelling or try a website number.</p>
                     <a class="btn btn-outline-secondary" href="#directory-search">Try another search</a>
+                <?php elseif ($show === 'all' && $websiteUnavailable): ?>
+                    <p>No websites are linked to this account. Expected to see a site here? Check the email address you used to sign in.</p>
+                    <a class="btn btn-primary" href="/account">Review account</a>
                 <?php elseif ($show === 'all'): ?>
                     <p>You don’t have any website services yet. Choose a hosting plan to get started.</p>
                     <a class="btn btn-primary" href="/catalog?category=websites">Compare website plans</a>
@@ -226,7 +241,7 @@ $hasPreview = false;
     <?php if ($hasPreview): ?>
         <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
-    <?php if ($source === null || $hasPreview): ?>
-        <script type="module" src="/assets/website-directory.js?v=20261221"></script>
+    <?php if (!$emptyAccount && ($source === null || $hasPreview)): ?>
+        <script type="module" src="/assets/website-directory.js?v=directory-focus-20261225"></script>
     <?php endif; ?>
 </div>

@@ -103,6 +103,9 @@ if (PHP_SAPI === 'cli') {
         $db->exec('UPDATE paid_access_page_grants SET expires_at=1;UPDATE paid_access_asset_grants SET expires_at=1');
     } elseif ($action === 'republish') {
         $db->exec('UPDATE paid_access_private_pages SET generation=generation+1;INSERT INTO paid_access_private_publications SELECT website_id,id,generation,1,1700000001 FROM paid_access_private_pages');
+    } elseif ($action === 'duplicate-pdf') {
+        require_once dirname(__DIR__) . '/Support/MemberDownloadFixture.php';
+        $db->prepare('INSERT INTO paid_access_private_assets VALUES(102,20,?,?)')->execute(['Standalone practice guide',member_download_fixture_pdf()]);
     } elseif ($action === 'page-content') {
         require_once dirname(__DIR__) . '/Support/MemberDownloadFixture.php';
         for ($id=200;$id<227;$id++) { $db->prepare('INSERT INTO paid_access_private_assets VALUES(?,20,?,?)')->execute([$id,'Extra PDF ' . $id,member_download_fixture_pdf()]); }
@@ -118,9 +121,9 @@ if (PHP_SAPI === 'cli') {
 }
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-$assets = ['/assets/app.css', '/assets/panel-product.css', '/assets/paid-member-workspace.css', '/assets/member-access.css'];
+$assets = ['/assets/app.css', '/assets/panel-product.css', '/assets/paid-member-workspace.css', '/assets/member-access.css', '/assets/member-downloads.css'];
 if (in_array($path, $assets, true)) { header('Content-Type: text/css'); readfile(dirname(__DIR__, 2) . '/public' . $path); exit; }
-if ($path === '/assets/member-code-visibility.js') { header('Content-Type: text/javascript'); readfile(dirname(__DIR__, 2) . '/public' . $path); exit; }
+if (in_array($path, ['/assets/member-code-visibility.js', '/assets/paid-member-copy.js'], true)) { header('Content-Type: text/javascript'); readfile(dirname(__DIR__, 2) . '/public' . $path); exit; }
 $guide = [
     '/assets/scenes/sitecritter-guide-red-v2-512.webp',
     '/assets/scenes/sitecritter-guide-red-v2-1024.webp',

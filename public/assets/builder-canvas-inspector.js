@@ -1,9 +1,10 @@
-import {connectImageChoices} from './builder-canvas-images.js?v=5';
+import {connectImageChoices} from './builder-canvas-images.js?v=8';
 import {connectPhotoTools} from './builder-canvas-photos.js?v=5';
 import {connectItemPicker} from './builder-canvas-items.js?v=3';
 import {connectLinkSettings} from './builder-canvas-links.js?v=3';
 import {connectDesign} from './builder-canvas-design.js?v=3';
 import {mountContact} from './builder-canvas-contact.js?v=2';
+import {connectSettingIndex} from './builder-canvas-setting-index.js?v=1';
 
 // These are the controls bound to the block stack. Leave a marker for each
 // moved group so the page form gets its exact nodes, order and state back.
@@ -118,6 +119,7 @@ export function createInspector(dialog, signal, form, mediaBindings, sections, d
     const browse = fields.querySelector('[data-browse-layouts]');
     const empty = fields.querySelector('.visual-empty-settings');
     const restore = [];
+    const index = connectSettingIndex(dialog, fields, reveal, signal);
 
     function show(view) {
         for (const button of tabs) button.setAttribute('aria-pressed', String(button.dataset.panel === view));
@@ -128,6 +130,7 @@ export function createInspector(dialog, signal, form, mediaBindings, sections, d
     for (const button of tabs) button.addEventListener('click', () => show(button.dataset.panel));
 
     function release() {
+        index.close();
         links.release();
         items.release();
         photos.release();
@@ -137,6 +140,7 @@ export function createInspector(dialog, signal, form, mediaBindings, sections, d
 
     function display(card) {
         empty.hidden = Boolean(card);
+        index.trigger.hidden = !card;
         browse.hidden = !card;
         for (const button of tabs) button.disabled = !card;
         if (!card) return;
@@ -161,15 +165,15 @@ export function createInspector(dialog, signal, form, mediaBindings, sections, d
         fields.scrollTop = 0;
     }
 
-    function reveal(control) {
-        show('content');
+    function reveal(control, {view = 'content', align = 'nearest'} = {}) {
+        show(view);
         if (!control) return;
         items.reveal(control);
         for (let node = control.parentElement; node && node !== fields; node = node.parentElement) {
             if (node.tagName === 'DETAILS') node.open = true;
         }
         control.focus({preventScroll: true});
-        control.scrollIntoView({block: 'nearest'});
+        control.scrollIntoView({block: align});
     }
 
     function startBlock(block) {

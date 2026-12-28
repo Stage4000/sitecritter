@@ -120,6 +120,7 @@ class BrowserPlanTest(unittest.TestCase):
                 plan = mod.classify(entry(path))
                 self.assertIn("compatibility/Browser B 2", plan)
                 self.assertIn("compatibility/Browser C", plan)
+                self.assertIn("compatibility/Browser B 3", plan)
 
     def test_compatibility_support_shard_one_follows_original_browser_b_scope(self):
         root = path.parents[1]
@@ -137,6 +138,20 @@ class BrowserPlanTest(unittest.TestCase):
         authoring = lane.split('      - name: Run compatibility Builder authoring and release\n', 1)[1].split('      - name:', 1)[0]
         self.assertIn("inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2'", authoring)
         self.assertIn('BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs', authoring)
+        self.assertIn("BUILDER_COMPAT_AUTHORING_SHARD: '1'", authoring)
+        self.assertIn('BUILDER_COMPAT_AUTHORING_BATCH=1 node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs', authoring)
+        self.assertIn('BUILDER_COMPAT_AUTHORING_BATCH=2 node --test tests/Browser/BuilderAuthoringReleaseTest.mjs', authoring)
+        self.assertEqual(1, authoring.count('BuilderProductAuthoringTest.mjs'))
+        self.assertEqual(1, authoring.count('PlatformIllustrationLayoutTest.mjs'))
+        remainder = lane.split('      - name: Run remaining compatibility Builder authoring and release cases\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.profile == 'compatibility' && inputs.lane == 'Browser B 3'", remainder)
+        self.assertIn("BUILDER_COMPAT_AUTHORING_SHARD: '2'", remainder)
+        self.assertNotIn('BUILDER_COMPAT_AUTHORING_BATCH', remainder)
+        self.assertIn('tests/Browser/BuilderAuthoringReleaseTest.mjs', remainder)
+        self.assertNotIn('BuilderProductAuthoringTest.mjs', remainder)
+        self.assertNotIn('PlatformIllustrationLayoutTest.mjs', remainder)
+        self.assertLess(lane.index('      - name: Run compatibility Builder section library'), lane.index(remainder))
+        self.assertIn('Browser B 3', workflow)
         self.assertIn('SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs', step_body)
         self.assertEqual(1, lane.count('SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs'))
         self.assertIn("default: true", lane.split('      run_compat_support_1_suite:', 1)[1].split('      repeat_compat_appearance:', 1)[0])
@@ -181,6 +196,33 @@ class BrowserPlanTest(unittest.TestCase):
         for sample in (b"src/Services/StatisticsAggregate.php", b"views/support/details.php"):
             self.assertIn('standard/Browser Support 3', mod.classify(entry(sample)))
         self.assertNotIn('standard/Browser Support 3', mod.classify(entry(b"views/customer/site-connection.php")))
+
+    def test_standard_authoring_shards_keep_full_a_scope_and_unsharded_compatibility(self):
+        root = path.parents[1]
+        lane = (root / '.github/workflows/ci-run-lane.yml').read_text()
+        lint = (root / '.github/workflows/lint.yml').read_text()
+        first = lane.split('      - name: Run standard Builder authoring and release\n', 1)[1].split('      - name:', 1)[0]
+        second = lane.split('      - name: Run second standard Builder authoring and release shard\n', 1)[1].split('      - name:', 1)[0]
+        compat = lane.split('      - name: Run compatibility Builder authoring and release\n', 1)[1].split('      - name:', 1)[0]
+        self.assertIn("inputs.profile == 'standard' && inputs.lane == 'Browser Support 3' && inputs.browser_full_a", first)
+        self.assertIn("inputs.profile == 'standard' && inputs.lane == 'Browser Appearance' && inputs.browser_full_a", second)
+        self.assertIn("BUILDER_STANDARD_AUTHORING_SHARD: '1'", first)
+        self.assertIn('BUILDER_STANDARD_AUTHORING_BATCH=1 node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs', first)
+        self.assertIn('BUILDER_STANDARD_AUTHORING_BATCH=2 node --test tests/Browser/BuilderAuthoringReleaseTest.mjs', first)
+        self.assertEqual(1, first.count('BuilderProductAuthoringTest.mjs'))
+        self.assertNotIn('BUILDER_STANDARD_AUTHORING_BATCH', second)
+        self.assertIn("BUILDER_STANDARD_AUTHORING_SHARD: '2'", second)
+        self.assertIn('tests/Browser/BuilderAuthoringReleaseTest.mjs', first)
+        self.assertIn('tests/Browser/BuilderAuthoringReleaseTest.mjs', second)
+        self.assertNotIn('BuilderProductAuthoringTest.mjs', second)
+        self.assertNotIn('BUILDER_STANDARD_AUTHORING_SHARD', compat)
+        run = next(line for line in lint.splitlines() if line.startswith('      run_lane:'))
+        full_a = next(line for line in lint.splitlines() if line.startswith('      browser_full_a:'))
+        self.assertIn("(matrix.lane == 'Browser Appearance' && (contains(", run)
+        self.assertIn("'compatibility/Browser A') || contains", run)
+        self.assertIn("'standard/Browser A')))", run)
+        self.assertIn("'standard/Browser A'", full_a)
+        self.assertIn("'*'", full_a)
 
     def test_builder_section_library_keeps_appearance_selection_on_the_standard_support_lane(self):
         root = path.parents[1]

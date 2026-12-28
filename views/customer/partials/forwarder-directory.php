@@ -69,19 +69,30 @@
                 <?php if (!empty($canManageForwarders) && isset($service['id'])
                     && (int)($service['parent_service_id'] ?? 0) > 0 && !$forwarderChangesBlocked
                     && in_array($forwarderState, ['active', 'paused'], true)): ?>
-                    <details class="mt-2">
-                        <summary class="py-2">Change destination</summary>
-                        <form class="vstack gap-2 py-2" method="post" action="/services/<?= (int)$service['id'] ?>/forwarders/<?= (int)$forwarder['id'] ?>/destination">
-                            <?= csrf_input() ?>
-                            <?php if (isset($emailDirectory)) require __DIR__ . '/mailbox-return-fields.php'; ?>
-                            <input type="hidden" name="saved_destination" value="<?= e($forwarder['destination_address']) ?>">
-                            <label class="form-label mb-0">New destination inbox
-                                <input class="form-control mt-1" type="email" name="destination_address" maxlength="254" required
-                                       aria-describedby="forwarder-edit-help-<?= (int)$forwarder['id'] ?>" style="min-height:44px">
-                            </label>
-                            <p class="small text-muted mb-0" id="forwarder-edit-help-<?= (int)$forwarder['id'] ?>">Use an active inbox on this email service. This does not change the forwarding address or its enabled or paused status.</p>
-                            <div><button class="btn btn-sm btn-outline-secondary" type="submit" style="min-height:44px">Save destination</button></div>
-                        </form>
+                    <?php $replacementOptions = \App\Services\WebsiteForwarderDestination::replacementOptions($service, $forwarder); ?>
+                    <details class="mt-3 border-top pt-2">
+                        <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Change destination</summary>
+                        <?php if ($replacementOptions === []): ?>
+                            <p class="small text-muted mb-2">No other eligible saved inbox is available on this email service. Your saved destination has not changed.</p>
+                            <a class="d-inline-flex align-items-center" style="min-height:44px" href="#saved-mailboxes">Review saved mailboxes</a>
+                        <?php else: ?>
+                            <form class="vstack gap-2 py-2" method="post" action="/services/<?= (int)$service['id'] ?>/forwarders/<?= (int)$forwarder['id'] ?>/destination">
+                                <?= csrf_input() ?>
+                                <?php if (isset($emailDirectory)) require __DIR__ . '/mailbox-return-fields.php'; ?>
+                                <input type="hidden" name="saved_destination" value="<?= e($forwarder['destination_address']) ?>">
+                                <p class="small mb-1 text-break">Currently forwards to <strong><?= e($forwarder['destination_address']) ?></strong></p>
+                                <label class="form-label mb-0" for="forwarder-edit-destination-<?= (int)$forwarder['id'] ?>">New destination inbox</label>
+                                <select class="form-select" id="forwarder-edit-destination-<?= (int)$forwarder['id'] ?>" name="destination_address" required
+                                        aria-describedby="forwarder-edit-help-<?= (int)$forwarder['id'] ?>" style="min-height:44px">
+                                    <option value="">Choose another active inbox</option>
+                                    <?php foreach ($replacementOptions as $replacementAddress): ?>
+                                        <option value="<?= e($replacementAddress) ?>"><?= e($replacementAddress) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <p class="small text-muted mb-1" id="forwarder-edit-help-<?= (int)$forwarder['id'] ?>">Only saved active inboxes eligible on this email service are listed. Saving keeps the forwarding address and its enabled or paused status unchanged. It does not verify mail delivery.</p>
+                                <div><button class="btn btn-sm btn-primary" type="submit" style="min-height:44px">Save destination</button></div>
+                            </form>
+                        <?php endif; ?>
                     </details>
                 <?php endif; ?>
             </div>

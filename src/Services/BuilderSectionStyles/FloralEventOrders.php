@@ -22,13 +22,13 @@ final class FloralEventOrders
 [data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-facts-floral-order-event-start-keys"],[data-layout="section-cta-floral-event-ask-for-color-sample"],[data-layout="section-cards-floral-event-order-scope-paths"],[data-layout="section-faq-floral-studio-season-and-swap-questions"],[data-layout="section-pricing-floral-event-order-quote-compare"],[data-layout="section-process-florist-event-order-date-to-handoff"],[data-layout="section-features-florist-shared-vision-list"],[data-layout="section-form-floral-event-date-enquiry-slip"],[data-layout="section-gallery-florist-event-room-and-detail-boards"],[data-layout="section-testimonials-floral-event-handoff-review-prompts"],[data-layout="section-content-floral-pickup-care-note"],[data-layout="section-facts-floral-event-order-count-and-room-map"],[data-layout="section-features-floral-event-final-venue-cues"],[data-layout="section-faq-florist-event-cancel-or-adjust-questions"],[data-layout="section-cards-florist-event-next-note-resources"]) :is(.gallery-grid img,.hero-image,.builder-entry-image){display:block;box-sizing:border-box;width:100%;max-width:none;min-width:0;height:auto;aspect-ratio:auto;object-fit:contain;border-radius:0;margin:0}
 [data-builder-block]:is([data-layout="section-facts-floral-order-event-start-keys"],[data-layout="section-faq-floral-studio-season-and-swap-questions"],[data-layout="section-process-florist-event-order-date-to-handoff"],[data-layout="section-form-floral-event-date-enquiry-slip"],[data-layout="section-facts-floral-event-order-count-and-room-map"],[data-layout="section-faq-florist-event-cancel-or-adjust-questions"]):not([data-tone="tint"]):not([data-tone="dark"]){--fe-bg:#eaf0e7;--fe-book:#f9fff6;--fe-ink:#344731;--fe-line:#5d7953;--fe-quiet:#dce8d4}
 [data-builder-block]:is([data-layout="section-cta-floral-event-ask-for-color-sample"],[data-layout="section-pricing-floral-event-order-quote-compare"],[data-layout="section-testimonials-floral-event-handoff-review-prompts"],[data-layout="section-content-floral-pickup-care-note"],[data-layout="section-features-floral-event-final-venue-cues"],[data-layout="section-cards-florist-event-next-note-resources"]):not([data-tone="tint"]):not([data-tone="dark"]){--fe-bg:#f3ece1;--fe-book:#fffaf4;--fe-ink:#4e3b2a;--fe-line:#896a48;--fe-quiet:#ecdec6}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) .builder-block-copy{display:grid;grid-template-columns:minmax(0,1fr);gap:.76rem;min-width:0;max-width:none;padding:clamp(10px,3.3cqi,30px);border-block-start:4px double var(--fe-line);background:var(--fe-book)}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) .builder-block-copy h2{margin:0}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) .builder-block-copy:has(.builder-reading-after)>.content-copy{display:contents}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) .builder-reading-before{grid-row:2}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-row:3;border:1px solid var(--fe-line);background:var(--fe-quiet);padding:.39rem}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) .builder-reading-after{grid-row:4;border-block-start:1px solid var(--fe-line);padding-block-start:.58rem;max-width:66ch}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) :is(.builder-reading-before,.builder-reading-after)>p{margin:.14rem 0 .59rem}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] .builder-block-copy{display:grid;grid-template-columns:minmax(0,1fr);gap:.76rem;min-width:0;max-width:none;padding:clamp(10px,3.3cqi,30px);border-block-start:4px double var(--fe-line);background:var(--fe-book)}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] .builder-block-copy h2{margin:0}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] .builder-block-copy:has(.builder-reading-after)>.content-copy{display:contents}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] .builder-reading-before{grid-row:2}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-row:3;border:1px solid var(--fe-line);background:var(--fe-quiet);padding:.39rem}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] .builder-reading-after{grid-row:4;border-block-start:1px solid var(--fe-line);padding-block-start:.58rem;max-width:66ch}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] :is(.builder-reading-before,.builder-reading-after)>p{margin:.14rem 0 .59rem}
 [data-builder-block]:is([data-layout="section-facts-floral-order-event-start-keys"],[data-layout="section-facts-floral-event-order-count-and-room-map"]) .builder-fact-list.row{gap:.55rem}
 [data-builder-block]:is([data-layout="section-facts-floral-order-event-start-keys"],[data-layout="section-facts-floral-event-order-count-and-room-map"]) .builder-fact-list>li :is(strong,span){display:block;margin:0;color:inherit}
 [data-builder-block]:is([data-layout="section-facts-floral-order-event-start-keys"],[data-layout="section-facts-floral-event-order-count-and-room-map"]) .builder-fact-list>li strong{font-size:clamp(1.04rem,2.42cqi,1.67rem);line-height:1.23;margin-block-end:.44rem}
@@ -63,9 +63,15 @@ final class FloralEventOrders
 [data-builder-block][data-layout="section-testimonials-floral-event-handoff-review-prompts"] figcaption{display:grid;gap:.21rem;color:inherit;padding-block-start:.54rem;border-block-start:1px solid var(--fe-line)}
 [data-builder-block]:is([data-layout="section-features-florist-shared-vision-list"],[data-layout="section-features-floral-event-final-venue-cues"]) .feature-list.row{gap:1px;list-style:none;background:var(--fe-line);border:1px solid var(--fe-line)}
 [data-builder-block]:is([data-layout="section-features-florist-shared-vision-list"],[data-layout="section-features-floral-event-final-venue-cues"]) .feature-list>li{display:block;line-height:1.55}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) .builder-block-copy{gap:clamp(.56rem,2.55cqi,1.72rem);border:1px solid var(--fe-line)}
-[data-builder-block]:is([data-layout="section-content-floral-studio-event-order-intro"],[data-layout="section-content-floral-pickup-care-note"]) .builder-reading-after{padding:.63rem;max-width:none;border-block:4px double var(--fe-line);background:var(--fe-quiet)}
-[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy h2{border-inline-start:5px solid var(--fe-line);padding-inline-start:.54rem}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] .builder-block-copy{gap:clamp(.56rem,2.55cqi,1.72rem);border:1px solid var(--fe-line)}
+[data-builder-block][data-layout="section-content-floral-pickup-care-note"] .builder-reading-after{padding:.63rem;max-width:none;border-block:4px double var(--fe-line);background:var(--fe-quiet)}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy{display:grid;grid-template-columns:minmax(0,1fr);gap:1.15rem;max-width:66ch;margin-inline:auto;min-width:0}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] h2{margin:0;text-wrap:balance}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .hero-image img{border-radius:0 28% 0 28% / 0 42% 0 42%;box-shadow:none}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .content-copy{display:grid;gap:1.25rem;color:inherit;max-width:none;min-width:0;margin:0}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .content-copy p{margin:0;text-wrap:pretty}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .content-copy p+p{margin-block-start:1em}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-reading-after{border-inline-start:2px solid var(--fe-line);padding-inline-start:1rem;font-style:italic}
 [data-builder-block][data-layout="section-facts-floral-order-event-start-keys"] .builder-fact-list.row{gap:1px;padding:1px;background:var(--fe-line)}
 [data-builder-block][data-layout="section-facts-floral-order-event-start-keys"] .builder-fact-list>li:first-child{background:var(--fe-quiet);border-block-start:4px double var(--fe-line)}
 [data-builder-block][data-layout="section-cta-floral-event-ask-for-color-sample"]>.shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.46rem}
@@ -76,12 +82,23 @@ final class FloralEventOrders
 [data-builder-block][data-layout="section-cards-floral-event-order-scope-paths"] .builder-structured-list>.builder-entry{border:1px solid var(--fe-line)}
 [data-builder-block][data-layout="section-cards-floral-event-order-scope-paths"] .builder-structured-list>.builder-entry:first-child{background:var(--fe-quiet);border-block-end:5px double var(--fe-line)}
 [data-builder-block][data-layout="section-cards-floral-event-order-scope-paths"] .builder-entry-image{padding:.35rem;border:1px solid var(--fe-line);background:var(--fe-book);max-height:22rem}
-[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] .builder-faq-entries>details:first-child{background:var(--fe-quiet);border-block-start:4px solid var(--fe-line)}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] h2{text-wrap:balance}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] .builder-faq-entries.row{gap:0;min-width:0;border-block-start:1px solid var(--fe-line)}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] .builder-faq-entries.row>details{border:0;border-block-end:1px solid var(--fe-line);padding:0;background:transparent}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] summary{display:flex;justify-content:space-between;align-items:center;gap:1em;padding:1em .5rem;list-style:none;font-size:var(--sc-text-subheading-size,clamp(1.05rem,1.78cqi,1.35rem));line-height:1.35;cursor:pointer}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] summary:focus-visible{outline-offset:-2px}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] summary::-webkit-details-marker{display:none}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] summary::after{content:"";flex:none;width:.55em;height:.55em;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin:0 .3em .25em}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] details[open]>summary::after{transform:rotate(225deg);margin-block:.25em 0}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] details>.content-copy{padding:0 .5rem 1.3rem;padding-inline-end:1.8rem;border:0;margin:0;max-width:58ch}
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-pricing-list>.builder-price-card{border-block-end:3px double var(--fe-line)}
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-pricing-list>.builder-price-card:nth-child(3){border-inline-start:5px solid var(--fe-line)}
-[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list.row{gap:1px;padding:1px;background:var(--fe-line)}
-[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry{grid-template-columns:auto minmax(0,1fr);border-block-end:3px double var(--fe-line)}
-[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry:nth-child(2){background:var(--fe-quiet)}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] h2{text-wrap:balance}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list.row{gap:clamp(1.6rem,3.2cqi,2.35rem)}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry{grid-template-columns:minmax(0,1fr);align-content:start;gap:1rem;padding:0;border:0;background:transparent}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-entry::before{grid-area:1/1;font-size:1rem;font-variant-numeric:tabular-nums;color:inherit}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-entry::after{content:"";height:1px;background:var(--fe-line);grid-area:1/1;align-self:center;margin-inline-start:2.25rem}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] h3{text-wrap:balance}
 [data-builder-block][data-layout="section-features-florist-shared-vision-list"] .feature-list>li:nth-child(3){border-inline-start:5px solid var(--fe-line)}
 [data-builder-block][data-layout="section-features-florist-shared-vision-list"] .feature-list>li:nth-child(4){border-inline-end:5px solid var(--fe-line);background:var(--fe-quiet)}
 [data-builder-block][data-layout="section-form-floral-event-date-enquiry-slip"]>.shell>.contact-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.61rem;min-width:0;width:100%;max-width:none;padding:0}
@@ -104,12 +121,21 @@ final class FloralEventOrders
 [data-builder-block][data-layout="section-faq-florist-event-cancel-or-adjust-questions"] .builder-faq-entries>details:nth-child(3){border-inline-end:5px solid var(--fe-line)}
 [data-builder-block][data-layout="section-cards-florist-event-next-note-resources"] .builder-structured-list>.builder-entry{border:1px solid var(--fe-line)}
 [data-builder-block][data-layout="section-cards-florist-event-next-note-resources"] .builder-structured-list>.builder-entry:nth-child(4){background:var(--fe-quiet);border-block:4px double var(--fe-line)}
+@container floral-events (min-width:36em){
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@supports (grid-template-rows:subgrid){
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry{grid-row:span 3;grid-template-rows:subgrid}
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-entry-copy{grid-row:span 2;grid-template-rows:subgrid}
+}
+@container floral-events (min-width:62em){
+[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list.row{grid-template-columns:repeat(auto-fit,minmax(21%,1fr))}
+}
 @container floral-events (min-width:47em){
-[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
-[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy>h2{grid-area:1/1}
-[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/2/span 2/3;max-width:42rem;align-self:center;justify-self:center;margin:0}
-[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-reading-before{grid-area:2/1}
-[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-reading-after{grid-area:3/1/4/-1}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy:has(>.hero-image){grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:1fr auto auto 1fr;column-gap:clamp(2rem,6cqi,5rem);row-gap:0;max-width:none}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy:has(>.hero-image)>h2{grid-area:2/1;margin-block-end:1.35rem}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy>.hero-image{grid-area:1/2/5/3;align-self:center}
+[data-builder-block][data-layout="section-content-floral-studio-event-order-intro"] .builder-block-copy:has(>.hero-image)>.content-copy{grid-area:3/1}
 [data-builder-block][data-layout="section-facts-floral-order-event-start-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-facts-floral-order-event-start-keys"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:.57rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-floral-event-ask-for-color-sample"]>.shell{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
@@ -118,9 +144,8 @@ final class FloralEventOrders
 [data-builder-block][data-layout="section-cta-floral-event-ask-for-color-sample"]>.shell>.builder-cta-button{grid-area:2/2;align-self:center}
 [data-builder-block][data-layout="section-cards-floral-event-order-scope-paths"] .builder-structured-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 [data-builder-block][data-layout="section-cards-floral-event-order-scope-paths"] .builder-structured-list>.builder-entry:first-child{grid-column:1/-1;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:center}
-[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] .builder-faq-entries.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
-[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] .builder-faq-entries>details:first-child{grid-area:1/1/span 2/2;align-self:stretch;align-content:center}
-[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] .builder-faq-entries>details:nth-child(n+4){grid-column:1/-1}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"]>.shell{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(2rem,5cqi,4rem);align-items:start}
+[data-builder-block][data-layout="section-faq-floral-studio-season-and-swap-questions"] h2{margin:0}
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-pricing-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-pricing-list>.builder-price-card:nth-child(3){grid-column:1/-1;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:baseline}
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-price-card:nth-child(3)>.builder-price-badge{grid-area:1/1}
@@ -130,10 +155,6 @@ final class FloralEventOrders
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-price-card:nth-child(3)>.content-copy{grid-area:1/2/span 2/3}
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-price-card:nth-child(3)>.builder-price-features{grid-area:3/2}
 [data-builder-block][data-layout="section-pricing-floral-event-order-quote-compare"] .builder-price-card:nth-child(3)>.builder-price-action{grid-area:4/2}
-[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr)}
-[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry{grid-template-columns:minmax(0,1fr)}
-[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry:last-child:nth-child(3n+1){grid-column:1/-1;grid-template-columns:auto minmax(0,1fr)}
-[data-builder-block][data-layout="section-process-florist-event-order-date-to-handoff"] .builder-structured-list>.builder-entry:last-child:nth-child(3n+2){grid-column:span 2}
 [data-builder-block][data-layout="section-features-florist-shared-vision-list"] .feature-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-features-florist-shared-vision-list"] .feature-list>li:nth-child(n+3){grid-column:1/-1}
 [data-builder-block][data-layout="section-form-floral-event-date-enquiry-slip"]>.shell>.contact-shell>div{max-width:none}

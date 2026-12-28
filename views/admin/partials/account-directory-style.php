@@ -129,4 +129,7 @@
     .site-customer-directory .site-customer-item { grid-template-columns: minmax(0, 1fr); }
     .site-customer-directory .account-service-count { justify-self: start; }
 }
+@container accounts (max-width: 10rem) {
+    .site-customer-directory .account-search-panel { padding-inline: .5rem; }
+}
 </style>

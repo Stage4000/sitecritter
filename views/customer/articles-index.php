@@ -64,26 +64,29 @@ $releaseTogglePath = $libraryPath($criteria + ['before' => $before, 'check_relea
 
     <?php if ($articles === []): ?>
         <section class="site-empty-state" id="draft-results" tabindex="-1" aria-label="Article results">
-        <?php if ($activeRelease !== null && $activeRelease !== BlogDraftFilter::All): ?>
+        <?php if ($before !== null): ?>
+            <?php $hasReleaseGroup = $activeRelease !== null && $activeRelease !== BlogDraftFilter::All; ?>
+            <h2><?= $hasReleaseGroup ? 'No older drafts in this group' : (($titleSearch !== '' || $topic !== null) ? 'No older matching drafts' : 'No older articles') ?></h2>
+            <p>Return to the newest drafts with the same filters.</p>
+            <a class="btn btn-outline-primary" href="<?= e($filteredPath) ?>#draft-results">Back to newest drafts</a>
+        <?php elseif ($activeRelease !== null && $activeRelease !== BlogDraftFilter::All): ?>
             <?php if ($releaseCounts['all'] === 0 && ($titleSearch !== '' || $topic !== null)): ?>
                 <h2>No drafts match your filters</h2>
                 <p>Clear your search and topic to see every draft in the <?= e($releaseLabel($activeRelease)) ?> group.</p>
                 <a class="btn btn-outline-primary" href="<?= e($libraryPath($releaseQuery)) ?>#article-selected-release">Clear search and topic</a>
             <?php else: ?>
-                <h2><?= $before !== null ? 'No older drafts in this group' : 'No drafts in this group' ?></h2>
+                <h2>No drafts in this group</h2>
                 <p>Choose another group to see how your saved drafts compare with the selected release.</p>
                 <a class="btn btn-outline-primary" href="<?= e($libraryPath($criteria + ['check_release' => '1'])) ?>#article-selected-release">See all matching drafts</a>
             <?php endif; ?>
         <?php elseif ($titleSearch !== '' && $topic !== null): ?>
-            <h2><?= $before !== null ? 'No older matching drafts' : 'No drafts match your filters' ?></h2>
+            <h2>No drafts match your filters</h2>
             <p>Try another title or summary, or clear the search to see drafts for this topic.</p>
             <a class="btn btn-outline-primary" href="<?= e($libraryPath(['topic' => $topic] + $releaseQuery)) ?>">Browse this topic without the search</a>
         <?php elseif ($titleSearch !== ''): ?>
             <h2>No matching draft titles or summaries</h2>
             <p>Try a shorter title or summary search or return to your newest saved drafts.</p>
             <a class="btn btn-outline-primary" href="<?= e($libraryPath($releaseQuery)) ?>">Return to all saved drafts</a>
-        <?php elseif ($before !== null): ?>
-            <h2>No older articles</h2>
         <?php elseif ($topic !== null): ?>
             <h2 class="text-break">No saved drafts use <?= e($topic) ?></h2>
         <?php else: ?>

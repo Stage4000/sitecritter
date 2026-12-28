@@ -87,6 +87,53 @@ async function keyboard(page, target) {
     await page.keyboard.press('Enter');
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+test('Forum reply navigation releases only an exactly reverted fresh draft', async t => {
+    const {page, fixture} = await environment(t, 320);
+    const path = root + '/threads/1/replies';
+    const csrf = {_csrf: 'forum-browser-token'};
+    assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+        ...csrf,action:'save',category_revision:'1',create_key:'d'.repeat(32),title:'Owner discussion',body:'Opening message'
+    }})).status,303);
+    const baseline = await fixture({path});
+    await page.goto(origin + path);
+    const input = page.getByLabel('Reply',{exact:true});
+    const status = page.locator('#forum-reply-status');
+    const clearStatus = await status.innerText();
+    await input.click();
+    await input.fill('Temporary private draft');
+    assert.match(await status.innerText(), /unsaved reply/);
+    await input.fill('');
+    const restoredStatus = await status.innerText();
+    const dialogs = [];
+    const accept = async dialog => {dialogs.push(dialog.type()); await dialog.accept();};
+    page.on('dialog', accept);
+    await Promise.all([page.waitForURL(origin+root+'/threads/1'),page.getByRole('link',{name:'Back to thread',exact:true}).click()]);
+    page.off('dialog', accept);
+    assert.deepEqual(dialogs, [], 'An exact undo must not ask to discard nonexistent edits');
+    assert.equal(restoredStatus, clearStatus);
+    await page.goto(origin + path);
+    await input.fill('   ');
+    await page.getByRole('button',{name:'Save reply',exact:true}).press('Enter');
+    await page.getByRole('alert').waitFor();
+    const retained = await input.inputValue();
+    assert.equal(retained,'   ');
+    const retainedStatus = await status.innerText();
+    assert.match(retainedStatus,/not confirmed saved/);
+    await input.fill('Temporary correction');
+    await input.fill(retained);
+    assert.equal(await status.innerText(),retainedStatus);
+    const warning = page.waitForEvent('dialog').then(async dialog => {
+        assert.equal(dialog.type(),'beforeunload'); await dialog.dismiss();
+    });
+    await page.getByRole('link',{name:'Back to thread',exact:true}).click();
+    await warning;
+    assert.equal(await input.inputValue(),retained);
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+    const after = await fixture({path});
+    for (const key of ['categories','threads','replies','audits','versions','decisions','reports']) assert.deepEqual(after[key],baseline[key],key);
+});
+
 test('phone owners see the exact reason replies are paused without JavaScript or writes', { timeout: 45000 }, async t => {
     const { page, fixture, responses } = await environment(t, 320, false);
     const thread = root + '/threads/1';

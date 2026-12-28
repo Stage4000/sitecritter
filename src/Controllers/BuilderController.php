@@ -66,6 +66,16 @@ class BuilderController
             'Referrer-Policy' => 'no-referrer']);
     }
 
+    /** @param array<mixed> $context Tenant-scoped Builder workspace, including on a rejected settings save. */
+    private function publishingHeld(array $context): bool
+    {
+        $website = is_array($context['website'] ?? null) ? $context['website'] : [];
+        $service = is_array($context['service'] ?? null) ? $context['service'] : [];
+        $id = CustomerSupportGrants::id($service['id'] ?? null);
+        return empty($website['checked_release_binding'])
+            && ($id === null || \App\Services\BuilderService::needsReleaseReview($this->app, $id));
+    }
+
     private function overview(Request $request, bool $reviewLinks): Response
     {
         $user = $this->requireCustomer();
@@ -81,6 +91,7 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
+        $context['checkedPublicationHeld'] = $this->publishingHeld($context);
         $context['builderPageSearch'] = \App\Services\DashboardServiceSearch::query($request->input('page_search'));
         $context['builderChangesOnly'] = $request->input('page_changes') === '1';
         /** @var mixed $pageQuality */
@@ -334,7 +345,7 @@ class BuilderController
         $requestId = $request->input('draft_request_id');
         $requestId = is_string($requestId) && preg_match('/\A[a-f0-9]{32}\z/D', $requestId) === 1 ? $requestId : '';
         $signedIn = $json ? $this->app->auth()->refreshUser() : null;
-        $user = $this->requireCustomer();
+        $user = $this->requireCustomer('Your page changes weren’t saved. Sign in with the same account and check your saved pages before editing again.');
         if ($user instanceof Response) {
             return $json ? $this->draftJson(['ok' => false, 'message' => 'Use this website’s customer account before saving.'], $signedIn === null ? 401 : 403, $requestId) : $user;
         }
@@ -344,7 +355,7 @@ class BuilderController
         $csrf = $request->input('_csrf');
         if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
             if ($json) return $this->draftJson(['ok' => false, 'message' => 'Your session expired. Keep your edits and open a fresh saved copy.'], 419, $requestId);
-            FlashMessages::add('danger', 'Your session expired. Please try again.');
+            FlashMessages::add('danger', 'Your session changed. These edits weren’t saved. Check your account and review the saved draft before editing again.');
             return $this->app->redirect($mode === 'create' ? '/services/' . $serviceId . '/builder' : $editorUrl);
         }
         if ($json && $requestId === '') return $this->draftJson(['ok' => false, 'message' => 'This save request could not be verified. Keep your edits and open a fresh saved copy.'], 400, $requestId);
@@ -737,6 +748,7 @@ class BuilderController
         $context['settings_input'] = $values;
         $context['settings_errors'] = $errors;
         $context['settings_unsaved'] = true;
+        $context['checkedPublicationHeld'] = $this->publishingHeld($context);
         return new Response($this->app->view()->render('customer/builder-index', $context), $status, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store',
         ]);
@@ -823,12 +835,12 @@ class BuilderController
     /**
      * @return array<mixed>|Response
      */
-    private function requireCustomer(): array|Response
+    private function requireCustomer(string $loginPrompt = 'Sign in to continue.'): array|Response
     {
         $user = $this->app->auth()->user();
 
         if (!$user) {
-            FlashMessages::add('warning', 'Sign in to continue.');
+            FlashMessages::add('warning', $loginPrompt);
 
             return $this->app->redirect('/login');
         }
