@@ -59,7 +59,7 @@ export function sitePreview({part, panel, pages, render, signal, shortcuts, read
         back.hidden = !pages.target;
         busy.hidden = false;
         retry.hidden = false;
-        ready(false);
+        ready(false, true);
     }
 
     async function load(design, current, target) {
@@ -71,7 +71,7 @@ export function sitePreview({part, panel, pages, render, signal, shortcuts, read
             if (result.issue) return failed(result.issue, result.stale);
             const frame = previewFrame('Site ' + part + ' preview');
             frame.hidden = true;
-            frame.onload = () => {
+            frame.onload = async () => {
                 if (current.aborted) return;
                 const doc = frame.contentDocument;
                 if (!doc?.querySelector('body > header nav') || !doc.querySelector('body > main') ||
@@ -80,10 +80,18 @@ export function sitePreview({part, panel, pages, render, signal, shortcuts, read
                     failed(unavailable);
                     return;
                 }
+                let reveal;
+                try {
+                    reveal = await connect?.(doc, design, current);
+                } catch {
+                    if (!current.aborted) failed(unavailable);
+                    return;
+                }
+                if (current.aborted) return;
+                if (reveal === false) return failed(unavailable);
                 clearTimeout(timeout);
                 const previous = viewport.querySelector('iframe:not([hidden])')?.contentWindow;
                 const scroll = part === 'styles' && (previous?.scrollY ?? positions.get(key));
-                const reveal = connect?.(doc);
                 pages.connect(doc);
                 makeReadOnly(doc);
                 doc.addEventListener('keydown', shortcuts);
