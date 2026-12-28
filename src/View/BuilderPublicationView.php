@@ -7,6 +7,7 @@ namespace App\View;
 use App\Services\BuilderLinkReview;
 use App\Services\BuilderReleaseAssets;
 use App\Services\BuilderReleaseImpact;
+use App\Services\BuilderReleasePhotoReview;
 use App\Support\CsrfToken;
 use RuntimeException;
 
@@ -68,12 +69,25 @@ final class BuilderPublicationView
         $checked = $candidateId !== null && $reviewManifest !== null && $release_error === null;
         $canSelect = $checked && $submitted === null;
         $roles = (array) ($actor['roles'] ?? []);
-        $canPreviewWebsite = $canSelect && ($service['status'] ?? null) === 'active'
+        $directCustomer = ($service['status'] ?? null) === 'active'
             && !isset($service['parent_hold_service_id']) && in_array('customer', $roles, true)
             && array_intersect($roles, ['admin', 'support', 'support_agent']) === []
             && ($actor['support_mode'] ?? null) !== 'admin_switch' && !($context['in_customer_support'] ?? false)
             && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
+        $canPreviewWebsite = $canSelect && $directCustomer;
         $customerId = self::integer($actor['customer_id'] ?? null);
+        $ownerGuidance = $directCustomer && $submitted === null && $selected_error === null
+            && $release_error !== null && ($context['candidate'] ?? null) === null
+            && $customerId > 0 && $customerId === self::integer($service['customer_id'] ?? null);
+        $missingDomain = ($service['domains'] ?? null) === [] && ($service['status'] ?? null) === 'active'
+            && empty($service['parent_hold_service_id']) && $serviceType === 'website_hosting';
+        $primaryHelp = $ownerGuidance && ($context['primary_unavailable'] ?? false) === true;
+        $addressHelp = $primaryHelp || ($ownerGuidance && ($context['destination_unavailable'] ?? false) === true);
+        $photoReview = $context['photo_review'] ?? null;
+        if (!$photoReview instanceof BuilderReleasePhotoReview || !$ownerGuidance
+            || !$photoReview->matches($customerId, $serviceId, self::integer($website['id'] ?? null), $linkRevisions)) {
+            $photoReview = null;
+        }
         $showCover = $canPreviewWebsite && $selected_error === null && isset($nextPagePaths['/'])
             && $customerId > 0 && self::integer($service['customer_id'] ?? null) === $customerId
             && ($reviewSite['customer_id'] ?? null) === $customerId && ($reviewSite['service_id'] ?? null) === $serviceId
@@ -193,7 +207,7 @@ final class BuilderPublicationView
     <?php if ($publication_notice !== null && !$selectionReceipt && !$restoreAttempt): ?><p role="status" class="alert alert-info"><?= self::escape($publication_notice) ?></p><?php endif; ?>
     <?php if ($selected_error !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= self::escape($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
     <?php if ($canPreviewWebsite): ?><link rel="stylesheet" href="/assets/builder-release-pages.css?v=5"><?php endif; ?>
-    <section class="site-builder-release-summary" aria-labelledby="builder-release-state"
+    <section id="builder-review-result" tabindex="-1" class="site-builder-release-summary" aria-labelledby="builder-release-state"
         data-needs-review="<?= !$checked || $submitted !== null || $selected_error !== null ? 'true' : 'false' ?>">
         <div class="release-overview">
             <?php if ($showCover):
@@ -236,6 +250,15 @@ final class BuilderPublicationView
                     <?php elseif ($prioritizeLinks): ?>
                         <h2 id="builder-release-state"><?= $blockingCount ?> saved <?= $blockingCount === 1 ? 'link needs' : 'links need' ?> review</h2>
                         <a href="#saved-link-checks">See what needs fixing</a>
+                    <?php elseif ($addressHelp): ?>
+                        <h2 id="builder-release-state">Check the publishing address</h2>
+                        <a href="#release-address-help">See next steps</a>
+                    <?php elseif ($photoReview !== null): ?>
+                        <h2 id="builder-release-state">Reduce this release by at least <?= number_format($photoReview->reduceKB) ?> KB</h2>
+                        <a href="#release-photos">Review large photos</a>
+                    <?php elseif ($ownerGuidance && $missingDomain && $releaseIssues === []): ?>
+                        <h2 id="builder-release-state">No domain connected</h2>
+                        <a href="#release-domain-help">Review domain setup</a>
                     <?php elseif (!$checked): ?>
                         <h2 id="builder-release-state">Review needs attention</h2>
                         <a href="#saved-link-checks">See what needs fixing</a>
@@ -354,6 +377,12 @@ final class BuilderPublicationView
             <a href="#redirect-draft">Edit redirect draft</a>
         </nav>
     </section>
+    <?php if ($addressHelp && $release_error !== null) {
+        require __DIR__ . '/../../views/customer/partials/builder-release-address.php';
+    } ?>
+    <?php if ($photoReview !== null) {
+        require __DIR__ . '/../../views/customer/partials/builder-release-photos.php';
+    } ?>
     <?php if (array_key_exists('blog_selection', $context) && $context['blog_selection'] !== false): ?>
         <section class="release-blog" aria-labelledby="release-blog-heading">
             <div>

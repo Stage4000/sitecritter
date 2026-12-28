@@ -92,6 +92,8 @@
 [data-release-panel] header [data-release-close]:not(.studio-button) {
     flex: none;
     width: 44px;
+    height: 44px;
+    padding: 0;
     color: inherit;
     border: var(--canvas-rule);
     border-radius: 50%;

@@ -133,6 +133,24 @@
     .link-compose:not([hidden]) { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1.25rem; }
     .link-envelope { min-height: 100%; }
 }
+.visual-link-dialog .link-release-note {
+    padding: .7rem .85rem .25rem;
+    border-radius: .75rem;
+    background: var(--studio-wash);
+    color: var(--studio-ink);
+    font-size: .875rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.visual-link-dialog .link-release-note a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--studio-accent);
+    font-weight: 650;
+    text-underline-offset: .2em;
+}
+.visual-link-dialog .link-release-note a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .visual-link-dialog [data-link-results] {
     display: grid;
     gap: .4rem;

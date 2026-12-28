@@ -438,7 +438,7 @@
             const pages = canvasTemplate.content.querySelector('[data-page-destinations]');
             picker.append(pages.content.cloneNode(true));
             if (picker.options.length === 1) {
-                const empty = new Option('No other saved pages yet', '');
+                const empty = new Option('No other pages available', '');
                 empty.disabled = true;
                 picker.add(empty);
             }
@@ -1933,7 +1933,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=photo-focus-51'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=address-52'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

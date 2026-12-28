@@ -100,9 +100,8 @@ final class BuilderHomepageGuideController
             return self::failure($opening, 404, 'This website or design is unavailable. Reopen Builder or choose another design.');
         }
 
-        return $this->app->render('customer/builder-page-form', $draft + [
+        return $this->app->render('customer/builder-page-form', $draft + $builder->editorLinkOptions($draft) + [
             'mode' => 'create', 'guided_homepage' => true,
-            'page_destinations' => $builder->pageLinkDestinations($draft),
             'pixabay' => ['enabled' => $this->app->pixabay()->enabled(), 'query' => '', 'error' => null, 'results' => []],
         ])->withHeaders(self::PRIVATE_HEADERS);
     }

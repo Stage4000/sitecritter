@@ -42,6 +42,17 @@
                            autocomplete="off" maxlength="180">
                 </label>
                 <div data-link-results role="group" aria-label="Site destinations"></div>
+                <?php if (in_array($page_link_notice ?? '', ['excluded', 'unavailable'], true)): ?>
+                    <div class="link-release-note">
+                        <span><?= $page_link_notice === 'excluded'
+                            ? 'Pages left out of the saved release are hidden here. Reopen this editor after changing the selection.'
+                            : 'We couldn’t check which pages are included. Reopen the editor to refresh page suggestions.' ?></span>
+                        <?php if ($sectionLibraryAllowed): ?>
+                            <a href="/services/<?= (int) $service['id'] ?>/builder/releases#redirect-draft"
+                               target="_blank" rel="noopener noreferrer">Review page choices (new tab)</a>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
             </div>
             <div data-link-sections hidden>
                 <div class="link-sections-heading">

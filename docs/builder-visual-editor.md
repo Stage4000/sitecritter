@@ -346,6 +346,12 @@ destination. A saved page may still need to be included in your release.
 
 ## Review button links before you publish
 
+On sites with checked releases, **Edit link** → **Page** leaves out pages and
+sections excluded from the next release. Existing buttons keep their URLs.
+Use **Review page choices** to inspect exclusions in another tab. Save any
+edits before reopening the editor to refresh the choices. Always recheck
+the saved site, since another tab can change the selection.
+
 A sample button might point to `/contact/` while your contact form is on
 the page you're editing. Choose **Review button links** in **Page settings**
 or **Before you publish** to find and fix links in the current draft. This
@@ -677,6 +683,37 @@ The block numbers follow the editor, including gaps for hidden sections.
 While the canvas catches up you can still compare screens. If Builder
 cannot match a block to the current draft, use **Back** and open **Preview**
 again once the editor has finished updating.
+
+## Check a publishing address
+
+If **Publish** offers **Check publishing** instead of a website preview,
+you can still **Preview page** and save your edits. Follow the review
+instructions. If a domain is already connected, **Review primary domain**
+opens the saved settings in a new tab. A saved address may still be waiting
+for setup or confirmation. Keep your DNS settings in place while you check.
+
+If SiteCritter needs to check the publishing address, use
+**Prepare a support note**. Copy the message into your usual support
+channel. It contains the service number, not page content, and nothing
+is sent automatically. Choose **Recheck saved pages** after the address
+has been checked. This does not confirm live hosting or change the site.
+
+## Fit the saved website into a release
+
+On the website review, **Release size** counts each included image file once.
+The total also includes pages, local fonts and other release files. This is
+the size of the assembled release, not the download for a single visit.
+
+If the site exceeds the limit, choose **Review large photos** when available.
+The review lists up to three of the largest bundled images. Follow a page
+link to the saved block, or open the page and choose **Photos**. Replace
+the picture with a smaller file. Cropping changes the framing, not the
+original bytes. A shared picture still takes space until you replace every
+use. Change a site logo once in the header.
+
+Save each page and choose **Recheck release size** in the original tab.
+Recheck as you go to find more locations. The previous selection stays in
+place. Review the new candidate before approving it.
 
 ## Walk through the saved website
 

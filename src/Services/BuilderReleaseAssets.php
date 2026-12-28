@@ -21,9 +21,10 @@ final class BuilderReleaseAssets
 
     /** @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
      * @param array<mixed> $context
+     * @param array<int,list<int>>|null $positions Editor coordinates from saved link checks, for review only
      * @return array{id:string,manifestJson:string,files:array<string,string>}
      */
-    public function snapshot(array $artifact, array $context): array
+    public function snapshot(array $artifact, array $context, ?array $positions = null): array
     {
         $this->directoryIndex = null;
         $assets = self::uploadOwners($context['website'] ?? null);
@@ -128,11 +129,9 @@ final class BuilderReleaseAssets
             // Round up so a replacement that saves the suggested number of
             // decimal kilobytes covers the current excess, including page files.
             $kilobytes = intdiv($total - self::SNAPSHOT_LIMIT + 999, 1000);
-            throw new RuntimeException(
-                'The release exceeds the six-megabyte snapshot limit. Reduce the total by at least '
-                . number_format($kilobytes) . ' KB. Replace a large photo with a smaller file everywhere it appears. '
-                . 'Cropping alone keeps the original file size. Save your changes and recheck the saved pages.'
-            );
+            throw new BuilderReleaseSizeExceeded($kilobytes, BuilderReleasePhotoReview::inspect(
+                $manifest, $artifact['files'], $positions, $kilobytes, self::readDocument(...)
+            ));
         }
         $artifact['manifestJson'] = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $artifact['id'] = hash('sha256', $artifact['manifestJson']);

@@ -1,3 +1,4 @@
+import {registerReleaseRecoveryCases} from './builder-release-recovery-cases.mjs';
 import assert from 'node:assert/strict';
 import {registerCanvasCases} from './builder-canvas-cases.mjs';
 import {registerCanvasDockCases} from './builder-canvas-dock-cases.mjs';
@@ -373,3 +374,5 @@ test('owner switches the saved homepage with a native keyboard form while the ch
  assert.deepEqual((await call({public:true,path:'/contact/'})).bytes,beforeContact.bytes);
  assert.deepEqual(unexpected,[]);
 });
+
+registerReleaseRecoveryCases({test, fixture, mount, save, origin, base, publicOrigin, root});
