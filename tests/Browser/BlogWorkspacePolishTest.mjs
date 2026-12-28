@@ -81,14 +81,26 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         assert.equal(await topic.getAttribute('list'),'article-filter-topics');
         assert.deepEqual(await page.locator('#article-filter-topics option').evaluateAll(options=>options.map(option=>option.value)),['News','Tips & Tools']);
         assert.equal(await form.locator('[name="before"]').count(),0,'Applying different filters starts on the newest matching page.');
+        const submit = form.getByRole('button', {name: 'Filter drafts', exact: true});
+        async function filterDrafts(matches) {
+            await submit.focus();
+            await submit.and(page.locator(':focus')).waitFor({state: 'visible'});
+            await Promise.all([
+                page.waitForURL(matches, {waitUntil: 'load'}),
+                page.keyboard.press('Enter'),
+            ]);
+            // The browser can still move focus after load. Finish native fragment
+            // navigation before editing a field in the new document.
+            await page.locator('#draft-results:focus').waitFor({state: 'attached'});
+        }
         await form.getByRole('searchbox').fill('Tip 2');
-        await form.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
-        await page.waitForURL(url=>url.searchParams.get('q')==='Tip 2'&&!url.searchParams.has('before'));
+        await filterDrafts(url => url.searchParams.get('q') === 'Tip 2'
+            && !url.searchParams.has('before') && url.hash === '#draft-results');
         assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
         assert.equal(await page.locator('article.message-card').count(),9);
         await topic.fill('Unlisted <topic>');
-        await form.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
-        await page.waitForURL(url=>url.searchParams.get('topic')==='Unlisted <topic>'&&url.hash==='#draft-results',{waitUntil:'load'});
+        await filterDrafts(url => url.searchParams.get('topic') === 'Unlisted <topic>'
+            && url.hash === '#draft-results');
         await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).waitFor();
         assert.equal(await topic.inputValue(),'Unlisted <topic>');
         assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
