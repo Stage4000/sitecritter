@@ -360,6 +360,42 @@ test('Photo queue closes safely mid-request, resumes just the pending files and 
     assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), true);
 });
 
+test('Photo queue keyboard upload offers Stop immediately and keeps it focused until the confirmed pause', async t=>{
+    const {page,origin,control,dialog,rows,apply,choose}=await workspace(t,320);
+    let release;
+    const hold=new Promise(resolve=>release=resolve);
+    let posts=0;
+    await page.route(origin+media+'/picker',async route=>{
+        if(++posts===1) await hold;
+        await route.continue();
+    });
+    await choose.setInputFiles(photos);
+    const stop=dialog.getByRole('button',{name:'Stop after this photo',exact:true});
+    try {
+        await apply.press('Enter');
+        await stop.waitFor();
+        assert.equal(await stop.evaluate(el=>document.activeElement===el),true,'Keyboard upload hands focus to Stop.');
+        assert.notEqual(await stop.evaluate(el=>getComputedStyle(el).outlineWidth),'0px');
+        await page.keyboard.press('Enter');
+        assert.equal(await stop.evaluate(el=>document.activeElement===el),true);
+        assert.equal(await stop.getAttribute('aria-disabled'),'true');
+        assert.equal(await stop.isDisabled(),true);
+        assert.match(await dialog.locator('.queue-notice').innerText(),/Finishing this photo/);
+        await page.keyboard.press('Enter');
+        assert.equal(posts,1);
+    } finally {release();}
+    await dialog.locator('.queue-notice').filter({hasText:'Paused.'}).waitFor();
+    assert.equal(await apply.evaluate(el=>document.activeElement===el),true);
+    assert.equal(posts,1);
+    assert.equal((await control({op:'state'})).assets.length,1);
+    assert.equal(await rows.count(),3);
+    assert.equal(await dialog.locator('.queue-row[data-state=saved]').count(),1);
+    await apply.press('Enter');
+    await dialog.getByText('Done').waitFor();
+    assert.equal(posts,3);
+    assert.equal((await control({op:'state'})).assets.length,3);
+});
+
 test('Photo queue checks the whole drop, validates descriptions in bytes and recovers from rejected image data', async t => {
     const {page, control, dialog, rows, apply, choose} = await workspace(t, 320);
     const valid = {name: 'Lily.png', mimeType: 'image/png', buffer: png};
@@ -464,4 +500,28 @@ test('Photo queue rechecks access between files and leaves unfinished single upl
     assert.equal(await nativeFile.evaluate(el => el.files[0].name), 'Archive.png');
     assert.equal(await description.inputValue(), 'Keep my single upload.');
     assert.equal(await description.isVisible(), true);
+});
+
+for(const moved of [false,true])test('Standalone photo queue retains meaningful focus across pause and receipt, moved='+moved,async t=>{
+    const {page,origin,control,dialog,apply,choose}=await workspace(t,390);
+    let first,second;
+    const gates=[new Promise(resolve=>first=resolve),new Promise(resolve=>second=resolve)];t.after(()=>{first();second();});
+    let posts=0;
+    await page.route(origin+media+'/picker',async route=>{const i=posts++;assert.ok(i<gates.length);await gates[i];await route.continue();});
+    await choose.setInputFiles(photos.slice(0,2));await apply.press('Enter');
+    const stop=dialog.locator('[data-queue-stop]'),close=dialog.getByRole('button',{name:'Close',exact:true});
+    assert.ok(await stop.evaluate(el=>el===document.activeElement));
+    assert.equal(await apply.isDisabled(),true);
+    await page.keyboard.press('Enter');
+    assert.ok(await stop.evaluate(el=>el===document.activeElement&&!el.disabled&&el.getAttribute('aria-disabled')==='true'));
+    const pending=await dialog.locator('.queue-notice').innerText();
+    await page.keyboard.press('Enter');assert.equal(await dialog.locator('.queue-notice').innerText(),pending);assert.equal(posts,1);
+    if(moved)await close.focus();
+    first();await dialog.locator('.queue-notice').filter({hasText:'Paused.'}).waitFor();
+    assert.equal(posts,1);assert.ok(await (moved?close:apply).evaluate(el=>el===document.activeElement));
+    await apply.press('Enter');assert.ok(await stop.evaluate(el=>el===document.activeElement&&!el.disabled&&el.getAttribute('aria-disabled')===null));
+    if(moved)await close.focus();
+    second();await dialog.getByText('Done',{exact:true}).waitFor();
+    assert.equal(posts,2);assert.ok(await (moved?close:apply).evaluate(el=>el===document.activeElement));
+    assert.equal((await control({op:'state'})).assets.length,2);
 });

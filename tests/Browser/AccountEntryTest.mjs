@@ -142,6 +142,53 @@ for (const width of [1024, 1200]) for (const scripts of [false, true]) {
     });
 }
 
+for (const [width, scheme] of [[320,'dark'], [1440,'light']]) {
+    test('Registration error summary follows corrected fields that become invalid again at ' + width + 'px', async t => {
+        const {page, posts, go} = await visit(t, width, scheme);
+        await go('/register?plan=22');
+        const submit = page.getByRole('button', {name:'Create account', exact:true});
+        const company = page.getByLabel('Business name', {exact:true});
+        const fullName = page.getByLabel('Full name', {exact:true});
+        const email = page.getByLabel('Email', {exact:true});
+        const password = page.getByLabel('Password', {exact:true});
+        const summary = page.locator('.entry-summary');
+        await company.fill('   ');
+        await fullName.fill('   ');
+        await email.fill('owner@invalid');
+        await password.fill('short');
+        await company.fill('Juniper Grove');
+        assert.equal(await summary.isHidden(), true, 'Field feedback before submit does not introduce a summary');
+        await company.fill('   ');
+        await submit.press('Enter');
+        await page.locator('.entry-summary:focus').waitFor();
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Business name','Full name','Email','Password']);
+        await company.fill('Juniper Grove');
+        await fullName.fill('River Brooks');
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Email','Password']);
+        await company.fill('');
+        assert.equal(await company.getAttribute('aria-invalid'), 'true');
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Business name','Email','Password']);
+        assert.equal(await company.evaluate(el => el === document.activeElement), true);
+        await summary.getByRole('button', {name:'Business name'}).press('Enter');
+        assert.equal(await company.evaluate(el => el === document.activeElement), true);
+        await company.fill('Juniper Grove');
+        await email.fill('owner@example.invalid');
+        assert.equal(await summary.isHidden(), true);
+        await email.fill('owner@invalid');
+        assert.equal(await email.getAttribute('aria-invalid'), 'true');
+        assert.deepEqual(await summary.getByRole('button').allTextContents(), ['Email','Password']);
+        await email.fill('owner@example.invalid');
+        await password.fill('synthetic corrected phrase');
+        assert.equal(await summary.isHidden(), true);
+        assert.equal(await page.locator('input[aria-invalid=true]').count(), 0);
+        assert.equal(await page.locator('form [name=plan]').inputValue(), '22');
+        await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+        await page.emulateMedia({forcedColors:'active'});
+        await fits(page);
+        assert.deepEqual(posts, []);
+    });
+}
+
 for (const [width, scheme] of [[320,'light'], [390,'dark'], [768,'light'], [1200,'dark'], [1440,'light']]) {
     test('Registration errors offer keyboard shortcuts and preserve the plan at ' + width + 'px', async t => {
         const {page, posts, go, state} = await visit(t, width, scheme);
@@ -282,6 +329,65 @@ test('Recovery keeps its instructions, generic acknowledgement and separate leng
     assert.deepEqual(posts, ['/forgot-password', '/forgot-password']);
 });
 
+for (const [width,theme] of [[320,'dark'],[1440,'light']]) {
+    test('Reset password keeps actionable mismatch feedback while correcting a native length error at '+width+'px', async t => {
+        const {page,posts,go,dispatch}=await visit(t,width,theme);
+        await go('/forgot-password');
+        await page.locator('#recovery-email').fill('existing@example.invalid');
+        await page.locator('.site-auth-submit').press('Enter');
+        await page.locator('.entry-notices [role=status]:focus').waitFor();
+        const {token}=await dispatch({control:'last-reset-token'});
+        await go('/reset-password?token='+token);
+        const first=page.locator('#reset-new-password'),second=page.locator('#reset-confirm-password');
+        const status=page.locator('#reset-match');
+        await first.fill('synthetic original phrase');
+        await second.fill('short');
+        await page.locator('.site-auth-submit').press('Enter');
+        assert.equal(await second.getAttribute('aria-invalid'),'true');
+        assert.match(await status.innerText(),/Passwords don’t match/);
+        await second.fill('synthetic different phrase');
+        assert.match(await status.innerText(),/Passwords don’t match/,'Correcting one rule must not hide the remaining mismatch');
+        assert.equal(await second.getAttribute('aria-invalid'),'true');
+        assert.equal(await second.getAttribute('aria-describedby'),'reset-match');
+        await second.fill('synthetic original phrase');
+        assert.equal(await status.innerText(),'Passwords match.');
+        assert.equal(await second.getAttribute('aria-invalid'),null);
+        assert.deepEqual(posts,['/forgot-password']);
+        await page.evaluate(()=>document.documentElement.style.setProperty('font-size','200%','important'));
+        await fits(page);
+    });
+}
+
+test('Reset password reveal buttons name the exact field and mask independently on page exit', async t => {
+    const {page,posts,go,dispatch}=await visit(t,320,'dark');
+    await go('/forgot-password');
+    await page.locator('#recovery-email').fill('existing@example.invalid');
+    await page.locator('.site-auth-submit').press('Enter');
+    await page.locator('.entry-notices [role=status]:focus').waitFor();
+    const {token}=await dispatch({control:'last-reset-token'});
+    await go('/reset-password?token='+token);
+    const first=page.locator('#reset-new-password'),second=page.locator('#reset-confirm-password');
+    await first.fill('synthetic original phrase');
+    await second.fill('synthetic original phrase');
+    const revealFirst=page.getByRole('button',{name:'Show new password',exact:true});
+    const revealSecond=page.getByRole('button',{name:'Show password confirmation',exact:true});
+    assert.equal(await revealFirst.getAttribute('aria-controls'),'reset-new-password');
+    assert.equal(await revealSecond.getAttribute('aria-controls'),'reset-confirm-password');
+    await revealFirst.press('Enter');
+    assert.equal(await first.getAttribute('type'),'text');
+    assert.equal(await second.getAttribute('type'),'password');
+    await revealSecond.press('Enter');
+    await page.getByRole('button',{name:'Hide new password',exact:true}).press('Enter');
+    assert.equal(await first.getAttribute('type'),'password');
+    assert.equal(await second.getAttribute('type'),'text');
+    await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide')));
+    assert.equal(await second.getAttribute('type'),'password');
+    assert.ok(await revealFirst.isVisible());
+    assert.ok(await revealSecond.isVisible());
+    assert.deepEqual(posts,['/forgot-password']);
+    await fits(page);
+});
+
 test('Without scripts, failed signup and expired recovery links retain native routes at double text size', async t => {
     const {page, posts, go} = await visit(t, 320, 'dark', false);
     await go('/register?plan=22');
@@ -303,4 +409,90 @@ test('Without scripts, failed signup and expired recovery links retain native ro
     assert.equal(await page.getByRole('link', {name:'Request another link'}).getAttribute('href'), '/forgot-password');
     await fits(page);
     assert.deepEqual(posts, ['/register']);
+});
+
+for(const [width,scale,theme,scripts] of [[320,'200%','dark',true],[320,'200%','light',false],[390,'200%','light',false],[640,'200%','dark',true],[768,'200%','light',false],[1024,'200%','dark',true],[1200,'200%','light',false],[320,'100%','light',true],[390,'100%','dark',false],[1440,'100%','light',true]])test('Account entry keeps ordinary form, plan and recovery words legible at '+width+'px '+scale+' '+theme+' JS '+scripts,{timeout:30000},async t=>{
+ const {page,posts,go,dispatch}=await visit(t,width,theme,scripts);
+ const geometry=async route=>{
+  await page.evaluate(scale=>document.documentElement.style.setProperty('font-size',scale,'important'),scale);
+  await page.evaluate(()=>document.fonts.ready);
+  const result=await page.locator('.site-auth-entry').evaluate(root=>{
+   const fragments=[],clipped=[],shortControls=[];
+   for(const card of root.querySelectorAll('.site-auth-card,.site-auth-story')){
+    if(!card.checkVisibility())continue;
+    const box=card.getBoundingClientRect(),style=getComputedStyle(card),capacity=card.clientWidth-parseFloat(style.paddingInlineStart)-parseFloat(style.paddingInlineEnd);
+    const walk=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+    while(walk.nextNode()){
+     const node=walk.currentNode,el=node.parentElement;
+     if(!el?.closest('h1,h2,p,label,button,a,li,summary,legend,.form-text,.entry-summary,.site-auth-plan')||!el.checkVisibility())continue;
+     if(el.closest('script,style,svg,[hidden],[aria-hidden=true],.visually-hidden'))continue;
+     for(const word of node.textContent.matchAll(/\$[\d,]+\.\d{2}|[A-Za-z]+/g)){
+      const range=document.createRange();range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0),wordWidth=rects.reduce((sum,r)=>sum+r.width,0);
+      const token=node.textContent.slice(0,word.index).match(/\S*$/)[0]+node.textContent.slice(word.index).match(/^\S*/)[0];
+      if(rects.length>1&&wordWidth<=capacity&&!token.includes('@'))fragments.push({word:word[0],lines:rects.length,capacity,owner:el.closest('button,a,li,label,p,h1,h2,summary,legend,.form-text')?.className});
+      if(rects.some(r=>r.left<box.left-1||r.right>box.right+1||r.left<0||r.right>innerWidth))clipped.push(word[0]);
+     }
+    }
+    for(const el of card.querySelectorAll('button,summary,input')){
+     if(!el.checkVisibility()||el.type==='hidden')continue;
+     const box=el.getBoundingClientRect();if(box.width<24||box.height<44)shortControls.push({control:el.id||el.className,w:box.width,h:box.height});
+    }
+   }
+   return {fragments,clipped,shortControls,viewport:innerWidth};
+  });
+  assert.deepEqual(result.fragments,[],'Ordinary words should not fragment in '+route+': '+JSON.stringify(result));
+  assert.deepEqual(result.clipped,[],'No clipped account-entry words in '+route+': '+JSON.stringify(result));
+  assert.deepEqual(result.shortControls,[],'Visible native controls remain usable in '+route+': '+JSON.stringify(result));
+  await fits(page);
+ };
+ await go('/register?plan=22');
+ assert.equal(await page.locator('form[action="/register"] [name=plan]').inputValue(),'22');
+ assert.match(await page.locator('.site-auth-plan').innerText(),/Starter.*\$12\.00/s);
+ await geometry('registration');
+ if(scripts){
+  await page.locator('#register-company-name').fill('   ');
+  await page.locator('#register-email').fill('owner@invalid');
+  await page.locator('.site-auth-submit').press('Enter');
+  await page.locator('.entry-summary:focus').waitFor();
+  await geometry('registration errors');
+  assert.equal(await page.locator('#register-password').getAttribute('type'),'password');
+ }
+ await go('/login?plan=22');
+ assert.equal(await page.locator('form[action="/login"] [name=plan]').inputValue(),'22');
+ await geometry('sign-in');
+ if(scripts){
+  const password=page.locator('input[type=password]');
+  await password.fill('synthetic example');
+  await page.getByRole('button',{name:'Show password',exact:true}).press('Enter');
+  assert.equal(await page.locator('#login-password').getAttribute('type'),'text');
+  await geometry('revealed sign-in');
+  await page.getByRole('button',{name:'Hide password',exact:true}).press('Enter');
+ }
+ await go('/forgot-password');
+ await geometry('recovery');
+ await page.locator('#recovery-email').fill('existing@example.invalid');
+ await page.locator('.site-auth-submit').press('Enter');
+ await page.locator('.site-notice--success').waitFor();
+ const {token}=await dispatch({control:'last-reset-token'});
+ assert.ok(token);
+ await go('/reset-password?token='+token);
+ await geometry('active reset');
+ const resetSubmit=page.getByRole('button',{name:'Save new password',exact:true});
+ const submitStyle=await resetSubmit.evaluate(el=>{
+  const style=getComputedStyle(el),arrow=getComputedStyle(el,'::after'),font=parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return {font,buttonFont:parseFloat(style.fontSize),padding:parseFloat(style.paddingInlineStart),gap:parseFloat(style.gap),arrow:parseFloat(arrow.width)};
+ });
+ assert.equal(submitStyle.buttonFont,submitStyle.font);
+ assert.ok(Math.abs(submitStyle.arrow-.5*submitStyle.font)<.1);
+ if(width===320&&scale==='200%')assert.ok(submitStyle.padding<.9*submitStyle.font&&submitStyle.gap<.75*submitStyle.font);
+ else{
+  assert.ok(Math.abs(submitStyle.padding-.9*submitStyle.font)<.1);
+  assert.ok(Math.abs(submitStyle.gap-.75*submitStyle.font)<.1);
+ }
+ assert.equal(await page.locator('#reset-new-password').getAttribute('type'),'password');
+ assert.equal(await page.locator('#reset-confirm-password').getAttribute('type'),'password');
+ await go('/reset-password?token=expired');
+ await geometry('expired reset');
+ assert.deepEqual(posts,['/forgot-password']);
 });

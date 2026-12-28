@@ -37,7 +37,7 @@ export function connectAccent(panel, picker, opening, {
         if (photo.hasAttribute('aria-busy')) return;
         photo.setAttribute('aria-busy', 'true');
         try {
-            const {openPhotoColors, loadPhotoStyles} = await import('./builder-canvas-photo-colors.js?v=3');
+            const {openPhotoColors, loadPhotoStyles} = await import('./builder-canvas-photo-colors.js?v=4');
             await loadPhotoStyles();
             if (signal.aborted || !photo.getClientRects().length || photo.matches(':disabled')) return;
             help.textContent = '';
