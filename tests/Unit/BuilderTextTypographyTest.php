@@ -11,6 +11,16 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 
 return [
+    'Inspector text specimens use only the published role rules' => static function(): void {
+        foreach (array_keys(Text::ROLES) as $role) {
+            $attrs = Text::attribute(['type'=>'content','text_styles'=>['heading'=>$role]], 'heading');
+            test_assert_same(' data-text-style="' . $role . '" style="' . e(Text::roleStyle($role)) . '"', $attrs);
+            test_assert_true(str_contains($attrs, '--sc-text-' . $role . '-size'));
+        }
+        foreach (['', 'Heading', 'display;', 'url(https://example.invalid)', 'body" hidden'] as $invalid) {
+            test_assert_same('', Text::roleStyle($invalid));
+        }
+    },
     'Text styles accept the five roles independently and preserve inherited text' => static function(): void {
         test_assert_same(['display','heading','subheading','body','small'], array_keys(Text::ROLES));
         $input = [['type'=>'hero','heading'=>'Title','body'=>'Paragraph','text_styles'=>[

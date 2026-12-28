@@ -1,4 +1,5 @@
 import {sharedStyle, matchStyle} from './builder-canvas-block-style.js?v=1';
+import {mountTypePalette} from './builder-canvas-type-scale.js?v=1';
 import {mountSpacingGuides} from './builder-canvas-spacing.js?v=1';
 
 // Only the current editor owns the copied style and transient slider positions.
@@ -65,6 +66,7 @@ export function connectDesign(dialog, {spacingSteps, paint, current, paste}) {
         if (preview) paint(preview);
         if (target === undefined) inputs?.guides.sync();
         else inputs?.guides.select(target);
+        inputs?.type?.sync(target);
     }
 
     function restore() {
@@ -131,7 +133,7 @@ export function connectDesign(dialog, {spacingSteps, paint, current, paste}) {
         const native = settings.querySelector('[data-space-edges]');
         const preset = settings.querySelector('[data-design-choices=spacing] select');
         const group = settings.querySelector('[data-kind=spacing]');
-        inputs = {preset, group, edges: Array.from(native.querySelectorAll('select'))};
+        inputs = {preset, group, edges: Array.from(native.querySelectorAll('select')), type: mountTypePalette(dialog, tools)};
         tools.hidden = spacing.hidden = false;
         native.hidden = true;
         native.before(spacing);
@@ -148,6 +150,7 @@ export function connectDesign(dialog, {spacingSteps, paint, current, paste}) {
         };
         preset.addEventListener('change', reset);
         return () => {
+            inputs.type?.remove();
             inputs.guides.remove();
             cancel();
             preset.removeEventListener('change', reset);

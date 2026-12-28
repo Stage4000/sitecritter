@@ -70,9 +70,15 @@ final class BuilderTextTypography
         $styles = self::normalize((string) ($section['type'] ?? ''), $section['text_styles'] ?? null);
         $id = $styles[$field] ?? null;
         if ($id === null) return '';
+        return ' data-text-style="' . $id . '" style="' . htmlspecialchars(self::roleStyle($id), ENT_QUOTES, 'UTF-8') . '"';
+    }
+
+    /** Canonical responsive rules for published text and the inspector specimens. */
+    public static function roleStyle(string $id): string
+    {
+        if (!isset(self::ROLES[$id])) return '';
         $family = self::FAMILIES[in_array($id, ['display', 'heading'], true) ? 'georgia' : 'system-sans'];
-        $css = 'font-family: var(--sc-text-' . $id . '-family, ' . $family . '); font-size: var(--sc-text-' . $id . '-size, ' . self::SIZES[$id][1] . ')';
-        return ' data-text-style="' . $id . '" style="' . htmlspecialchars($css, ENT_QUOTES, 'UTF-8') . '"';
+        return 'font-family: var(--sc-text-' . $id . '-family, ' . $family . '); font-size: var(--sc-text-' . $id . '-size, ' . self::SIZES[$id][1] . ')';
     }
 
     /** @param array<mixed> $theme */
