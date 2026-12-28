@@ -34,15 +34,16 @@ export function openShareCard({form, dialog, signal, opener, template, previewDo
     const field = key => form.elements.namedItem(key)?.value || '';
     const selection = () => [field('seo_title'), field('seo_description'), field('share_card')];
     const identity = () => JSON.stringify([form.dataset.serviceId, form.dataset.pageId, field('access_revision'),
-        field('access_visibility'), field('title'), field('slug'), form.querySelector('[data-stack-input]')?.value, ...selection()]);
+        field('access_visibility'), field('title'), field('slug'), form.querySelector('#builder-page-exclude-search')?.checked,
+        form.querySelector('[data-stack-input]')?.value, ...selection()]);
     const initial = identity();
     const [originalTitle, originalDescription, originalChoice] = selection();
     const intro = doc?.querySelector('main [data-canvas-block] .content-copy')?.innerText.trim().replace(/\s+/g, ' ') || '';
     const title = find('title');
     const description = find('description');
-    const card = find('card');
+    const list = find('list');
+    const sample = list.firstElementChild;
     const choices = find('choices');
-    const cover = find('cover');
     const modes = modal.querySelectorAll('[data-share-mode]');
     const layouts = modal.querySelectorAll('[data-share-layout]');
     const apply = find('apply');
@@ -78,12 +79,41 @@ export function openShareCard({form, dialog, signal, opener, template, previewDo
         if (status.textContent !== message) status.textContent = message;
     }
 
+    // Measure the actual line clamps after layout. Even with the same copy,
+    // a square photo or larger type can leave a different amount of room.
+    const clipped = node => node.scrollHeight > node.clientHeight + 1;
+    function measure() {
+        for (const item of list.children) {
+            const heading = clipped(item.querySelector('[data-share-heading]'));
+            const excerpt = clipped(item.querySelector('[data-share-excerpt]'));
+            const button = item.querySelector('[data-share-shortened]');
+            button.hidden = !heading && !excerpt;
+            if (button.hidden) continue;
+            const warning = heading && excerpt ? 'Title and description shortened' :
+                heading ? 'Title shortened' : 'Description shortened';
+            if (button.textContent !== warning) button.textContent = warning;
+            button.title = heading ? 'Edit search title' : 'Edit description';
+            button.setAttribute('aria-label', warning + '. ' + button.title);
+            button.onclick = () => {
+                const input = heading ? title : description;
+                input.focus();
+                input.scrollIntoView({block: 'nearest'});
+            };
+        }
+    }
+    const resize = new ResizeObserver(measure);
+    resize.observe(list);
+
     function copy() {
         const titleText = title.value.trim() || title.placeholder;
         const descriptionText = description.value.trim() || fallback;
-        find('heading').textContent = titleText;
-        find('excerpt').textContent = descriptionText;
-        find('excerpt').hidden = !descriptionText;
+        for (const item of list.children) {
+            item.querySelector('[data-share-heading]').textContent = titleText;
+            const excerpt = item.querySelector('[data-share-excerpt]');
+            excerpt.textContent = descriptionText;
+            excerpt.hidden = !descriptionText;
+        }
+        measure();
         find('title-count').textContent = [...title.value].length + ' / 255';
         const length = [...description.value].length;
         find('description-count').textContent = length + (length === 1 ? ' character' : ' characters');
@@ -92,15 +122,25 @@ export function openShareCard({form, dialog, signal, opener, template, previewDo
     }
 
     function preview() {
-        card.dataset.shareCard = layout;
         const image = photos.get(photo);
-        const usePhoto = layout !== 'search' && mode === 'photo' && image;
-        cover.hidden = !usePhoto;
-        if (usePhoto) {
-            cover.width = layout === 'wide' ? 1200 : 400;
-            cover.height = layout === 'wide' ? 630 : 400;
-            paint(cover, image.image);
-        }
+        const compare = layout === 'compare';
+        const views = compare ? ['wide', 'compact', 'search'] : [layout];
+        list.parentElement.toggleAttribute('data-comparing', compare);
+        list.replaceChildren(...views.map((view, index) => {
+            const example = index ? sample.cloneNode(true) : sample;
+            const heading = example.querySelector('h3');
+            heading.hidden = !compare;
+            heading.textContent = {wide: 'Large card', compact: 'Compact card', search: 'Search result'}[view];
+            example.querySelector('[data-share-card]').dataset.shareCard = view;
+            const cover = example.querySelector('[data-share-cover]');
+            cover.hidden = view === 'search' || mode !== 'photo' || !image;
+            if (!cover.hidden) {
+                cover.width = view === 'wide' ? 1200 : 400;
+                cover.height = view === 'wide' ? 630 : 400;
+                paint(cover, image.image);
+            }
+            return example;
+        }));
         for (const control of layouts) {
             control.setAttribute('aria-pressed', String(control.dataset.shareLayout === layout));
         }
@@ -122,7 +162,10 @@ export function openShareCard({form, dialog, signal, opener, template, previewDo
         };
         find('help').textContent = help[mode];
         const searchHidden = form.querySelector('#builder-page-exclude-search')?.checked;
-        find('hint').textContent = layout === 'search'
+        find('hint').textContent = compare
+            ? (mode === 'off' ? 'Link cards are off. ' : '') + (searchHidden ? 'Search engines have been asked to skip this page. ' : '')
+                + 'Examples only. Apps can crop photos and shorten text. Your edits keep the full wording.'
+            : layout === 'search'
             ? searchHidden ? 'You’ve asked search engines to skip this page.' : 'Example search result. Search engines choose what to show.'
             : mode === 'off' ? 'Example only. Turn on a link card to include it in the release.'
             : 'Example preview. Apps can change the crop, shorten text or keep an older preview.';
@@ -140,6 +183,7 @@ export function openShareCard({form, dialog, signal, opener, template, previewDo
     function close() {
         signal.removeEventListener('abort', close);
         watch.disconnect();
+        resize.disconnect();
         modal.close();
         modal.remove();
         if (!signal.aborted && opener.isConnected) opener.focus({preventScroll: true});

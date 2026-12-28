@@ -91,6 +91,8 @@ export function registerShareCardCases({test, fixture, mount, origin, publicOrig
         assert.ok(await find('cover').isHidden());
         await find('layout="wide"').press('Enter');
         assert.equal(await find('cover').getAttribute('width'), '1200');
+        await find('layout="compare"').press('Enter');
+        assert.deepEqual(await find('heading').allTextContents(), [title, title, title]);
         assert.equal(await field('share_card').inputValue(), '');
         await find('apply').press('Enter');
         await ready();
@@ -131,6 +133,54 @@ export function registerShareCardCases({test, fixture, mount, origin, publicOrig
         assert.equal(await find('description').inputValue(), intro);
         assert.equal(await options.last().getAttribute('aria-pressed'), 'true');
         assert.ok(await find('apply').isDisabled());
+    });
+
+    test('Share card compares the same copy in three examples and marks only visible clipping', async t => {
+        const {page, open, modal, find, options, field} = await start(t);
+        await open();
+        const traffic = [];
+        page.on('request', req => traffic.push(req.url()));
+        await find('layout="compare"').press('Enter');
+        assert.match(await find('hint').textContent(), /Link cards are off/);
+        assert.ok(await find('apply').isDisabled());
+        const cards = find('card');
+        assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(el => el.dataset.shareCard)), ['wide', 'compact', 'search']);
+        await find('mode="photo"').press('Enter');
+        const dimensions = () => find('cover').evaluateAll(items => items.map(canvas => canvas.hidden
+            ? null : [canvas.width, canvas.height]));
+        assert.deepEqual(await dimensions(), [[1200, 630], [400, 400], null]);
+        const large = await cards.first().boundingBox();
+        const compact = await cards.nth(1).boundingBox();
+        assert.ok(large.x + large.width < compact.x && Math.abs(large.y - compact.y) < 2);
+        const title = 'Studio stays';
+        const description = 'A quiet room by the lake with an east-facing window and a desk.';
+        await find('title').fill(title);
+        await find('description').fill(description);
+        const warnings = modal.locator('[data-share-shortened]:visible');
+        assert.equal(await warnings.count(), 1);
+        assert.equal(await warnings.innerText(), 'Description shortened');
+        await warnings.press('Enter');
+        assert.ok(await focus(find('description')));
+        await find('description').fill('Walk to the lake.');
+        assert.equal(await warnings.count(), 0);
+        const long = '<i>Very long</i> '.repeat(12);
+        await find('title').fill(long);
+        assert.equal(await warnings.count(), 3);
+        assert.equal(await cards.locator('i').count(), 0);
+        await warnings.last().click();
+        assert.ok(await focus(find('title')));
+        assert.equal(await find('title').inputValue(), long);
+        await options.first().press('End');
+        assert.equal(await find('photo-label').textContent(), room.image_alt);
+        assert.deepEqual(await dimensions(), [[1200, 630], [400, 400], null]);
+        await find('mode="text"').press('Enter');
+        assert.deepEqual(await dimensions(), [null, null, null]);
+        await find('reset').press('Enter');
+        assert.deepEqual(await find('heading').allTextContents(), ['Pine Lodge', 'Pine Lodge', 'Pine Lodge']);
+        assert.ok(await find('apply').isDisabled());
+        await find('close').press('Enter');
+        assert.equal(await field('share_card').inputValue(), '');
+        assert.deepEqual(traffic, []);
     });
 
     test('Share card discards edits on cancel and reset and refuses stale or paused drafts without a write', async t => {
@@ -271,9 +321,10 @@ export function registerShareCardCases({test, fixture, mount, origin, publicOrig
         for (const [width, height, zoom = 1] of widths) {
             await page.setViewportSize({width, height});
             await page.evaluate(z => document.documentElement.style.fontSize = (z * 100) + '%', zoom);
-            for (const layout of ['wide', 'compact', 'search']) {
+            for (const layout of ['wide', 'compact', 'search', 'compare']) {
                 await find('layout="' + layout + '"').tap();
-                assert.equal(await find('card').getAttribute('data-share-card'), layout);
+                if (layout === 'compare') assert.equal(await find('card').count(), 3);
+                else assert.equal(await find('card').getAttribute('data-share-card'), layout);
                 const bad = await modal.evaluate(node => {
                     const all = node.querySelectorAll('header,footer,.share-body,.share-stage,.share-copy,.share-card,'
                         + '.share-fields,.share-field,.studio-field,.studio-label,button');
