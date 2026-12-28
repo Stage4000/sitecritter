@@ -61,7 +61,17 @@ export function registerBlockSelectionCases({test, fixture, mount, origin, publi
         };
         const panel = editor.locator('dialog.block-selection[open]');
         const rows = panel.locator('.selection-item');
-        const view = name => panel.locator('[data-selection-view=' + name + ']').press('Enter');
+        const view = async name => {
+            // Switching away from Preview removes its iframe. Verify the keyboard
+            // action on the dialog itself, including the state exposed to readers.
+            const tab = panel.locator('[data-selection-view=' + name + ']');
+            await tab.waitFor({state: 'visible'});
+            await tab.focus();
+            assert.ok(await active(tab), 'Focus the ' + name + ' control');
+            await page.keyboard.press('Enter');
+            assert.equal(await panel.getAttribute('data-view'), name);
+            assert.equal(await tab.getAttribute('aria-pressed'), 'true', name + ' must be announced as selected');
+        };
         const frame = panel.frameLocator('[data-selection-preview] iframe:visible');
         const loaded = () => panel.locator('[data-selection-preview][aria-busy=false] iframe:visible').waitFor();
         const position = panel.locator('#selection-position');
