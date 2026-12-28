@@ -93,7 +93,10 @@
     .site-staff-person-heading { flex-direction: column; gap: .35rem; }
     .site-staff-hero-copy > p:not(.site-module-eyebrow) { margin-bottom: .55rem; font-size: .9rem; }
     .site-staff-hero { margin-bottom: 1rem; }
-    .site-staff-hero-copy > :is(h1,.site-module-eyebrow) { padding-right: 4rem; }
+    /* Only reserve room while the guide sits beside the heading. */
+    @container staff (width > 14rem) {
+        .site-staff-hero-copy > :is(h1,.site-module-eyebrow) { padding-inline-end: 4rem; }
+    }
     .site-staff-facts { grid-template-columns: 1fr; }
 }
 /* The panel can also become narrow beside the expanded desktop navigation. */
@@ -170,7 +173,7 @@
     .site-staff-fields { grid-template-columns: minmax(0, 1fr); }
     .site-staff-fields button { white-space: normal; }
 }
-@media (min-width: 64rem) {
+@container staff (min-width: 48rem) {
     .site-staff-person { align-items: center; padding-block: 1rem; }
     .site-staff-person-main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: center; gap: 2rem; }
     .site-staff-person-heading { align-items: center; flex-wrap: wrap; }

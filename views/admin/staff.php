@@ -10,7 +10,7 @@ $rolesAvailable ??= true;
 $filtered = $staffFilters?->active() ?? false;
 $firstPage = $staffFilters?->url() ?? '/admin/staff';
 ?><div class="container py-4 site-admin site-staff-directory">
-    <link rel="stylesheet" href="/assets/staff-directory.css?v=2">
+    <link rel="stylesheet" href="/assets/staff-directory.css?v=3">
     <header class="site-staff-hero">
         <div class="site-staff-hero-copy">
             <p class="site-module-eyebrow">Administration</p>
