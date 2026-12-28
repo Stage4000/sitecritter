@@ -30,7 +30,7 @@ $siteNavigationGroups = [
 $siteNavigationGroupLinks = [];
 $siteNavigationCurrent = '';
 foreach ($siteNavigationItems as $siteNavSection => [$siteNavPath, $siteNavLabel, $siteNavRequiresBuilder, $siteNavDescendant]) {
-    if ($siteNavSection === 'media' && isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { continue; }
+    if (!\App\View\SiteNavigationView::offersPath($authUser ?? null, $siteNavPath)) { continue; }
     if (in_array($siteNavSection, ['health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)
         && ($service['service_type'] ?? '') !== 'website_hosting') {
         continue;

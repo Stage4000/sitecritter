@@ -5,7 +5,7 @@ require dirname(__DIR__).'/bootstrap.php';
 require dirname(__DIR__).'/Support/BuilderSocialLinksFixture.php';
 require dirname(__DIR__).'/Support/StatisticsFixture.php';
 $mode=$argv[2] ?? 'unavailable';
-if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific','saved-compare','saved-prior-zero'], true)) {
+if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific','saved-compare','saved-prior-zero','saved-weekdays','saved-weekdays-large'], true)) {
     require dirname(__DIR__) . '/Support/SiteConnectionFixture.php';
     $pilot = $mode !== 'custom-hosting';
     $zone = $mode === 'saved-pacific' ? 'America/Los_Angeles' : 'UTC';
@@ -19,7 +19,19 @@ if (in_array($mode, ['custom-hosting','saved-pilot','saved-pacific','saved-compa
         if ($pilot) {
             require dirname(__DIR__) . '/Support/StatisticsSavedDaysFixture.php';
             statistics_saved_days_schema($custom->pdo);
-            if ($mode === 'saved-pacific') {
+            if ($mode === 'saved-weekdays' || $mode === 'saved-weekdays-large') {
+                // Two adjacent 15-day ranges have different numbers of Thursdays.
+                $start = new DateTimeImmutable('2026-09-16', new DateTimeZone('UTC'));
+                $counts = ['09-17'=>9, '09-24'=>3, '10-01'=>30, '10-08'=>0, '10-15'=>6,
+                    '10-02'=>18, '10-09'=>10, '10-03'=>0, '10-10'=>0];
+                for ($index = 0; $index < 30; $index++) {
+                    $date = $start->modify('+' . $index . ' days');
+                    $views = $mode === 'saved-weekdays-large' && $date->format('N') === '4'
+                        ? 100000000 : ($counts[$date->format('m-d')] ?? 5);
+                    statistics_saved_day($custom->pdo, $date->format('Y-m-d'), $views, null, '2026-10-17 00:00:00');
+                }
+                statistics_saved_day($custom->pdo, '2026-10-16', 99773, null, '2026-10-17 00:00:00', customer:2);
+            } elseif ($mode === 'saved-pacific') {
                 $today = (new DateTimeImmutable('now',new DateTimeZone($zone)))->setTime(0,0);
                 $stamp = $today->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
                 for ($d=1;$d<=7;$d++) {

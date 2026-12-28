@@ -17,8 +17,13 @@ $setupStage = match ($setupStatus) {
     default => null,
 };
 $setupServiceId = \App\Services\PlatformSuperAdmin::id($service['id'] ?? null);
-$canRefreshSetup = $setupStage === 'hosting' && ($service['service_type'] ?? null) === 'website_hosting'
-    && $setupServiceId !== null && empty($inCustomerSupport) && \App\Services\PlatformSuperAdmin::isDirectSession();
+$directWebsite = ($service['service_type'] ?? null) === 'website_hosting' && $setupServiceId !== null
+    && empty($inCustomerSupport) && \App\Services\PlatformSuperAdmin::isDirectSession();
+if ($directWebsite && !empty($websiteSetupFailed)) {
+    require __DIR__ . '/website-setup-recovery.php';
+    return;
+}
+$canRefreshSetup = $setupStage === 'hosting' && $directWebsite;
 $setupBilling = $setupStage === 'payment' ? null : ($service['billing_status'] ?? null);
 $setupSteps = [
     'payment' => ['Payment', match (true) {

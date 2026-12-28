@@ -27,8 +27,8 @@ final class DashboardWebsiteFilter
     {
         return match ($status) {
             'active' => 'active',
-            'pending', 'awaiting_payment', 'queued', 'provisioning', 'runtime_ready' => 'setup',
-            'failed', 'suspended' => 'attention',
+            'pending', 'awaiting_payment', 'queued', 'provisioning', 'runtime_ready', 'reactivating' => 'setup',
+            'failed', 'provisioning_failed', 'activation_failed', 'suspended', 'suspending', 'on_hold' => 'attention',
             default => '',
         };
     }

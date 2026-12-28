@@ -81,14 +81,13 @@ final class BuilderProjectPreviewTarget
             'has_receipts','has_estimates','has_forum','has_member_portal'] as $flag) {
             if (!in_array($row[$flag] ?? null,[0,'0',false],true)) { $fresh = false; }
         }
+        /** @var mixed $bindings */
+        $bindings = $this->app->config('builder.release_bindings', []);
         /** @var mixed $binding */
-        $binding = ((array) $this->app->config('builder.release_bindings', []))[$service] ?? null;
+        $binding = is_array($bindings) ? ($bindings[$service] ?? null) : null;
         $website = filter_var($row['id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         if ($website === false) { throw new DomainException('Website unavailable.'); }
-        $checked = is_array($binding) && (int) ($binding['website_id'] ?? 0) === $website
-            && (int) ($binding['customer_id'] ?? 0) === $customer
-            && is_string($binding['origin'] ?? null) && str_starts_with($binding['origin'],'https://')
-            && filter_var($binding['origin'],FILTER_VALIDATE_URL) !== false;
+        $checked = BuilderReleaseDestination::host($binding, $customer, $website) !== null;
         $fingerprint = hash('sha256',json_encode([$customer,$service,$actor,$binding,$row],JSON_THROW_ON_ERROR));
 
         return ['name'=>$row['name'],'fingerprint'=>$fingerprint,'available'=>$fresh,'website'=>$website,'checked'=>$checked,'storageGb'=>$row['storage_gb'] ?? null,'storageNotice'=>null];

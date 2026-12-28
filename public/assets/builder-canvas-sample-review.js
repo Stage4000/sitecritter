@@ -26,6 +26,12 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
     const progress = panel.querySelector('progress');
     const priority = find('priority');
     const edits = new Map();
+    // Unchecked proposals live only in this dialog. Validation, preview and the
+    // undo transaction continue to see exactly the included edits.
+    const excluded = new Map();
+    const review = find('review');
+    const comparison = find('edits');
+    const content = panel.querySelector('.sample-content');
     const controls = new Map();
     const untouched = field => !edits.has(field.id) && !kept.has(field.id);
     const pending = field => edits.has(field.id) ? Boolean(sampleError(field, edits.get(field.id))) : !kept.has(field.id);
@@ -62,7 +68,8 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
 
     function back() {
         if (!discard.hidden) confirm(false);
-        else if (edits.size) confirm(true);
+        else if (!comparison.hidden) returnToFields();
+        else if (edits.size || excluded.size) confirm(true);
         else close();
     }
 
@@ -91,15 +98,19 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
         issue.hidden = !unavailable;
         issue.querySelector('p').textContent = unavailable || '';
         find('retry').hidden = !preview.issue;
-        find('problem').hidden = !proposal.field;
-        find('next').hidden = Boolean(proposal.field);
-        apply.disabled = Boolean(blocked || before || unavailable || !verified);
-        apply.textContent = count ? 'Apply ' + count + (count === 1 ? ' edit' : ' edits') : 'Done';
-        note.textContent = blocked || (before ? 'Choose After to apply edits.'
+        review.hidden = !count && !excluded.size;
+        find('problem').hidden = !proposal.field || !comparison.hidden;
+        find('next').hidden = Boolean(proposal.field) || !comparison.hidden;
+        const none = !count && excluded.size;
+        apply.disabled = Boolean(none || blocked || before || unavailable || !verified);
+        apply.textContent = none ? 'Apply edits' : count ? 'Apply ' + count + (count === 1 ? ' edit' : ' edits') : 'Done';
+        note.textContent = blocked || (none ? 'Select an edit to apply.'
+            : before ? 'Choose After to apply edits.'
             : problem ? (proposal.field ? 'Check block ' + (proposal.field.index + 1) + ' · ' + proposal.field.label : problem)
                 : preview.issue ? 'Check the preview before applying.'
                     : !verified ? 'Checking your preview…'
-                        : count ? 'Undo as one edit. Save separately.'
+                        : excluded.size ? excluded.size + ' excluded. Apply only the selected edits.'
+                            : count ? 'Undo as one edit. Save separately.'
                             : 'Only the words you edit will change.');
     }
 
@@ -154,6 +165,7 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
         error.hidden = !problem;
         input.setAttribute('aria-invalid', String(Boolean(problem)));
         card.toggleAttribute('data-changed', changed);
+        card.querySelector('small').hidden = !excluded.has(field.id);
         card.toggleAttribute('data-kept', keep);
         action.textContent = changed ? 'Restore' : keep ? 'Kept' : 'Keep';
         action.setAttribute('aria-label', action.textContent + ' · ' + field.label);
@@ -183,7 +195,7 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
         error.setAttribute('role', 'alert');
         controls.set(field, {card, input, error, action});
         header.append(label, action);
-        card.append(header, input, error);
+        card.append(header, input, error, element('small', 'Edit excluded. Use Review edits to bring it back.'));
         list.append(card);
         paint(field);
         input.addEventListener('focus', () => {
@@ -194,6 +206,7 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
         });
         input.addEventListener('input', () => {
             kept.delete(field.id);
+            excluded.delete(field.id);
             if (input.value.trim() === field.value) edits.delete(field.id);
             else edits.set(field.id, input.value);
             current = field;
@@ -217,8 +230,82 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
         });
     }
 
+    function showFields() {
+        content.hidden = false;
+        comparison.hidden = true;
+        find('items').replaceChildren();
+        review.textContent = 'Review edits';
+        update();
+    }
+
+    function returnToFields() {
+        showFields();
+        focusPreview();
+        review.focus();
+    }
+
+    function makeChange(field) {
+        const item = element('li');
+        const title = 'Block ' + (field.index + 1) + ' · ' + field.label;
+        const value = edits.get(field.id) ?? excluded.get(field.id);
+        const include = element('input');
+        include.type = 'checkbox';
+        include.autocomplete = 'off';
+        include.checked = edits.has(field.id);
+        include.setAttribute('aria-label', 'Include ' + title);
+        const label = element('label');
+        label.append(include, element('span', title));
+        const edit = element('button', 'Edit');
+        edit.type = 'button';
+        edit.setAttribute('aria-label', 'Edit ' + title);
+        const header = element('div');
+        header.append(label, edit);
+        const copy = element('dl');
+        copy.append(element('dt', 'Original'), element('dd', field.value),
+            element('dt', 'Proposed'), element('dd', value.trim() || 'Empty field'));
+        item.append(header, copy);
+        const problem = sampleError(field, value);
+        if (problem) item.append(element('p', problem));
+
+        edit.disabled = !include.checked;
+        include.addEventListener('change', () => {
+            edit.disabled = !include.checked;
+            if (include.checked) {
+                kept.delete(field.id);
+                excluded.delete(field.id);
+                edits.set(field.id, value);
+            } else {
+                edits.delete(field.id);
+                excluded.set(field.id, value);
+            }
+            const control = controls.get(field);
+            if (control) {
+                control.input.value = include.checked ? value : field.value;
+                paint(field);
+            }
+            totals();
+            plan();
+        });
+        edit.addEventListener('click', () => choose(field, true));
+        item.addEventListener('focusin', () => choose(field));
+        return item;
+    }
+
+    function showChanges() {
+        const rows = fields.filter(field => edits.has(field.id) || excluded.has(field.id)).map(makeChange);
+        if (!rows.length) return;
+        find('items').replaceChildren(...rows);
+        content.hidden = true;
+        comparison.hidden = false;
+        review.textContent = 'Back to fields';
+        update();
+        comparison.scrollTop = 0;
+        comparison.querySelector('h3').focus({preventScroll: true});
+    }
+
     function choose(field, focus = false, reveal = false) {
         if (!field) return;
+        if (!comparison.hidden && (focus || reveal)) showFields();
         const switched = current?.index !== field.index;
         current = field;
         visited = focus || reveal;
@@ -262,7 +349,7 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
 
     function commit() {
         // Revalidate even when a hidden input changed without dispatching an event.
-        if (!discard.hidden || guard() || !proposal.value || mode === 'before' && edits.size
+        if (!discard.hidden || (!edits.size && excluded.size) || guard() || !proposal.value || mode === 'before' && edits.size
             || preview.verified !== proposal.value || preview.issue) return update();
         if (edits.size && recovery.problem(proposal.blocks)) return plan();
         const focus = edits.has(current.id) ? current : fields.find(field => edits.has(field.id));
@@ -291,8 +378,10 @@ export function openSampleReview(tools, {panel, opener, fields, kept, finish}) {
     }
     find('retry').addEventListener('click', () => {
         show(false, true);
-        menu.focus();
+        if (comparison.hidden) menu.focus();
+        else review.focus();
     });
+    review.addEventListener('click', () => comparison.hidden ? showChanges() : returnToFields());
     find('apply').addEventListener('click', commit);
     find('close').addEventListener('click', back);
     find('continue').addEventListener('click', () => confirm(false));
