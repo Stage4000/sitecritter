@@ -88,13 +88,16 @@ for(const [width,theme] of [[390,'light'],[1440,'dark']]){
         assert.equal(await page.locator('article.message-card').count(),9);
         await topic.fill('Unlisted <topic>');
         await form.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
-        await page.waitForURL(url=>url.searchParams.get('topic')==='Unlisted <topic>');
+        await page.waitForURL(url=>url.searchParams.get('topic')==='Unlisted <topic>'&&url.hash==='#draft-results',{waitUntil:'load'});
         await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).waitFor();
         assert.equal(await topic.inputValue(),'Unlisted <topic>');
         assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
         const clear=form.getByRole('link',{name:'Clear filters',exact:true});
         assert.equal(await clear.getAttribute('href'),list);
-        // Check native focus before activating the link after the filter navigation.
+        // Native fragment focus can arrive after the filtered document's content.
+        // Wait for that focus before the keyboard takes over the Clear link.
+        await page.waitForLoadState('load');
+        await page.locator('#draft-results:focus').waitFor({state:'attached'});
         await clear.waitFor({state:'visible'});
         await clear.focus();
         assert.equal(await clear.evaluate(link=>link===document.activeElement),true);
@@ -206,5 +209,24 @@ test('Blog draft navigation preserves scope and offers a direct return to websit
     assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
     assert.equal(await page.locator('article.message-card').count(),25);
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+    await fits(page);
+});
+
+test('a phone owner recovers an empty older Blog cursor without losing topic or search',async t=>{
+    const page=await open(t,320,'dark');
+    await page.goto(origin+list+'?q=Tip&topic=Tips%20%26%20Tools&before=1');
+    const empty=page.getByRole('region',{name:'Article results',exact:true});
+    await empty.getByRole('heading',{name:'No older matching drafts',exact:true}).waitFor();
+    const back=empty.getByRole('link',{name:'Back to newest drafts',exact:true});
+    const target=new URL(await back.getAttribute('href'),origin);
+    assert.equal(target.pathname,list);
+    assert.deepEqual(Object.fromEntries(target.searchParams),{topic:'Tips & Tools',q:'Tip'});
+    assert.equal(target.hash,'#draft-results');
+    await back.focus();
+    assert.equal(await back.evaluate(link=>document.activeElement===link),true);
+    await Promise.all([page.waitForURL(target.href),page.keyboard.press('Enter')]);
+    await page.getByRole('heading',{name:'Saved drafts for Tips & Tools',exact:true}).waitFor();
+    assert.ok(await page.locator('article.message-card').count()>0);
+    assert.equal(await page.locator('#draft-results').evaluate(el=>document.activeElement===el),true);
     await fits(page);
 });

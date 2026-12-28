@@ -200,3 +200,81 @@ test('native topic controls retain enlarged phone text and exact Unicode validat
     assert.equal(posts.length,2);
 });
 
+
+for (const theme of ['light','dark']) test('Native topic directory and review keep exact headings and consent readable at enlarged text '+theme,async t=>{
+    const {page,posts,responses,state,initial}=await environment(t,{width:320,theme});
+    await page.goto(origin+topics);
+    await page.getByRole('heading',{name:'Organize article topics',exact:true}).waitFor();
+    const problems=[];
+    const inspect=async stage=>{
+        for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[320,100],[390,100],[1440,100]]){
+            await page.setViewportSize({width,height:950});
+            await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+            const report=await page.locator('.article-topics-workspace').evaluate(workspace=>{
+                const words=[],outside=[],walker=document.createTreeWalker(workspace,NodeFilter.SHOW_TEXT);let node;
+                while(node=walker.nextNode()){
+                    const parent=node.parentElement;
+                    const card=parent?.closest('.topic-catalog, .topic-draft, .topic-destination, .topic-review');
+                    if(!card||!parent.getClientRects().length||parent.closest('[hidden],script,style,option'))continue;
+                    for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+                        const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+                        if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+                        const edge=card.getBoundingClientRect();
+                        if(rects.some(r=>r.left<edge.left-1||r.right>edge.right+1))outside.push(m[0]);
+                    }
+                }
+                for(const el of workspace.querySelectorAll('.topic-draft :is(button,input,a), .topic-destination :is(button,input,a), .topic-review :is(button,input,a)')){
+                    if(!el.getClientRects().length||el.closest('[hidden]'))continue;
+                    const r=el.getBoundingClientRect(),edge=el.closest('.topic-draft,.topic-destination,.topic-review').getBoundingClientRect();
+                    if(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1)outside.push(el.textContent||el.getAttribute('name'));
+                }
+                const draft=workspace.querySelector('.topic-draft'),label=draft.querySelector('.topic-check');
+                return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth,
+                    draftPadding:parseFloat(getComputedStyle(draft).paddingInlineStart),titleSize:parseFloat(getComputedStyle(draft.querySelector('h3')).fontSize),
+                    labelSize:parseFloat(getComputedStyle(label).fontSize),labelDisplay:getComputedStyle(label).display,
+                    columns:getComputedStyle(workspace.querySelector('.topic-drafts')).gridTemplateColumns.split(' ').length,
+                    reviewPadding:workspace.querySelector('.topic-review-card')?parseFloat(getComputedStyle(workspace.querySelector('.topic-review-card')).paddingInlineStart):null,
+                    asset:!!document.querySelector('link[href="/assets/article-topics.css?v=article-topics-2"]')?.sheet};
+            });
+            if(report.words.length||report.outside.length||report.overflow>1)problems.push({stage,width,scale,...report});
+            assert.equal(report.titleSize,scale===200?40:20);
+            assert.equal(report.labelSize,scale===200?32:16);
+            if(scale===100){
+                assert.equal(report.draftPadding,20);
+                assert.equal(report.labelDisplay,'flex');
+                assert.equal(report.columns,width>=768?2:1);
+                if(stage==='review')assert.equal(report.reviewPadding,20);
+            }
+        }
+    };
+    await inspect('directory');
+    assert.equal(posts.length,0);
+    await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    for(const title of ['Garden & Guide','Workshop how-to']){
+        const choice=page.getByRole('checkbox',{name:'Select '+title+' to organize',exact:true});
+        await choice.press('Space');assert.equal(await choice.isChecked(),true);
+        assert.ok(await choice.evaluate(el=>el===document.activeElement));
+    }
+    await page.getByLabel('Exact new topic',{exact:true}).fill('Café & Garden');
+    await page.getByRole('button',{name:'Review topic changes',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'Review 2 topic changes',exact:true}).waitFor();
+    assert.equal(posts.length,1);assert.deepEqual(state(),initial.state);
+    assert.deepEqual(await page.locator('.topic-review-card h3').allTextContents(),['Garden & Guide','Workshop how-to']);
+    assert.equal(await page.getByText('This private time plan will be cancelled.',{exact:true}).count(),2);
+    assert.equal(await page.getByText('A pending release approval will need review.',{exact:true}).count(),1);
+    await inspect('review');
+    await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    const consent=page.getByRole('checkbox',{name:'Save these topic changes as new draft versions, cancel their active private time plans and hold pending release approvals for review.',exact:true});
+    assert.equal(await consent.isChecked(),false);
+    await page.getByRole('button',{name:'Confirm topic changes',exact:true}).press('Enter');
+    assert.equal(await consent.evaluate(el=>el===document.activeElement&&!el.validity.valid),true);
+    assert.equal(posts.length,1);
+    await page.getByRole('link',{name:'Keep the current topics',exact:true}).press('Enter');
+    await page.waitForURL(origin+topics);
+    assert.equal(await page.locator('.topic-review-card').count(),0);
+    assert.deepEqual(state(),initial.state);assert.equal(posts.length,1);
+    assert.equal(responses.filter(r=>r.method==='POST').length,1);
+    assert.deepEqual(problems,[]);
+    assert.equal(await page.locator('link[href="/assets/article-topics.css?v=article-topics-2"]').evaluate(el=>!!el.sheet),true);
+});

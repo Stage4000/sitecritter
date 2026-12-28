@@ -19,11 +19,29 @@ $server = new PDO($dsn, (string) getenv('MIGRATION_TEST_USER'), (string) getenv(
 $database = 'sitecritter_profile_test_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $database . '`'); $passed = [];
 
-function profile_request(Application $app, array $input = [], string $method = 'POST', bool $json = false): array
+function profile_request(Application $app, array $input = [], string $method = 'POST', bool $json = false, array $headers = []): array
 {
-    $response = $app->router()->dispatch(new Request($method, '/account', [], $input, '', $json ? ['HTTP_ACCEPT' => 'application/json'] : []), $app);
+    $response = $app->router()->dispatch(new Request($method, '/account', [], $input, '', $headers + ($json ? ['HTTP_ACCEPT' => 'application/json'] : [])), $app);
     $field = static fn($key) => (new ReflectionProperty(Response::class, $key))->getValue($response);
     return ['status' => $field('status'), 'body' => $field('body'), 'headers' => $field('headers')];
+}
+function profile_check(Application $app, int $expected, string $identity = '1:1', bool $json = true): void
+{
+    $response = profile_request($app, [], 'GET', $json, ['HTTP_X_SITECRITTER_PROFILE' => $identity]);
+    test_assert_same($expected, $response['status']);
+    test_assert_same('no-store', $response['headers']['Cache-Control']);
+    test_assert_same('application/json; charset=utf-8', $response['headers']['Content-Type']);
+    test_assert_same(false, isset($response['headers']['Location']));
+    $body = json_decode($response['body'], true, 512, JSON_THROW_ON_ERROR);
+    if ($expected === 200) {
+        test_assert_same(['ok' => true, 'identity' => '1:1', 'csrf' => 'profile-fixture-csrf'], $body);
+    } else {
+        test_assert_same(false, $body['ok']);
+        test_assert_same([], array_diff(array_keys($body), ['ok', 'message']));
+        foreach (['Original Business', 'Other Business', 'Owner 1', 'profile-fixture-csrf'] as $private) {
+            test_assert_same(false, str_contains($response['body'], $private));
+        }
+    }
 }
 function profile_version(string $body): string
 {
@@ -57,7 +75,31 @@ try {
         $pdo->exec("INSERT INTO user_roles(user_id,role_id,created_at) VALUES($id,1,NOW())");
     }
     test_assert_same('/login', profile_request($app, [], 'GET')['headers']['Location']);
+    $unchanged = profile_names($pdo);
+    profile_check($app, 401);
     $_SESSION['auth_user_id'] = 1;
+    profile_check($app, 403, '1:1', false);
+    foreach (['', '1', '1:2', '2:1', '3:2', '1:1,2:1'] as $identity) {
+        profile_check($app, 403, $identity);
+    }
+    $_SESSION['admin_customer_preview'] = ['customer_id' => 1];
+    profile_check($app, 403);
+    unset($_SESSION['admin_customer_preview']);
+    // A support session is rejected by the router, before it reaches the profile controller.
+    $_SESSION['customer_support_session'] = ['customer_id' => 1];
+    $support = profile_request($app, [], 'GET', true, ['HTTP_X_SITECRITTER_PROFILE' => '1:1']);
+    test_assert_same(403, $support['status']);
+    test_assert_same('private, no-store, max-age=0', $support['headers']['Cache-Control']);
+    test_assert_same('Customer support is no longer authorized. Open the admin panel again.', $support['body']);
+    test_assert_same(false, isset($_SESSION['customer_support_session']));
+    foreach ([2, 3] as $other) {
+        $_SESSION['auth_user_id'] = $other;
+        profile_check($app, 403);
+    }
+    $_SESSION['auth_user_id'] = 1;
+    profile_check($app, 200);
+    test_assert_same($unchanged, profile_names($pdo));
+    $passed[] = 'Reconnection requires a direct session for both original user and customer and returns no profile data';
     $get = profile_request($app, [], 'GET'); test_assert_same(200, $get['status']); $version = profile_version($get['body']);
     test_assert_true(str_contains($get['body'], 'billing-one@example.invalid'));
     test_assert_same(false, str_contains($get['body'], 'billing-two@example.invalid'));
@@ -155,12 +197,16 @@ try {
     $app->auth()->user(); $pdo->exec('UPDATE users SET is_active=0 WHERE id=1');
     test_assert_same('/login', profile_request($app, profile_submit($version))['headers']['Location']);
     test_assert_same(401, profile_request($app, profile_submit($version), 'POST', true)['status']);
+    profile_check($app, 401);
     $pdo->exec('UPDATE users SET is_active=1 WHERE id=1'); $_SESSION['auth_user_id'] = 1;
     $pdo->exec("UPDATE customers SET status='suspended' WHERE id=1"); test_assert_same(403, profile_request($app, profile_submit($version))['status']);
+    profile_check($app, 403);
     $pdo->exec("UPDATE customers SET status='active' WHERE id=1; DELETE FROM user_roles WHERE user_id=1"); test_assert_same(403, profile_request($app, profile_submit($version))['status']);
+    profile_check($app, 403);
     $pdo->exec('INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,2,NOW())'); test_assert_same('/admin', profile_request($app, profile_submit($version))['headers']['Location']);
     test_assert_same(403, profile_request($app, profile_submit($version), 'POST', true)['status']);
     test_assert_same($before, profile_names($pdo));
+    profile_check($app, 403);
     $passed[] = 'CSRF malformed scope revoked activation suspended customer removed role and cross-tenant service calls cannot update or recover unauthorized drafts';
 
     test_assert_same(42, $_SESSION['unrelated_cart']);

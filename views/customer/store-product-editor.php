@@ -92,9 +92,9 @@ if (($template ?? null) === 'customer/store-product-editor' && isset($scope) && 
             <p class="mb-0">Keep this tab open while you review the saved details.</p>
         </div>
         <?php endif; ?>
-    <?php if ($product !== null && !$recovery): ?><script src="/assets/store-product-save.js?v=product-inline-1" defer></script><?php endif; ?>
+    <?php if ($product !== null && !$recovery): ?><script src="/assets/store-product-save.js?v=product-inline-2" defer></script><?php endif; ?>
     <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>
 <style>[data-product-quote][hidden],[data-store-product-form] [hidden]{display:none!important}</style>
 <script src="/assets/media-picker.js" defer></script>
-<script src="/assets/store-product-media.js" defer></script>
+<script src="/assets/store-product-media.js?v=2" defer></script>

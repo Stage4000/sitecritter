@@ -9,6 +9,7 @@ use App\Http\Response;
 use App\View\BuilderPublicationView;
 use App\View\DefaultLayout;
 use App\Services\BuilderRedirectPublication;
+use App\Services\BuilderReleaseDestinationUnavailable;
 use App\Support\CsrfToken;
 use DomainException;
 use RuntimeException;
@@ -17,14 +18,17 @@ final class BuilderPublicationController
 {
     public function __construct(private readonly Application $app) {}
 
+    /** @psalm-api Registered GET release review route. */
     public function show(Request $request): Response { return $this->handle($request, false); }
+    /** @psalm-api Registered POST release review route. */
     public function update(Request $request): Response { return $this->handle($request, true); }
 
     private function handle(Request $request, bool $write): Response
     {
         $user = $this->app->auth()->refreshUser();
         if ($user === null) { return $this->app->redirect('/login'); }
-        if (!in_array('customer', $user['roles'], true) || in_array('admin', $user['roles'], true)) { return new Response('Website unavailable.', 403); }
+        $roles = is_array($user['roles'] ?? null) ? $user['roles'] : [];
+        if (!in_array('customer', $roles, true) || in_array('admin', $roles, true)) { return new Response('Website unavailable.', 403); }
         $customer = (int) $user['customer_id']; $service = (int) $request->route('id');
         $publication = new BuilderRedirectPublication($this->app);
         try { $context = $publication->context($customer, $service); }
@@ -91,6 +95,10 @@ final class BuilderPublicationController
                     $submitted = null;
                 }
             } catch (\PDOException) { $error = 'The change could not be confirmed. Check the saved state before trying again.'; $status = 503; }
+            catch (BuilderReleaseDestinationUnavailable) {
+                $error = 'The publishing address could not be confirmed. This request did not change the selected release.';
+                $status = 409;
+            }
             catch (RuntimeException|DomainException $exception) { $error = $exception->getMessage(); $status = 409; }
         }
         try { $review = $publication->review($customer, $service); $context = array_merge($context, $review); }

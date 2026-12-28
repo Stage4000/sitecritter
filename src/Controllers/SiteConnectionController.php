@@ -24,6 +24,9 @@ final class SiteConnectionController
     /** @psalm-api HTTP GET route registered in bootstrap/app.php. */
     public function workspace(Request $request): Response
     {
+        if ($request->input('phone') !== null) {
+            return $this->phoneAddress($request);
+        }
         try {
             $scope = $this->scope($request);
             $reviewCheck = $request->input('review_check');
@@ -73,6 +76,21 @@ final class SiteConnectionController
                 historyOpen: $before !== null || $currentHistory || $request->input('history') === '1', historyBefore: $before);
         } catch (Throwable $error) {
             return $this->unavailable($this->status($error));
+        }
+    }
+
+    private function phoneAddress(Request $request): Response
+    {
+        $headers = self::HEADERS + ['Content-Type' => 'application/json; charset=utf-8', 'X-Content-Type-Options' => 'nosniff'];
+        if ($request->method() !== 'GET' || $request->all() !== ['phone' => '1']
+            || $request->header('Accept') !== 'application/json') {
+            return new Response('{}', 422, $headers);
+        }
+        try {
+            $address = $this->service()->phoneAddress(...$this->scope($request));
+            return new Response(json_encode($address, JSON_THROW_ON_ERROR), 200, $headers);
+        } catch (Throwable $error) {
+            return new Response('{}', $this->status($error), $headers);
         }
     }
 

@@ -13,6 +13,38 @@ function inline_builder_values($app): array
         'access_revision' => (string) $app->db()->pdo()->query('SELECT current_revision_id FROM website_pages WHERE id=2')->fetchColumn()];
 }
 return [
+    'native Builder save explains a lost session without retaining an unauthorized submission' => static function (): void {
+        foreach (['/services/10/builder/pages', '/services/10/builder/pages/2'] as $path) {
+            with_builder_draft_controller(static function ($app) use ($path): void {
+                $input = inline_builder_values($app);
+                $before = $_SESSION;
+                $count = static fn () => $app->db()->pdo()->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn();
+                $revisions = $count();
+                $input['_csrf'] = 'expired';
+                $changed = builder_draft_request($app, $path, $input);
+                test_assert_same(302, $changed['status']);
+                test_assert_same(str_ends_with($path, '/2') ? $path : '/services/10/builder', $changed['headers']['Location']);
+                $notice = App\Support\FlashMessages::consume();
+                test_assert_same('danger', $notice[0]['type']);
+                test_assert_true(str_contains($notice[0]['message'], 'session changed'));
+                test_assert_true(str_contains($notice[0]['message'], 'weren’t saved'));
+                test_assert_true(!str_contains($notice[0]['message'], $input['title']));
+                test_assert_same($before, $_SESSION);
+
+                $app->signedIn = null;
+                $lost = builder_draft_request($app, $path, $input);
+                test_assert_same(302, $lost['status']);
+                test_assert_same('/login', $lost['headers']['Location']);
+                $prompt = App\Support\FlashMessages::consume();
+                test_assert_same('warning', $prompt[0]['type']);
+                test_assert_true(str_contains($prompt[0]['message'], 'weren’t saved'));
+                test_assert_true(str_contains($prompt[0]['message'], 'same account'));
+                test_assert_true(!str_contains($prompt[0]['message'], $input['title']));
+                test_assert_same($before, $_SESSION);
+                test_assert_same($revisions, $count());
+            });
+        }
+    },
     'inline Builder never acknowledges a draft whose transaction fails at commit' => static function (): void {
         with_builder_draft_controller(static function ($app): void {
             $pdo = $app->db()->pdo();

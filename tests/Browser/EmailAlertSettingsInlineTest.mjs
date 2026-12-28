@@ -106,7 +106,7 @@ for(const [width,theme] of [[360,'light'],[1200,'dark']]) test(`Explicit inline 
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
         const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
         const lum=c=>{const n=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
-        return [...document.querySelectorAll('.site-alert-settings h1,.email-settings-form label,.email-settings-form input[type=email],.email-settings-form button,.settings-notice:not([hidden]),#forms-settings-status')].map(el=>{const b=bg(el),a=lum(b),c=lum(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(a,c)+.05)/(Math.min(a,c)+.05)};});
+        return [...document.querySelectorAll('.site-alert-settings h1,.email-alert-summary span,.email-alert-summary strong,.email-settings-form label,.email-settings-form input[type=email],.email-settings-form button,.settings-notice:not([hidden]),#forms-settings-status')].map(el=>{const b=bg(el),a=lum(b),c=lum(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(a,c)+.05)/(Math.min(a,c)+.05)};});
     });
     for(const c of contrasts) assert.ok(c.ratio>=4.5,JSON.stringify(c));
 
@@ -128,6 +128,60 @@ test('Validation identifies the address without a reload and permits a corrected
     await e.page.waitForSelector('#alert-recipient[aria-invalid=true]');assert.equal(e.controls.posts[0].status,422);assert.equal(e.controls.documents,1);
     await e.recipient.fill('owner@example.invalid');await e.save.click();await e.saved();assert.equal(e.controls.posts[1].settings[0].enabled,1);
 });
+for (const javascript of [true, false]) {
+    test(`Rejected alert settings offer keyboard correction beside Save at 320px with double text (${javascript ? 'inline' : 'native'})`, async t => {
+        const {page, recipient, save, controls} = await environment(t, {width:320, textScale:2, javascript});
+        await page.setViewportSize({width:320, height:671});
+        const requested = page.getByRole('checkbox', {name:'Request email alerts for new messages'});
+        await requested.press('Space');
+        await save.press('Enter');
+        const problem = page.locator('[data-settings-feedback]');
+        await problem.waitFor();
+        assert.equal(controls.posts[0].status,422);
+        assert.equal(controls.posts[0].settingsAudits,0);
+        assert.equal(controls.posts[0].state.jobs,0);
+        assert.equal(await requested.isChecked(),true);
+        assert.equal(await recipient.getAttribute('aria-invalid'),'true');
+        assert.match(await problem.innerText(),/Enter an email address/);
+        const focus = javascript ? save : problem;
+        await focus.and(page.locator(':focus')).waitFor();
+        const correction = problem.getByRole('link',{name:'Edit address'});
+        await page.waitForFunction(() => {
+            const notice = document.querySelector('[data-settings-feedback]').getBoundingClientRect();
+            const focus = document.activeElement.getBoundingClientRect();
+            return notice.top >= 0 && notice.bottom <= innerHeight && focus.top >= 0 && focus.bottom <= innerHeight;
+        });
+        assert.ok(await correction.evaluate(link => link.getBoundingClientRect().height >= 44));
+        assert.ok(await page.locator('.email-checkbox span').evaluate(label => {
+            const text=label.firstChild;
+            const word=document.createRange();
+            return [...text.data.matchAll(/[a-z]+/gi)].every(match => {
+                word.setStart(text,match.index);
+                word.setEnd(text,match.index+match[0].length);
+                return word.getClientRects().length===1;
+            });
+        }), 'The request label can wrap below its checkbox without breaking words');
+        await page.keyboard.press('Tab');
+        assert.equal(await correction.evaluate(link => link === document.activeElement),true);
+        await page.keyboard.press('Enter');
+        await recipient.and(page.locator(':focus')).waitFor();
+        await page.waitForFunction(() => {
+            const field = document.querySelector('#alert-recipient').getBoundingClientRect();
+            return field.top >= 0 && field.bottom <= innerHeight;
+        });
+        assert.equal(controls.posts.length,1);
+        await page.keyboard.type('frontdesk@example.invalid');
+        await save.press('Enter');
+        await page.locator('[data-confirmed-alert-recipient]').filter({hasText:'frontdesk@example.invalid'}).waitFor();
+        assert.equal(controls.posts.length,2);
+        assert.equal(controls.posts[1].settings[0].enabled,1);
+        assert.equal(controls.posts[1].settingsAudits,1);
+        assert.equal(controls.posts[1].state.jobs,0);
+        assert.equal(await problem.isVisible(),false);
+        assert.equal(await recipient.getAttribute('aria-invalid'),null);
+    });
+}
+
 test('A competing tab pauses the stale draft and requires applying the remaining edit in a fresh tab',async t=>{
     const e=await environment(t);await e.recipient.fill('my-edit@example.invalid');
     await e.fixture({method:'POST',form:{_csrf:'fixture-forms-token',settings_identity:'1:1:10:20',revision:'0',recipient:'other-tab@example.invalid'}});
@@ -271,7 +325,7 @@ test('A delayed required-address error cannot contradict returning alerts to the
     assert.equal(await e.save.isEnabled(),true);assert.equal(e.controls.posts.length,1);
     assert.equal(e.controls.posts[0].settingsAudits,0);assert.equal(e.controls.posts[0].state.jobs,0);
     const current=await e.fixture({});assert.deepEqual(current.settings,[]);assert.equal(current.settingsAudits,0);
-    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=5$/,'HTML requests the updated validation script');
+    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=8$/,'HTML requests the current receipt and validation script');
     if(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR){mkdirSync(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,{recursive:true});await e.page.screenshot({path:resolve(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,'delayed-checkbox-off-390.png'),fullPage:true});}
 });
 
@@ -320,4 +374,92 @@ test('A keyboard-only sample email preview is read-only and fits 320px with 200 
     assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await summary.press('Enter');
     assert.equal(await sample.isVisible(),false);
+});
+
+test('Saved alert address is distinct from pending edits and uncertain receipts',async t=>{
+    const e=await environment(t,{width:320,theme:'dark',textScale:2});
+    const summary=e.page.getByRole('region',{name:'Saved alert state'});
+    const address=summary.locator('[data-confirmed-alert-recipient]');
+    const heading=summary.locator('[data-confirmed-alert-heading]');
+    const first='a'.repeat(63)+'@example.invalid';
+    assert.equal(await address.innerText(),'No address saved');
+    await e.recipient.fill(first);
+    const checkbox=e.page.getByRole('checkbox',{name:'Request email alerts for new messages'});
+    await checkbox.check();
+    let release;e.controls.hold=new Promise(resolve=>release=resolve);
+    try {
+        await e.save.click();await waitPosts(e.controls,1);
+        assert.equal(await address.innerText(),'No address saved');
+        await e.recipient.fill('newer@example.invalid');
+    } finally {release();e.controls.hold=null;}
+    await e.saved('You have unsaved email settings. Choose Save email settings when ready.');
+    assert.equal(await address.innerText(),first);
+    assert.equal(await e.recipient.inputValue(),'newer@example.invalid');
+    assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    e.controls.mode='lost';await e.save.click();await paused(e.page);
+    assert.equal(await heading.textContent(),'Last confirmed in this tab');
+    assert.equal(await summary.locator('[data-confirmed-alert-recipient-heading]').textContent(),'Last confirmed recipient');
+    assert.equal(await address.innerText(),first);
+    assert.equal(await e.recipient.inputValue(),'newer@example.invalid');
+    assert.equal(e.controls.posts[1].state.jobs,0);
+    assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('Native alert summary retains the saved address until reloading after explicit save',async t=>{
+    const e=await environment(t,{width:320,theme:'light',javascript:false,textScale:2});
+    const address=e.page.locator('[data-confirmed-alert-recipient]');
+    assert.equal(await address.innerText(),'No address saved');
+    await e.recipient.fill('owner@example.invalid');
+    assert.equal(await address.innerText(),'No address saved');
+    const navigation=e.page.waitForEvent('framenavigated',frame=>frame===e.page.mainFrame()&&frame.url()===origin+path);
+    await e.save.click();await navigation;
+    await e.page.locator('[data-confirmed-alert-recipient]').filter({hasText:'owner@example.invalid'}).waitFor();
+    assert.equal(e.controls.posts[0].state.jobs,0);
+});
+
+
+for (const outcome of ['saved','validation','conflict','lost','lost while editing']) test(`Email alert keyboard focus stays useful during held ${outcome} save`, async t => {
+    const e = await environment(t, {width:320, theme:'dark'});
+    if (outcome === 'validation') {
+        await e.page.getByLabel('Request email alerts for new messages').check();
+    } else {
+        await e.recipient.fill('owner@example.invalid');
+    }
+    if (outcome === 'conflict') await e.fixture({method:'POST',form:{_csrf:'fixture-forms-token',settings_identity:'1:1:10:20',revision:'0',recipient:'other-tab@example.invalid'}});
+    if (outcome.startsWith('lost')) e.controls.mode='lost';
+    let release;
+    e.controls.hold = new Promise(resolve => release=resolve);
+    try {
+        await e.save.focus();
+        await e.page.keyboard.press('Enter');
+        await waitPosts(e.controls,1);
+        assert.equal(await e.save.evaluate(button => document.activeElement === button),true,'Pending Save retains keyboard focus.');
+        assert.equal(await e.save.getAttribute('aria-disabled'),'true');
+        assert.equal(await e.save.isDisabled(),true);
+        assert.match(await e.status.innerText(),/Saving email settings/);
+        assert.notEqual(await e.save.evaluate(button=>getComputedStyle(button).outlineWidth),'0px');
+        await e.page.keyboard.press('Enter');
+        await e.page.locator('.email-settings-form').evaluate(form => form.requestSubmit());
+        assert.equal(e.controls.posts.length,1);
+        if (outcome === 'lost while editing') {
+            await e.recipient.fill('newer@example.invalid');
+            await e.recipient.focus();
+        }
+    } finally { release(); }
+    if (outcome === 'saved') {
+        await e.saved();
+        assert.equal(await e.save.evaluate(button=>document.activeElement===button),true);
+        assert.equal(await e.save.isDisabled(),false);
+    } else if (outcome === 'validation') {
+        await e.page.waitForSelector('#alert-recipient[aria-invalid=true]');
+        assert.equal(await e.save.evaluate(button=>document.activeElement===button),true);
+        assert.equal(await e.save.isDisabled(),false);
+    } else {
+        await paused(e.page);
+        const link=e.page.getByRole('link',{name:'Open a fresh copy in a new tab'});
+        assert.equal(await (outcome==='lost while editing'?e.recipient:link).evaluate(control=>document.activeElement===control),true);
+        if(outcome==='lost while editing') assert.equal(await e.recipient.inputValue(),'newer@example.invalid');
+    }
+    assert.equal(e.controls.posts.length,1);
+    assert.equal(await e.save.getAttribute('aria-disabled'),null);
 });

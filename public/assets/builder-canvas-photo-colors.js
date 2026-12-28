@@ -6,7 +6,7 @@ export function loadPhotoStyles() {
     stylesheet ??= new Promise((resolve, reject) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = new URL('./builder-canvas-photo-colors.css?v=1', import.meta.url).href;
+        link.href = new URL('./builder-canvas-photo-colors.css?v=2', import.meta.url).href;
         link.onload = () => resolve();
         link.onerror = () => {
             link.remove();

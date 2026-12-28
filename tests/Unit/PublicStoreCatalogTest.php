@@ -63,6 +63,37 @@ return[
             test_assert_same(0,$f->identityRefreshes);
         } finally {$f->close();}
     },
+    'Catalog estimate controls are confined to the visible published page and carry its revision' => static function (): void {
+        $f = new StoreCatalogPublicationFixture();
+        try {
+            $ids = [100, 101, 102];
+            foreach (range(300, 312) as $id) {
+                $f->insertProduct($id);
+                $ids[] = $id;
+            }
+            $publication = $f->publish($ids);
+            $path = '/store/' . $publication['key'];
+            $version = (string) $f->service()->publicCatalog($publication['key'])['publication']['revision'];
+            $f->actor = null;
+            foreach (['1' => 12, '2' => 4] as $page => $count) {
+                [$status, , $body] = $f->dispatch('GET', $path, [], ['page' => (string) $page, 'sort' => 'price-high']);
+                test_assert_same(200, $status);
+                test_assert_true(str_contains($body, 'method="get" action="' . $path . '/list"'));
+                test_assert_true(str_contains($body, 'name="version" value="' . $version . '"'));
+                preg_match_all('#href="' . $path . '/products/(\d+)#', $body, $links);
+                preg_match_all('/name="qty\[(\d+)\]"/', $body, $quantities);
+                test_assert_same($count, count($quantities[1]));
+                test_assert_same($links[1], $quantities[1]);
+                public_store_catalog_assert_private($body);
+            }
+            [$status, , $body] = $f->dispatch('GET', $path, [], ['q' => 'missing']);
+            test_assert_same(200, $status);
+            test_assert_true(!str_contains($body, 'id="results-plan"'));
+            test_assert_same(0, $f->identityRefreshes);
+        } finally {
+            $f->close();
+        }
+    },
     'Anonymous Store catalog denies unselected foreign malformed and unknown product or media paths and ignores caller scope aliases' => static function():void{
         $f=new StoreCatalogPublicationFixture();try{$p=$f->publish();$base='/store/'.$p['key'];$photo=$f->service()->publicCatalog($p['key'])['snapshot']['products'][0]['photo'];$f->actor=null;
             foreach([$base.'/products/101',$base.'/products/104',$base.'/products/105',$base.'/products/0100',$base.'/products/+100',$base.'/products/9223372036854775808',$base.'/media/'.str_repeat('0',64).'.png',$base.'/media/'.$photo['sha256'].'.jpg',$base.'/media/'.$photo['sha256'].'.PNG','/store/'.strtoupper('a'.substr($p['key'],1))]as$path){[$status,$headers,$body]=$f->dispatch('GET',$path,[],['customer'=>1,'service'=>10,'productId'=>100]);test_assert_same(404,$status);test_assert_true(str_contains($headers['Cache-Control'],'no-store'));public_store_catalog_assert_private($body);}

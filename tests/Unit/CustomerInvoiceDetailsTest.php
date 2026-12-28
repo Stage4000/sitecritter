@@ -76,6 +76,13 @@ return [
             foreach (['Invoice #201','37.19 CAD','Website hosting &lt;North&gt;','Email hosting (2 inboxes)','12.19 CAD','Unpaid','invoice_search=%23201#invoice-201'] as $expected) {
                 test_assert_true(str_contains($body, $expected));
             }
+            test_assert_true(str_contains($body,'class="site-invoice-imprint">SiteCritter</div>'));
+            $pdo->exec("CREATE TABLE platform_public_settings(singleton INTEGER PRIMARY KEY,display_name TEXT);
+                INSERT INTO platform_public_settings VALUES(1,'North & Field <Studio>')");
+            [,,$branded] = $send('/billing/invoices/201');
+            test_assert_true(str_contains($branded,'class="site-invoice-imprint">North &amp; Field &lt;Studio&gt;</div>'));
+            test_assert_true(!str_contains($branded,'North & Field <Studio>'));
+            $pdo->exec('DROP TABLE platform_public_settings');
             test_assert_true(!str_contains($body, 'Saved charges add up to'));
             foreach ([
                 ['12.18','37.18 CAD','0.01 CAD less'],
@@ -87,11 +94,14 @@ return [
                 test_assert_true(str_contains($changed,'Saved charges add up to '.$sum.'.'));
                 test_assert_true(str_contains($changed,$difference.' than the saved invoice total'));
                 test_assert_true(str_contains($changed,'Invoice total</dt><dd>37.19 CAD'));
+                test_assert_true(!str_contains($changed, 'available payment options'));
                 test_assert_true(!str_contains($changed,'<form'));
             }
             $pdo->exec("UPDATE invoice_items SET amount='12.191' WHERE id=2");
             [,,$unavailable]=$send('/billing/invoices/201');
             test_assert_true(str_contains($unavailable,'Some saved amounts could not be compared.'));
+            test_assert_true(str_contains($unavailable,'Could you send a complete breakdown of the invoice total?'));
+            test_assert_true(!str_contains($unavailable, 'available payment options'));
             test_assert_true(!str_contains($unavailable,'Saved charges add up to'));
             $pdo->exec("UPDATE invoice_items SET amount='12.19' WHERE id=2");
             test_assert_true(!str_contains($body, 'Private invoice line'));
@@ -112,11 +122,13 @@ return [
             test_assert_true(str_contains($renewed, 'Service after renewal'));
             test_assert_true(str_contains($renewed, 'Restoration is in progress'));
             test_assert_true(str_contains($renewed, 'href="/services/17"'));
+            test_assert_true(str_contains($renewed, 'href="/dashboard?invoice_service=17#invoices"'));
             test_assert_true(!str_contains($renewed, '<form'));
             foreach (['201','205','207','208','209','210'] as $id) {
                 [$validInvoice,,$without] = $send('/billing/invoices/'.$id);
                 test_assert_same(200, $validInvoice);
                 test_assert_true(!str_contains($without, 'Service after renewal'), 'Unbound invoice '.$id.' must not expose a service.');
+                test_assert_true(!str_contains($without, 'invoice_service='), 'Unbound invoice '.$id.' must not link to a service filter.');
             }
             $pdo->exec("ALTER TABLE orders ADD COLUMN status TEXT DEFAULT 'pending';
                 UPDATE subscriptions SET last_invoice_id=123 WHERE service_id=20");
@@ -129,6 +141,8 @@ return [
             [,,$openHeld] = $send('/billing/invoices/210');
             test_assert_true(str_contains($openHeld, 'A service hold is recorded. Review the service’s current status before paying.'));
             test_assert_true(str_contains($openHeld, 'Payment has not been recorded'));
+            test_assert_true(str_contains($openHeld, 'href="/dashboard?invoice_service=20#invoices"'));
+            test_assert_true(!str_contains($openHeld, 'available payment options'));
             test_assert_true(!str_contains($openHeld, 'PRIVATE_HOLD_NOTE') && !str_contains($openHeld, 'services/900'));
             test_assert_true(!str_contains($openHeld, '<form'));
             $pdo->exec('UPDATE services SET parent_hold_service_id=NULL,suspension_reason=NULL WHERE id=20');
@@ -136,6 +150,7 @@ return [
                 UPDATE services SET status='suspended' WHERE id=20");
             [,,$unpaidRenewal] = $send('/billing/invoices/210');
             test_assert_true(str_contains($unpaidRenewal,'Review the service’s current status before paying.'));
+            test_assert_true(!str_contains($unpaidRenewal,'available payment options'));
             foreach (['201','207','208','209'] as $id) {
                 [,,$unknown] = $send('/billing/invoices/'.$id);
                 test_assert_true(!str_contains($unknown,'Service on this invoice'));
@@ -177,10 +192,12 @@ return [
             [,,$initial]=$send('/billing/invoices/205');
             test_assert_true(str_contains($initial,'Service after first payment'));
             test_assert_true(str_contains($initial,'access is not confirmed yet'));
+            test_assert_true(str_contains($initial,'href="/dashboard?invoice_service=17#invoices"'));
             test_assert_true(str_contains($initial,'href="/services/17"')&&!str_contains($initial,'<form'));
             $pdo->exec('UPDATE services SET parent_service_id=18 WHERE id=17');
             [,,$foreignParent]=$send('/billing/invoices/205');
             test_assert_true(!str_contains($foreignParent,'Service after first payment'));
+            test_assert_true(!str_contains($foreignParent,'invoice_service='));
             $pdo->exec('UPDATE services SET parent_service_id=19 WHERE id=17');
             foreach ([["INSERT INTO order_items VALUES(9,104,20)","DELETE FROM order_items WHERE id=9"],
                 ["UPDATE orders SET paid_at=NULL WHERE id=104","UPDATE orders SET paid_at='2026-12-02' WHERE id=104"],
@@ -191,6 +208,7 @@ return [
                 [$stillVisible,,$unknownService]=$send('/billing/invoices/205');
                 test_assert_same(200,$stillVisible);
                 test_assert_true(!str_contains($unknownService,'Service after first payment'));
+                test_assert_true(!str_contains($unknownService,'invoice_service='));
                 $pdo->exec($reverse);
             }
             $pdo->exec("UPDATE services SET status='active' WHERE id=17");
@@ -242,7 +260,7 @@ return [
                     test_assert_true(str_contains($uncertain,'Check with support before paying again.'),$label);
                     test_assert_true(str_contains($uncertain,'39.00 USD'),$label);
                     foreach (['Payment has not been recorded','available payment options','Proposed hosting period',
-                        'Paid hosting period','Service on this invoice','12:30:00','<form'] as $notShown) {
+                        'Paid hosting period','Service on this invoice','invoice_service=','12:30:00','<form'] as $notShown) {
                         test_assert_true(!str_contains($uncertain,$notShown),$notShown);
                     }
                 }

@@ -60,7 +60,25 @@ if (($template ?? null) === 'customer/media-descriptions' && isset($scope) && $s
 <h2>Edit the captured defaults</h2><p>Leave an unchanged description as it is. Clear a field only if you intend a blank decorative default. New descriptions use the existing 255-byte UTF-8 limit; longer legacy descriptions may stay unchanged.</p>
 <form method="post" action="<?= e($basePath.'/review') ?>" data-description-edit><?= csrf_input() ?><input type="hidden" name="operation_key" value="<?= e($operationKey) ?>">
 <div class="description-grid"><?php foreach($rows as $descriptionRow): $descriptionId=(int)$descriptionRow['id']; ?><section class="description-card"><h3><?= e($descriptionRow['name']) ?></h3><?php if(!empty($descriptionRow['available'])): ?><img src="<?= e('/services/'.(int)$service['id'].'/media/'.$descriptionId.'/image') ?>" width="320" height="200" alt="" loading="lazy"><?php elseif(array_key_exists('available',$descriptionRow)): ?><p>Image preview unavailable; correcting its default does not repair its file.</p><?php endif; ?><p class="description-before">Captured default: <?= e((string)($descriptionRow['before']??'')) ?><span><?= ($descriptionRow['before']??'')===''?'Blank (decorative default)':'' ?></span></p><?php if(array_key_exists('verified',$descriptionRow)&&!$descriptionRow['verified']): ?><p>Currently saved: <?= e((string)($descriptionRow['current']??'')) ?>. The original captured baseline is retained.</p><?php endif; ?>
-<input type="hidden" name="rows[<?= $descriptionId ?>][digest]" value="<?= e($descriptionRow['digest']) ?>"><input type="hidden" name="rows[<?= $descriptionId ?>][before]" value="<?= e((string)($descriptionRow['before']??'')) ?>"><label for="description-<?= $descriptionId ?>">Default description for <?= e($descriptionRow['name']) ?></label><input class="form-control" type="text" id="description-<?= $descriptionId ?>" name="rows[<?= $descriptionId ?>][value]" value="<?= e($descriptionRow['value']) ?>"></section><?php endforeach; ?></div>
+<?php
+    $descriptionBefore = (string) ($descriptionRow['before'] ?? '');
+    $descriptionValue = (string) $descriptionRow['value'];
+    $descriptionBytes = strlen($descriptionValue);
+    $descriptionTooLong = $descriptionBytes > 255 && $descriptionValue !== $descriptionBefore;
+    $descriptionMeter = $descriptionBytes <= 255
+        ? $descriptionBytes . ' of 255 UTF-8 bytes.'
+        : ($descriptionTooLong
+            ? $descriptionBytes . ' bytes — shorten by ' . ($descriptionBytes - 255) . ($descriptionBytes === 256 ? ' byte' : ' bytes') . ' before review.'
+            : $descriptionBytes . ' bytes — this captured default can stay unchanged.');
+?>
+<input type="hidden" name="rows[<?= $descriptionId ?>][digest]" value="<?= e($descriptionRow['digest']) ?>">
+<input type="hidden" name="rows[<?= $descriptionId ?>][before]" value="<?= e($descriptionBefore) ?>" data-description-before>
+<label for="description-<?= $descriptionId ?>">Default description for <?= e($descriptionRow['name']) ?></label>
+<input class="form-control" type="text" id="description-<?= $descriptionId ?>" name="rows[<?= $descriptionId ?>][value]"
+       value="<?= e($descriptionValue) ?>" data-description-value aria-describedby="description-limit-<?= $descriptionId ?>"<?= $descriptionTooLong ? ' aria-invalid="true"' : '' ?>>
+<p class="small mt-2 mb-0" id="description-limit-<?= $descriptionId ?>" role="status" data-description-limit>At page load: <?= e($descriptionMeter) ?></p>
+</section><?php endforeach; ?></div>
 <button class="btn btn-primary">Review description changes</button></form>
+<script src="/assets/media-descriptions-edit.js?v=1" defer></script>
 <?php endif; ?>
 </section>
