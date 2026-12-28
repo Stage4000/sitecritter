@@ -429,9 +429,13 @@ try {
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
     echo "[PASS] Additional distinct payments get private evidence and one alert each without fulfilling again\n";
 
+    // Offer admission precedes settlement. Keep settlement on the default
+    // unavailable runtime to verify it never requires or executes setup.
+    $ordering = new Application($app->config(), new Tests\Support\BuilderOfferRuntime());
+
     // Exercise the actual purchase -> signed settlement -> durable provisioning
     // queue path. Never run the provisioning or notification worker/provider.
-    $invoice = $app->billing()->createOrderFromPlan(1, 1, null);
+    $invoice = $ordering->billing()->createOrderFromPlan(1, 1, null);
     $fault->rejectNextBegin = true;
     test_assert_same(503, settlement_webhook_status($webhook, settlement_request($invoice,1)));
     test_assert_same(false, $fault->inTransaction());
@@ -454,7 +458,7 @@ try {
     test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('provision'));
     echo "[PASS] Real purchase and paid confirmation queue exactly one provisioning job; runtime stays disabled\n";
 
-    $retryInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
+    $retryInvoice = $ordering->billing()->createOrderFromPlan(1, 1, null);
     $jobsBefore = (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
     $pdo->exec("CREATE TRIGGER reject_paid_audit BEFORE INSERT ON audit_logs FOR EACH ROW BEGIN IF NEW.action='billing.invoice_paid' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic late settlement failure'; END IF; END");
     test_assert_throws(static fn() => settlement_deliver($app, $retryInvoice, 1), PDOException::class);
@@ -827,7 +831,7 @@ try {
 
     foreach (['initial', 'renewal'] as $kind) {
         if ($kind === 'initial') {
-            $renewal = $app->billing()->createOrderFromPlan(1, 1, null);
+            $renewal = $ordering->billing()->createOrderFromPlan(1, 1, null);
             $service = (int) $pdo->query("SELECT oi.service_id FROM order_items oi INNER JOIN invoices i ON i.order_id=oi.order_id WHERE i.id=$renewal")->fetchColumn();
         } else {
             $service = settlement_suspended_service($pdo);
@@ -854,7 +858,7 @@ try {
         'description'=>'Disposable add-on', 'service_type'=>'email_service', 'billing_unit_amount'=>'4.17',
         'storage_gb'=>1, 'email_accounts'=>5], null);
     $emailPlan = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
-    $parentInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
+    $parentInvoice = $ordering->billing()->createOrderFromPlan(1, 1, null);
     settlement_deliver($app, $parentInvoice, 1);
     $parent = (int) $pdo->query("SELECT oi.service_id FROM order_items oi JOIN invoices i ON i.order_id=oi.order_id WHERE i.id=$parentInvoice")->fetchColumn();
     // Record synthetic runtime availability; this test doesn't execute native provisioning.
@@ -916,8 +920,8 @@ try {
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM mailboxes WHERE service_id='.(int)$email['email_id'])->fetchColumn());
     echo "[PASS] A paused parent refuses child purchase; resumed parent admits exactly two billed inbox seats after signed replay\n";
 
-    $prepareDue = static function () use ($app, $pdo): array {
-        $invoice = $app->billing()->createOrderFromPlan(1, 1, null);
+    $prepareDue = static function () use ($ordering, $pdo): array {
+        $invoice = $ordering->billing()->createOrderFromPlan(1, 1, null);
         $lookup = $pdo->prepare('SELECT i.order_id,oi.service_id FROM invoices i JOIN order_items oi ON oi.order_id=i.order_id WHERE i.id=?');
         $lookup->execute([$invoice]); $ids = $lookup->fetch(PDO::FETCH_ASSOC);
         test_assert_true(is_array($ids));
@@ -1025,9 +1029,9 @@ try {
     echo "[PASS] One overdue invoice emails its owner once while recording the event for both services\n";
 
     $paidBuilder = require __DIR__ . '/fixtures/paid-builder-publication.php';
-    $paidBuilder($app);
+    $paidBuilder($ordering);
 
-    $unsupportedInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
+    $unsupportedInvoice = $ordering->billing()->createOrderFromPlan(1, 1, null);
     $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
     test_assert_throws(static fn() => settlement_deliver($app, $unsupportedInvoice, 1), RuntimeException::class, 'InnoDB');
     test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $unsupportedInvoice)->fetchColumn());

@@ -1,3 +1,5 @@
+import {createDesignFilters} from './builder-canvas-library-filters.js?v=1';
+
 // Only complete phrases offer a shortcut. Ordinary search, including exact
 // layout names and the first enabled keyboard result, always stays intact.
 export const goalGroups = [
@@ -125,6 +127,7 @@ export function createGoalPicker({library, icon, search, reset}) {
     controls.append(browse, clear);
     library.palette.querySelector('.studio-palette-meta').prepend(controls);
 
+    const filters = createDesignFilters({library, controls, icon, element, button, search});
     const empty = library.palette.querySelector('[data-palette-empty]');
     const hint = button('library-goal-suggestion', open);
     hint.setAttribute('aria-description', 'Use this goal instead of the current search.');
@@ -170,7 +173,8 @@ export function createGoalPicker({library, icon, search, reset}) {
     }
 
     function sync() {
-        const current = library.goal?.name;
+        filters.sync();
+        const current = filters.goal()?.name;
         label.textContent = current || 'Browse by goal';
         browse.setAttribute('aria-label', current ? current + ', change goal' : label.textContent);
         clear.hidden = !current;
@@ -193,7 +197,7 @@ export function createGoalPicker({library, icon, search, reset}) {
 
     function choose(goal, event) {
         dialog.close();
-        library.chooseGoal(goal);
+        filters.choose(goal);
         sync();
         // Leave a keyboard user one Down arrow from inserting. Avoid raising
         // a phone keyboard when the user just wants to browse by touch.
@@ -203,7 +207,8 @@ export function createGoalPicker({library, icon, search, reset}) {
 
     function show(layouts) {
         const matches = library.matchingLayouts();
-        const filtered = search.value.trim() || otherFilters();
+        const active = filters.active();
+        const filtered = active || search.value.trim() || otherFilters();
         grid.replaceChildren();
         for (const group of goalGroups) {
             const section = element('section', 'library-goals-group');
@@ -217,14 +222,14 @@ export function createGoalPicker({library, icon, search, reset}) {
             section.append(image, element('h3', '', group.title));
             for (const goal of group.goals) {
                 const ids = layouts[goal.key];
-                const count = ids.filter(id => matches.has(id)).length;
+                const count = ids.filter(id => matches.has(id) && (!active || active.ids.has(id))).length;
                 const item = button('library-goal', event => choose({...goal, layouts: ids}, event));
                 item.disabled = count === 0;
-                item.setAttribute('aria-pressed', String(library.goal?.key === goal.key));
+                item.setAttribute('aria-pressed', String(filters.goal()?.key === goal.key));
                 item.setAttribute('aria-label', goal.name);
                 item.setAttribute('aria-description', goal.hint + '. ' + count + (count === 1 ? ' block.' : ' blocks.'));
                 const name = element('strong', '', goal.name);
-                if (library.goal?.key === goal.key) name.prepend(icon('check'));
+                if (filters.goal()?.key === goal.key) name.prepend(icon('check'));
                 item.append(name, element('small', '', goal.hint), element('span', 'library-goal-count', count));
                 section.append(item);
             }
@@ -275,6 +280,7 @@ export function createGoalPicker({library, icon, search, reset}) {
         dialog.close();
         dialog.remove();
         hint.remove();
+        filters.remove();
         controls.remove();
     }
     return {sync, remove};

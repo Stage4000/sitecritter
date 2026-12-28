@@ -54,7 +54,7 @@ html:has(.inbox-reader[open]) { overflow: hidden; }
     grid-template-areas: "list toolbar" "list pane" "list actions";
 }
 .inbox-reader .reader-toolbar { grid-area: toolbar; gap: .4rem; padding-block: .5rem; }
-.inbox-reader .reader-toolbar [data-list] { display: none; }
+.inbox-reader .reader-toolbar [data-list] { display: block; }
 .inbox-reader [data-position] { flex: 1; font-size: .875rem; font-weight: 600; color: var(--dash-muted); font-variant-numeric: tabular-nums; }
 .inbox-reader .reader-toolbar button:not(.btn) { border-color: var(--dash-edge); }
 .inbox-reader .reader-toolbar button span { font-size: 1.25rem; line-height: 1; }
@@ -108,7 +108,6 @@ html:has(.inbox-reader[open]) { overflow: hidden; }
 @media (max-width: 47rem) {
     .site-inbox .inbox-reader { border-radius: 0; border: 0; width: 100%; height: 100dvh; }
     .inbox-reader .reader-workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "toolbar" "pane" "actions"; }
-    .inbox-reader .reader-toolbar [data-list] { display: block; }
     .inbox-reader #reader-list { grid-area: pane; border: 0; }
     .inbox-reader .reader-website { display: none; }
     .inbox-reader .reader-bar, .inbox-reader .reader-toolbar, .inbox-reader .reader-actions { padding: .45rem .8rem; }

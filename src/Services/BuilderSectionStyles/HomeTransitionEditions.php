@@ -76,8 +76,16 @@ final class HomeTransitionEditions
 [data-builder-block][data-layout="section-testimonials-relocation-check-in-exchange-margin"] blockquote{margin:0;padding:0;min-width:0;font-size:clamp(1.04rem,2.59cqi,1.71rem);line-height:1.42;font-weight:680}
 [data-builder-block][data-layout="section-testimonials-relocation-check-in-exchange-margin"] blockquote p{margin:0}
 [data-builder-block][data-layout="section-testimonials-relocation-check-in-exchange-margin"] figcaption{display:grid;gap:.22rem;padding-block-start:.56rem;border-block-start:1px solid var(--ht-rule);color:inherit}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li{border-block-end:1px solid var(--ht-rule)}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li:nth-child(2){background:var(--ht-note);border-block-start:.42rem solid var(--ht-rule)}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"][data-tone="dark"]{--ht-bg:#172f40;--ht-rule:#a4bbc4;--ht-ink:#fff9f1}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] h2{font-size:var(--sc-text-heading-size,clamp(1.4rem,3.2cqi,2.15rem));font-weight:600;letter-spacing:-.025em;text-wrap:balance}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row{gap:1.25rem clamp(1rem,3cqi,2rem)}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row>li{padding:clamp(1rem,2.25cqi,1.6rem) 0 0;border-block-start:1px solid var(--ht-rule);background:transparent}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row>li strong{font-size:clamp(1.35rem,3.25cqi,2.65rem);letter-spacing:-.04em;font-weight:650;font-variant-numeric:lining-nums tabular-nums}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row>li span{line-height:1.45;text-wrap:pretty}
+@container home-transition (min-width:20em){
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1}
+}
 [data-builder-block][data-layout="section-cards-home-storage-capture-two-pockets"] .builder-structured-list>.builder-entry:nth-child(even){background:var(--ht-note);border-inline:1px solid var(--ht-rule);border-block-end:1px solid var(--ht-rule)}
 [data-builder-block][data-layout="section-features-moving-week-shared-contact-reference-rail"]>.shell{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:.65rem}
 [data-builder-block][data-layout="section-features-moving-week-shared-contact-reference-rail"] .feature-list.row{gap:1px;background:var(--ht-rule);border:1px solid var(--ht-rule)}
@@ -114,9 +122,11 @@ final class HomeTransitionEditions
 [data-builder-block][data-layout="section-testimonials-relocation-check-in-exchange-margin"] .builder-structured-list>.builder-entry{grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:start}
 [data-builder-block][data-layout="section-testimonials-relocation-check-in-exchange-margin"] .builder-structured-list>.builder-entry:nth-child(even) blockquote{width:85%;margin-inline-start:auto}
 [data-builder-block][data-layout="section-testimonials-relocation-check-in-exchange-margin"] .builder-structured-list>.builder-entry>figcaption{align-self:stretch;align-content:center;border-block:0;border-inline-start:1px solid var(--ht-rule);padding:.57rem}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr);align-items:start}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li:nth-child(2){padding-block:clamp(1.2rem,4cqi,2.4rem)}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li:nth-child(3){align-self:end}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row{grid-template-columns:repeat(4,minmax(0,1fr))}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row:has(>li:nth-child(2):last-child)>li{grid-column:span 2}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row:has(>li:nth-child(3):last-child,>li:nth-child(5))>li:nth-child(3n+2){grid-column:span 2;border-block-start-width:4px}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row:has(>li:nth-child(3):last-child,>li:nth-child(5))>li:nth-child(3n){grid-column:span 1;align-self:end}
+[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row:has(>li:nth-child(5):last-child)>li:nth-child(4){grid-column:span 2}
 [data-builder-block][data-layout="section-cards-home-storage-capture-two-pockets"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
 [data-builder-block][data-layout="section-cards-home-storage-capture-two-pockets"] .builder-structured-list>.builder-entry:nth-child(even){margin-block-start:.73rem;padding-inline-start:clamp(11px,4cqi,41px)}
 [data-builder-block][data-layout="section-features-moving-week-shared-contact-reference-rail"]>.shell{grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.9rem}
@@ -128,11 +138,6 @@ final class HomeTransitionEditions
 [data-builder-block][data-layout="section-cards-home-reset-room-service-board"] .builder-structured-list>.builder-entry:first-child>.builder-entry-image{width:100%;max-width:29rem;max-height:23rem}
 [data-builder-block][data-layout="section-cards-home-reset-room-service-board"] .builder-structured-list>.builder-entry:first-child>.builder-entry-copy{justify-items:start;width:min(100%,29rem);margin-inline:auto}
 [data-builder-block][data-layout="section-cards-home-reset-room-service-board"] .builder-structured-list>.builder-entry:not(:first-child){border-block-start:0;border-inline-start:3px solid var(--ht-rule);margin-block:.36rem}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list.row{grid-template-columns:repeat(12,minmax(0,1fr));gap:.43rem}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li:first-child{grid-area:1/1/2/6;border-inline-start:3px solid var(--ht-rule)}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li:nth-child(2){grid-area:2/3/3/11;padding-block:clamp(.95rem,3.5cqi,2.15rem)}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li:nth-child(3){grid-area:3/8/4/13;border-inline-end:3px solid var(--ht-rule)}
-[data-builder-block][data-layout="section-facts-property-walkthrough-room-notes-reverse"] .builder-fact-list>li:nth-child(n+4){grid-column:1/-1}
 }
 CSS;
     }

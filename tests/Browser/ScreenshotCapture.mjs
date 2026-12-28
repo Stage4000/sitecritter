@@ -126,6 +126,7 @@ try {
                     });
                 }
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/store-quote-options.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-quote-options.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-catalog-publication.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/dashboard-order-progress.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/dashboard-order-progress.js') return route.fulfill({contentType:'text/javascript', body:readFileSync(resolve(root, 'public' + url.pathname))});
@@ -135,6 +136,7 @@ try {
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/media-descriptions.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/media-descriptions.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/site-connection.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/site-connection.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/article-body.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/article-body.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/member-downloads.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/member-downloads.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/paid-member-workspace.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/forum-home.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/forum-home.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/public-showcase.css') return route.fulfill({contentType:'text/css', body:readFileSync(resolve(root, 'public' + url.pathname))});

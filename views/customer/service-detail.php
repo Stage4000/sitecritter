@@ -64,6 +64,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
     [$workspaceArticleIndex, $workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex] = $scope('workspaceArticleIndex', 'workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex');
     [$workspaceProductsIndex, $workspaceSection, $year, $zone] = $scope('workspaceProductsIndex', 'workspaceSection', 'year', 'zone');
 }
+$directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null);
 ?><div class="container site-service-overview py-4">
     <?php
         [$backPath, $backLabel] = match ($service['service_type']) {
@@ -135,6 +136,9 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
     <?php if ($isWebsiteService): ?>
         <?php
             $websiteHeld = (new \App\Services\SiteHealthChecklist())->deliveryHeld($service);
+            $websiteSetupFailed = in_array($service['status'], ['failed', 'provisioning_failed', 'activation_failed'], true);
+            $deferDomainSetup = !$hasSavedWebsiteDomains && ($websiteSetupFailed || $websiteHeld
+                || in_array($service['status'], ['pending', 'awaiting_payment', 'queued', 'provisioning'], true));
             $primaryId = \App\Services\CustomerSupportGrants::id($primaryTlsDomain['id'] ?? null);
             $primaryDomainPath = '/services/' . (int) $service['id'] . ($primaryId !== null ? '#connected-domain-' . $primaryId : '#domains');
             require __DIR__ . '/partials/website-overview-style.php';
@@ -383,6 +387,14 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                 <?php endif; ?>
                             </div>
                         <?php endif; ?>
+                        <?php if (!$directSiteVisit): ?>
+                            <p class="mb-2">You can review saved domains here. The customer must sign in directly to connect, register or update a domain.</p>
+                        <?php elseif ($deferDomainSetup): ?>
+                            <p>Keep your current nameservers. No domain is connected to this service. <a href="#website">Review website setup</a> before changing DNS.</p>
+                            <details class="site-service-advanced">
+                                <summary class="fw-semibold py-2 mb-2" style="min-height:44px">Show domain tools</summary>
+                        <?php endif; ?>
+                        <?php if ($directSiteVisit): ?>
                         <form class="site-launch-domain-form" method="post" action="/services/<?= e((string) $service['id']) ?>/domains">
                             <?= csrf_input() ?>
                             <label class="form-label" for="attach-domain-name">Domain name</label>
@@ -425,7 +437,10 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                             </form>
                             </div>
                         </details>
-
+                        <?php endif; ?>
+                        <?php if ($directSiteVisit && $deferDomainSetup): ?>
+                            </details>
+                        <?php elseif ($directSiteVisit): ?>
                         <?php if (!empty($service['dns_nameservers'])): ?>
                             <div class="border rounded p-3 bg-white mt-3">
                                 <h3 class="h6 mb-2" id="site-dns-nameservers" tabindex="-1">Delegation instructions</h3>
@@ -437,6 +452,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                 </ul>
                                 <div class="small text-muted">Once delegation propagates, run the delegation check below. The platform will mark the domain DNS-ready and unlock SSL issuance automatically.</div>
                             </div>
+                        <?php endif; ?>
                         <?php endif; ?>
                     <?php else: ?>
                         <p class="text-muted mb-0">Primary domains are attached on the parent website hosting service. This email add-on consumes that same domain authority.</p>
@@ -579,6 +595,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                     <p class="small text-danger mt-2 mb-1">The last registrar update did not complete. This is separate from the saved DNS result.</p>
                                     <p class="small mb-1">Before repeating a registration or renewal, contact SiteCritter support with this domain name so they can confirm the outcome.</p>
                                 <?php endif; ?>
+                                <?php if ($directSiteVisit): ?>
                                 <div class="d-flex flex-wrap gap-2 mt-3">
                                     <?php if ($canRecheckDelegation): ?>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/verify" class="m-0">
@@ -614,6 +631,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                         <?php endif; ?>
                                     <?php endif; ?>
                                 </div>
+                                    <?php endif; ?>
                             </section>
                         <?php endforeach; ?>
                     </div>
@@ -665,9 +683,9 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                         <?php endif; ?>
                         <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Mailbox shortcuts">
                             <?php if ($service['mailboxes']): ?>
-                                <a class="btn btn-outline-primary d-inline-flex align-items-center" href="#saved-mailboxes">Manage saved mailboxes</a>
+                                <a class="btn btn-outline-primary d-inline-flex align-items-center" href="#saved-mailboxes"><?= $directSiteVisit ? 'Manage saved mailboxes' : 'Review saved mailboxes' ?></a>
                             <?php endif; ?>
-                            <?php if ($emailActive && count($service['mailboxes']) < (int) $service['email_accounts'] && $service['domains']): ?>
+                            <?php if ($directSiteVisit && $emailActive && count($service['mailboxes']) < (int) $service['email_accounts'] && $service['domains']): ?>
                                 <a class="btn btn-outline-<?= $service['mailboxes'] ? 'secondary' : 'primary' ?> d-inline-flex align-items-center" href="#mailbox-create-heading"><?= $service['mailboxes'] ? 'Add a mailbox' : 'Set up your first mailbox' ?></a>
                             <?php endif; ?>
                             <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#mail-connection">Mail app settings</a>
@@ -681,7 +699,9 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                             </details>
                         <?php endif; ?>
                         <?php require __DIR__ . '/partials/mailbox-directory.php'; ?>
-                        <?php if (!$emailActive): ?>
+                        <?php if (!$directSiteVisit): ?>
+                            <p>The customer must sign in directly to create mailboxes, change access or set automatic replies.</p>
+                        <?php elseif (!$emailActive): ?>
                             <p class="text-muted mb-3"><?= $emailHeld ? 'Mailbox creation is paused while linked hosting is on hold.' : 'This email service must be active before you can create mailboxes.' ?> <a href="#email-setup">Review setup and billing steps</a>.</p>
                         <?php elseif (count($service['mailboxes']) >= (int) $service['email_accounts']): ?>
                             <p class="text-muted mb-3">All mailbox slots are in use. You can still manage your existing mailboxes below.</p>
@@ -885,6 +905,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                             ?>
                                         </div>
                                     <?php endif; ?>
+                                    <?php if ($directSiteVisit): ?>
                                     <div class="site-mailbox-tools">
                                         <details class="site-mailbox-action">
                                             <summary aria-label="Change password for <?= e($mailbox['email_address']) ?>">Change password</summary>
@@ -919,22 +940,23 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                             <?php endif; ?>
                                         </div>
                                         <details class="site-mailbox-action">
-                                            <summary aria-label="Autoresponder for <?= e($mailbox['email_address']) ?>">Autoresponder</summary>
+                                            <summary aria-label="Automatic reply for <?= e($mailbox['email_address']) ?>">Automatic reply</summary>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/responder">
                                                 <?= csrf_input() ?>
                                                 <?php require __DIR__ . '/partials/mailbox-return-fields.php'; ?>
                                                 <div class="form-check mb-2">
                                                     <input class="form-check-input" type="checkbox" name="responder_enabled" id="responder_<?= e((string) $mailbox['id']) ?>" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" value="1" <?= (int) $mailbox['responder_enabled'] === 1 ? 'checked' : '' ?>>
-                                                    <label class="form-check-label" for="responder_<?= e((string) $mailbox['id']) ?>">Enable autoresponder</label>
+                                                    <label class="form-check-label" for="responder_<?= e((string) $mailbox['id']) ?>">Enable automatic reply</label>
                                                 </div>
                                                 <label class="form-label small" for="mail-subject-<?= (int) $mailbox['id'] ?>">Reply subject</label>
                                                 <input class="form-control form-control-sm mb-2" id="mail-subject-<?= (int) $mailbox['id'] ?>" type="text" name="responder_subject" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" value="<?= e((string) ($mailbox['responder_subject'] ?? '')) ?>">
                                                 <label class="form-label small" for="mail-message-<?= (int) $mailbox['id'] ?>">Reply message</label>
                                                 <textarea class="form-control form-control-sm mb-3" id="mail-message-<?= (int) $mailbox['id'] ?>" name="responder_message" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" rows="3"><?= e((string) ($mailbox['responder_message'] ?? '')) ?></textarea>
-                                                <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Save autoresponder for ' . $mailbox['email_address']) ?>">Save autoresponder</button>
+                                                <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Save automatic reply for ' . $mailbox['email_address']) ?>">Save automatic reply</button>
                                             </form>
                                         </details>
                                     </div>
+                                    <?php endif; ?>
                                 </section>
                             <?php endforeach; ?>
                         </div>
@@ -946,6 +968,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
             <div class="card table-card mt-4" id="forwarders" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Forwarders</h2>
+                    <?php if ($directSiteVisit): ?>
                     <?php $mailNotice('forwarders'); ?>
                     <?php $linkedForwarding = (int) ($service['parent_service_id'] ?? $parentId) > 0;
                     $localForwarderOptions = $linkedForwarding ? \App\Services\WebsiteForwarderDestination::savedOptions($service) : []; ?>
@@ -990,11 +1013,14 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                         </form>
                     <?php endif; ?>
                     <p class="small text-muted mb-3">Pausing keeps the saved destination but stops routing new messages. It does not recall mail already sent.</p>
-                    <?php $canManageForwarders = true; require __DIR__ . '/partials/forwarder-directory.php'; ?>
+                    <?php else: ?>
+                        <p>The customer must sign in directly to manage forwarding.</p>
+                    <?php endif; ?>
+                    <?php $canManageForwarders = $directSiteVisit; require __DIR__ . '/partials/forwarder-directory.php'; ?>
                 </div>
             </div>
             <?php endif; ?>
-            <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
+            <?php if ($directSiteVisit && \App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                 <div class="card table-card mb-4">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Recent inbox messages</h2>
@@ -1013,7 +1039,7 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                 </div>
             <?php endif; ?>
 
-        <details class="site-service-guidance site-service-task">
+        <details class="site-service-guidance site-service-task site-saved-dns-task">
             <?php
             $savedDnsCount = count($service['dns_records'] ?? []);
             $dnsSummary = !$isWebsiteService ? ($parentId > 0 ? 'Managed on the linked website' : 'Linked website unavailable')
@@ -1131,6 +1157,8 @@ if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope
                                 <?php elseif (!in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true)): ?>
                                     <p class="small text-muted mb-2">Verify this domain’s DNS before requesting a certificate.</p>
                                     <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
+                                <?php elseif (!$directSiteVisit): ?>
+                                    <p class="mb-0">The customer must sign in directly to request a certificate.</p>
                                 <?php else: ?>
                                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                         <?= csrf_input() ?>

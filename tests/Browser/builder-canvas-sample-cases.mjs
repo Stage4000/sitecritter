@@ -79,6 +79,18 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
         assert.match(await find('context').innerText(), /No message sent/);
         await capture(page, 'form');
         assert.equal(await find('apply').innerText(), 'Apply 3 edits');
+        await find('block').selectOption('1');
+        await dialog.getByLabel('Package 2 · Price', {exact: true}).fill('$225');
+        await find('review').press('Enter');
+        const rows = find('items').getByRole('listitem');
+        assert.equal(await rows.count(), 4);
+        assert.deepEqual(await rows.nth(2).locator('dd').allTextContents(), ['$195', '$225']);
+        await rows.nth(2).getByRole('checkbox').press('Space');
+        assert.ok(await find('apply').isDisabled());
+        await loaded();
+        await preview.getByText('$195', {exact: true}).waitFor();
+        assert.equal(await preview.getByText('$225', {exact: true}).count(), 0);
+        assert.equal(await find('apply').innerText(), 'Apply 3 edits');
         assert.deepEqual(await stack(), initial);
         assert.deepEqual(writes(), []);
         await find('apply').press('Enter');
@@ -132,7 +144,7 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
 
     async function fits(dialog) {
         const problems = await dialog.evaluate(el => [el, ...el.querySelectorAll(
-            '.sample-bar,.sample-title,.sample-caption,.sample-switch,.sample-stage,.sample-inspector,.sample-navigation,.sample-scroll,footer,button,.sample-field'
+            '.sample-bar,.sample-title,.sample-caption,.sample-switch,.sample-stage,.sample-inspector,.sample-navigation,.sample-scroll,footer,button,.sample-field,.sample-edits,.sample-edits li'
         )].filter(node => node.clientWidth && (node.scrollWidth > node.clientWidth + 1
             || (node.tagName === 'BUTTON' && node.scrollHeight > node.clientHeight + 1)))
             .map(node => [node.className, node.innerText.slice(0, 42), node.scrollWidth, node.clientWidth]));
@@ -176,6 +188,16 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
             await loaded();
             await capture(page, 'price-' + name);
             await fits(dialog);
+            await find('review').press('Enter');
+            assert.ok(await focused(find('edits').getByRole('heading', {name: 'Review edits'})));
+            await page.keyboard.press('Tab');
+            const checkbox = find('items').getByRole('checkbox');
+            assert.ok(await focused(checkbox));
+            assert.ok(await visible(checkbox), 'Edit selection is reachable at ' + name);
+            await fits(dialog);
+            await capture(page, 'changes-' + name);
+            await page.keyboard.press('Escape');
+            assert.ok(await focused(find('review')));
             await page.keyboard.press('Escape');
             await find('discard').waitFor();
             await capture(page, 'discard-' + name);
@@ -190,6 +212,45 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
             assert.deepEqual(await stack(), initial);
             assert.deepEqual(writes(), []);
             assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        });
+    }
+
+    for (const width of [568, 320]) {
+        test('Personalize keeps the entire active field usable in a short viewport at ' + width, async t => {
+            const {page, stack, writes, dialog, find, loaded, open} = await start(t, 390);
+            const initial = await stack();
+            await open();
+            await page.setViewportSize({width, height: 320});
+            await find('next').press('Enter');
+            await find('next').press('Enter');
+            const field = dialog.getByLabel('Subheading', {exact: true});
+            const reachable = control => control.evaluate(el => {
+                const r = el.getBoundingClientRect();
+                return el === document.activeElement && r.height >= 40 && [r.top + 3, r.bottom - 3].every(y =>
+                    el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+            });
+            assert.ok(await reachable(field), 'the active textarea fits above the footer');
+            await page.keyboard.press('Control+a');
+            await page.keyboard.type('Stay a little longer.');
+            await loaded();
+            await fits(dialog);
+            await capture(page, 'short-edit');
+            assert.ok(await reachable(field), 'showing Review edits must not cover the last line');
+            await find('review').press('Enter');
+            await page.keyboard.press('Tab');
+            const include = find('items').getByRole('checkbox');
+            assert.ok(await focused(include));
+            await capture(page, 'short-check');
+            await page.keyboard.press('Escape');
+            await page.keyboard.press('Escape');
+            assert.ok(await reachable(find('continue')), 'keep editing remains reachable');
+            await page.keyboard.press('Escape');
+            assert.ok(await reachable(field));
+            assert.equal(await field.inputValue(), 'Stay a little longer.');
+            await find('close').press('Enter');
+            await find('leave').press('Enter');
+            assert.deepEqual(await stack(), initial);
+            assert.deepEqual(writes(), []);
         });
     }
 
@@ -326,6 +387,86 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
         assert.deepEqual(await stack(), initial);
         await open();
         assert.match(await find('count').innerText(), /^0 of/);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Personalize lets owners revise selections across blocks and recheck invalid proposals without losing other edits', async t => {
+        const {page, stack, writes, open, dialog, find, loaded, preview} = await start(t, 390);
+        const initial = await stack();
+        await open();
+        const heading = dialog.getByLabel('Heading', {exact: true});
+        await heading.fill('  Winter at Pine Hill  ');
+        await find('priority').press('Enter');
+        const price = dialog.getByLabel('Package 1 · Price', {exact: true});
+        await price.fill('  ');
+        await find('review').press('Enter');
+        const items = find('items');
+        const first = items.getByRole('checkbox', {name: 'Include Block 1 · Heading'});
+        const second = items.getByRole('checkbox', {name: 'Include Block 2 · Package 1 · Price'});
+        assert.equal(await items.locator('dd').nth(1).innerText(), 'Winter at Pine Hill');
+        assert.match(await items.innerText(), /Empty field/);
+        assert.ok(await find('apply').isDisabled());
+        await second.uncheck();
+        await loaded();
+        await preview.getByRole('heading', {name: 'Winter at Pine Hill'}).waitFor();
+        assert.ok(await find('apply').isEnabled());
+        await first.uncheck();
+        await loaded();
+        assert.ok(await find('apply').isDisabled());
+        assert.match(await find('note').innerText(), /Select an edit/);
+        await page.keyboard.press('Escape');
+        assert.equal(await heading.inputValue(), initial[0].heading);
+        await find('review').press('Enter');
+        assert.equal(await first.isChecked(), false);
+        await first.check();
+        await loaded();
+        await dialog.locator('[data-sample-mode=before]').press('Enter');
+        await loaded();
+        assert.ok(await find('apply').isDisabled());
+        await second.check();
+        assert.ok(await find('apply').isDisabled());
+        await items.getByRole('button', {name: /Edit Block 2/}).press('Enter');
+        assert.ok(await focused(price));
+        assert.equal(await price.inputValue(), '  ');
+        await price.fill('$175');
+        await loaded();
+        assert.equal(await find('apply').innerText(), 'Apply 2 edits');
+        await find('review').press('Enter');
+        await second.uncheck();
+        await first.uncheck();
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        assert.ok(await focused(find('continue')));
+        await find('leave').press('Enter');
+        assert.deepEqual(await stack(), initial);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('Personalize keeps excluded copy as plain text and drops it when the field is rewritten', async t => {
+        const {stack, writes, dialog, find, loaded, open, preview, ready} = await start(t, 768);
+        const initial = await stack();
+        await open();
+        const markup = '<b>private sample</b>';
+        const heading = dialog.getByLabel('Heading', {exact: true});
+        await heading.fill(markup);
+        await loaded();
+        await find('review').press('Enter');
+        assert.equal(await find('items').locator('dd').last().textContent(), markup);
+        assert.equal(await find('items').locator('b').count(), 0);
+        await find('items').getByRole('checkbox').uncheck();
+        await loaded();
+        assert.equal(await preview.getByText(markup).count(), 0);
+        await find('review').press('Enter');
+        assert.equal(await heading.inputValue(), initial[0].heading);
+        await heading.fill('A quiet break by the lake');
+        await loaded();
+        await find('review').press('Enter');
+        assert.doesNotMatch(await find('items').innerText(), /private sample/);
+        assert.ok(await find('items').getByRole('checkbox').isChecked());
+        await find('apply').press('Enter');
+        await ready();
+        initial[0].heading = 'A quiet break by the lake';
+        assert.deepEqual(await stack(), initial);
         assert.deepEqual(writes(), []);
     });
 
