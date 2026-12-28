@@ -287,12 +287,25 @@ export function registerHistoryTextCases({test, open, save, hero, text, form, ba
         await fields.getByRole('button', {name: 'Show changes only'}).press('Enter');
         assert.equal(await fields.locator('input:checked').count(), 0);
         await toggle('Body text');
+        const apply = control('apply');
+        for (let step = 0; step < 4; step++) {
+            await page.keyboard.press('Tab');
+            if (await apply.evaluate(button => document.activeElement === button)) break;
+        }
+        assert.ok(await apply.evaluate(button => button.matches(':focus-visible')));
         for (const [width, height, zoom] of [[1440, 900, 1], [1200, 800, 1], [768, 950, 1], [390, 844, 1],
-            [320, 680, 1], [844, 390, 1], [736, 520, 2], [320, 680, 2]]) {
+            [320, 680, 1], [844, 390, 1], [736, 520, 2], [320, 680, 2], [320, 680, 1], [1440, 900, 1]]) {
             await page.setViewportSize({width, height});
             await page.evaluate(scale => { document.documentElement.style.fontSize = 100 * scale + '%'; }, zoom);
-            await control('apply').focus();
-            await control('apply').scrollIntoViewIfNeeded();
+            // A user rotating a phone does not refocus or scroll the button into view.
+            await page.waitForFunction(() => {
+                const button = document.querySelector('.page-history [data-text-apply]');
+                if (!button || document.activeElement !== button) return false;
+                const box = button.getBoundingClientRect();
+                const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                return box.top >= 0 && box.bottom <= innerHeight + 1 && button.contains(hit);
+            });
+            assert.ok(await apply.evaluate(button => button === document.activeElement && !button.disabled));
             const fits = await panel.evaluate(el => {
                 const clip = el.querySelector('[data-text-apply]').getBoundingClientRect();
                 const nodes = el.querySelectorAll('aside, .history-text, .history-text *, .site-design-caption, button');

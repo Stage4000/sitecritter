@@ -79,6 +79,22 @@ function openHistory({panel, form, render, read, payload, signal, saving, recove
     const fresh = find('[data-history-fresh]');
     const compare = panel.querySelectorAll('[data-history-view]');
     const lifetime = new AbortController();
+    // The short layout scrolls as one panel instead of scrolling just the
+    // comparison. A focused control can move outside its new scrollport.
+    const recoverySection = find('.history-text');
+    const keepFocusVisible = new ResizeObserver(() => {
+        const active = document.activeElement;
+        if (!recoverySection.contains(active) || !active.matches(':focus-visible') || !active.getClientRects().length) return;
+        const bounds = active.getBoundingClientRect();
+        const pane = recoverySection.parentElement.getBoundingClientRect();
+        if (bounds.top < Math.max(0, pane.top) || bounds.bottom > Math.min(innerHeight, pane.bottom)) {
+            active.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'instant'});
+        }
+    });
+    keepFocusVisible.observe(recoverySection.parentElement);
+    keepFocusVisible.observe(recoverySection);
+    lifetime.signal.addEventListener('abort', () => keepFocusVisible.disconnect(), {once: true});
+
     const preview = historyPreview({panel, render, signal: lifetime.signal, shortcuts, select: i => pick(i, true)});
     let request, timeout, selected, saved, pending, index = -1;
     let more = false;
