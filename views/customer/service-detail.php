@@ -442,16 +442,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             </details>
                         <?php elseif ($directSiteVisit): ?>
                         <?php if (!empty($service['dns_nameservers'])): ?>
-                            <div class="border rounded p-3 bg-white mt-3">
-                                <h3 class="h6 mb-2" id="site-dns-nameservers" tabindex="-1">Delegation instructions</h3>
-                                <p class="small text-muted mb-2">At your registrar, replace the existing nameservers with this complete list:</p>
-                                <ul class="small mb-3">
-                                    <?php foreach ($service['dns_nameservers'] as $nameserver): ?>
-                                        <li><code><?= e((string) $nameserver) ?></code></li>
-                                    <?php endforeach; ?>
-                                </ul>
-                                <div class="small text-muted">Once delegation propagates, run the delegation check below. The platform will mark the domain DNS-ready and unlock SSL issuance automatically.</div>
-                            </div>
+                            <?php require __DIR__ . '/partials/domain-delegation.php'; ?>
                         <?php endif; ?>
                         <?php endif; ?>
                     <?php else: ?>
@@ -539,7 +530,11 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             $needsDelegationReview = $isWebsiteService && $domain['status'] === 'dns_ready' && $domainDelegationFailed;
                             $canRecheckDelegation = $isWebsiteService && ($domain['status'] === 'pending_dns' || $needsDelegationReview);
                             $domainStatusLabel = $needsDelegationReview ? 'DNS needs review'
-                                : ($domain['status'] === 'dns_ready' ? 'DNS ready on record' : $domain['status']);
+                                : match ($domain['status']) {
+                                    'dns_ready' => 'DNS ready on record',
+                                    'pending_dns' => 'DNS pending',
+                                    default => $domain['status'],
+                                };
                         ?>
                             <section class="border rounded p-3 bg-white" id="connected-domain-<?= (int) $domain['id'] ?>" aria-labelledby="connected-domain-heading-<?= (int) $domain['id'] ?>" tabindex="-1">
                                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
