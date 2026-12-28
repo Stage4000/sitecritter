@@ -70,6 +70,33 @@ return [
         }finally{$f->cleanup();}
 
     },
+    'Only complete stacked comparisons opt into pricing rows in the preview and checked release' => static function (): void {
+        $stacked = BuilderPricingExample::block();
+        $stacked['style']['layout'] = 'stacked';
+        $single = $stacked;
+        $single['plans'][1]['price'] = '';
+        foreach ([[[$single], 0], [[BuilderPricingExample::block()], 0], [[$stacked, $single, $stacked], 2]] as [$blocks, $count]) {
+            $fixture = new BuilderPublicationFixture();
+            try {
+                $builder = $fixture->app->builder();
+                $page = $fixture->source->homePageId;
+                $builder->saveDraft(1, 10, $page, [
+                    'title' => 'Packages', 'slug' => '/', 'is_homepage' => 1, 'content_mode' => 'blocks',
+                    'block_stack_json' => json_encode($blocks, JSON_THROW_ON_ERROR),
+                ], null);
+                $preview = $builder->previewHtml(1, 10, $page);
+                $release = $builder->buildWebsiteRelease(1, 10, 'https://site.customer-1.invalid', '');
+                BuilderReleaseAssets::verify($release);
+                foreach ([$preview, $release['files']['index.html']] as $html) {
+                    test_assert_same($count, substr_count($html, 'data-price-rows=""'));
+                    test_assert_same($count ? 1 : 0, substr_count($html, '@container offers'));
+                    test_assert_same(false, str_contains($html, 'Incomplete draft'));
+                }
+            } finally {
+                $fixture->cleanup();
+            }
+        }
+    },
     'Pricing saved previews and checked artifacts escape text hide incomplete offers and keep every package through metadata saves' => static function():void {
         $f=new BuilderPublicationFixture();try {
             $b=$f->app->builder();$page=$f->source->homePageId;

@@ -39,7 +39,7 @@ export function readRows(text, spec, start) {
     if (lines.at(-1) === '') lines.pop();
     if (!text.trim()) return {error: 'Paste two columns first.'};
     const room = spec.limit - start;
-    if (lines.length > room) return {error: !room ? 'This list is full. Choose “Starting at row 1” to update it.'
+    if (lines.length > room) return {error: !room ? 'This list is full. Choose a row to update instead.'
         : 'There is room for ' + room + (room === 1 ? ' row.' : ' rows.') + ' Shorten the list before trying again.'};
     const separator = text.includes('\t') ? '\t' : '|';
     const rows = [];

@@ -446,6 +446,18 @@ fields appear. Selecting an item brings its outline into view on the page.
 An incomplete item can still be edited in the panel while it has no public
 output. Duplicate, move or remove it using the controls above its fields.
 
+Choose **Edit as a list** to work on all the rows in this block. For example,
+to update the middle two packages, select **Paste rows**, paste two columns
+of names and prices without headers and choose **Row 2** under **Start at**. Check
+the range before you select **Review rows**. Photos, links and other package
+settings stay in place. Rows beyond the current list are added at the end.
+If there is no room for the whole range, nothing changes.
+
+Use **Undo paste** or **Undo reset** before your next edit to return to
+the previous list. **Apply changes** puts the reviewed result on the page
+as a single undoable edit. Save the draft to keep it. Until you apply,
+changes exist only in this window.
+
 With two or more items, choose **Arrange** in **Content** to see the whole
 list. Drag an item by its grip or select it and use **First**, **Up**, **Down**
 or **Last**. In the list, use the arrow keys, **Home** and **End** to select

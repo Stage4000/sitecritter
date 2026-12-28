@@ -2358,6 +2358,9 @@ CSS;
         if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
             $blocksCss .= BuilderHeroCatalog::css();
         }
+        if ($v2 && str_contains($sectionsHtml, 'data-price-rows=""')) {
+            $blocksCss .= BuilderPricingBlock::rowStyles();
+        }
         if (str_contains($sectionsHtml, 'class="contact-choice"')) {
             $blocksCss .= BuilderFormChoice::styles();
         }

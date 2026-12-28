@@ -6,6 +6,13 @@ Use package Move and Remove buttons or the existing block Undo/Redo controls. Ad
 
 The package editor uses the full content column, labeled native controls, a six-package bound, visible focus and existing large targets. Blank feature lines are ignored while typing. Price fields have no fabricated defaults or automatic “recommended” choice. An explicit highlight shows the owner's badge or “Featured” if its badge is blank. The palette has a small decorative three-card preview. Public cards support the existing light/tint/dark, spacing and stacked/split settings; split cards become a single column on narrow screens. There is no new animation or remote font/image request.
 
+With **Stacked** and at least two complete packages, visitors can compare
+the prices down one column on wide screens. The details and each price
+stay in a single card on smaller screens. Use **Edit as a list** for
+a batch of names and prices. Check the affected rows before applying.
+Benefits, notes, links and highlights belong to their original positions.
+Review them after changing a package name.
+
 ## Existing workflow boundaries
 
 - Stack version remains 2; no migration or new permissions. Validated pricing fields are retained across failed submissions, metadata-only saves and source-content downloads. Native fallback preserves the saved stack and permits its existing metadata edits; enhanced block authoring requires JavaScript.
@@ -26,7 +33,7 @@ php tests/Browser/render-screenshot-fixtures.php /absolute/path/to/new-empty-fix
 
 Browser prerequisites are the repository's existing `PLAYWRIGHT_MODULE`, `CHROMIUM_BIN` and `FORMS_BOOTSTRAP_CSS` (Bootstrap 5.3.3) setup. `BUILDER_PRODUCT_SCREENSHOTS` optionally records screenshots. Nine new pricing cases run through the existing authoring suite: 320px dark/1440px light workflows, enlarged text, actual saved preview, explicit checked publication, GET/HEAD delivery, later edits and exact rollback; nested reorder/remove/Undo/Redo; six-package/incomplete drafts; invalid-link recovery; native metadata fallback; signed-out, other-tenant and staff refusal without draft mutation. Existing authoring cases remain registered and their asset-version assertion tracks the new cache token.
 
-`BuilderPricingCardsTest.php` adds eight groups covering exact normalization, bounds and malformed shapes, retained errors, quality/public-content fences, rendered escaping, metadata-only saves, selected-byte immutability, broken-link review and reusable-section capture/load. Existing structured-block tests also exercise protected-page refusal of package links. A separate legacy comparison checks the complete preview and checked artifact against the merged typography source.
+`BuilderPricingCardsTest.php` covers exact normalization, bounds and malformed shapes, retained errors, quality/public-content fences, rendered escaping, metadata-only saves, selected-byte immutability, broken-link review and reusable-section capture/load. Existing structured-block tests also exercise protected-page refusal of package links. A separate legacy comparison checks the complete preview and checked artifact against the merged typography source.
 
 The existing guarded `CheckedBuilderReleaseWorkflowTest.php` now includes pricing in its native MariaDB capture, later-draft, backup staging, contention/fault recovery and explicit rollback workflow. Run it only in the already configured disposable hosted CI fixture. Its existing opt-in loopback server guard is unchanged. Local checks do not establish native MariaDB behavior; fresh hosted proof is required before ready.
 
