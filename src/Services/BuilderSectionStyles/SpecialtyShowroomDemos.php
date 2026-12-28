@@ -65,9 +65,13 @@ final class SpecialtyShowroomDemos
 [data-builder-block]:is([data-layout="section-features-decor-sample-at-home-checklist"],[data-layout="section-features-furniture-showroom-demo-checks"]) .feature-list>li{display:block;line-height:1.55}
 [data-builder-block]:is([data-layout="section-content-lighting-showroom-room-first-brief"],[data-layout="section-content-lighting-finish-decision-takeaway"]) .builder-block-copy{gap:clamp(.54rem,2.5cqi,1.8rem);border:1px solid var(--sd-line)}
 [data-builder-block]:is([data-layout="section-content-lighting-showroom-room-first-brief"],[data-layout="section-content-lighting-finish-decision-takeaway"]) .builder-reading-after{padding:.62rem;max-width:none;border-block:4px double var(--sd-line);background:var(--sd-quiet)}
-[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy h2{border-inline-start:5px solid var(--sd-line);padding-inline-start:.56rem}
-[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-row:2;padding:.55rem;max-width:45rem;justify-self:center;margin:0}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy{gap:clamp(1.15rem,3.4cqi,2.5rem);border:0;padding:0;background:transparent}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy h2{text-wrap:balance}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-row:2;padding:0;margin:0;border:0;background:transparent}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy>.hero-image img{max-width:none;border-radius:clamp(2.5rem,10cqi,7rem) .35rem .35rem .35rem;box-shadow:none}
 [data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-reading-before{grid-row:3}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy .builder-reading-after{padding:0;padding-inline-start:clamp(.9rem,2.3cqi,1.75rem);background:transparent;border:0;border-inline-start:2px solid var(--sd-line)}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .content-copy{line-height:1.65;text-wrap:pretty}
 [data-builder-block][data-layout="section-facts-lighting-sample-visit-things-to-bring"] .builder-fact-list.row{gap:1px;padding:1px;background:var(--sd-line)}
 [data-builder-block][data-layout="section-facts-lighting-sample-visit-things-to-bring"] .builder-fact-list>li:nth-child(2){background:var(--sd-quiet)}
 [data-builder-block][data-layout="section-cta-showroom-lighting-demo-appointment-window"]>.shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.44rem}
@@ -105,9 +109,10 @@ final class SpecialtyShowroomDemos
 [data-builder-block][data-layout="section-cards-showroom-specialty-purchase-questions-desk"] .builder-structured-list>.builder-entry{border:1px solid var(--sd-line)}
 [data-builder-block][data-layout="section-cards-showroom-specialty-purchase-questions-desk"] .builder-structured-list>.builder-entry:nth-child(4){background:var(--sd-quiet);border-inline-end:5px solid var(--sd-line)}
 @container showroom-demos (min-width:47em){
-[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy{grid-template-columns:minmax(0,8fr) minmax(0,4fr);align-items:start}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy:has(.builder-reading-after){grid-template-columns:minmax(0,6fr) minmax(0,5fr);align-items:start}
 [data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy>h2{grid-area:1/1/2/-1}
-[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:2/1/3/-1;width:min(100%,45rem)}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:2/1/3/-1}
+[data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-block-copy>.hero-image img{aspect-ratio:2.25;object-fit:cover}
 [data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-reading-before{grid-area:3/1}
 [data-builder-block][data-layout="section-content-lighting-showroom-room-first-brief"] .builder-reading-after{grid-area:3/2}
 [data-builder-block][data-layout="section-facts-lighting-sample-visit-things-to-bring"] .builder-fact-list>li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);align-items:baseline;gap:.6rem}

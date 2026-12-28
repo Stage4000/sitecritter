@@ -90,4 +90,22 @@ return [
         $service['parent_service']['status'] = 'suspended';
         test_assert_same([],WebsiteForwarderDestination::savedOptions($service));
     },
+
+    'replacement choices use saved eligible inboxes and exclude current destination and source' => static function (): void {
+        $db = linked_forwarder_destination_db();
+        $parent = ['id'=>10,'customer_id'=>1,'service_type'=>'website_hosting','status'=>'active','parent_hold_service_id'=>null];
+        $service = ['id'=>11,'customer_id'=>1,'service_type'=>'email_service','status'=>'active','parent_service_id'=>10,
+            'parent_hold_service_id'=>null,'parent_service'=>$parent,
+            'domains'=>$db->query('SELECT * FROM domains WHERE service_id=10')->fetchAll(PDO::FETCH_ASSOC),
+            'mailboxes'=>$db->query('SELECT * FROM mailboxes')->fetchAll(PDO::FETCH_ASSOC)];
+        $forwarder = ['id'=>70,'service_id'=>11,'domain_id'=>30,'source_address'=>'alias@one.example.test',
+            'destination_address'=>'front@one.example.test','status'=>'paused'];
+        test_assert_same(['sales@two.example.test'], WebsiteForwarderDestination::replacementOptions($service,$forwarder));
+        test_assert_same([], WebsiteForwarderDestination::replacementOptions($service,array_replace($forwarder,['source_address'=>'sales@two.example.test','domain_id'=>31])));
+        foreach ([['service_id'=>16],['status'=>'unknown'],['domain_id'=>999],['source_address'=>'alias@foreign.example.test']] as $fault) {
+            test_assert_same([],WebsiteForwarderDestination::replacementOptions($service,array_replace($forwarder,$fault)));
+        }
+        $service['parent_service']['status']='suspended';
+        test_assert_same([],WebsiteForwarderDestination::replacementOptions($service,$forwarder));
+    },
 ];

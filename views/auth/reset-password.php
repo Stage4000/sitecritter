@@ -1,17 +1,19 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'auth/reset-password' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$reset_error, $reset_token, $reset_valid] = $scope('reset_error', 'reset_token', 'reset_valid');
+    [$reset_error, $reset_token, $reset_unavailable, $reset_valid] = $scope('reset_error', 'reset_token', 'reset_unavailable', 'reset_valid');
 }
 require __DIR__ . '/partials/entry-style.php';
 ?>
 <div class="site-auth site-auth-entry">
     <section class="site-auth-card" aria-labelledby="reset-heading">
-        <h1 id="reset-heading"><?= $reset_valid ? 'Choose a new password' : 'Try a new reset link' ?></h1>
+        <h1 id="reset-heading"><?= !empty($reset_unavailable) ? 'Password reset unavailable' : ($reset_valid ? 'Choose a new password' : 'Try a new reset link') ?></h1>
         <div class="entry-notices" data-entry-notices><?php if (!empty($reset_error)): ?>
             <p class="alert site-notice site-notice--danger" role="alert"><?= e($reset_error) ?></p>
         <?php endif; ?></div>
-        <?php if ($reset_valid): ?>
+        <?php if (!empty($reset_unavailable)): ?>
+            <a class="btn site-auth-submit w-100" href="/login">Back to sign in</a>
+        <?php elseif ($reset_valid): ?>
             <p class="site-auth-intro">After saving, sign in again on each device.</p>
             <form class="site-auth-form" method="post" action="/reset-password">
                 <?= csrf_input() ?>
@@ -36,15 +38,17 @@ require __DIR__ . '/partials/entry-style.php';
                 </div>
                 <button class="btn site-auth-submit w-100" type="submit">Save new password</button>
             </form>
-            <script src="/assets/auth-password-visibility.js?v=entry-20261214" defer></script>
+            <script src="/assets/auth-password-visibility.js?v=recovery-feedback-20261225" defer></script>
         <?php else: ?>
             <?php if (empty($reset_error)): ?>
                 <p class="site-auth-intro">This link has expired or was already used. Request a new reset link to continue.</p>
             <?php endif; ?>
             <a class="btn site-auth-submit w-100" href="/forgot-password">Request another link</a>
         <?php endif; ?>
-        <p class="site-auth-alternate"><a href="/login">Back to sign in</a></p>
+        <?php if (empty($reset_unavailable)): ?>
+            <p class="site-auth-alternate"><a href="/login">Back to sign in</a></p>
+        <?php endif; ?>
     </section>
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
-<script src="/assets/registration.js?v=entry-20261214" defer></script>
+<script src="/assets/registration.js?v=entry-review-20261225" defer></script>

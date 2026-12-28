@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerSettingIndexCases} from './builder-canvas-setting-index-cases.mjs';
 
 export function registerCanvasWorkspaceCases({test, fixture, mount, origin, base, publicOrigin}) {
     async function setup(t, width = 1440) {
@@ -23,6 +24,8 @@ export function registerCanvasWorkspaceCases({test, fixture, mount, origin, base
         return {page, dialog, call, frame, ready, stack, command, search, selector, writes};
     }
 
+    registerSettingIndexCases({test, setup, origin, base, publicOrigin});
+
     test('Workspace starts empty, inserts by keyboard and guides an incomplete section without saving hints', async t => {
         const {page, dialog, call, frame, ready, stack, command, search, selector, writes} = await setup(t, 390);
         await call({path: base, control: 'empty_pages'});
@@ -31,6 +34,7 @@ export function registerCanvasWorkspaceCases({test, fixture, mount, origin, base
         await page.locator('[data-builder-content-link]').press('Enter');
         await dialog.locator('.visual-blank').waitFor();
         assert.equal(await selector.isDisabled(), true);
+        assert.equal(await dialog.locator('[data-setting-index]').isVisible(), false);
         assert.deepEqual(await stack(), []);
         await dialog.getByRole('button', {name: 'Add a block', exact: true}).press('Enter');
         await search.fill('Frequently asked questions');
@@ -39,6 +43,7 @@ export function registerCanvasWorkspaceCases({test, fixture, mount, origin, base
         await page.keyboard.press('Enter');
         await ready();
         assert.equal(await selector.isEnabled(), true);
+        assert.equal(await dialog.locator('[data-setting-index]').isVisible(), true);
         assert.equal((await stack())[0].type, 'faq');
         const guide = frame.locator('[data-canvas-guide]');
         assert.match(await guide.innerText(), /question and its answer/);

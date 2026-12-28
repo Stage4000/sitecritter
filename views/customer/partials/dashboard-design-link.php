@@ -20,6 +20,7 @@ $designCreate = $designBuilder . '/pages/create';
             <p class="site-dashboard-kicker"><?= e($designTarget['name']) ?></p>
             <h2 id="dashboard-design-title">Start your homepage</h2>
             <p>Preview a design with your site name. Edit it in Builder and keep it private until you publish.</p>
+            <?php $setupServiceId = $designServiceId; require __DIR__ . '/homepage-setup-shortcut.php'; ?>
         <?php else: ?>
             <h2 id="dashboard-design-title">Preview a design</h2>
             <p>See a full page with your site name before you start editing.</p>

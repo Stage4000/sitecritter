@@ -44,7 +44,7 @@ try {
     $app = new Application(['name'=>'Synthetic catalog', 'paths'=>['views'=>dirname(__DIR__,2).'/views'], 'url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
         'user' => (string) getenv('MIGRATION_TEST_USER'), 'pass' => (string) getenv('MIGRATION_TEST_PASSWORD'),
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
-        'notifications' => ['email_transport' => 'log']]);
+        'notifications' => ['email_transport' => 'log']], new Tests\Support\BuilderOfferRuntime());
     $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
@@ -62,7 +62,7 @@ try {
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(3,1,NOW())");
     $app->router()->post('/admin/products/{id}/edit', [AdminController::class, 'updateProduct']);
     $app->router()->post('/admin/products/{id}/remove-from-sale', [AdminController::class, 'removeProductFromSale']);
-    $offer = ['product_name'=>'Fixture first', 'plan_name'=>'Fixture plan', 'description'=>'Original description','storage_gb'=>7,'email_accounts'=>5];
+    $offer = ['product_name'=>'Fixture first', 'plan_name'=>'Fixture plan', 'description'=>'Original description','storage_gb'=>7,'email_accounts'=>5,'builder_enabled'=>'1'];
     $app->catalog()->createProductWithPlan($offer + ['service_type'=>'website_hosting','price_monthly'=>'19.00'], 1);
     $hostPlan = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
     $app->billing()->createOrderFromPlan(1, $hostPlan, 2);
@@ -207,7 +207,7 @@ require $argv[1];
 $app = new App\Application(['url'=>'https://fixture.invalid', 'db'=>['dsn'=>$argv[2],
     'user'=>(string)getenv('MIGRATION_TEST_USER'),'pass'=>(string)getenv('MIGRATION_TEST_PASSWORD'),
     'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
-    'notifications'=>['email_transport'=>'log']]);
+    'notifications'=>['email_transport'=>'log']], new Tests\Support\BuilderOfferRuntime());
 $_SESSION=['auth_user_id'=>1];
 try {
     if ($argv[3]==='remove') {

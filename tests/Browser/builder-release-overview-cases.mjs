@@ -112,6 +112,85 @@ export function registerReleaseOverviewCases({test, session, fixture, mount, ori
         });
     }
 
+    for (const [width, js, concurrent] of [[320, false, false], [1200, true, false], [390, true, true]]) {
+        test('Redirect restore compares saved settings and ' + (concurrent ? 'protects a concurrent edit' : 'requires fresh consent') + ' at ' + width, async t => {
+            const call = fixture(t);
+            const {context, unexpected} = await mount(t, call, {width, js, dark: js});
+            const page = await context.newPage();
+            page.setDefaultTimeout(8000);
+            const get = () => call({path: review});
+            const post = (state, action, fields) => call({path: review, method: 'POST', form: {
+                _csrf: token, action, revision: String(state.revision), ...fields,
+            }});
+            const original = '/old  ->  /';
+            const first = await post(await get(), 'save', {redirects: original});
+            const selected = await post(first, 'publish', {
+                confirm: '1', candidate: first.body.match(/name="candidate" value="([a-f0-9]{64})"/)[1],
+            });
+            assert.ok(selected.selectedId);
+            const saved = await post(selected, 'save', {redirects: '/draft -> /', omitted: ['2']});
+            assert.equal(saved.status, 200);
+            await page.goto(origin + review);
+            const editor = page.locator('#redirect-draft-options');
+            if (await editor.getAttribute('open') === null) await editor.locator(':scope > summary').press('Enter');
+            const rules = page.locator('#redirect-rules');
+            const omit = page.locator('input[name="omitted[]"][value="2"]');
+            assert.ok(await omit.isChecked());
+            await rules.fill('/unsaved -> /');
+            await omit.press('Space');
+            const panel = page.locator('#redirect-restore-options');
+            await panel.locator('summary').press('Enter');
+            const before = panel.getByRole('region', {name: 'Saved draft', exact: true});
+            const after = panel.getByRole('region', {name: 'After restore', exact: true});
+            assert.equal(await before.locator('pre').textContent(), '/draft -> /');
+            assert.match(await before.locator('li').innerText(), /Contact/);
+            assert.equal(await after.locator('pre').textContent(), original);
+            assert.match(await after.innerText(), /No exclusions/);
+            const confirm = panel.getByRole('checkbox');
+            const submit = async expected => {
+                const [response] = await Promise.all([
+                    page.waitForNavigation(), panel.getByRole('button').press('Enter'),
+                ]);
+                assert.equal(response.status(), expected);
+                assert.equal(response.request().method(), 'POST');
+                await fits(page);
+            };
+            await submit(409);
+            const error = panel.getByRole('alert');
+            assert.ok(await error.isVisible());
+            assert.ok(await error.evaluate(el => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= innerHeight));
+            assert.equal(await confirm.getAttribute('aria-invalid'), 'true');
+            assert.equal(await confirm.isChecked(), false);
+            assert.equal(await rules.inputValue(), '/unsaved -> /');
+            assert.equal(await omit.isChecked(), false);
+            const unchanged = await get();
+            for (const field of ['revision', 'selectedId', 'audits', 'releaseCount']) {
+                assert.equal(unchanged[field], saved[field], field);
+            }
+            await confirm.press('Space');
+            if (concurrent) {
+                const latest = await post(saved, 'save', {redirects: '/another-tab -> /'});
+                await submit(409);
+                assert.equal(await panel.count(), 0);
+                assert.equal(await rules.inputValue(), '/unsaved -> /');
+                assert.ok(await rules.evaluate(el => el.readOnly));
+                assert.equal((await get()).revision, latest.revision);
+                assert.equal((await get()).audits, latest.audits);
+            } else {
+                await submit(200);
+                assert.match(await panel.getByRole('status').innerText(), /draft restored/);
+                assert.equal(await rules.inputValue(), original);
+                assert.equal(await omit.isChecked(), false);
+                assert.equal(await confirm.isChecked(), false);
+                assert.equal((await get()).revision, saved.revision + 1);
+            }
+            const final = await get();
+            assert.equal(final.selectedId, selected.selectedId);
+            assert.equal(final.releaseCount, selected.releaseCount);
+            assert.deepEqual(unexpected, []);
+        });
+    }
+
     for (const field of ['redirect', 'exclusion']) {
         test('Release overview without script retains a changed ' + field + ' and refuses the old approval', async t => {
             const call = fixture(t);

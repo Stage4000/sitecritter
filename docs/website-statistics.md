@@ -86,6 +86,22 @@ The bar chart has labels and an expandable exact daily table. Missing days are
 hatched; zero is explicitly numeric. Phone/wide layouts, keyboard focus/filter
 submission, no-JavaScript rendering and invalid-filter recovery are browser-tested.
 
+**Views by day of the week** uses the same verified page views. A complete
+selection needs at least two actual dates for each weekday. The report divides
+each weekday’s total by its own number of dates, including recorded zeros.
+For example, three Thursdays with 36 views average 12 views, while two Fridays
+with 28 views average 14. Each disclosure shows the unrounded totals and dates.
+A complete previous period appears on the same scale, matched by local weekday
+even when the periods start on different days of the week. A gap in the
+previous period hides that comparison. A gap in the selected range hides the
+whole weekday chart. This view describes the selected dates and makes no
+forecast or claim about unique people.
+
+On a saved report, opening a date and following **Back to the original date
+range** restores the weekday and keyboard focus, including without scripting.
+The server checks access and coverage on each request. The chart needs no new
+collector, saved fields or third-party request.
+
 Statistics supplies an opaque dark surface so headings, dates, methodology and
 overview links do not inherit the light application canvas behind dark-mode
 text. Recovery pages use explicit readable text/link colors in both schemes;

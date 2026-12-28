@@ -196,8 +196,12 @@ return [
             test_assert_same(403, $part($request($app, 'POST', '/admin/customers/200/support/start', $start), 'status'));
             test_assert_same('/dashboard', $part($request($app, 'POST', '/admin/customers/100/support/start', $start), 'headers')['Location']);
             test_assert_same(1, $_SESSION['auth_user_id']);
-            $dashboard = $request($app, 'GET', '/dashboard');
+            $dashboard = $app->router()->dispatch(new Request('GET', '/dashboard', [
+                'service_search' => 'Other', 'website_status' => 'active',
+            ], [], '', []), $app);
             test_assert_same(200, $part($dashboard, 'status'));
+            test_assert_same('', $app->rendered['serviceSearch']);
+            test_assert_same('', $app->rendered['websiteStatus']);
             test_assert_same('private, no-store, max-age=0', $part($dashboard, 'headers')['Cache-Control']);
             test_assert_same(true, $app->rendered['inCustomerSupport']);
             test_assert_same(['Allowed website'], array_column($app->rendered['services'], 'name'));
@@ -251,6 +255,10 @@ return [
             $create(2);
             $app->db()->pdo()->exec('UPDATE customer_support_grants SET session_expires_at = 1 WHERE id = 2');
             test_assert_same(303, $part($request($app, 'GET', '/dashboard'), 'status'));
+            $expired = \App\Support\FlashMessages::consume();
+            test_assert_same('warning', $expired[0]['type']);
+            test_assert_true(str_contains($expired[0]['message'], 'Customer access has ended.'));
+            test_assert_same([], \App\Support\FlashMessages::consume());
             $create(3);
             $app->db()->pdo()->exec('DELETE FROM user_roles WHERE user_id = 10');
             test_assert_same(303, $part($request($app, 'GET', '/dashboard'), 'status'));
@@ -264,6 +272,7 @@ return [
             $lostDuringRender = $request($app, 'GET', '/dashboard');
             test_assert_same(303, $part($lostDuringRender, 'status'));
             test_assert_same('', $part($lostDuringRender, 'body'));
+            test_assert_same($expired, \App\Support\FlashMessages::consume());
             test_assert_true(!isset($_SESSION[CustomerSupportGrants::SESSION_KEY]));
             $app->afterRender = null;
             $create(5);
@@ -354,6 +363,20 @@ return [
             $session = CustomerSupportGrants::session();
             $delegated = (new CustomerSupportGrants($app))->admit($session, 1);
             test_assert_same(null, $delegated['id']);
+            test_assert_same((int) $db->query('SELECT MIN(expires_at, session_expires_at) FROM customer_support_grants')->fetchColumn(), $delegated['support_ends_at']);
+            $db->exec('UPDATE customer_support_grants SET expires_at = session_expires_at - 10');
+            test_assert_same((int) $db->query('SELECT expires_at FROM customer_support_grants')->fetchColumn(),
+                (new CustomerSupportGrants($app))->admit($session, 1)['support_ends_at']);
+            $deniedInSupport = false;
+            $app->afterRender = static function () use ($app, &$deniedInSupport): void {
+                $deniedInSupport = $app->auth()->inCustomerSupport();
+            };
+            $blocked = $request($app, 'GET', '/services/7/forms');
+            $app->afterRender = null;
+            test_assert_same(403, $part($blocked, 'status'));
+            test_assert_true($deniedInSupport && !$app->auth()->inCustomerSupport());
+            test_assert_same('private, no-store, max-age=0', $part($blocked, 'headers')['Cache-Control']);
+            test_assert_same(['canEnd' => true], $app->rendered);
             test_assert_same(100, (int) $delegated['customer_id']);
             test_assert_same(null, $db->query('SELECT customer_user_id FROM customer_support_grants')->fetchColumn());
             test_assert_same(200, $part($request($app, 'GET', '/support/services/7'), 'status'));
@@ -364,7 +387,11 @@ return [
             test_assert_same(303, $part($request($app, 'POST', $draft, $csrf + ['revision_id' => '101', 'text' => ['hero_heading' => 'Workspace draft only']]), 'status'));
             test_assert_same(101, (int) $db->query('SELECT published_revision_id FROM website_pages WHERE id = 71')->fetchColumn());
             test_assert_same(103, (int) $db->query('SELECT current_revision_id FROM website_pages WHERE id = 71')->fetchColumn());
+            \App\Support\FlashMessages::consume();
             test_assert_same('/admin/customers/100', $part($request($app, 'POST', '/admin/customer-support/end', $csrf), 'headers')['Location']);
+            $ended = \App\Support\FlashMessages::consume();
+            test_assert_same('success', $ended[0]['type']);
+            test_assert_true(str_contains($ended[0]['message'], 'Support session ended.'));
             test_assert_same(1, $_SESSION['auth_user_id']);
             test_assert_same(null, CustomerSupportGrants::session());
             test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM users WHERE customer_id = 100')->fetchColumn());
@@ -400,6 +427,12 @@ return [
             test_assert_same('/dashboard', $part($request($app, 'POST', $switch, $csrf + ['customer_workspace'=>'1']), 'headers')['Location']);
             test_assert_same(200, $part($request($app, 'GET', '/dashboard'), 'status'));
             test_assert_true($app->rendered['support_ordering_enabled']);
+            $query = ['service_search' => ' #7 ', 'website_status' => 'active'];
+            $filtered = $app->router()->dispatch(new Request('GET', '/dashboard', $query, [], '', []), $app);
+            test_assert_same(200, $part($filtered, 'status'));
+            test_assert_same('#7', $app->rendered['serviceSearch']);
+            test_assert_same('active', $app->rendered['websiteStatus']);
+            test_assert_same(['Allowed website'], array_column($app->rendered['services'], 'name'));
             test_assert_same([91], array_map('intval', array_column($app->rendered['invoices'], 'id')));
             test_assert_true(!array_key_exists('billed_service_id', $app->rendered['invoices'][0]));
             test_assert_true(!array_key_exists('billed_service_name', $app->rendered['invoices'][0]));

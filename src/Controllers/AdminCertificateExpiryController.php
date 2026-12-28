@@ -38,9 +38,35 @@ final class AdminCertificateExpiryController
             'options'=>['min_range'=>1, 'max_range'=>CertificateExpiryQueue::MAX_PAGE],
         ]);
         $filter = CertificateExpiryQueue::filter($request->input('view'));
-        $queue = CertificateExpiryQueue::listing($this->app->db()->pdo(), new DateTimeImmutable(), $page === false ? 1 : $page, $filter);
+        /** @var mixed $rawLookup */
+        $rawLookup = $request->input('certificate');
+        $lookup = is_string($rawLookup) ? trim($rawLookup) : '';
+        $active = $rawLookup !== null && (!is_string($rawLookup) || $lookup !== '');
+        $reference = $active && preg_match('/\A#?[1-9][0-9]{0,18}\z/', $lookup) === 1
+            ? filter_var(ltrim($lookup, '#'), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) : false;
+        $invalid = $active && $reference === false;
+        if ($invalid) {
+            $queue = ['records'=>[], 'total'=>0, 'page'=>1, 'lastPage'=>1];
+        } else {
+            $pdo = $this->app->db()->pdo();
+            $now = new DateTimeImmutable();
+            if ($reference !== false) {
+                // Exact searches cross the two existing review scopes, not the
+                // full certificate inventory or a live TLS check.
+                $filter = 'all';
+                $queue = CertificateExpiryQueue::listing($pdo, $now, 1, $filter, $reference);
+                if ($queue['total'] === 0) {
+                    $filter = 'incomplete-dates';
+                    $queue = CertificateExpiryQueue::listing($pdo, $now, 1, $filter, $reference);
+                }
+            } else {
+                $queue = CertificateExpiryQueue::listing($pdo, $now, $page === false ? 1 : $page, $filter);
+            }
+        }
 
-        return $this->app->render('admin/certificate-expiry', $queue + ['certificateFilter'=>$filter])->withHeaders([
+        return $this->app->render('admin/certificate-expiry', $queue + ['certificateFilter'=>$filter,
+            'certificateLookupActive'=>$active, 'certificateLookupId'=>$reference === false ? null : $reference,
+            'certificateLookupInvalid'=>$invalid], $invalid ? 422 : 200)->withHeaders([
             'Cache-Control'=>'private, no-store',
             'Referrer-Policy'=>'no-referrer',
         ]);

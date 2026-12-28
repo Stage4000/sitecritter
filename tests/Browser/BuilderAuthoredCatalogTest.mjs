@@ -265,6 +265,27 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     }
    }
    if(in_array($id,['section-cta-consultation-statement','section-cta-title-led-invitation','section-cta-enquiry-tab-header'],true)){$variant=$seed;$variant['button']=['label'=>'','url'=>''];$variants['no-action']=$variant;}
+   if($id==='section-content-artist-residency-call-studio-frontpiece'){
+    foreach(['base','owned'] as $mode){
+     $variant=$variants[$mode];
+     $variant['body']='The print studio has room for two artists to work side by side.';
+     $variants[$mode.'-short']=$variant;
+    }
+   }
+   if($id==='section-process-artist-residency-preparation-pack'||$id==='section-faq-artist-residency-public-output-questions'){
+    $field=$type==='process'?'steps':'entries';
+    foreach($type==='process'?[1,4,5,6]:[1,2,8] as $count){
+     $variant=$seed;
+     $variant[$field]=[];
+     for($i=0;$i<$count;$i++)$variant[$field][]=$seed[$field][$i%count($seed[$field])];
+     $variants['count-'.$count]=$variant;
+    }
+   }
+   if($id==='section-form-artist-residency-studio-question-intake'){
+    $variant=$seed;
+    $variant['submit_label']='Ask about access to the print studio';
+    $variants['long-label']=$variant;
+   }
    foreach($variants as $mode=>$block)foreach(['light','tint','dark'] as $tone){
     $block['style']['tone']=$tone;
     if($parse($block)!==$block)throw new RuntimeException('Variant typed fields changed for '.$id.' '.$mode);
@@ -493,6 +514,17 @@ test('canonical authored sections survive typed parsing batched saves immutable 
        assert.ok(card.action.font>card.heading.font*1.4,'the actual enquiry link carries the primary visual role');
        assert.ok(card.action.bottom<=card.heading.top&&card.action.bottom<=card.body.top,'subject and preparation explain the invitation below it');
       }
+     }
+    }
+    if(item.id==='section-process-artist-residency-preparation-pack'&&width===1200){
+     const steps=await block.locator('.builder-structured-list>.builder-entry').evaluateAll(
+      nodes=>nodes.map(node=>node.getBoundingClientRect().toJSON())
+     );
+     for(let i=1;i<steps.length;i+=2){
+      assert.ok(steps[i].left>=steps[i-1].right&&Math.abs(steps[i].top-steps[i-1].top)<1,label+' two separate preparation cards');
+     }
+     if(steps.length>1&&steps.length%2===1){
+      assert.ok(steps.at(-1).width>=steps[0].width+steps[1].width,label+' unpaired final step spans both columns');
      }
     }
     if(item.id==='section-content-reference-spine-reading'&&width===1200&&item.images.length){
