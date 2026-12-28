@@ -1,4 +1,5 @@
 .site-staff-directory {
+    container: staff / inline-size;
     --staff-edge: var(--dash-edge, #d8d3da);
     --staff-accent: var(--dash-action, #b42332);
     --staff-muted: var(--dash-muted, #635d66);
@@ -94,6 +95,24 @@
     .site-staff-hero { margin-bottom: 1rem; }
     .site-staff-hero-copy > :is(h1,.site-module-eyebrow) { padding-right: 4rem; }
     .site-staff-facts { grid-template-columns: 1fr; }
+}
+/* The panel can also become narrow beside the expanded desktop navigation. */
+@container staff (max-width: 14rem) {
+    .site-staff-hero { display: block; }
+    .site-staff-guide { position: absolute; right: .3rem; top: .3rem; inline-size: 4.5rem; opacity: .2; }
+    .site-staff-hero-copy { position: relative; }
+    .site-staff-heading { display: block; }
+    .site-staff-heading > p { margin-top: .5rem; }
+    .site-staff-heading, .site-staff-explainer, .site-staff-pages, .site-staff-list { padding-inline: 1rem; }
+    .site-staff-person { grid-template-columns: 2rem minmax(0, 1fr); gap: .7rem; }
+    .site-staff-person-mark { inline-size: 2rem; block-size: 2rem; }
+    .site-staff-person-heading { flex-wrap: wrap; }
+    .site-staff-facts { grid-template-columns: 1fr; }
+}
+@container staff (max-width: 10rem) {
+    .site-staff-hero, .site-staff-heading, .site-staff-explainer, .site-staff-list,
+    .site-staff-pages, .site-staff-state { padding-inline: .5rem; }
+    .site-staff-person { grid-template-columns: minmax(0, 1fr); }
 }
 @media (forced-colors: active) {
     .site-staff-person-mark, .site-staff-state-mark { border: 1px solid CanvasText; }

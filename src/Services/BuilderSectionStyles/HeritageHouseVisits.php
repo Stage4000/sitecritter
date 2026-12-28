@@ -83,8 +83,12 @@ final class HeritageHouseVisits
 [data-builder-block][data-layout="section-pricing-heritage-house-visit-choice-comparison"] .builder-pricing-list>.builder-price-card:nth-child(2){border-block-start:5px double var(--hv-line)}
 [data-builder-block][data-layout="section-process-heritage-site-label-research-trail"] .builder-structured-list>.builder-entry{grid-template-columns:auto minmax(0,1fr);border:1px solid var(--hv-line)}
 [data-builder-block][data-layout="section-process-heritage-site-label-research-trail"] .builder-structured-list>.builder-entry:nth-child(3){background:var(--hv-quiet);border-inline-end:5px solid var(--hv-line)}
-[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list>li:first-child{border-block-start:4px solid var(--hv-line)}
-[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list>li:nth-child(4){border-block-end:5px double var(--hv-line);background:var(--hv-quiet)}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"][data-tone="tint"]{--hv-bg:#f9f5ee;--hv-line:#8c634d;--hv-ink:#172f40;--hv-quiet:#efdfcf}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] h2{text-wrap:balance}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list.row{border:0;gap:0 clamp(1.4rem,4cqi,3.25rem);background:transparent}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list.row>li{padding:clamp(1.15rem,2.65cqi,2rem) 0;line-height:1.65;border-block-start:1px solid var(--hv-line);background:transparent;text-wrap:pretty}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list.row>li:first-child{font-weight:550;font-size:var(--sc-text-body-size,clamp(1.1rem,2.35cqi,1.65rem));line-height:1.43;letter-spacing:-.015em}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list.row>li:nth-child(4){border-block-end:4px double var(--hv-line)}
 [data-builder-block][data-layout="section-form-house-museum-tour-request-form-docket"]>.shell>.contact-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.61rem;min-width:0;width:100%;max-width:none;padding:0}
 [data-builder-block][data-layout="section-form-house-museum-tour-request-form-docket"]>.shell>.contact-shell>div{padding:.65rem;border-inline-start:5px solid var(--hv-line);background:var(--hv-quiet);min-width:0}
 [data-builder-block][data-layout="section-form-house-museum-tour-request-form-docket"] .contact-form{border-block-start:1px solid var(--hv-line)}
@@ -128,9 +132,12 @@ final class HeritageHouseVisits
 [data-builder-block][data-layout="section-process-heritage-site-label-research-trail"] .builder-structured-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
 [data-builder-block][data-layout="section-process-heritage-site-label-research-trail"] .builder-structured-list>.builder-entry:nth-child(3){grid-column:1/-1}
 [data-builder-block][data-layout="section-process-heritage-site-label-research-trail"] .builder-structured-list>.builder-entry:nth-child(3) .builder-entry-copy{grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:baseline}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"]>.shell:has(h2 + .feature-list){display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:clamp(2rem,5cqi,4rem)}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] h2{font-size:var(--sc-text-heading-size,clamp(2rem,5cqi,3.8rem));margin:0}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] h2::after{content:"";display:block;width:clamp(5rem,12cqi,8rem);aspect-ratio:2;margin-block-start:1.75rem;border-radius:8rem 8rem 0 0;background:radial-gradient(circle at 50% 100%,var(--accent) 0 29%,transparent 30% 44%,var(--hv-line) 45% 46%,transparent 47% 61%,var(--hv-line) 62% 63%,transparent 64%)}
 [data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list>li:is(:first-child,:nth-child(4)){grid-column:1/-1}
-[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list>li:first-child{width:73%}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list.row>li:is(:first-child,:nth-child(4),:last-child:nth-child(even)){grid-column:1/-1}
+[data-builder-block][data-layout="section-features-heritage-guided-tour-group-cues"] .feature-list.row>li:first-child{max-width:42ch}
 [data-builder-block][data-layout="section-form-house-museum-tour-request-form-docket"]>.shell>.contact-shell>div{max-width:none}
 [data-builder-block][data-layout="section-form-house-museum-tour-request-form-docket"] .contact-form{grid-template-columns:minmax(0,4fr) minmax(0,8fr);column-gap:.98rem}
 [data-builder-block][data-layout="section-form-house-museum-tour-request-form-docket"] .contact-form>label:has([name='name']){grid-area:1/1}

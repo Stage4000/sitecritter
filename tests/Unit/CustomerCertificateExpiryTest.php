@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-$render = static function (array $record): string {
+$render = static function (array $record, ?DateTimeImmutable $certificateNow = null): string {
     $service = [
         'id' => 17,
         'domains' => [['id' => 21, 'domain_name' => 'owned.example.invalid']],
@@ -64,6 +64,30 @@ return [
         test_assert_true(str_contains($html, '>Recorded active</span>'));
         test_assert_true(str_contains($html, 'Expires: 2099-01-01T00:00:00Z'));
         test_assert_true(!str_contains($html, 'Expired on record'));
+    },
+    'near-term review uses verified saved dates and the exact current hostname without renewal claims' => static function () use ($render): void {
+        $now = new DateTimeImmutable('2026-12-25T12:00:00Z');
+        $html = $render(['expires_at'=>'2027-01-04T12:00:00Z'],$now);
+        test_assert_true(str_contains($html,'Within 10 days of the saved expiry'));
+        test_assert_true(str_contains($html,'does not verify live HTTPS or confirm that renewal is scheduled'));
+        test_assert_true(str_contains($html,'>Recorded active</span>'));
+        test_assert_true(str_contains($html,'Review DNS for owned.example.invalid'));
+        test_assert_same(1,substr_count($html,'certificate #41'));
+        $hour = $render(['expires_at'=>'2026-12-25T12:30:00Z'],$now);
+        test_assert_true(str_contains($hour,'Less than 24 hours until the saved expiry'));
+        $day = $render(['expires_at'=>'2026-12-26T12:00:00Z'],$now);
+        test_assert_true(str_contains($day,'Within 1 day of the saved expiry'));
+        foreach ([
+            ['expires_at'=>'2027-01-04T12:00:01Z'],
+            ['expires_at'=>'2026-12-25T12:00:00Z'],
+            ['expires_at'=>'2026-12-26T12:00:00Z','common_name'=>'former.example.invalid'],
+            ['expires_at'=>'2026-12-26T12:00:00Z','domain_id'=>99],
+            ['expires_at'=>'2026-12-26T12:00:00Z','provider'=>'internal-simulated'],
+            ['expires_at'=>'2026-12-26T12:00:00Z','issued_at'=>'2099-01-01 00:00:00'],
+            ['expires_at'=>'2026-12-26T12:00:00Z','status'=>'pending'],
+        ] as $record) {
+            test_assert_true(!str_contains($render($record,$now),'Recorded expiry review'));
+        }
     },
     'an apparent expiry is not trusted without a usable issuance date' => static function () use ($render): void {
         foreach ([null, 'yesterday', '2001-01-01 00:00:00', '2099-01-01 00:00:00'] as $issued) {

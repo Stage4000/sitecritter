@@ -39,6 +39,23 @@
             <button type="button" data-gallery-clear>Clear filters</button>
             <span role="status" aria-atomic="true"></span>
         </div>
+        <div class="gallery-shortlist" role="group" aria-label="Design shortlist" hidden>
+            <div class="gallery-picks">
+                <span data-pick-images aria-hidden="true"></span>
+                <div>
+                    <strong data-pick-count></strong>
+                    <small data-pick-storage></small>
+                </div>
+            </div>
+            <span data-pick-pair></span>
+            <div class="gallery-pick-actions">
+                <button type="button" data-show-picks aria-controls="design-results">View shortlist</button>
+                <button type="button" class="site-home-button" data-compare-picks aria-haspopup="dialog" hidden>
+                    Compare picks
+                </button>
+            </div>
+        </div>
+        <span class="visually-hidden" data-pick-status role="status" aria-atomic="true"></span>
         <div class="gallery-grid" id="design-results">
             <?php foreach ($startingDesigns as $key => $design): ?>
                 <?php
@@ -62,6 +79,10 @@
                     </a>
                     <footer>
                         <span><?= e(implode(' · ', [count($sections) . ' sections', ...array_values($highlights)])) ?></span>
+                        <button type="button" data-gallery-pick aria-pressed="false" aria-label="Shortlist <?= e($design['title']) ?>" hidden>
+                            <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5z"/></svg>
+                            Shortlist
+                        </button>
                         <button type="button" data-gallery-compare aria-haspopup="dialog" aria-label="Compare <?= e($design['title']) ?>" hidden>
                             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg>
                             Compare
@@ -79,6 +100,9 @@
                 <h3 id="gallery-preview-title"></h3>
             </div>
             <div class="gallery-nav">
+                <button type="button" data-gallery-pick aria-pressed="false" aria-label="Shortlist design" hidden>
+                    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5z"/></svg>
+                </button>
                 <button type="button" data-design-review-link aria-haspopup="dialog" aria-label="Share layout" title="Share layout" hidden disabled>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
                         <path d="M9 15l6-6M10 6l2-2a5.66 5.66 0 0 1 8 8l-2 2M14 18l-2 2a5.66 5.66 0 0 1-8-8l2-2"/>

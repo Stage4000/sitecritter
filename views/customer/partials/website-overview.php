@@ -153,6 +153,14 @@ if ($websiteActive && $primaryId !== null && $launchStep !== null) {
                     </form>
                 </details>
             <?php endif; ?>
+            <?php if ($websiteActive && ($serviceActivity['counts'][''] ?? 0) > 0): ?>
+                <div class="site-launch-links">
+                    <a href="<?= e($siteNavigationBase) ?>#service-activity">
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v6l3 2"/></svg>
+                        View service activity (<?= $serviceActivity['counts'][''] ?>)
+                    </a>
+                </div>
+            <?php endif; ?>
         </div>
     </section>
 </div>

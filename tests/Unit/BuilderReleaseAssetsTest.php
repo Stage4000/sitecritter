@@ -193,6 +193,27 @@ return [
             $base=builder_release_asset_snapshot($f);
             $base['files']=['index.html'=>$html];
             test_assert_throws(fn()=>(new BuilderReleaseAssets($f->app))->snapshot($base,['service'=>['id'=>10],'website'=>['id'=>20,'assets'=>$assets]]),RuntimeException::class,'six-megabyte');
+            // Reusing an image adds markup but does not count its bytes twice.
+            // Start exactly at the cap, then exercise rounding across a KB boundary.
+            $base['files']['index.html'] .= '<img src="/uploads/service-10/a.png">';
+            $snapshot = new BuilderReleaseAssets($f->app);
+            $context = ['service'=>['id'=>10], 'website'=>['id'=>20, 'assets'=>$assets]];
+            $rewritten = str_repeat('<img src="/media/' . str_repeat('0', 64) . '.png">', 4);
+            $last = dirname($f->leaf) . '/c.png';
+            file_put_contents($last, substr($bytes, 0, 2097152 - strlen($rewritten)));
+            $full = $snapshot->snapshot($base, $context);
+            test_assert_same(6291456, array_sum(array_map('strlen', $full['files'])));
+            test_assert_same(4, count($full['files']));
+            foreach ([1 => 1, 1000 => 1, 1001 => 2] as $excess => $kb) {
+                $over = $base;
+                $over['files']['index.html'] .= str_repeat(' ', $excess);
+                test_assert_throws(
+                    fn() => $snapshot->snapshot($over, $context),
+                    RuntimeException::class,
+                    'Reduce the total by at least ' . $kb . ' KB. Replace a large photo'
+                );
+            }
+            test_assert_same($full['id'], $snapshot->snapshot($base, $context)['id']);
         } finally { $f->close(); }
     },
     'Builder immutable photo capture rejects deterministic identical-byte root directory and leaf swaps around descriptor reads' => static function (): void {

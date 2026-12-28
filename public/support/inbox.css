@@ -1,3 +1,5 @@
+body.support-inbox { container: support-agent-inbox / inline-size; }
+
 /* Staff inbox only. Mirror the shared SiteCritter shell and dashboard tokens
    without loading its Bootstrap runtime or changing any visitor widget styles. */
 :is(.support-inbox, .support-inbox-page) {
@@ -337,6 +339,14 @@ body:is(.support-inbox, .support-inbox-page) {
 @media (max-width: 29rem) {
     .support-inbox :is(#workspace-form, #device-form, #ticket-form) { grid-template-columns: minmax(0, 1fr); }
     .support-inbox :is(#workspace-form, #device-form) > button { inline-size: 100%; }
+}
+
+/* Preserve readable headings and controls when the standalone viewport is
+   narrow relative to the owner's enlarged text. */
+@container support-agent-inbox (max-width: 13rem) {
+    .support-inbox main.support-container { padding-inline: min(1rem, 2.5cqi); }
+    .support-inbox .support-intro { padding-inline: min(1rem, 2.5cqi); }
+    .support-inbox .support-panel { padding-inline: min(1rem, 3cqi); }
 }
 
 @media (prefers-color-scheme: dark) {
