@@ -38,7 +38,7 @@ async function environment(t,{width=390,theme='light',javascript=true,websiteSta
 }
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
-async function clearFromFocusedFragment(page, fragment, link, expectedUrl) {
+async function followFromFocusedFragment(page, fragment, link, expectedUrl) {
     // The same document section can acquire fragment focus after navigation begins.
     // Verify that native focus landed before the keyboard takes over the link.
     await page.waitForLoadState('load');
@@ -207,11 +207,21 @@ for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', t
     assert.equal(await content.getAttribute('href'), '/services/22#site-content-hub-heading');
     assert.equal(await builderSite.getByRole('link', {name: 'Edit design', exact: true}).getAttribute('href'), '/services/22/builder');
     const shortcuts = builderSite.getByRole('navigation', {name: 'Content shortcuts for Builder website'});
-    for (const [label, path] of [['Form inbox', '/forms'], ['Blog', '/articles'], ['Store', '/store/products']]) {
+    for (const [label, path] of [['Form inbox', '/forms'], ['Blog', '/articles'], ['Store', '/store/products'], ['Media library', '/media'], ['Estimates', '/store/estimates']]) {
         const link = shortcuts.getByRole('link', {name: label, exact: true});
         assert.equal(await link.getAttribute('href'), '/services/22' + path);
         assert.ok((await link.boundingBox()).height >= 44);
     }
+    const tools = builderSite.locator('details.site-dashboard-more');
+    await tools.locator('summary').press('Enter');
+    for (const [label, path] of [['Pages', '/builder#builder-pages'], ['Start a page', '/builder/pages/create'],
+        ['Forum', '/forum'], ['Paid access', '/paid-access'], ['Redirects and releases', '/builder/releases']]) {
+        const link = tools.getByRole('link', {name:label, exact:true});
+        assert.equal(await link.getAttribute('href'), '/services/22' + path);
+        assert.ok((await link.boundingBox()).height >= 44);
+    }
+    await fits(page);
+    await tools.locator('summary').press('Space');
     const customSite = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'First website', exact: true})});
     assert.equal(await customSite.getByRole('link', {name: 'Manage content', exact: true}).count(), 0);
     assert.equal(await customSite.getByRole('navigation', {name: /Content shortcuts/}).count(), 0);
@@ -424,7 +434,7 @@ test('saved DNS values and priority fit a 320px screen without changing the copy
     const scope='?dns_type=TXT&dns_host=selector._domainkey&dns_zone=first.example.invalid#dns-records';
     await page.goto(origin+'/services/11'+scope);
     assert.equal(await parent().getAttribute('href'),'/services/10'+scope);
-    await clearFromFocusedFragment(page,dns,parent(),origin+'/services/10'+scope);
+    await followFromFocusedFragment(page,dns,parent(),origin+'/services/10'+scope);
     await rows.first().waitFor();
     assert.equal(await rows.count(),1);
     assert.equal(await dns.locator('#saved-dns-host').inputValue(),'selector._domainkey');
@@ -452,7 +462,7 @@ async function readable(page){
 }
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/domain/email keyboard navigation and mailbox identity at ${width}px ${theme}`,async t=>{
     const {page,context}=await environment(t,{width,theme});await page.goto(origin+'/dashboard');
-    assert.equal(await page.getByRole('main').count(),1);await openPanelMenu(page);assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);assert.equal(await page.getByLabel('Appearance',{exact:true}).inputValue(),theme);await fits(page);
+    assert.equal(await page.getByRole('main').count(),1);await openPanelMenu(page);assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);assert.equal(await page.getByRole('radiogroup',{name:'Appearance'}).locator('input:checked').inputValue(),theme);await fits(page);
     const website=page.getByRole('article').filter({has:page.getByRole('heading',{name:'First website',exact:true})});
     await openServiceTools(website);
     await follow(page,website.getByRole('link',{name:'Website setup',exact:true}),origin+'/services/10#website');
@@ -873,6 +883,12 @@ test('customer dashboard searches saved names and domains and can clear the sear
         await page.locator('#services:focus').waitFor();
         assert.equal(await input.inputValue(),term);
     };
+    await searchBy('#10',input);
+    const result = page.getByRole('article',{name:'First website'});
+    assert.match(await result.innerText(), /Service #10/);
+    assert.equal(await page.getByRole('article',{name:'First email service'}).count(),0);
+    await searchBy('#1',submit);
+    assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
     await searchBy('FIRST.EXAMPLE.INVALID',input);
     assert.equal(await page.getByText('1 matching service',{exact:true}).count(),1);
     assert.equal(await page.getByRole('region',{name:'Your websites'}).getByRole('article',{name:'First website'}).count(),1);
@@ -1195,7 +1211,7 @@ test('saved DNS zone selection keeps same-host records and both downloads scoped
     await page.goto(origin+'/services/10?dns_type=TXT&dns_host=not-there&dns_zone=second.example.invalid#dns-records');
     const clearHost=dns.getByRole('link',{name:'Clear host search'});
     assert.equal(await clearHost.getAttribute('href'),'/services/10?dns_type=TXT&dns_zone=second.example.invalid#dns-records');
-    await clearFromFocusedFragment(page,dns,clearHost,origin+'/services/10?dns_type=TXT&dns_zone=second.example.invalid#dns-records');
+    await followFromFocusedFragment(page,dns,clearHost,origin+'/services/10?dns_type=TXT&dns_zone=second.example.invalid#dns-records');
     assert.equal(await records.getByRole('listitem').count(),1);
     assert.match(await records.textContent(),/SECOND-ZONE-TXT/);
     await page.goto(origin+'/services/10?dns_type=TXT&dns_host=not-there&dns_zone=removed.example.invalid#dns-records');
@@ -1223,7 +1239,7 @@ test('saved DNS host search combines with type and keeps raw record values priva
     const clearHost=dns.getByRole('link',{name:'Clear host search'});
     assert.equal(await clearHost.count(),1);
     assert.equal(await clearHost.getAttribute('href'),'/services/10?dns_type=TXT#dns-records');
-    await Promise.all([page.waitForURL(origin+'/services/10?dns_type=TXT#dns-records',{waitUntil:'commit'}),clearHost.press('Enter')]);
+    await followFromFocusedFragment(page,dns,clearHost,origin+'/services/10?dns_type=TXT#dns-records');
     assert.equal(await host.inputValue(),'');
     assert.equal(await dns.getByLabel('DNS record type',{exact:true}).inputValue(),'TXT');
     assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),1);
@@ -1576,7 +1592,7 @@ test('forwarder opens only its exact saved destination inbox across mailbox page
     await page.waitForURL(path+'?mailbox_reference=128&mailbox_search=team101&forwarder_search=support#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
-    await clearFromFocusedFragment(page,page.locator('#forwarders'),forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
+    await followFromFocusedFragment(page,page.locator('#forwarders'),forwarders.getByRole('link',{name:'Show all forwarders',exact:true}),path+'?mailbox_reference=128&mailbox_search=team101#forwarders');
     assert.equal(await page.locator('.site-mailbox').count(),1);
     assert.equal(await page.locator('#mailbox-address-128').count(),1);
     await fits(page);
@@ -2199,7 +2215,7 @@ test('mailbox storage review keeps matching filters and offers a direct route wh
     assert.equal(await clear.getAttribute('href'),new URL(shown).pathname+new URL(shown).search+'#saved-mailboxes');
     const beforeClear=page.url();
     try {
-        await clearFromFocusedFragment(page,page.locator('#saved-mailboxes'),clear,shown);
+        await followFromFocusedFragment(page,page.locator('#saved-mailboxes'),clear,shown);
         await suspended.waitFor({state:'visible'});
         await page.getByRole('link',{name:'Clear storage review filter',exact:true}).waitFor({state:'detached'});
     } catch (error) {
@@ -2644,7 +2660,7 @@ for (const theme of ['light','dark']) test('mailbox storage warnings remain read
     await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
     await textFits(review);await textFits(capacity);
     const clear=review.getByRole('link',{name:'Clear storage review filter',exact:true});
-    await clearFromFocusedFragment(page,page.locator('#saved-mailboxes'),clear,origin+'/services/11#saved-mailboxes');
+    await followFromFocusedFragment(page,page.locator('#saved-mailboxes'),clear,origin+'/services/11#saved-mailboxes');
     await suspended.waitFor({state:'visible'});
     await page.goto(origin+'/services/11?storage_fixture=stale#saved-mailboxes');
     await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});

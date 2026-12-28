@@ -1105,7 +1105,8 @@ class BackupService
      */
     private function websiteFromRestoreSnapshot(int $serviceId, array $snapshot): array
     {
-        BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
+        // Check the immutable history below after validating the snapshot and again under the restore lock.
+        BuilderService::assertNoCheckedBinding($this->app, $serviceId);
         $sitePath = (new BackupRestorePolicy())->sitePath(
             $serviceId,
             $snapshot,

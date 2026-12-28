@@ -166,10 +166,14 @@
                 <div class="card-body">
                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2 mb-3">
                         <h2 class="h5 mb-0">Backups</h2>
+                        <?php if (\App\View\SiteNavigationView::isDirectVisit($authUser ?? null)): ?>
                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/backups" class="m-0 d-grid d-sm-block">
                             <?= csrf_input() ?>
                             <button class="btn btn-primary btn-sm" style="min-height:44px" type="submit" aria-describedby="backup-request-coverage<?= $manualBackupPending ? ' backup-request-status' : '' ?>"<?= $manualBackupPending ? ' disabled' : '' ?>><?= e($manualLabel) ?></button>
                         </form>
+                        <?php else: ?>
+                        <span class="small site-backup-muted">The customer must sign in directly to request a backup.</span>
+                    <?php endif; ?>
                     </div>
                     <p id="backup-request-coverage" class="small site-backup-muted mb-3"><strong>What a new backup includes:</strong> <?= e($manualCoverage) ?>
                         <?php if ($manualCheckedRelease): ?>

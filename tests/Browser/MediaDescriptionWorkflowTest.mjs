@@ -69,6 +69,10 @@ test('remove a carried image without losing the current page and other choices',
  await page.getByLabel('Search image names and descriptions').fill('Set');
  await page.getByLabel('Default description',{exact:true}).selectOption('written');
  await keyboard(page,page.getByRole('button',{name:'Find images',exact:true}));
+ // The same checkboxes exist before and after the native search POST.
+ // Wait for the submitted query in the new document, beyond the typed value.
+ await page.locator('input[name="q"][value="Set"]').waitFor();
+ assert.equal(await page.getByLabel('Default description',{exact:true}).inputValue(),'written');
  await check(page,page.getByRole('checkbox',{name:assets[25].name,exact:true}));
  await check(page,page.getByRole('checkbox',{name:assets[24].name,exact:true}));
  await keyboard(page,page.getByRole('button',{name:'Older images',exact:true}));
