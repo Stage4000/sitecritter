@@ -53,6 +53,13 @@
             <div class="pc-colors" hidden>
                 <h3>Suggested colors</h3>
                 <div class="pc-options" role="group" aria-label="Suggested colors"></div>
+                <div class="pc-shade" hidden>
+                    <div>
+                        <label for="photo-shade">Shade <span data-shade-level></span></label>
+                        <button type="button" data-shade-reset aria-label="Restore sampled color">Original</button>
+                    </div>
+                    <input type="range" id="photo-shade" min="-100" max="100" step="5" value="0" dir="ltr" aria-label="Shade">
+                </div>
                 <div class="pc-compare">
                     <span>Current <strong data-photo-before></strong></span>
                     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
