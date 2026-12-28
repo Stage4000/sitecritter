@@ -500,7 +500,7 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         await noWrites();
     });
 
-    test('Canvas styles load on demand and recover from a missing stylesheet without losing the native form', async t => {
+    for (const sheet of ['page', 'setting-index']) test('Canvas styles load on demand and recover from a missing stylesheet without losing the native form · ' + sheet, async t => {
         const call = fixture(t);
         const {context, requests} = await mount(t, call, {width: 1200, js: true, dark: false});
         const page = await context.newPage();
@@ -510,7 +510,7 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
             const path = new URL(request.url()).pathname;
             if (path.startsWith('/assets/builder-canvas-') && path.endsWith('.css')) loads.push(path);
         });
-        const missing = '**/assets/builder-canvas-page.css*';
+        const missing = '**/assets/builder-canvas-' + sheet + '.css*';
         await page.route(missing, route => route.abort());
         await page.goto(origin + base + '/pages/create?design=studio');
         const first = page.locator('.studio-card .studio-heading-field input').first();
@@ -526,8 +526,8 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         const editor = page.locator('dialog.visual-editor');
         await editor.frameLocator('[data-canvas-preview] iframe:visible').getByText('Before opening the editor').waitFor();
         const count = loads.length;
-        assert.deepEqual([...loads].sort(), ['button-links', 'contact', 'design', 'dock', 'find', 'finder', 'image-review', 'items', 'layers', 'layouts', 'library', 'links', 'locate', 'media', 'organize', 'page', 'page', 'photos', 'place', 'release', 'samples', 'selection-list', 'site', 'starters', 'style-match', 'styles', 'try', 'workflow']
-            .map(name => '/assets/builder-canvas-' + name + '.css'), 'only the failed stylesheet is retried');
+        assert.deepEqual([...loads].sort(), ['button-links', 'contact', 'design', 'dock', 'find', 'finder', 'image-review', 'items', 'layers', 'layouts', 'library', 'links', 'locate', 'media', 'organize', 'page', 'photos', 'place', 'release', 'samples', 'selection-list', 'setting-index', 'site', 'starters', 'style-match', 'styles', 'try', 'workflow', sheet]
+            .map(name => '/assets/builder-canvas-' + name + '.css').sort(), 'only the failed stylesheet is retried');
         await editor.locator('[data-canvas-done]').click();
         await open.press('Enter');
         await editor.locator('#visual-section').waitFor();
