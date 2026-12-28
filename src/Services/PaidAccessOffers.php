@@ -55,7 +55,7 @@ final class PaidAccessOffers
                     $previousOffer = $this->previousOffer($websiteId, $offerId, (int) $offer['revision'] - 1);
                 }
             }
-            $pages = $this->rows('SELECT id, title FROM website_pages WHERE website_id = :website ORDER BY title, id', ['website' => $websiteId]);
+            $pages = $this->rows('SELECT id, title, slug FROM website_pages WHERE website_id = :website ORDER BY title, id', ['website' => $websiteId]);
         }
 
         return [

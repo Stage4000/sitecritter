@@ -20,6 +20,33 @@ return[
         $portal=$detail['portalKey'];test_assert_count(1,$f->app->paidAccessPages()->memberPages($portal,1));test_assert_count(1,$f->app->paidAccessDownloads()->downloads($portal,1));test_assert_true($f->app->paidAccessPages()->memberAttachment($portal,1,100,1,false)!==null);
         $saved=$f->state();$again=$s->confirm(1,10,1,1,$changes,$review['fingerprint'],str_repeat('b',32),true);test_assert_same(true,$again['replayed']);test_assert_same($receipt['receipt'],$again['receipt']);test_assert_same($saved,$f->state());
     }finally{$f->close();}},
+ 'An empty active directory reports only its own removed member history without reading or changing other owners'=>static function():void{
+    $f=new PaidAccessMemberWorkspaceFixture();
+    try {
+        $s=$f->service();
+        test_assert_same(false,$s->directory(1,10,1,['state'=>'active'])['hasRemovedHistory']);
+        $foreign=$s->directory(2,11,2);
+        $other=$s->createMember(2,11,2,'Private foreign member',$foreign['siteToken'],str_repeat('f',32));
+        $f->app->paidAccessDownloads()->revokeMember(2,11,2,$other['receipt']['memberId']);
+        $before=$f->state();
+        $empty=$s->directory(1,10,1,['state'=>'active']);
+        test_assert_same([], $empty['members']);
+        test_assert_same(false,$empty['hasRemovedHistory']);
+        test_assert_true(!str_contains(json_encode($empty),'Private foreign member'));
+        test_assert_same($before,$f->state());
+        $member=$f->create('Last active member')['receipt']['memberId'];
+        test_assert_same(false,$s->directory(1,10,1,['state'=>'active'])['hasRemovedHistory']);
+        $f->app->paidAccessDownloads()->revokeMember(1,10,1,$member);
+        $before=$f->state();
+        $removed=$s->directory(1,10,1,['state'=>'active']);
+        test_assert_same([], $removed['members']);
+        test_assert_same(true,$removed['hasRemovedHistory']);
+        test_assert_same(false,$s->directory(1,10,1,['state'=>'active','search'=>'missing'])['hasRemovedHistory']);
+        test_assert_same(false,$s->directory(1,10,1,['state'=>'active'],1)['hasRemovedHistory']);
+        test_assert_same(['Last active member'],array_column($s->directory(1,10,1,['state'=>'removed'])['members'],'name'));
+        test_assert_same($before,$f->state());
+    } finally {$f->close();}
+ },
  'Member browsing reads no protected page bodies but explicit grant review still binds the saved body'=>static function():void{
     $f=new PaidAccessMemberWorkspaceFixture();
     try{

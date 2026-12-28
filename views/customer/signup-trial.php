@@ -1,12 +1,26 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/signup-trial' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$unavailable, $responseStatus] = $scope('unavailable', 'responseStatus');
     [$accepted, $event, $history, $identity, $planId] = $scope('accepted', 'event', 'history', 'identity', 'planId');
     [$progress, $record, $terms, $trialInvoiceId] = $scope('progress', 'record', 'terms', 'trialInvoiceId');
 }
 ?><div class="container py-3 text-break site-trial-page site-workspace" style="max-width:52rem">
     <?php require __DIR__ . '/partials/trial-terms-style.php'; ?>
-    <?php if (isset($accepted)): ?>
+    <?php if ($unavailable ?? false): ?>
+        <header class="site-trial-heading mb-3">
+            <div class="trial-title">
+                <p class="site-catalog-kicker">Website trial</p>
+                <h1 class="h3 mb-0">This trial is unavailable</h1>
+            </div>
+            <p class="trial-rate">
+                <?php if ($responseStatus === 409): ?>
+                    This request didn’t start a trial or schedule a payment.
+                <?php endif; ?>
+                Check your plans to see what’s available for your account.
+            </p>
+        </header>
+    <?php elseif (isset($accepted)): ?>
         <?php
         $showCancellation = in_array($record['status'], ['pending', 'active'], true);
         $showHistory = isset($history) && $history['events'] !== [];

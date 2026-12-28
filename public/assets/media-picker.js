@@ -76,6 +76,14 @@
     });
     const library = document.querySelector('[data-media-library]');
     if (!library) return;
+    // The description review takes place in another tab. Don't reload on focus
+    // or assume a save succeeded while an upload may be in progress here.
+    const editDefault = library.querySelector('[data-media-default]');
+    const refreshUses = editDefault?.querySelector('[data-media-refresh-uses]');
+    if (refreshUses) {
+        editDefault.addEventListener('submit', () => { refreshUses.hidden = false; });
+        refreshUses.addEventListener('click', () => window.location.reload());
+    }
     // Bypass dozens of card controls without replacing the picker request fragment.
     library.querySelector('[data-media-skip]')?.addEventListener('click', event => {
         const link = library.querySelector('#media-pages a');
@@ -98,6 +106,8 @@
         const retry = inspector.querySelector('[data-media-retry]');
         const zoom = inspector.querySelector('[data-media-zoom]');
         const use = inspector.querySelector('[data-media-use]');
+        const placements = inspector.querySelector('[data-media-inspect-uses]');
+        const download = inspector.querySelector('[data-media-inspect-download]');
         let index = 0;
         let returnToPhoto = true;
 
@@ -111,6 +121,16 @@
             index = (next + photos.length) % photos.length;
             const card = photos[index].closest('.media-card');
             position.textContent = (index + 1) + ' / ' + photos.length;
+            // A preview never invents a public URL or an attachment route. Reuse
+            // the current authorized card's native link, including its service ID.
+            for (const [action, selector] of [[placements, '[data-media-uses-link]'], [download, '[data-media-download-link]']]) {
+                if (!action) continue;
+                const link = card.querySelector(selector);
+                if (!link && document.activeElement === action) close.focus();
+                action.hidden = !link;
+                if (link) action.href = link.href;
+                else action.removeAttribute('href');
+            }
             title.textContent = card.querySelector('h2').textContent;
             caption.textContent = card.querySelector('.media-caption').textContent;
             specs.textContent = card.querySelector('.media-specs').textContent.trim();
@@ -164,6 +184,12 @@
             stage.replaceChildren();
             if (returnToPhoto) photos[index].focus();
         });
+        placements?.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            // The report may already be on the page. Let the fragment focus it.
+            returnToPhoto = false;
+            inspector.close();
+        });
         use.addEventListener('click', () => {
             const card = photos[index].closest('.media-card');
             const select = card.querySelector('[data-media-select], [data-media-product] button');
@@ -210,7 +236,7 @@
             preview.hidden = true;
             previewCaption.textContent = '';
         };
-        fileField.addEventListener('change', async () => {
+        const reviewSelection = async () => {
             clearPreview();
             const current = selection;
             fileField.setCustomValidity('');
@@ -255,7 +281,10 @@
                 clearPreview();
                 uploadFeedback.textContent = 'This image could not be previewed. The upload will be checked after submission.';
             }
-        });
+        };
+        fileField.addEventListener('change', reviewSelection);
+        // A native file choice may precede the deferred enhancement.
+        if (fileField.files?.length) reviewSelection();
         window.addEventListener('pagehide', clearPreview);
     }
     // Keep the first upload and failed-upload recovery visible in the native form.
@@ -290,21 +319,34 @@
         });
     }
     // Copy only the displayed address after an explicit action; manual copying remains available.
-    for (const address of library.querySelectorAll('.media-address')) {
+    // A slower copy must not overwrite a newer image address on the single clipboard.
+    const mediaAddresses = [...library.querySelectorAll('.media-address')];
+    let pendingAddress = null;
+    for (const address of mediaAddresses) {
         const input = address.querySelector('input[readonly]');
         const copy = address.querySelector('[data-media-copy]');
         const feedback = address.querySelector('[data-media-copy-status]');
         if (!input || !copy || !feedback || typeof navigator.clipboard?.writeText !== 'function') continue;
         copy.hidden = false;
         copy.addEventListener('click', async () => {
-            if (copy.disabled) return;
-            copy.disabled = true;
+            if (pendingAddress !== null) {
+                if (pendingAddress !== address) {
+                    feedback.textContent = 'Copy not started because another image address was pending. Choose Copy image address again once it finishes.';
+                }
+                return;
+            }
+            pendingAddress = address;
+            copy.setAttribute('aria-disabled', 'true');
+            for (const other of mediaAddresses) {
+                const previous = other.querySelector('[data-media-copy-status]');
+                if (other !== address && previous) previous.textContent = '';
+            }
             feedback.textContent = 'Copying image address...';
             try {
                 await navigator.clipboard.writeText(input.value);
                 feedback.textContent = 'Image address copied. Your drafts have not changed.';
             } catch (_) {
-                if (document.activeElement === copy || document.activeElement === document.body) {
+                if (address.open && document.activeElement === copy) {
                     input.focus();
                     input.select();
                     feedback.textContent = "Could not copy automatically. The address is selected. Use your browser's Copy command.";
@@ -312,7 +354,8 @@
                     feedback.textContent = "Could not copy automatically. Select the address above and use your browser's Copy command.";
                 }
             } finally {
-                copy.disabled = false;
+                pendingAddress = null;
+                copy.removeAttribute('aria-disabled');
             }
         });
     }

@@ -7,6 +7,8 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerOrderProgressCases } from './customer-order-progress-cases.mjs';
+import { registerInvoiceHelpCases } from './customer-invoice-help-cases.mjs';
+import { registerWorkQueueCases } from './customer-work-queues-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -23,7 +25,7 @@ after(async () => {
     }, null, 2) + '\n');
 });
 
-async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false, catalog = false, order = false }) {
+async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false, catalog = false, order = false, invoiceRecords = false }) {
     const fixtureFile = order ? 'customer-order-progress-fixture.php' : catalog ? 'signup-funnel-fixture.php'
         : (empty ? 'panel-sidebar-fixture.php' : 'customer-service-navigation-fixture.php');
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./' + fixtureFile, import.meta.url))]);
@@ -72,7 +74,7 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
             body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
             contentType: url.pathname.endsWith('.js') ? 'text/javascript' : url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
         });
-        const result = await fixture({ path: url.pathname + url.search, websiteStates, ...(empty ? { surface: 'dashboard', mode } : {}) });
+        const result = await fixture({ path: url.pathname + url.search, websiteStates, invoiceRecords, ...(empty ? { surface: 'dashboard', mode } : {}) });
         if (catalog) {
             assert.equal(result.status, 200);
             assert.equal(result.state.invoices, 0);
@@ -87,6 +89,8 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
 }
 
 registerOrderProgressCases({ test, environment, origin, fit });
+registerInvoiceHelpCases({ test, environment, origin, fit, capture });
+registerWorkQueueCases({ test, environment, origin, fit, capture });
 
 test('dashboard directs a site without a domain to connection and an attached domain to review', async t => {
     const { page } = await environment(t, { width: 390, javascript: false, websiteStates: true });

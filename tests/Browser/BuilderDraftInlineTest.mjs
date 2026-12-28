@@ -304,6 +304,10 @@ test('Builder expired CSRF pauses the editor without adopting a revision', async
     await page.locator('#builder-editor-form [name=_csrf]').evaluate(input => input.value = 'expired');
     await title(page).fill('Keep expired-session text'); await save(page); await waitPaused(page);
     assert.equal(lastSave(responses).status, 419); assert.equal(await version(page).inputValue(), old); assert.equal(posts.length, 1);
+    assert.match(await page.locator('[data-draft-message]').innerText(), /Your session changed/);
+    assert.equal(await page.locator('[data-draft-sign-in]').isVisible(), false);
+    assert.equal(await page.locator('[data-draft-recovery]').getAttribute('href'), path);
+    assert.equal(await title(page).inputValue(), 'Keep expired-session text');
 });
 test('Builder aborts an unconfirmed save after its actual timeout and never replays it', { timeout: 20000 }, async t => {
     let release, reached;
@@ -570,6 +574,57 @@ for (const control of ['signed-out', 'admin', 'other-customer', 'plan-revoked', 
     assert.equal(rejectedRevision, old);
     assert.equal(await version(page).inputValue(), old);
     assert.equal(await title(page).inputValue(), 'Retained after access change'); assert.equal(posts.length, 1);
+    assert.equal(await page.locator('[data-draft-sign-in]').isVisible(), control === 'signed-out');
+});
+test('Builder separates sign-in from comparing a saved copy without sending the edits again', async t => {
+    const {page, posts, fixture} = await environment(t, {width: 320});
+    const revision = await version(page).inputValue();
+    await title(page).fill('Unsent owner changes');
+    await fixture({control: 'signed-out'});
+    await page.locator('#builder-save-button').press('Enter');
+    await waitPaused(page);
+    const feedback = page.locator('#builder-draft-feedback');
+    const signIn = feedback.getByRole('link', {name: 'Sign in (new tab)'});
+    await signIn.and(page.locator(':focus')).waitFor();
+    assert.match(await feedback.innerText(), /return to this tab/);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    assert.ok(await feedback.evaluate(el => {
+        el.scrollIntoView({block: 'center'});
+        const bar = document.querySelector('.builder-action-bar').getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return bar.bottom <= box.top && el.scrollWidth <= el.clientWidth;
+    }), 'The wrapped toolbar must not cover the recovery instructions');
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    assert.equal(await signIn.getAttribute('href'), '/login');
+    await page.keyboard.press('Tab');
+    const compare = feedback.getByRole('link', {name: 'Open saved page in a new tab to compare'});
+    await compare.and(page.locator(':focus')).waitFor();
+    assert.equal(await compare.getAttribute('href'), path);
+    for (const link of [signIn, compare]) {
+        assert.equal(await link.getAttribute('target'), '_blank');
+        assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+        assert.ok((await link.boundingBox()).height >= 44);
+    }
+    await reviewButton(page).press('Enter');
+    assert.deepEqual(await changes(page).getByRole('link').evaluateAll(links => links.map(a => a.getAttribute('href'))), ['/login', path]);
+    await page.keyboard.press('Escape');
+    assert.ok(await page.locator('#builder-save-button').isDisabled());
+    assert.equal(await title(page).inputValue(), 'Unsent owner changes');
+    assert.equal(await version(page).inputValue(), revision);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(posts.length, 1);
+});
+test('Builder keeps a mismatched login rejection unconfirmed even when its status is 401', async t => {
+    const {page, posts} = await environment(t, {intercept: route => route.fulfill({
+        status: 401, contentType: 'application/json', body: JSON.stringify({ok: false, request_id: 'wrong'}),
+    })});
+    await title(page).fill('Possibly saved elsewhere');
+    await save(page);
+    await waitPaused(page);
+    assert.match(await page.locator('[data-draft-message]').innerText(), /could not be confirmed/);
+    assert.equal(await page.locator('[data-draft-sign-in]').isVisible(), false);
+    assert.equal(await page.locator('[data-draft-recovery]').getAttribute('href'), path);
+    assert.equal(posts.length, 1);
 });
 for (const field of ['request_id', 'service_id', 'page_id', 'previous_revision', 'revision']) test(`Builder rejects an unbound ${field} acknowledgement`, async t => {
     const { page, posts } = await environment(t, { intercept: async (route, r) => {
@@ -623,6 +678,12 @@ test('Desktop preview fits the panel without changing the page breakpoint and su
     await desktop.press('Enter');
     const expected = Number(await desktop.getAttribute('data-preview-width'));
     const shell = preview.locator('.builder-preview-shell');
+    // ResizeObserver delivery errors are window events even in engines
+    // that don't forward them to Playwright's pageerror channel.
+    await page.evaluate(() => {
+        window.previewErrors = [];
+        window.addEventListener('error', event => window.previewErrors.push(event.message));
+    });
     const overflow = () => shell.evaluate(el => el.scrollWidth - el.clientWidth);
     for (const width of [320, 768, 1440]) {
         await page.setViewportSize({ width, height: 950 });
@@ -638,6 +699,7 @@ test('Desktop preview fits the panel without changing the page breakpoint and su
         await preview.getByRole('button', { name: 'Fit to panel' }).press('Enter');
         assert.equal(await overflow(), 0);
     }
+    assert.deepEqual(await page.evaluate(() => window.previewErrors), []);
     assert.equal(posts.length, 0);
 });
 test('The wired saved preview exposes device switches and refresh without submitting the editor form', async t => {
@@ -664,6 +726,10 @@ test('Builder native menu visibility can be hidden and restored with the keyboar
     const { page, posts } = await environment(t, { width: 320, javascript: false });
     const choice = page.getByRole('checkbox', { name: 'Hide this page from the site menu' });
     const initial = await version(page).inputValue();
+    await title(page).fill('Manual edits before saving');
+    assert.equal(await page.locator('#builder-save-status').innerText(), 'Save before leaving');
+    assert.equal(await page.locator('#builder-save-shortcut').isVisible(), false);
+    assert.equal(posts.length, 0);
     assert.equal(await choice.isChecked(), false);
     assert.match(await page.locator('#' + await choice.getAttribute('aria-describedby')).textContent(), /still open the page by its address/);
 

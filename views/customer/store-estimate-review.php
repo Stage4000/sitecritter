@@ -62,3 +62,11 @@ if (($template ?? null) === 'customer/store-estimate-review' && isset($scope) &&
     <?php endif; ?>
     <a class="site-link mt-3" href="<?= e($estimatePath . '/items/' . (int) $line['id'] . '/remove') ?>">Remove this item instead</a>
 </div>
+
+<style>
+/* Compare complete terms at the available workspace width, not the viewport. */
+.store-estimates:has(> .estimate-comparison) { container: estimate-terms / inline-size; }
+@container estimate-terms (max-width: 15rem) {
+    .store-estimates > .estimate-comparison { grid-template-columns: minmax(0, 1fr); }
+}
+</style>

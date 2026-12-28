@@ -84,7 +84,14 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
         await ready();
         await field('phone').check();
         await ready();
+        // Clicking the preview counterpart of the active setting should
+        // not blur it or toggle the actual checkbox.
+        await field('phone').evaluate(el => {
+            el.addEventListener('blur', () => el.dataset.lostFocus = 'yes', {once: true});
+        });
         await target('[name=phone]', 'phone');
+        assert.equal(await field('phone').getAttribute('data-lost-focus'), null);
+        assert.ok(await field('phone').isChecked());
         assert.equal(await panel.locator('[data-contact-count]').innerText(), '4 fields');
         await target('button', 'submit');
         const original = await stack();
@@ -219,6 +226,98 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
         assert.equal(await page.locator('.message-body').textContent(), 'Any space left?');
     });
 
+    test('Contact rehearsal starts blank, compares a filled attempt, and keeps the next attempt local', async t => {
+        const {page, panel, dialog, ready, stack, writes} = await setup(t);
+        const preset = panel.locator('.studio-question');
+        await preset.locator('summary').press('Enter');
+        await preset.getByRole('button', {name: /What can we help/}).press('Enter');
+        await preset.getByLabel('Require an answer').check();
+        await ready();
+        const before = await stack();
+        const trial = dialog.locator('.contact-test[open]');
+        const form = trial.frameLocator('iframe[title="Try the visitor form"]');
+        const button = name => trial.getByRole('button', {name, exact: true});
+        const send = () => form.locator('button:enabled').press('Enter');
+        await panel.locator('[data-contact-try]').press('Enter');
+        await button('Start blank').press('Enter');
+        const requests = [];
+        page.on('request', request => requests.push(request.url()));
+        assert.ok(await form.locator('[name=name]').evaluate(el => el.matches(':focus')));
+        await send();
+        assert.match(await trial.getByRole('status').innerText(), /sample name/);
+        await form.locator('[name=name]').fill('An example');
+        await form.locator('[name=email]').fill('invalid');
+        await send();
+        assert.match(await trial.getByRole('status').innerText(), /email address/);
+        await button('Use sample').press('Enter');
+        assert.equal(await form.locator('[type=radio]:checked').count(), 1);
+        await form.locator('[name=message]').fill('   ');
+        await send();
+        assert.match(await trial.getByRole('status').innerText(), /sample message/);
+        await form.locator('[name=message]').fill('Local input <a> only');
+        await send();
+        const receipt = trial.locator('iframe[title="Sample visitor confirmation"]');
+        const inbox = trial.locator('[data-test-inbox]');
+        assert.equal(await button('Compare').getAttribute('aria-pressed'), 'true');
+        assert.ok(await receipt.isVisible() && await inbox.isVisible());
+        const left = await receipt.boundingBox(), right = await inbox.boundingBox();
+        assert.ok(left.x + left.width < right.x && Math.abs(left.y - right.y) < 2);
+        assert.equal(await inbox.locator('dd').innerText(), 'A new project');
+        assert.equal(await inbox.locator('[data-message-copy]').innerText(), 'Local input <a> only');
+        assert.equal(await inbox.locator('a').count(), 0);
+        await button('Inbox preview').press('Enter');
+        assert.ok(await receipt.isHidden());
+        await button('Compare').press('Enter');
+        await page.setViewportSize({width: 320, height: 568});
+        await inbox.waitFor({state: 'hidden'});
+        assert.ok(await receipt.isVisible());
+        assert.ok(await button('Confirmation').evaluate(el => el.matches(':focus')));
+        await button('Inbox preview').press('Enter');
+        for (const scale of [2, 1]) {
+            await page.evaluate(z => { document.documentElement.style.fontSize = 100 * z + '%'; }, scale);
+            assert.ok(await trial.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            assert.ok(await inbox.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        }
+        await button('Back to form').press('Enter');
+        assert.equal(await form.locator('[name=message]').inputValue(), 'Local input <a> only');
+        assert.equal(await inbox.locator('[data-message-copy]').textContent(), '');
+        await button('Start blank').press('Enter');
+        assert.equal(await form.locator('[type=radio]:checked').count(), 0);
+        assert.equal(await form.locator('[name=message]').inputValue(), '');
+        await page.keyboard.press('Escape');
+        await trial.waitFor({state: 'detached'});
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+        assert.deepEqual(requests, []);
+    });
+
+    test('Contact rehearsal rejects mismatched answers and a changed draft before showing any sample result', async t => {
+        const {page, panel, dialog, ready, writes, call} = await setup(t);
+        const group = panel.locator('.studio-question');
+        await group.locator('summary').click();
+        await group.getByRole('button', {name: /What can we help/}).click();
+        await ready();
+        const trial = dialog.locator('.contact-test[open]');
+        const form = trial.frameLocator('iframe[title="Try the visitor form"]');
+        await page.route('**' + base + '/canvas', async route => {
+            const data = Object.fromEntries(new URLSearchParams(route.request().postData()));
+            const response = await call({path: base + '/canvas', method: 'POST', form: data});
+            const json = JSON.parse(response.body);
+            json.html = json.html.replace('A new project', 'A previous question');
+            await route.fulfill({json});
+        }, {times: 1});
+        await panel.locator('[data-contact-try]').press('Enter');
+        await trial.getByRole('button', {name: 'Try again'}).waitFor();
+        assert.equal(await trial.locator('iframe').count(), 0);
+        await trial.getByRole('button', {name: 'Try again'}).press('Enter');
+        await trial.getByRole('button', {name: 'Use sample'}).press('Enter');
+        await page.locator('[data-stack-input]').evaluate(input => { input.value += ' '; });
+        await form.locator('button').press('Enter');
+        assert.match(await trial.getByRole('status').innerText(), /draft changed/);
+        assert.ok(await trial.locator('[data-test-results]').isHidden());
+        assert.deepEqual(writes(), []);
+    });
+
     test('Contact rehearsal retries an unavailable preview without losing edits or requiring a question', async t => {
         const {page, dialog, panel, ready, field, stack, writes} = await setup(t);
         await field('submit').fill('Request a visit');
@@ -240,6 +339,87 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
         assert.deepEqual(await stack(), draft);
         assert.deepEqual(writes(), []);
     });
+
+    for (const width of [320,1440]) for (const moved of [false,true]) {
+        test('Contact rehearsal retry preserves keyboard ownership at ' + width + 'px (' + (moved?'moved':'still focused') + ')', async t => {
+            const {page,call,dialog,panel,ready,field,stack,writes}=await setup(t,width);
+            await field('submit').fill('Request a visit');
+            await ready();
+            const draft=await stack();
+            const pattern='**'+base+'/canvas';
+            const open=panel.locator('[data-contact-try]');
+            const trial=dialog.locator('.contact-test[open]');
+            const retry=trial.locator('[data-test-retry]');
+            const close=trial.getByRole('button',{name:'Close form test'});
+            const status=trial.locator('[data-test-status]');
+            const exercise=trial.frameLocator('iframe[title="Try the visitor form"]');
+            const frame=trial.locator('iframe[title="Try the visitor form"]');
+            const requests=[];
+            page.on('request', request=>requests.push([new URL(request.url()).pathname,request.postData()]));
+            const focused=el=>el.evaluate(node=>node===node.ownerDocument.activeElement);
+            let calls=0,release;
+            t.after(()=>release?.());
+            await page.route(pattern,route=>{calls++;return route.fulfill({status:503});},{times:1});
+            await open.press('Enter');
+            await retry.waitFor();
+            for (const valid of [false,true]) {
+                let arrived;
+                const gate=new Promise(resolve=>release=resolve);
+                const started=new Promise(resolve=>arrived=resolve);
+                await page.route(pattern,async route=>{
+                    calls++;
+                    arrived();
+                    await gate;
+                    if (valid) {
+                        const request=route.request(),url=new URL(request.url());
+                        const result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),
+                            method:request.method(),form:Object.fromEntries(new URLSearchParams(request.postData()||'')),
+                            headers:{HTTP_ACCEPT:request.headers().accept||''}});
+                        assert.equal(result.status,200);
+                        return route.fulfill({status:result.status,headers:result.headers,body:result.bytes});
+                    }
+                    return route.fulfill({status:503});
+                },{times:1});
+                const before=calls;
+                try {
+                    await retry.press('Enter');
+                    await started;
+                    assert.ok(await focused(retry));
+                    assert.equal(await retry.getAttribute('aria-disabled'),'true');
+                    assert.equal(await retry.evaluate(el=>el.disabled),false);
+                    assert.match(await status.innerText(),/Loading your draft/);
+                    await page.keyboard.press('Enter');
+                    assert.equal(calls,before+1);
+                    assert.ok(await focused(retry));
+                    if (moved) await close.focus();
+                } finally {release();}
+                if (!valid) {
+                    await trial.locator('[data-test-retry]:not([aria-disabled])').waitFor();
+                    assert.match(await status.innerText(),/Couldn’t open this form/);
+                    assert.ok(await focused(moved?close:retry));
+                    assert.equal(await frame.count(),0);
+                } else {
+                    await exercise.getByRole('button',{name:'Request a visit'}).waitFor();
+                    assert.ok(await retry.isHidden());
+                    const name=exercise.locator('[name=name]');
+                    assert.ok(await focused(moved?close:name));
+                    if (!moved) assert.ok(await focused(frame));
+                    assert.equal(await name.inputValue(),'Sample visitor');
+                    assert.equal(await frame.getAttribute('sandbox'),'allow-same-origin');
+                    assert.equal(await exercise.locator('form,script,[type=hidden],a[href]').count(),0);
+                }
+                assert.deepEqual(await stack(),draft);
+                assert.deepEqual(writes(),[]);
+                assert.equal(calls,before+1);
+            }
+            assert.equal(calls,3);
+            assert.equal(requests.filter(([path])=>path===base+'/canvas').length,3);
+            assert.ok(!requests.some(([path,body])=>path.includes('/forms/submit')||body?.includes('Sample visitor')));
+            await page.keyboard.press('Escape');
+            await trial.waitFor({state:'detached'});
+            assert.ok(await focused(open));
+        });
+    }
 
     for (const width of [320, 1440]) {
         test('Contact rehearsal keeps sample details out of the draft and every request at ' + width + 'px', async t => {

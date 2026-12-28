@@ -18,7 +18,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width, javaScriptEnabled = true, theme = 'light') {
+async function environment(t, width, javaScriptEnabled = true, theme = 'light', textScale = null) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./forum-thread-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -56,7 +56,7 @@ async function environment(t, width, javaScriptEnabled = true, theme = 'light') 
         const req = route.request(); const url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
-        if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: textScale === null ? appCss : appCss + '\nhtml {font-size:' + textScale * 100 + '%!important;}' });
         if (url.pathname === '/assets/forum-home.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/forum-home.css', import.meta.url)) });
         if (url.pathname === '/assets/scenes/sitecritter-forum-conversations-v1-1536.webp') return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8') });
@@ -935,5 +935,240 @@ test('an unconfirmed new report preserves the reason and offers a read-only owne
     const afterCheck = responses.at(-1);
     for (const key of ['reports', 'reportDecisions', 'audits', 'threads']) {
         assert.deepEqual(afterCheck[key], armed[key], key + ' unchanged by failed report and queue navigation');
+    }
+});
+
+for(const [width,js,theme] of [[320,false,'light'],[1440,true,'dark']]) test(`find a saved destination across category pages, then explicitly move the same thread at ${width}px ${theme} JS ${js}`, {timeout:60000}, async t=>{
+    const {page,fixture,responses}=await environment(t,width,js,theme);
+    const csrf={_csrf:'forum-browser-token'};
+    const create=root+'/categories/1/threads/new';
+    assert.equal((await fixture({method:'POST',path:create,form:{...csrf,action:'save',category_revision:'1',
+        create_key:'c'.repeat(32),title:'Keep this discussion',body:'Original message'}})).status,303);
+    const thread=root+'/threads/1',move=thread+'/move';
+    assert.equal((await fixture({method:'POST',path:thread,form:{...csrf,action:'lock',thread_revision:'1',category_revision:'1'}})).status,303);
+    const add=async(name,description='Synthetic destination')=>assert.equal((await fixture({method:'POST',path:root+'/categories/new',form:{...csrf,action:'save',name,description}})).status,303);
+    await add('Oldest %_ destination','Saved <destination> description');
+    await add('Archived %_ destination');
+    assert.equal((await fixture({method:'POST',path:root+'/categories/3',form:{...csrf,action:'archive',revision:'1'}})).status,303);
+    for(let i=0;i<25;i++) await add('Other %_ category '+i);
+    await add('Unrelated wildcard decoy');
+    const snapshot=await fixture({path:thread});
+    await page.goto(origin+thread);
+    await keyboard(page,page.getByRole('link',{name:'Move to another category',exact:true}));
+    await page.waitForURL(origin+move);
+    assert.equal(await page.getByRole('button',{name:'Move here: Oldest %_ destination',exact:true}).count(),0);
+    const search=page.getByRole('searchbox',{name:'Category name'});
+    await search.fill('%_');await search.press('Enter');
+    await page.waitForURL(url=>url.pathname===move && url.searchParams.get('q')==='%_');
+    assert.equal(await page.getByRole('button',{name:'Move here: Unrelated wildcard decoy',exact:true}).count(),0);
+    const older=page.getByRole('link',{name:'Older categories',exact:true});
+    assert.equal(new URL(await older.getAttribute('href'),origin).searchParams.get('q'),'%_');
+    await keyboard(page,older);
+    await page.waitForURL(url=>url.pathname===move && url.searchParams.has('before'));
+    assert.equal(await search.inputValue(),'%_');
+    assert.equal(await page.getByRole('button',{name:'Move here: Archived %_ destination',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Move here: Questions <guide>',exact:true}).count(),0);
+    assert.ok((await page.locator('main').innerText()).includes('Saved <destination> description'));
+    assert.equal(await page.locator('main destination').count(),0);
+    assert.deepEqual(responses.at(-1).threads,snapshot.threads);
+    assert.deepEqual(responses.at(-1).audits,snapshot.audits);
+    if(theme==='dark') await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+    await fits(page);
+    await page.goto(origin+move+'?q%5B%5D=broken');
+    await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Older categories',exact:true}).count(),0);
+    const invalidMove=await fixture({method:'POST',path:move+'?q%5B%5D=broken',form:{...csrf,action:'move',
+        thread_revision:'2',category_revision:'1',target_category:'2',target_revision:'1'}});
+    assert.equal(invalidMove.status,422);
+    assert.deepEqual(invalidMove.threads,snapshot.threads);
+    await page.goto(origin+move+'?q=No-such-category');
+    assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+    assert.match(await page.locator('main').innerText(),/No active destinations on this page/);
+    await page.goto(origin+move+'?q=%25_&before=4');
+    assert.equal((await fixture({method:'POST',path:root+'/categories/2',form:{...csrf,action:'save',revision:'1',
+        name:'Oldest %_ destination',description:'Updated destination description'}})).status,303);
+    await keyboard(page,page.getByRole('button',{name:'Move here: Oldest %_ destination',exact:true}));
+    await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,409);
+    assert.deepEqual(responses.at(-1).threads,snapshot.threads);
+    assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+    const review=page.getByRole('link',{name:'Review current categories',exact:true});
+    assert.equal(new URL(await review.getAttribute('href'),origin).searchParams.get('q'),'%_');
+    await keyboard(page,review);
+    await page.waitForURL(url=>url.pathname===move && !url.searchParams.has('before'));
+    await keyboard(page,page.getByRole('link',{name:'Older categories',exact:true}));
+    await page.waitForURL(url=>url.pathname===move && url.searchParams.has('before'));
+    await keyboard(page,page.getByRole('button',{name:'Move here: Oldest %_ destination',exact:true}));
+    await page.waitForURL(origin+thread);
+    const saved=responses.at(-1).threads[0];
+    assert.equal(saved.category_id,2);
+    assert.equal(saved.title,snapshot.threads[0].title);
+    assert.equal(saved.body,snapshot.threads[0].body);
+    assert.equal(saved.is_locked,snapshot.threads[0].is_locked);
+    assert.equal(responses.filter(r=>r.status===303).length,1);
+    assert.equal((await fixture({path:move+'?q=%25_',customer:2})).status,404);
+});
+
+for(const theme of ['light','dark'])test('Native opening history and restore review keep exact saved text readable at enlarged type '+theme,async t=>{
+ const {page,fixture,responses}=await environment(t,320,false,theme);
+ const csrf={_csrf:'forum-browser-token'},path=root+'/threads/1';
+ const title='Professional workshop opening',body='Original <script>private()</script>\nA second authored line with configuration and publication details';
+ const currentTitle='Replacement workshop message',currentBody='Current message with important information';
+ assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{...csrf,action:'save',category_revision:'1',create_key:'9'.repeat(32),title,body}})).status,303);
+ assert.equal((await fixture({method:'POST',path,form:{...csrf,action:'save',thread_revision:'1',category_revision:'1',title:currentTitle,body:currentBody}})).status,303);
+ const before=await fixture({method:'GET',path}),posts=[];
+ page.on('request',req=>{if(req.method()==='POST')posts.push(Object.fromEntries(new URLSearchParams(req.postData()||'')));});
+ const problems=[];
+ const inspect=async stage=>{
+  for(const [width,scale] of [[320,200],[390,200],[768,200],[1024,200],[320,100],[390,100],[1440,100]]){
+   await page.setViewportSize({width,height:950});await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
+   const report=await page.locator('.forum-workspace').evaluate(root=>{
+    const words=[],outside=[],walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+    while(node=walker.nextNode()){
+     const parent=node.parentElement;if(!parent?.getClientRects().length||parent.closest('[hidden],script,style,option,nav,code'))continue;
+     for(const m of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+      const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+      if(new Set(rects.map(r=>Math.round(r.y))).size>1)words.push(m[0]);
+      const edge=(parent.closest('.card,details,.alert,button,a')||root).getBoundingClientRect();
+      if(rects.some(r=>r.left<edge.left-1||r.right>edge.right+1))outside.push(m[0]);
+     }
+    }
+    for(const control of root.querySelectorAll('.card :is(a,button,input:not([type=hidden])), details summary')){
+     if(!control.getClientRects().length)continue;
+     const r=control.getBoundingClientRect(),edge=control.closest('.card,details').getBoundingClientRect();
+     if(r.left<edge.left-1||r.right>edge.right+1||r.right>innerWidth+1)outside.push(control.tagName);
+    }
+    const card=root.querySelector('.card.card-body'),heading=card.querySelector('h2.h5.text-break,h3.h5.text-break'),details=root.querySelector('#forum-thread-version > details');
+    return {words,outside,overflow:document.documentElement.scrollWidth-innerWidth,
+      titleSize:parseFloat(getComputedStyle(heading).fontSize),padding:parseFloat(getComputedStyle(card).paddingInlineStart),
+      cardMargin:parseFloat(getComputedStyle(card).marginInlineStart),detailsPadding:details&&parseFloat(getComputedStyle(details).paddingInlineStart),
+      detailsMargin:details&&parseFloat(getComputedStyle(details).marginInlineStart)};
+   });
+   if(report.words.length||report.outside.length||report.overflow>1)problems.push({stage,width,scale,...report});
+   assert.equal(report.titleSize,scale===200?40:20);
+   if(scale===100){
+    assert.ok(Math.abs(report.padding-(width<768?17.6:22.4))<.1);assert.equal(report.cardMargin,0);
+    if(stage!=='history'){assert.equal(report.detailsPadding,16);assert.equal(report.detailsMargin,0);}
+   }
+  }
+ };
+ await page.goto(origin+path+'?view=versions');
+ await page.getByRole('heading',{name:'Saved opening-message versions',exact:true}).waitFor();
+ assert.deepEqual(await page.locator('ol[aria-label="Saved opening-message versions"] h2').allTextContents(),[currentTitle,title]);
+ await inspect('history');assert.equal(posts.length,0);
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await keyboard(page,page.getByRole('link',{name:'Review version 1',exact:true}));
+ await page.locator('[data-saved-opening-body]').waitFor();
+ assert.equal(await page.locator('[data-saved-opening-title]').innerText(),title);
+ assert.equal(await page.locator('[data-saved-opening-body]').innerText(),body);
+ assert.equal(await page.locator('[data-saved-opening-body] script,[data-saved-opening-body] img').count(),0);
+ await keyboard(page,page.locator('#forum-thread-version summary').filter({hasText:'Compare with current opening'}));
+ assert.equal(await page.locator('[data-current-opening-title]').innerText(),currentTitle);
+ assert.equal(await page.locator('[data-current-opening-body]').innerText(),currentBody);
+ await inspect('saved');assert.equal(posts.length,0);
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ await keyboard(page,page.getByRole('button',{name:'Review restoring this opening',exact:true}));
+ await page.getByRole('heading',{name:'Review restoring this opening',exact:true}).waitFor();
+ assert.equal(posts.length,1);assert.equal(posts[0].action,'review-version');assert.equal(responses.at(-1).status,200);
+ const hiddenFields=()=>page.locator('#forum-thread-version form input[type=hidden]').evaluateAll(fields=>Object.fromEntries(fields.map(el=>[el.name,el.value])));
+ const approval=await hiddenFields();
+ assert.equal(approval.source_revision,'1');assert.equal(approval.thread_revision,'2');assert.equal(approval.category_revision,'1');
+ assert.equal(approval.action,'restore-version');assert.ok(approval.fingerprint);
+ assert.match(await page.locator('#opening-restore-effect').locator('..').innerText(),/Replies, reply visibility decisions and reports are kept/);
+ await inspect('review');assert.deepEqual(await hiddenFields(),approval);
+ await page.setViewportSize({width:320,height:950});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ const consent=page.getByRole('checkbox',{name:/I have reviewed both openings/});
+ assert.equal(await consent.isChecked(),false);
+ await keyboard(page,page.getByRole('button',{name:'Restore title and message',exact:true}));
+ assert.equal(await consent.evaluate(el=>el===document.activeElement&&!el.validity.valid),true);
+ assert.deepEqual(await hiddenFields(),approval);assert.equal(posts.length,1);
+ const after=await fixture({method:'GET',path});for(const key of ['threads','versions','reports','reportDecisions','replies','decisions','audits'])assert.deepEqual(after[key],before[key]);
+ for(const input of [{customer:2},{roles:['support']},{signedOut:true}]){
+  const denied=await fixture({path:path+'?view=versions&version=1',...input});
+  assert.ok([302,403,404].includes(denied.status));assert.doesNotMatch(denied.body,/Professional workshop opening|Replacement workshop message/);
+ }
+ assert.deepEqual(problems,[]);
+});
+
+for (const theme of ['light', 'dark']) test('Native move destination search keeps full words and status visible at enlarged text ' + theme, {timeout:60000}, async t => {
+    for (const [width,scale] of [[320,2],[390,2],[768,2],[1024,2],[320,1],[390,1],[1440,1]]) {
+        const {page,fixture,responses}=await environment(t,width,false,theme,scale);
+        const csrf={_csrf:'forum-browser-token'};
+        const thread=root+'/threads/1',move=thread+'/move';
+        assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{
+            ...csrf,action:'save',category_revision:'1',create_key:'c'.repeat(32),title:'Keep this discussion',body:'Original message'}})).status,303);
+        assert.equal((await fixture({method:'POST',path:thread,form:{...csrf,action:'lock',thread_revision:'1',category_revision:'1'}})).status,303);
+        for (const [name,description] of [['Professional discussion','Synthetic destination with a comprehensive description.'],['Archived destination','Saved archived category description.']]) {
+            assert.equal((await fixture({method:'POST',path:root+'/categories/new',form:{...csrf,action:'save',name,description}})).status,303);
+        }
+        assert.equal((await fixture({method:'POST',path:root+'/categories/3',form:{...csrf,action:'archive',revision:'1'}})).status,303);
+        const baseline=await fixture({path:thread});
+        const inspect=async stage=>{
+            const issues=await page.locator('.forum-workspace').evaluate(root=>{
+                const issues=[];
+                const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+                let node;
+                while((node=walker.nextNode())){
+                    const el=node.parentElement;
+                    if(!el?.getClientRects().length||el.closest('[hidden],script,style,option,.visually-hidden,nav'))continue;
+                    const edge=(el.closest('.card,.alert,button,a')||root).getBoundingClientRect();
+                    for(const word of node.textContent.matchAll(/[A-Za-z]{5,}/g)){
+                        const range=document.createRange();
+                        range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+                        const rects=[...range.getClientRects()].filter(rect=>rect.width&&rect.height);
+                        if(new Set(rects.map(rect=>Math.round(rect.y))).size>1||rects.some(rect=>rect.left<edge.left-1||rect.right>edge.right+1))
+                            issues.push(word[0]);
+                    }
+                }
+                for(const el of root.querySelectorAll('input:not([type=hidden]),button,.badge')){
+                    const rect=el.getBoundingClientRect(),edge=(el.closest('.card,.alert')||root).getBoundingClientRect();
+                    if(rect.width&&(rect.left<edge.left-1||rect.right>edge.right+1||rect.right>innerWidth+1))
+                        issues.push(el.textContent.trim()||el.id);
+                }
+                if(document.documentElement.scrollWidth>innerWidth)issues.push('document overflow');
+                return issues;
+            });
+            assert.deepEqual(issues,[],width+'px / '+scale+' / '+stage);
+            assert.deepEqual(responses.at(-1).threads,baseline.threads);
+            assert.deepEqual(responses.at(-1).audits,baseline.audits);
+        };
+        await page.goto(origin+move);
+        assert.ok(await page.getByText('Current category',{exact:true}).isVisible());
+        assert.ok(await page.getByText('Archived',{exact:true}).isVisible());
+        const destination=page.getByRole('button',{name:'Move here: Professional discussion',exact:true});
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),1);
+        assert.equal(await destination.locator('..').locator('[name=thread_revision]').inputValue(),'2');
+        assert.equal(await destination.locator('..').locator('[name=category_revision]').inputValue(),'1');
+        assert.equal(await destination.locator('..').locator('[name=target_category]').inputValue(),'2');
+        assert.equal(await destination.locator('..').locator('[name=target_revision]').inputValue(),'1');
+        await inspect('all');
+        const search=page.getByRole('searchbox',{name:'Category name'});
+        await search.fill('Professional');
+        await Promise.all([page.waitForURL(url=>url.pathname===move&&url.searchParams.get('q')==='Professional'),search.press('Enter')]);
+        assert.equal(await destination.count(),1);
+        assert.equal(await page.getByText('Current category',{exact:true}).count(),0);
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),1);
+        assert.equal(await page.getByText('Synthetic destination with a comprehensive description.',{exact:true}).count(),1);
+        await inspect('search');
+        const clear=page.getByRole('link',{name:'Clear search'});
+        await clear.focus();
+        assert.ok(await clear.evaluate(el=>el===document.activeElement));
+        await Promise.all([page.waitForURL(origin+move),clear.press('Enter')]);
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),1);
+        await page.goto(origin+move+'?q=No-such-category');
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+        assert.match(await page.locator('main').innerText(),/No active destinations on this page/);
+        await inspect('empty');
+        await page.goto(origin+move+'?q%5B%5D=broken');
+        assert.equal(responses.at(-1).status,422);
+        assert.equal(await search.getAttribute('aria-invalid'),'true');
+        assert.equal(await page.getByRole('button',{name:/Move here:/}).count(),0);
+        assert.match(await page.getByRole('alert').innerText(),/No destination was selected or moved./);
+        await inspect('invalid');
+        assert.equal((await fixture({path:move,customer:2})).status,404);
+        assert.equal(responses.filter(r=>r.status===303).length,0);
     }
 });

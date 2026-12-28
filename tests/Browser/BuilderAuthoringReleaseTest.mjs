@@ -42,7 +42,17 @@ import {once} from 'node:events';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createInterface} from 'node:readline';
-import {before,after,test} from 'node:test';
+import {before,after,test as nodeTest} from 'node:test';
+
+// GitHub's standard lanes split the same registration sequence between two jobs.
+// Direct runs and compatibility keep every case in the original order.
+const authoringShard = process.env.BUILDER_STANDARD_AUTHORING_SHARD ?? '';
+assert.ok(['', '1', '2'].includes(authoringShard), 'Invalid standard Builder authoring shard');
+let authoringCase = 0;
+const test = (...args) => {
+    const shard = (++authoringCase % 2 === 1) ? '1' : '2';
+    if (authoringShard === '' || authoringShard === shard) return nodeTest(...args);
+};
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);

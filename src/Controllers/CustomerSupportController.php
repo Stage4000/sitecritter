@@ -129,6 +129,7 @@ final class CustomerSupportController
                 return $this->redirect('/admin/customers');
             }
             $this->grants()->end($session, $actor);
+            \App\Support\FlashMessages::add('success', 'Support session ended. You’re back in the admin panel.');
             return $this->redirect('/admin/customers/' . $session['customer_id']);
         });
     }

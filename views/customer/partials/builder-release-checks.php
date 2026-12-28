@@ -38,6 +38,14 @@
     <?php endif; ?>
     <?php if ($release_error !== null): ?>
         <p class="release-check-error" role="alert"><?= self::escape($release_error) ?></p>
+        <?php if (($service['domains'] ?? null) === [] && ($service['status'] ?? null) === 'active'
+            && empty($service['parent_hold_service_id']) && $serviceType === 'website_hosting'): ?>
+            <div class="release-check-guide">
+                <p class="mb-1">This website has no connected domain. Your saved pages are still here. Connect a domain, then return to recheck your pages.</p>
+                <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="/services/<?= $serviceId ?>#primary-domain"
+                   target="_blank" rel="noopener">Connect a domain (new tab)</a>
+            </div>
+        <?php endif; ?>
     <?php elseif ($checked && $issueCount > 0): ?>
         <p class="release-check-advice">Saved redirects cover these links. Updating them to point directly to the destination is optional.</p>
     <?php endif; ?>

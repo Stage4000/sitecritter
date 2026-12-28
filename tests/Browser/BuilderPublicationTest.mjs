@@ -250,17 +250,31 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   assert.match(refused.body,/\/unsaved-restore-example/);
  }
  const openRestore=async()=>{
+   await page.waitForLoadState('load');
    const disclosure=page.locator('#redirect-restore-options');
-   if(await disclosure.getAttribute('open')===null)await disclosure.locator('summary').press('Enter');
+   if(await disclosure.getAttribute('open')===null){
+    const summary=disclosure.locator('summary');
+    await summary.focus();
+    await summary.and(page.locator(':focus')).waitFor({state:'visible'});
+    await page.keyboard.press('Enter');
+   }
+   await page.locator('#redirect-restore-options[open]').waitFor({state:'visible'});
  };
  await openRestore();
  const restoreButton=page.getByRole('button',{name:'Restore selected redirect draft',exact:true});
+ const restoreTarget=new URL(await restoreButton.getAttribute('formaction'),page.url()).hash;
+ assert.ok(restoreTarget,'The restore form should return to its review instructions.');
  await submit(restoreButton,true);
  assert.equal(results.at(-1).status,409);
  assert.equal(results.at(-1).revision,beforeRestore.revision);
  assert.equal(await restoreRules.inputValue(),'/unsaved-restore-example -> /');
  assert.equal(await omittedContact.isChecked(),false);
  assert.match(await page.getByRole('alert').innerText(),/Confirm that you want to replace/);
+ // On a rejected native POST, the revision is unchanged. The browser
+ // can move focus to the fragment after the alert becomes readable.
+ // Confirm that handoff before the keyboard reopens the disclosure.
+ await page.waitForURL(url=>url.hash===restoreTarget);
+ await page.locator(restoreTarget+':focus').waitFor({state:'visible'});
  await openRestore();
  await page.getByRole('checkbox',{name:'Replace my current redirect draft and page exclusions.'}).check();
  await submit(restoreButton,true);await page.getByRole('status').waitFor();await openRedirects();

@@ -89,7 +89,7 @@ export function registerAuditHistoryCases(getBrowser) {
             await form.getByLabel('Entity type').selectOption(filters.entity);
             await form.getByLabel('Entity ID').fill(filters.entity_id);
             await form.getByLabel('Actor ID').fill(filters.actor);
-            await follow(page, form.getByRole('button', { name: 'Find events' }), filters, '#audit-filters');
+            await follow(page, form.getByRole('button', { name: 'Find events' }), {...filters,recorded_from:'',recorded_through:''}, '#audit-filters');
             assert.equal(await results.getByRole('heading', { name: 'Matching events' }).isVisible(), true);
             assert.equal(await events.first().locator('.site-audit-event-id').textContent(), 'Event #204');
             await follow(page, results.getByRole('link', { name: 'Older events' }), { ...filters, before: '106' });
@@ -120,7 +120,7 @@ export function registerAuditHistoryCases(getBrowser) {
     test('Exact events, empty results and rejected queries have distinct recovery paths', async t => {
         const page = await open(t);
         const search = page.getByLabel('Action or event number');
-        const lookup = q => follow(page, search, { q, entity: '', entity_id: '', actor: '' }, '#audit-filters');
+        const lookup = q => follow(page, search, { q, entity: '', entity_id: '', actor: '', recorded_from:'',recorded_through:'' }, '#audit-filters');
         await search.fill('#205');
         await lookup('#205');
         assert.equal(await page.locator('.site-audit-event').count(), 1);
@@ -134,6 +134,41 @@ export function registerAuditHistoryCases(getBrowser) {
         assert.match(await page.getByRole('alert').innerText(), /event number like #42/);
         assert.equal(await page.locator('.site-audit-event').count(), 0);
         assert.equal(await page.getByRole('heading', { name: 'No events recorded yet' }).count(), 0);
+        await checkLayout(page);
+    });
+
+    test('Recorded calendar dates combine with audit filters and preserve exact paging without scripts', async t=>{
+        const page=await open(t,{width:320,theme:'dark',scale:2});
+        const form=page.getByRole('search',{name:'Audit log'});
+        const from=form.getByLabel('From date',{exact:true}),through=form.getByLabel('Through date',{exact:true});
+        const submit=form.getByRole('button',{name:'Find events'});
+        const dates={recorded_from:'2026-12-13',recorded_through:'2026-12-13'};
+        await from.fill(dates.recorded_from);await through.fill(dates.recorded_through);
+        await form.getByLabel('Actor ID').fill('4');
+        await follow(page,submit,{q:'',entity:'',entity_id:'',actor:'4',...dates},'#audit-filters');
+        const events=page.locator('.site-audit-event');
+        assert.equal(await events.count(),50);
+        const older=page.locator('#audit-results').getByRole('link',{name:'Older events'});
+        const target=new URL(await older.getAttribute('href'),origin);
+        assert.equal(target.searchParams.get('recorded_from'),dates.recorded_from);
+        assert.equal(target.searchParams.get('recorded_through'),dates.recorded_through);
+        assert.equal(target.searchParams.get('actor'),'4');
+        await follow(page,older,Object.fromEntries(target.searchParams));
+        assert.equal(await from.inputValue(),dates.recorded_from);
+        assert.equal(await through.inputValue(),dates.recorded_through);
+        await checkLayout(page);
+        await from.fill('2026-12-14');
+        await follow(page,submit,{q:'',entity:'',entity_id:'',actor:'4',recorded_from:'2026-12-14',recorded_through:'2026-12-13'},'#audit-filters');
+        assert.equal(await through.getAttribute('aria-invalid'),'true');
+        assert.match(await page.getByRole('alert').innerText(),/end date on or after the start date/);
+        assert.equal(await events.count(),0);
+        await through.fill('2026-12-14');
+        await follow(page,submit,{q:'',entity:'',entity_id:'',actor:'4',recorded_from:'2026-12-14',recorded_through:'2026-12-14'},'#audit-filters');
+        assert.ok(await page.getByRole('heading',{name:'No matching events'}).isVisible());
+        await follow(page,page.getByRole('link',{name:'Clear filters'}),{},'#audit-filters');
+        assert.equal(await from.inputValue(),'');
+        assert.equal(await through.inputValue(),'');
+        assert.equal(await events.count(),50);
         await checkLayout(page);
     });
 }

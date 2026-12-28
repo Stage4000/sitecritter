@@ -22,6 +22,7 @@ $productSearch = $productSearch ?? '';
 $productAvailability = $productAvailability ?? '';
 $productOptionStock = $productOptionStock ?? '';
 $hasProductFilters = $productSearch !== '' || $productAvailability !== '' || $productOptionStock !== '';
+$productFiltersInvalid = !empty($productSearchInvalid) || !empty($productAvailabilityInvalid) || !empty($productOptionStockInvalid);
 $activeFilterCount = (int) ($productSearch !== '' || !empty($productSearchInvalid))
     + (int) ($productAvailability !== '' || !empty($productAvailabilityInvalid))
     + (int) ($productOptionStock !== '' || !empty($productOptionStockInvalid));
@@ -51,11 +52,11 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
     <form action="<?= e($productsPath) ?>" method="get" role="search" aria-label="Search product drafts" id="product-draft-filters" tabindex="-1" class="site-filter-toolbar mb-4">
         <div class="site-filter-field">
             <label for="product-draft-search" class="form-label fw-semibold">Find a product draft by name or SKU</label>
-            <input type="search" id="product-draft-search" class="form-control" style="max-width:100%;min-height:44px" name="q" maxlength="80" value="<?= e($productSearch) ?>">
+            <input type="search" id="product-draft-search" class="form-control" style="max-width:100%;min-height:44px" name="q" maxlength="80" value="<?= e($productSearch) ?>"<?= !empty($productSearchInvalid) ? ' aria-invalid="true" aria-describedby="product-draft-search-error"' : '' ?>>
         </div>
         <div class="site-filter-field">
             <label for="product-draft-availability" class="form-label mb-1">Product availability setting</label>
-            <select id="product-draft-availability" name="availability" class="form-select" style="min-height:44px" aria-describedby="product-draft-availability-hint">
+            <select id="product-draft-availability" name="availability" class="form-select" style="min-height:44px" aria-describedby="product-draft-availability-hint<?= !empty($productAvailabilityInvalid) ? ' product-draft-availability-error' : '' ?>"<?= !empty($productAvailabilityInvalid) ? ' aria-invalid="true"' : '' ?>>
                 <option value="">Any setting</option>
                 <option value="available"<?= $productAvailability === 'available' ? ' selected' : '' ?>>Available</option>
                 <option value="unavailable"<?= $productAvailability === 'unavailable' ? ' selected' : '' ?>>Unavailable</option>
@@ -63,7 +64,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
         </div>
         <div class="site-filter-field">
             <label for="product-option-stock" class="form-label mb-1">Stock in product options</label>
-            <select id="product-option-stock" name="option_stock" class="form-select" style="min-height:44px" aria-describedby="product-option-stock-hint">
+            <select id="product-option-stock" name="option_stock" class="form-select" style="min-height:44px" aria-describedby="product-option-stock-hint<?= !empty($productOptionStockInvalid) ? ' product-option-stock-error' : '' ?>"<?= !empty($productOptionStockInvalid) ? ' aria-invalid="true"' : '' ?>>
                 <option value="">Any stock level</option>
                 <option value="out"<?= $productOptionStock === 'out' ? ' selected' : '' ?>>Has a sold-out option</option>
                 <option value="low"<?= $productOptionStock === 'low' ? ' selected' : '' ?>>Has a low-stock option</option>
@@ -81,10 +82,10 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
             <a class="site-link" href="<?= e($productsPath) ?>#product-draft-filters">Clear all product filters</a>
         <?php endif; ?>
         <p id="product-option-stock-hint" class="small w-100 mt-2 mb-0">Checks saved, available options only. Low stock uses your Store settings. Drafts without options have no recorded stock here.</p>
-        <?php if (!empty($productOptionStockInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Choose Any stock level, Has a sold-out option, or Has a low-stock option.</p><?php endif; ?>
+        <?php if (!empty($productOptionStockInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert" id="product-option-stock-error">Choose Any stock level, Has a sold-out option, or Has a low-stock option.</p><?php endif; ?>
         <p id="product-draft-availability-hint" class="small w-100 mt-2 mb-0">This is the saved product setting. It doesn’t indicate stock, publication or checkout readiness.</p>
-        <?php if (!empty($productAvailabilityInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Choose Any setting, Available or Unavailable.</p><?php endif; ?>
-        <?php if (!empty($productSearchInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert">Enter up to 80 characters on one line.</p><?php endif; ?>
+        <?php if (!empty($productAvailabilityInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert" id="product-draft-availability-error">Choose Any setting, Available or Unavailable.</p><?php endif; ?>
+        <?php if (!empty($productSearchInvalid)): ?><p class="w-100 mt-2 mb-0" role="alert" id="product-draft-search-error">Enter up to 80 characters on one line.</p><?php endif; ?>
     </form>
     <?php if (empty($productSearchInvalid) && empty($productAvailabilityInvalid) && empty($productOptionStockInvalid)): ?>
         <section class="card card-body mb-4" aria-label="Product catalog worksheet">
@@ -100,7 +101,12 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
             <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($productListUrl((int) $nextBefore)) ?>">Browse older drafts</a><?php endif; ?>
         </nav>
     <?php endif; ?>
-    <?php if ($products === []): ?>
+    <?php if ($productFiltersInvalid): ?>
+        <section class="card card-body mb-3" aria-labelledby="product-filter-correction">
+            <h3 class="h5" id="product-filter-correction">Correct the product filters</h3>
+            <p class="mb-0">No product drafts are shown until the filters are valid. Correct the marked fields and search again, or clear the filters.</p>
+        </section>
+    <?php elseif ($products === []): ?>
         <div class="card site-empty-state" role="region" aria-labelledby="product-draft-empty-heading">
             <div class="card-body p-4">
                 <h3 class="h5" id="product-draft-empty-heading"><?= $hasProductFilters ? ($before === null ? 'No matching drafts' : 'No older matching drafts') : ($before === null ? 'No product drafts yet' : 'No product drafts on this page') ?></h3>

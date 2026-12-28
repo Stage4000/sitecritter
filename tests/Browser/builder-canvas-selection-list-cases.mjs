@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerSavedSectionCases} from './builder-canvas-saved-sections-cases.mjs';
 
 export function registerBlockSelectionCases({test, fixture, mount, origin, publicOrigin, base}) {
     const path = base + '/pages/1';
@@ -11,7 +12,7 @@ export function registerBlockSelectionCases({test, fixture, mount, origin, publi
     const active = item => item.evaluate(el => el === document.activeElement);
     const layouts = rows => rows.map(row => row.style?.layout);
 
-    async function start(t, {width = 1440, serve, blocks, blank = false, writes = []} = {}) {
+    async function start(t, {width = 1440, serve, prepare, blocks, blank = false, writes = []} = {}) {
         const call = fixture(t);
         if (blocks) {
             const before = await call({path});
@@ -22,6 +23,7 @@ export function registerBlockSelectionCases({test, fixture, mount, origin, publi
             }});
             assert.equal(result.status, 302, result.body.slice(0, 200));
         }
+        await prepare?.(call);
         const {context, requests, unexpected} = await mount(t, serve ? serve(call) : call,
             {width, js: true, dark: width < 500});
         const page = await context.newPage();
@@ -73,6 +75,8 @@ export function registerBlockSelectionCases({test, fixture, mount, origin, publi
         return {page, call, editor, stack, ready, open, tray, button, search, items, pick,
             panel, rows, view, frame, loaded, position, apply};
     }
+
+    registerSavedSectionCases({test, start, origin, publicOrigin, base, home, article, story});
 
     test('Block selection combines categories, paging and favorites into one keyboard edit with Undo and Redo', async t => {
         const {page, editor, stack, open, tray, button, search, items, pick, rows, panel, position, apply} = await start(t);
