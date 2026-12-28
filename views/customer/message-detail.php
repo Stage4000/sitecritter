@@ -2,6 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/message-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$sourceForm] = $scope('sourceForm');
+    [$canFindByAddress, $historyRequested, $historyBefore, $addressHistory] = $scope('canFindByAddress', 'historyRequested', 'historyBefore', 'addressHistory');
     [$alertAttention, $archiveView, $authUser, $before, $canChangeInbox] = $scope('alertAttention', 'archiveView', 'authUser', 'before', 'canChangeInbox');
     [$canEdit, $canExportMessages, $delivery_settings, $emailAlertFailedBeforeSending, $message] = $scope('canEdit', 'canExportMessages', 'delivery_settings', 'emailAlertFailedBeforeSending', 'message');
     [$messageArchiveView, $messageCanCall, $messageCanReplyByEmail, $messageDates, $messageDialNumber] = $scope('messageArchiveView', 'messageCanCall', 'messageCanReplyByEmail', 'messageDates', 'messageDialNumber');
@@ -43,6 +44,9 @@ $messageListParameters = [
 ];
 $messageListQuery = http_build_query($messageListParameters);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
+$messageDetailPath = $messageWorkspacePath . '/' . (int)$message['id'];
+$historyUrl = static fn (?int $cursor = null): string => $messageDetailPath . '?'
+    . http_build_query($messageListParameters + ['same_email'=>$cursor ?? 'recent']) . '#address-history';
 $messageReturnQuery = http_build_query(array_replace($messageListParameters, ['before'=>$messageReturnBefore ?? $before]));
 $messageReturnUrl = $messageWorkspacePath . ($messageReturnQuery !== '' ? '?' . $messageReturnQuery : '')
     . (!empty($messageMatchesList) ? '#website-message-' . (int)$message['id'] : '');
@@ -196,6 +200,15 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         <p class="site-message-reply">
             <a class="btn <?= $inReviewQueue ? 'btn-outline-primary' : 'btn-primary' ?>" href="<?= e('mailto:' . rawurlencode($messageReplyAddress)) ?>">Reply by email</a>
             <span>Opens your email app. This does not send an email automatically or change form alerts.</span>
+            <?php if (!empty($canFindByAddress)): ?>
+                <a class="btn btn-outline-secondary" id="message-history-link"
+                   href="<?= !empty($historyRequested) ? '#address-history' : e($historyUrl()) ?>">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 5v5h5m-5 0a9 9 0 1 1 2 8M12 7v5l3 2"/>
+                    </svg>
+                    Messages with this email
+                </a>
+            <?php endif; ?>
         </p>
     <?php else: ?>
         <p>To reply, copy a valid email address into your usual email app. Replying to the visitor is separate from a form alert.</p>
@@ -247,6 +260,9 @@ if ($messageDates?->through !== null) { $messageScope[] = 'Through ' . $messageD
         <?php endif; ?>
     </div>
     </article>
+    <?php if (!empty($canFindByAddress) && !empty($historyRequested)): ?>
+        <?php require __DIR__ . '/partials/message-address-history.php'; ?>
+    <?php endif; ?>
     <details class="site-message-delivery"<?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held','queue_stopped','queue_delayed','queue_waiting'], true) || !empty($message['email_can_retry']) ? ' open' : '' ?>>
         <summary>Email alert details <span class="site-message-alert-label"><?= in_array($messageEmailState, ['failed_preflight','unknown','sending','held','queue_stopped','queue_delayed','queue_waiting'], true) || !empty($message['email_can_retry']) ? 'Review needed' : 'View status' ?></span></summary>
         <div>

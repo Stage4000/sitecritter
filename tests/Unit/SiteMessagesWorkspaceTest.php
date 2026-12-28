@@ -33,6 +33,49 @@ function site_messages_review_actors(PDO $db): void
 }
 
 return [
+    'Message history binds the exact open receipt and projects only valid in-site previews' => static function (): void {
+        [$fixture, , $db] = site_messages_fixture();
+        try {
+            $db->exec("UPDATE website_form_submissions SET submitted_email='Visitor@example.test' WHERE id=56;
+                UPDATE website_form_submissions SET submitted_email='visitor@example.test ' WHERE id=55;
+                UPDATE website_form_submissions SET website_id=21, source_page_id=page_id,
+                    source_page_title='Another site', page_id=NULL WHERE id=54;
+                UPDATE website_form_submissions SET source_page_id=999, source_page_title='Wrong page' WHERE id=53;
+                UPDATE website_form_submissions SET page_id=NULL WHERE id=52;
+                UPDATE website_form_submissions SET inbox_archived_at=NOW(), inbox_reviewed_at=NOW(),
+                    source_page_id=page_id, source_page_title='Saved enquiry', page_id=NULL WHERE id=51;");
+            $db->prepare('UPDATE website_form_submissions SET submitted_message=? WHERE id=50')
+                ->execute([str_repeat('é', 120) . 'PRIVATE TAIL']);
+            $read = static fn (int $customer = 1, int $service = 10, int $website = 20, ?int $before = null) =>
+                \App\Services\FormInboxHistory::read($db, $customer, $service, $website, 57, 'visitor@example.test', $before);
+            $recent = $read();
+            test_assert_same([51,50,49,48,47], array_column($recent->messages, 'id'));
+            test_assert_same(['id'=>51, 'name'=>'Visitor 51', 'page'=>'Saved enquiry', 'received'=>'2026-10-31 02:00:00',
+                'archived'=>true, 'reviewed'=>true, 'preview'=>'First line Second line'], $recent->messages[0]);
+            test_assert_same(str_repeat('é', 120) . '…', $recent->messages[1]['preview']);
+            test_assert_same(47, $recent->nextBefore);
+            test_assert_same([46,45,44,43,42], array_column($read(before:$recent->nextBefore)->messages, 'id'));
+            test_assert_same(null, $read(before:6)->nextBefore);
+            test_assert_same([], $read(before:1)->messages);
+            $db->exec("UPDATE website_form_submissions SET created_at='2026-11-01 00:00:00' WHERE id=25");
+            test_assert_same([25,51,50,49,48], array_column($read()->messages, 'id'));
+            test_assert_same([51,50,49,48,47], array_column($read(before:25)->messages, 'id'));
+            test_assert_same([], $read(before:54)->messages);
+            test_assert_same([], $read(before:55)->messages);
+            test_assert_same([], $read(before:57)->messages);
+            test_assert_same([], $read(customer:2)->messages);
+            test_assert_same([], $read(service:11)->messages);
+            test_assert_same([], $read(website:21)->messages);
+            $db->exec("UPDATE website_form_submissions SET submitted_email='new@example.test' WHERE id=57");
+            test_assert_same([], $read()->messages);
+            $db->exec("UPDATE website_form_submissions SET page_id=NULL, submitted_email='visitor@example.test' WHERE id=57");
+            test_assert_same([], $read()->messages);
+            $db->exec('DELETE FROM website_form_submissions WHERE id=57');
+            test_assert_same([], $read()->messages);
+            $db->exec('DROP TABLE website_form_submissions');
+            test_assert_same(null, $read());
+        } finally { $fixture->cleanup(); }
+    },
     'Inbox actions preserve submitted text and alert state through archive, stale attempts and restore' => static function (): void {
         [$fixture, $app, $pdo] = site_messages_fixture();
         try {
