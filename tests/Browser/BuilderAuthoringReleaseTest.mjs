@@ -44,14 +44,32 @@ import {resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 import {before,after,test as nodeTest} from 'node:test';
 
-// GitHub's standard lanes split the same registration sequence between two jobs.
-// Direct runs and compatibility keep every case in the original order.
-const authoringShard = process.env.BUILDER_STANDARD_AUTHORING_SHARD ?? '';
-assert.ok(['', '1', '2'].includes(authoringShard), 'Invalid standard Builder authoring shard');
+// Direct runs keep every registration in its original order. Both CI
+// profiles spread authoring across the same existing two jobs: the first
+// has the lighter surrounding work, while the second runs other suites.
+const standardAuthoringShard = process.env.BUILDER_STANDARD_AUTHORING_SHARD ?? '';
+const compatibilityAuthoringShard = process.env.BUILDER_COMPAT_AUTHORING_SHARD ?? '';
+const standardAuthoringBatch = process.env.BUILDER_STANDARD_AUTHORING_BATCH ?? '';
+const compatibilityAuthoringBatch = process.env.BUILDER_COMPAT_AUTHORING_BATCH ?? '';
+assert.ok(['', '1', '2'].includes(standardAuthoringShard), 'Invalid standard Builder authoring shard');
+assert.ok(['', '1', '2'].includes(compatibilityAuthoringShard), 'Invalid compatibility Builder authoring shard');
+assert.ok(!standardAuthoringShard || !compatibilityAuthoringShard, 'Choose one Builder authoring profile');
+assert.ok(['', '1', '2'].includes(standardAuthoringBatch) && (!standardAuthoringBatch || standardAuthoringShard === '1'),
+    'Standard Builder authoring batches belong only to shard one');
+assert.ok(['', '1', '2'].includes(compatibilityAuthoringBatch) && (!compatibilityAuthoringBatch || compatibilityAuthoringShard === '1'),
+    'Compatibility Builder authoring batches belong only to shard one');
+const authoringShard = standardAuthoringShard || compatibilityAuthoringShard;
+const authoringBatch = standardAuthoringBatch || compatibilityAuthoringBatch;
 let authoringCase = 0;
 const test = (...args) => {
-    const shard = (++authoringCase % 2 === 1) ? '1' : '2';
-    if (authoringShard === '' || authoringShard === shard) return nodeTest(...args);
+    const registration = ++authoringCase;
+    const shard = registration % 3 === 0 ? '2' : '1';
+    // Start a fresh process halfway through the heavier lane. Each batch
+    // preserves registration order; neither retains the other's fixtures.
+    const batch = Math.floor((registration - 1) / 3) % 2 === 0 ? '1' : '2';
+    if (authoringShard === '' || (authoringShard === shard && (!authoringBatch || authoringBatch === batch))) {
+        return nodeTest(...args);
+    }
 };
 import {fileURLToPath,pathToFileURL} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
