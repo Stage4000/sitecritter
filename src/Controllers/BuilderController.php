@@ -13,6 +13,7 @@ use App\Services\BuilderPageSubmission;
 use App\Services\BuilderSettingsSubmission;
 use App\Services\BuilderPageValidationException;
 use App\Services\CustomerSupportGrants;
+use App\Services\WebsitePageLibrary;
 use RuntimeException;
 
 class BuilderController
@@ -65,6 +66,16 @@ class BuilderController
             'Referrer-Policy' => 'no-referrer']);
     }
 
+    /** @param array<mixed> $context Tenant-scoped Builder workspace, including on a rejected settings save. */
+    private function publishingHeld(array $context): bool
+    {
+        $website = is_array($context['website'] ?? null) ? $context['website'] : [];
+        $service = is_array($context['service'] ?? null) ? $context['service'] : [];
+        $id = CustomerSupportGrants::id($service['id'] ?? null);
+        return empty($website['checked_release_binding'])
+            && ($id === null || \App\Services\BuilderService::needsReleaseReview($this->app, $id));
+    }
+
     private function overview(Request $request, bool $reviewLinks): Response
     {
         $user = $this->requireCustomer();
@@ -80,6 +91,7 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
+        $context['checkedPublicationHeld'] = $this->publishingHeld($context);
         $context['builderPageSearch'] = \App\Services\DashboardServiceSearch::query($request->input('page_search'));
         $context['builderChangesOnly'] = $request->input('page_changes') === '1';
         /** @var mixed $pageQuality */
@@ -333,7 +345,7 @@ class BuilderController
         $requestId = $request->input('draft_request_id');
         $requestId = is_string($requestId) && preg_match('/\A[a-f0-9]{32}\z/D', $requestId) === 1 ? $requestId : '';
         $signedIn = $json ? $this->app->auth()->refreshUser() : null;
-        $user = $this->requireCustomer();
+        $user = $this->requireCustomer('Your page changes weren’t saved. Sign in with the same account and check your saved pages before editing again.');
         if ($user instanceof Response) {
             return $json ? $this->draftJson(['ok' => false, 'message' => 'Use this website’s customer account before saving.'], $signedIn === null ? 401 : 403, $requestId) : $user;
         }
@@ -343,7 +355,7 @@ class BuilderController
         $csrf = $request->input('_csrf');
         if (!is_string($csrf) || !CsrfToken::verify($csrf)) {
             if ($json) return $this->draftJson(['ok' => false, 'message' => 'Your session expired. Keep your edits and open a fresh saved copy.'], 419, $requestId);
-            FlashMessages::add('danger', 'Your session expired. Please try again.');
+            FlashMessages::add('danger', 'Your session changed. These edits weren’t saved. Check your account and review the saved draft before editing again.');
             return $this->app->redirect($mode === 'create' ? '/services/' . $serviceId . '/builder' : $editorUrl);
         }
         if ($json && $requestId === '') return $this->draftJson(['ok' => false, 'message' => 'This save request could not be verified. Keep your edits and open a fresh saved copy.'], 400, $requestId);
@@ -440,8 +452,8 @@ class BuilderController
         }
         $serviceId = self::revisionId($request->route('id'));
         $pageId = self::revisionId($request->route('pageId'));
-        $fromDashboard = $request->input('preview_from') === 'dashboard';
-        if ($fromDashboard && ($request->input('embedded') !== '1' || $request->input('reviewed_revision') === null
+        $ownerPreview = in_array($request->input('preview_from'), ['dashboard', 'pages'], true);
+        if ($ownerPreview && ($request->input('embedded') !== '1' || $request->input('reviewed_revision') === null
             || $request->input('access_preview', 'visitor') !== 'visitor' || $request->input('history_revision') !== null
             || !in_array('customer', $roles, true) || !\App\Services\PlatformSuperAdmin::isDirectSession())) {
             return new Response('', 404, ['Cache-Control' => 'private, no-store']);
@@ -480,6 +492,10 @@ class BuilderController
                 : new Response('', 404, $fontHeaders);
         }
 
+        if ($request->input('preview_from') === 'pages'
+            && !WebsitePageLibrary::canPreview($this->app->db()->pdo(), (int) $user['customer_id'], $serviceId, $pageId)) {
+            return new Response('', 404, $font === null ? $previewHeaders : $fontHeaders);
+        }
         try {
             $document = $this->app->builder()->previewDocument(
                 (int) $user['customer_id'],
@@ -500,6 +516,7 @@ class BuilderController
             [$returnUrl, $returnText, $message] = match ($embedded ? $request->input('preview_from') : null) {
                 'dashboard' => ['/dashboard#dashboard-recent-heading', 'Return to dashboard',
                     'This saved page changed since your dashboard was loaded.'],
+                'pages' => ['/websites?view=pages', 'Return to saved pages', 'This saved page changed since your page list was loaded.'],
                 'websites' => ['/websites', 'Return to Websites', 'This saved homepage changed since your website list was loaded.'],
                 default => ['/services/' . $serviceId . '/builder/releases#release-saved-pages', 'Reopen the release review',
                     'This saved page changed after you opened the release review.'],
@@ -731,6 +748,7 @@ class BuilderController
         $context['settings_input'] = $values;
         $context['settings_errors'] = $errors;
         $context['settings_unsaved'] = true;
+        $context['checkedPublicationHeld'] = $this->publishingHeld($context);
         return new Response($this->app->view()->render('customer/builder-index', $context), $status, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store',
         ]);
@@ -817,12 +835,12 @@ class BuilderController
     /**
      * @return array<mixed>|Response
      */
-    private function requireCustomer(): array|Response
+    private function requireCustomer(string $loginPrompt = 'Sign in to continue.'): array|Response
     {
         $user = $this->app->auth()->user();
 
         if (!$user) {
-            FlashMessages::add('warning', 'Sign in to continue.');
+            FlashMessages::add('warning', $loginPrompt);
 
             return $this->app->redirect('/login');
         }

@@ -12,6 +12,7 @@ for (const [spans, ids] of [
         'section-facts-focus-room-house-rules-compact-dials',
     ]],
     [[3, 6, 3, 3, 6, 3], [
+        'section-facts-property-walkthrough-room-notes-reverse',
         'section-facts-guesthouse-check-in-arrival-plain-keys',
         'section-facts-neighborhood-shuttle-arrival-board',
         'section-facts-retreat-break-time-mini-balance',

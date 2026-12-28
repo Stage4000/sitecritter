@@ -55,7 +55,36 @@ try {
     while (($line = fgets(STDIN)) !== false) {
         $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
         if (isset($input['control'])) {
+            $beforeControl = $pdo->query('SELECT total_changes()')->fetchColumn();
             switch ($input['control']) {
+                case 'page-batch':
+                    for ($i = 1; $i <= 14; ++$i) {
+                        $app->builder()->createPage(1, 10, ['title' => 'Studio & work ' . $i, 'slug' => '/work-' . $i], 7);
+                    }
+                    break;
+                case 'pause':
+                    $pdo->exec("UPDATE services SET status = 'suspended' WHERE id = 10");
+                    break;
+                case 'hold':
+                    $pdo->exec('UPDATE services SET parent_hold_service_id = 9 WHERE id = 10');
+                    break;
+                case 'members':
+                    $schema = json_decode($pdo->query('SELECT content_json FROM website_page_revisions WHERE id = 3')->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
+                    $schema['page_access'] = ['mode' => 'members', 'offer_id' => 1, 'offer_revision' => 1, 'visitor_copy' => 'Join the flower club'];
+                    $pdo->prepare('UPDATE website_page_revisions SET content_json = ? WHERE id = 3')->execute([json_encode($schema, JSON_THROW_ON_ERROR)]);
+                    break;
+                case 'versions':
+                    $enquiry = App\Services\BuilderPageDesigns::page('flowers')['content'];
+                    $enquiry['sections'] = array_values(array_filter($enquiry['sections'],
+                        static fn (array $block): bool => in_array($block['type'], ['content', 'form'], true)));
+                    $pdo->prepare('UPDATE website_page_revisions SET content_json = ? WHERE id = 2')
+                        ->execute([json_encode($enquiry, JSON_THROW_ON_ERROR)]);
+                    $pdo->exec("UPDATE website_page_revisions SET created_at = '2026-03-04 10:05:00';
+                        UPDATE website_page_revisions SET created_at = '2026-03-05 15:20:00' WHERE page_id = 1;
+                        UPDATE website_page_revisions SET created_at = '2026-03-06 11:30:00' WHERE page_id = 3;
+                        UPDATE website_pages SET is_published = 1, published_revision_id = 1 WHERE id = 1;
+                        UPDATE website_pages SET is_published = 1, published_revision_id = current_revision_id WHERE id = 3");
+                    break;
                 case 'peer':
                     $version = $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = 1')->fetchColumn();
                     $app->builder()->saveDraft(1, 10, 1, $draft('vinyl') + ['access_revision' => (string) $version], 7);
@@ -81,6 +110,8 @@ try {
                 default:
                     throw new RuntimeException('Unexpected fixture action.');
             }
+            // Exclude synthetic setup and peer edits, retaining every write caused by navigation.
+            $changes += $pdo->query('SELECT total_changes()')->fetchColumn() - $beforeControl;
             echo "{}\n";
             continue;
         }

@@ -1,6 +1,6 @@
 <template data-media-dialog>
     <dialog class="visual-media" aria-labelledby="media-heading">
-        <link rel="stylesheet" href="/assets/media-photo-queue.css">
+        <link rel="stylesheet" href="/assets/media-photo-queue.css?v=3">
         <link rel="stylesheet" href="/assets/builder-canvas-inspect.css">
         <template data-media-inspection>
             <button class="inspect-open" type="button" aria-haspopup="dialog">

@@ -74,7 +74,7 @@ async function readable(page){
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
         const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
         const lum=c=>{const n=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
-        return [...document.querySelectorAll('.site-store-settings h1,.site-store-settings input,.site-store-settings label,.site-store-settings button,#store-save-status,[data-store-settings-feedback]:not([hidden])')].map(el=>{const b=bg(el),a=lum(b),c=lum(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(a,c)+.05)/(Math.min(a,c)+.05)};});
+        return [...document.querySelectorAll('.site-store-settings h1,.site-store-settings input,.site-store-settings label,.site-store-settings button,[data-stock-preview] h2,[data-stock-preview] p,[data-stock-preview] dt,[data-stock-preview] dd,#store-save-status,[data-store-settings-feedback]:not([hidden])')].map(el=>{const b=bg(el),a=lum(b),c=lum(blend(rgb(getComputedStyle(el).color),b));return {text:el.textContent,ratio:(Math.max(a,c)+.05)/(Math.min(a,c)+.05)};});
     });
     for(const value of ratios)assert.ok(value.ratio>=4.5,JSON.stringify(value));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -83,6 +83,34 @@ async function readable(page){
 const unsaved='You have an unsaved threshold. Choose Save settings when ready.';
 async function paused(page){await page.waitForSelector('[data-store-settings][data-save-paused=true]');assert.equal(await page.getByRole('button',{name:'Save settings',exact:true}).isDisabled(),true);assert.equal(await page.locator('[data-store-settings-recovery]').isVisible(),true);}
 async function posts(e,n){await until(()=>e.controls.posts.length===n,'Expected '+n+' save requests');}
+
+for(const outcome of ['saved','paused','paused-while-editing'])test('Store settings preserves pending keyboard focus and intentional recovery: '+outcome,{timeout:30000},async t=>{
+    const e=await environment(t,{width:390,theme:'dark'});let release;e.controls.hold=new Promise(r=>release=r);
+    if(outcome!=='saved')e.controls.mode='lost';
+    try{
+        await e.field.fill('5');
+        await e.save.press('Enter');await posts(e,1);
+        assert.equal(await e.save.isDisabled(),true);
+        assert.equal(await e.save.evaluate(el=>el===document.activeElement),true,'Pending Save retains focus');
+        assert.equal(await e.save.getAttribute('aria-disabled'),'true');
+        assert.ok(await e.save.evaluate(el=>getComputedStyle(el).outlineStyle!=='none'));
+        await e.page.keyboard.press('Enter');
+        await e.page.locator('[data-store-settings-form]').evaluate(form=>form.requestSubmit());
+        assert.equal(e.controls.posts.length,1);
+        if(outcome==='paused-while-editing')await e.field.focus();
+    }finally{release();}
+    if(outcome==='saved'){
+        await e.saved();assert.equal(await e.save.isDisabled(),false);
+        assert.equal(await e.save.evaluate(el=>el===document.activeElement),true);
+    }else{
+        await paused(e.page);
+        const expected=outcome==='paused-while-editing'?e.field:e.page.locator('[data-store-settings-recovery] a');
+        assert.equal(await expected.evaluate(el=>el===document.activeElement),true,'Recovery follows only the Save control, not a later edit');
+        await e.page.locator('[data-store-settings-form]').evaluate(form=>form.requestSubmit());
+        assert.equal(e.controls.posts.length,1);
+    }
+    assert.equal(e.controls.posts.length,1);
+});
 function privateState(state){assert.equal(state.website_store_products.length,1);assert.equal(state.website_store_variants[0].stock_quantity,3);assert.equal(state.website_store_checkout_drafts.length,0);assert.equal(state.jobs,0);assert.deepEqual(state.published,['.','..']);}
 for(const [width,theme] of [[360,'light'],[1440,'dark']])test(`Store settings explicit save and stock labels at ${width}px ${theme}`,{timeout:30000},async t=>{
     const e=await environment(t,{width,theme});const token=await e.page.evaluate(()=>window.settingsDocumentToken=crypto.randomUUID());
@@ -143,4 +171,61 @@ for(const options of [{javascript:false,width:320,theme:'dark',textScale:2},{enh
 });
 test('Forced colors retain a named input and visible large keyboard action',{timeout:30000},async t=>{
     const e=await environment(t,{width:390});await e.page.emulateMedia({forcedColors:'active'});await e.field.focus();assert.notEqual(await e.field.evaluate(el=>getComputedStyle(el).outlineStyle),'none');await e.save.focus();assert.notEqual(await e.save.evaluate(el=>getComputedStyle(el).outlineStyle),'none');assert.equal(await e.save.evaluate(el=>el.getBoundingClientRect().height>=44),true);
+});
+
+test('Illustrative stock labels follow the entered threshold without changing products or saving', {timeout:30000}, async t=>{
+    const e=await environment(t,{width:320,theme:'dark',textScale:2});
+    const preview=e.page.getByRole('region',{name:'Preview stock labels'});
+    const labels=()=>preview.locator('[data-stock-preview-label]').allTextContents();
+    const expected=async(value,values)=>{
+        await e.field.fill(value);
+        assert.deepEqual(await labels(),values);
+        assert.equal(e.controls.posts.length,0);
+        assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    };
+    assert.match(await preview.innerText(),/Illustrative.*not.*products/);
+    await readable(e.page);
+    await expected('0',['Out of stock','Available','Available']);
+    await expected('3',['Out of stock','Low stock','Available']);
+    await expected('10',['Out of stock','Low stock','Low stock']);
+    await expected('0003',['Out of stock','Low stock','Available']);
+    await expected('2147483647',['Out of stock','Low stock','Low stock']);
+    await e.field.fill('2147483648');
+    assert.equal(await preview.locator('[data-stock-preview-examples]').isVisible(),false);
+    assert.match(await preview.getByRole('status').innerText(),/Enter a whole number/);
+    await e.field.fill('');
+    assert.equal(await preview.locator('[data-stock-preview-examples]').isVisible(),false);
+    await expected('2',['Out of stock','Available','Available']);
+    await e.field.fill('3');
+    await e.save.click();await e.saved();
+    assert.equal(e.controls.posts.length,1);privateState(e.controls.posts[0].state);
+    await e.page.goto(origin+'/services/10/store/products/1/variants');
+    assert.equal(await e.page.getByRole('listitem').getByText('Low stock',{exact:true}).isVisible(),true);
+});
+
+test('Native settings show honest rendered examples and refresh only after saving', {timeout:30000}, async t=>{
+    const e=await environment(t,{javascript:false,width:320,theme:'dark',textScale:2});
+    const preview=e.page.getByRole('region',{name:'Preview stock labels'});
+    assert.match(await preview.innerText(),/after saving and reloading/);
+    const labels=()=>preview.locator('[data-stock-preview-label]').allTextContents();
+    assert.deepEqual(await labels(),['Out of stock','Available','Available']);
+    await e.field.fill('3');
+    assert.deepEqual(await labels(),['Out of stock','Available','Available']);
+    assert.equal(e.controls.posts.length,0);
+    await e.save.click();await until(async()=>await e.page.locator('[name=revision]').inputValue()==='1');
+    assert.deepEqual(await labels(),['Out of stock','Low stock','Available']);
+    assert.equal(e.controls.posts.length,1);privateState(e.controls.posts[0].state);
+});
+
+test('A paused receipt keeps the illustrative preview distinct from saved settings', {timeout:30000}, async t=>{
+    const e=await environment(t,{width:1440,theme:'light'});
+    const preview=e.page.getByRole('region',{name:'Preview stock labels'});
+    e.controls.mode='lost';await e.field.fill('0003');await e.save.click();await paused(e.page);
+    assert.match(await preview.innerText(),/Compare fresh settings before saving/);
+    assert.deepEqual(await preview.locator('[data-stock-preview-label]').allTextContents(),['Out of stock','Low stock','Available']);
+    await e.field.fill('10');
+    assert.deepEqual(await preview.locator('[data-stock-preview-label]').allTextContents(),['Out of stock','Low stock','Low stock']);
+    assert.equal(e.controls.posts.length,1);
+    assert.equal(await e.field.inputValue(),'10');privateState(e.controls.posts[0].state);
+    await readable(e.page);
 });

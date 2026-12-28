@@ -132,6 +132,96 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         assert.deepEqual(writes(), []);
     });
 
+    test('Canvas image library waits for the actual current photo rather than showing an incomplete preview', {timeout:30000}, async t=>{
+        const {page,stack,writes,browse,picker,choose}=await setup(t,[hero],320);
+        const before=await stack();
+        await browse();
+        await choose(asset.original_name);
+        const preview=picker.locator('.media-preview img');
+        const dimensions=picker.locator('[data-media-size]');
+        await preview.waitFor({state:'visible'});
+        await preview.evaluate(image=>image.decode());
+        assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,sample);
+        let arrived,release;
+        const started=new Promise(resolve=>arrived=resolve);
+        const hold=new Promise(resolve=>release=resolve);
+        await page.route(url=>url.pathname===cabin,async route=>{arrived();await hold;await route.fallback();});
+        try {
+            await choose('Illustrations');
+            await choose('Forest cabin');
+            await started;
+            assert.equal(await preview.getAttribute('src'),cabin);
+            assert.equal(await preview.evaluate(image=>image.complete),false);
+            assert.equal(await preview.isHidden(),true,'Do not show an incomplete or previous preview while the latest selection is loading.');
+            assert.match(await dimensions.innerText(),/Loading preview/);
+        }finally{release();}
+        await preview.waitFor({state:'visible'});
+        assert.ok(await preview.evaluate(image=>image.complete&&image.naturalWidth>0));
+        assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,cabin);
+        assert.match(await picker.locator('[data-media-name]').innerText(),/Forest cabin/);
+        assert.match(await dimensions.innerText(),/px/);
+        await choose('Cancel');
+        assert.deepEqual(await stack(),before);
+        assert.deepEqual(writes(),[]);
+    });
+
+    test('Canvas image library keeps a newer ready photo when an earlier preview fails, and recovers a current error', {timeout:30000}, async t=>{
+        const {page,stack,writes,browse,picker,choose}=await setup(t,[hero],390);
+        const before=await stack();
+        await browse();
+        const unavailable='/assets/builder-demos/table-hero.webp';
+        // A tile and its preview may share the browser's decoded image or
+        // pending HTTP request. Hold the actual first requests before the
+        // grid exists, rather than expecting a second fetch after tile decode.
+        const holdFailure=async path=>{
+            let arrived,release,settled;
+            const started=new Promise(resolve=>arrived=resolve);
+            const hold=new Promise(resolve=>release=resolve);
+            const finished=new Promise(resolve=>settled=resolve);
+            await page.route(url=>url.pathname===path,async route=>{
+                arrived();await hold;
+                try {await route.fulfill({status:404,body:'Photo unavailable'});}
+                catch { /* The browser may cancel the stale request. */ }
+                finally {settled();}
+            });
+            return {started,release,finished};
+        };
+        const stale=await holdFailure(cabin);
+        const current=await holdFailure(unavailable);
+        const preview=picker.locator('.media-preview img');
+        const dimensions=picker.locator('[data-media-size]');
+        try{
+            await choose('Illustrations');
+            await choose('Forest cabin');
+            await stale.started;
+            assert.equal(await preview.getAttribute('src'),cabin);
+            assert.equal(await preview.evaluate(image=>image.complete),false);
+            assert.equal(await preview.isHidden(),true);
+            await choose('Planning desk');
+            await preview.waitFor({state:'visible'});
+            assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,desk);
+            stale.release();
+            await stale.finished;
+            assert.equal(await preview.isVisible(),true);
+            assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,desk);
+            assert.match(await dimensions.innerText(),/px/);
+            await choose('Dining room');
+            await current.started;
+            assert.equal(await preview.getAttribute('src'),unavailable);
+            assert.equal(await preview.isHidden(),true);
+            current.release();
+            await current.finished;
+            await dimensions.filter({hasText:'Preview unavailable'}).waitFor();
+            assert.equal(await preview.isHidden(),true);
+            await choose('Planning desk');
+            await preview.waitFor({state:'visible'});
+            assert.equal(new URL(await preview.evaluate(image=>image.currentSrc)).pathname,desk);
+        }finally{stale.release();current.release();}
+        await choose('Cancel');
+        assert.deepEqual(await stack(),before);
+        assert.deepEqual(writes(),[]);
+    });
+
     test('Gallery upload stops at a wrong-site receipt and retains only confirmed photos for explicit placement', async t => {
         const gallery = {type: 'gallery', heading: 'Workshops', items: [studio]};
         const {page, call, stack, ready, writes, browse, picker, choose} = await setup(t, [gallery], 390);
@@ -187,17 +277,27 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         });
         await browse('Add photos', true);
         await picker.locator('input[type=file]').setInputFiles([file, file]);
-        await choose('Upload 2 photos');
-        await picker.locator('.queue-row').last().scrollIntoViewIfNeeded();
         const stop = button(picker, 'Stop after this photo');
-        assert.ok(await stop.evaluate(el => {
-            const bounds = el.getBoundingClientRect();
-            return bounds.top >= 0 && document.elementFromPoint(bounds.x + 8, bounds.y + 8) === el;
-        }));
-        await choose('Stop after this photo');
-        finish();
+        try {
+            await choose('Upload 2 photos');
+            await stop.waitFor();
+            assert.equal(await stop.evaluate(el=>document.activeElement===el),true,'Keyboard upload hands focus to the actionable Stop control.');
+            await picker.locator('.queue-row').last().scrollIntoViewIfNeeded();
+            assert.ok(await stop.evaluate(el => {
+                const bounds = el.getBoundingClientRect();
+                return bounds.top >= 0 && document.elementFromPoint(bounds.x + 8, bounds.y + 8) === el;
+            }));
+            await page.keyboard.press('Enter');
+            assert.equal(await stop.evaluate(el=>document.activeElement===el),true);
+            assert.equal(await stop.getAttribute('aria-disabled'),'true');
+            assert.equal(await stop.isDisabled(),true);
+            await page.keyboard.press('Enter');
+            assert.equal(sent,1);
+        } finally {finish();}
+
         await picker.locator('.queue-notice').filter({hasText: 'Paused.'}).waitFor();
         assert.equal(sent, 1);
+        assert.equal(await button(picker,'Upload 1 photo').evaluate(el=>document.activeElement===el),true);
         await choose('Upload 1 photo');
         await button(picker, 'Add 1 photo').waitFor();
         assert.equal(sent, 2);
@@ -414,5 +514,44 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         await ready();
         assert.deepEqual(await stack(), after);
         assert.deepEqual(writes(), []);
+    });
+
+    for (const moved of [false, true]) test('Gallery upload retains meaningful focus across pause and receipt, moved=' + moved, async t => {
+        const {page, call, stack, writes, browse, picker, choose} = await setup(t, [{type:'gallery',heading:'Workshops',items:[studio]}], 320);
+        const before = await stack(), {bytes} = await call({photo:true});
+        const file = {name:asset.original_name,mimeType:'image/png',buffer:bytes};
+        let first, second;
+        const gates = [new Promise(resolve=>first=resolve),new Promise(resolve=>second=resolve)];
+        t.after(()=>{first();second();});
+        let sent=0;
+        await page.route(endpoint,async route=>{
+            if(route.request().method()!=='POST')return route.fallback();
+            const i=sent++;assert.ok(i<gates.length);
+            await gates[i];return route.fulfill({json:{service:10,asset,reused:true}});
+        });
+        await browse('Add photos',true);
+        await picker.locator('input[type=file]').setInputFiles([file,file]);
+        await choose('Upload 2 photos');
+        const stop=button(picker,'Stop after this photo'),apply=picker.locator('[data-media-apply]');
+        assert.ok(await stop.evaluate(el=>el===document.activeElement));
+        assert.equal(await apply.isDisabled(),true);
+        await page.keyboard.press('Enter');
+        assert.ok(await stop.evaluate(el=>el===document.activeElement&&!el.disabled&&el.getAttribute('aria-disabled')==='true'));
+        const pending=await picker.locator('.queue-notice').innerText();
+        await page.keyboard.press('Enter');assert.equal(await picker.locator('.queue-notice').innerText(),pending);
+        assert.equal(sent,1);
+        const cancel=picker.locator('[data-media-cancel]');
+        if(moved)await cancel.focus();
+        first();await picker.locator('.queue-notice').filter({hasText:'Paused.'}).waitFor();
+        assert.equal(sent,1);
+        assert.ok(await (moved?cancel:apply).evaluate(el=>el===document.activeElement));
+        await choose('Upload 1 photo');
+        assert.ok(await stop.evaluate(el=>el===document.activeElement&&!el.disabled&&el.getAttribute('aria-disabled')===null));
+        if(moved)await cancel.focus();
+        second();await button(picker,'Add 1 photo').waitFor();
+        assert.ok(await (moved?cancel:apply).evaluate(el=>el===document.activeElement));
+        assert.equal(sent,2);assert.equal(await picker.locator('.gallery-choice').count(),1);
+        await page.keyboard.press('Escape');await picker.waitFor({state:'hidden'});
+        assert.deepEqual(await stack(),before);assert.deepEqual(writes(),[]);
     });
 }

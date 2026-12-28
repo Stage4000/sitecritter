@@ -33,6 +33,30 @@ return [
             ob_end_clean();
         }
     },
+    'Unsupported editable block reports only its eligible route and one-based original position' => static function (): void {
+        $home = ['sections'=>[['type'=>'content','heading'=>'Home']]];
+        $contact = ['sections'=>[
+            ['type'=>'features','heading'=>'First','items'=>['One']],
+            ['type'=>'content','heading'=>'Second'],
+            ['type'=>'form','heading'=>'PRIVATE FORM BODY','enabled'=>true],
+        ]];
+        $pages = [
+            ['route'=>'/','title'=>'Home','seo_title'=>'','seo_description'=>'','schema'=>json_encode($home, JSON_THROW_ON_ERROR)],
+            ['route'=>'/contact','title'=>'Contact','seo_title'=>'','seo_description'=>'','schema'=>json_encode($contact, JSON_THROW_ON_ERROR)],
+        ];
+        try {
+            App\Services\BuilderProjectDraftProjection::project([
+                'website'=>20,'site'=>['name'=>'Synthetic archive','accent'=>'#345678','footer_text'=>'','seo_title'=>'','seo_description'=>''],
+                'pages'=>$pages,'report'=>['pages'=>[],'protected_pages'=>1,'unavailable_pages'=>0,'eligible_homepage'=>true],
+            ], static fn (string $path): array => throw new RuntimeException('No picture should be read.'));
+        } catch (App\Services\BuilderProjectUnsupportedBlock $block) {
+            test_assert_same('/contact', $block->route);
+            test_assert_same(3, $block->blockPosition);
+            test_assert_true(!str_contains($block->getMessage(),'PRIVATE FORM BODY'));
+            return;
+        }
+        throw new RuntimeException('Expected unsupported block refusal.');
+    },
     'Native Features archive keeps list positions and refuses altered or unsupported fields' => static function (): void {
         $style=['layout'=>'split','tone'=>'tint','spacing'=>'roomy','animation'=>'rise'];
         $features=['type'=>'features','heading'=>'Trail highlights','style'=>$style,'items'=>['River crossing','Marked trail','River crossing']];

@@ -138,11 +138,11 @@ export function mediaGrid(panel, source, {pick, selected, toggle, chooseSource})
         debounce = setTimeout(() => read(focus), delay);
     }
 
-    function clear() {
+    function clear(focus = true) {
         input.value = '';
         cursors = [null];
         browse();
-        input.focus();
+        if (focus) input.focus();
     }
 
     input.addEventListener('input', () => {
@@ -182,10 +182,10 @@ export function mediaGrid(panel, source, {pick, selected, toggle, chooseSource})
     });
     next.addEventListener('click', () => { cursors.push(nextBefore); browse(true); });
     previous.addEventListener('click', () => { cursors.pop(); browse(true); });
-    return {cancel, paint, show(isArt) {
+    return {cancel, paint, show(isArt, focus = true) {
         art = isArt;
         input.placeholder = art ? 'Find artwork' : 'Find images';
         input.setAttribute('aria-description', 'Search by name or description');
-        clear();
+        clear(focus);
     }};
 }

@@ -39,13 +39,15 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.pathname==='/assets/store-estimates.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-estimates.css',import.meta.url))});
         if(url.pathname==='/assets/store-variant-batch.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-variant-batch.css',import.meta.url))});
         if(url.pathname==='/assets/forum-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-publication.css',import.meta.url))});
+        if(url.pathname==='/assets/store-quote-options.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-quote-options.css',import.meta.url))});
         if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
         if(url.pathname==='/assets/media-descriptions.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-descriptions.css',import.meta.url))});
         if(url.pathname==='/assets/site-connection.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/site-connection.css',import.meta.url))});
         if(url.pathname==='/assets/article-body.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/article-body.css',import.meta.url))});
+        if(url.pathname==='/assets/member-downloads.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/member-downloads.css',import.meta.url))});
         if(url.pathname==='/assets/paid-member-workspace.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/paid-member-workspace.css',import.meta.url))});
         if(url.pathname==='/assets/builder-sections.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/builder-sections.css',import.meta.url))});
-        if(['/assets/block-studio.css','/assets/media-library.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        if(['/assets/website-directory.css', '/assets/saved-page-preview.css', '/assets/block-studio.css','/assets/media-library.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         if(['/assets/scenes/sitecritter-builder-scene-v1-640.webp','/assets/scenes/sitecritter-media-scene-v1-640.webp','/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         if(url.pathname==='/'+entry.file)return route.fulfill({contentType:'text/html',body:html});
         // Module scripts are deliberately unavailable in this appearance-only

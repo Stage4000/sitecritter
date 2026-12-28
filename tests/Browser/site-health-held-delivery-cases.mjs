@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -48,5 +49,62 @@ for (const width of [390, 1280]) {
         await manual.press('Enter');
         assert.equal(await health.getByRole('link',{name:'open in a new tab'}).getAttribute('href'),'https://custom.example.test/');
         assert.equal(requests, 2);
+    });
+}
+
+for (const javaScriptEnabled of [false, true]) {
+    test(`Failed website setup at 320px preserves tools and refreshes without a new order (JS ${javaScriptEnabled})`, async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width: 320, height: 800 }, javaScriptEnabled });
+        const fixture = fileURLToPath(new URL('./custom-website-operations-fixture.php', import.meta.url));
+        const css = [process.env.FORMS_BOOTSTRAP_CSS, new URL('../../public/assets/app.css', import.meta.url),
+            new URL('../../public/assets/panel-product.css', import.meta.url)].map(file => readFileSync(file, 'utf8')).join('\n');
+        const visits = [];
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'clipboard', { value: {
+                writeText: async () => { throw new Error('Clipboard unavailable'); },
+            } });
+        });
+        await page.route('**/*', async route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            assert.equal(request.method(), 'GET');
+            assert.equal(url.origin, 'https://health.example.test');
+            if (url.pathname === '/assets/website-setup-recovery.js') {
+                return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/website-setup-recovery.js', import.meta.url)) });
+            }
+            if (url.pathname.startsWith('/assets/')) return route.fulfill({ status: 404 });
+            visits.push(url.pathname + url.search);
+            const mode = visits.length === 1 ? 'failed-setup' : 'owner';
+            const result = spawnSync(process.env.PHP_BINARY || 'php', [fixture, mode], { encoding: 'utf8' });
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(result.stderr, '');
+            await route.fulfill({ contentType: 'text/html',
+                body: `<!doctype html><html lang="en"><style>${css}</style><main>${result.stdout}</main></html>` });
+        });
+        await page.goto('https://health.example.test/services/51#website');
+        const website = page.locator('#website');
+        await website.getByText('Support message', { exact: true }).press('Enter');
+        const message = website.getByLabel('Message for support');
+        assert.equal(await message.inputValue(), 'Please check website service #51. Setup could not finish. What should I do next?');
+        assert.ok(await message.evaluate(el => el.readOnly && !el.form && !el.name));
+        const copy = website.getByRole('button', {name: 'Copy message'});
+        assert.equal(await copy.isVisible(), javaScriptEnabled);
+        if (javaScriptEnabled) {
+            await copy.press('Space');
+            await website.getByText(/Copy unavailable/).waitFor();
+            assert.ok(await message.evaluate(el => document.activeElement === el && !el.selectionStart && el.selectionEnd === el.value.length));
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(await page.locator('#site-dns-nameservers').count(), 0);
+        const input = page.locator('#attach-domain-name');
+        assert.equal(await input.isVisible(), false);
+        await page.getByText('Show domain tools', {exact: true}).press('Enter');
+        assert.equal(await input.isVisible(), true);
+        await website.getByRole('link', {name: 'Check status'}).press('Enter');
+        await website.getByText('Your hosting service is active', {exact: true}).waitFor();
+        assert.equal(await message.count(), 0);
+        assert.deepEqual(visits, ['/services/51', '/services/51']);
     });
 }
