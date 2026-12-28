@@ -19,15 +19,22 @@
                 <?php endif; ?>
             <?php else: ?>
                 <h2 id="dashboard-next-heading">Start your website</h2>
-                <p><?php if (!empty($websiteGuide->builder) && !empty($websiteGuide->existing)): ?>
-                    Compare plans for building a new website or hosting one you already own.
-                <?php elseif (!empty($websiteGuide->builder)): ?>
-                    Choose a plan with Builder to design a new website.
-                <?php elseif (!empty($websiteGuide->existing)): ?>
-                    Review hosting options for a website you already own.
-                <?php else: ?>
-                    Check which plans are available for your account.
-                <?php endif; ?> You can review the price before you order.</p>
+                <?php if ($directOwner && !empty($websiteGuide->builder)) require dirname(__DIR__, 2) . '/public/partials/kept-design.php'; ?>
+                <p>
+                    <span class="welcome-plan"><?php if (!empty($websiteGuide->builder) && !empty($websiteGuide->existing)): ?>
+                        Compare plans for building a new website or hosting one you already own.
+                    <?php elseif (!empty($websiteGuide->builder)): ?>
+                        Choose a plan with Builder to design a new website.
+                    <?php elseif (!empty($websiteGuide->existing)): ?>
+                        Review hosting options for a website you already own.
+                    <?php else: ?>
+                        Check which plans are available for your account.
+                    <?php endif; ?></span>
+                    <?php if ($directOwner && !empty($websiteGuide->builder)): ?>
+                        <span class="welcome-layout">Choose a plan with Builder to use this layout.</span>
+                    <?php endif; ?>
+                    You can review the price before you order.
+                </p>
             <?php endif; ?>
         </div>
         <?php if ($websiteUnavailable): ?>
@@ -41,6 +48,29 @@
                  sizes="(min-width: 64rem) 24rem, calc(100vw - 4rem)" width="1536" height="1024" alt="" decoding="async">
         </figure>
     </section>
+    <?php if ($directOwner && !$websiteUnavailable): ?>
+    <script>
+    (() => {
+        const welcome = document.currentScript.previousElementSibling;
+        const plans = welcome.querySelector('a[href="/catalog"]');
+        const sample = welcome.querySelector('[data-design-memory]');
+        if (sample) {
+            sample.querySelector('[data-forget]').addEventListener('click', () => plans.focus());
+            sample.addEventListener('change', () => {
+                if (sample.hidden) plans.focus();
+            });
+        }
+
+        // Carry only a direct catalog navigation hint. The catalog checks availability again.
+        const prefix = location.origin + '/catalog?plan=';
+        if (!document.referrer.startsWith(prefix)) return;
+        const id = document.referrer.slice(prefix.length);
+        if (!/^[1-9][0-9]{0,18}$/.test(id)) return;
+        plans.href = '/catalog?plan=' + id + '#plan-' + id;
+        plans.textContent = 'Return to plan';
+    })();
+    </script>
+    <?php endif; ?>
     <section class="dashboard-guide" id="first-website-guide" aria-labelledby="services">
         <h2 id="services" tabindex="-1"><?= $websiteUnavailable ? 'Finding your services' : 'How to get online' ?></h2>
         <div class="dashboard-guide-steps">
