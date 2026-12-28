@@ -18,8 +18,8 @@ after(async () => { await browser?.close(); });
 
 // Exercise real GET handlers, authorization and layouts against query-only SQLite.
 // Neither application documents nor assets can fall through to the network.
-function documentFor(url, paged, resolved, offsiteMode = null) {
-    const key = [paged, resolved, offsiteMode, url.pathname, url.search].join('|');
+function documentFor(url, paged, resolved, offsiteMode = null, history = false) {
+    const key = [history, paged, resolved, offsiteMode, url.pathname, url.search].join('|');
     if (!documents.has(key)) {
         const source = url.pathname === '/admin/mail/failed-mailboxes' ? `
             require 'tests/bootstrap.php';
@@ -38,14 +38,14 @@ function documentFor(url, paged, resolved, offsiteMode = null) {
         ` : `
             require 'tests/bootstrap.php';
             require 'tests/Support/AdminServiceReviewFixture.php';
-            $fixture = admin_service_review_fixture($argv[3] === 'true', $argv[4] === 'true');
+            $fixture = admin_service_review_fixture($argv[3] === 'true', $argv[4] === 'true', $argv[5] === 'true');
             parse_str($argv[2], $query);
             [$status, $headers, $body] = $fixture->dispatch('GET', $argv[1], query: $query);
             echo json_encode(compact('status', 'headers', 'body'), JSON_THROW_ON_ERROR);
         `;
         const args = offsiteMode && url.pathname === '/admin/services/11'
             ? ['tests/Browser/OffsiteReviewGeometryFixture.php', offsiteMode]
-            : ['-r', source, url.pathname, url.search.slice(1), String(paged), String(resolved)];
+            : ['-r', source, url.pathname, url.search.slice(1), String(paged), String(resolved), String(history)];
         const result = spawnSync(process.env.PHP_BINARY || 'php', args,
             {cwd: root, encoding: 'utf8'});
         assert.equal(result.status, 0, result.stderr);
@@ -58,7 +58,7 @@ function documentFor(url, paged, resolved, offsiteMode = null) {
     return documents.get(key);
 }
 
-async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', paged = false, forced = false, offsiteMode = null} = {}) {
+async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', paged = false, forced = false, offsiteMode = null, history = false} = {}) {
     const context = await browser.newContext({
         viewport: {width, height: 900}, javaScriptEnabled: scripts, colorScheme: theme,
         reducedMotion: 'reduce', forcedColors: forced ? 'active' : 'none', serviceWorkers: 'block',
@@ -75,7 +75,7 @@ async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark
             }
             if (url.origin === origin && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (url.origin === origin && (url.pathname === '/admin/mail/failed-mailboxes' || /^\/admin\/(services|customers)(?:\/[1-9]\d*)?$/.test(url.pathname))) {
-                const {status, headers, body} = documentFor(url, paged, resolved, offsiteMode);
+                const {status, headers, body} = documentFor(url, paged, resolved, offsiteMode, history);
                 return route.fulfill({status, headers: {'content-type': 'text/html', ...headers}, body});
             }
             const asset = localUiResponse(assets, origin, url, request.resourceType());
@@ -429,3 +429,38 @@ for(const [width,scale,theme,scripts] of [[320,2,'dark',false],[390,2,'light',tr
   }
  }
 });
+
+for (const [width, scale, scripts] of [[320, 2, false], [390, 1, true], [768, 2, true], [1440, 1, false]]) {
+    test('Service history keeps failures in view at ' + width + 'px, scripts ' + scripts, async t => {
+        const {page} = await session(t, {width, scale, scripts, history: true});
+        await page.goto(origin + '/admin/services?q=11');
+        await follow(page, page.locator('#service-details-11'), '/admin/services/11');
+        const failure = page.getByRole('link', {name: '1 failed step'});
+        assert.equal(await failure.getAttribute('href'), '#service-step-7');
+        assert.ok(await page.locator('#service-step-7').isVisible());
+        assert.ok(await page.getByText('Website setup paused.', {exact: true}).isVisible());
+        assert.equal(await page.getByText('PRIVATE_WORKER_DETAIL').count(), 0);
+        for (const [kind, count, total, item] of [
+            ['events', 5, 8, page.getByText('Saved revision 3', {exact:true})],
+            ['steps', 6, 9, page.getByRole('link', {name: 'Review provisioning job #38', includeHidden: true})],
+        ]) {
+            const more = page.locator('.service-more').filter({hasText:'View more ' + kind});
+            const toggle = more.locator('summary');
+            assert.match(await toggle.innerText(), new RegExp('3 of\\s+' + total + ' shown'));
+            assert.equal(await more.locator('.border').count(), count);
+            assert.equal(await item.count(), 1);
+            assert.ok(await item.isHidden());
+            assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().height >= 44));
+            await toggle.focus();
+            await page.keyboard.press('Enter');
+            assert.ok(await item.isVisible());
+            assert.match(await toggle.innerText(), /Show fewer/);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            await page.keyboard.press('Space');
+            assert.ok(await item.isHidden());
+            assert.ok(await toggle.evaluate(el => el === document.activeElement));
+        }
+        await follow(page, failure, '/admin/services/11#service-step-7');
+        assert.ok(await page.locator(':target').isVisible());
+    });
+}

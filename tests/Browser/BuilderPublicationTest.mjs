@@ -69,7 +69,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await scenario.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/media-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
-  if(url.origin==='https://platform.example.test'&&['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
+  if(url.origin==='https://platform.example.test'&&['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-site-icon.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
    return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   }
   if(url.origin==='https://platform.example.test'&&(url.pathname.startsWith('/assets/scenes/')||url.pathname==='/assets/sitecritter-guide-mascot.webp'))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
@@ -262,12 +262,19 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  };
  await openRestore();
  const restoreButton=page.getByRole('button',{name:'Restore selected redirect draft',exact:true});
+ const restoreTarget=new URL(await restoreButton.getAttribute('formaction'),page.url()).hash;
+ assert.ok(restoreTarget,'The restore form should return to its review instructions.');
  await submit(restoreButton,true);
  assert.equal(results.at(-1).status,409);
  assert.equal(results.at(-1).revision,beforeRestore.revision);
  assert.equal(await restoreRules.inputValue(),'/unsaved-restore-example -> /');
  assert.equal(await omittedContact.isChecked(),false);
  assert.match(await page.getByRole('alert').innerText(),/Confirm that you want to replace/);
+ // On a rejected native POST, the revision is unchanged. The browser
+ // can move focus to the fragment after the alert becomes readable.
+ // Confirm that handoff before the keyboard reopens the disclosure.
+ await page.waitForURL(url=>url.hash===restoreTarget);
+ await page.locator(restoreTarget+':focus').waitFor({state:'visible'});
  await openRestore();
  await page.getByRole('checkbox',{name:'Replace my current redirect draft and page exclusions.'}).check();
  await submit(restoreButton,true);await page.getByRole('status').waitFor();await openRedirects();

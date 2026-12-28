@@ -49,6 +49,7 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                 <button type="button" data-site-header class="studio-button" aria-haspopup="dialog">Header &amp; menu</button>
                 <button type="button" data-site-footer class="studio-button" aria-haspopup="dialog">Site footer</button>
                 <button type="button" data-site-styles class="studio-button" aria-haspopup="dialog">Site styles</button>
+                <button type="button" data-site-icon class="studio-button" aria-haspopup="dialog">Site icon</button>
                 <?php if ($canvasHasHistory): ?>
                     <button type="button" data-history-open class="studio-button" aria-haspopup="dialog">Page history</button>
                 <?php endif; ?>

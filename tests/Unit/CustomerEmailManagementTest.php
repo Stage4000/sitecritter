@@ -46,6 +46,21 @@ return [
                 test_assert_true(str_contains($forwarderSection, 'role="status"'));
                 test_assert_true(str_contains($forwarderSection, 'Saved &lt;fixture&gt;.'));
                 test_assert_same(1, substr_count($s, 'Saved &lt;fixture&gt;.'));
+                $previous = $_SESSION ?? [];
+                $_SESSION = [\App\Services\CustomerSupportGrants::SESSION_KEY => ['synthetic' => true]];
+                ob_start();
+                try {
+                    require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
+                    $assisted = (string) ob_get_contents();
+                } finally {
+                    ob_end_clean();
+                    $_SESSION = $previous;
+                }
+                test_assert_true(str_contains($assisted, 'mail1@mail.example.invalid'));
+                test_assert_true(str_contains($assisted, 'demo@example.invalid'));
+                test_assert_true(str_contains($assisted, 'sign in directly'));
+                test_assert_true(!str_contains($assisted, 'method="post"'));
+                test_assert_true(!str_contains($assisted, 'type="password"'));
             }
             if ($expectsMailbox) {
                 test_assert_same($index === 3, str_contains($s, '1024 MB (fixed)'));

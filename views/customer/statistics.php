@@ -82,6 +82,9 @@ $maximum = max([0, ...array_map(static fn (array $day): int => (int) ($day['view
 
 $complete = in_array($state, ['ready', 'stale'], true);
 $peak = $complete ? $period->busiestDay($report['daily'], $report['views']) : null;
+$weekdayViews = $complete ? $period->weekdayViews($report['daily'], $report['views']) : [];
+$previousWeekdays = $weekdayViews !== [] && $canPairDays
+    ? $period->weekdayViews($previousDaily, $report['previousViews'], true) : [];
 $inspectDays = !$blankChart && $daysWithData > 0 && $selectedDays > 1;
 $lastUpdate = \App\Support\SavedTimestamp::parse($report['updated']);
 // Decorative trends duplicate verified daily values only. Do not interpolate missing days.
@@ -196,7 +199,9 @@ require __DIR__ . '/partials/statistics-style.php';
                 <?php [$tableQuery, $tableAnchor] = match ($statisticsSourceRangeTable ?? null) {
                     'previous' => ['&table=previous', 'statistics-previous-daily'],
                     'paired' => ['&table=paired', 'statistics-paired-days'],
-                    default => ['', 'statistics-traffic-table'],
+                    default => str_starts_with($statisticsSourceRangeTable ?? '', 'weekday-')
+                        ? ['&table=' . $statisticsSourceRangeTable, 'statistics-' . $statisticsSourceRangeTable]
+                        : ['', 'statistics-traffic-table'],
                 }; ?>
                 <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($statisticsSourceRangeQuery . $tableQuery) ?>#<?= e($tableAnchor) ?>">Back to the original date range</a>
             <?php endif; ?>
@@ -269,6 +274,11 @@ require __DIR__ . '/partials/statistics-style.php';
             <p>The saved source did not supply visitor estimates for every selected day. Page views are still available.</p>
         <?php elseif ($daysWithVisitorEstimates !== []): ?>
             <p>Estimates add up each day’s visitors. Someone returning on another day may count again.</p>
+        <?php endif; ?>
+        <?php if ($weekdayViews !== []): ?>
+            <a href="#statistics-weekdays">Compare days of the week</a>
+        <?php elseif (str_starts_with($statisticsOpenTable ?? '', 'weekday-')): ?>
+            <p id="statistics-<?= e($statisticsOpenTable) ?>" tabindex="-1">Weekday averages need at least two verified dates for every day of the week and a complete report.</p>
         <?php endif; ?>
         <?php if ($daysWithVisitorEstimates !== []): ?>
             <a href="#statistics-estimated-visitors">See the daily visitor chart</a>
@@ -517,6 +527,9 @@ require __DIR__ . '/partials/statistics-style.php';
                     </dl>
                     <p>These counts add up to the selected period’s saved page views. Unassigned views do not reveal the page or the visitor.</p>
                 </details>
+            <?php endif; ?>
+            <?php if ($weekdayViews !== []): ?>
+                <?php require __DIR__ . '/partials/statistics-weekdays.php'; ?>
             <?php endif; ?>
             <?php if ($daysWithVisitorEstimates !== []): ?>
                 <section class="stats-card stats-estimate-card" id="statistics-estimated-visitors" tabindex="-1" aria-labelledby="statistics-estimated-visitors-title">

@@ -11,7 +11,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-layers.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=4">
-    <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=2">
     <?php if ($canvasHasHistory): ?>
         <link rel="stylesheet" href="/assets/builder-canvas-history.css?v=1">
     <?php endif; ?>
@@ -29,13 +29,14 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=contact-retry-focus-3">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-setting-index.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=4">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-finder.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-website-preview.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-website-preview.css?v=4">
     <template data-page-destinations>
         <?php foreach (($page_destinations ?? []) as $destinationPath => $destinationLabel): ?>
             <option value="<?= e($destinationPath) ?>"><?= e($destinationLabel) ?> · <?= e($destinationPath) ?></option>

@@ -73,11 +73,59 @@ final class RawHostingPurchasePolicy
         }
     }
 
+    /**
+     * Only new, ordinary offers. A historical hosting plan does not establish
+     * that this installation can take on another custom website. This check
+     * neither designates a pilot plan nor grants access to one.
+     *
+     * @param array<mixed> $plan
+     */
+    public function allowsStandardOffer(array $plan): bool
+    {
+        if ($this->restricted($plan)) {
+            return false;
+        }
+        return $this->supportsStandardPlan($plan);
+    }
+
+    /**
+     * Both checks are required before starting a billing clock. A normal
+     * website adapter cannot stand in for trial acceptance, and a trial-aware
+     * preparation broker is still held for delivery.
+     * @param array<mixed> $plan
+     */
+    public function allowsTrialOffer(array $plan): bool
+    {
+        return ($plan['service_type'] ?? null) === 'website_hosting'
+            && $this->allowsStandardOffer($plan)
+            && $this->app->hostingRuntime()->trialPolicyAccepted();
+    }
+
+    /** @param array<mixed> $plan */
+    private function supportsStandardPlan(array $plan): bool
+    {
+        if (($plan['service_type'] ?? null) !== 'website_hosting') {
+            return true;
+        }
+        // A Builder option is not an existing enrolled site. Both plans start
+        // with the same website provisioning job. Broker preparation currently
+        // ends at runtime_ready with delivery held.
+        $runtime = $this->app->hostingRuntime();
+        if ($runtime->usesBrokerPreparation()) {
+            return false;
+        }
+        return match ($plan['builder_enabled'] ?? null) {
+            1, '1', true => $runtime->capabilities()->supports('provision'),
+            0, '0', false => $this->runtimeBlocker() === null,
+            default => false,
+        };
+    }
+
     /** @param array<mixed> $plan */
     public function visible(array $plan, ?int $customerId): bool
     {
         if (!$this->restricted($plan)) {
-            return true;
+            return $this->supportsStandardPlan($plan);
         }
         if ($customerId === null || !$this->offerReady($plan) || !$this->app->billing()->stripeSettlementConfigured()) {
             return false;
@@ -136,6 +184,12 @@ final class RawHostingPurchasePolicy
         } catch (RuntimeException) {
             return 'unsupported_price';
         }
+        return $this->runtimeBlocker();
+    }
+
+    /** @return 'runtime_recovery_unavailable'|'runtime_operations_unavailable'|null */
+    private function runtimeBlocker(): ?string
+    {
         $runtime = $this->app->hostingRuntime()->capabilities();
         if (!$runtime->filesRecovery || !$runtime->databaseRecovery) {
             return 'runtime_recovery_unavailable';

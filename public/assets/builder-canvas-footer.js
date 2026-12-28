@@ -1,3 +1,5 @@
+import {footerPageChooser} from './builder-canvas-footer-pages.js?v=1';
+
 // Footer content is edited in place. Only saved public page IDs are choices.
 // Business data follows Website settings. Empty link labels follow page titles.
 export function footerFields({find, all, edit, message}) {
@@ -11,6 +13,15 @@ export function footerFields({find, all, edit, message}) {
     const email = find('[data-footer-detail=business_email]');
     const list = find('[data-footer-items]');
     const profiles = find('[data-footer-profiles]');
+    const reserved = find('[data-footer-reserved]');
+    const choose = find('[data-footer-choose]');
+    const labels = new Map();
+    const chooser = footerPageChooser({find, apply(items) {
+        draft.items = items;
+        showRows(false);
+        edit(true, false, '.sf-pages');
+        choose.focus();
+    }});
     let current;
     let draft;
     let pages;
@@ -48,6 +59,8 @@ export function footerFields({find, all, edit, message}) {
     }
 
     function install(snapshot, value, links) {
+        chooser.close();
+        labels.clear();
         current = snapshot;
         draft = value;
         pages = links;
@@ -68,17 +81,27 @@ export function footerFields({find, all, edit, message}) {
     }
 
     function showRows(social, focus) {
-        const items = social ? draft.details.social_links || [] : draft.items;
+        const allItems = social ? draft.details.social_links || [] : draft.items;
+        const items = social ? allItems : allItems.filter(item => item.id !== draft.action);
         const target = social ? profiles : list;
         const anchor = social ? '.sf-profiles' : '.sf-pages';
         const add = social ? addProfile : addPage;
         if (social) {
             add.disabled = items.length >= 10;
         } else {
-            const ids = new Set(items.map(item => item.id));
+            const ids = new Set(allItems.map(item => item.id));
+            const held = allItems.find(item => item.id === draft.action);
+            reserved.hidden = !held;
+            if (held) {
+                const page = pages.get(held.id);
+                reserved.querySelector('strong').textContent = (held.label || page.title) + ' · ' + page.path;
+            }
+            find('[data-footer-count]').textContent = ids.size + ' / 8';
+            choose.hidden = current.pages.length === 1 && !!draft.action;
+            find('[data-footer-links-help]').hidden = !items.length;
             const available = current.pages.filter(page => !ids.has(page.id) && page.id !== draft.action);
-            add.disabled = !available.length || items.length >= 8;
-            add.replaceChildren(new Option(add.disabled ? 'All links added' : 'Choose a page', ''));
+            add.disabled = !available.length || ids.size >= 8;
+            add.replaceChildren(new Option(ids.size >= 8 ? 'All 8 slots used' : add.disabled ? 'All pages in use' : 'Choose a page', ''));
             for (const page of available) add.add(new Option(page.title, page.id));
         }
         target.replaceChildren();
@@ -86,8 +109,19 @@ export function footerFields({find, all, edit, message}) {
             const page = social ? null : pages.get(item.id);
             const name = social ? 'profile ' + (index + 1) : page.title;
             const row = find('[data-footer-row]').content.firstElementChild.cloneNode(true);
-            row.querySelector('strong').textContent = social ? 'Profile ' + (index + 1)
-                : page.path + (draft.action === page.id ? ' · Featured' : '');
+            row.querySelector('strong').textContent = social ? 'Profile ' + (index + 1) : page.title;
+            const promote = row.querySelector('[data-footer-feature]');
+            if (social) promote.remove();
+            else {
+                const path = document.createElement('small');
+                path.textContent = page.path;
+                row.querySelector('strong').append(path);
+                promote.setAttribute('aria-label', 'Use ' + page.title + ' as button');
+                promote.addEventListener('click', () => {
+                    feature(item.id);
+                    buttonText.focus();
+                });
+            }
             const label = row.querySelector('[data-footer-label]');
             label.previousElementSibling.textContent = social ? 'Profile name' : 'Link text';
             label.setAttribute('aria-label', social ? 'Profile ' + (index + 1) + ' name' : 'Link text for ' + name);
@@ -111,8 +145,10 @@ export function footerFields({find, all, edit, message}) {
             const move = direction => {
                 const next = index + direction;
                 if (!items[next]) return;
-                items.splice(index, 1);
-                items.splice(next, 0, item);
+                // Leave a reserved slot in place and move the visible rows.
+                const from = allItems.indexOf(item);
+                const to = allItems.indexOf(items[next]);
+                [allItems[from], allItems[to]] = [allItems[to], allItems[from]];
                 showRows(social, next);
                 edit(true, false, anchor);
                 message('Moved ' + (item.label || name) + ' to position ' + (next + 1) + '.');
@@ -132,8 +168,9 @@ export function footerFields({find, all, edit, message}) {
             const remove = row.querySelector('[data-footer-remove]');
             remove.setAttribute('aria-label', 'Remove ' + name);
             remove.addEventListener('click', () => {
-                items.splice(index, 1);
-                showRows(social, Math.min(index, items.length - 1));
+                const remaining = items.length - 1;
+                allItems.splice(allItems.indexOf(item), 1);
+                showRows(social, Math.min(index, remaining - 1));
                 edit(true, false, anchor);
             });
             target.append(row);
@@ -166,16 +203,33 @@ export function footerFields({find, all, edit, message}) {
             edit(true, false, field.dataset.footerToggle === 'showSocial' ? '.sf-base' : '.sf-contact');
         });
     }
-    action.addEventListener('change', () => {
-        draft.action = action.value;
-        if (!action.value) draft.actionLabel = buttonText.value = '';
+    // Keep custom button labels with their destinations. A new button
+    // starts with that page's link label or follows its live page title.
+    function feature(id) {
+        if (draft.action) labels.set(draft.action, draft.actionLabel);
+        draft.action = action.value = id;
+        const link = draft.items.find(item => item.id === id);
+        draft.actionLabel = buttonText.value = labels.get(id) ?? link?.label ?? '';
+        showRows(false);
+        edit(true, false, id ? '.sf-action' : '.sf-pages');
+    }
+    action.addEventListener('change', () => feature(action.value));
+    choose.addEventListener('click', () => chooser.open(pages, draft));
+    find('[data-footer-restore]').addEventListener('click', () => {
+        const index = draft.items.findIndex(item => item.id === draft.action);
+        feature('');
+        list.children[index]?.querySelector('input').focus();
+    });
+    find('[data-footer-release]').addEventListener('click', () => {
+        draft.items = draft.items.filter(item => item.id !== draft.action);
         showRows(false);
         edit(true, false, '.sf-action');
+        buttonText.focus();
     });
     addPage.addEventListener('change', () => {
         if (!addPage.value || addPage.disabled) return;
         draft.items.push({id: addPage.value, label: ''});
-        showRows(false, draft.items.length - 1);
+        showRows(false, list.children.length);
         edit(true, false, '.sf-pages');
     });
     addProfile.addEventListener('click', () => {
