@@ -128,6 +128,60 @@ test('Validation identifies the address without a reload and permits a corrected
     await e.page.waitForSelector('#alert-recipient[aria-invalid=true]');assert.equal(e.controls.posts[0].status,422);assert.equal(e.controls.documents,1);
     await e.recipient.fill('owner@example.invalid');await e.save.click();await e.saved();assert.equal(e.controls.posts[1].settings[0].enabled,1);
 });
+for (const javascript of [true, false]) {
+    test(`Rejected alert settings offer keyboard correction beside Save at 320px with double text (${javascript ? 'inline' : 'native'})`, async t => {
+        const {page, recipient, save, controls} = await environment(t, {width:320, textScale:2, javascript});
+        await page.setViewportSize({width:320, height:671});
+        const requested = page.getByRole('checkbox', {name:'Request email alerts for new messages'});
+        await requested.press('Space');
+        await save.press('Enter');
+        const problem = page.locator('[data-settings-feedback]');
+        await problem.waitFor();
+        assert.equal(controls.posts[0].status,422);
+        assert.equal(controls.posts[0].settingsAudits,0);
+        assert.equal(controls.posts[0].state.jobs,0);
+        assert.equal(await requested.isChecked(),true);
+        assert.equal(await recipient.getAttribute('aria-invalid'),'true');
+        assert.match(await problem.innerText(),/Enter an email address/);
+        const focus = javascript ? save : problem;
+        await focus.and(page.locator(':focus')).waitFor();
+        const correction = problem.getByRole('link',{name:'Edit address'});
+        await page.waitForFunction(() => {
+            const notice = document.querySelector('[data-settings-feedback]').getBoundingClientRect();
+            const focus = document.activeElement.getBoundingClientRect();
+            return notice.top >= 0 && notice.bottom <= innerHeight && focus.top >= 0 && focus.bottom <= innerHeight;
+        });
+        assert.ok(await correction.evaluate(link => link.getBoundingClientRect().height >= 44));
+        assert.ok(await page.locator('.email-checkbox span').evaluate(label => {
+            const text=label.firstChild;
+            const word=document.createRange();
+            return [...text.data.matchAll(/[a-z]+/gi)].every(match => {
+                word.setStart(text,match.index);
+                word.setEnd(text,match.index+match[0].length);
+                return word.getClientRects().length===1;
+            });
+        }), 'The request label can wrap below its checkbox without breaking words');
+        await page.keyboard.press('Tab');
+        assert.equal(await correction.evaluate(link => link === document.activeElement),true);
+        await page.keyboard.press('Enter');
+        await recipient.and(page.locator(':focus')).waitFor();
+        await page.waitForFunction(() => {
+            const field = document.querySelector('#alert-recipient').getBoundingClientRect();
+            return field.top >= 0 && field.bottom <= innerHeight;
+        });
+        assert.equal(controls.posts.length,1);
+        await page.keyboard.type('frontdesk@example.invalid');
+        await save.press('Enter');
+        await page.locator('[data-confirmed-alert-recipient]').filter({hasText:'frontdesk@example.invalid'}).waitFor();
+        assert.equal(controls.posts.length,2);
+        assert.equal(controls.posts[1].settings[0].enabled,1);
+        assert.equal(controls.posts[1].settingsAudits,1);
+        assert.equal(controls.posts[1].state.jobs,0);
+        assert.equal(await problem.isVisible(),false);
+        assert.equal(await recipient.getAttribute('aria-invalid'),null);
+    });
+}
+
 test('A competing tab pauses the stale draft and requires applying the remaining edit in a fresh tab',async t=>{
     const e=await environment(t);await e.recipient.fill('my-edit@example.invalid');
     await e.fixture({method:'POST',form:{_csrf:'fixture-forms-token',settings_identity:'1:1:10:20',revision:'0',recipient:'other-tab@example.invalid'}});
@@ -271,7 +325,7 @@ test('A delayed required-address error cannot contradict returning alerts to the
     assert.equal(await e.save.isEnabled(),true);assert.equal(e.controls.posts.length,1);
     assert.equal(e.controls.posts[0].settingsAudits,0);assert.equal(e.controls.posts[0].state.jobs,0);
     const current=await e.fixture({});assert.deepEqual(current.settings,[]);assert.equal(current.settingsAudits,0);
-    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=7$/,'HTML requests the current receipt and validation script');
+    assert.match(await e.page.locator('script[src^="/assets/email-alert-save.js"]').getAttribute('src'),/\?v=8$/,'HTML requests the current receipt and validation script');
     if(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR){mkdirSync(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,{recursive:true});await e.page.screenshot({path:resolve(process.env.EMAIL_SETTINGS_SCREENSHOT_DIR,'delayed-checkbox-off-390.png'),fullPage:true});}
 });
 

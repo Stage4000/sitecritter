@@ -131,8 +131,13 @@ export function createCanvasTextEditor({save, onActiveChange}) {
             session.dirty = dirty;
             onActiveChange?.(true, dirty);
         });
-        editor.addEventListener('blur', () => {
-            if (current === session) finish(true);
+        editor.addEventListener('blur', event => {
+            if (current !== session) return;
+            // Dismissing a leave prompt in Firefox can report blur while the
+            // textarea still owns focus. Keep its selection and native undo.
+            const doc = editor.ownerDocument;
+            if (!event.relatedTarget && doc.activeElement === editor && doc.hasFocus()) return;
+            finish(true);
         });
         // Some software keyboards send a line break with no Enter keydown.
         editor.addEventListener('beforeinput', event => {

@@ -12,7 +12,9 @@
     const status = root.querySelector('#forms-settings-status');
     const feedback = root.querySelector('[data-settings-feedback]');
     const error = root.querySelector('#recipient-error');
-    const errorLink = root.querySelector('[data-recipient-link]');
+    const correction = feedback?.querySelector('[data-recipient-link]');
+    const interruption = root.querySelector('[data-settings-interruption]');
+    const reason = interruption?.querySelector('p');
     const comparison = root.querySelector('[data-settings-comparison]');
     const recovery = root.querySelector('[data-settings-recovery]');
     const inactive = root.querySelector('[data-sending-inactive]');
@@ -20,7 +22,7 @@
     const confirmedRecipient = root.querySelector('[data-confirmed-alert-recipient]');
     const confirmedHeading = root.querySelector('[data-confirmed-alert-heading]');
     const confirmedRecipientHeading = root.querySelector('[data-confirmed-alert-recipient-heading]');
-    if (!form || !recipient || !enabled || !revision || !identity || !button || !status || !feedback || !error || !errorLink || !comparison || !recovery || !inactive) return;
+    if (!form || !recipient || !enabled || !revision || !identity || !button || !status || !feedback || !error || !correction || !interruption || !reason || !comparison || !recovery || !inactive) return;
     const valid = value => value && typeof value === 'object' && value.identity === identity.value
         && typeof value.revision === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value.revision)
         && (value.revision.length < 19 || value.revision <= '9223372036854775807')
@@ -40,7 +42,6 @@
         recipient.removeAttribute('aria-invalid');
         recipient.setAttribute('aria-describedby', 'recipient-help forms-settings-status');
         feedback.hidden = true;
-        errorLink.hidden = true;
     };
     const changed = () => !equal(read(), saved.values);
     const update = () => {
@@ -55,6 +56,7 @@
         root.dataset.savePaused = paused ? 'true' : 'false';
         if (paused) status.textContent = 'Saving is paused. Keep this page open while you compare your edits with a fresh copy.';
         else if (pending) status.textContent = 'Saving email settings… You can keep editing.';
+        else if (!feedback.hidden) status.textContent = 'Check the email address before saving.';
         else status.textContent = changed() ? 'You have unsaved email settings. Choose Save email settings when ready.' : 'Email settings are saved.';
     };
     const pause = (message, current) => {
@@ -62,9 +64,9 @@
         uncertain = true;
         if (confirmedHeading) confirmedHeading.textContent = 'Last confirmed in this tab';
         if (confirmedRecipientHeading) confirmedRecipientHeading.textContent = 'Last confirmed recipient';
-        feedback.hidden = false;
-        error.textContent = message;
-        errorLink.hidden = true;
+        clearError();
+        reason.textContent = message;
+        interruption.hidden = false;
         recovery.hidden = false;
         if (current && valid(current)) {
             comparison.textContent = 'Currently saved address: ' + (current.values.recipient || 'No address saved')
@@ -72,6 +74,25 @@
             comparison.hidden = false;
         }
     };
+    const revealIfClipped = target => {
+        if (feedback.hidden || document.activeElement !== target) return;
+        const end = target === button ? feedback : target;
+        if (target.getBoundingClientRect().top < 6 || end.getBoundingClientRect().bottom > innerHeight - 6) {
+            target.scrollIntoView({ block: target === button ? 'start' : 'center' });
+        }
+    };
+    const revealCorrection = target => {
+        revealIfClipped(target);
+        // A pending viewport change can reflow the panel after the response.
+        requestAnimationFrame(() => revealIfClipped(target));
+    };
+    correction.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        // Repeated corrections can target the same fragment. Reveal the field each time.
+        event.preventDefault();
+        recipient.focus({ preventScroll: true });
+        revealCorrection(recipient);
+    });
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (pending || paused || !form.reportValidity()) return;
@@ -112,9 +133,8 @@
                 if (equal(read(), sent)) {
                     recipient.setAttribute('aria-invalid', 'true');
                     recipient.setAttribute('aria-describedby', 'recipient-error recipient-help forms-settings-status');
-                    errorLink.hidden = false;
-                    feedback.hidden = false;
                     error.textContent = result.errors.recipient;
+                    feedback.hidden = false;
                 } else {
                     clearError();
                 }
@@ -130,6 +150,8 @@
             if (operation.generation === generation) {
                 pending = null;
                 update();
+                // Keep focus on Save and the next Tab on the correction link.
+                if (!feedback.hidden) revealCorrection(button);
             }
         }
     });

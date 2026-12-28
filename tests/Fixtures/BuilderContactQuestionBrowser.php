@@ -24,7 +24,9 @@ try {
     foreach (BuilderAuthoredCatalog::snapshot() as $item) {
         if ($item['content']['type'] !== 'form') continue;
         if ($all || in_array($item['id'], ['section-form-optional-reply-desk', 'section-form-contact-studio',
-            'section-form-contact-ticket', 'section-form-contact-letter'], true)) {
+            'section-form-contact-ticket', 'section-form-contact-letter',
+            'section-form-property-enquiry-workbench', 'section-form-delivery-brief-desk',
+            'section-form-handling-preface', 'section-form-service-case-folio'], true)) {
             $layouts[$item['id']] = $item['content'];
         }
     }

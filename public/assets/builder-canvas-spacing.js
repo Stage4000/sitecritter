@@ -40,8 +40,9 @@ export function mountSpacingGuides(dialog, controls, ranges, {showSizes, adjust,
     function align() {
         const {sizes, scale} = metrics;
         const box = section.getBoundingClientRect();
-        const toolbar = tools.getBoundingClientRect();
-        const add = section.ownerDocument.querySelector('[data-visual-add]').getBoundingClientRect();
+        // In a preview without in-frame actions both edges are free.
+        const toolbar = tools?.getBoundingClientRect() ?? {left: view.innerWidth, bottom: box.top};
+        const add = section.ownerDocument.querySelector('[data-visual-add]')?.getBoundingClientRect();
         bands[0].toggleAttribute('data-compact', toolbar.left * scale < 110);
         bands[0].style.setProperty('--tools-left', (toolbar.left * scale - 3) + 'px');
         // At zero padding, borrow the same clearance as the block toolbar.
@@ -51,7 +52,7 @@ export function mountSpacingGuides(dialog, controls, ranges, {showSizes, adjust,
         bands[0].style.setProperty('--safe-edge', clearance(section, 'Top') * scale + 'px');
         bands[1].style.setProperty('--safe-edge', clearance(section, 'Bottom') * scale + 'px');
         bands[0].style.setProperty('--tools-bottom', Math.max(0, (toolbar.bottom - box.top) * scale + 3) + 'px');
-        const insert = add.height ? add.top - box.bottom + sizes[1] : sizes[1];
+        const insert = add?.height ? add.top - box.bottom + sizes[1] : sizes[1];
         bands[1].style.setProperty('--insert-top', Math.max(0, insert * scale - 2) + 'px');
         bands.forEach((band, i) => {
             band.style.height = sizes[i] * scale + 'px';
@@ -103,7 +104,7 @@ export function mountSpacingGuides(dialog, controls, ranges, {showSizes, adjust,
         if (target === section) return sync();
         stop();
         if (section) {
-            tools.style.removeProperty('max-width');
+            tools?.style.removeProperty('max-width');
             tools = null;
             observer.unobserve(frame);
             observer.unobserve(section);

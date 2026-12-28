@@ -129,7 +129,7 @@ return [
                 $fixture->cleanup();
             }
         }
-        test_assert_same(77, count($seen));
+        test_assert_same(92, count($seen));
         test_assert_same(count($seen), count(BuilderPageDesigns::choices()));
     },
     'A customized starting point uses only the selected blocks in the current site and writes no draft' => static function (): void {

@@ -3,6 +3,86 @@
 declare(strict_types=1);
 
 return [
+    'assisted results keep recovery links to excluded sites without granting access to more data' => static function (): void {
+        $inCustomerSupport = $support_ordering_enabled = true;
+        $serviceSearch = '#10';
+        $websiteStatus = 'active';
+        $invoiceFilterInput = 'paid';
+        $invoices = [['id' => 48, 'status' => 'unpaid', 'currency' => 'USD', 'total_amount' => '18.00']];
+        $site = ['product_name' => 'Website', 'plan_name' => 'Pro', 'service_type' => 'website_hosting'];
+        $services = [
+            ['id' => 10, 'name' => 'First site', 'status' => 'active'] + $site,
+            ['id' => 17, 'name' => 'Studio <&>', 'status' => 'failed'] + $site,
+            ['id' => 12, 'name' => 'Mailbox', 'status' => 'active', 'service_type' => 'email_service'] + $site,
+        ];
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        foreach (['Find by service name or number', 'id="dashboard-service-10"', '1 matching service',
+            'No matching services in this section.', 'href="/dashboard?invoice_status=paid#dashboard-service-17"',
+            'Review 1 open invoice', 'href="/dashboard?service_search=%2310&amp;website_status=active&amp;invoice_status=needs_payment#invoices"',
+            'Studio &lt;&amp;&gt;', 'name="invoice_status" value="paid"', 'name="website_status" value="active"'] as $expected) {
+            test_assert_true(str_contains($html, $expected), $expected);
+        }
+        foreach (['No email services on this account.', 'id="dashboard-service-17"', 'id="dashboard-service-12"',
+            'No saved pages', 'href="/websites"', 'connected domain', 'href="#dashboard-service-17"'] as $excluded) {
+            test_assert_true(!str_contains($html, $excluded), $excluded);
+        }
+    },
+    'a switched dashboard prioritizes current Builder sites and keeps larger queues reachable' => static function (): void {
+        $inCustomerSupport = $support_ordering_enabled = true;
+        $services = $invoices = [];
+        foreach (['active', 'active', 'active', 'failed', 'suspended', 'on_hold', 'active'] as $index => $state) {
+            $services[] = [
+                'id' => 31 + $index, 'name' => 'Studio ' . $index, 'status' => $state,
+                'service_type' => 'website_hosting', 'product_name' => 'Hosting', 'plan_name' => 'Studio',
+                'builder_enabled' => 1, 'website' => ['builder_enrolled' => $index === 6 ? 0 : 1],
+            ];
+        }
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        $summary = explode('aria-label="Direct access"', $html, 2)[0];
+        test_assert_true(str_contains($summary, 'Continue in Builder'));
+        test_assert_true(str_contains($summary, '<summary>View 1 more site</summary>'));
+        foreach ([31, 32, 33] as $id) {
+            test_assert_true(str_contains($summary, 'href="/services/' . $id . '/builder#builder-pages"'));
+        }
+        foreach ([34, 35, 36, 37] as $id) {
+            test_assert_true(!str_contains($summary, 'href="/services/' . $id . '/builder'));
+        }
+        test_assert_true(str_contains($summary, 'href="/dashboard?website_status=attention#websites">Review all 3 flagged websites'));
+    },
+    'support banner uses the admitted account, mode and bounded UTC deadline' => static function (): void {
+        $render = static function (array $identity): string {
+            $template = 'support/session-context';
+            $scope = new \App\View\ViewScope($template, ['authUser' => $identity + [
+                'customer_id' => 4, 'customer_name' => '<a>Studio</a>', 'support_ends_at' => 1800000000,
+            ]]);
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/support/session-context.php';
+                return (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        };
+        $workspace = $render(['id' => null, 'support_mode' => 'admin_switch']);
+        test_assert_true(str_contains($workspace, 'Admin access') && str_contains($workspace, 'Workspace only'));
+        test_assert_true(str_contains($workspace, 'Account #4') && str_contains($workspace, '&lt;a&gt;Studio&lt;/a&gt;'));
+        test_assert_true(str_contains($workspace, 'datetime="2027-01-15T08:00:00Z"'));
+        $named = $render(['id' => 12, 'name' => 'A & B', 'support_mode' => 'consent']);
+        test_assert_true(str_contains($named, 'Read-only support') && str_contains($named, 'Authorized by') && str_contains($named, 'A &amp; B'));
+        test_assert_true(!str_contains($named, 'Workspace only') && !str_contains($named, 'Admin access'));
+    },
     'only the first eligible website gets the shortcut to the shared design gallery' => static function (): void {
         $render = static function (array $step, bool $support = false): string {
             $subscriptions = $invoices = $notifications = [];
@@ -96,6 +176,8 @@ return [
         foreach (['#websites', '#domains', '#email', '/services/11#backups', '/services/11#dns-records',
             '/services/11#ssl', '/services/12#business-email', '/account', '#subscriptions', '#invoices', '/services/10#primary-domain',
             '/services/10/builder', '/services/10/media', '/services/10/articles', '/services/11/forms',
+            '/services/10/builder#builder-pages', '/services/10/builder/pages/create', '/services/10/store/estimates',
+            '/services/10/forum', '/services/10/builder/releases', '/services/10/paid-access',
             '/services/11/statistics', '/services/12', '/services/12#forwarders'] as $href) {
             test_assert_true(str_contains($html, 'href="' . $href . '"'));
         }
@@ -103,7 +185,7 @@ return [
         foreach (['websites', 'domains', 'email'] as $section) {
             test_assert_same(1, substr_count($html, 'id="' . $section . '"'));
         }
-        foreach (['/services/11/builder', '/services/11/media', '/services/11/articles', '/services/12/builder', '/services/12/media',
+        foreach (['/services/11/store/estimates', '/services/11/builder/pages/create', '/services/11/builder', '/services/11/media', '/services/11/articles', '/services/12/builder', '/services/12/media',
             '/services/12#primary-domain'] as $href) {
             test_assert_true(!str_contains($html, 'href="' . $href . '"'));
         }
@@ -154,7 +236,12 @@ return [
             '/services/10/statistics', '/services/12#business-email', '/support/services/10'] as $href) {
             test_assert_true(str_contains($html, 'href="' . $href . '"'));
         }
-        foreach (['/services/10/forms', '/services/10/media', '/account', '/services/12/builder'] as $href) {
+        test_assert_true(!str_contains($html, 'active mailboxes') && !str_contains($html, 'Connected domains'));
+        test_assert_true(str_contains($html, 'Customer sign-in required'));
+        test_assert_true(str_contains($html, 'href="/services/10/builder/pages/create"'));
+        foreach (['/services/10/forms', '/services/10/media', '/account', '/services/12/builder',
+            '/services/10/store/estimates', '/services/10/paid-access', '/services/10/articles', '/services/10/forum',
+            '/services/10/builder/releases', '/websites'] as $href) {
             test_assert_true(!str_contains($html, 'href="' . $href . '"'));
         }
     },

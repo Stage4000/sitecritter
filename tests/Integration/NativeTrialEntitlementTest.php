@@ -23,9 +23,10 @@ if(getenv('MIGRATION_TEST_ALLOW_CREATE')!=='1'||!is_string($dsn)||$dsn===''||pre
 $server=new PDO($dsn,(string)getenv('MIGRATION_TEST_USER'),(string)getenv('MIGRATION_TEST_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $database='sitecritter_trial_entitlement_'.bin2hex(random_bytes(8));$server->exec('CREATE DATABASE `'.$database.'`');
 try{
-    $app=new Application(['billing'=>['signup_trials_enabled'=>true],
+    $config=['billing'=>['signup_trials_enabled'=>true],
         'db'=>['dsn'=>$dsn.';dbname='.$database,'user'=>(string)getenv('MIGRATION_TEST_USER'),'pass'=>(string)getenv('MIGRATION_TEST_PASSWORD'),
-            'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]]]);
+            'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]]];
+    $app=new Application($config);
     $pdo=$app->db()->pdo();
     foreach(glob(dirname(__DIR__,2).'/migrations/*.sql')?:[] as $migration){$sql=file_get_contents($migration);test_assert_true(is_string($sql));$pdo->exec($sql);}
     $pdo->exec("SET timestamp=UNIX_TIMESTAMP('2026-10-25 01:30:00')");
@@ -40,7 +41,13 @@ try{
     $terms=SignupTrialTerms::fromPlan(['id'=>1,'name'=>'Trial plan','product_name'=>'Trial website','service_type'=>'website_hosting',
         'plan_active'=>1,'product_active'=>1,'price_monthly'=>'12.70','currency'=>'USD'],14,1);
     $hash=$terms->snapshot()['terms_sha256'];$_SESSION=['auth_user_id'=>2];
-    $service=(new SignupTrialEnrollment($app))->start(1,1,2,'1',$hash);
+    test_assert_throws(static fn()=>(new SignupTrialEnrollment($app))->start(1,1,2,'1',$hash),
+        RuntimeException::class,'no longer available');
+    // Seed a prior contract at the same instant. Keep the default application
+    // for the queue and every native authority check below.
+    $offers=new Tests\Support\TrialLedgerApplication($config);
+    $offers->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-10-25 01:30:00')");
+    $service=(new SignupTrialEnrollment($offers))->start(1,1,2,'1',$hash);
     $project=static function(bool $global=false)use($pdo,$service):array{
         $sql='SELECT s.id,s.customer_id'.TrialEntitlement::projectionSql($global).
             ' FROM services s JOIN customers c ON c.id=s.customer_id'.($global?' CROSS JOIN domains d':'').

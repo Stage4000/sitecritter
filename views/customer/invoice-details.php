@@ -14,11 +14,22 @@ $statusLabel = match ($invoiceStatus) {
     'waived'=>'Payment waived', 'void'=>'Void', 'cancelled'=>'Cancelled',
     default=>'Other saved status',
 };
-$hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) || isset($initialService)
-    || isset($openRenewalService) || isset($renewalService);
+$linkedService = $initialService ?? $openRenewalService ?? $renewalService ?? null;
+$hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) || isset($linkedService);
+$reviewService = in_array($linkedService['status'] ?? null, ['on_hold', 'suspended', 'suspending', 'terminated'], true);
+$reviewCharges = $linesLimited || isset($recordedDifference);
+$showSupport = !empty($paymentNeedsReview) || $reviewService || $reviewCharges;
+// Keep the handoff to the invoice number and a fixed question. Do not include
+// amounts, charge descriptions, account details or provider information.
+$supportQuestion = match (true) {
+    !empty($paymentNeedsReview) => 'Please check the payment status before I try again.',
+    $reviewService => 'Could you check access to the service on this invoice and let me know what to do next?',
+    $reviewCharges, $lines === [] => 'Could you send a complete breakdown of the invoice total?',
+    default => 'Could you help me understand the charges on this invoice?',
+};
 ?>
 <div class="site-workspace site-invoice">
-    <link rel="stylesheet" href="/assets/invoice-details.css?v=invoice-print-review-20261225">
+    <link rel="stylesheet" href="/assets/invoice-details.css?v=invoice-help-20261226">
     <div class="site-invoice-actions">
         <a class="site-workspace-home" href="<?= e($back) ?>">Back to this invoice on the dashboard</a>
         <button class="btn btn-outline-secondary" id="print-invoice" type="button" hidden>
@@ -41,7 +52,21 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
                 <?php elseif (!empty($paymentNeedsReview)): ?>
                     <p class="site-invoice-payment-review">This invoice still shows <?= e(strtolower($statusLabel)) ?>, but payment information is already recorded. Check with support before paying again.</p>
                 <?php elseif (in_array($invoiceStatus, ['unpaid', 'overdue'], true)): ?>
-                    <p class="site-invoice-help">Check this invoice on the dashboard for available payment options. Viewing this page does not take a payment.</p>
+                    <?php if ($reviewService): ?>
+                        <p class="site-invoice-payment-review">Service access may be restricted. Check the service below before paying.</p>
+                    <?php elseif ($reviewCharges): ?>
+                        <p class="site-invoice-payment-review">The charge breakdown needs review. Check with support before paying.</p>
+                    <?php else: ?>
+                        <p class="site-invoice-help">Check this invoice on the dashboard for available payment options. Viewing this page does not take a payment.</p>
+                    <?php endif; ?>
+                <?php endif; ?>
+                <?php if ($showSupport): ?>
+                    <a class="site-invoice-help-link" href="#invoice-help-heading">
+                        Go to invoice help
+                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 4v16m-7-7 7 7 7-7"/>
+                        </svg>
+                    </a>
                 <?php endif; ?>
             </div>
             <dl class="site-invoice-total">
@@ -75,78 +100,91 @@ $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) ||
         <p class="mb-0">These are the dates recorded for this payment. They don’t confirm that your website is online or predict your next charge.</p>
     </section>
     <?php endif; ?>
-    <?php if (isset($initialService)): ?>
-    <section class="card card-body site-invoice-context-card" aria-labelledby="invoice-initial-service">
-        <h2 class="h5" id="invoice-initial-service">Service after first payment</h2>
-        <p><?= e(match ($initialService['status']) {
-            'queued', 'provisioning' => 'Payment is recorded. Setup is queued or in progress; access is not confirmed yet.',
-            'runtime_ready' => 'Payment is recorded. Setup is prepared, but public availability is not confirmed.',
-            'active' => 'Payment is recorded, and the service is marked active. This is not a live availability check.',
-            'suspended', 'suspending', 'on_hold', 'terminated' => 'Payment is recorded, but service access may be unavailable. Open the service to review its status.',
-            default => 'Payment is recorded. Open the service to see its latest saved setup status.',
-        }) ?></p>
-        <a class="btn btn-outline-primary site-invoice-service-link" href="/services/<?= (int) $initialService['id'] ?>">Open service #<?= (int) $initialService['id'] ?></a>
-    </section>
-    <?php endif; ?>
-    <?php if (isset($openRenewalService)): ?>
-    <section class="card card-body site-invoice-context-card" aria-labelledby="invoice-open-renewal-heading">
-        <h2 class="h5" id="invoice-open-renewal-heading">Service on this invoice</h2>
-        <p>This renewal invoice is linked to the service below. Payment has not been recorded.</p>
-        <?php if ($openRenewalService['status'] === 'on_hold'): ?>
-            <p>A service hold is recorded. Review the service’s current status before paying.</p>
-        <?php elseif (in_array($openRenewalService['status'], ['suspended','suspending','terminated'], true)): ?>
-            <p>Service access is recorded as suspended or closed. Review the service’s current status before paying.</p>
+    <?php if (isset($linkedService)): ?>
+    <?php [$serviceHeadingId, $serviceHeading] = match (true) {
+        isset($initialService) => ['invoice-initial-service', 'Service after first payment'],
+        isset($openRenewalService) => ['invoice-open-renewal-heading', 'Service on this invoice'],
+        default => ['invoice-renewal-heading', 'Service after renewal'],
+    }; ?>
+    <section class="card card-body site-invoice-context-card" aria-labelledby="<?= e($serviceHeadingId) ?>">
+        <h2 class="h5" id="<?= e($serviceHeadingId) ?>"><?= e($serviceHeading) ?></h2>
+        <?php if (isset($initialService)): ?>
+            <p><?= e(match ($initialService['status']) {
+                'queued', 'provisioning' => 'Payment is recorded. Setup is queued or in progress; access is not confirmed yet.',
+                'runtime_ready' => 'Payment is recorded. Setup is prepared, but public availability is not confirmed.',
+                'active' => 'Payment is recorded, and the service is marked active. This is not a live availability check.',
+                'suspended', 'suspending', 'on_hold', 'terminated' => 'Payment is recorded, but service access may be unavailable. Open the service to review its status.',
+                default => 'Payment is recorded. Open the service to see its latest saved setup status.',
+            }) ?></p>
+        <?php elseif (isset($openRenewalService)): ?>
+            <p>This renewal invoice is linked to the service below. Payment has not been recorded.</p>
+            <?php if ($openRenewalService['status'] === 'on_hold'): ?>
+                <p>A service hold is recorded. Review the service’s current status before paying.</p>
+            <?php elseif (in_array($openRenewalService['status'], ['suspended','suspending','terminated'], true)): ?>
+                <p>Service access is recorded as suspended or closed. Review the service’s current status before paying.</p>
+            <?php endif; ?>
+        <?php elseif (isset($renewalService)): ?>
+            <?php
+            $renewalMessage = match ($renewalService['status']) {
+                'on_hold' => 'The invoice is paid, but a service hold is still recorded. Open the service to review access before paying anything else.',
+                'reactivating' => 'Restoration is in progress. Service access may still be unavailable.',
+                'suspended', 'suspending' => 'The invoice is paid, but the service still has a suspension recorded. If you need access now, contact support with this invoice number.',
+                'terminated' => 'The invoice is paid, but the service is recorded as closed. Contact support with this invoice number if that seems wrong.',
+                'active' => in_array($renewalService['billing'], ['paid', 'current'], true)
+                    ? 'This service is recorded as active and up to date. This is not a live availability check.'
+                    : 'The invoice is paid, but the service still shows a billing issue. Review the service before paying anything else.',
+                default => 'Payment is recorded. Open the service to see its latest saved status.',
+            };
+            ?>
+            <p><?= e($renewalMessage) ?></p>
         <?php endif; ?>
-        <a class="btn btn-outline-primary site-invoice-service-link" href="/services/<?= (int) $openRenewalService['id'] ?>">Open service #<?= (int) $openRenewalService['id'] ?></a>
-    </section>
-    <?php endif; ?>
-    <?php if (isset($renewalService)): ?>
-    <?php
-    $renewalMessage = match ($renewalService['status']) {
-        'on_hold' => 'The invoice is paid, but a service hold is still recorded. Open the service to review access before paying anything else.',
-        'reactivating' => 'Restoration is in progress. Service access may still be unavailable.',
-        'suspended', 'suspending' => 'The invoice is paid, but the service still has a suspension recorded. If you need access now, contact support with this invoice number.',
-        'terminated' => 'The invoice is paid, but the service is recorded as closed. Contact support with this invoice number if that seems wrong.',
-        'active' => in_array($renewalService['billing'], ['paid', 'current'], true)
-            ? 'This service is recorded as active and up to date. This is not a live availability check.'
-            : 'The invoice is paid, but the service still shows a billing issue. Review the service before paying anything else.',
-        default => 'Payment is recorded. Open the service to see its latest saved status.',
-    };
-    ?>
-    <section class="card card-body site-invoice-context-card" aria-labelledby="invoice-renewal-heading">
-        <h2 class="h5" id="invoice-renewal-heading">Service after renewal</h2>
-        <p><?= e($renewalMessage) ?></p>
-        <a class="btn btn-outline-primary site-invoice-service-link" href="/services/<?= (int) $renewalService['id'] ?>">Open service #<?= (int) $renewalService['id'] ?></a>
+        <div class="site-invoice-service-actions">
+            <a class="btn btn-outline-primary site-invoice-service-link" href="/services/<?= (int) $linkedService['id'] ?>">Open service #<?= (int) $linkedService['id'] ?></a>
+            <a class="site-invoice-history" href="/dashboard?invoice_service=<?= (int) $linkedService['id'] ?>#invoices">View invoices for this service</a>
+        </div>
     </section>
     <?php endif; ?>
     </div><?php endif; ?>
-    <section class="card card-body site-invoice-lines" aria-labelledby="invoice-lines-heading">
-        <h2 class="h5" id="invoice-lines-heading">Saved charges</h2>
-        <?php if ($linesLimited): ?>
-            <p class="mb-0">This invoice has more saved charges than this page can safely show. Contact support with the invoice number for a complete breakdown.</p>
-        <?php elseif ($lines === []): ?>
-            <p class="mb-0">No item breakdown is recorded. The total above is the saved invoice total.</p>
-        <?php else: ?>
-            <ul class="site-invoice-line-list">
-                <?php foreach ($lines as $line): ?>
-                    <li class="site-invoice-line">
-                        <span class="text-break"><?= e($line['description']) ?></span>
-                        <strong><?= e($line['amount'] . ' ' . $currency) ?></strong>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
-            <p class="site-invoice-lines-total"><span>Saved invoice total</span><strong><?= e($invoiceTotal . ' ' . $currency) ?></strong></p>
-            <?php if (($recordedDifference['state'] ?? null) === 'different'): ?>
-                <p class="site-invoice-discrepancy"><strong>Saved charges add up to <?= e($recordedDifference['sum'] . ' ' . $currency) ?>.</strong>
-                    That is <?= e($recordedDifference['difference'] . ' ' . $currency) ?> <?= e($recordedDifference['direction']) ?> than the saved invoice total.
-                    The saved invoice total above has not changed. Contact support with invoice #<?= (int) $invoiceNumber ?> if you need a breakdown.</p>
-            <?php elseif (($recordedDifference['state'] ?? null) === 'unavailable'): ?>
-                <p class="site-invoice-discrepancy">Some saved amounts could not be compared. The saved invoice total above has not changed.</p>
+    <div class="site-invoice-review">
+        <section class="card card-body site-invoice-lines" aria-labelledby="invoice-lines-heading">
+            <h2 class="h5" id="invoice-lines-heading">Saved charges</h2>
+            <?php if ($linesLimited): ?>
+                <p class="mb-0">This invoice has more saved charges than this page can safely show. Contact support with the invoice number for a complete breakdown.</p>
+            <?php elseif ($lines === []): ?>
+                <p class="mb-0">No item breakdown is recorded. The total above is the saved invoice total.</p>
+            <?php else: ?>
+                <ul class="site-invoice-line-list">
+                    <?php foreach ($lines as $line): ?>
+                        <li class="site-invoice-line">
+                            <span class="text-break"><?= e($line['description']) ?></span>
+                            <strong><?= e($line['amount'] . ' ' . $currency) ?></strong>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <p class="site-invoice-lines-total"><span>Saved invoice total</span><strong><?= e($invoiceTotal . ' ' . $currency) ?></strong></p>
+                <?php if (($recordedDifference['state'] ?? null) === 'different'): ?>
+                    <p class="site-invoice-discrepancy"><strong>Saved charges add up to <?= e($recordedDifference['sum'] . ' ' . $currency) ?>.</strong>
+                        That is <?= e($recordedDifference['difference'] . ' ' . $currency) ?> <?= e($recordedDifference['direction']) ?> than the saved invoice total.
+                        The saved invoice total above has not changed. Contact support with invoice #<?= (int) $invoiceNumber ?> if you need a breakdown.</p>
+                <?php elseif (($recordedDifference['state'] ?? null) === 'unavailable'): ?>
+                    <p class="site-invoice-discrepancy">Some saved amounts could not be compared. The saved invoice total above has not changed.</p>
+                <?php endif; ?>
             <?php endif; ?>
-        <?php endif; ?>
-    </section>
-    <details class="site-invoice-guide">
-        <summary><img src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async"><span>What does this invoice tell me?</span><span aria-hidden="true">⌄</span></summary>
-        <p>This page shows a saved billing record and cannot take a payment. If a service is linked above, open it to check the latest saved setup and access status.</p>
-    </details>
+        </section>
+        <aside class="site-invoice-guide" aria-labelledby="invoice-help-heading">
+            <h2 class="h5" id="invoice-help-heading" tabindex="-1"><img src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">Invoice help</h2>
+            <details class="invoice-support"<?= $showSupport ? ' open' : '' ?>>
+                <summary>Prepare a support message</summary>
+                <p class="small" id="invoice-support-help">Copy this question into your support conversation. Nothing is sent here.</p>
+                <textarea class="form-control" readonly rows="5" aria-label="Message for support" aria-describedby="invoice-support-help">Invoice #<?= (int) $invoiceNumber ?> — <?= e($supportQuestion) ?></textarea>
+                <button hidden class="btn btn-outline-primary" type="button">Copy message</button>
+                <p class="small" role="status" aria-live="polite"></p>
+            </details>
+            <details>
+                <summary>What does this invoice tell me?</summary>
+                <p class="small">This page shows a saved billing record and cannot take a payment. If a service is linked above, open it to check the latest saved setup and access status.</p>
+            </details>
+        </aside>
+    </div>
+    <script src="/assets/dashboard-order-progress.js?v=3" defer></script>
 </div>

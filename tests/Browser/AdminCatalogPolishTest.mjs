@@ -262,7 +262,7 @@ for (const width of [320, 390, 768, 1200, 1440]) test(`browse the installed star
     await fits(page);
     await capture(page, 'library-' + width);
     if (width === 1440) {
-        await page.locator('[data-site-appearance]').selectOption('dark');
+        await page.getByRole('radio', {name: 'Dark', exact: true}).check();
         await capture(page, 'library-dark-1440');
     }
     await keyboard(layouts.getByRole('button', {name:'List'}));
@@ -407,7 +407,7 @@ for (const width of [320, 390, 768, 1200, 1440]) test(`saved plan terms and limi
     await fits(page);
     await capture(page, 'plans-' + width);
     if (width === 1440) {
-        await page.locator('[data-site-appearance]').selectOption('dark');
+        await page.getByRole('radio', {name: 'Dark', exact: true}).check();
         await capture(page, 'plans-dark-1440');
     }
     if (width === 320 || width === 768) {

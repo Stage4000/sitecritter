@@ -22,7 +22,7 @@ class BuilderService
     }
 
     /**
-     * @return array<mixed>
+     * @return array<string, mixed>
      */
     public function websiteForCustomerService(int $customerId, int $serviceId): array
     {
@@ -620,6 +620,7 @@ class BuilderService
         try {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
+            self::assertLegacyOutputAllowed($this->app, $serviceId);
             $pages = $this->listPages($websiteId);
             $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
             if ($pages === []) {
@@ -964,6 +965,9 @@ class BuilderService
         $pdo->beginTransaction();
 
         try {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages((int) $website['id'], $customerId, $serviceId, $lock);
+            self::assertLegacyOutputAllowed($this->app, $serviceId);
             $updatePages = $pdo->prepare(
                 'UPDATE website_pages
                  SET is_published = 0, updated_at = NOW()
@@ -1593,10 +1597,29 @@ class BuilderService
     }
 
     /** Checked releases cannot be regenerated from mutable legacy rows or incomplete legacy backups. */
-    public static function assertLegacyOutputAllowed(Application $app, int $serviceId): void
+    public static function assertNoCheckedBinding(Application $app, int $serviceId): void
     {
         if (self::usesCheckedReleases($app, $serviceId)) {
             throw new RuntimeException('This website uses checked releases. Legacy output or recovery is held until its complete release data and runtime are verified.');
+        }
+    }
+
+    public static function assertLegacyOutputAllowed(Application $app, int $serviceId): void
+    {
+        self::assertNoCheckedBinding($app, $serviceId);
+        if (self::needsReleaseReview($app, $serviceId)) {
+            throw new RuntimeException('We couldn’t verify publishing for this website. Review the publishing setup in Builder before trying again.');
+        }
+    }
+
+    /** Missing configuration alone cannot establish that this is a legacy site. */
+    public static function needsReleaseReview(Application $app, int $serviceId): bool
+    {
+        try {
+            return $app->backups()->hasCheckedReleaseHistory($serviceId);
+        } catch (PDOException) {
+            // Keep drafts accessible, but do not generate output from unverified rows.
+            return true;
         }
     }
 
