@@ -79,6 +79,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         }
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
+        if (url.pathname === '/assets/store-quote-options.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-quote-options.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url), 'utf8') });
         if (['/assets/block-studio.js','/assets/block-studio.css'].includes(url.pathname)) {
             // Native forms keep the product's real layout CSS while the optional
@@ -642,7 +643,8 @@ for (const width of [390, 1440]) {
         const { page, editor } = await environment(t, width);
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto(origin + editor);
-        const choice = page.getByLabel('Appearance', { exact: true });
+        const group = page.getByRole('radiogroup', {name: 'Appearance'});
+        const choice = group.locator('input:checked');
         await openPanelMenu(page);
         await choice.waitFor();
         assert.equal(await choice.inputValue(), 'system');
@@ -662,11 +664,10 @@ for (const width of [390, 1440]) {
         assert.ok(await secondaryContrast() >= 4.5, 'Editor navigation remains readable on the dark panel');
         if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-dark-${width}.png`) });
         await choice.focus();
-        assert.equal(await choice.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('Enter');
-        await page.keyboard.press('Escape');
+        assert.equal(await choice.evaluate(el => getComputedStyle(el.parentElement).outlineStyle), 'solid');
+        await page.keyboard.press('ArrowLeft');
         assert.equal(await choice.inputValue(), 'light');
+        assert.ok(await choice.evaluate(el => el === document.activeElement));
         assert.equal(await theme(), 'light');
         assert.equal(await header(), 'rgb(255, 255, 255)');
         assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
@@ -675,11 +676,11 @@ for (const width of [390, 1440]) {
         await page.reload();
         assert.equal(await theme(), 'light');
         await openPanelMenu(page);
-        await choice.selectOption('dark');
+        await group.getByRole('radio', {name: 'Dark', exact: true}).check();
         await page.emulateMedia({ colorScheme: 'light' });
         assert.equal(await theme(), 'dark');
         assert.equal(await header(), 'rgb(24, 23, 26)');
-        await choice.selectOption('system');
+        await group.getByRole('radio', {name: 'System', exact: true}).check();
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'light');
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'dark');
@@ -688,7 +689,7 @@ for (const width of [390, 1440]) {
         const other = await page.context().newPage();
         await other.goto(origin + editor);
         await openPanelMenu(other);
-        await other.getByLabel('Appearance', { exact: true }).selectOption('light');
+        await other.getByRole('radiogroup', {name: 'Appearance'}).getByRole('radio', {name: 'Light', exact: true}).check();
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'light');
         assert.equal(await choice.inputValue(), 'light');
         await other.close();
@@ -704,7 +705,7 @@ test('appearance remains usable when browser storage is blocked', async t => {
     });
     await page.goto(origin + editor);
     await openPanelMenu(page);
-    await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
+    await page.getByRole('radiogroup', {name: 'Appearance'}).getByRole('radio', {name: 'Dark', exact: true}).check();
     assert.equal(await page.locator('html').getAttribute('data-bs-theme'), 'dark');
     assert.deepEqual(errors, []);
 });
@@ -741,14 +742,14 @@ test('explicit appearance overrides the device across the site panels and articl
         await page.emulateMedia({ colorScheme: 'light' });
         await page.goto(origin + path);
         await openPanelMenu(page);
-        await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
+        await page.getByRole('radiogroup', {name: 'Appearance'}).getByRole('radio', {name: 'Dark', exact: true}).check();
         const surface = page.locator(selector).first();
         assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), dark, path + ' uses explicit dark');
         if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(246, 243, 245)');
         const captureName = path.split('/').filter(Boolean).join('-') + (selector.includes('backup') ? '-backups' : '');
         if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-dark.png') });
         await page.emulateMedia({ colorScheme: 'dark' });
-        await page.getByLabel('Appearance', { exact: true }).selectOption('light');
+        await page.getByRole('radiogroup', {name: 'Appearance'}).getByRole('radio', {name: 'Light', exact: true}).check();
         assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), light, path + ' uses explicit light');
         if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(36, 33, 38)');
         if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-light.png') });

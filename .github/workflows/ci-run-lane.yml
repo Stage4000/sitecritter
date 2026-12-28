@@ -461,7 +461,8 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
-          node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
+          BUILDER_STANDARD_AUTHORING_BATCH=1 node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
+          BUILDER_STANDARD_AUTHORING_BATCH=2 node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
 
       - name: Run second standard Builder authoring and release shard
         if: inputs.profile == 'standard' && inputs.lane == 'Browser Appearance' && inputs.browser_full_a
@@ -694,6 +695,7 @@ jobs:
       - name: Run compatibility Builder authoring and release
         if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2'
         env:
+          BUILDER_COMPAT_AUTHORING_SHARD: '1'
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           CHROMIUM_BIN: /usr/bin/google-chrome
@@ -701,7 +703,8 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
-          node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
+          BUILDER_COMPAT_AUTHORING_BATCH=1 node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
+          BUILDER_COMPAT_AUTHORING_BATCH=2 node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
 
       - name: Run compatibility Builder section library
         if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 3'
@@ -713,6 +716,17 @@ jobs:
         run: |
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           BUILDER_EDITOR_INTERACTIONS=${{ inputs.exhaustive_builder_interactions && 'full' || 'representative' }} node --test tests/Browser/BuilderSectionLibraryTest.mjs
+
+      - name: Run remaining compatibility Builder authoring and release cases
+        if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 3'
+        env:
+          BUILDER_COMPAT_AUTHORING_SHARD: '2'
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          CHROMIUM_BIN: /usr/bin/google-chrome
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+        # This existing lane has already installed dependencies and rendered the fixtures.
+        run: node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'compatibility' && inputs.repeat_compat_appearance && (always() && inputs.lane == 'Browser A')

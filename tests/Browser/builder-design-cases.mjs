@@ -171,7 +171,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await open.press('Enter');
         await frame.getByRole('heading', {name: 'Let it grow wild.'}).waitFor();
         const select = dialog.getByRole('combobox', {name: 'Design to preview'});
-        assert.equal(await select.locator('option').count(), 16);
+        assert.equal(await select.locator('option').count(), 19);
         await dialog.getByRole('button', {name: 'Next page'}).press('Enter');
         await frame.getByRole('heading', {name: 'Side A, then side B.'}).waitFor();
         await dialog.getByRole('button', {name: 'Phone width'}).press('Enter');
@@ -286,7 +286,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         const shown = gallery.locator('article:visible');
         assert.equal(await shortlist.isDisabled(), true);
         await gallery.getByRole('button', {name: 'Photography'}).press('Enter');
-        assert.equal(await shown.count(), 6);
+        assert.deepEqual(await shown.evaluateAll(cards => cards.map(card => card.dataset.pageDesign)), [
+            'flowers', 'vinyl', 'surf', 'bakery', 'pilates', 'gardens', 'portraits', 'stoneware', 'courtyard',
+        ]);
         await pick('The listening room').press('Space');
         await gallery.getByRole('button', {name: 'Illustrations'}).press('Space');
         assert.equal(await shown.count(), 10, 'all illustrated layouts remain available');
@@ -318,7 +320,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth), true);
         await pick('Inside the studio').press('Enter');
         assert.equal(await shortlist.isDisabled(), true);
-        assert.equal(await shown.count(), 16, 'clearing the shortlist restores all starter layouts');
+        assert.equal(await shown.count(), 19, 'clearing the shortlist restores all starter layouts');
         assert.equal(await gallery.getByRole('button', {name: 'All designs'}).getAttribute('aria-pressed'), 'true');
         await page.reload();
         assert.equal(await shortlist.isDisabled(), true);
@@ -336,6 +338,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         ['bakery', 'Sunday bread at the market', '#a12b24'],
         ['pilates', 'Mat classes in the courtyard', '#1c46ad'],
         ['gardens', 'A path through Mill Lane', '#355737'],
+        ['portraits', 'Sunday sessions for two dogs', '#1a43be'],
+        ['stoneware', 'Our summer firing', '#233899'],
+        ['courtyard', 'See the house this weekend', '#a23d20'],
     ]) {
         test('One-page design ' + key + ' publishes its edited blocks and both original photos', {timeout: 90000}, async t => {
             const call = fixture(t);
@@ -353,11 +358,35 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             await editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key);
             assert.equal(await page.locator('main [data-builder-block]').count(), 5);
             assert.equal(await page.locator('main form').count(), 1);
-            // Both the trailing fourth step and the fourth fact need to fill
-            // the last row rather than leave the grid background exposed.
-            const trailing = {flowers: '.builder-structured-list', vinyl: '.builder-fact-list'}[key];
-            if (trailing) {
-                const bounds = await page.locator(trailing).evaluate(list => ({
+            if (key === 'flowers') {
+                // Each complete row spans the published grid. The fourth step
+                // stands alone on a phone and shares its row on wider screens.
+                for (const [width, columns] of [[320, 1], [390, 1], [768, 2], [1200, 4], [1440, 4]]) {
+                    await page.setViewportSize({width, height: 850});
+                    const {left, right, steps} = await page.locator('.builder-structured-list').evaluate(list => {
+                        const {left, right} = list.getBoundingClientRect();
+                        const steps = Array.from(list.children, item => {
+                            const {top, bottom, left, right} = item.getBoundingClientRect();
+                            return {top, bottom, left, right};
+                        });
+                        return {left, right, steps};
+                    });
+                    assert.equal(steps.length, 4);
+                    for (let start = 0; start < steps.length; start += columns) {
+                        const row = steps.slice(start, start + columns);
+                        assert.ok(Math.abs(row[0].left - left) <= 1, 'Left edge at ' + width);
+                        assert.ok(Math.abs(row.at(-1).right - right) <= 1, 'Right edge at ' + width);
+                        if (start) assert.ok(row[0].top >= steps[start - 1].bottom);
+                        for (const [index, step] of row.entries()) {
+                            assert.equal(step.top, row[0].top);
+                            assert.ok(step.right > step.left);
+                            if (index) assert.ok(step.left >= row[index - 1].right);
+                        }
+                    }
+                }
+            }
+            if (key === 'vinyl') {
+                const bounds = await page.locator('.builder-fact-list').evaluate(list => ({
                     content: list.lastElementChild.getBoundingClientRect().width,
                     grid: list.getBoundingClientRect().width,
                 }));
@@ -384,7 +413,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await page.getByRole('link', {name: 'Preview designs', exact: true}).press('Enter');
         assert.equal(await gallery.evaluate(el => el.open), true);
         const designs = gallery.locator('[data-page-design]');
-        const keys = ["flowers", "vinyl", "surf", "supper", "stay", "studio", "workshop", "advisory", "gather", "rooms", "materials", "office-hours", "residency", "bakery", "pilates", "gardens"];
+        const keys = ['flowers', 'vinyl', 'surf', 'supper', 'stay', 'studio', 'workshop', 'advisory',
+            'gather', 'rooms', 'materials', 'office-hours', 'residency', 'bakery', 'pilates', 'gardens',
+            'portraits', 'stoneware', 'courtyard'];
         assert.deepEqual(await designs.evaluateAll(nodes => nodes.map(node => node.dataset.pageDesign)), keys);
         assert.deepEqual(requests.filter(r => r.path === create), []);
         const open = designs.first().locator('.design-preview');
@@ -440,6 +471,33 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             'Bespoke rooms and lighting', '#315842', 'studio');
     });
 
+    // Measure the actual section containers. The editor can be narrower than
+    // the browser, particularly while the inspector is open.
+    async function courtyardSections(root) {
+        const result = await root.locator('main').evaluate(main => {
+            const facts = main.querySelector('.builder-fact-list');
+            const details = main.querySelector('[data-layout="section-content-lighting-showroom-room-first-brief"]');
+            const visits = main.querySelector('.feature-list');
+            const items = Array.from(facts.children, item => item.getBoundingClientRect());
+            const photo = details.querySelector('img');
+            const box = visits.getBoundingClientRect();
+            const title = visits.closest('section').querySelector('h2').getBoundingClientRect();
+            return {
+                factWidth: facts.closest('section').clientWidth,
+                firstRow: items.filter(item => Math.abs(item.top - items[0].top) < 1).length,
+                visitWidth: visits.closest('section').clientWidth,
+                beside: title.right <= box.left,
+                alt: photo.alt,
+                text: [facts, details, visits].map(el => el.textContent.replace(/\s+/g, ' ').trim()),
+            };
+        });
+        const columns = result.factWidth >= 768 ? 4 : result.factWidth >= 320 ? 2 : 1;
+        assert.equal(result.firstRow, columns, 'Property facts share each available row');
+        assert.equal(result.beside, result.visitWidth >= 752, 'Visit information stacks in a narrow container');
+        assert.ok(result.alt.trim());
+        return {alt: result.alt, text: result.text};
+    }
+
     async function editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key) {
         assert.equal(await page.locator('#builder-page-slug').inputValue(), '/');
         assert.equal(await page.locator('#is_homepage').isChecked(), true);
@@ -448,9 +506,12 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             flowers: 'Let it grow wild.', vinyl: 'Side A, then side B.', surf: 'Your first wave.',
             studio: 'Rooms with a point of view.', bakery: 'Warm from the oven.',
             pilates: 'Room to move.', gardens: 'A garden to linger in.',
+            portraits: 'All ears.', stoneware: 'Blue on clay.', courtyard: 'Under the olive tree.',
         }[key];
         const editor = page.locator('dialog.visual-editor[open]');
         await editor.frameLocator('[data-canvas-preview] iframe:visible').getByRole('heading', {name: expectedHero}).waitFor();
+        const property = key === 'courtyard'
+            ? await courtyardSections(editor.frameLocator('[data-canvas-preview] iframe:visible')) : null;
         await editor.locator('[data-canvas-done]').press('Enter');
         await editor.waitFor({state: 'hidden'});
         const first = page.locator('.studio-card').first();
@@ -472,6 +533,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await page.goto(page.url() + '/preview');
         await page.getByRole('heading', {name: heading}).waitFor();
         assert.equal(await page.locator('form').count(), 0);
+        if (property) assert.deepEqual(await courtyardSections(page), property);
         await page.goto(origin + base + '/releases');
         await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
         await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
@@ -484,6 +546,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         for (const width of widths) {
             await page.setViewportSize({width, height: 850});
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            if (property) assert.deepEqual(await courtyardSections(page), property);
         }
         const evidence = process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS;
         if (evidence) {

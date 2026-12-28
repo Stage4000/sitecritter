@@ -11,7 +11,7 @@ require __DIR__ . '/partials/entry-style.php';
         <div class="entry-notices" data-entry-notices></div>
         <ol class="site-auth-steps" aria-label="Account setup steps">
             <li aria-current="step"><strong>Create account</strong><span class="visually-hidden">Current step</span></li>
-            <li><strong>Review plans</strong><span class="visually-hidden">Next, no order yet</span></li>
+            <li><strong><?= !empty($signup_plan['selected']) ? 'Review plans' : 'Check availability' ?></strong><span class="visually-hidden">Next, no order yet</span></li>
         </ol>
         <?php if (isset($signup_plan_id)): ?>
             <?php require __DIR__ . '/partials/plan-choice.php'; ?>
@@ -23,14 +23,23 @@ require __DIR__ . '/partials/entry-style.php';
             <?php if (isset($signup_plan_id)) require __DIR__ . '/partials/register-plan-hint.php'; ?>
             <fieldset class="site-auth-fields site-auth-owner">
                 <legend class="visually-hidden">About you</legend>
-                <div class="entry-field">
-                    <label class="form-label" for="register-company-name">Business name</label>
-                    <input class="form-control" type="text" id="register-company-name" name="company_name" autocomplete="organization" value="<?= e(old('company_name')) ?>" maxlength="255" pattern=".*\S.*" required>
-                </div>
-                <div class="entry-field">
-                    <label class="form-label" for="register-full-name">Full name</label>
-                    <input class="form-control" type="text" id="register-full-name" name="full_name" autocomplete="name" value="<?= e(old('full_name')) ?>" maxlength="255" pattern=".*\S.*" required>
-                </div>
+                <?php foreach ([
+                    'company_name' => ['Business name', 'organization', 'register-company-name'],
+                    'full_name' => ['Full name', 'name', 'register-full-name'],
+                ] as $field => [$label, $autocomplete, $id]):
+                    $retained = old($field);
+                    $error = \App\Services\SignupName::issue($retained);
+                ?>
+                    <div class="entry-field">
+                        <label class="form-label" for="<?= e($id) ?>"><?= e($label) ?></label>
+                        <input class="form-control" type="text" id="<?= e($id) ?>" name="<?= e($field) ?>" autocomplete="<?= e($autocomplete) ?>"
+                               value="<?= e($retained) ?>" maxlength="255" pattern=".*\S.*" required
+                               <?php if ($error !== null): ?>aria-invalid="true" data-entry-invalid aria-describedby="<?= e($id) ?>-hint"<?php endif; ?>>
+                        <?php if ($error !== null): ?>
+                            <div class="form-text" id="<?= e($id) ?>-hint" data-entry-response data-error><?= e($error) ?></div>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
             </fieldset>
             <fieldset class="site-auth-fields">
                 <legend class="visually-hidden">Sign-in details</legend>
@@ -57,4 +66,4 @@ require __DIR__ . '/partials/entry-style.php';
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>
 <script src="/assets/auth-password-visibility.js?v=entry-20261214" defer></script>
-<script src="/assets/registration.js?v=entry-review-20261225" defer></script>
+<script src="/assets/registration.js?v=entry-names-1" defer></script>

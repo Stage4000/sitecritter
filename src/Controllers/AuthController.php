@@ -11,6 +11,7 @@ use App\Support\CsrfToken;
 use App\Support\FlashMessages;
 use App\Services\RegistrationConflict;
 use App\Services\CatalogService;
+use App\Services\SignupName;
 use App\Services\PublicPlanComparison;
 
 class AuthController
@@ -123,8 +124,8 @@ class AuthController
 
         remember_input($request->only(['company_name', 'full_name', 'email']));
 
-        $companyName = trim($this->stringInput($request, 'company_name'));
-        $fullName = trim($this->stringInput($request, 'full_name'));
+        $companyName = trim($this->stringInput($request, 'company_name'), ' ');
+        $fullName = trim($this->stringInput($request, 'full_name'), ' ');
         $email = strtolower(trim($this->stringInput($request, 'email')));
         $password = $this->stringInput($request, 'password');
         $rateLimit = $this->registerRateLimitSettings();
@@ -147,6 +148,8 @@ class AuthController
             $companyName === '', $fullName === '' => 'Enter your business name and full name.',
             mb_strlen($companyName, 'UTF-8') > 255, mb_strlen($fullName, 'UTF-8') > 255
                 => 'Use up to 255 characters for each name.',
+            SignupName::issue($companyName) !== null, SignupName::issue($fullName) !== null
+                => 'Use plain text for both names. Remove links, HTML or line breaks, then re-enter your password.',
             filter_var($email, FILTER_VALIDATE_EMAIL) === false => 'Enter a complete email address like name@example.com.',
             strlen($password) < 10 => 'Use at least 10 characters for your password.',
             default => null,
@@ -183,7 +186,7 @@ class AuthController
 
         $this->app->rateLimiter()->clear('auth.register', $scope);
         clear_old_input();
-        FlashMessages::add('success', 'Account created. Explore plans for your website.');
+        FlashMessages::add('success', 'Account created.');
 
         return $this->forgetSupportCookie($this->app->redirect($this->signupPath('/catalog', $request, true)));
     }

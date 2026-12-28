@@ -13,6 +13,48 @@ use App\Services\NotificationService;
 use App\Services\ServiceLifecycleService;
 use App\Services\ServiceQueryService;
 
+/**
+ * A synthetic offer can pass the initial website setup check. No recovery
+ * capabilities, custom hosting, provider work or actual fulfillment.
+ */
+final class BuilderOfferRuntime implements \App\Hosting\HostingRuntimeAdapter
+{
+    public function capabilities(): \App\Hosting\RuntimeCapabilities
+    {
+        return new \App\Hosting\RuntimeCapabilities(isolated: true, provision: true);
+    }
+
+    public function reconcile(
+        \App\Hosting\RuntimeTarget $target, string $state, string $operationId,
+        ?\App\Hosting\ClaimedJobAttempt $attempt = null
+    ): \App\Hosting\RuntimeReceipt {
+        throw new \LogicException('Offer fixtures must never invoke a hosting operation.');
+    }
+}
+
+/**
+ * Positive control for recording a historical contract in ledger tests only.
+ * The stub cannot pass real setup preflight or perform a hosting effect.
+ * Admission denial tests must use Application itself.
+ */
+final class TrialLedgerApplication extends Application
+{
+    private readonly \App\Services\HostingRuntimeService $runtime;
+
+    public function __construct(array $config)
+    {
+        parent::__construct($config);
+        $this->runtime = new class($this, new BuilderOfferRuntime()) extends \App\Services\HostingRuntimeService {
+            public function trialPolicyAccepted(): bool { return true; }
+        };
+    }
+
+    public function hostingRuntime(): \App\Services\HostingRuntimeService
+    {
+        return $this->runtime;
+    }
+}
+
 class FakeApplication extends Application
 {
     public function __construct(

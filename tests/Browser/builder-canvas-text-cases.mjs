@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 export function registerCanvasTextCases({test, fixture, mount, origin, base}) {
-    async function start(t, width) {
+    async function start(t, width, restrictEvents = false) {
         const call = fixture(t);
         const before = await call({path: base, control: 'empty_pages'});
         const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width === 320});
@@ -12,6 +12,16 @@ export function registerCanvasTextCases({test, fixture, mount, origin, base}) {
             assert.deepEqual(unexpected, []);
             assert.deepEqual(errors, []);
         });
+        if (restrictEvents) {
+            // Model engines that decline parent listeners in a sandboxed srcdoc.
+            await page.addInitScript(() => {
+                document.addEventListener('load', ({target}) => {
+                    if (target.matches?.('[data-canvas-preview] iframe')) {
+                        target.contentDocument.addEventListener('canvas-probe', event => event.stopImmediatePropagation(), true);
+                    }
+                }, true);
+            });
+        }
         await page.goto(origin + base + '/pages/create?design=studio');
         const dialog = page.getByRole('dialog', {name: 'Visual editor'});
         if (!await dialog.isVisible()) await page.locator('[data-canvas-open]').press('Enter');
@@ -27,6 +37,53 @@ export function registerCanvasTextCases({test, fixture, mount, origin, base}) {
         };
     }
 
+    for (const width of [320, 1440]) test('Canvas preview keeps block editing outside an event-restricted frame at ' + width, async t => {
+        const {page, dialog, stack, saves, ready} = await start(t, width, true);
+        const original = await stack();
+        const frame = dialog.locator('[data-canvas-preview] iframe:visible');
+        const preview = dialog.frameLocator('[data-canvas-preview] iframe:visible');
+        const controls = dialog.getByRole('group', {name: 'Block preview controls'});
+        const next = controls.getByRole('button', {name: 'Next block'});
+        const previous = controls.getByRole('button', {name: 'Previous block'});
+        const edit = controls.getByRole('button', {name: /^Edit /});
+        const block = dialog.getByRole('combobox', {name: 'Selected block'});
+        const content = dialog.locator('.studio-heading-field input');
+        const count = original.length;
+        assert.ok(count > 1);
+        assert.match(await dialog.locator('[data-canvas-status]').textContent(), /Preview only/);
+        assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+        assert.equal(await frame.getAttribute('referrerpolicy'), 'no-referrer');
+        assert.equal(await preview.locator('[data-visual-add],[data-canvas-toolbar],a[href],form[action],script').count(), 0);
+        assert.ok(await previous.isDisabled());
+        assert.ok(await controls.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth));
+        await next.press('Enter');
+        assert.equal(await block.inputValue(), '1');
+        assert.equal(await preview.locator('[data-selected]').getAttribute('data-canvas-block'), '1');
+        for (let i = 2; i < count; i++) await next.press('Enter');
+        assert.ok(await next.isDisabled());
+        assert.ok(await edit.evaluate(el => el === document.activeElement));
+        await block.selectOption('1');
+        await previous.click();
+        assert.match(await edit.getAttribute('aria-label'), /Edit Hero in settings, block 1 of /);
+        await dialog.locator('[data-panel="design"]').press('Enter');
+        await dialog.getByRole('button', {name: 'Show guides'}).press('Enter');
+        await dialog.locator('.visual-space-layer:visible').waitFor();
+        await edit.press('Enter');
+        assert.ok(await content.evaluate(el => el === document.activeElement));
+        const heading = 'Studio lighting and design';
+        await content.fill(heading);
+        await preview.getByRole('heading', {name: heading}).waitFor();
+        await ready();
+        assert.equal((await stack())[0].heading, heading);
+        assert.equal(await controls.count(), 1);
+        assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+        assert.ok(await previous.isDisabled());
+        await dialog.locator('[data-canvas-undo]').press('Enter');
+        await ready();
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(saves(), []);
+    });
+
     test('Canvas text mirrors the inspector and protects unfinished typing during navigation', async t => {
         const {page, dialog, hero, editor, stack, saves} = await start(t, 1440);
         const original = await stack();
@@ -34,6 +91,7 @@ export function registerCanvasTextCases({test, fixture, mount, origin, base}) {
         const state = dialog.locator('[data-canvas-save-state]');
         const canLeave = () => page.evaluate(() => window.dispatchEvent(new Event('beforeunload', {cancelable: true})));
         await hero.locator('h1').click();
+        assert.equal(await dialog.locator('.visual-preview-controls:visible').count(), 0);
         assert.ok(await canLeave(), 'selection alone is clean');
         await editor.fill('Still working');
         assert.equal(await control.inputValue(), 'Still working');
@@ -49,6 +107,32 @@ export function registerCanvasTextCases({test, fixture, mount, origin, base}) {
         assert.equal(await control.inputValue(), original[0].heading);
         assert.equal(await state.getAttribute('data-state'), 'clean');
         assert.ok(await canLeave());
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(saves(), []);
+    });
+
+    test('Canvas text keeps the selection through a transient blur and commits on a real focus change', async t => {
+        const {page, dialog, hero, editor, stack, saves, ready} = await start(t, 1440);
+        const original = await stack();
+        const control = dialog.locator('.studio-heading-field input');
+        await hero.locator('h1').click();
+        await editor.fill('Still working');
+        await editor.evaluate(el => el.setSelectionRange(6, 13));
+        // Firefox emits blur on dismissing a leave prompt while the textarea
+        // still owns focus. Exercise that sequence even on other engines.
+        await editor.dispatchEvent('blur');
+        await page.keyboard.insertText('writing');
+        assert.equal(await control.inputValue(), 'Still writing');
+        assert.deepEqual(await stack(), original);
+        assert.ok(await dialog.locator('[data-canvas-undo]').isDisabled());
+        await page.keyboard.press('Control+z');
+        assert.equal(await editor.inputValue(), 'Still working');
+        await control.click();
+        await ready();
+        assert.ok(await control.evaluate(el => el === document.activeElement));
+        assert.equal((await stack())[0].heading, 'Still working');
+        await dialog.locator('[data-canvas-undo]').press('Enter');
+        await ready();
         assert.deepEqual(await stack(), original);
         assert.deepEqual(saves(), []);
     });

@@ -6,6 +6,25 @@ from terms acceptance. Customer setup is a native POST from `/trials/{plan}` to
 identity, the immutable accepted terms hash and explicit setup confirmation.
 GET never dispatches a job. Trial dates still begin at terms acceptance.
 
+## Admission before a trial starts
+
+Showing terms and accepting a **new** trial require both an eligible ordinary
+website offer and independently accepted trial support. The catalog uses the
+same decision. A provision-only adapter cannot authorize a trial. A trial-aware
+broker that stops at preparation still cannot deliver a new website. No current
+production composition meets both requirements. Leave signup trials disabled.
+
+For a new claim the server checks the locked offer before recording dates,
+service, subscription or receipt. A stale confirmation cannot start billing.
+For an existing claim the recorded status, exact replay and cancellation keep
+their own authorization checks. Setup still requires a separate confirmation,
+target checks and current policy at the point of effect.
+
+The ledger tests use a test-only positive control to exercise accounting and
+concurrency. It cannot perform setup. The default application and an ordinary
+provision-only control exercise the customer-facing refusals in
+`SignupTrialJourneyTest.php`. Neither constitutes appliance acceptance.
+
 ## Queue and recovery
 
 Migration 078 adds the nullable unique job reference and queue timestamp. The
