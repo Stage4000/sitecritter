@@ -36,6 +36,7 @@ final class VisitorConversations
     [data-builder-block][data-layout="section-form-property-enquiry-workbench"] .contact-shell:not(:has(input[name="phone"])) { --vc-field-end:3; }
     [data-builder-block][data-layout="section-form-property-enquiry-workbench"] .contact-shell > div:first-child { grid-column:1; grid-row:1 / var(--vc-field-end); }
     [data-builder-block][data-layout="section-form-property-enquiry-workbench"] .contact-form { display:contents; }
+    [data-builder-block][data-layout="section-form-property-enquiry-workbench"] .contact-form:has(> .contact-choice) { grid-column:2 / -1; }
     [data-builder-block][data-layout="section-form-property-enquiry-workbench"] label:has(input[name="name"]) { grid-column:2; grid-row:1; }
     [data-builder-block][data-layout="section-form-property-enquiry-workbench"] label:has(input[name="email"]) { grid-column:2; grid-row:2; }
     [data-builder-block][data-layout="section-form-property-enquiry-workbench"] label:has(input[name="phone"]) { grid-column:2; grid-row:3; }
@@ -48,6 +49,8 @@ final class VisitorConversations
     [data-builder-block][data-layout="section-form-delivery-brief-desk"] .contact-shell:has(> div:first-child > .small-note) { --vc-contact-row:4; --vc-writing-row:5; --vc-footer-row:6; }
     [data-builder-block][data-layout="section-form-delivery-brief-desk"] .contact-shell > div:first-child,
     [data-builder-block][data-layout="section-form-delivery-brief-desk"] .contact-form { display:contents; }
+    [data-builder-block][data-layout="section-form-delivery-brief-desk"] .contact-form:has(> .contact-choice) { grid-column:2 / -1; grid-row:var(--vc-contact-row); }
+    [data-builder-block][data-layout="section-form-delivery-brief-desk"] .contact-shell:has(.contact-choice) > div:first-child > .content-copy { grid-row:var(--vc-contact-row); }
     [data-builder-block][data-layout="section-form-delivery-brief-desk"] .contact-shell > div:first-child > h2 { grid-column:1 / -1; grid-row:1; margin:0; }
     [data-builder-block][data-layout="section-form-delivery-brief-desk"] .contact-shell > div:first-child > .content-copy { grid-column:1; grid-row:var(--vc-writing-row); padding-block-start:1rem; border-block-start:2px solid currentColor; }
     [data-builder-block][data-layout="section-form-delivery-brief-desk"] .contact-shell > div:first-child > .small-note:nth-last-child(2) { grid-column:1 / -1; grid-row:2; margin:0; }

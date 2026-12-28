@@ -21,7 +21,7 @@ if ($page !== null) {
     <meta name="color-scheme" content="light">
     <?php if ($page !== null) \App\View\DefaultLayout::renderAppearance($reviewNonce); ?>
     <title><?= e($page['title'] ?? 'Layout unavailable') ?> · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/design-review.css?v=2">
+    <link rel="stylesheet" href="/assets/design-review.css?v=3">
     <?php if ($page !== null): ?>
         <script type="module" src="/assets/design-review.js?v=3"></script>
     <?php endif; ?>

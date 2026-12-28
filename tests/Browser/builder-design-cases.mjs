@@ -358,11 +358,35 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             await editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key);
             assert.equal(await page.locator('main [data-builder-block]').count(), 5);
             assert.equal(await page.locator('main form').count(), 1);
-            // Both the trailing fourth step and the fourth fact need to fill
-            // the last row rather than leave the grid background exposed.
-            const trailing = {flowers: '.builder-structured-list', vinyl: '.builder-fact-list'}[key];
-            if (trailing) {
-                const bounds = await page.locator(trailing).evaluate(list => ({
+            if (key === 'flowers') {
+                // Each complete row spans the published grid. The fourth step
+                // stands alone on a phone and shares its row on wider screens.
+                for (const [width, columns] of [[320, 1], [390, 1], [768, 2], [1200, 4], [1440, 4]]) {
+                    await page.setViewportSize({width, height: 850});
+                    const {left, right, steps} = await page.locator('.builder-structured-list').evaluate(list => {
+                        const {left, right} = list.getBoundingClientRect();
+                        const steps = Array.from(list.children, item => {
+                            const {top, bottom, left, right} = item.getBoundingClientRect();
+                            return {top, bottom, left, right};
+                        });
+                        return {left, right, steps};
+                    });
+                    assert.equal(steps.length, 4);
+                    for (let start = 0; start < steps.length; start += columns) {
+                        const row = steps.slice(start, start + columns);
+                        assert.ok(Math.abs(row[0].left - left) <= 1, 'Left edge at ' + width);
+                        assert.ok(Math.abs(row.at(-1).right - right) <= 1, 'Right edge at ' + width);
+                        if (start) assert.ok(row[0].top >= steps[start - 1].bottom);
+                        for (const [index, step] of row.entries()) {
+                            assert.equal(step.top, row[0].top);
+                            assert.ok(step.right > step.left);
+                            if (index) assert.ok(step.left >= row[index - 1].right);
+                        }
+                    }
+                }
+            }
+            if (key === 'vinyl') {
+                const bounds = await page.locator('.builder-fact-list').evaluate(list => ({
                     content: list.lastElementChild.getBoundingClientRect().width,
                     grid: list.getBoundingClientRect().width,
                 }));
@@ -447,6 +471,33 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             'Bespoke rooms and lighting', '#315842', 'studio');
     });
 
+    // Measure the actual section containers. The editor can be narrower than
+    // the browser, particularly while the inspector is open.
+    async function courtyardSections(root) {
+        const result = await root.locator('main').evaluate(main => {
+            const facts = main.querySelector('.builder-fact-list');
+            const details = main.querySelector('[data-layout="section-content-lighting-showroom-room-first-brief"]');
+            const visits = main.querySelector('.feature-list');
+            const items = Array.from(facts.children, item => item.getBoundingClientRect());
+            const photo = details.querySelector('img');
+            const box = visits.getBoundingClientRect();
+            const title = visits.closest('section').querySelector('h2').getBoundingClientRect();
+            return {
+                factWidth: facts.closest('section').clientWidth,
+                firstRow: items.filter(item => Math.abs(item.top - items[0].top) < 1).length,
+                visitWidth: visits.closest('section').clientWidth,
+                beside: title.right <= box.left,
+                alt: photo.alt,
+                text: [facts, details, visits].map(el => el.textContent.replace(/\s+/g, ' ').trim()),
+            };
+        });
+        const columns = result.factWidth >= 768 ? 4 : result.factWidth >= 320 ? 2 : 1;
+        assert.equal(result.firstRow, columns, 'Property facts share each available row');
+        assert.equal(result.beside, result.visitWidth >= 752, 'Visit information stacks in a narrow container');
+        assert.ok(result.alt.trim());
+        return {alt: result.alt, text: result.text};
+    }
+
     async function editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key) {
         assert.equal(await page.locator('#builder-page-slug').inputValue(), '/');
         assert.equal(await page.locator('#is_homepage').isChecked(), true);
@@ -459,6 +510,8 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         }[key];
         const editor = page.locator('dialog.visual-editor[open]');
         await editor.frameLocator('[data-canvas-preview] iframe:visible').getByRole('heading', {name: expectedHero}).waitFor();
+        const property = key === 'courtyard'
+            ? await courtyardSections(editor.frameLocator('[data-canvas-preview] iframe:visible')) : null;
         await editor.locator('[data-canvas-done]').press('Enter');
         await editor.waitFor({state: 'hidden'});
         const first = page.locator('.studio-card').first();
@@ -480,6 +533,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await page.goto(page.url() + '/preview');
         await page.getByRole('heading', {name: heading}).waitFor();
         assert.equal(await page.locator('form').count(), 0);
+        if (property) assert.deepEqual(await courtyardSections(page), property);
         await page.goto(origin + base + '/releases');
         await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
         await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
@@ -492,6 +546,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         for (const width of widths) {
             await page.setViewportSize({width, height: 850});
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            if (property) assert.deepEqual(await courtyardSections(page), property);
         }
         const evidence = process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS;
         if (evidence) {

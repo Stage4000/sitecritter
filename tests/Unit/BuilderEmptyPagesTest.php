@@ -10,7 +10,11 @@ return [
             $website = [
                 'id' => 23, 'name' => 'Fixture website', 'publish_status' => 'draft', 'published_at' => null,
                 'pages' => $pages, 'theme' => ['business_name' => ''], 'assets' => [], 'import_jobs' => [],
-                'recent_submissions' => [], 'available_templates' => [],
+                'recent_submissions' => [[
+                    'id' => 18, 'submitted_name' => 'Orchid fixture sender',
+                    'page_title' => 'Private inquiry', 'created_at' => '2026-12-12 12:00:00',
+                ]],
+                'available_templates' => [],
             ];
             $authUser = ['roles' => ['customer']];
             ob_start();
@@ -20,6 +24,11 @@ return [
         $empty = $render([]);
         test_assert_same(1, substr_count($empty, 'data-builder-empty-pages'));
         test_assert_same(1, substr_count($empty, 'data-design-memory='));
+        $customerOnly = ['Orchid fixture sender', 'Private inquiry', '/forms/18', '/builder/releases',
+            '/builder/blog-layout', '/builder/imports', '/builder/project-preview', '/media"'];
+        foreach ($customerOnly as $marker) {
+            test_assert_true(str_contains($empty, $marker), $marker);
+        }
         $session = $_SESSION ?? [];
         try {
             foreach (['customer_support_session', 'admin_customer_preview'] as $key) {
@@ -27,6 +36,10 @@ return [
                 $delegated = $render([]);
                 test_assert_true(!str_contains($delegated, 'data-design-memory='));
                 test_assert_true(str_contains($delegated, 'Create your first page'));
+                test_assert_true(str_contains($delegated, 'signed in directly'));
+                foreach ($customerOnly as $marker) {
+                    test_assert_true(!str_contains($delegated, $marker), $marker);
+                }
             }
         } finally {
             $_SESSION = $session;

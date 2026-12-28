@@ -15,7 +15,7 @@ function excerpt({field, start, end}) {
 
 // Page changes are navigation, never a silent save. If the active page has
 // pending edits, leave this tab intact and explain where the link will open.
-function createPages({dialog, form, signal, beforeOpen, setup}) {
+function createPages({dialog, form, signal, beforeOpen, setup, read}) {
     const toggle = dialog.querySelector('[data-canvas-pages]');
     const drawer = dialog.querySelector('#visual-pages');
     const current = drawer.querySelector('[data-current-page]');
@@ -24,22 +24,31 @@ function createPages({dialog, form, signal, beforeOpen, setup}) {
     const count = drawer.querySelector('[data-page-count]');
     const note = drawer.querySelector('#visual-pages-note');
     const links = drawer.querySelectorAll('a');
-    const first = () => drawer.querySelector('li:not([hidden]) > :is(a,button)');
+    const list = drawer.querySelector('.visual-page-list');
+    const clear = drawer.querySelector('[data-page-clear]');
+    const available = () => rows.filter(row => !row.hidden);
+    const first = () => available()[0]?.firstElementChild;
+    const failure = drawer.querySelector('[data-page-error]');
+    let peek;
     connectPageGallery({dialog, form, signal});
 
     function filter() {
         const terms = search.value.toLowerCase().trim().split(/\s+/);
+        const local = read().blocks.filter(block => !block.draft).map(block => block.kind + ' ' + block.type).join(' ');
         let matches = 0;
+        clear.hidden = !search.value;
         for (const row of rows) {
             const title = row.querySelector('strong').textContent;
             const address = row.querySelector('small').textContent;
-            const text = (title + ' ' + address).toLowerCase();
+            const types = row === current.parentElement ? local
+                : row.dataset.pageTypes + ' ' + row.querySelector('em').textContent;
+            const text = [title, address, types].join(' ').toLowerCase();
             row.hidden = !terms.every(term => text.includes(term));
             if (!row.hidden) matches++;
         }
         count.textContent = matches
             ? matches + ' of ' + rows.length + (rows.length === 1 ? ' page' : ' pages')
-            : 'No matching pages. Try another name or address.';
+            : 'No matching pages. Try another name, address or block type.';
     }
 
     function update() {
@@ -60,6 +69,7 @@ function createPages({dialog, form, signal, beforeOpen, setup}) {
         note.hidden = !preserve;
         note.textContent = preserve ? 'Other pages open in a new tab to keep your edits here.' : '';
         filter();
+        peek?.sync();
     }
 
     function close() {
@@ -75,18 +85,63 @@ function createPages({dialog, form, signal, beforeOpen, setup}) {
         toggle.setAttribute('aria-expanded', 'true');
         drawer.hidden = false;
         search.value = '';
+        failure.hidden = true;
+        list.scrollTop = 0;
         update();
         drawer.scrollTop = 0;
-        search.focus({preventScroll: true});
+        search.focus();
+        // Reveal a result when it fits, keeping the focused search field
+        // and its outline in view even in landscape with enlarged type.
+        const bounds = drawer.getBoundingClientRect();
+        const space = bounds.bottom - list.getBoundingClientRect().top;
+        const above = search.getBoundingClientRect().top - bounds.top - 5;
+        drawer.scrollTop += Math.min(above, Math.max(0, 140 - space));
     });
     drawer.querySelector('[data-close-pages]').addEventListener('click', close);
     current.addEventListener('click', () => { close(); setup(); });
-    search.addEventListener('input', filter);
+    search.addEventListener('input', () => { list.scrollTop = 0; filter(); });
+    clear.addEventListener('click', () => {
+        search.value = '';
+        filter();
+        search.focus();
+    });
+    list.addEventListener('keydown', event => {
+        if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const visible = available();
+        const row = event.target.closest('li');
+        const index = visible.indexOf(row);
+        if (index < 0) return;
+        let target;
+        switch (event.key) {
+            case 'Home': target = first(); break;
+            case 'End': target = visible.at(-1).firstElementChild; break;
+            case 'ArrowDown': target = (visible[index + 1] || row).firstElementChild; break;
+            case 'ArrowUp': target = visible[index - 1]?.firstElementChild || search; break;
+            case 'ArrowLeft': target = row.firstElementChild; break;
+            case 'ArrowRight': target = row.querySelector('[data-peek-page]'); break;
+            default: return;
+        }
+        event.preventDefault();
+        target?.focus();
+    });
+    list.addEventListener('click', async event => {
+        const opener = event.target.closest('[data-peek-page]');
+        if (!opener || peek) return;
+        failure.hidden = true;
+        try {
+            const {peekPages} = await import('./builder-canvas-page-peek.js?v=1');
+            if (signal.aborted || drawer.hidden || peek || opener.closest('li').hidden) return;
+            const pages = [...list.querySelectorAll('li:not([hidden]) [data-peek-page]')];
+            peek = peekPages({dialog, form, pages, opener, signal, closed() { peek = null; }});
+        } catch {
+            failure.hidden = false;
+        }
+    });
     search.addEventListener('keydown', event => {
         if (event.isComposing) return;
-        if (event.key === 'ArrowDown') {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
-            first()?.focus();
+            (event.key === 'ArrowDown' ? first() : available().at(-1)?.firstElementChild)?.focus();
         } else if (event.key === 'Enter') {
             event.preventDefault();
             first()?.click();
@@ -119,7 +174,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     const {palette} = library;
     const browser = createCanvasLibrary({dialog, library, signal, onTry});
     const pages = createPages({
-        dialog, form, signal, setup,
+        dialog, form, signal, setup, read,
         beforeOpen() { hide(); commit(); },
     });
     const home = document.createComment('block picker');
