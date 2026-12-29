@@ -12,6 +12,38 @@ final class BuilderHomepageDrafts
     public function __construct(private readonly Application $app) {}
 
     /**
+     * Read the authorized directory, never the submitted checkbox. Let owners
+     * repair incomplete sites that have no single saved homepage at /.
+     *
+     * @return array{id: int, canSwitch: bool}|null
+     */
+    public static function established(mixed $pages): ?array
+    {
+        if (!is_array($pages)) {
+            return null;
+        }
+        $id = null;
+        $canSwitch = false;
+        foreach ($pages as $page) {
+            if (!is_array($page)) {
+                return null;
+            }
+            $root = ($page['slug'] ?? null) === '/';
+            $home = !empty($page['is_homepage']);
+            $saved = (int) ($page['current_revision_id'] ?? 0) > 0;
+            if (!$root && !$home) {
+                $canSwitch = $canSwitch || $saved;
+                continue;
+            }
+            if (!$root || !$home || !$saved || $id !== null || (int) ($page['id'] ?? 0) < 1) {
+                return null;
+            }
+            $id = (int) $page['id'];
+        }
+        return $id === null ? null : ['id' => $id, 'canSwitch' => $canSwitch];
+    }
+
+    /**
      * Reassign an established Builder homepage in one draft-only transaction.
      *
      * @psalm-api Called by the authenticated homepage switch form.

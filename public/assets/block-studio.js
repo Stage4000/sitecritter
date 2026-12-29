@@ -1933,7 +1933,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=palette-62'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=palette-site-title-63'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
