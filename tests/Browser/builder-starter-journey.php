@@ -107,6 +107,8 @@ try {
     $router->get('/services/{id}', [CustomerController::class, 'serviceDetail']);
     $router->get('/register', [AuthController::class, 'showRegister']);
     $router->post('/register', [AuthController::class, 'register']);
+    $router->get('/templates/{id}/preview', static fn (Request $request, Application $app) =>
+        (new App\Controllers\TemplatePreviewController($app))->show($request));
     $router->get('/catalog', [CustomerController::class, 'catalog']);
     $base = '/services/{id}/builder';
     $router->get($base, [BuilderController::class, 'index']);

@@ -52,6 +52,7 @@ async function environment(t, width, javaScriptEnabled = true, builder = false) 
             '/assets/builder-layout-comparison.css', '/assets/builder-canvas-store.css',
             '/assets/media-photo-queue.css', '/assets/builder-canvas-inspect.css',
             '/assets/builder-canvas-footer.css', '/assets/builder-canvas-history-text.css',
+            '/assets/builder-canvas-web-photo.css',
             '/assets/builder-canvas-framing.css', '/assets/builder-demos/studio-hero-thumb.webp',
             '/assets/builder-demos/table-detail-thumb.webp', '/assets/builder-demos/stay-hero-thumb.webp',
             '/assets/scenes/sitecritter-release-scene-v1-640.webp', '/assets/scenes/sitecritter-guide-red-v2-512.webp',
