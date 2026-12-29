@@ -17,7 +17,7 @@ $sectionLibraryAllowed = is_array($authUser ?? null)
 $sectionLibraryPath = '/services/' . (int) $service['id'] . '/builder/sections';
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-4">
+<link rel="stylesheet" href="/assets/block-studio.css?v=visual-canvas-5">
 <section id="block-studio" class="block-studio" data-media-service="<?= isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY]) ? '0' : e((string) $service['id']) ?>" <?= $sectionLibraryAllowed ? 'data-section-library="' . e($sectionLibraryPath) . '"' : '' ?> aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>"
@@ -141,19 +141,38 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
             <dialog class="studio-layout-dialog" aria-labelledby="studio-layout-title" aria-describedby="studio-layout-description">
                 <div class="studio-layout-panel">
                     <header>
-                        <div>
-                            <span>Block preview</span>
+                        <div class="studio-layout-heading" aria-live="polite" aria-atomic="true">
+                            <span data-layout-position>Block preview</span>
                             <h2 id="studio-layout-title"></h2>
                         </div>
-                        <button type="button" class="studio-button" data-layout-close autofocus>Close preview</button>
+                        <div class="studio-layout-tools" role="group" aria-label="Preview controls">
+                            <button type="button" class="studio-button" data-layout-previous aria-label="Previous block preview" title="Previous block preview" aria-keyshortcuts="ArrowLeft">
+                                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>
+                            </button>
+                            <button type="button" class="studio-button" data-layout-next aria-label="Next block preview" title="Next block preview" aria-keyshortcuts="ArrowRight">
+                                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg>
+                            </button>
+                            <button type="button" class="studio-button" data-layout-favorite aria-label="Favorite block" aria-describedby="studio-layout-title" aria-pressed="false"></button>
+                            <button type="button" class="studio-button" data-layout-info aria-label="Layout details" title="Layout details" aria-controls="studio-layout-description" aria-expanded="false">
+                                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4h-1M12 8h.01"/></svg>
+                            </button>
+                            <button type="button" class="studio-button" data-layout-close aria-label="Close preview" title="Close preview" autofocus>
+                                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M5 5l14 14M19 5 5 19"/></svg>
+                            </button>
+                        </div>
                     </header>
-                    <p id="studio-layout-description"></p>
+                    <div class="studio-layout-intro">
+                        <p id="studio-layout-description"></p>
+                        <p role="status" data-layout-feedback></p>
+                    </div>
                     <div class="studio-layout-stage" tabindex="0" role="region" aria-label="Sample block">
                         <p role="status" data-layout-status>Loading preview…</p>
+                        <button type="button" class="studio-button" data-layout-retry hidden>Retry preview</button>
                         <iframe title="Sample block with your saved site settings" tabindex="-1" sandbox="allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>
                     </div>
                     <footer>
-                        <span>Sample content · Saved site settings</span>
+                        <span data-layout-note>Sample content · Saved site settings</span>
+                        <button type="button" class="studio-button" data-layout-try hidden disabled>Try on page</button>
                         <button type="button" class="studio-button" data-layout-phone aria-pressed="false" disabled>Phone width</button>
                         <button type="button" class="studio-button studio-primary" data-layout-add>Add to draft</button>
                     </footer>
@@ -191,7 +210,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <p class="alert alert-info" id="builder-stack-fallback" data-builder-stack-fallback>Block editing is unavailable. Your block content is preserved. You can still save Page setup and appearance settings. Save those edits before enabling JavaScript or reloading to edit blocks.</p>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=visual-canvas-lists-58" defer></script>
+<script src="/assets/block-studio.js?v=visual-canvas-preview-59" defer></script>
 <?php require __DIR__ . '/builder-outline-search.php'; ?>
 
 <script src="/assets/builder-starter-reset.js?v=1" defer></script>

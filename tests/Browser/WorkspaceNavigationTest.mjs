@@ -82,6 +82,10 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
         if (url.pathname === '/assets/store-quote-options.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-quote-options.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url), 'utf8') });
+        if (blocks && /^\/assets\/builder-[a-z0-9-]+\.(?:js|css)$/.test(url.pathname)) {
+            return route.fulfill({contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
         if (['/assets/block-studio.js','/assets/block-studio.css'].includes(url.pathname)) {
             // Native forms keep the product's real layout CSS while the optional
             // editor enhancement stays unavailable outside its dedicated cases.
@@ -322,6 +326,62 @@ for (const width of [390, 1440]) {
         for (const response of responses) assert.deepEqual(response.state, savedState);
     });
 }
+
+test('Add block connects site content without submitting or losing the unsaved design', async t => {
+    const { page, context, responses, fixture } = await environment(t, 390, { blocks: true });
+    const owner = origin + root + '/builder/pages/create?design=studio#design';
+    await page.goto(owner);
+    const initial = responses[0].state;
+    const editor = page.getByRole('dialog', { name: 'Visual editor' });
+    const tray = editor.locator('.visual-library');
+    const search = tray.getByRole('searchbox', { name: 'Search blocks' });
+    await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+    const draft = page.locator('[data-stack-input]');
+    const before = await draft.inputValue();
+    await editor.locator('[data-canvas-add]').press('Enter');
+    await search.fill('Text');
+    await search.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+    const edit = await draft.inputValue();
+    assert.equal(JSON.parse(edit).length, JSON.parse(before).length + 1);
+    assert.equal(await editor.locator('[data-canvas-save-state]').innerText(), 'Unsaved');
+    await editor.locator('[data-canvas-add]').press('Enter');
+    for (const [query, label, path, title] of [
+        ['blog', 'Blog articles', '/articles', 'Articles'],
+        ['forum', 'Forum', '/forum', 'Forum'],
+        ['  Paid   Access ', 'Paid access', '/paid-access', 'Paid access'],
+        ['store products', 'Store products', '/store/products', 'Products'],
+        ['inbox', 'Form inbox', '/forms', 'Website messages'],
+    ]) {
+        const link = tray.getByRole('link', { name: new RegExp(label) });
+        await search.fill(query);
+        await search.press('Enter');
+        assert.equal(context.pages().length, 1);
+        assert.match(await link.innerText(), /Opens in a new tab/);
+        assert.equal(await link.getAttribute('href'), root + path);
+        await search.press('ArrowDown');
+        assert.ok(await link.evaluate(el => el === document.activeElement));
+        const opened = context.waitForEvent('page');
+        await page.keyboard.press('Enter');
+        const tool = await opened;
+        await tool.getByRole('heading', { name: title, exact: true, level: 1 }).waitFor({timeout: 5000});
+        assert.equal(tool.url(), origin + root + path);
+        assert.equal(await tool.evaluate(() => window.opener), null);
+        await tool.close();
+        assert.ok(await tray.isVisible());
+        assert.equal(await search.inputValue(), query);
+        assert.equal(await draft.inputValue(), edit);
+        assert.equal(page.url(), owner);
+        for (const identity of [{ customer: 2 }, { roles: ['admin'] }, { signedOut: true }]) {
+            const denied = await fixture({ path: root + path, ...identity });
+            assert.ok([302, 403, 404].includes(denied.status));
+            assert.ok(!denied.body.includes('aria-label="Website navigation"'));
+            assert.deepEqual(denied.state, initial);
+        }
+    }
+    for (const response of responses) assert.deepEqual(response.state, initial);
+});
 
 test('Builder publishes nothing when opening the public Store link helper in another tab',{timeout:30000},async t=>{
     const {page,editor,responses}=await environment(t,390);
