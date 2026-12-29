@@ -69,6 +69,9 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
             return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }
+        if (req.method() === 'GET' && ['/assets/builder-inside-pages.css', '/assets/builder-visitor-paths.css'].includes(url.pathname)) {
+            return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
         if (url.pathname === '/assets/member-downloads.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/member-downloads.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/paid-access-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/paid-access-workspace.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/media-library.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-library.css',import.meta.url),'utf8')});
