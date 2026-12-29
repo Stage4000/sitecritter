@@ -38,3 +38,11 @@ late rollback and commit failure, access loss, separate-tab comparison, history,
 native fallback and page-leave protection. MariaDB tests exercise committed
 receipt fields and competing saves. These component tests do not establish real
 host authentication, native hosting or human/device/screen-reader acceptance.
+
+## Review and recover edits
+
+On an existing page, choose **Review changes** to check what changed since the editor finished loading or the last draft save confirmed in this tab. Adding or removing a block leaves later unchanged blocks out of the list. A reordered block can show its earlier position. The comparison uses content and sequence. Identical copies are interchangeable because the page does not store an editing history for each individual block.
+
+**Review text** opens a read-only comparison of changed writing. It includes headings, body text and structured entries such as highlights, answers and prices. **Before** refers to the earlier state in this tab. **In this tab** shows the latest edit. Links, image paths, access settings and formatting have no copy controls. Use **Go to edit** on a current block to return to its settings. Removed content has no edit destination.
+
+If another save wins or confirmation fails, keep the editor open. Use the fresh copy link, check the website and page, and bring across the wording you want to keep. **Copy text** writes only the chosen words after a click. When the clipboard is unavailable, select the text and use your device’s copy command. Closing the comparison keeps your changes. It cannot adopt another revision or send a save. A paused editor stays paused. Native forms keep their existing recovery links when scripts are unavailable.

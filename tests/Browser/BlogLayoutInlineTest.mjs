@@ -17,8 +17,8 @@ async function until(check,message='Condition did not become true'){
     while(Date.now()<end){if(await check())return;await new Promise(r=>setTimeout(r,30));}
     assert.fail(message);
 }
-async function environment(t,{width=1200,theme='light',javascript=true,enhancement=true,textScale=1,largeRevision=false}={}){
-    const child=spawn('php',[fileURLToPath(new URL('./blog-layout-inline-fixture.php',import.meta.url))]);
+async function environment(t,{width=1200,theme='light',javascript=true,enhancement=true,textScale=1,largeRevision=false,catalog='single'}={}){
+    const child=spawn('php',[fileURLToPath(new URL('./blog-layout-inline-fixture.php',import.meta.url)),catalog]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
     const completion=once(child,'exit');let stderr='',pending=Promise.resolve();child.stderr.on('data',b=>stderr+=b);
     assert.equal(JSON.parse((await lines.next()).value).ready,true,stderr);
@@ -36,8 +36,14 @@ async function environment(t,{width=1200,theme='light',javascript=true,enhanceme
         assert.equal(url.origin,origin);
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         if(url.pathname==='/assets/blog-layout-save.js'&&!enhancement)return route.abort();
+        if (req.method() === 'GET' && (url.pathname === '/assets/builder-demos/cover-stoneware-hero.webp'
+            || (catalog === 'studio' && url.pathname === '/uploads/service-10/photo.jpg'))) {
+            return route.fulfill({contentType: 'image/webp',
+                body: readFileSync(new URL('../../public/assets/builder-demos/cover-stoneware-hero.webp', import.meta.url))});
+        }
         if(/^\/assets\/(app\.css|panel-product\.css|blog-layout-save\.js|sitecritter-guide-mascot\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:url.pathname.endsWith('.css')?readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8')+'\nhtml {font-size:'+(textScale*100)+'%;}':readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
-        assert.ok(url.pathname===path||url.pathname===path+'/preview',url.pathname);
+        assert.ok(url.pathname===path||url.pathname===path+'/preview' ||
+            (catalog === 'studio' && req.method() === 'GET' && /^\/services\/10\/articles\/[123]\/preview$/.test(url.pathname)), url.pathname);
         if(req.isNavigationRequest())controls.documents++;
         const isPost=req.method()==='POST',mode=controls.mode;
         const form=Object.fromEntries(new URLSearchParams(req.postData()||''));
@@ -189,3 +195,232 @@ for(const options of [{javascript:false,width:320,theme:'dark',textScale:2},{enh
 test('Forced-color keyboard focus and the named choice group remain available',{timeout:30000},async t=>{
     const e=await environment(t,{width:390});await e.page.emulateMedia({forcedColors:'active'});await e.feature.press('Space');await e.save.focus();assert.notEqual(await e.save.evaluate(el=>getComputedStyle(el).outlineStyle),'none');assert.equal(await e.page.getByRole('group',{name:'Article style'}).count(),1);assert.equal(await e.save.evaluate(el=>el.getBoundingClientRect().height>=44),true);
 });
+
+async function checkLayoutFit(page) {
+    const issues = await page.evaluate(() => {
+        const checks = [document.documentElement, ...document.querySelectorAll(
+            '.blog-layout-links, .blog-layout-saved, .blog-example-picker, .blog-layout-workbench, .blog-layout-option, .blog-example-switches, .blog-example-item, .blog-example-paper, .blog-layout-actions, .blog-example-meta, .blog-example-copy'
+        )];
+        return checks.filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
+            .map(node => [node.className, node.clientWidth, node.scrollWidth]);
+    });
+    assert.deepEqual(issues, []);
+}
+
+test('Design choices use real saved drafts before saving and undo returns to the latest receipt', async t => {
+    const e = await environment(t, {width: 1440, catalog: 'studio'});
+    const {page, controls, details, save} = e;
+    const preview = page.getByRole('region', {name: 'Layout preview'});
+    const undo = page.getByRole('button', {name: 'Undo layout changes'});
+    assert.equal(await preview.getByRole('article').count(), 3);
+    assert.deepEqual(await preview.locator('h3').allTextContents(), ['A brush of cobalt', 'The quiet shelf', 'Before the wheel']);
+    assert.doesNotMatch(await page.content(), /Private draft body|Blue on clay|foreign\.jpg|external\.test\/x/);
+    assert.equal(await undo.count(), 0);
+    assert.equal(await page.getByRole('link', {name: 'See this layout'}).count(), 0);
+    const magazine = page.locator('[name=layout][value=magazine]');
+    await magazine.press('Space');
+    await preview.getByText('Magazine', {exact:true}).waitFor();
+    const photo = preview.getByRole('img', {name: 'Blue ceramic pitcher beside a bowl'});
+    await photo.scrollIntoViewIfNeeded();
+    await until(() => photo.evaluate(img => img.naturalWidth > 0));
+    assert.equal(await photo.getAttribute('src'), '/uploads/service-10/photo.jpg');
+    await details.uncheck();
+    assert.equal(await preview.getByText('Lin & Ari', {exact:true}).first().isVisible(), false);
+    await preview.getByLabel('Story opening').press('Space');
+    assert.equal(await preview.getByRole('article').count(), 1);
+    await preview.getByLabel('Phone width').press('Space');
+    assert.ok((await preview.locator('.blog-example-paper').boundingBox()).width <= 390);
+    assert.equal(controls.documents, 1);
+    assert.deepEqual(controls.posts, []);
+    await save.press('Enter');
+    await e.saved();
+    assert.equal(controls.posts.length, 1);
+    assert.equal(controls.posts[0].state.articleRevisions, 3);
+    assert.equal(controls.posts[0].state.layoutAudits, 1);
+    await e.reading.press('Space');
+    await details.check();
+    await undo.press('Enter');
+    assert.ok(await magazine.isChecked());
+    assert.ok(await magazine.evaluate(el => document.activeElement === el));
+    assert.equal(await details.isChecked(), false);
+    assert.equal(await undo.count(), 0);
+    assert.equal(controls.posts.length, 1);
+    await page.getByRole('link',{name: 'Preview article list', exact: true}).press('Enter');
+    await page.locator('.blog-index-magazine').waitFor();
+    assert.equal(await page.locator('article').count(), 3);
+    assert.doesNotMatch(await page.locator('article').first().innerText(), /Lin & Ari|Studio notes/);
+    assert.deepEqual(controls.dialogs, []);
+});
+
+test('Design choices keep later edits pending and undo only those edits after a verified save', async t => {
+    const e = await environment(t, {catalog:'studio', width:390});
+    const undo = e.page.getByRole('button', {name: 'Undo layout changes'});
+    const chronicle = e.page.locator('[name=layout][value=chronicle]');
+    let release;
+    e.controls.hold = new Promise(done => {release = done;});
+    try {
+        await chronicle.press('Space');
+        await e.save.press('Enter');
+        await posts(e, 1);
+        await e.details.uncheck();
+        await e.feature.check();
+        assert.equal(await undo.count(), 0);
+    } finally {
+        release();
+    }
+    await e.saved(unsaved);
+    assert.ok(await e.feature.isChecked());
+    assert.equal(await e.details.isChecked(), false);
+    await undo.press('Enter');
+    await e.saved();
+    assert.ok(await chronicle.isChecked());
+    assert.ok(await e.details.isChecked());
+    assert.equal(await e.page.locator('[name=revision]').inputValue(), '1');
+    assert.equal(e.controls.posts.length, 1);
+    const {state} = await e.fixture({});
+    assert.equal(state.layouts[0].layout, 'chronicle');
+    assert.equal(state.layoutAudits, 1);
+    assert.equal(state.articleRevisions, 3);
+    assert.equal(state.jobs, 0);
+    assert.deepEqual(state.published, ['.','..']);
+});
+
+test('Design choices never offer an old undo target during a pending or uncertain save', async t => {
+    const e = await environment(t, {catalog:'studio'});
+    const undo = e.page.locator('[data-blog-restore]');
+    let release;
+    e.controls.hold = new Promise(done => {release = done;});
+    e.controls.mode = 'lost';
+    try {
+        await e.feature.check();
+        assert.ok(await undo.isVisible());
+        await e.save.press('Enter');
+        await posts(e, 1);
+        await e.reading.check();
+        assert.ok(await undo.isHidden());
+    } finally {
+        release();
+    }
+    await paused(e.page);
+    assert.ok(await undo.isHidden());
+    assert.equal(await e.reading.isChecked(), true);
+    assert.equal(e.controls.posts.length, 1);
+});
+
+for (const catalog of ['studio', 'long', 'empty']) {
+    test('Design choices work by keyboard without scripts and keep ' + catalog + ' content inside the panel', async t => {
+        const {page, controls, fixture, details} = await environment(t, {catalog, width:320, theme:'dark', javascript:false});
+        const preview = page.getByRole('region', {name:'Layout preview'});
+        assert.equal(await preview.getByLabel('Phone width').isVisible(), false);
+        await page.getByRole('link', {name:'See this layout'}).press('Enter');
+        await page.waitForURL(origin + path + '#blog-layout-example');
+        if (catalog === 'empty') {
+            await preview.getByText(/Sample stories only/).waitFor();
+            assert.equal(await preview.locator('h3').first().innerText(), 'Blue on clay');
+        } else {
+            assert.doesNotMatch(await preview.innerText(), /Blue on clay/);
+        }
+        const expected = catalog === 'empty' ? 0 : catalog === 'studio' ? 3 : 1;
+        for (const layout of ['reading', 'feature', 'magazine', 'chronicle', 'lookbook']) {
+            await page.locator('[name=layout][value=' + layout + ']').press('Space');
+            await preview.locator('[data-style=' + layout + ']').waitFor();
+            await details.press('Space');
+            for (const width of [320, 390, 768, 1440]) {
+                await page.setViewportSize({width, height: 840});
+                for (const textScale of [100, 200]) {
+                    await page.evaluate(scale => document.documentElement.style.fontSize = scale + '%', textScale);
+                    await checkLayoutFit(page);
+                }
+            }
+        }
+        assert.equal(controls.documents, 1);
+        assert.equal(controls.posts.length, 0);
+        const state = (await fixture({})).state;
+        assert.equal(state.articleRevisions, expected);
+        assert.equal(state.layoutAudits, 0);
+        assert.equal(state.jobs, 0);
+        const other = await fixture({customer:2,actor:2});
+        assert.equal(other.status, 404);
+        assert.doesNotMatch(other.body, /A brush of cobalt|Blue on clay|Irises|Lin &amp; Ari/);
+    });
+}
+
+for (const javascript of [true, false]) {
+    test('Design choices compare three stories without changing saved data, scripts=' + javascript, async t => {
+        const {page, controls, fixture} = await environment(t, {width:390, catalog:'studio', javascript});
+        const preview = page.getByRole('region', {name:'Layout preview'});
+        const story = preview.locator('.blog-example-picker');
+        const before = (await fixture({})).state;
+        assert.equal(await story.isVisible(), false);
+        await preview.getByLabel('Story opening').press('Space');
+        await story.waitFor();
+        assert.equal(await story.getByRole('radio').count(), 3);
+        const titles = ['A brush of cobalt', 'The quiet shelf', 'Before the wheel'];
+        for (const index of [1,2,0,1]) {
+            await story.getByRole('radio', {name:titles[index], exact:true}).press('Space');
+            const heading = preview.getByRole('heading', {level:3});
+            assert.equal(await heading.count(), 1);
+            assert.equal(await heading.innerText(), titles[index]);
+            await checkLayoutFit(page);
+        }
+        await preview.getByLabel('Article list').press('Space');
+        assert.equal(await story.isVisible(), false);
+        assert.equal(await preview.getByRole('article').count(), 3);
+        await preview.getByLabel('Story opening').press('Space');
+        assert.equal(await preview.getByRole('heading', {level:3}).innerText(), titles[1]);
+        assert.deepEqual((await fixture({})).state, before);
+        assert.equal(controls.documents, 1);
+        assert.deepEqual(controls.posts, []);
+        const link = page.getByRole('link', {name:'Preview The quiet shelf', exact:true});
+        await link.press('Enter');
+        await page.waitForURL(origin + '/services/10/articles/2/preview', {timeout:5000});
+        await page.getByRole('heading', {name:titles[1],exact:true}).waitFor();
+        assert.deepEqual(controls.dialogs, []);
+        assert.deepEqual((await fixture({})).state, before);
+    });
+}
+
+for (const javascript of [true, false]) {
+    test('Design choices keep the selected story from draft preview through save and back, scripts=' + javascript, {timeout:30000}, async t => {
+        const {page, controls, fixture, save} = await environment(t, {width:320, catalog:'studio', javascript, textScale:2});
+        const open = page.getByRole('link', {name:'Preview The quiet shelf', exact:true});
+        await open.press('Enter');
+        const storyURL = origin + '/services/10/articles/2/preview';
+        const exampleURL = origin + path + '?story=2';
+        await page.waitForURL(storyURL);
+        await page.getByRole('link', {name:'Try layouts with this story'}).press('Enter');
+        await page.waitForURL(exampleURL);
+        if (javascript) await page.locator('form[data-inline-active=true]').waitFor();
+        const preview = page.getByRole('region', {name:'Layout preview'});
+        await preview.getByRole('heading', {name:'The quiet shelf', exact:true}).waitFor();
+        assert.equal(await preview.getByLabel('Story opening').isChecked(), true);
+        assert.equal(await preview.getByRole('article').count(), 1);
+        const selector = preview.getByRole('group', {name:'Story to preview'});
+        assert.equal(await selector.getByRole('radio').count(), 2);
+        assert.ok(await selector.getByRole('radio', {name:'The quiet shelf'}).isChecked());
+        assert.doesNotMatch(await page.content(), /A brush of cobalt|Private draft body/);
+        await checkLayoutFit(page);
+        const area = await preview.boundingBox();
+        for (const label of await selector.locator('label').all()) {
+            const box = await label.boundingBox();
+            assert.ok(box.width > 0 && box.height >= 44 && box.x >= area.x && box.x + box.width <= area.x + area.width + 1);
+        }
+        await page.locator('input[value=lookbook]').press('Space');
+        assert.equal(controls.posts.length, 0);
+        await save.press('Enter');
+        await page.locator('input[name=revision][value="1"]').waitFor({state:'attached'});
+        assert.equal(page.url(), exampleURL);
+        assert.equal(controls.posts.length, 1);
+        assert.equal(controls.posts[0].status, javascript ? 200 : 303);
+        await preview.getByRole('heading', {name:'The quiet shelf', exact:true}).waitFor();
+        await page.getByRole('link', {name:'Back to story preview'}).press('Enter');
+        await page.waitForURL(storyURL);
+        await page.locator('.blog-lookbook-intro').getByRole('heading', {name:'The quiet shelf', exact:true}).waitFor();
+        assert.deepEqual(controls.dialogs, []);
+        const state = (await fixture({})).state;
+        assert.equal(state.articleRevisions, 3);
+        assert.equal(state.layoutAudits, 1);
+        assert.equal(state.jobs, 0);
+        assert.deepEqual(state.published, ['.', '..']);
+    });
+}

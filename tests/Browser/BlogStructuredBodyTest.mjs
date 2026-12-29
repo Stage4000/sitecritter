@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { registerArticleSectionCases } from './article-section-cases.mjs';
 import { registerBlogMagazineCases } from './blog-magazine-cases.mjs';
+import { registerBlogLookbookCases } from './blog-lookbook-cases.mjs';
 import { registerBlogChronicleCases } from './blog-chronicle-cases.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -70,6 +71,7 @@ async function fits(page) { assert.ok(await page.evaluate(() => document.documen
 registerArticleSectionCases({environment, fits, origin, base});
 registerBlogMagazineCases({test,assert,environment,keyboard,fits,origin,base});
 registerBlogChronicleCases({test,assert,environment,keyboard,fits,origin,base});
+registerBlogLookbookCases({test,assert,environment,keyboard,fits,origin,base});
 async function add(page, label) {
     await keyboard(page, page.getByText('Add an article section', { exact: true }));
     await keyboard(page, page.getByRole('button', { name: 'Add ' + label, exact: true }));

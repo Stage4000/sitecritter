@@ -127,6 +127,8 @@ $app->router()->get('/services/{id}/builder/pages/{pageId}', [App\Controllers\Bu
 $app->router()->post('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'updatePage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}/revisions/restore', [App\Controllers\BuilderController::class, 'restoreRevision']);
 $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [App\Controllers\BuilderController::class, 'previewPage']);
+$app->router()->get('/services/{id}/builder/templates/{templateId}/add', [App\Controllers\BuilderStarterPagesController::class, 'choose']);
+$app->router()->post('/services/{id}/builder/templates/{templateId}/add', [App\Controllers\BuilderStarterPagesController::class, 'choose']);
 $app->router()->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
 $app->router()->post('/services/{id}/builder/settings', [App\Controllers\BuilderController::class, 'updateSettings']);
 $app->router()->get('/services/{id}/builder/support', [App\Controllers\BuilderController::class, 'supportWidget']);

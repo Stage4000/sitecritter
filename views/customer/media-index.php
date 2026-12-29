@@ -222,6 +222,16 @@ if ($builderImageUsage !== null) {
                 <figcaption data-media-upload-caption></figcaption>
             </figure>
             <p class="media-upload-feedback" id="media-upload-feedback" data-media-upload-feedback role="status" aria-live="polite"></p>
+            <div class="media-size-choice" data-media-size-choice hidden>
+                <strong>Make a web copy</strong>
+                <p>Keep the original on this device. This replaces only the selected file in this form.</p>
+                <label for="media-longest">Longest side in pixels</label>
+                <select id="media-longest" class="form-select">
+                    <option value="2400">2400</option>
+                    <option value="1600">1600</option>
+                </select>
+                <button class="btn btn-outline-secondary" type="button">Prepare copy</button>
+            </div>
             <label for="media-description">Image description (optional)</label>
             <input class="form-control" id="media-description" type="text" name="alt_text" maxlength="255" value="<?= e($description) ?>" aria-describedby="media-description-help">
             <small id="media-description-help">Describe useful details for someone who cannot see the image. You can write a different description each time you use it.</small>
@@ -413,9 +423,9 @@ if ($builderImageUsage !== null) {
         </dialog>
     <?php endif; ?>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=gallery-20261226">
-<script src="/assets/media-picker.js?v=gallery-20261226" defer></script>
+<link rel="stylesheet" href="/assets/media-library.css?v=camera-1">
+<script src="/assets/media-picker.js?v=camera-1" defer></script>
 <?php if (!$picker && $nativeProduct === null): ?>
-    <link rel="stylesheet" href="/assets/media-photo-queue.css?v=3">
-    <script type="module" src="/assets/media-batch-upload.js?v=3"></script>
+    <link rel="stylesheet" href="/assets/media-photo-queue.css?v=4">
+    <script type="module" src="/assets/media-batch-upload.js?v=4"></script>
 <?php endif; ?>

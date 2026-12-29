@@ -59,7 +59,7 @@ export function registerCanvasLibraryCases({test, fixture, mount, origin, public
         assert.equal((await block.boundingBox()).width, 390);
         assert.equal(await dialog.locator('.studio-layout-stage').evaluate(el => el.scrollTop), 0);
         await page.keyboard.press('Escape');
-        await dialog.waitFor({state: 'detached'});
+        await page.locator('.studio-layout-dialog').waitFor({state: 'detached'});
         assert.equal(await name(views.last()), left);
         assert.ok(await focus(views.last()));
         assert.ok(await views.last().evaluate(el => {
