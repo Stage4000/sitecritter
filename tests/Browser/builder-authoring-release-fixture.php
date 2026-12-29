@@ -123,10 +123,7 @@ try {
             $service['onboarding'] = $app->onboarding()->serviceChecklist($service);
             $step = $app->onboarding()->dashboardSummary([$service]);
             if (isset($step['homepage_service_id'])) {
-                $step['homepages'] = $pdo->query(
-                    'SELECT tp.id, t.name FROM template_pages tp JOIN templates t ON t.id = tp.template_id
-                     WHERE t.is_active = 1 AND tp.is_homepage = 1 ORDER BY t.name, tp.id'
-                )->fetchAll(PDO::FETCH_ASSOC);
+                $step['homepages'] = $app->templates()->homepageChoices();
             }
             $response = $app->render('customer/dashboard', [
                 'services' => [$service], 'invoices' => [], 'subscriptions' => [], 'notifications' => [],

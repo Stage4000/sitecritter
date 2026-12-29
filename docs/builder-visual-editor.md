@@ -182,6 +182,23 @@ the original page still links there. If that page changes while you are
 choosing blocks, save your draft and reopen the editor to get the latest
 version.
 
+## Start with a full design or a single homepage
+
+On an empty site, **Design your homepage** lets you open a single draft
+before connecting a domain. Choose a starting design to see which other
+pages it includes. **Open editor** takes only the homepage. Add any pages
+its buttons point to, or change their destinations before publishing.
+
+To start with the matching pages together, follow **Review all … pages**
+or browse **Page starters** in Builder. **Preview site** opens a sample
+with sending turned off. Check the page list and the website name, then
+expand **Use the full design** and confirm to create the drafts. Replace
+sample details, photos and form wording before publishing.
+
+On a site that already has pages, applying a whole design deletes the
+existing drafts and replaces the theme. Choose an individual page title
+instead to keep the other drafts.
+
 ## Compare designs before you create a page
 
 Open **One-page designs** on the Builder overview. If you kept a design
@@ -476,6 +493,21 @@ stay offline.
    untouched. Confirmed uploads stay in Media either way. Ctrl+S or Cmd+S
    points to **Apply** when the edits are ready. After applying, save the
    draft and review the website separately before publishing.
+
+## Make a smaller copy of a photo
+
+Open **Page images**, select a JPG or a simple WebP photo and choose
+**Make a smaller copy**. Choose a maximum length for the longest side.
+Compare **Original** and **JPG copy** at the size you plan to use.
+The comparison runs on this device. If the copy would be larger, try
+a shorter side length or choose another picture.
+
+Choose **Upload & use copy** when the detail looks right. The original
+stays in Media. Each use keeps its own crop, caption and description.
+For a repeated photo you can include the other visible uses on this page.
+Choose **Apply**, then save the page. Undoing the edit leaves the upload
+in Media. For a logo, transparent graphic, animation or unsupported file,
+prepare the replacement separately.
 
 ## Design a contact form
 
@@ -792,7 +824,8 @@ If the site exceeds the limit, choose **Review large photos** when available.
 The review lists up to three of the largest bundled images. Follow the link
 for a specific block and image to open that photo in a separate tab. If the
 page has changed, recheck it first. Where only the page is known, open it
-and choose **Photos**. Replace the picture with a smaller file. Cropping
+and choose **Photos**. Choose **Make a smaller copy** where available or
+replace the picture with a smaller file from Media. Cropping
 changes the framing and keeps the original bytes. A shared picture still takes space until you replace every
 use. Change a site logo once in the header.
 

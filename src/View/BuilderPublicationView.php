@@ -92,6 +92,8 @@ final class BuilderPublicationView
             && $customerId > 0 && self::integer($service['customer_id'] ?? null) === $customerId
             && ($reviewSite['customer_id'] ?? null) === $customerId && ($reviewSite['service_id'] ?? null) === $serviceId
             && ($reviewSite['website_id'] ?? null) === self::integer($website['id'] ?? null);
+        $firstReview = $showCover && $selectedId === null && $releases === [] && $submitted === null;
+        $siteExamples = $firstReview ? BuilderSiteExamples::hints($website) : [];
         $alreadySelected = $checked && $selected_error === null && $candidateId === $selectedId;
         $previewMatches = ($context['preview_matches'] ?? false) === true;
         $startPreview = $showCover && !$alreadySelected && !$previewMatches && $releaseIssues === [];
@@ -535,10 +537,29 @@ final class BuilderPublicationView
                     </p>
                     <?php endif; ?>
                     <?php
-                    $reminder = $showCover && $selectedId === null && $releases === [] && !$leftOut
-                        && ($pageBinding['path'] ?? null) === '/'
+                    $example = !$leftOut && $pageBinding !== null && $pageBinding['path'] === $page['slug']
+                        && ($siteExamples[$id]['revision'] ?? null) === $previewRevision ? $siteExamples[$id] : null;
+                    $reminder = $firstReview && !$leftOut && $example === null && ($pageBinding['path'] ?? null) === '/'
                         ? BuilderListingReminder::forPage($website, $id, $previewRevision) : null;
-                    if ($reminder !== null): ?>
+                    if ($example !== null): ?>
+                        <div class="release-starter-review">
+                            <strong>Check the starter details.</strong>
+                            <?php if ($example['topics'] !== []): ?>
+                                <p>Examples still in this draft · <?= self::escape(implode(', ', $example['topics'])) ?></p>
+                                <a href="/services/<?= $serviceId ?>/builder/pages/<?= $id ?>#design-<?= $example['block'] ?>-samples-<?= $previewRevision ?>" target="_blank" rel="noopener noreferrer">
+                                    Personalize text <span class="visually-hidden">on <?= self::escape($page['title']) ?> (new tab)</span>
+                                    <span aria-hidden="true">↗</span>
+                                </a>
+                            <?php endif; ?>
+                            <?php if ($example['search'] !== null): ?>
+                                <p>The search listing still uses starter text.</p>
+                                <a href="/services/<?= $serviceId ?>/builder/pages/<?= $id ?>#builder-page-seo-<?= self::escape($example['search']) ?>" target="_blank" rel="noopener noreferrer">
+                                    Review search listing <span class="visually-hidden">for <?= self::escape($page['title']) ?> (new tab)</span>
+                                    <span aria-hidden="true">↗</span>
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    <?php elseif ($reminder !== null): ?>
                         <div class="release-starter-review">
                             <strong><?= self::escape($reminder['heading']) ?></strong>
                             <p><?= self::escape($reminder['details']) ?></p>

@@ -41,6 +41,7 @@ import {registerCanvasDesignCases} from './builder-canvas-design-cases.mjs';
 import {registerCanvasGeometryCases} from './builder-canvas-geometry-cases.mjs';
 import {registerSavedTextCases} from './builder-saved-text-cases.mjs';
 import {registerDesignCases} from './builder-design-cases.mjs';
+import {registerPageCopyCases} from './builder-page-copy-cases.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFileSync,mkdirSync} from 'node:fs';
@@ -389,3 +390,5 @@ test('owner switches the saved homepage with a native keyboard form while the ch
 registerCanvasFormatCases({test, fixture, mount, origin, base, publicOrigin});
 registerSavedTextCases({test, fixture, mount, origin, base, publicOrigin});
 registerReleaseRecoveryCases({test, fixture, mount, save, origin, base, publicOrigin, root});
+
+registerPageCopyCases({test, fixture, mount, origin, base, publicOrigin});

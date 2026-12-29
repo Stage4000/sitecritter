@@ -49,9 +49,12 @@ async function environment(t, width, javaScriptEnabled = true, builder = false) 
         // even with JavaScript off. Keep these resources in the fixture.
         if (builder && req.method() === 'GET' && [
             '/assets/block-studio.css', '/assets/sitecritter-guide-mascot.webp',
+            '/assets/builder-page-copy.css',
             '/assets/builder-layout-comparison.css', '/assets/builder-canvas-store.css',
+            '/assets/builder-listing-editor.css',
             '/assets/media-photo-queue.css', '/assets/builder-canvas-inspect.css',
             '/assets/builder-canvas-footer.css', '/assets/builder-canvas-history-text.css',
+            '/assets/builder-canvas-web-photo.css',
             '/assets/builder-canvas-framing.css', '/assets/builder-demos/studio-hero-thumb.webp',
             '/assets/builder-demos/table-detail-thumb.webp', '/assets/builder-demos/stay-hero-thumb.webp',
             '/assets/scenes/sitecritter-release-scene-v1-640.webp', '/assets/scenes/sitecritter-guide-red-v2-512.webp',

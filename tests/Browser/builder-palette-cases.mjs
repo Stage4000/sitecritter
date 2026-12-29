@@ -295,7 +295,7 @@ export function registerPaletteCases(options) {
     test('Brand palette keeps the original footer readable and actionable after switching back from a custom design', async t => {
         const footer = siteDesignHarness(options, 'footer');
         const {panel, frame, launch, ready, save, page, call, before} = await footer.open(t, 768, '1');
-        const email = 'reservations+corporate-events@thesaffronstudio.invalid';
+        const email = 'reservations+corporate+events@thesaffronstudio.invalid';
         const phone = '+1 (555) 010-1212';
         const journal = 'https://studio.invalid/news';
         await launch();
@@ -348,7 +348,7 @@ export function registerPaletteCases(options) {
         assert.deepEqual(await appearance(visitor), [palette.paper, palette.ink, palette.muted, '#ffefb2']);
         assert.deepEqual(await links.allTextContents(), [phone, email, 'News']);
         assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => a.getAttribute('href'))),
-            ['tel:+15550101212', 'mailto:' + email.replace('+', '%2B'), journal]);
+            ['tel:+15550101212', 'mailto:reservations%2Bcorporate%2Bevents@thesaffronstudio.invalid', journal]);
         for (const [width, scale] of [[320, 200], [768, 100], [1440, 100]]) {
             await visitor.setViewportSize({width, height: 820});
             await visitor.evaluate(value => { document.documentElement.style.fontSize = value + '%'; }, scale);
