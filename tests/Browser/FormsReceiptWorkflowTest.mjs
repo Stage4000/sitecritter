@@ -86,6 +86,10 @@ async function environment(t, { width, javascript, colorScheme }) {
             return route.fulfill({ contentType: 'text/css', body: bootstrapCss });
         }
         if (url.origin === platformOrigin && url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/panel-product.css',import.meta.url))});
+        if (url.origin === platformOrigin && ['/assets/builder-page-copy.css', '/assets/builder-page-copy.js', '/assets/builder-page-address.js'].includes(url.pathname)) {
+            return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
         if (url.origin === platformOrigin && url.pathname === '/assets/app.css') {
             const css = controls.enlargeText ? appCss + '\nhtml { font-size: 200%; }' : appCss;
             return route.fulfill({ contentType: 'text/css', body: css });

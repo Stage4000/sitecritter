@@ -101,6 +101,12 @@ class BuilderPageSubmission
             $context['block_stack_submitted_json'] = $values['block_stack_json'];
             $context['block_stack'] = BuilderBlockStack::recover($values['block_stack_json']) ?? ($context['block_stack'] ?? null);
         }
+        if (isset($errors['slug'], $values['slug']) && is_array($context['website'] ?? null)
+            && is_array($context['website']['pages'] ?? null)) {
+            $context['alternative_address'] = (new BuilderTemplateDraftPolicy())->alternativeAddress(
+                $values['slug'], $context['website']['pages'], (int) ($page['id'] ?? 0)
+            );
+        }
         $context['draft_errors'] = $errors;
         $context['draft_unsaved'] = true;
         // Recovery never repeats a provider search, even if a query was posted.

@@ -2,6 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$access_editor, $access_offers, $access_policy, $asset, $authUser] = $scope('access_editor', 'access_offers', 'access_policy', 'asset', 'authUser');
+    [$alternative_address, $copied_page_revision] = $scope('alternative_address', 'copied_page_revision');
     [$block_stack, $canEdit, $category, $copied_page_id, $copied_page_title] = $scope('block_stack', 'canEdit', 'category', 'copied_page_id', 'copied_page_title');
     [$defaultOrder, $defaultPreviewViewport, $default_preview_viewport, $definition, $displayStack] = $scope('defaultOrder', 'defaultPreviewViewport', 'default_preview_viewport', 'definition', 'displayStack');
     [$draftErrors, $draft_errors, $draft_inline_paused, $draft_unsaved, $editor] = $scope('draftErrors', 'draft_errors', 'draft_inline_paused', 'draft_unsaved', 'editor');
@@ -72,14 +73,11 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
             : '/services/' . (string) $service['id'] . '/builder/pages/' . (string) $page['id'];
     ?>
 
+    <link rel="stylesheet" href="/assets/builder-page-copy.css?v=1">
+    <script type="module" src="/assets/builder-page-copy.js?v=1"></script>
     <?php if ($mode === 'create' && isset($copied_page_title)): ?>
-        <div class="alert alert-info" role="status" data-builder-copy-guide>
-            Copied the saved draft from <strong><?= e((string) $copied_page_title) ?></strong> into this unsaved page.
-            Review its title, address, links, images, and contact form before saving. Copying does not change the live site.
-        </div>
-    <?php endif; ?>
-
-    <?php if ($mode === 'create' && !empty($website['available_templates'])): ?>
+        <?php require __DIR__ . '/partials/builder-page-copy.php'; ?>
+    <?php elseif ($mode === 'create' && empty($draft_unsaved) && !empty($website['available_templates'])): ?>
         <?php require __DIR__ . '/partials/builder-starters.php'; ?>
         <?php if ($selectedTemplatePage !== null): ?>
             <div class="starter-loaded" role="status">
@@ -90,7 +88,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 <a class="btn btn-outline-secondary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Start blank</a>
             </div>
         <?php endif; ?>
-    <?php elseif ($mode === 'create' && $templatePageOptions !== []): ?>
+    <?php elseif ($mode === 'create' && empty($draft_unsaved) && $templatePageOptions !== []): ?>
         <details class="card table-card mb-4"<?= $selectedTemplatePage !== null ? ' open' : '' ?>>
             <summary class="card-body fw-semibold">Optional: start from a sample page</summary>
             <div class="card-body pt-0">
@@ -126,9 +124,22 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 
     <?php $draftErrors = (array) ($draft_errors ?? []); ?>
     <?php if ($draftErrors !== []): ?>
-        <div class="alert alert-danger" role="alert" id="builder-draft-errors">
-            <h2 class="h5">Your changes have not been confirmed saved</h2>
-            <p>Review your submitted edits below. Preview still uses the last saved draft. Quality checks refresh after a successful save.</p>
+        <div class="alert alert-danger" role="alert" id="builder-draft-errors" aria-labelledby="builder-draft-problem"
+             tabindex="-1"<?= isset($alternative_address) ? ' autofocus' : '' ?>>
+            <h2 class="h5" id="builder-draft-problem"><?= isset($alternative_address)
+                ? 'That page address is taken' : 'Your changes have not been confirmed saved' ?></h2>
+            <?php if (isset($alternative_address)): ?>
+                <p>Your changes have not been confirmed saved. Try <code><?= e($alternative_address) ?></code> or enter your own address.</p>
+                <div class="builder-address-recovery">
+                    <button type="button" class="btn btn-primary" data-retry-address="<?= e($alternative_address) ?>" hidden>Use <?= e($alternative_address) ?></button>
+                    <a href="#builder-page-slug" class="alert-link">Edit page address</a>
+                </div>
+            <?php elseif ($mode === 'create'): ?>
+                <p>Check the details below before trying again. You can also <a href="/services/<?= (int) $service['id'] ?>/builder#builder-pages-heading"
+                   target="_blank" rel="noopener">check saved pages in a new tab</a>.</p>
+            <?php else: ?>
+                <p>Review your submitted edits below. Preview still uses the last saved draft. Quality checks refresh after a successful save.</p>
+            <?php endif; ?>
             <?php if ($mode === 'edit'): ?>
                 <p><a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener">Open saved page in a new tab to compare</a></p>
             <?php endif; ?>
@@ -145,6 +156,9 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
             <input type="hidden" name="template_page_id" value="<?= e((string) $selectedTemplatePageId) ?>">
         <?php elseif ($mode === 'create' && isset($copied_page_id)): ?>
             <input type="hidden" name="copy_page_id" value="<?= (int) $copied_page_id ?>">
+            <?php if (isset($copied_page_revision)): ?>
+                <input type="hidden" name="copy_revision" value="<?= (int) $copied_page_revision ?>">
+            <?php endif; ?>
         <?php endif; ?>
     </form>
 
@@ -228,6 +242,10 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         ?>
         <input type="hidden" name="section_order" id="section_order" value="<?= e(implode(',', $orderedTypes)) ?>">
 
+<?php
+$fixedHome = \App\Services\BuilderHomepageDrafts::established($website['pages'] ?? null);
+$editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ?? 0);
+?>
 <section class="card card-body builder-identity mb-3" id="builder-page-identity" aria-labelledby="builder-page-identity-heading">
 <h2 class="h5" id="builder-page-identity-heading">Page setup</h2>
 <div class="builder-identity-fields">                        <div class="mb-3">
@@ -239,16 +257,41 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="builder-page-slug">Page address</label>
-                            <input class="form-control" id="builder-page-slug" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required aria-describedby="builder-page-slug-help<?= isset($draftErrors['slug']) ? ' draft-slug-error' : '' ?>" <?= isset($draftErrors['slug']) ? 'aria-invalid="true"' : '' ?>>
+                            <input class="form-control" id="builder-page-slug" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" <?= $editingHome && $page['slug'] === '/' ? 'readonly' : 'required' ?> aria-describedby="builder-page-slug-help<?= isset($draftErrors['slug']) ? ' draft-slug-error' : '' ?>" <?= isset($draftErrors['slug']) ? 'aria-invalid="true"' : '' ?>>
                             <?php if (isset($draftErrors['slug'])): ?>
                                 <div class="invalid-feedback d-block" id="draft-slug-error"><?= e((string) $draftErrors['slug']) ?></div>
                             <?php endif; ?>
-                            <div class="form-text" id="builder-page-slug-help">Use <code>/</code> for the homepage or <code>/about</code> for another page.</div>
+                            <?php if (!$editingHome && !isset($alternative_address)): ?>
+                                <div class="form-text text-danger-emphasis" role="status" data-address-warning></div>
+                                <button class="copy-address" type="button" data-copy-address hidden></button>
+                            <?php endif; ?>
+                            <div class="form-text" id="builder-page-slug-help"><?php if ($fixedHome === null): ?>Use <code>/</code> for the homepage or <code>/about</code> for another page.<?php elseif ($editingHome): ?>This address always opens your homepage.<?php else: ?>Only the homepage uses <code>/</code>. Try a short address like <code>/about</code>.<?php endif; ?></div>
                         </div>
-</div>                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1" <?= (int) $page['is_homepage'] === 1 ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="is_homepage">Set as homepage</label>
-                        </div>
+</div>
+<div class="form-check"<?= $fixedHome !== null ? ' hidden' : '' ?>>
+    <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1"
+           <?= ($fixedHome === null ? !empty($page['is_homepage']) : $editingHome) ? 'checked' : '' ?>
+           <?= $fixedHome !== null ? 'disabled' : '' ?>>
+    <label class="form-check-label" for="is_homepage">Set as homepage</label>
+</div>
+<?php if ($fixedHome !== null): ?>
+    <div class="builder-home-status">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+            <path d="M1.5 9 10 2l8.5 7M4 7v10h4v-5h4v5h4V7"/>
+        </svg>
+        <div>
+            <?= $editingHome ? 'This is your homepage.' : 'Your homepage stays at /.' ?>
+            <?php if ($fixedHome['canSwitch'] && \App\View\SiteNavigationView::isDirectVisit($authUser ?? null)): ?>
+                <a href="/services/<?= (int) $service['id'] ?>/builder#builder-homepage-switch"
+                   target="_blank" rel="noopener">Change homepage<span class="visually-hidden"> in Builder (new tab)</span>
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+                        <path d="M4 12l8-8M4 4h8v8"/>
+                    </svg>
+                </a>
+            <?php endif; ?>
+        </div>
+    </div>
+<?php endif; ?>
 <div class="form-check mt-2">
     <input type="hidden" name="hide_from_navigation" value="0">
     <input class="form-check-input" type="checkbox" name="hide_from_navigation" id="builder-page-hide-navigation" value="1"

@@ -333,7 +333,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             data-page-features="<?= e(implode(' ', $outline->filters())) ?>"
                                 data-page-changes="<?= $pageVersion->hasUnpublishedChanges() ? '1' : '0' ?>"<?= $matches ? '' : ' hidden' ?>>
                                 <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
-                                    <?php if ($outline->canCopy() && $outline->sections !== []): ?>
+                                    <?php if ($outline->canPreview() && $outline->sections !== []): ?>
                                         <div class="page-map" aria-hidden="true">
                                             <?php foreach (array_slice($outline->sections, 0, 4) as $sectionType): ?>
                                                 <svg viewBox="0 0 40 28" width="40" height="28" focusable="false">
@@ -400,8 +400,10 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                            aria-label="Preview saved draft: <?= e($page['title']) ?> (new tab)">Preview saved draft</a>
                                         <?php if ($outline->canCopy()): ?>
                                             <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
-                                               href="/services/<?= (int) $service['id'] ?>/builder/pages/create?copy_page_id=<?= (int) $page['id'] ?>"
+                                               href="/services/<?= (int) $service['id'] ?>/builder/pages/create?copy_page_id=<?= (int) $page['id'] ?>&amp;copy_revision=<?= (int) $page['current_revision_id'] ?>#builder-copy"
                                                aria-label="Copy saved draft: <?= e($page['title']) ?>">Copy draft</a>
+                                        <?php elseif ($outline->privatePictures): ?>
+                                            <span class="small text-body-secondary">Private project pictures stay on this page. Copy is unavailable.</span>
                                         <?php endif; ?>
                                     </div>
                                 </th>

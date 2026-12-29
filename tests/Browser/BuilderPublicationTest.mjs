@@ -76,6 +76,10 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
   if(url.origin==='https://platform.example.test'&&url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
+  if (url.origin === 'https://platform.example.test' && ['/assets/builder-page-copy.css', '/assets/builder-page-copy.js', '/assets/builder-page-address.js'].includes(url.pathname)) {
+   return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+    body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+  }
   // Exercise the native publication workflow while optional block editor assets are unavailable.
   if(url.origin==='https://platform.example.test'&&['/assets/block-studio.js','/assets/block-studio.css','/assets/builder-draft-save.js','/assets/builder-starter-reset.js'].includes(url.pathname))return route.abort();
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});

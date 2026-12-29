@@ -1,5 +1,7 @@
 import {openShareCard} from './builder-share-card.js?v=1';
 
+import {addressConflict, suggestPageAddress} from './builder-page-address.js?v=1';
+
 // Match BuilderService::accentTextColor for text on a solid accent background.
 function foreground(hex) {
     const [r, g, b] = hex.slice(1).match(/../g).map(channel => {
@@ -137,7 +139,7 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
     const addressHelp = find('#visual-address-help');
     const suggestion = find('[data-address-suggestion]');
     const taken = new Set(Array.from(dialog.querySelectorAll('#visual-pages .visual-page-list a small'),
-        address => address.textContent.trim().toLowerCase().replace(/\/+$/, '')));
+        address => address.textContent.trim().toLowerCase().replace(/\/+$/, '') || '/'));
     const menuHelp = find('#visual-menu-help');
     const result = find('.visual-page-result');
     const share = form.elements.namedItem('share_card');
@@ -184,13 +186,9 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
     // and the server remains authoritative for conflicts and reserved paths.
     function suggestAddress() {
         if (!suggestion) return;
-        const words = sources.title.value.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
-            .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').slice(0, 72).replace(/^-|-$/g, '');
-        const base = '/' + words;
-        let address = base;
-        let n = 2;
-        while (taken.has(address)) address = base + '-' + n++;
-        suggestion.hidden = !words || sources.is_homepage.checked || sources.slug.value.trim() === address;
+        const conflict = addressConflict(sources.slug.value, taken);
+        const address = conflict?.alternative || (form.dataset.inlineDraft === 'true' ? '' : suggestPageAddress(sources.title.value, taken));
+        suggestion.hidden = !address || sources.is_homepage.checked || sources.slug.value.trim() === address;
         suggestion.dataset.addressSuggestion = address;
         suggestion.textContent = 'Use ' + address;
     }
@@ -205,6 +203,7 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
         const home = sources.is_homepage.checked;
         const root = sources.slug.value.trim() === '/';
         const alwaysListed = home || root;
+        const conflict = addressConflict(sources.slug.value, taken);
         // Mirror BuilderPageNavigation::visible without overwriting a saved
         // preference when someone tries the homepage switch and changes back.
         fields.hide_from_navigation.checked = alwaysListed || !sources.hide_from_navigation.checked;
@@ -220,7 +219,9 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
             addressHelp.textContent = 'Another page is your homepage. Turn off “Set as homepage” before saving.';
         } else if (panel.dataset.home === 'other' && root) {
             addressHelp.textContent = 'Another page already uses /. Enter a different address.';
-        } else if (fields.is_homepage.disabled) {
+        } else if (conflict) {
+            addressHelp.textContent = 'Another page already uses ' + conflict.path + '. Choose a different address.';
+        } else if (fields.is_homepage.disabled && home) {
             addressHelp.textContent = 'To switch homepages, use “Change the saved homepage” in Builder.';
         } else if (home && root) {
             addressHelp.textContent = 'Visitors land here when they open your site.';

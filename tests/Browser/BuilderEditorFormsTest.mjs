@@ -50,7 +50,8 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
         if (url.pathname === '/assets/app.css') {
             return route.fulfill({ contentType: 'text/css', body: '' });
         }
-        if (['/assets/block-studio.js', '/assets/block-studio.css', '/assets/builder-starter-reset.js'].includes(url.pathname)) {
+        if (['/assets/block-studio.js', '/assets/block-studio.css', '/assets/builder-starter-reset.js',
+            '/assets/builder-page-copy.js', '/assets/builder-page-address.js', '/assets/builder-page-copy.css'].includes(url.pathname)) {
             if (!blocks) return route.abort();
             return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
@@ -74,6 +75,22 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
     return { page, requests, external, path, release };
 }
 
+// The edit fixture is the established homepage. Native editing must submit
+// its address unchanged. The edit-failed fixture below is an editable subpage.
+async function pageAddress(page, mode, address) {
+    const slug = page.locator('#builder-editor-form [name="slug"]');
+    if (mode === 'create') {
+        assert.equal(await slug.isEditable(), true);
+        await slug.fill(address);
+        return address;
+    }
+    assert.equal(await slug.evaluate(el => el.readOnly), true);
+    assert.equal(await slug.inputValue(), '/');
+    assert.equal(await page.locator('#is_homepage').isChecked(), true);
+    assert.equal(await page.locator('#is_homepage').isDisabled(), true);
+    return '/';
+}
+
 for (const mode of ['create', 'edit']) {
     test('the save status announces real ' + mode + ' states at phone width', async t => {
         const {page, requests} = await editor(t, mode);
@@ -86,7 +103,7 @@ for (const mode of ['create', 'edit']) {
         await title.press('A');
         assert.equal(await status.textContent(), 'Unsaved changes');
         assert.equal(requests.filter(request => request.method === 'POST').length, 0);
-        await page.locator('#builder-editor-form [name="slug"]').fill('/synthetic-status');
+        const address = await pageAddress(page, mode, '/synthetic-status');
         await page.locator('#builder-editor-form').evaluate(form => form.addEventListener('submit', () => {
             const status = document.querySelector('#builder-save-status');
             const save = document.querySelector('#builder-save-button');
@@ -101,6 +118,7 @@ for (const mode of ['create', 'edit']) {
             [mode === 'create' ? 'Creating page…' : 'Saving draft…', 'status', true]);
         await page.getByText('Saved synthetic draft', {exact:true}).waitFor();
         assert.equal(requests.filter(request => request.method === 'POST').length, 1);
+        assert.equal(requests.find(request => request.method === 'POST').data.get('slug'), address);
     });
 }
 
@@ -301,10 +319,11 @@ for (const mode of ['edit','create']) {
         await websiteOverview(page).click();await canceled;
         assert.equal(await card.getByLabel('Heading',{exact:true}).inputValue(),'Synthetic added block');
         await page.locator('[name="title"]').fill('Synthetic block page');
-        await page.locator('[name="slug"]').fill('/synthetic-block-page');
+        const address = await pageAddress(page, mode, '/synthetic-block-page');
         const posted = page.waitForResponse(response => response.request().method()==='POST');
         await page.locator('#builder-save-button').click();await posted;
         const body = requests.find(request=>request.method==='POST').data;
+        assert.equal(body.get('slug'), address);
         assert.equal(body.get('content_mode'),'blocks');
         const stack = JSON.parse(body.get('block_stack_json'));
         assert.equal(stack.length,initial.length+1);
@@ -455,7 +474,7 @@ for (const mode of ['edit', 'create']) {
         test(mode + ': save by ' + activation + ' posts fields after search and excludes search query', async t => {
             const { page, requests } = await editor(t, mode);
             await page.locator('[name="title"]').fill('Synthetic draft');
-            await page.locator('[name="slug"]').fill('/synthetic');
+            const address = await pageAddress(page, mode, '/synthetic');
             await page.locator('[name="form_heading"]').fill('Contact synthetic team');
             await page.locator('[name="form_success_message"]').fill('Synthetic thanks');
             await page.locator('#pixabay_q').fill('not part of draft');
@@ -468,6 +487,7 @@ for (const mode of ['edit', 'create']) {
             const save = requests.find(request => request.method === 'POST');
             assert.equal(save.url.pathname, '/services/10/builder/pages' + (mode === 'edit' ? '/1' : ''));
             assert.equal(save.data.get('title'), 'Synthetic draft');
+            assert.equal(save.data.get('slug'), address);
             assert.equal(save.data.get('form_heading'), 'Contact synthetic team');
             assert.equal(save.data.get('form_success_message'), 'Synthetic thanks');
             assert.equal(save.data.get('_csrf'), 'synthetic-browser-token');
