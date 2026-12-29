@@ -740,6 +740,23 @@
         }
         render();
         target.append(thumbnails, controls);
+        if (multi) {
+            const options = node('fieldset', 'studio-gallery-view');
+            options.append(node('legend', '', 'Visitor view'));
+            const preference = (key, title) => check(title, block.style?.[key] === true, on => {
+                if (on) block.style = {...block.style, [key]: true};
+                else delete block.style[key];
+            });
+            const fit = preference('fit_photos', 'Fit whole photos in tiles');
+            const crop = node('small', '', 'Your focus points are saved. Turn off Fit to use them again.');
+            const showFit = () => { crop.hidden = !fit.querySelector('input').checked; };
+            fit.addEventListener('change', showFit);
+            showFit();
+            const enlarge = preference('expand_photos', 'Let visitors enlarge photos');
+            enlarge.querySelector('input').setAttribute('aria-description', 'Opens the original, including areas outside the crop.');
+            options.append(fit, crop, enlarge, node('small', '', 'Enlarged photos include areas outside the crop.'));
+            target.append(options);
+        }
         mediaBindings.set(target, {block, moveImage, replaceAt, replaceImage, removeImage, beginPick, descriptionInput,
             sameOriginImage, field, itemCommand, sync});
         return target;
@@ -2067,7 +2084,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=preview-59'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=gallery-61'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

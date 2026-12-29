@@ -3,10 +3,10 @@
   "designs": [
     {
       "id": "section-gallery-image-window",
-      "name": "Image window",
-      "industry": "Design and planning",
-      "description": "Four illustrations frame a shared heading rather than sitting beneath a separate gallery title.",
-      "task": "Compare workspace settings and close details around a common planning theme.",
+      "name": "Courtyard photo window",
+      "industry": "Architecture & interiors",
+      "description": "Four architectural photographs frame a centered title. Open each tile for an uncropped view.",
+      "task": "Walk from the exterior through the house and into the planting details.",
       "hierarchy": "At wide sizes four image panels surround the centered heading; smaller screens return to heading-first reading order.",
       "preview_rows": [
         [
@@ -22,26 +22,61 @@
       ],
       "content": {
         "type": "gallery",
-        "heading": "Illustrated workspace studies",
+        "heading": "Inside & out",
         "items": [
-          "/assets/builder-demos/studio-hero.webp",
-          "/assets/builder-demos/studio-detail.webp",
-          "/assets/builder-demos/advisory-hero.webp",
-          "/assets/builder-demos/advisory-detail.webp"
+          "/assets/builder-demos/courtyard-hero.webp",
+          "/assets/builder-demos/courtyard-detail.webp",
+          "/assets/builder-demos/gardens-hero.webp",
+          "/assets/builder-demos/gardens-detail.webp"
+        ],
+        "photo_settings": [
+          {
+            "caption": "The courtyard",
+            "alt": "An olive tree beside a pool and a terracotta house with a red door",
+            "focus": [
+              46,
+              47
+            ]
+          },
+          {
+            "caption": "Looking out",
+            "alt": "Sunlight falling across a low chair and a timber coffee table by the pool",
+            "focus": [
+              60,
+              58
+            ]
+          },
+          {
+            "caption": "A shaded path",
+            "alt": "A stone path curves through grasses towards two chairs under a tree",
+            "focus": [
+              48,
+              47
+            ]
+          },
+          {
+            "caption": "Planting close up",
+            "alt": "Gloved hands setting a purple flower into the soil",
+            "focus": [
+              50,
+              62
+            ]
+          }
         ],
         "style": {
           "layout": "section-gallery-image-window",
           "tone": "light",
-          "spacing": "normal"
+          "spacing": "roomy",
+          "expand_photos": true
         }
       }
     },
     {
       "id": "section-gallery-context-insets",
-      "name": "Context and detail insets",
-      "industry": "Design and planning",
-      "description": "Each broad setting is followed by a smaller detail image that overlaps its lower edge.",
-      "task": "Move from the overall workspace to its materials or planning details as a paired visual story.",
+      "name": "Maker’s portfolio insets",
+      "industry": "Art & craft",
+      "description": "Set a finished piece beside a close-up of how it was made. Each pair shares a spread.",
+      "task": "Connect the objects in a collection to the handwork and materials behind them.",
       "hierarchy": "Alternating context panels and offset detail insets create complete image pairs; an unpaired final image remains a complete setting.",
       "preview_rows": [
         [
@@ -61,26 +96,61 @@
       ],
       "content": {
         "type": "gallery",
-        "heading": "Illustrated spaces and the details that shape them",
+        "heading": "From the workbench",
         "items": [
-          "/assets/builder-demos/studio-hero.webp",
-          "/assets/builder-demos/studio-detail.webp",
-          "/assets/builder-demos/advisory-hero.webp",
-          "/assets/builder-demos/advisory-detail.webp"
+          "/assets/builder-demos/stoneware-hero.webp",
+          "/assets/builder-demos/stoneware-detail.webp",
+          "/assets/builder-demos/flowers-hero.webp",
+          "/assets/builder-demos/flowers-detail.webp"
+        ],
+        "photo_settings": [
+          {
+            "caption": "Cobalt on stoneware",
+            "alt": "A white pitcher with cobalt brushstrokes beside a matching bowl and an orange",
+            "focus": [
+              58,
+              42
+            ]
+          },
+          {
+            "caption": "Pulling the rim",
+            "alt": "Hands shaping the rim of a bowl on a potter’s wheel",
+            "focus": [
+              52,
+              47
+            ]
+          },
+          {
+            "caption": "A loose arrangement",
+            "alt": "A footed bowl of coral, cream and burgundy flowers in afternoon light",
+            "focus": [
+              50,
+              55
+            ]
+          },
+          {
+            "caption": "Tied with silk",
+            "alt": "A small bouquet beside a length of deep red ribbon",
+            "focus": [
+              33,
+              54
+            ]
+          }
         ],
         "style": {
           "layout": "section-gallery-context-insets",
           "tone": "light",
-          "spacing": "normal"
+          "spacing": "roomy",
+          "expand_photos": true
         }
       }
     },
     {
       "id": "section-gallery-filmstrip",
-      "name": "Workspace filmstrip",
-      "industry": "Design and planning",
-      "description": "A native scrolling image rail supports a deliberate sequence without a slideshow or invented controls.",
-      "task": "Follow a planning sequence from the space to materials, discussion and notes.",
+      "name": "Listening room filmstrip",
+      "industry": "Music & culture",
+      "description": "A dark, scrolling photo sequence with numbered captions and a full view for each image.",
+      "task": "Let visitors explore a venue and the details that give it character.",
       "hierarchy": "One broad image leads into a visible portion of the next; the ordinary horizontal scroller reveals all images in source order.",
       "preview_rows": [
         [
@@ -90,17 +160,34 @@
       ],
       "content": {
         "type": "gallery",
-        "heading": "A visual sequence: space, materials, discussion, notes",
+        "heading": "After hours",
         "items": [
-          "/assets/builder-demos/studio-hero.webp",
-          "/assets/builder-demos/studio-detail.webp",
-          "/assets/builder-demos/advisory-hero.webp",
-          "/assets/builder-demos/advisory-detail.webp"
+          "/assets/builder-demos/vinyl-hero.webp",
+          "/assets/builder-demos/vinyl-detail.webp"
+        ],
+        "photo_settings": [
+          {
+            "caption": "A seat between the speakers",
+            "alt": "An amber chair in a listening room lined with records",
+            "focus": [
+              47,
+              52
+            ]
+          },
+          {
+            "caption": "The first side",
+            "alt": "A tonearm lowered onto a spinning record in amber light",
+            "focus": [
+              46,
+              60
+            ]
+          }
         ],
         "style": {
           "layout": "section-gallery-filmstrip",
-          "tone": "light",
-          "spacing": "normal"
+          "tone": "dark",
+          "spacing": "roomy",
+          "expand_photos": true
         }
       },
       "native_scroll": true
