@@ -1,7 +1,7 @@
 import {draftPreview} from './builder-canvas-draft-preview.js?v=3';
 import {itemTarget} from './builder-canvas-selection.js?v=4';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
-import {lists, problem, readRows} from './builder-canvas-list-data.js?v=1';
+import {lists, problem, readRows} from './builder-canvas-list-data.js?v=2';
 
 export function editItemList({dialog, form, read, payload, render, saving, recovery, apply, signal}, focusItem, entries) {
     const original = payload.value;
@@ -23,6 +23,8 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
     const source = panel.querySelector('#edit-list-source');
     const mode = panel.querySelector('#edit-list-mode');
     const error = panel.querySelector('#edit-list-problem');
+    const leave = find('leave');
+    let lastAction;
     const viewport = panel.querySelector('[data-organize-frame]');
     const toggle = panel.querySelector('[data-organize-view]');
     const copyRows = () => originalRows.map(row => ({...row}));
@@ -32,9 +34,7 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
     const section = doc => doc.querySelector('[data-canvas-block="' + index + '"]');
     const preview = draftPreview({
         panel, name: 'organize', title: 'Proposed ' + noun.toLowerCase() + 's', signal: lifetime.signal,
-        render, shortcuts: event => {
-            if (event.key === 'Escape') { event.preventDefault(); cancel(); }
-        },
+        render, shortcuts,
         update, decorate, reveal, retain: true,
     });
 
@@ -45,6 +45,8 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
         find('apply').disabled = pendingPaste || !count || waiting || Boolean(warning);
         find('retry').hidden = !preview.issue || !!issue || pendingPaste;
         find('reset').disabled = !count || pendingPaste;
+        find('undo').hidden = !lastAction || pendingPaste;
+        if (lastAction) find('undo').textContent = (lastAction.redo ? 'Redo ' : 'Undo ') + lastAction.action;
         find('add').disabled = rows.length >= spec.limit;
         find('count').textContent = rows.length + ' of ' + spec.limit + ' ' + noun.toLowerCase() + 's';
         find('summary').textContent = pendingPaste ? 'Review pasted rows first' : count
@@ -133,6 +135,7 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
         reset.textContent = originalRows[i] ? 'Revert' : 'Remove';
         reset.setAttribute('aria-label', reset.textContent + ' ' + noun.toLowerCase() + ' ' + (i + 1));
         reset.addEventListener('click', () => {
+            remember(originalRows[i] ? 'revert' : 'removal');
             if (originalRows[i]) rows[i] = {...originalRows[i]};
             else rows.splice(i, 1);
             draw(i);
@@ -156,6 +159,7 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
             input.setAttribute('aria-describedby', note.id);
             input.addEventListener('focus', () => select(i));
             input.addEventListener('input', () => {
+                lastAction = null;
                 row[column.key] = input.value;
                 check();
             });
@@ -166,6 +170,19 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
         return group;
     }
 
+    // Only the two scalar fields change here. Keep nested settings on their
+    // existing rows, and never let an older snapshot replace a later edit.
+    function remember(action, redo = false) {
+        lastAction = {action, redo, selected, rows: rows.map(row => ({...row}))};
+    }
+    find('undo').addEventListener('click', () => {
+        if (!lastAction || !paste.hidden) return;
+        const snapshot = lastAction;
+        remember(snapshot.action, !snapshot.redo);
+        rows = snapshot.rows;
+        draw(snapshot.selected);
+    });
+
     function draw(i) {
         list.replaceChildren(...rows.map(rowEditor));
         check();
@@ -173,6 +190,7 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
     }
 
     function close() {
+        leave.close();
         lifetime.abort();
         state.disconnect();
         signal.removeEventListener('abort', close);
@@ -182,6 +200,8 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
 
     function showPaste(show) {
         paste.hidden = !show;
+        find('close').setAttribute('aria-label', show ? 'Back to list' : 'Cancel list editing');
+        find('close').title = show ? 'Back to list' : 'Cancel';
         find('edit').hidden = show;
         find('paste').setAttribute('aria-expanded', String(show));
         for (const key of ['paste', 'apply', 'reset']) find(key).hidden = show;
@@ -190,6 +210,10 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
         source.removeAttribute('aria-invalid');
         source.value = '';
         if (show) {
+            while (mode.length > 2) mode.remove(2);
+            for (let i = 1; i < rows.length; i++) {
+                mode.add(new Option('Row ' + (i + 1), String(i)));
+            }
             mode.value = rows.length === spec.limit ? 'update' : 'append';
             explain();
             source.focus();
@@ -197,25 +221,54 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
         update();
     }
 
-    function explain() {
-        const available = spec.limit - rows.length;
-        find('effect').textContent = mode.value === 'append'
-            ? available + (available === 1 ? ' more row fits.' : ' more rows fit.')
-            : 'Update the two fields in order, keeping other settings and any rows below your paste.';
+    function range() {
+        const start = mode.value === 'append' ? rows.length : mode.value === 'update' ? 0 : Number(mode.value);
+        if (!mode.value || !Number.isInteger(start) || start < 0 || start > rows.length) {
+            return {error: 'Choose a row in this list.'};
+        }
+        return {start, ...readRows(source.value, spec, start)};
     }
 
-    find('paste').addEventListener('click', () => showPaste(paste.hidden));
-    mode.addEventListener('change', explain);
-    find('back').addEventListener('click', () => showPaste(false));
-    find('insert').addEventListener('click', () => {
-        const start = mode.value === 'append' ? rows.length : 0;
-        const result = readRows(source.value, spec, start);
+    function explain() {
+        error.textContent = '';
+        source.removeAttribute('aria-invalid');
+        const effect = find('effect');
+        const result = range();
         if (result.error) {
+            const available = spec.limit - rows.length;
+            if (mode.value !== 'append') {
+                effect.textContent = 'Update the two fields in order. Other settings stay in place.';
+            } else {
+                effect.textContent = available ? available + (available === 1 ? ' more row fits.' : ' more rows fit.')
+                    : 'This list is full. Choose a row to update instead.';
+            }
+            return;
+        }
+        const {start} = result;
+        const updated = Math.min(rows.length - start, result.rows.length);
+        const added = result.rows.length - updated;
+        const changes = [];
+        if (updated) changes.push(updated === 1 ? 'Update row ' + (start + 1) + '.'
+            : 'Update rows ' + (start + 1) + '–' + (start + updated) + '.');
+        if (added) changes.push('Add ' + added + (added === 1 ? ' row.' : ' rows.'));
+        effect.textContent = changes.join(' ') + (updated ? ' Other settings stay in place.' : '');
+    }
+
+    find('paste').addEventListener('click', () => showPaste(true));
+    mode.addEventListener('change', explain);
+    source.addEventListener('input', explain);
+    find('back').addEventListener('click', cancel);
+    find('insert').addEventListener('click', () => {
+        const result = range();
+        if (result.error) {
+            find('effect').textContent = '';
             error.textContent = result.error;
             source.setAttribute('aria-invalid', 'true');
             source.focus();
             return;
         }
+        const {start} = result;
+        remember('paste');
         result.rows.forEach((row, i) => { rows[start + i] = {...rows[start + i], ...row}; });
         showPaste(false);
         draw(start);
@@ -223,10 +276,12 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
 
     find('add').addEventListener('click', () => {
         if (rows.length >= spec.limit) return;
+        lastAction = null;
         rows.push({});
         draw(rows.length - 1);
     });
     find('reset').addEventListener('click', () => {
+        remember('reset');
         rows = copyRows();
         draw(Number(entries.dataset.itemIndex) || 0);
     });
@@ -237,17 +292,50 @@ export function editItemList({dialog, form, read, payload, render, saving, recov
         toggle.setAttribute('aria-expanded', String(show));
         if (!show && paste.hidden) list.children[selected]?.scrollIntoView({block: 'nearest'});
     });
-    panel.addEventListener('keydown', event => event.stopPropagation());
+    function shortcuts(event) {
+        event.stopPropagation();
+        if (event.isComposing || event.defaultPrevented) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            cancel();
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+            if (leave.open) return;
+            if (!paste.hidden) find('insert').focus();
+            else if (!find('apply').disabled) find('apply').focus();
+        }
+    }
+
     function cancel() {
+        if (leave.open) return leave.close();
+        const pending = !paste.hidden;
+        if (pending && !source.value) return showPaste(false);
+        if (!pending && !count) return close();
+        leave.querySelector('h3').textContent = pending ? 'Discard this paste?' : 'Discard list changes?';
+        leave.querySelector('p').textContent = pending ? 'Your other list edits will stay here.'
+            : 'These edits have not been applied to your page.';
+        find('discard').textContent = pending ? 'Discard paste' : 'Discard changes';
+        leave.showModal();
+        find('keep').focus();
+    }
+    panel.addEventListener('keydown', shortcuts);
+    panel.addEventListener('cancel', event => { event.preventDefault(); cancel(); });
+    find('keep').addEventListener('click', () => leave.close());
+    find('discard').addEventListener('click', () => {
+        leave.close();
         if (paste.hidden) close();
         else showPaste(false);
-    }
-    panel.addEventListener('cancel', event => { event.preventDefault(); cancel(); });
-    find('close').addEventListener('click', close);
+    });
+    find('close').addEventListener('click', cancel);
+    window.addEventListener('beforeunload', event => {
+        if (!count && (paste.hidden || !source.value)) return;
+        event.preventDefault();
+        event.returnValue = '';
+    }, {signal: lifetime.signal});
     find('retry').addEventListener('click', () => check(true));
     find('apply').addEventListener('click', () => {
         check();
-        if (!paste.hidden || issue || !count || proposed !== preview.verified) return;
+        if (leave.open || !paste.hidden || issue || !count || proposed !== preview.verified) return;
         close();
         apply(blocks, index);
         focusItem(selected);

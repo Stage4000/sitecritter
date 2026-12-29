@@ -94,6 +94,7 @@ export function registerListEditorCases({test, open, samples, origin, publicOrig
             assert.equal(requests.length, reads);
         }
         await source.press('Escape');
+        await panel.getByRole('button', {name: 'Discard paste'}).press('Enter');
         assert.ok(await action('paste').evaluate(el => el === document.activeElement));
         await paste('When can I arrive? | From noon.');
         await verified();
@@ -121,6 +122,147 @@ export function registerListEditorCases({test, open, samples, origin, publicOrig
         assert.deepEqual(await stack(), after);
         assert.deepEqual(writes(), []);
         assert.equal(page.url().includes('/pages/1'), true);
+    });
+
+    test('List editor protects unapplied work on exit, paste and reload without making a draft write', async t => {
+        const tools = await open(t, [{type: 'faq', entries: [samples[0][3]]}], 320, true);
+        const {page, stack, writes} = tools;
+        const before = await stack();
+        const {panel, action, field, verified} = await start(tools);
+        const source = panel.locator('#edit-list-source');
+        const canLeave = () => page.evaluate(() => window.dispatchEvent(new Event('beforeunload', {cancelable: true})));
+        const focused = node => node.evaluate(el => document.activeElement === el);
+        const view = panel.locator('[data-organize-view]');
+        await view.press('Enter');
+        await verified();
+        await view.press('Enter');
+        assert.ok(await canLeave());
+        await action('paste').press('Enter');
+        await source.fill('Breakfast? | Until eleven.');
+        assert.equal(await canLeave(), false, 'a pending paste is not in the draft');
+        await source.press('Control+s');
+        assert.ok(await focused(action('insert')));
+        await page.keyboard.press('Escape');
+        assert.ok(await focused(action('keep')));
+        assert.equal(await action('leave').getAttribute('aria-labelledby'), 'edit-list-discard-title');
+        await action('keep').press('Enter');
+        assert.equal(await source.inputValue(), 'Breakfast? | Until eleven.');
+        await action('insert').press('Enter');
+        await view.press('Enter');
+        await verified();
+        await view.press('Enter');
+        assert.equal(await canLeave(), false);
+        await field(1, 'answer').press('Meta+s');
+        assert.ok(await focused(action('apply')));
+        await page.keyboard.press('Escape');
+        assert.ok(await focused(action('keep')));
+        await page.keyboard.press('Escape');
+        assert.ok(await action('leave').isHidden());
+        assert.equal(await field(1, 'answer').inputValue(), 'Until eleven.');
+        await field(1, 'answer').fill('');
+        assert.ok(await action('apply').isDisabled());
+        await action('close').press('Enter');
+        assert.ok(await focused(action('keep')));
+        await action('discard').press('Enter');
+        await panel.waitFor({state: 'detached'});
+        assert.ok(await canLeave());
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+    });
+
+    test('List editor targets middle rows and can undo a paste or reset before applying one page edit', async t => {
+        const plans = [{heading: 'Room', price: '$65'}, samples[5][3], {heading: 'Suite', price: '$130'}];
+        const tools = await open(t, [{type: 'pricing', plans}]);
+        const {page, stack, writes, editor, ready} = tools;
+        const before = await stack();
+        const {panel, action, field, verified} = await start(tools);
+        await field(0, 'price').fill('$72');
+        await field(1, 'price').fill('$84');
+        await verified();
+        await action('paste').press('Enter');
+        const source = panel.locator('#edit-list-source');
+        const mode = panel.getByLabel('Start at');
+        assert.deepEqual(await mode.locator('option').allTextContents(),
+            ['End of list', 'Row 1', 'Row 2', 'Row 3']);
+        await mode.selectOption({label: 'Row 3'});
+        const text = 'Garden suite | $125\nStudio | $140\nLoft | $175';
+        await source.fill(text + '\nDouble | $250\nFamily | $260');
+        await action('insert').press('Enter');
+        assert.match(await panel.getByRole('alert').textContent(), /room for 4 rows/);
+        assert.equal(await field(1, 'price').inputValue(), '$84');
+        await source.fill(text);
+        assert.equal(await source.getAttribute('aria-invalid'), null);
+        assert.match(await action('effect').textContent(), /Update row 3.*Add 2 rows/);
+        await mode.selectOption({label: 'Row 2'});
+        assert.match(await action('effect').textContent(), /Update rows 2–3.*Add 1 row/);
+        await action('insert').press('Enter');
+        await verified();
+        assert.equal(await field(1, 'heading').inputValue(), 'Garden suite');
+        await panel.getByRole('button', {name: 'Undo paste'}).press('Enter');
+        assert.equal(await field(1, 'price').inputValue(), '$84');
+        assert.equal(await panel.locator('fieldset').count(), 3);
+        await panel.getByRole('button', {name: 'Redo paste'}).press('Enter');
+        await action('reset').press('Enter');
+        assert.equal(await field(0, 'price').inputValue(), '$65');
+        await panel.getByRole('button', {name: 'Undo reset'}).press('Enter');
+        await verified();
+        assert.equal(await field(3, 'price').inputValue(), '$175');
+        assert.equal(await field(0, 'price').inputValue(), '$72');
+        await field(3, 'price').fill('$180');
+        assert.ok(await action('undo').isHidden(), 'a new edit invalidates the reset shortcut');
+        await verified();
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+        await action('apply').press('Enter');
+        await ready();
+        const after = await stack();
+        assert.deepEqual(after[0].plans, [
+            {...before[0].plans[0], price: '$72'},
+            {...before[0].plans[1], heading: 'Garden suite', price: '$125'},
+            {...before[0].plans[2], heading: 'Studio', price: '$140'},
+            {heading: 'Loft', price: '$180'},
+        ]);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.deepEqual(await stack(), before);
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        assert.deepEqual(await stack(), after);
+        await tools.press('Save draft');
+        await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        await page.reload();
+        await ready();
+        const saved = structuredClone(after[0].plans);
+        // The server expands an appended package with empty optional settings.
+        saved[3] = {...saved[3], body: '', unit: '', badge: '', features: [], featured: false, button: {label: '', url: ''}};
+        assert.deepEqual((await stack())[0].plans, saved);
+        assert.deepEqual(writes().map(r => r.result.status), [200]);
+        await page.goto(origin + base + '/releases');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        const cards = page.locator('.builder-price-card');
+        assert.deepEqual(await cards.locator('h3').allTextContents(), saved.map(plan => plan.heading));
+        assert.deepEqual(await cards.locator('.builder-price-value').allTextContents(), ['$72', '$125', '$140', '$180']);
+        assert.equal(await cards.nth(1).locator('.builder-price-action').getAttribute('href'), 'https://inn.example/rates');
+        assert.deepEqual(await cards.nth(1).locator('li').allTextContents(), ['Breakfast', 'Parking']);
+        assert.equal(await cards.nth(3).locator('a,li').count(), 0);
+        for (const [width, size] of [[320, 200], [390, 100], [768, 100], [1200, 200], [1440, 100]]) {
+            await page.setViewportSize({width, height: 850});
+            await page.evaluate(n => { document.documentElement.style.fontSize = n + '%'; }, size);
+            const result = await cards.evaluateAll(nodes => nodes.map(card => {
+                const heading = card.querySelector('h3').getBoundingClientRect();
+                const price = card.querySelector('.builder-price-value').getBoundingClientRect();
+                return {
+                    fits: card.scrollWidth <= card.clientWidth + 1,
+                    sideBySide: heading.right <= price.left,
+                    below: price.top >= heading.bottom - 1,
+                };
+            }));
+            assert.ok(result.every(r => r.fits), width + 'px ' + size + '%');
+            if (width === 1440) assert.ok(result.every(r => r.sideBySide));
+            if (width <= 390 || size === 200) assert.ok(result.every(r => r.below));
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        }
     });
 
     test('List editor retains incomplete entries, checks field lengths and blocks stale or unverified proposals', async t => {
@@ -158,6 +300,7 @@ export function registerListEditorCases({test, open, samples, origin, publicOrig
         assert.ok(await action('apply').isDisabled());
         assert.match(await action('note').textContent(), /page changed/);
         await action('close').press('Enter');
+        await panel.getByRole('button', {name: 'Discard changes'}).press('Enter');
         assert.ok(await tools.button('Edit as a list').evaluate(el => el === document.activeElement));
         assert.deepEqual(await stack(), before);
         assert.deepEqual(writes(), []);
@@ -195,6 +338,8 @@ export function registerListEditorCases({test, open, samples, origin, publicOrig
             if (await view.isVisible()) await view.press('Enter');
         }
         await page.keyboard.press('Escape');
+        await panel.getByRole('button', {name: 'Discard changes'}).press('Enter');
+        await panel.waitFor({state: 'detached'});
         assert.deepEqual(failures, []);
         assert.deepEqual(await stack(), before);
         assert.deepEqual(writes(), []);

@@ -268,6 +268,22 @@
     background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
 }
 .item-list-editor { --org-rail: clamp(23rem, 44%, 38rem); }
+.item-list-editor [data-list-leave] {
+    margin: auto;
+    width: min(24rem, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: clamp(12px, 4vw, 24px);
+    color: var(--studio-ink);
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    border-radius: 1rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.item-list-editor [data-list-leave][open] { display: grid; gap: .75rem; grid-template-columns: minmax(0,1fr); }
+.item-list-editor [data-list-leave]::backdrop { background: rgb(18 14 22 / .54); }
+.item-list-editor [data-list-leave] h3 { margin: 0; font-size: 1.125rem; line-height: 1.25; }
+.item-list-editor [data-list-leave] button { white-space: normal; overflow-wrap: anywhere; }
 .item-list-editor .organize-sidebar { background: var(--studio-wash); scroll-padding-block: 1.5rem; }
 .item-list-editor .organize-summary { flex-wrap: wrap; background: var(--studio-surface); }
 .item-list-editor .organize-summary button { font-weight: 650; color: var(--studio-accent); }
