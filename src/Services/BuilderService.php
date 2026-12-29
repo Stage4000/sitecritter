@@ -166,7 +166,7 @@ class BuilderService
 
         if ($designKey !== null || ($templatePageId !== null && $templatePageId > 0)) {
             $templatePage = $designKey !== null
-                ? BuilderPageDesigns::page($designKey, $designSections, $designStyle)
+                ? self::editorDesign($context, $designKey, $designSections, $designStyle)
                 : $this->app->templates()->activeTemplatePage($templatePageId);
 
             if ($templatePage === null) {
@@ -250,6 +250,23 @@ class BuilderService
         );
     }
 
+    /**
+     * Standalone examples can be homepages. Companion pages need the existing
+     * site's menu, including during preview, and have no section picker.
+     * @param array<mixed> $context
+     * @return array{id:int,template_name:string,title:string,slug:string,content:array<mixed>}
+     */
+    private static function editorDesign(array $context, string $key, ?string $selection, ?string $style): array
+    {
+        if (!isset(BuilderInsidePages::DESIGNS[$key])) {
+            return BuilderPageDesigns::page($key, $selection, $style);
+        }
+        if ($selection !== null || $style !== null) {
+            throw new RuntimeException('Choose one starting point for this page.');
+        }
+        return BuilderInsidePages::page($key, self::checkedRenderingContext($context)['website']);
+    }
+
     public function previewPageDesign(
         int $customerId,
         int $serviceId,
@@ -258,7 +275,7 @@ class BuilderService
         ?string $style = null
     ): string {
         $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
-        $page = BuilderPageDesigns::page($key, $selection, $style);
+        $page = self::editorDesign($context, $key, $selection, $style);
         $website = $context['website'];
 
         return $this->renderPageHtml(
@@ -2127,7 +2144,7 @@ class BuilderService
 
         return $this->renderPageHtml(
             $profile['name'], $website,
-            ['title' => $title, 'seo_title' => $title . ' | Template preview', 'slug' => '/'],
+            ['id' => (int) $page['id'], 'title' => $title, 'seo_title' => $title . ' | Template preview', 'slug' => '/'],
             $schema, $nav, true, '', '', $base
         );
     }
@@ -2175,25 +2192,8 @@ class BuilderService
         $canonicalTag = $canonical === '' ? '' : "\n    <link rel=\"canonical\" href=\""
             . htmlspecialchars($canonical, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
 
-        $navHtml = '';
-        foreach ($navPages as $navPage) {
-            if (!is_array($navPage) || !BuilderPageNavigation::visible($navPage)) {
-                continue;
-            }
-            $href = $sampleHome === ''
-                ? BuilderPageNavigation::href($navPage['slug'] ?? null)
-                : BuilderPageNavigation::previewHref($sampleHome, $navPage['previewPageId'] ?? null);
-            if ($href === null) {
-                continue;
-            }
-            $navTitle = htmlspecialchars((string) $navPage['title'], ENT_QUOTES, 'UTF-8');
-            $navHref = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
-            $navHtml .= "<a href=\"{$navHref}\">{$navTitle}</a>";
-        }
-        $siteNameText = $siteName;
-        $siteName = htmlspecialchars($siteNameText, ENT_QUOTES, 'UTF-8');
         $footerText = htmlspecialchars((string) $websiteTheme['footer_text'], ENT_QUOTES, 'UTF-8');
-        $businessName = htmlspecialchars((string) (($websiteTheme['business_name'] ?: $siteNameText)), ENT_QUOTES, 'UTF-8');
+        $businessName = htmlspecialchars((string) (($websiteTheme['business_name'] ?: $siteName)), ENT_QUOTES, 'UTF-8');
         $businessPhone = trim((string) ($websiteTheme['business_phone'] ?? ''));
         $businessEmail = trim((string) ($websiteTheme['business_email'] ?? ''));
         $businessAddress = trim((string) ($websiteTheme['business_address'] ?? ''));
@@ -2250,7 +2250,6 @@ HTML;
 HTML;
             }
         }
-        $brandUrl = $sampleHome === '' ? '/' : e($sampleHome);
         $demo = $sampleHome !== '';
         $demoBody = $demo ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
         $demoStyles = $demo ? TemplateDemoDesign::styles() : '';
@@ -2412,27 +2411,20 @@ HTML;
                 . '[data-canvas-block] {animation:none!important;cursor:pointer}';
         }
 
-        $headerHtml = <<<HTML
-    <header>
-        <div class="shell">
-            <nav>
-                <a class="brand" href="{$brandUrl}">{$siteName}</a>
-                <div class="links">{$navHtml}</div>
-            </nav>
-        </div>
-    </header>
-HTML;
         if ($customHeader) {
             if (!$header->hasLocalLogo($website)) {
                 throw new RuntimeException('Choose an available site logo before continuing.');
             }
-            $headerHtml = BuilderHeaderRenderer::html($header, $siteNameText, $navPages, (string) ($page['slug'] ?? ''),
+            $headerHtml = BuilderHeaderRenderer::html($header, $siteName, $navPages, (string) ($page['slug'] ?? ''),
                 $contentLanguage, $this->assetUrl($header->logo),
                 $this->headerSections($navPages, $website, array_column($header->items, 'id')));
             $blocksCss .= BuilderHeaderRenderer::styles($header, $this->accentTextColor($header->color));
+        } else {
+            $headerHtml = BuilderDefaultHeader::html($siteName, $navPages, $page, $contentLanguage, $sampleHome);
+            $blocksCss .= BuilderDefaultHeader::styles();
         }
         if ($customFooter) {
-            $footerHtml = BuilderFooterRenderer::html($footer, $siteNameText, $websiteTheme, $navPages);
+            $footerHtml = BuilderFooterRenderer::html($footer, $siteName, $websiteTheme, $navPages);
             $blocksCss .= BuilderFooterRenderer::styles($footer, $this->accentTextColor($footer->color));
         }
 

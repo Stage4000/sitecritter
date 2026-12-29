@@ -51,6 +51,9 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
                 </button>
             <?php endif; ?>
         <?php endif; ?>
+        <?php if ($sectionLibraryAllowed && !empty($website['pages'])): ?>
+            <?php $insideDrawer = true; require __DIR__ . '/builder-inside-pages.php'; ?>
+        <?php endif; ?>
     </div>
     <p id="visual-pages-note" role="status" hidden></p>
     <label class="studio-field">

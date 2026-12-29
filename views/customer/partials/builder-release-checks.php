@@ -49,6 +49,11 @@
         <p class="release-check-advice">Saved redirects cover these links. Updating them to point directly to the destination is optional.</p>
     <?php endif; ?>
 
+    <?php if ($showCover && $report !== null && $report['complete'] && !$report['hasErrors']): ?>
+        <?= \App\View\BuilderVisitorPathsView::render(self::map($context['report'] ?? null)['paths'] ?? null,
+            $serviceId, $linkRevisions, $reviewPageBindings) ?>
+    <?php endif; ?>
+
     <?php if ($linkGroups !== []): ?>
         <p class="release-check-guide" id="release-edit-help">Edit opens a new tab. Save your changes there, then recheck here.</p>
         <ol class="release-check-list" role="list">

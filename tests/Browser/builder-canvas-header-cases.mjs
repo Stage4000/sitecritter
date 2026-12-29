@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import {siteDesignHarness} from './builder-site-design-harness.mjs';
 import {registerMenuCases} from './builder-canvas-menu-cases.mjs';
+import {registerResponsiveMenuCases} from './builder-responsive-menu-cases.mjs';
+import {registerInsidePagesCases} from './builder-inside-pages-cases.mjs';
+import {registerVisitorPathsCases} from './builder-visitor-paths-cases.mjs';
 
 export function registerCanvasHeaderCases(options) {
     registerMenuCases(options);
+    registerResponsiveMenuCases(options);
+    registerVisitorPathsCases(options);
+    registerInsidePagesCases(options);
     const {test, fixture, origin, publicOrigin, base} = options;
     const {open, endpoint, original, send} = siteDesignHarness(options, 'header');
 
