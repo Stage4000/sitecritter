@@ -74,6 +74,15 @@ $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementRevi
                             <p>There are no pages in this design yet.</p>
                         <?php else: ?>
                             <div class="starter-choices">
+                                <?php if (!$pageChooser && ($builder_starter_pages_allowed ?? false) && $website['pages'] && count($templatePageOptions) > 1 && count($templatePageOptions) <= 100): ?>
+                                    <a class="btn btn-outline-primary d-flex justify-content-center align-items-center gap-2 my-2"
+                                       style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/templates/<?= (int) $starter['id'] ?>/add">
+                                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12M11 10h6m-3-3v6"/>
+                                        </svg>
+                                        <span>Choose pages to add<span class="visually-hidden"> from <?= e($starter['name']) ?></span></span>
+                                    </a>
+                                <?php endif; ?>
                                 <h4>Start with one page</h4>
                                 <ul class="starter-pages">
                                     <?php foreach ($templatePageOptions as $option): ?>

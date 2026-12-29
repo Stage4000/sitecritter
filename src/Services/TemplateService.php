@@ -261,95 +261,10 @@ class TemplateService
         $this->createTemplate([
             'name' => 'Local Services Starter',
             'category' => 'local service businesses',
-            'description' => 'Single business homepage plus about and contact pages.',
-            'accent_color' => '#0d6efd',
+            'description' => 'Introduce a garden care service, walk through a visit and take requests for a quote.',
+            'accent_color' => GardenCareStarter::ACCENT,
             'is_active' => 1,
-            'template_pages_json' => json_encode([
-                [
-                    'title' => 'Home',
-                    'slug' => '/',
-                    'is_homepage' => true,
-                    'content' => [
-                        'version' => 1,
-                        'theme' => ['accent' => '#0d6efd'],
-                        'sections' => [
-                            [
-                                'type' => 'hero',
-                                'heading' => 'Trusted local service for your business',
-                                'subheading' => 'Simple messaging built for fast launches.',
-                                'body' => 'Use this page to introduce the business, build trust, and drive calls or form submissions.',
-                                'button' => ['label' => 'Request a quote', 'url' => '#contact'],
-                            ],
-                            [
-                                'type' => 'content',
-                                'heading' => 'Why customers choose us',
-                                'body' => 'Add your differentiators, service area, and proof points here.',
-                            ],
-                            [
-                                'type' => 'features',
-                                'heading' => 'Core benefits',
-                                'items' => ['Fast response', 'Clear pricing', 'Local expertise'],
-                            ],
-                        ],
-                    ],
-                ],
-                [
-                    'title' => 'About',
-                    'slug' => '/about',
-                    'is_homepage' => false,
-                    'content' => [
-                        'version' => 1,
-                        'theme' => ['accent' => '#0d6efd'],
-                        'sections' => [
-                            [
-                                'type' => 'hero',
-                                'heading' => 'About our business',
-                                'subheading' => 'Tell the story behind the company.',
-                                'body' => 'Explain your background, process, and what clients can expect.',
-                                'button' => ['label' => 'Contact us', 'url' => '/contact'],
-                            ],
-                            [
-                                'type' => 'content',
-                                'heading' => 'Our approach',
-                                'body' => 'Describe how you work and what makes the experience better for customers.',
-                            ],
-                            [
-                                'type' => 'features',
-                                'heading' => 'What matters most',
-                                'items' => ['Reliability', 'Communication', 'Quality'],
-                            ],
-                        ],
-                    ],
-                ],
-                [
-                    'title' => 'Contact',
-                    'slug' => '/contact',
-                    'is_homepage' => false,
-                    'content' => [
-                        'version' => 1,
-                        'theme' => ['accent' => '#0d6efd'],
-                        'sections' => [
-                            [
-                                'type' => 'hero',
-                                'heading' => 'Get in touch',
-                                'subheading' => 'Make it easy for visitors to take the next step.',
-                                'body' => 'Add phone, email, business hours, and a simple contact invitation.',
-                                'button' => ['label' => 'Call now', 'url' => 'tel:+15555555555'],
-                            ],
-                            [
-                                'type' => 'content',
-                                'heading' => 'Contact details',
-                                'body' => 'List the best ways to reach the business.',
-                            ],
-                            [
-                                'type' => 'features',
-                                'heading' => 'Helpful details',
-                                'items' => ['Phone support', 'Email replies', 'Service-area coverage'],
-                            ],
-                        ],
-                    ],
-                ],
-            ], JSON_THROW_ON_ERROR),
+            'template_pages_json' => json_encode(GardenCareStarter::pages(), JSON_THROW_ON_ERROR),
         ], null);
 
         $this->createTemplate([
@@ -421,98 +336,10 @@ class TemplateService
         $this->createTemplate([
             'name' => 'Restaurant and Cafe Launch',
             'category' => 'restaurants and cafes',
-            'description' => 'Launch-ready template for restaurants, cafes, and food concepts.',
-            'accent_color' => '#dc6b24',
+            'description' => 'A market café, illustrated lunch menu and table requests with clear confirmation steps.',
+            'accent_color' => MarketCafeStarter::ACCENT,
             'is_active' => 1,
-            'template_pages_json' => json_encode([
-                [
-                    'title' => 'Home',
-                    'slug' => '/',
-                    'is_homepage' => true,
-                    'content' => [
-                        'version' => 1,
-                        'theme' => ['accent' => '#dc6b24'],
-                        'sections' => [
-                            [
-                                'type' => 'hero',
-                                'heading' => 'Neighborhood dining with seasonal flavors',
-                                'subheading' => 'Welcome guests with a clear promise and fast booking path.',
-                                'body' => 'Use this homepage to spotlight your cuisine, hours, and what makes your dining experience memorable.',
-                                'button' => ['label' => 'Book a table', 'url' => '/reservations'],
-                            ],
-                            [
-                                'type' => 'content',
-                                'heading' => 'Chef-driven menu',
-                                'body' => 'Highlight your signature dishes, sourcing, and dining atmosphere in a simple narrative.',
-                            ],
-                            [
-                                'type' => 'features',
-                                'heading' => 'Guest favorites',
-                                'items' => ['Seasonal menu', 'Weekend brunch', 'Private dining options'],
-                            ],
-                        ],
-                    ],
-                ],
-                [
-                    'title' => 'Menu',
-                    'slug' => '/menu',
-                    'is_homepage' => false,
-                    'content' => [
-                        'version' => 1,
-                        'theme' => ['accent' => '#dc6b24'],
-                        'sections' => [
-                            [
-                                'type' => 'hero',
-                                'heading' => 'Today\'s menu',
-                                'subheading' => 'Share the current offerings in an easy-to-scan layout.',
-                                'body' => 'Organize starters, mains, and desserts so guests can choose quickly on mobile.',
-                                'button' => ['label' => 'Reserve now', 'url' => '/reservations'],
-                            ],
-                            [
-                                'type' => 'features',
-                                'heading' => 'Menu sections',
-                                'items' => ['Small plates', 'Chef specials', 'Desserts and drinks'],
-                            ],
-                            [
-                                'type' => 'content',
-                                'heading' => 'Dietary options',
-                                'body' => 'Call out vegetarian, vegan, and gluten-aware dishes with clear labels.',
-                            ],
-                        ],
-                    ],
-                ],
-                [
-                    'title' => 'Reservations',
-                    'slug' => '/reservations',
-                    'is_homepage' => false,
-                    'content' => [
-                        'version' => 1,
-                        'theme' => ['accent' => '#dc6b24'],
-                        'sections' => [
-                            [
-                                'type' => 'hero',
-                                'heading' => 'Reserve your table',
-                                'subheading' => 'Collect booking requests with minimal friction.',
-                                'body' => 'Provide reservation policies, availability windows, and group booking details.',
-                                'button' => ['label' => 'Call host stand', 'url' => 'tel:+15555550101'],
-                            ],
-                            [
-                                'type' => 'form',
-                                'enabled' => true,
-                                'heading' => 'Reservation request',
-                                'intro' => 'Share your preferred date, party size, and timing.',
-                                'submit_label' => 'Send request',
-                                'success_message' => 'Thanks. We will confirm your reservation shortly.',
-                            ],
-                            [
-                                'type' => 'content',
-                                'heading' => 'Visit details',
-                                'body' => 'Include parking info, dress expectations, and any special service notes.',
-                            ],
-                        ],
-                    ],
-                ],
-            ], JSON_THROW_ON_ERROR),
+            'template_pages_json' => json_encode(MarketCafeStarter::pages(), JSON_THROW_ON_ERROR),
         ], null);
 
         $this->createTemplate([
