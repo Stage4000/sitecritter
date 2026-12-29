@@ -95,6 +95,51 @@ export function registerWorkQueueCases({ test, environment, origin, fit, capture
         });
     }
 
+    for (const [width, theme, javascript] of [[320, 'dark', false], [768, 'light', true], [1440, 'dark', true]]) {
+        test('Dashboard queues keep recovery when the only matching inbox cannot load at ' + width, async t => {
+            const {page} = await environment(t, {width, theme, javascript});
+            const filter = '&service_search=site12&website_status=active&invoice_search=Studio';
+            await page.goto(dashboard + filter);
+            const root = region(page);
+            assert.equal(await text(root.getByRole('status')), '1 item on 1 website');
+            assert.equal(await root.locator('[data-work-link=reports]').count(), 1);
+            await page.goto(origin + '/dashboard?work_fixture=partial' + filter);
+            assert.equal(await root.count(), 1, 'A missing count is not an empty queue');
+            assert.equal(await root.getByRole('status').count(), 0);
+            assert.doesNotMatch(await root.innerText(), /0 items|0 websites|Private landing page|Another customer|@/);
+            assert.equal(await root.locator('[data-work-link], [data-work-search], [data-work-more]').count(), 0);
+            const open = root.getByRole('link', {name: 'Check forum reports'});
+            assert.equal(await open.getAttribute('href'), '/websites?tool=forum');
+            assert.equal(await root.getByRole('link', {name: /Check (messages|blog approvals)/}).count(), 0);
+            await page.getByRole('link', {name: 'Needs review', exact: true}).press('Enter');
+            await page.waitForURL(/#needs-review$/);
+            await fit(page);
+            await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+            await fit(page);
+            const retry = root.getByRole('button', {name: 'Check again'});
+            assert.equal(await root.locator('input[type=hidden]:visible').count(), 0);
+            await open.focus();
+            await page.keyboard.press('Tab');
+            assert.ok(await retry.evaluate(node => node === document.activeElement));
+            await retry.press('Enter');
+            await page.waitForURL(url => url.pathname === '/dashboard' && !url.searchParams.has('work_fixture'));
+            assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+                service_search: 'site12', website_status: 'active', invoice_search: 'Studio',
+            });
+            await page.goto(origin + '/dashboard?work_fixture=missing');
+            assert.equal(await root.getByRole('link', {name: /^Check /}).count(), 3);
+            assert.equal(await root.getByRole('status').count(), 0);
+            await page.goto(origin + '/dashboard?work_fixture=missing&service_search=Studio%20North');
+            assert.equal(await root.getByRole('link', {name: /^Check /}).count(), 1);
+            assert.equal(await root.getByRole('link', {name: 'Check messages'}).getAttribute('href'), '/websites?tool=messages');
+            for (const mode of ['support-missing', 'clear']) {
+                await page.goto(origin + '/dashboard?work_fixture=' + mode);
+                assert.equal(await root.count(), 0);
+                assert.equal(await page.locator('[href="#needs-review"]').count(), 0);
+            }
+        });
+    }
+
     test('Dashboard queues respect account filters, identify partial data and stay out of support sessions', async t => {
         const { page } = await environment(t, { width: 390 });
         await page.goto(dashboard + '&service_search=site10&website_status=active&invoice_search=Studio');

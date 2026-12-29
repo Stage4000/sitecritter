@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
+
 use App\Application;
 use App\Services\NotificationService;
-use App\Services\TransactionalEmailService;
 
 /** @return array{Application, PDO} */
 function notification_delivery_state_fixture(string $directory): array
@@ -40,7 +41,7 @@ return [
                 $pdo->prepare('UPDATE customers SET billing_email = ?')->execute([$address]);
             }
             $calls = 0;
-            $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+            $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
                 $calls++;
                 return true;
             });
@@ -92,7 +93,7 @@ return [
             $pdo->prepare("UPDATE notifications SET status=?,event_type='email.mailbox_failed',created_at='2026-11-16 12:00:00',context_json=?")
                 ->execute([$initial,json_encode($context,JSON_THROW_ON_ERROR)]);
             $calls=0;
-            $transport=new TransactionalEmailService('mail','sender@example.test','Fixture','',static function () use (&$calls):bool {++$calls;return true;});
+            $transport=\Tests\Support\SyntheticMail::notices('mail','sender@example.test','Fixture','',static function () use (&$calls):bool {++$calls;return true;});
             $service=new NotificationService($app,$transport);
             $job=['payload'=>['notification_id'=>1],'attempts'=>1];
             $service->handleDelivery($job); $service->handleDelivery($job);
@@ -130,7 +131,7 @@ return [
             [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
             $pdo->exec("UPDATE customers SET billing_email = ''");
             $calls = 0;
-            $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+            $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
                 ++$calls;
                 return true;
             });
@@ -152,7 +153,7 @@ return [
             [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
             $pdo->exec("UPDATE customers SET billing_email = ''");
             $calls = 0;
-            $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+            $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
                 ++$calls;
                 return true;
             });
@@ -186,7 +187,7 @@ return [
         $calls = 0;
         $service = null;
         $retry = ['payload' => ['notification_id' => 1], 'attempts' => 1];
-        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls, &$service, $retry): bool {
+        $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls, &$service, $retry): bool {
             ++$calls;
             $service->handleDelivery($retry);
             return true;
@@ -204,7 +205,7 @@ return [
     'notification mail acceptance is submitted rather than delivered and does not send twice' => static function (): void {
         [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
         $calls = 0;
-        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+        $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
             $calls++;
             return true;
         });
@@ -224,7 +225,7 @@ return [
     'notification mail failure retains bounded retry states' => static function (): void {
         [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
         $calls = 0;
-        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+        $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
             $calls++;
             return false;
         });
@@ -246,7 +247,7 @@ return [
         $job = ['payload' => ['notification_id' => 1], 'attempts' => 1, 'max_attempts' => 5];
         $calls = 0;
         $service = null;
-        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls, &$service, $pdo, $job): bool {
+        $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls, &$service, $pdo, $job): bool {
             ++$calls;
             test_assert_same('submitting', $pdo->query('SELECT status FROM notifications WHERE id = 1')->fetchColumn());
             if ($calls === 1) { $service->handleDelivery($job); }
@@ -262,7 +263,7 @@ return [
         [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
         $job = ['payload' => ['notification_id' => 1], 'attempts' => 1, 'max_attempts' => 5];
         $calls = 0;
-        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+        $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
             ++$calls;
             return true;
         });
@@ -282,7 +283,7 @@ return [
         [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
         $job = ['payload' => ['notification_id' => 1], 'attempts' => 1, 'max_attempts' => 5];
         $calls = 0;
-        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): never {
+        $email = \Tests\Support\SyntheticMail::notices('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): never {
             ++$calls;
             throw new RuntimeException('Synthetic private callback detail');
         });

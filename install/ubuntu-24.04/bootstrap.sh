@@ -320,6 +320,8 @@ INSTALLER_MAIL_SECURITY=$(printf '%q' "${INSTALLER_MAIL_SECURITY}")
 INSTALLER_MAIL_DKIM_PUBLIC_KEY=$(printf '%q' "${INSTALLER_MAIL_DKIM_PUBLIC_KEY}")
 INSTALLER_MAIL_FROM_ADDRESS=$(printf '%q' "${INSTALLER_MAIL_FROM_ADDRESS}")
 INSTALLER_MAIL_FROM_NAME=$(printf '%q' "${INSTALLER_MAIL_FROM_NAME}")
+INSTALLER_MAIL_OUTBOUND_DOMAIN=$(printf '%q' "${INSTALLER_MAIL_OUTBOUND_DOMAIN}")
+INSTALLER_MAIL_OUTBOUND_IPV4=$(printf '%q' "${INSTALLER_MAIL_OUTBOUND_IPV4}")
 INSTALLER_NOTIFICATION_EMAIL_TRANSPORT=$(printf '%q' "${INSTALLER_NOTIFICATION_EMAIL_TRANSPORT}")
 INSTALLER_OPERATOR_ALERT_EMAIL=$(printf '%q' "${INSTALLER_OPERATOR_ALERT_EMAIL}")
 INSTALLER_BACKUP_DAILY_ENABLED=$(printf '%q' "${INSTALLER_BACKUP_DAILY_ENABLED}")
@@ -372,6 +374,31 @@ check_ubuntu_release() {
     fi
 }
 
+collect_outbound_sender() {
+    case "$INSTALLER_NOTIFICATION_EMAIL_TRANSPORT" in
+        log)
+            INSTALLER_MAIL_OUTBOUND_DOMAIN=''
+            INSTALLER_MAIL_OUTBOUND_IPV4=''
+            return
+            ;;
+        mail) ;;
+        *) fail "transactional email transport must be log or mail" ;;
+    esac
+
+    # Neither the panel address nor the inbound MX proves how the final relay sends.
+    prompt_value INSTALLER_MAIL_OUTBOUND_DOMAIN "Verified relay sender domain (must match From)"
+    prompt_value INSTALLER_MAIL_OUTBOUND_IPV4 "Verified relay outbound IPv4"
+    [[ "${INSTALLER_MAIL_FROM_ADDRESS,,}" == *@"${INSTALLER_MAIL_OUTBOUND_DOMAIN,,}" ]] ||
+        fail "relay sender domain must match the From address"
+    python3 -I - "$INSTALLER_MAIL_OUTBOUND_IPV4" <<'PY' || fail "relay outbound IPv4 is invalid"
+import ipaddress, sys
+try:
+    ipaddress.IPv4Address(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+PY
+}
+
 collect_configuration() {
     load_saved_config
 
@@ -399,6 +426,7 @@ collect_configuration() {
     prompt_optional INSTALLER_MAIL_FROM_ADDRESS "Transactional from address" "no-reply@${INSTALLER_HOSTNAME}"
     prompt_optional INSTALLER_MAIL_FROM_NAME "Transactional from name" "${INSTALLER_APP_NAME}"
     prompt_optional INSTALLER_NOTIFICATION_EMAIL_TRANSPORT "Transactional email transport (log|mail)" "log"
+    collect_outbound_sender
     prompt_optional INSTALLER_OPERATOR_ALERT_EMAIL "Operator alert email (optional)" ""
     prompt_optional INSTALLER_BACKUP_DAILY_ENABLED "Enable daily backups (1|0)" "1"
     prompt_optional INSTALLER_BACKUP_OFFSITE_ENABLED "Enable offsite SFTP replication (1|0)" "0"
@@ -595,6 +623,7 @@ render_application_files() {
     export INSTALLER_INSTALL_PATH INSTALLER_SYSTEM_USER INSTALLER_DB_HOST INSTALLER_DB_PORT INSTALLER_DB_NAME
     export INSTALLER_DB_USER INSTALLER_DB_PASS INSTALLER_MAIL_HOST INSTALLER_MAIL_IP INSTALLER_MAIL_IMAP_PORT
     export INSTALLER_MAIL_POP_PORT INSTALLER_MAIL_SMTP_PORT INSTALLER_MAIL_SECURITY INSTALLER_MAIL_DKIM_PUBLIC_KEY
+    export INSTALLER_MAIL_OUTBOUND_DOMAIN INSTALLER_MAIL_OUTBOUND_IPV4
     export INSTALLER_MAIL_FROM_ADDRESS INSTALLER_MAIL_FROM_NAME INSTALLER_NOTIFICATION_EMAIL_TRANSPORT INSTALLER_OPERATOR_ALERT_EMAIL
     export INSTALLER_BACKUP_DAILY_ENABLED INSTALLER_BACKUP_OFFSITE_ENABLED INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY
     export INSTALLER_BACKUP_OFFSITE_SFTP_HOST INSTALLER_BACKUP_OFFSITE_SFTP_PORT INSTALLER_BACKUP_OFFSITE_SFTP_USER

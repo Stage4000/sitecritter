@@ -1,4 +1,4 @@
-import {createCanvasLibrary} from './builder-canvas-library.js?v=3';
+import {createCanvasLibrary} from './builder-canvas-library.js?v=4';
 import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=2';
 import {findMatches, textFields} from './builder-canvas-find-text.js?v=4';
 import {layerPreviews} from './builder-canvas-layer-preview.js?v=1';

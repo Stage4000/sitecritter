@@ -87,6 +87,52 @@ function categoryList(select) {
     return {list, sync};
 }
 
+// A content task can look like a block search. Use only the links this
+// site already offers, never derive a destination from the search text.
+function contentShortcut(dialog, results, search) {
+    const tools = new Map();
+    for (const link of dialog.querySelectorAll('[data-website-tools] a[data-tool-search]')) {
+        for (const term of link.dataset.toolSearch.split('|')) tools.set(term, link);
+    }
+    const slot = document.createElement('div');
+    slot.setAttribute('aria-live', 'polite');
+    slot.className = 'library-content-shortcut';
+    const empty = results.querySelector('[data-palette-empty]');
+    results.querySelector('.library-goal-suggestion, [data-palette-empty]').before(slot);
+
+    function sync(filtered) {
+        const query = search.value.trim().toLowerCase().replace(/\s+/g, ' ');
+        const tool = !filtered && tools.get(query);
+        slot.replaceChildren();
+        if (!tool) return;
+        const link = document.createElement('a');
+        link.setAttribute('href', tool.getAttribute('href'));
+        link.target = '_blank';
+        link.rel = 'noopener';
+        const name = document.createElement('strong');
+        name.textContent = tool.querySelector('strong').textContent;
+        const hint = document.createElement('span');
+        hint.textContent = tool.querySelector('small').textContent;
+        const note = document.createElement('small');
+        note.textContent = 'Site tool · Opens in a new tab';
+        link.append(note, name, hint, tool.querySelector('svg').cloneNode(true));
+        slot.append(link);
+    }
+
+    function arrow(event) {
+        // An insertable block or suggested goal always takes precedence.
+        if (event.key !== 'ArrowDown' || event.defaultPrevented || event.isComposing || empty.hidden) return;
+        if (!slot.firstElementChild) return;
+        event.preventDefault();
+        slot.firstElementChild.focus();
+    }
+    search.addEventListener('keydown', arrow);
+    return {sync, remove() {
+        search.removeEventListener('keydown', arrow);
+        slot.remove();
+    }};
+}
+
 // Dock the actual picker controls. The same nodes retain the page editor's
 // insertion, paging, private sections, restrictions and keyboard handlers.
 export function createCanvasLibrary({dialog, library, signal, onTry}) {
@@ -124,7 +170,9 @@ export function createCanvasLibrary({dialog, library, signal, onTry}) {
         const toolbar = find('.studio-favorites-toolbar');
         find('[data-palette-result-status]').after(clear, reset);
         const goals = library?.hasAuthoredBlocks ? createGoalPicker({library, icon, search, reset}) : null;
+        const content = contentShortcut(dialog, results, search);
         restore.push(() => {
+            content.remove();
             goals?.remove();
             toolbar.append(clear, reset);
             tray.prepend(placement);
@@ -157,6 +205,7 @@ export function createCanvasLibrary({dialog, library, signal, onTry}) {
         function refresh() {
             sync();
             goals?.sync();
+            content.sync(library?.goal || category.value || toolbar.querySelector('[aria-pressed=true]'));
             results.scrollTop = 0;
             for (const button of results.querySelectorAll('.studio-layout-view')) {
                 if (button.querySelector('svg')) continue;

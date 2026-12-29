@@ -100,6 +100,21 @@ foreach ($paths as $name => $path) {
     $failed = $failed || !$ok;
 }
 
+// Check the same local binding as the workers, without DNS, mail or customer reads.
+// A healthy sender configuration says nothing about the relay or live policy.
+$notificationTransport = strtolower(trim((string) $app->config('notifications.email_transport', 'log')));
+if ($notificationTransport !== 'log' && $notificationTransport !== '') {
+    $mailer = App\Services\TransactionalEmailService::fromConfig((array) $app->config('notifications', []), []);
+    $ok = $mailer->hasNativeSender();
+    $checks['config:notifications.sender'] = $ok ? 'ok' : 'failed: check transport, From domain and outbound IPv4';
+    $failed = $failed || !$ok;
+}
+if ($app->config('forms_delivery.enabled', false) === true && $app->config('forms_delivery.transport') !== 'log') {
+    $ok = (new App\Services\FormsDeliveryService($app))->platformEnabled();
+    $checks['config:forms_delivery.sender'] = $ok ? 'ok' : 'failed: check transport, From domain and outbound IPv4';
+    $failed = $failed || !$ok;
+}
+
 $offsiteEnabled = (bool) $app->config('backup.offsite_enabled', false);
 if ($offsiteEnabled) {
     $required = [

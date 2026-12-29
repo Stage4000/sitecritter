@@ -80,6 +80,7 @@ $matchesService = static fn (array $service): bool => DashboardServiceSearch::ma
 $visibleWebsites = array_filter($websiteServices, $matchesService);
 $directOwner = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession();
 $waitingSites = $directOwner ? ($workQueues['sites'] ?? []) : [];
+$reviewUnavailable = $directOwner && !empty($workQueues['partial']);
 $recentPages = $directOwner ? ($recentDesigns ?? \App\Services\DashboardRecentPages::forWebsites($visibleWebsites)) : [];
 $matchedServiceCount = count(array_filter($services, $matchesService));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
@@ -163,7 +164,7 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
         <?php require __DIR__ . '/partials/dashboard-assistance.php'; ?>
     <?php else: ?>
         <nav class="site-dashboard-tabs" aria-label="Dashboard shortcuts">
-            <?php if ($waitingSites !== []): ?>
+            <?php if ($waitingSites !== [] || $reviewUnavailable): ?>
                 <a href="#needs-review">Needs review</a>
             <?php endif; ?>
             <a href="#services">Services</a>

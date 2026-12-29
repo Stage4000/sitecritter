@@ -1,10 +1,13 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/BuilderSocialLinksFixture.php';
-function forms_delivery_fixture(mixed $enabled=true):array
+function forms_delivery_fixture(mixed $enabled=true, bool $bound=true):array
 {
     $fixture=new Tests\Support\BuilderSocialLinksFixture();$base=$fixture->application();
     $config=$base->config();$config['forms_delivery']=['enabled'=>$enabled,'transport'=>'mail','from_address'=>'sender@example.test'];
+    if ($bound) {
+        $config['forms_delivery']['outbound'] = ['domain' => 'example.test', 'ipv4' => '192.0.2.36'];
+    }
     $app=new App\Application($config);$pdo=$app->db()->pdo();
     if($pdo instanceof \Pdo\Sqlite){$pdo->createFunction('NOW',static fn():string=>'2026-01-01 00:00:00');}
     else{$pdo->sqliteCreateFunction('NOW',static fn():string=>'2026-01-01 00:00:00');}

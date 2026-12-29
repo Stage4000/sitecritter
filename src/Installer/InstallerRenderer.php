@@ -58,6 +58,8 @@ class InstallerRenderer
             'MAIL_DKIM_PUBLIC_KEY=' . $this->quote($values['mail_dkim_public_key']),
             'MAIL_FROM_ADDRESS=' . $this->quote($values['mail_from_address']),
             'MAIL_FROM_NAME=' . $this->quote($values['mail_from_name']),
+            'MAIL_OUTBOUND_DOMAIN=' . $this->quote($values['mail_outbound_domain']),
+            'MAIL_OUTBOUND_IPV4=' . $this->quote($values['mail_outbound_ipv4']),
             'NOTIFICATION_EMAIL_TRANSPORT=' . $this->quote($values['notification_email_transport']),
             'OPERATOR_ALERT_EMAIL=' . $this->quote($values['operator_alert_email']),
             'BACKUP_DAILY_ENABLED=' . $values['backup_daily_enabled'],

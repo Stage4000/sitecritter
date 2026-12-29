@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Installer;
 
+use App\Services\NativeMailAdmission;
 use RuntimeException;
 
 class InstallerConfig
@@ -58,6 +59,8 @@ class InstallerConfig
             'mail_dkim_public_key' => $environmentString('INSTALLER_MAIL_DKIM_PUBLIC_KEY'),
             'mail_from_address' => $environmentString('INSTALLER_MAIL_FROM_ADDRESS'),
             'mail_from_name' => $environmentString('INSTALLER_MAIL_FROM_NAME'),
+            'mail_outbound_domain' => $environmentString('INSTALLER_MAIL_OUTBOUND_DOMAIN'),
+            'mail_outbound_ipv4' => $environmentString('INSTALLER_MAIL_OUTBOUND_IPV4'),
             'notification_email_transport' => $environmentString('INSTALLER_NOTIFICATION_EMAIL_TRANSPORT'),
             'operator_alert_email' => $environmentString('INSTALLER_OPERATOR_ALERT_EMAIL'),
             'backup_daily_enabled' => $environmentString('INSTALLER_BACKUP_DAILY_ENABLED'),
@@ -127,6 +130,8 @@ class InstallerConfig
      *     mail_dkim_public_key: string,
      *     mail_from_address: string,
      *     mail_from_name: string,
+     *     mail_outbound_domain: string,
+     *     mail_outbound_ipv4: string,
      *     notification_email_transport: string,
      *     operator_alert_email: string,
      *     backup_daily_enabled: string,
@@ -204,6 +209,8 @@ class InstallerConfig
             'mail_dkim_public_key' => $this->string($input, 'mail_dkim_public_key', 'replace-with-public-key'),
             'mail_from_address' => $this->string($input, 'mail_from_address', 'no-reply@' . $hostname),
             'mail_from_name' => $this->string($input, 'mail_from_name', $this->string($input, 'app_name', 'Unified Hosting Platform')),
+            'mail_outbound_domain' => '',
+            'mail_outbound_ipv4' => '',
             'notification_email_transport' => $this->string($input, 'notification_email_transport', 'log'),
             'operator_alert_email' => trim((string) ($input['operator_alert_email'] ?? '')),
             'backup_daily_enabled' => $this->normalizeBooleanString($this->string($input, 'backup_daily_enabled', '1')),
@@ -247,6 +254,20 @@ class InstallerConfig
             'seed_customer_email' => trim((string) ($input['seed_customer_email'] ?? '')),
             'seed_customer_password' => '',
         ];
+
+        if ($config['notification_email_transport'] === 'mail' && !$quickstart) {
+            $config['mail_outbound_domain'] = $this->required($input, 'mail_outbound_domain');
+            $config['mail_outbound_ipv4'] = $this->required($input, 'mail_outbound_ipv4');
+            $sender = new NativeMailAdmission([
+                'domain' => $config['mail_outbound_domain'],
+                'ipv4' => $config['mail_outbound_ipv4'],
+            ]);
+            if (!$sender->configuredFor($config['mail_from_address'])) {
+                throw new RuntimeException('Check the outbound domain, From address and relay IPv4.');
+            }
+        } elseif ($config['notification_email_transport'] !== 'log') {
+            throw new RuntimeException('Use log for quickstart. Advanced setup accepts log or mail.');
+        }
 
         $config['db_dsn'] = sprintf(
             'mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',

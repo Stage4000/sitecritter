@@ -53,7 +53,7 @@ final class DashboardWorkQueues
      *
      * @param array<mixed> $user
      * @param array<array<mixed>> $services
-     * @return array{sites:list<Site>,partial:bool}
+     * @return array{sites:list<Site>,partial:bool,unavailable?:list<string>}
      */
     public static function forCustomer(PDO $pdo, array $user, array $services, string $search, string $status): array
     {
@@ -105,7 +105,7 @@ final class DashboardWorkQueues
         if ($builderSites !== []) {
             $queries += ['reports' => self::REPORTS, 'approvals' => self::APPROVALS];
         }
-        $partial = false;
+        $unavailable = [];
         foreach ($queries as $key => $sql) {
             try {
                 $query = $pdo->prepare($sql);
@@ -114,7 +114,7 @@ final class DashboardWorkQueues
                 $counts = $query->fetchAll(PDO::FETCH_ASSOC);
             } catch (PDOException) {
                 // A workspace migration in progress must not disable billing or site access.
-                $partial = true;
+                $unavailable[] = $key;
                 continue;
             }
             foreach ($counts as $row) {
@@ -129,6 +129,10 @@ final class DashboardWorkQueues
         usort($waiting, static fn (array $a, array $b): int =>
             array_sum($b['counts']) <=> array_sum($a['counts']) ?: $a['service'] <=> $b['service']);
 
-        return ['sites' => $waiting, 'partial' => $partial];
+        $result = ['sites' => $waiting, 'partial' => $unavailable !== []];
+        if ($unavailable !== []) {
+            $result['unavailable'] = $unavailable;
+        }
+        return $result;
     }
 }

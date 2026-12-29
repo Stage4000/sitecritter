@@ -27,9 +27,6 @@ final class HospitalityEditions
 [data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-features>li{margin:.3rem 0;color:inherit}
 [data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-action,[data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-entry-action,[data-builder-block][data-layout="section-cta-shared-table-correspondence"] .builder-cta-button{display:inline-flex;align-items:center;min-height:44px;width:auto;max-width:100%;box-sizing:border-box;white-space:normal;margin:.65rem 0 0;padding:.52rem .8rem;border:1px solid var(--hv-line);border-radius:0;background:var(--hv-tint);color:var(--hv-ink)}
 [data-builder-block]:is([data-layout="section-pricing-cafe-counter-menu-folio"],[data-layout="section-pricing-tea-tasting-service-column"]) .builder-price-action:focus-visible,[data-builder-block][data-layout="section-cards-guesthouse-extra-folders"] .builder-entry-action:focus-visible,[data-builder-block][data-layout="section-cta-shared-table-correspondence"] .builder-cta-button:focus-visible,[data-builder-block][data-layout="section-faq-group-table-booking-register"] summary:focus-visible{outline:3px solid var(--hv-ink);outline-offset:4px}
-[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-pricing-list.row{gap:0;border-block:3px double var(--hv-line)}
-[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card{border:0;border-block-end:1px solid var(--hv-line)}
-[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card:last-child{border-block-end:0}
 [data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-price-card{border-block-start:.45rem solid var(--hv-line);text-align:center;align-items:center}
 [data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-price-card--featured{background:var(--hv-tint)}
 [data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-price-features{text-align:start}
@@ -65,12 +62,6 @@ final class HospitalityEditions
 [data-builder-block][data-layout="section-cta-shared-table-correspondence"] .content-copy{color:inherit}
 [data-builder-block][data-layout="section-cta-shared-table-correspondence"] .builder-cta-button{background:var(--hv-ink);color:var(--hv-inv);padding:.65rem 1rem}
 @container hospitality (min-width:46em){
- [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,1fr);column-gap:1rem;align-items:start}
- [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card>*{grid-column:1/-1}
- [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card h3{grid-column:1;grid-row:2}
- [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .builder-price-value{grid-column:2;grid-row:2;text-align:end}
- [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-unit{text-align:end}
- [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-action{justify-self:start}
  [data-builder-block][data-layout="section-pricing-tea-tasting-service-column"] .builder-pricing-list.row,[data-builder-block][data-layout="section-features-dining-request-table-flags"] .feature-list.row,[data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
  [data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li:last-child:nth-child(3n+1){grid-column:1/-1}
  [data-builder-block][data-layout="section-facts-breakfast-service-dialboard"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
@@ -100,6 +91,37 @@ final class HospitalityEditions
  [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list.row{grid-template-columns:repeat(4,minmax(0,1fr))}
  [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry:nth-child(2n){border-inline-end:1px solid var(--hv-line)}
  [data-builder-block][data-layout="section-process-event-room-reset-workorder"] .builder-structured-list>.builder-entry:nth-child(4n){border-inline-end:0}
+}
+/* Set the item's name and amount on one baseline. The unit belongs below the amount. */
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"]>.shell>h2{margin-block-end:.45em;font-size:var(--sc-text-heading-size,clamp(1.7rem,5cqi,3.6rem));text-wrap:balance}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"]>.shell>.content-copy{margin:0;max-width:41ch;color:inherit;line-height:1.6}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-pricing-list.row{gap:0;margin-block-start:1.5rem;border-block:4px double var(--hv-line)}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card{display:block;border:0;padding:clamp(1rem,2.4cqi,1.85rem);background:var(--hv-pane)}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card+.builder-price-card{border-block-start:1px solid var(--hv-line)}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card--featured{background:var(--hv-tint)}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card h3{margin:0 0 .35rem;line-height:1.25;font-size:clamp(1.2rem,2.4cqi,1.65rem);letter-spacing:-.025em}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .builder-price-value{display:inline;margin:0;font-size:clamp(1.28rem,2.6cqi,1.8rem);font-variant-numeric:tabular-nums}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .builder-price-unit{display:inline;margin:0 0 0 .38em;line-height:1.4}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .builder-price-badge{width:fit-content;justify-self:start;margin:0 0 .65rem}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .content-copy{margin:.55rem 0 0;line-height:1.55}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-features{display:flex;flex-wrap:wrap;gap:.3rem 1.65rem;margin:.65rem 0 0;padding-inline-start:1.1rem;font-size:.94rem}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-features>li{margin:0}
+[data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-features>li::marker{color:var(--hv-line)}
+@container hospitality (min-width:36em){
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card{display:grid;grid-template-columns:minmax(0,1fr) fit-content(28%);column-gap:1rem;align-items:baseline}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card:has(>.builder-price-badge){--menu-line:2}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card>*{grid-column:1/-1}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card h3{grid-column:1;grid-row:var(--menu-line,1);display:flex;align-items:baseline;gap:.6em}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card h3::after{content:"";flex:auto;border-block-end:2px dotted var(--hv-line)}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .builder-price-value{grid-column:2;grid-row:var(--menu-line,1);text-align:end}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .builder-price-unit{grid-column:2;grid-row:calc(var(--menu-line,1) + 1);text-align:end;margin:0}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .content-copy{grid-column:1;margin:0}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"] .builder-price-card .builder-price-action{justify-self:start}
+}
+@container hospitality (min-width:60em){
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"]>.shell:has(>h2){display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);grid-template-rows:auto 1fr;column-gap:5cqi;align-items:start}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"]>.shell>h2::before{content:"";display:block;width:2.2em;height:.7em;margin-bottom:.55em;background:repeating-linear-gradient(115deg,var(--hv-line) 0 .09em,transparent .1em .3em);clip-path:ellipse(50% 50%)}
+ [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"]>.shell:has(>h2)>.builder-pricing-list.row{grid-area:1/2/span 2/3;margin-block-start:0}
 }
 CSS;
     }
