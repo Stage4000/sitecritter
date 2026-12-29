@@ -80,26 +80,53 @@ export function registerSampleStyles({test, environment, origin, register, stora
         const designs = await page.locator('[data-start-design]').evaluateAll(items => items.map(el => el.dataset.startDesign));
         const presets = await dialog.locator('[data-preset]').evaluateAll(items => items.map(el => el.dataset.preset));
         assert.ok(designs.length >= 16 && presets.length >= 6);
-        for (const key of new Set(designs)) {
-            for (const style of presets) {
-                await page.goto(origin + '/designs/' + key + '/preview?design_style=' + style);
-                assert.equal(await page.locator('.preview-banner').getAttribute('data-design-style'), style);
-                assert.equal(await page.locator('form, script, iframe, object, embed').count(), 0);
-                await page.locator('main img').evaluateAll(images => Promise.all(images.map(img => {
-                    img.loading = 'eager';
-                    return img.decode();
-                })));
-                for (const width of [320, 768, 1200]) {
-                    await page.setViewportSize({width, height: 850});
-                    const fits = await page.evaluate(() => {
-                        const sections = [...document.querySelectorAll('main > [data-builder-block]')];
-                        return document.documentElement.scrollWidth <= innerWidth && sections.length >= 2
-                            && sections.every(el => el.scrollWidth <= el.clientWidth + 1);
+        const starters = new Set(designs);
+        const widths = [320, 768, 1200];
+        let progress = '';
+        let checked = 0;
+        try {
+            for (const key of starters) {
+                for (const style of presets) {
+                    const example = key + ' • ' + style;
+                    progress = example + ' navigation';
+                    const response = await page.goto(origin + '/designs/' + key + '/preview?design_style=' + style);
+                    assert.equal(response.status(), 200, example);
+                    assert.equal(await page.locator('.preview-banner').getAttribute('data-design-style'), style);
+                    assert.equal(await page.locator('form, script, iframe, object, embed').count(), 0);
+                    // A lazy image may not have a selected resource when navigation
+                    // completes. Start every load first, then require actual decoding
+                    // within the fixture's normal action timeout for this preview.
+                    progress = example + ' image loading and decode';
+                    const decoded = await page.waitForFunction(async () => {
+                        const images = [...document.querySelectorAll('main img')];
+                        for (const image of images) image.loading = 'eager';
+                        await Promise.all(images.map(image => image.decode()));
+                        return images.every(image => image.complete && image.naturalWidth > 0 && image.naturalHeight > 0);
                     });
-                    assert.ok(fits, key + ' • ' + style + ' at ' + width);
+                    assert.equal(await decoded.jsonValue(), true);
+                    // Start the next preview at the current edge to avoid resizing
+                    // from desktop straight back to phone between every pair.
+                    for (const width of widths) {
+                        progress = example + ' at ' + width;
+                        if (page.viewportSize().width !== width || page.viewportSize().height !== 850) {
+                            await page.setViewportSize({width, height: 850});
+                        }
+                        const fits = await page.evaluate(expected => {
+                            const sections = [...document.querySelectorAll('main > [data-builder-block]')];
+                            return innerWidth === expected && document.documentElement.scrollWidth <= innerWidth
+                                && sections.length >= 2 && sections.every(el => el.scrollWidth <= el.clientWidth + 1);
+                        }, width);
+                        assert.ok(fits, progress);
+                        checked++;
+                    }
+                    widths.reverse();
                 }
             }
+        } catch (error) {
+            throw new Error(progress + ' failed after ' + checked + ' viewport checks', {cause: error});
         }
+        assert.equal(checked, starters.size * presets.length * widths.length);
+        t.diagnostic(checked + ' viewport checks completed');
         assert.ok(requests.every(r => r.method === 'GET'));
     });
 

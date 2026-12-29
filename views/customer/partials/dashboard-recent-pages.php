@@ -2,7 +2,7 @@
 if (empty($recentPages)) return;
 $canInspect = array_column($recentPages, 'revision') !== [];
 ?>
-<link rel="stylesheet" href="/assets/dashboard-recent-pages.css?v=20261220">
+<link rel="stylesheet" href="/assets/dashboard-recent-pages.css?v=review-section-1">
 <section class="dashboard-recent" aria-labelledby="dashboard-recent-heading">
     <h2 class="site-dashboard-kicker" id="dashboard-recent-heading">Recently updated pages</h2>
     <?php if ($canInspect): ?>
@@ -110,5 +110,5 @@ $canInspect = array_column($recentPages, 'revision') !== [];
 
 <?php if ($canInspect): ?>
     <?php $previewHomepage = false; require __DIR__ . '/saved-page-dialog.php'; ?>
-    <script type="module" src="/assets/dashboard-recent-pages.js?v=preview-position-20261227"></script>
+    <script type="module" src="/assets/dashboard-recent-pages.js?v=review-section-1"></script>
 <?php endif; ?>

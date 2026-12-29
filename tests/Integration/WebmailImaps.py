@@ -1,0 +1,81 @@
+"""An offline TLS IMAP conversation with a private certificate and no listener."""
+import base64
+import concurrent.futures
+import json
+import runpy
+import socket
+import ssl
+import subprocess
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+reader = runpy.run_path(str(Path(__file__).resolve().parents[2] / "bin/webmail-read.py"))
+host = "inbox.example.invalid"
+request = dict(address="office@example.invalid", password="synthetic only", host=host,
+               view="unread", uid=0, before=0, validity=0)
+
+
+def serve(peer, context):
+    with context.wrap_socket(peer, server_side=True) as secured:
+        with secured.makefile("rwb", buffering=0) as stream:
+            stream.write(b"* OK test only\r\n")
+            for expected in [b"CAPABILITY", b"AUTHENTICATE", b"EXAMINE", b"UID", b"UID", b"LOGOUT"]:
+                tag, command = stream.readline(1024).strip().split(b" ", 1)
+                assert command.split()[0] == expected
+                if command == b"CAPABILITY":
+                    stream.write(b"* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n")
+                elif command == b"AUTHENTICATE PLAIN":
+                    stream.write(b"+ \r\n")
+                    assert base64.b64decode(stream.readline(1024)) == b"\0office@example.invalid\0synthetic only"
+                elif command == b"EXAMINE INBOX":
+                    stream.write(b"* 1 EXISTS\r\n* OK [UIDVALIDITY 43] valid\r\n")
+                elif command == b"UID SEARCH UNDELETED UNSEEN":
+                    stream.write(b"* SEARCH 17\r\n")
+                elif command.startswith(b"UID FETCH 17 "):
+                    assert b"BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)]<0.8192>" in command
+                    payload = b"Subject: =?utf-8?Q?Caf=C3=A9?=\r\nFrom: Studio <team@example.invalid>\r\n\r\n"
+                    stream.write(b"* 1 FETCH (UID 17 FLAGS () RFC822.SIZE 900 BODY[HEADER.FIELDS "
+                                 b"(FROM SUBJECT DATE)]<0> {%d}\r\n" % len(payload) + payload + b")\r\n")
+                elif command == b"LOGOUT":
+                    stream.write(b"* BYE signing off\r\n")
+                else:
+                    raise AssertionError("Unexpected operation")
+                stream.write(tag + b" OK completed\r\n")
+
+
+def exchange(server, client_trust, name):
+    left, right = socket.socketpair()
+    left.settimeout(3)
+    right.settimeout(3)
+    with left, right, concurrent.futures.ThreadPoolExecutor(max_workers=1) as workers:
+        task = workers.submit(serve, right, server)
+        with patch.object(socket, "create_connection", return_value=left) as connect, \
+                patch.object(ssl, "create_default_context", return_value=client_trust):
+            try:
+                result = reader["run"]({**request, "host": name})
+            except ssl.SSLCertVerificationError:
+                if name == host:
+                    raise
+                return
+            assert name == host
+            task.result(timeout=5)
+            assert connect.call_count == 1 and connect.call_args.args[0] == (host, 993)
+            assert result["validity"] == 43 and result["older"] == 0
+            assert result["items"][0]["subject"] == "Café"
+            assert result["items"][0]["unread"] and result["items"][0]["uid"] == 17
+            assert "synthetic only" not in json.dumps(result)
+
+
+with tempfile.TemporaryDirectory() as folder:
+    key, cert = Path(folder, "key"), Path(folder, "cert")
+    subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "ec",
+                    "-pkeyopt", "ec_paramgen_curve:prime256v1", "-keyout", key, "-out", cert,
+                    "-subj", "/CN=" + host, "-addext", "subjectAltName=DNS:" + host, "-days", "1"],
+                   check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_context.load_cert_chain(cert, key)
+    trust = ssl.create_default_context(cafile=cert)
+    exchange(server_context, trust, host)
+    exchange(server_context, trust, "other.example.invalid")
+print("Verified IMAPS host identity, mailbox authentication and read-only summary fetch")

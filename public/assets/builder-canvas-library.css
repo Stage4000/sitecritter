@@ -367,6 +367,34 @@
     }
 }
 
+/* Search can lead to a site tool without changing the block list. */
+.visual-library .library-content-shortcut:empty { display: none; }
+.visual-library .library-content-shortcut:not(:empty) ~ [data-palette-empty] { display: none; }
+.visual-library .library-content-shortcut a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .2rem .7rem;
+    align-items: center;
+    padding: .85rem 1rem;
+    margin-bottom: .7rem;
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    border-radius: var(--library-radius);
+    font-size: .9rem;
+    line-height: 1.4;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    color: var(--studio-ink);
+}
+.visual-library .library-content-shortcut small { color: var(--studio-muted); }
+.visual-library .library-content-shortcut strong { font-size: 1rem; }
+.visual-library .library-content-shortcut svg { grid-area: 1 / 2 / 4; color: var(--studio-accent); }
+.visual-library .library-content-shortcut a:is(:hover, :focus-visible) {
+    background: var(--canvas-glow);
+    border-color: var(--studio-accent);
+}
+.visual-library .library-content-shortcut a:is(:hover, :focus-visible) strong { text-decoration: underline; }
+
 /* A suggested goal leaves the search results and insertion order untouched. */
 .visual-library .library-goal-suggestion {
     display: grid;

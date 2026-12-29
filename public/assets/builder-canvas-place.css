@@ -9,6 +9,7 @@
     place-items: center;
     width: 44px;
     height: 44px;
+    padding: 0;
     border: 0;
     background: transparent;
     color: var(--studio-ink);
@@ -16,7 +17,12 @@
 }
 .visual-library .place-grip:not(:disabled) { cursor: grab; }
 .place-grip svg {
-    transform: rotate(90deg);
+    width: 18px;
+    height: 18px;
+    position: absolute;
+    inset: 50% auto auto 50%;
+    margin: 0;
+    transform: translate(-50%, -50%) rotate(90deg);
     box-sizing: content-box;
     padding: 6px 2px;
     border-radius: 1rem;

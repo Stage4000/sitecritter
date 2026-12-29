@@ -27,6 +27,303 @@ export function registerCanvasLibraryCases({test, fixture, mount, origin, public
         return {page, editor, ready, stack, add, tray, button, search, items};
     }
 
+    function previewTools(page) {
+        const dialog = page.locator('.studio-layout-dialog[open]');
+        const control = action => dialog.locator('[data-layout-' + action + ']');
+        const block = dialog.frameLocator('iframe:visible').locator('[data-builder-block]');
+        const title = () => dialog.locator('h2').textContent();
+        const focus = target => target.evaluate(el => el === document.activeElement);
+        return {dialog, control, block, title, focus};
+    }
+
+    test('Block preview browses across filtered pages, returns to the correct card and applies a single undoable insertion', async t => {
+        const {page, stack, tray, search, button, editor, ready} = await setup(t);
+        const {dialog, control, block, title, focus} = previewTools(page);
+        const original = await stack();
+        const views = tray.locator('.studio-layout-view');
+        const name = view => view.evaluate(el => el.closest('.studio-preset-card').querySelector('strong').textContent);
+        await button('Before').press('Enter');
+        await search.fill('pricing');
+        const left = await name(views.last());
+        await button('Next blocks').press('Enter');
+        const right = await name(views.first());
+        assert.notEqual(left, right);
+        await views.first().press('Enter');
+        await block.waitFor();
+        assert.equal(await title(), right);
+        const layout = await block.getAttribute('data-layout');
+        await control('phone').press('Enter');
+        await control('previous').press('Enter');
+        await block.waitFor();
+        assert.equal(await title(), left);
+        assert.equal((await block.boundingBox()).width, 390);
+        assert.equal(await dialog.locator('.studio-layout-stage').evaluate(el => el.scrollTop), 0);
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({state: 'detached'});
+        assert.equal(await name(views.last()), left);
+        assert.ok(await focus(views.last()));
+        assert.ok(await views.last().evaluate(el => {
+            const area = el.closest('.visual-library-results').getBoundingClientRect();
+            const box = el.getBoundingClientRect();
+            return box.top >= area.top - 1 && box.bottom <= area.bottom + 1;
+        }), 'return focus must be visible after paging backwards');
+        assert.equal(await search.inputValue(), 'pricing');
+        assert.equal(await button('Before').getAttribute('aria-pressed'), 'true');
+        assert.deepEqual(await stack(), original);
+        await views.last().press('Enter');
+        await block.waitFor();
+        await page.keyboard.press('ArrowRight');
+        await block.waitFor();
+        assert.equal(await title(), right);
+        assert.equal(await block.getAttribute('data-layout'), layout);
+        await control('add').press('Enter');
+        await ready();
+        const inserted = await stack();
+        assert.equal(inserted[0].style.layout, layout);
+        assert.deepEqual(inserted.slice(1), original);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.deepEqual(await stack(), original);
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        assert.deepEqual(await stack(), inserted);
+    });
+
+    test('Block preview keeps the current response through a late load and retries an invalid one without inserting', async t => {
+        const {page, stack, tray} = await setup(t, 390);
+        const {dialog, control, block, title, focus} = previewTools(page);
+        const original = await stack();
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        const pending = page.waitForRequest('**/sections/examples/*');
+        const seen = [];
+        await page.route('**/sections/examples/*', async route => {
+            const request = seen.push(route.request().url());
+            if (request === 1) {
+                await held;
+            }
+            if (request === 3) {
+                return route.fulfill({contentType: 'text/html', body: '<section data-builder-block data-layout="wrong">Wrong example</section>'});
+            }
+            await route.fallback();
+        });
+        try {
+            await tray.locator('.studio-layout-view').first().press('Enter');
+            await pending;
+            assert.ok(await control('add').isDisabled());
+            assert.equal(await control('previous').getAttribute('aria-disabled'), 'true');
+            await control('previous').press('ArrowLeft');
+            await control('next').press('Enter');
+            await block.waitFor();
+            const current = await block.getAttribute('data-layout');
+            assert.ok(seen[1].endsWith('/' + current));
+            release();
+            await control('add').press('ArrowRight');
+            await control('retry').waitFor();
+            assert.ok(await focus(control('next')), 'focus stays in preview when the action becomes unavailable');
+            const retryTitle = await title();
+            assert.ok(await control('add').isDisabled());
+            assert.equal(await dialog.locator('iframe').count(), 0);
+            await control('retry').press('Enter');
+            await block.waitFor();
+            assert.ok(await focus(dialog.locator('.studio-layout-stage')));
+            assert.equal(await title(), retryTitle);
+            assert.equal(seen.length, 4);
+            assert.equal(seen[2], seen[3]);
+            assert.ok(seen[3].endsWith('/' + await block.getAttribute('data-layout')));
+            assert.equal(await dialog.locator('iframe').count(), 1);
+            assert.equal(await dialog.locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
+            assert.equal(await dialog.locator('iframe').getAttribute('referrerpolicy'), 'no-referrer');
+            assert.deepEqual(await stack(), original);
+        } finally {
+            release();
+        }
+    });
+
+    test('Block preview tracks favorites and form limits without losing the last filter on a narrow screen', async t => {
+        const {page, tray, button, stack, search} = await setup(t, 320);
+        const {dialog, control, block, title, focus} = previewTools(page);
+        const original = await stack();
+        await tray.locator('[data-palette-category]').selectOption('form');
+        const views = tray.locator('.studio-layout-view');
+        await views.first().press('Enter');
+        await block.waitFor();
+        assert.ok(await control('add').isDisabled());
+        assert.match(await control('note').innerText(), /already has a contact form/);
+        const names = [await title()];
+        await control('favorite').press('Space');
+        assert.equal(await control('favorite').getAttribute('aria-pressed'), 'true');
+        await control('next').press('ArrowRight');
+        await block.waitFor();
+        names.push(await title());
+        assert.notEqual(names[0], names[1]);
+        assert.ok(await control('add').isDisabled());
+        await control('favorite').press('Space');
+        for (const [width, height, size] of [[320, 568, 100], [390, 844, 100], [768, 900, 100],
+            [1200, 768, 100], [320, 568, 200], [768, 900, 200]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(size => document.documentElement.style.fontSize = size + '%', size);
+            assert.deepEqual(await dialog.evaluate(el => [el, ...el.querySelectorAll('header, footer, button, h2, p, .studio-layout-stage')]
+                .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1).map(node => node.tagName)),
+                [], width + 'px at ' + size + '%');
+        }
+        await page.evaluate(() => document.documentElement.style.fontSize = '');
+        await control('close').press('Enter');
+        await button('Favorites').press('Enter');
+        assert.equal(await views.count(), 2);
+        await views.first().press('Enter');
+        await block.waitFor();
+        assert.equal(await title(), names[0]);
+        await control('favorite').press('Space');
+        await block.waitFor();
+        assert.equal(await title(), names[1]);
+        assert.ok(await control('next').isHidden());
+        await control('favorite').press('Space');
+        await dialog.waitFor({state: 'detached'});
+        assert.ok(await focus(search));
+        assert.equal(await views.count(), 0);
+        assert.match(await tray.locator('[data-palette-empty]').innerText(), /No favorites/);
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Block preview opens Try on page at the browsed result and keeps the destination when compared', async t => {
+        const {page, stack, tray, button, search, editor, ready} = await setup(t, 390);
+        const {dialog, control, block, focus} = previewTools(page);
+        const original = await stack();
+        await button('Before').press('Enter');
+        await search.fill('pricing');
+        await tray.locator('.studio-layout-view').last().press('Enter');
+        await block.waitFor();
+        await control('next').press('Enter');
+        await block.waitFor();
+        const chosen = await block.getAttribute('data-layout');
+        await dialog.getByRole('button', {name: 'Try on page'}).press('Enter');
+        const trial = editor.getByRole('dialog', {name: 'Try on page'});
+        const active = trial.frameLocator('.try-paper[data-active] iframe:visible').locator('[data-try-block]');
+        await active.waitFor();
+        assert.equal(await active.getAttribute('data-layout'), chosen);
+        assert.equal(await trial.locator('[data-try-position]').evaluate(el => el.selectedIndex), 0);
+        assert.deepEqual(await stack(), original);
+        await page.keyboard.press('Escape');
+        await trial.waitFor({state: 'detached'});
+        assert.ok(await focus(tray.locator('.studio-try').first()));
+        assert.equal(await search.inputValue(), 'pricing');
+        await tray.locator('.studio-layout-view').first().press('Enter');
+        await block.waitFor();
+        await control('try').press('Enter');
+        await active.waitFor();
+        await trial.locator('[data-try-pin]').press('Enter');
+        await trial.locator('[data-try-next]').press('Enter');
+        await active.waitFor();
+        const second = await active.getAttribute('data-layout');
+        assert.notEqual(second, chosen);
+        await trial.locator('[data-try-add]:enabled').press('Enter');
+        await ready();
+        const applied = await stack();
+        assert.equal(applied[0].style.layout, second);
+        assert.deepEqual(applied.slice(1), original);
+    });
+
+
+    test('Block preview keeps the sample in view with enlarged text and reveals its description on request', async t => {
+        const {page, search, tray} = await setup(t, 320);
+        const {dialog, control, block} = previewTools(page);
+        await search.fill('Commercial sidenote proposal');
+        await tray.locator('.studio-layout-view').first().press('Enter');
+        await block.waitFor();
+        await page.setViewportSize({width: 320, height: 568});
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        const info = dialog.getByRole('button', {name: 'Layout details'});
+        const description = dialog.locator('#studio-layout-description');
+        assert.ok(await description.isHidden());
+        assert.ok(await dialog.locator('iframe').evaluate(frame => {
+            const viewport = frame.closest('dialog').getBoundingClientRect();
+            const sample = frame.getBoundingClientRect();
+            return Math.min(sample.bottom, viewport.bottom) - Math.max(sample.top, viewport.top) >= 160;
+        }), 'the user should see the design before scrolling');
+        await info.press('Space');
+        assert.equal(await info.getAttribute('aria-expanded'), 'true');
+        assert.ok(await description.isVisible());
+        assert.ok((await description.innerText()).trim());
+        await info.press('Enter');
+        assert.equal(await info.getAttribute('aria-expanded'), 'false');
+        await control('add').focus();
+        assert.ok(await control('add').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+        await page.setViewportSize({width: 1440, height: 900});
+        assert.ok(await info.isHidden());
+        assert.ok(await description.isVisible());
+    });
+
+    test('Block preview permits removing an existing choice during a failed load without enabling a new selection', async t => {
+        const {page, stack, button, search, editor, tray} = await setup(t);
+        const {dialog, control} = previewTools(page);
+        const original = await stack();
+        await button('Select multiple blocks').press('Enter');
+        const title = 'Service handover · full-width, feature and two notes';
+        await search.fill(title);
+        const preview = tray.locator('.studio-preset-card').filter({has: page.getByText(title, {exact: true})})
+            .getByRole('button', {name: 'Preview', exact: true});
+        await preview.press('Enter');
+        const sample = dialog.frameLocator('iframe:visible').locator('[data-builder-block]');
+        await sample.waitFor();
+        assert.equal(await sample.getAttribute('data-layout'), 'composition-12_6-3-3');
+        await dialog.getByRole('button', {name: 'Select block'}).press('Enter');
+        const rows = editor.locator('dialog.block-selection[open] .selection-item');
+        assert.equal(await rows.count(), 1);
+        await page.route('**/sections/examples/*', route => route.fulfill({status: 403, body: 'Unavailable'}));
+        await preview.press('Enter');
+        await control('retry').waitFor();
+        assert.ok(await control('try').isHidden());
+        await dialog.getByRole('button', {name: 'Deselect block'}).press('Enter');
+        assert.equal(await rows.count(), 0);
+        await preview.press('Enter');
+        await control('retry').waitFor();
+        assert.ok(await dialog.getByRole('button', {name: 'Select block'}).isDisabled());
+        assert.equal(await rows.count(), 0);
+        assert.deepEqual(await stack(), original);
+    });
+
+
+    test('Canvas library distinguishes site tools from inserts and respects filters, permissions and double text', async t => {
+        const {page, editor, stack, search, button, tray, items, add} = await setup(t, 320);
+        const original = await stack();
+        const links = tray.locator('.library-content-shortcut a');
+        const category = tray.locator('[data-palette-category]');
+        await search.fill('store');
+        assert.match(await links.innerText(), /Store products/);
+        assert.ok(await items.count() > 0);
+        await search.press('ArrowDown');
+        assert.ok(await items.first().evaluate(el => el === document.activeElement));
+        await search.fill('form inbox');
+        await button('Favorites').press('Enter');
+        assert.equal(await links.count(), 0);
+        await button('Favorites').press('Enter');
+        assert.match(await links.innerText(), /Form inbox/);
+        await category.selectOption('form');
+        assert.equal(await links.count(), 0);
+        await category.selectOption('');
+        await search.fill('blog headlines');
+        assert.equal(await links.count(), 0);
+        await search.fill('blog');
+        for (const [width, height, size] of [[320, 568, 100], [390, 844, 100], [768, 900, 100],
+            [1440, 900, 100], [320, 568, 200], [768, 900, 200]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(size => document.documentElement.style.fontSize = size + '%', size);
+            await search.press('ArrowDown');
+            assert.ok(await links.evaluate(el => el === document.activeElement));
+            assert.deepEqual(await links.evaluate(link => [link, ...link.querySelectorAll('small, strong, span')]
+                .filter(el => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > innerWidth + 1)
+                .map(el => el.tagName)), [], width + 'px at ' + size + '%');
+        }
+        await page.evaluate(() => document.documentElement.style.fontSize = '');
+        await search.press('Escape');
+        // No shortcut should survive removal of a site-specific destination.
+        await editor.locator('[data-website-tools] a[href$="/articles"]').evaluate(el => el.remove());
+        await add.press('Enter');
+        await search.fill('blog');
+        assert.equal(await links.count(), 0);
+        assert.ok(await tray.locator('[data-palette-empty]').isVisible());
+        assert.deepEqual(await stack(), original);
+    });
+
     test('Canvas library switches categories and pages with one shared filter and a fixed insertion point', async t => {
         const {page, editor, stack, add, tray, button, search, items} = await setup(t);
         const original = await stack();
@@ -157,8 +454,10 @@ export function registerCanvasLibraryCases({test, fixture, mount, origin, public
             await page.evaluate(value => document.documentElement.style.fontSize = value + '%', font);
             await add.press('Enter');
             assert.ok(await visibleFocus(), 'search at ' + width + ' with ' + font + '% text');
-            assert.ok(await tray.evaluate(el => [el, ...el.querySelectorAll('.visual-library-results, .studio-palette-grid, .studio-preset-card')]
-                .every(node => node.scrollWidth <= node.clientWidth + 1)));
+            assert.deepEqual(await tray.evaluate(el => [el, ...el.querySelectorAll('.visual-library-results, .studio-palette-grid, .studio-preset-card')]
+                .filter(node => node.scrollWidth > node.clientWidth + 1)
+                .map(node => [node.className, node.clientWidth, node.scrollWidth])), [],
+                'horizontal overflow at ' + width + ' with ' + font + '% text');
             await button('Next blocks').press('Enter');
             assert.ok(await visibleFocus(), 'page status at ' + width + ' with ' + font + '% text');
             assert.match(await tray.locator('[data-palette-result-status]:focus').textContent(), /^25–48/);

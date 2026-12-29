@@ -740,6 +740,23 @@
         }
         render();
         target.append(thumbnails, controls);
+        if (multi) {
+            const options = node('fieldset', 'studio-gallery-view');
+            options.append(node('legend', '', 'Visitor view'));
+            const preference = (key, title) => check(title, block.style?.[key] === true, on => {
+                if (on) block.style = {...block.style, [key]: true};
+                else delete block.style[key];
+            });
+            const fit = preference('fit_photos', 'Fit whole photos in tiles');
+            const crop = node('small', '', 'Your focus points are saved. Turn off Fit to use them again.');
+            const showFit = () => { crop.hidden = !fit.querySelector('input').checked; };
+            fit.addEventListener('change', showFit);
+            showFit();
+            const enlarge = preference('expand_photos', 'Let visitors enlarge photos');
+            enlarge.querySelector('input').setAttribute('aria-description', 'Opens the original, including areas outside the crop.');
+            options.append(fit, crop, enlarge, node('small', '', 'Enlarged photos include areas outside the crop.'));
+            target.append(options);
+        }
         mediaBindings.set(target, {block, moveImage, replaceAt, replaceImage, removeImage, beginPick, descriptionInput,
             sameOriginImage, field, itemCommand, sync});
         return target;
@@ -1629,50 +1646,45 @@
         pendingTiles.set(graphic, load);
         tileObserver.observe(graphic);
     }
-    function openLayoutPreview(layout, title, description, insert, restriction) {
-        const dialog = previewTemplate.content.firstElementChild.cloneNode(true);
+    // Each navigation owns its frame, deadline and observer. A late response
+    // for the previous design must never enable the current insertion.
+    function loadSample(dialog, layout, {restricted, selected}) {
         const stage = dialog.querySelector('.studio-layout-stage');
-        const frame = dialog.querySelector('iframe');
-        const message = dialog.querySelector('[data-layout-status]');
-        const phone = dialog.querySelector('[data-layout-phone]');
+        const message = stage.querySelector('[data-layout-status]');
+        const retry = stage.querySelector('[data-layout-retry]');
+        const frame = previewTemplate.content.querySelector('iframe').cloneNode(false);
         const add = dialog.querySelector('[data-layout-add]');
-        dialog.querySelector('#studio-layout-title').textContent = title;
-        dialog.querySelector('#studio-layout-description').textContent = description;
-        dialog.querySelector('[data-layout-close]').addEventListener('click', () => dialog.close());
-        // Keep editor shortcuts out of the modal, including undo and form submission.
-        dialog.addEventListener('keydown', event => event.stopPropagation());
-        if (selection) add.textContent = insert.getAttribute('aria-pressed') === 'true' ? 'Deselect block' : 'Select block';
-        add.disabled = Boolean(restriction);
-        if (restriction) dialog.querySelector('footer span').textContent = restriction;
-        add.addEventListener('click', () => {
-            dialog.close();
-            // Reuse the same placement, visibility, form and history checks as direct insertion.
-            if (insert.isConnected && !palette.hidden) insert.click();
-        });
-        phone.addEventListener('click', () => {
-            const narrow = stage.classList.toggle('is-phone');
-            phone.setAttribute('aria-pressed', String(narrow));
-            stage.scrollTop = 0;
-        });
+        const phone = dialog.querySelector('[data-layout-phone]');
+        const trial = dialog.querySelector('[data-layout-try]');
         let observer;
-        const unavailable = () => {
-            message.textContent = 'Preview unavailable. Your draft is unchanged. Close this window to try again.';
-            frame.remove();
-        };
-        const timeout = setTimeout(unavailable, 15000);
-        dialog.addEventListener('close', () => {
+        function clear() {
             clearTimeout(timeout);
             observer?.disconnect();
-            dialog.remove();
-        }, {once: true});
+            frame.remove();
+        }
+        function unavailable() {
+            if (!frame.isConnected) return;
+            clear();
+            stage.setAttribute('aria-busy', 'false');
+            message.textContent = 'Preview unavailable. Your draft is unchanged.';
+            retry.hidden = false;
+        }
+        const timeout = setTimeout(unavailable, 15000);
+        stage.setAttribute('aria-busy', 'true');
+        stage.scrollTop = 0;
+        message.hidden = false;
+        message.textContent = 'Loading preview…';
+        retry.hidden = true;
+        // Deselecting removes an existing choice. It does not consume
+        // sample content and must still work if the preview is offline.
+        add.disabled = !selected;
+        trial.disabled = phone.disabled = true;
         frame.addEventListener('load', () => {
             if (!frame.isConnected) return;
             clearTimeout(timeout);
             const doc = frame.contentDocument;
             const block = doc?.querySelector('[data-builder-block]');
             if (block?.dataset.layout !== layout) return unavailable();
-            // The same server renderer supplies saved sections and catalog previews.
-            // Frame only the example, without the site's navigation or actionable links.
             doc.querySelectorAll('body > :not(main)').forEach(element => element.hidden = true);
             doc.querySelectorAll('a, button, input, textarea, select, summary').forEach(element => element.inert = true);
             message.hidden = true;
@@ -1681,10 +1693,149 @@
             resize();
             observer = new ResizeObserver(resize);
             observer.observe(doc.body);
+            stage.setAttribute('aria-busy', 'false');
             phone.disabled = false;
+            add.disabled = trial.disabled = restricted;
         }, {once: true});
         frame.src = sectionBase + '/examples/' + encodeURIComponent(layout);
+        stage.append(frame);
+        return clear;
+    }
+
+    function openLayoutPreview(initial) {
+        const designs = () => starterResults(searchTerms()).filter(entry => authoredLayouts.has(entry.content.style?.layout));
+        let matches = designs();
+        let index = matches.indexOf(initial);
+        if (index === -1) return;
+        const dialog = previewTemplate.content.firstElementChild.cloneNode(true);
+        const stage = dialog.querySelector('.studio-layout-stage');
+        stage.querySelector('iframe').remove();
+        const phone = dialog.querySelector('[data-layout-phone]');
+        const add = dialog.querySelector('[data-layout-add]');
+        const trial = dialog.querySelector('[data-layout-try]');
+        const favorite = dialog.querySelector('[data-layout-favorite]');
+        const info = dialog.querySelector('[data-layout-info]');
+        const note = dialog.querySelector('[data-layout-note]');
+        const hint = note.textContent;
+        const feedback = dialog.querySelector('[data-layout-feedback]');
+        const previous = dialog.querySelector('[data-layout-previous]');
+        const next = dialog.querySelector('[data-layout-next]');
+        let dispose;
+
+        function show() {
+            dispose?.();
+            const entry = matches[index];
+            const layout = entry.content.style.layout;
+            const problem = choiceProblem(entry);
+            dialog.querySelector('#studio-layout-title').textContent = entry.title;
+            dialog.querySelector('#studio-layout-description').textContent = authoredTasks.get(layout) || entry.caption;
+            dialog.querySelector('[data-layout-position]').textContent = matches.length > 1
+                ? 'Preview ' + (index + 1) + ' of ' + matches.length : 'Block preview';
+            previous.hidden = next.hidden = matches.length < 2;
+            previous.setAttribute('aria-disabled', String(index === 0));
+            next.setAttribute('aria-disabled', String(index === matches.length - 1));
+            favoriteButtonText(favorite, favorites.has(entry.favoriteKey));
+            const selected = !!selection?.entries.includes(entry);
+            if (selection) add.textContent = selected ? 'Deselect block' : 'Select block';
+            trial.hidden = !!selection || !palette.closest('.visual-library') || !canTry(entry);
+            note.textContent = problem || hint;
+            note.dataset.restricted = String(!!problem);
+            feedback.textContent = '';
+            dispose = loadSample(dialog, layout, {restricted: !!problem, selected});
+        }
+        function step(delta) {
+            if (!matches[index + delta]) return;
+            // The current preview's actions are disabled or hidden during load.
+            if ([add, phone, trial, dialog.querySelector('[data-layout-retry]')].includes(document.activeElement)) {
+                (delta > 0 ? next : previous).focus();
+            }
+            index += delta;
+            show();
+        }
+
+        // Only materialize the destination page when leaving the preview.
+        // Re-read the filters and use the actual picker button for all writes.
+        function finish(action) {
+            if (!dialog.isConnected) return;
+            dispose?.();
+            dialog.close();
+            dialog.remove();
+            if (palette.hidden || paletteOptions.hidden) return;
+            const entry = matches[index];
+            const position = starterResults(searchTerms()).indexOf(entry);
+            if (position < 0) {
+                paletteSearch.focus();
+                return;
+            }
+            const page = Math.floor(position / palettePageSize);
+            if (page !== palettePage) {
+                palettePage = page;
+                filterPalette();
+            }
+            const item = Array.from(paletteOptions.querySelectorAll('[data-insert]')).find(button => presetByButton.get(button) === entry);
+            const preview = item?.closest('.studio-preset-card')?.querySelector('.studio-layout-view');
+            if (!preview) {
+                paletteSearch.focus();
+                return;
+            }
+            preview.focus({preventScroll: true});
+            if (action === 'insert' && !choiceProblem(entry)) item.click();
+            // The dock updates thumbnails and resets its scroll on a page change.
+            queueMicrotask(() => {
+                if (document.activeElement !== preview) return;
+                preview.scrollIntoView({block: 'nearest'});
+                if (action === 'try' && !selection && canTry(entry)) {
+                    // The real visual editor owns this action. Reuse its preview,
+                    // placement, undo and validation once the dock is refreshed.
+                    preview.parentElement.querySelector('.studio-try')?.click();
+                }
+            });
+        }
+        dialog.querySelector('[data-layout-close]').addEventListener('click', () => finish());
+        dialog.addEventListener('close', () => finish(), {once: true});
+        previous.addEventListener('click', () => step(-1));
+        next.addEventListener('click', () => step(1));
+        dialog.addEventListener('keydown', event => {
+            event.stopPropagation();
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                event.preventDefault();
+                if (!event.repeat) step(event.key === 'ArrowLeft' ? -1 : 1);
+            }
+        });
+        info.addEventListener('click', () => {
+            info.setAttribute('aria-expanded', String(info.getAttribute('aria-expanded') !== 'true'));
+        });
+        favorite.addEventListener('click', () => {
+            const entry = matches[index];
+            toggleFavorite(entry.favoriteKey, entry.title, favorite);
+            if (favoritesOnly) {
+                matches = designs();
+                if (!matches.length) return finish();
+                index = Math.min(index, matches.length - 1);
+                show();
+            } else {
+                for (const item of paletteOptions.querySelectorAll('[data-insert]')) {
+                    if (presetByButton.get(item) === entry) {
+                        favoriteButtonText(item.closest('.studio-preset-card').querySelector('.studio-favorite-button'), favorites.has(entry.favoriteKey));
+                    }
+                }
+            }
+            feedback.textContent = favoritesStatus.textContent;
+        });
+        dialog.querySelector('[data-layout-retry]').addEventListener('click', () => {
+            stage.focus();
+            show();
+        });
+        add.addEventListener('click', () => finish('insert'));
+        trial.addEventListener('click', () => finish('try'));
+        phone.addEventListener('click', () => {
+            const narrow = stage.classList.toggle('is-phone');
+            phone.setAttribute('aria-pressed', String(narrow));
+            stage.scrollTop = 0;
+        });
         studio.append(dialog);
+        show();
         dialog.showModal();
     }
     function presetGraphic(layout, rows, preview, lazy) {
@@ -1821,7 +1972,7 @@
         if (sectionBase && previewTemplate && authoredLayouts.has(layout)
             && typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal
             && typeof ResizeObserver === 'function') {
-            const preview = button('Preview', () => openLayoutPreview(layout, title, task || caption, item, choiceProblem(entry)), 'studio-button studio-layout-view');
+            const preview = button('Preview', () => openLayoutPreview(entry), 'studio-button studio-layout-view');
             preview.setAttribute('aria-describedby', descriptionId);
             preview.setAttribute('aria-haspopup', 'dialog');
             card.append(preview);
@@ -1933,7 +2084,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=palette-site-title-63'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=gallery-palette-site-title-64'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

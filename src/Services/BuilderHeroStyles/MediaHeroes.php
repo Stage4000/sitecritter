@@ -83,20 +83,21 @@ final class MediaHeroes
 .hero[data-layout="hero-workbench-intro"] > .shell.row{grid-template-columns:minmax(0,1fr)}
 .hero[data-layout="hero-workbench-intro"] > .shell.row > .builder-block-copy{display:contents}
 .hero[data-layout="hero-workbench-intro"] .builder-block-copy :is(h1,h2){order:0;margin:0;max-width:18ch}
-.hero[data-layout="hero-workbench-intro"] > .shell.row > :is(.hero-image,img){order:1;border-radius:.5rem;overflow:hidden}
+.hero[data-layout="hero-workbench-intro"] > .shell.row > :is(.hero-image,img){order:1;border-radius:.75rem clamp(3rem,10vw,9rem) .75rem .75rem;overflow:hidden}
 .hero[data-layout="hero-workbench-intro"] > .shell.row > img,
-.hero[data-layout="hero-workbench-intro"] > .shell.row > .hero-image > img{display:block;width:100%;max-width:none;height:auto;aspect-ratio:5/4;object-fit:cover;margin:0;border-radius:.5rem;box-shadow:none}
-.hero[data-layout="hero-workbench-intro"] .builder-block-copy .lead{order:2;margin:0;padding-block-start:1rem;border-block-start:3px solid currentColor;max-width:42ch}
+.hero[data-layout="hero-workbench-intro"] > .shell.row > .hero-image > img{display:block;width:100%;max-width:none;height:auto;aspect-ratio:5/4;object-fit:cover;margin:0;border-radius:.75rem clamp(3rem,10vw,9rem) .75rem .75rem;box-shadow:none}
+.hero[data-layout="hero-workbench-intro"] .builder-block-copy .lead{order:2;margin:0;max-width:42ch;font-weight:650;text-wrap:balance}
+.hero[data-layout="hero-workbench-intro"] .builder-block-copy .lead:before{content:"";display:block;width:3.75rem;height:1.8rem;margin-block-end:1.1rem;background:radial-gradient(ellipse at 50% 100%,transparent 25%,currentColor 26% 35%,transparent 36% 48%,currentColor 49% 58%,transparent 59% 71%,currentColor 72% 81%,transparent 82%);opacity:.78}
 .hero[data-layout="hero-workbench-intro"] .builder-block-copy .content-copy{order:3;margin:0;max-width:48ch}
 .hero[data-layout="hero-workbench-intro"] .builder-block-copy .button{order:4;justify-self:start;margin:0}
 @media (min-width:768px){
- .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)){grid-template-columns:minmax(0,7fr) minmax(0,5fr);column-gap:clamp(1.5rem,5vw,4rem);row-gap:1.5rem;align-items:start}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)){grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:auto 1fr auto auto 1fr;column-gap:clamp(1.5rem,5vw,4rem);row-gap:1.5rem;align-items:start}
  .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy :is(h1,h2){grid-column:1;grid-row:1}
- .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) > :is(.hero-image,img){grid-column:1;grid-row:2/span 3;align-self:stretch}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) > :is(.hero-image,img){grid-column:1;grid-row:2/-1;align-self:stretch}
  .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) > .hero-image > img{height:100%;min-height:18rem}
  .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> img) > img{height:100%;min-height:18rem}
- .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .lead{grid-column:2;grid-row:1}
- .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .content-copy{grid-column:2;grid-row:2/span 2}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .lead{grid-column:2;grid-row:2;align-self:end}
+ .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .content-copy{grid-column:2;grid-row:3;align-self:start}
  .hero[data-layout="hero-workbench-intro"] > .shell.row:has(> :is(.hero-image,img)) .builder-block-copy .button{grid-column:2;grid-row:4}
 }
 CSS;

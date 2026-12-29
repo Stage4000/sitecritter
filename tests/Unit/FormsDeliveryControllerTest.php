@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
 require_once dirname(__DIR__).'/Support/FormsDeliveryFixture.php';
 return [
     'Forms settings can only offer return navigation to the exact owned receipt' => static function (): void {
@@ -108,7 +110,7 @@ return [
     },
     'Actual retry controller requires CSRF current customer and safe intent state' => static function():void {
         [$fixture,$real,$pdo,$request]=forms_delivery_fixture();try {
-            $job=forms_delivery_queued($real,$fixture,$request);$worker=new App\Services\FormsDeliveryService($real,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'invalid'],static function(){throw new RuntimeException('Unexpected sender invocation');}));$worker->handle($job);
+            $job=forms_delivery_queued($real,$fixture,$request);$worker=new App\Services\FormsDeliveryService($real,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'invalid'],static function(){throw new RuntimeException('Unexpected sender invocation');}));$worker->handle($job);
             $auth=new class extends App\Services\AuthService {public function __construct(){}public function refreshUser():?array{return ['id'=>1,'customer_id'=>1,'roles'=>['customer']];}};
             $app=new class($auth,$real->formDelivery()) extends App\Application {
                 public function __construct(private readonly App\Services\AuthService $fake,private readonly App\Services\FormsDeliveryService $delivery){parent::__construct([]);}public function auth():App\Services\AuthService{return $this->fake;}public function formDelivery():App\Services\FormsDeliveryService{return $this->delivery;}

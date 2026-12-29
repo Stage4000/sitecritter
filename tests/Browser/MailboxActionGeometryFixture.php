@@ -39,6 +39,10 @@ try{
           (35,'active',12,32,'private@foreign.example.invalid','PRIVATE_FOREIGN_MAILBOX',NULL,NULL,0,'','');
         UPDATE mailboxes SET service_hold=1 WHERE id=34;
         UPDATE mailboxes SET last_error='PRIVATE_SYNTHETIC_ERROR' WHERE id=33;");
+    if (($argv[1] ?? '') === 'webmail') {
+        require __DIR__ . '/webmail-fixture.php';
+        return;
+    }
     $mode=$argv[1]??'owner';$fixture->actor=$mode==='foreign'?2:1;
     if($mode==='held')$pdo->exec("UPDATE services SET status='suspended',suspension_reason='Account review' WHERE id=11");
     if($mode==='fixed')$pdo->exec("UPDATE services SET purchased_mailbox_slots=4 WHERE id=11");
