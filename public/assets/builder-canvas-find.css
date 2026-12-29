@@ -100,6 +100,23 @@
 }
 .visual-find .find-fields .studio-label { font-size: .85rem; }
 .visual-find .find-fields :is([type=search],[type=text]) { width: 100%; font-size: .94rem; }
+.visual-find .find-term > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem;
+    flex-wrap: wrap;
+}
+.visual-find .find-term [data-find-site] {
+    gap: .3rem;
+    max-width: 100%;
+    padding-inline: .25rem;
+    color: var(--studio-accent);
+    font-size: .86rem;
+    font-weight: 650;
+}
+.visual-find [data-find-site] svg { flex: none; }
+.visual-find .find-term [data-find-site]:disabled { color: var(--studio-muted); }
 .visual-find .find-scope {
     display: flex;
     align-items: center;

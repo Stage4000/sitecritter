@@ -1,4 +1,4 @@
-import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=3';
+import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=4';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=3';
 import {createInspector} from './builder-canvas-inspector.js?v=20';
@@ -14,7 +14,8 @@ import {createPageSettings} from './builder-canvas-page.js?v=11';
 import {connectOrganizer} from './builder-canvas-organize.js?v=3';
 import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=3';
-import {connectPageFind} from './builder-canvas-find.js?v=5';
+import {connectPageFind} from './builder-canvas-find.js?v=6';
+import {textFields} from './builder-canvas-find-text.js?v=4';
 import {revealMatch} from './builder-canvas-match.js?v=2';
 import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=device-focus-5';
@@ -34,7 +35,7 @@ import {browseLayouts} from './builder-canvas-layouts.js?v=4';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null}) {
+export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null, textTarget = null, siteTarget = null}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -246,7 +247,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
     };
     connectFormTest(draftTools);
     connectPageHistory(draftTools);
-    connectPageFind({...draftTools, select: pickMatch});
+    const findOnPage = connectPageFind({...draftTools, select: pickMatch});
     connectOrganizer(draftTools, library.blockLimit);
     connectItemOrder(draftTools, inspector.focusItem);
     connectStyleMatch(draftTools, spacingSteps);
@@ -908,11 +909,34 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             requestPreview(event.detail?.entriesChanged === true);
         }, {signal});
         requestPreview(true);
-        if (picker.disabled) {
+        // Use the actual page setup opener so closing the dialog returns to
+        // its keyboard control, including on phones with a collapsed dock.
+        const siteOpener = siteTarget && find('[data-visual-page] [data-site-' + siteTarget + ']');
+        if (siteOpener && !compareHistory) {
+            showPage(true, false);
+            siteOpener.focus();
+            siteOpener.click();
+        } else if (picker.disabled) {
             // Put useful settings in the empty inspector without opening the
             // phone keyboard before the owner has chosen a starting point.
             if (form.dataset.pageId === '0') showPage(true, false);
             add.focus();
+        } else if (reviewTarget === 'find' && textTarget) {
+            // Resolve against the editor's typed fields, never use URL data as
+            // a selector. An unavailable control falls back to the block picker.
+            const {path, start, end, options} = textTarget;
+            const field = textFields(JSON.parse(payload.value)).find(entry =>
+                entry.index === index && !entry.draft && !entry.description && entry.path.join('.') === path);
+            if (!field || start >= end || end > field.value.length || end - start > 240) {
+                picker.focus();
+            } else if (options && findOnPage) {
+                // Derive the phrase from this pinned revision. There is no
+                // replacement or write request in a search link.
+                picker.focus();
+                findOnPage(field.value.slice(start, end), {sensitive: options[0] === '1', whole: options[1] === '1'});
+            } else {
+                pickMatch(index, {field, start, end});
+            }
         } else if (reviewTarget === 'samples') {
             // The stage shortcut is temporarily hidden while the first
             // preview loads. Use the persistent Page setup control instead.

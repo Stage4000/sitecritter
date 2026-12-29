@@ -40,6 +40,12 @@ export function previewControls({preview, choose, edit, photo}) {
     outline.setAttribute('d', 'M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M17 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0');
     icon.append(outline);
     image.append(icon);
+
+    // Keep the full name on the button when the preview column only fits icons.
+    const pencil = icon.cloneNode(true);
+    pencil.classList.add('visual-preview-pencil');
+    pencil.querySelector('path').setAttribute('d', 'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4');
+    current.append(pencil);
     const next = button('Next block', () => step(1));
     const position = document.createElement('span');
     const label = document.createElement('strong');

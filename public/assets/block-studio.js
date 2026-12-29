@@ -1933,7 +1933,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=palette-62'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=saved-text-1'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -1943,6 +1943,8 @@
                     reviewPhoto: launch && requested[4] && location.hash === requested[0]
                         ? {block: Number(requested[1]) - 1, number: Number(requested[4])} : null,
                     reviewTarget: launch && location.hash === requested[0] ? requested[2] : null,
+                    textTarget: launch && textTarget && location.hash === requested[0] ? textTarget : null,
+                    siteTarget: launch && siteTarget && location.hash === requested[0] ? siteTarget : null,
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
                         labels: stack.map(outlineText),
@@ -2101,7 +2103,9 @@
                         close() { setPalette(false); },
                     },
                     finish(index) {
-                        if (designTarget.test(location.hash)) window.history.replaceState(window.history.state, '', location.pathname + location.search);
+                        if (designTarget.test(location.hash) || location.hash === requested?.[0]) {
+                            window.history.replaceState(window.history.state, '', location.pathname + location.search);
+                        }
                         if (compareHistory) historyButton.focus();
                         else if (stack.length) focusCard(index);
                         else paletteTriggers[0].focus();
@@ -2113,6 +2117,8 @@
                 unavailable.hidden = false;
                 studio.scrollIntoView({block: 'start'});
             } finally {
+                textTarget = null;
+                siteTarget = null;
                 canvasButton.disabled = false;
             }
         };
@@ -2129,13 +2135,21 @@
         });
     }
 
-    const requested = designTarget.exec(location.hash);
+    // An editor bookmark carries an allowlisted field path and DOM offsets,
+    // never the search phrase. Only consume it during this initial launch.
+    const match = /^#design-([1-9]|[12][0-9]|30)-find-([1-9]\d{0,18})-([a-z][a-z0-9_.]{0,63})-(\d{1,5})-(\d{1,5})(?:-page-([01]{2}))?$/.exec(location.hash);
+    const site = studio.dataset.sectionLibrary && pageVisibility?.value !== 'members'
+        && /^#design-site-(header|footer|styles|icon)$/.exec(location.hash);
+    let siteTarget = site?.[1];
+    const requested = match ? [match[0], match[1], 'find', match[2]] : site ? [site[0]] : designTarget.exec(location.hash);
+    let textTarget = match && {path: match[3], start: Number(match[4]), end: Number(match[5]), options: match[6]};
     // A link repair or website preview can refer to another block after a reorder.
     const fromPreview = requested?.[2] === 'review';
     const fromRelease = requested?.[2] === 'samples';
     const requestedBlock = requested?.[1] && stack[Number(requested[1]) - 1];
     const staleTarget = requested?.[2] && (requested[3] !== form.elements.namedItem('access_revision')?.value
-        || !requestedBlock || (fromPreview && requestedBlock.draft_only));
+        || !requestedBlock || (fromPreview && requestedBlock.draft_only)
+        || (match && (requestedBlock.draft_only || !studio.dataset.sectionLibrary || pageVisibility?.value === 'members')));
     const launch = canPreview && requested && (!requested[4] || fromPreview) && !staleTarget && !form.querySelector('[aria-invalid="true"]')
         && form.dataset.draftPaused !== 'true' && form.dataset.unsaved !== 'true';
     // The first native details toggle also sets the active block. Draw the
@@ -2152,10 +2166,16 @@
     if (launch) canvasButton.click();
     if (canPreview && staleTarget) {
         const message = studio.querySelector('[data-canvas-error]');
-        message.textContent = fromRelease ? 'The page changed after this release review. '
+        message.textContent = match ? 'This search result is out of date. Search the latest saved text again. '
+            : fromRelease ? 'The page changed after this release review. '
             : fromPreview ? 'The page changed after this preview. ' : 'The page changed after the link check. ';
         const review = form.querySelector('[data-preview-review]');
-        if (review && !review.hidden) {
+        if (match && studio.dataset.sectionLibrary) {
+            const search = document.createElement('a');
+            search.href = studio.dataset.sectionLibrary.replace(/\/sections$/, '') + '#builder-word-query';
+            search.textContent = 'Back to search';
+            message.append(search);
+        } else if (!match && review && !review.hidden) {
             const back = document.createElement('a');
             back.href = review.href + (fromPreview || fromRelease ? '' : '#saved-link-checks');
             back.textContent = fromPreview || fromRelease ? 'Review the latest saved website' : 'Review the latest saved links';

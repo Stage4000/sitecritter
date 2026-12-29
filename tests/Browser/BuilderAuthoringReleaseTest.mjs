@@ -38,6 +38,7 @@ import {registerCanvasSelectionCases} from './builder-canvas-selection-cases.mjs
 import {registerCanvasActionCases} from './builder-canvas-actions-cases.mjs';
 import {registerCanvasDesignCases} from './builder-canvas-design-cases.mjs';
 import {registerCanvasGeometryCases} from './builder-canvas-geometry-cases.mjs';
+import {registerSavedTextCases} from './builder-saved-text-cases.mjs';
 import {registerDesignCases} from './builder-design-cases.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -153,6 +154,11 @@ async function mount(t,call,options){
   }
   let result;
   if(url.origin===publicOrigin)result=await call({public:true,path:url.pathname+url.search,method:request.method()});
+  else if(url.origin===origin && request.method()==='POST' && [base+'/find',base+'/settings'].includes(url.pathname)){
+   const body = new Response(request.postDataBuffer(), {headers: {'content-type': request.headers()['content-type']}});
+   const form = Object.fromEntries(await body.formData());
+   result = await call({path:url.pathname, method:'POST', form, headers:{HTTP_ACCEPT:request.headers().accept || ''}});
+  }
   else if(url.origin===origin && request.method()==='GET' && url.pathname===base+'/releases/preview'){
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams)});
   }
@@ -375,4 +381,5 @@ test('owner switches the saved homepage with a native keyboard form while the ch
  assert.deepEqual(unexpected,[]);
 });
 
+registerSavedTextCases({test, fixture, mount, origin, base, publicOrigin});
 registerReleaseRecoveryCases({test, fixture, mount, save, origin, base, publicOrigin, root});
