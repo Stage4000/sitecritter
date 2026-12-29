@@ -228,6 +228,64 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
         test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions WHERE inbox_reviewed_at IS NOT NULL')->fetchColumn());
         test_assert_true(!str_contains($visit('/dashboard')['body'], 'data-work-queues'));
         test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+        if ($design === 'courtyard') {
+            // Reuse the published listing as a second, independent viewing page.
+            // Keep the first page, inquiry, media and last release intact throughout.
+            $savedRevision = (string) $db->query('SELECT current_revision_id FROM website_pages WHERE id = 1')->fetchColumn();
+            $copyUrl = $base . '/pages/create?copy_page_id=1&copy_revision=' . $savedRevision;
+            test_assert_true(str_contains($visit($page)['body'], e($copyUrl) . '#builder-copy'));
+            $copyForm = $visit($copyUrl);
+            test_assert_same('private, no-store', $copyForm['headers']['Cache-Control']);
+            test_assert_same(1, preg_match('/name="block_stack_json"[^>]+value="([^"]+)"/', $copyForm['body'], $match));
+            $copied = json_decode(html_entity_decode($match[1], ENT_QUOTES, 'UTF-8'), true, flags: JSON_THROW_ON_ERROR);
+            test_assert_same($blocks[0]['heading'], $copied[0]['heading']);
+            $copied[0]['heading'] = 'Evening viewing appointments';
+            $input = $token + [
+                'title' => 'Private appointments', 'slug' => '/', 'content_mode' => 'blocks', 'hide_from_navigation' => '1',
+                'exclude_from_search' => '1', 'share_card' => 'text', 'accent_color' => $directory[$design]['accent'],
+                'block_stack_json' => json_encode($copied, JSON_THROW_ON_ERROR),
+            ];
+            $retry = $visit($base . '/pages', $input, 422);
+            test_assert_true(str_contains($retry['body'], 'data-retry-address="/home-2"'));
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+            $input['slug'] = '/evening';
+            $next = $visit($base . '/pages', $input, 302);
+            test_assert_same($base . '/pages/2', $next['headers']['Location']);
+            test_assert_true(str_contains($visit($next['headers']['Location'] . '/preview')['body'], $copied[0]['heading']));
+            test_assert_same($release['id'], $publication->selected(1, 1)['id']);
+            test_assert_true($read('/') === $html);
+            $review = $visit($base . '/releases')['body'];
+            test_assert_same(1, preg_match('/name="candidate" value="([a-f0-9]{64})"/', $review, $candidate));
+            $visit($base . '/releases', $token + [
+                'revision' => (string) $publication->context(1, 1)['redirect_state']['revision'],
+                'candidate' => $candidate[1], 'action' => 'publish', 'confirm' => '1',
+            ]);
+            $second = $publication->selected(1, 1);
+            test_assert_true($second['id'] !== $release['id']);
+            $session(null);
+            $viewing = $read('/evening/');
+            test_assert_true(str_contains($viewing, $copied[0]['heading']));
+            test_assert_true(str_contains($viewing, 'name="robots" content="noindex"'));
+            test_assert_true(str_contains($viewing, '/forms/submit/1/2'));
+            test_assert_true(!str_contains($read('/'), '/evening'));
+            test_assert_true(!str_contains($read('/sitemap.xml'), '/evening'));
+            $media = static fn (array $files): array => array_filter($files,
+                static fn (string $name): bool => str_starts_with($name, 'media/'), ARRAY_FILTER_USE_KEY);
+            test_assert_true($media($release['files']) === $media($second['files']));
+            $session(2);
+            $visit($base . '/releases', $token + [
+                'revision' => (string) $publication->context(1, 1)['redirect_state']['revision'],
+                'release' => $release['id'], 'action' => 'rollback', 'confirm' => '1',
+            ]);
+            test_assert_same($release['id'], $publication->selected(1, 1)['id']);
+            test_assert_true($read('/') === $html);
+            test_assert_same(404, builder_draft_response($delivery->respond(1, 1, 'site.customer-1.invalid', 'GET', '/evening/'))['status']);
+            test_assert_same($savedRevision, (string) $db->query('SELECT current_revision_id FROM website_pages WHERE id = 1')->fetchColumn());
+            test_assert_true(str_contains($visit($base . '/pages/2/preview')['body'], $copied[0]['heading']));
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+            echo "[PASS] Reuse saved Courtyard page through address conflict, independent form, checked release and rollback\n";
+        }
         echo "[PASS] $design from signup through publication, exact media, retry and inbox review\n";
     } finally {
         $server->exec("DROP DATABASE `$database`");

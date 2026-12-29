@@ -33,6 +33,31 @@ class BuilderTemplateDraftPolicy
     }
 
     /**
+     * A suggestion carries no reservation. A new save rechecks the address
+     * under the website lock, including any changes since this response.
+     *
+     * @param array<mixed> $pages
+     */
+    public function alternativeAddress(string $address, array $pages, int $currentPage): ?string
+    {
+        if (trim($address) === '') {
+            return null;
+        }
+        $slugs = [];
+        foreach ($pages as $page) {
+            if (!is_array($page) || !is_string($page['slug'] ?? null)) {
+                return null;
+            }
+            if ((int) ($page['id'] ?? 0) !== $currentPage) {
+                $slugs[] = $page['slug'];
+            }
+        }
+        $preferred = $this->normalizeSlug($address);
+        $suggestion = $this->availableSlug($preferred, $slugs);
+        return $suggestion === $preferred ? null : $suggestion;
+    }
+
+    /**
      * @param list<string> $existingSlugs
      */
     private function availableSlug(string $preferredSlug, array $existingSlugs): string
@@ -49,12 +74,12 @@ class BuilderTemplateDraftPolicy
 
         $base = $preferredSlug === '/' ? '/home' : $preferredSlug;
         $suffix = 2;
-        $candidate = $base . '-' . $suffix;
-
-        while (isset($taken[$candidate])) {
-            $suffix++;
-            $candidate = $base . '-' . $suffix;
-        }
+        do {
+            // Normalized slugs are ASCII. Keep the collision suffix inside
+            // website_pages.slug even when copying a 255-character address.
+            $ending = '-' . $suffix++;
+            $candidate = rtrim(substr($base, 0, 255 - strlen($ending)), '-/') . $ending;
+        } while (isset($taken[$candidate]));
 
         return $candidate;
     }
