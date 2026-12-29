@@ -352,9 +352,14 @@ while (($line = fgets(STDIN)) !== false) {
             if ($query['work_fixture'] === 'partial') {
                 $work->pdo->exec('DROP TABLE forum_thread_reports');
             }
+            if (in_array($query['work_fixture'], ['missing', 'support-missing'], true)) {
+                $work->pdo->exec('DROP TABLE forum_thread_reports; DROP TABLE website_form_submissions; DROP TABLE website_articles');
+            } elseif ($query['work_fixture'] === 'clear') {
+                $work->pdo->exec('DELETE FROM website_form_submissions; DELETE FROM forum_thread_reports; DELETE FROM website_articles');
+            }
             $data['services'] = $work->services;
             $data['workQueues'] = $work->queues($data['serviceSearch'], $data['websiteStatus']);
-            $data['inCustomerSupport'] = $query['work_fixture'] === 'support';
+            $data['inCustomerSupport'] = in_array($query['work_fixture'], ['support', 'support-missing'], true);
             $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
         }
         $content = $app->view()->renderStandalone('customer/dashboard', $data);

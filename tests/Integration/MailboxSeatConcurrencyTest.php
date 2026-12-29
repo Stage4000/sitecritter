@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
+
 use App\Application;
 
 require dirname(__DIR__) . '/bootstrap.php';
@@ -449,7 +451,7 @@ try {
     test_assert_same([3, 3, 3], $completed());
     $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE status='queued'");
     $sent = [];
-    $transport = new App\Services\TransactionalEmailService('mail', 'sender@fixture.example', 'Fixture', '',
+    $transport = \Tests\Support\SyntheticMail::notices('mail', 'sender@fixture.example', 'Fixture', '',
         static function (string $recipient, string $subject) use (&$sent): bool {
             $decodedSubject = iconv_mime_decode($subject, ICONV_MIME_DECODE_STRICT, 'UTF-8');
             test_assert_true(is_string($decodedSubject), 'Captured mail subject must decode as valid MIME.');

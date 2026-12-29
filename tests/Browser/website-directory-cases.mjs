@@ -54,6 +54,12 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
         const asset = localUiResponse(assets, origin, url, request.resourceType());
         if (asset) return route.fulfill(asset);
         if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+        if (url.origin === origin && request.method() === 'POST' && /^\/services\/(9|10)\/builder\/canvas$/.test(url.pathname)) {
+            const canvas = Object.fromEntries(new URLSearchParams(request.postData()));
+            const response = await fixture({path: url.pathname, canvas});
+            if (response.status !== 200 || response.writes !== 0) errors.push('Unexpected canvas response ' + response.status);
+            return route.fulfill({body: response.body, headers: response.headers, status: response.status});
+        }
         if (url.origin !== origin || request.method() !== 'GET' || request.resourceType() !== 'document') {
             errors.push('Unexpected request ' + url.href);
             return route.abort();
@@ -62,6 +68,19 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
         if (response.writes !== 0) errors.push('Unexpected write while browsing ' + url.pathname);
         if (url.pathname.endsWith('/preview')) {
             previews.push({url: url.href, status: response.status, headers: response.headers, referrer: request.headers().referer});
+            if (response.status === 302) {
+                // WebKit cannot fulfill an intercepted redirect. Other engines can
+                // skip interception on the follow-up. Assert the original redirect,
+                // then load its real destination through the same offline fixture.
+                const headers = new Headers(response.headers);
+                assert.equal(headers.get('location'), '/login');
+                const login = await fixture({path: '/login'});
+                assert.equal(login.status, 200);
+                assert.equal(login.writes, 0);
+                assert.match(login.body, /action="\/login"/);
+                return route.fulfill({body: login.body, status: login.status, contentType: 'text/html',
+                    headers: {...login.headers, 'Content-Security-Policy': "default-src 'none'; form-action 'none'; base-uri 'none'"}});
+            }
         }
         await route.fulfill({body: response.body, headers: response.headers, status: response.status, contentType: 'text/html'});
     });

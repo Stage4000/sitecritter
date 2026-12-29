@@ -20,7 +20,7 @@ final class PasswordRecoveryController
     /** @psalm-api Registered GET /forgot-password route. */
     public function showRequest(Request $_request): Response
     {
-        return $this->private($this->app->render('auth/forgot-password', ['recovery_available' => $this->service()->available()]));
+        return $this->private($this->app->render('auth/forgot-password', ['recovery_available' => $this->service()->canRequest()]));
     }
 
     /** @psalm-api Registered POST /forgot-password route. */
@@ -30,7 +30,7 @@ final class PasswordRecoveryController
             FlashMessages::add('danger', 'Your session expired. Please try again.');
             return $this->private($this->app->redirect('/forgot-password'));
         }
-        if (!$this->service()->available()) {
+        if (!$this->service()->canRequest()) {
             FlashMessages::add('danger', 'Email recovery is unavailable right now. Please contact support.');
             return $this->private($this->app->redirect('/forgot-password'));
         }

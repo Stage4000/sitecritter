@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$builderSelection] = $scope('builderSelection');
+    [$app, $builderSelection] = $scope('app', 'builderSelection');
     [$activeCertificateRecords, $activity, $activityBase, $activityCategoryInput, $activityLink] = $scope('activeCertificateRecords', 'activity', 'activityBase', 'activityCategoryInput', 'activityLink');
     [$activityPageInput, $amount, $authUser, $backLabel, $backPath] = $scope('activityPageInput', 'amount', 'authUser', 'backLabel', 'backPath');
     [$backup, $backupByRestore, $backupCount, $backupHistory, $backupHistoryPath] = $scope('backup', 'backupByRestore', 'backupCount', 'backupHistory', 'backupHistoryPath');
@@ -845,6 +845,14 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                         </div>
                                         <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>
                                     </div>
+                                    <?php if ($directSiteVisit && isset($app, $authUser)
+                                        && \App\Controllers\SiteConnectionController::canOfferWorkspace($authUser)
+                                        && \App\Services\WebmailAccess::offers($app, $service, $mailbox)): ?>
+                                        <a class="btn btn-outline-primary d-inline-flex align-items-center mb-2" style="min-height:44px"
+                                           href="/services/<?= (int) $service['id'] ?>/mailboxes/<?= (int) $mailbox['id'] ?>/webmail">
+                                            Open webmail<span class="visually-hidden"> for <?= e($mailbox['email_address']) ?></span>
+                                        </a>
+                                    <?php endif; ?>
                                     <?php $mailNotice('business-email', (int) $mailbox['id']); ?>
                                     <div class="small text-muted mb-3">Quota <?= e((string) $mailbox['quota_mb']) ?> MB<?php if ($mailbox['provisioned_at']): ?> / provisioned <?= e((string) $mailbox['provisioned_at']) ?><?php endif; ?></div>
                                     <?php if (\App\Services\EmailDirectorySearch::savedServiceHold($mailbox)): ?>

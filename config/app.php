@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 $rootPath = dirname(__DIR__);
 
+// The native MTA operator must supply these separately from the inbound MX IP.
+$outboundMail = [
+    'domain' => env('MAIL_OUTBOUND_DOMAIN', ''),
+    'ipv4' => env('MAIL_OUTBOUND_IPV4', ''),
+    'host' => env('MAIL_HOST', ''),
+];
+
 return [
     'name' => env('APP_NAME', 'Unified Hosting Platform'),
     'env' => env('APP_ENV', 'local'),
@@ -84,6 +91,9 @@ return [
     ],
     'mail' => [
         'host' => env('MAIL_HOST', 'mail.example.test'),
+        // Independent, operator-reviewed binding. Never infer permission from mail app instructions.
+        'webmail_service_id' => env('WEBMAIL_SERVICE_ID', ''),
+        'webmail_imaps_host' => env('WEBMAIL_IMAPS_HOST', ''),
         'native_session_rotation_service' => (int) env('MAIL_NATIVE_SESSION_ROTATION_SERVICE_ID', '0'),
         'ip' => env('MAIL_IP', '203.0.113.25'),
         'imap_port' => (int) env('MAIL_IMAP_PORT', '993'),
@@ -98,11 +108,13 @@ return [
         'from_name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Unified Hosting Platform')),
     ],
     'forms_delivery' => [
+        'outbound' => $outboundMail,
         'enabled' => env('FORMS_EMAIL_ENABLED', '0') === '1',
         'transport' => env('FORMS_EMAIL_TRANSPORT', 'log'),
         'from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),
     ],
     'notifications' => [
+        'outbound' => $outboundMail,
         'email_transport' => env('NOTIFICATION_EMAIL_TRANSPORT', 'log'),
         'recovery_key' => env('ACCOUNT_RECOVERY_KEY', ''),
         'mail_from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),

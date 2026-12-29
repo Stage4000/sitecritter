@@ -127,6 +127,8 @@ for (const layout of ['studio', 'ticket', 'letter']) artDirectionReflowIds.add('
 // Copy comes from the canonical authored catalog, including curated replacements.
 // This deliberately does not use the old rotating composition sample kits.
 function visibleCopy(value,key=''){
+ // Gallery alternatives belong on the images. Captions also have to be visible on the corresponding tile.
+ if(key==='photo_settings'&&Array.isArray(value))return value.flatMap(photo=>visibleCopy(photo?.caption));
  if(['type','style','layout','image_url','image_alt','image_alts','url','success_message'].includes(key))return [];
  if(typeof value==='string')return value.trim()&&!/^(?:https?:\/\/|\/(?:assets|uploads|media)\/)/u.test(value)?[normalize(value)]:[];
  if(Array.isArray(value))return value.flatMap(item=>visibleCopy(item,key));
@@ -184,7 +186,13 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     $body=$path===$ownedPath?$bytes:App\Services\BuilderLibraryMedia::read($path);
     $found[]=['path'=>$path,'checkedPath'=>'/media/'.hash('sha256',$body).'.webp','alt'=>$alt];
    };
-   if($block['type']==='gallery')foreach($block['items'] as $path)$add($path,App\Services\BuilderLibraryMedia::alternative($path));
+   if($block['type']==='gallery'){
+    foreach($block['items'] as $index=>$path){
+     $add($path,$block['photo_settings'][$index]['alt']??App\Services\BuilderLibraryMedia::alternative($path));
+    }
+    // Opted-in galleries also render the native fallback views after the grid.
+    if(($block['style']['expand_photos']??false)===true)$found=array_merge($found,$found);
+   }
    elseif($block['type']==='cards')foreach($block['items'] as $entry)$add($entry['image_url'],$entry['image_alt']);
    elseif($block['type']==='testimonials')foreach($block['quotes'] as $entry)$add($entry['image_url'],$entry['image_alt']);
    elseif($block['type']==='content')$add($block['image_url'],$block['image_alt']);
@@ -242,6 +250,21 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     if(array_filter($seed['quotes'],static fn(array $entry):bool=>$entry['image_url']!==''))$variants['library-seed']=$seed;
     foreach($variants['base']['quotes'] as &$entry){$entry['image_url']='';$entry['image_alt']='';}unset($entry);
     $variant=$variants['base'];foreach($variant['quotes'] as &$entry){$entry['image_url']=$ownedPath;$entry['image_alt']='Illustrated green studio with a curved desk, shelving and plants; not a portrait of the quoted speaker.';}unset($entry);$variants['owned']=$variant;
+   }elseif($type==='gallery'&&($seed['style']['expand_photos']??false)===true){
+    $variant=$seed;
+    unset($variant['style']['expand_photos']);
+    $variant['style']['fit_photos']=true;
+    $variants['fit-no-viewer']=$variant;
+    foreach([1,3,12] as $count){
+     $variant=$seed;
+     $variant['items']=$variant['photo_settings']=[];
+     for($i=0;$i<$count;$i++){
+      $slot=$i%count($seed['items']);
+      $variant['items'][]=$seed['items'][$slot];
+      $variant['photo_settings'][]=$seed['photo_settings'][$slot]??null;
+     }
+     $variants['count-'.$count]=$variant;
+    }
    }elseif($type==='gallery'&&in_array($id,['section-gallery-expanding-scene-sequence','section-gallery-equal-proof-sheet','section-gallery-chapter-break-essay'],true)){
     foreach([0,1,12] as $count){$variant=$seed;$variant['items']=[];for($i=0;$i<$count;$i++)$variant['items'][]=$seed['items'][$i%count($seed['items'])];$variants['count-'.$count]=$variant;}
    }elseif($type==='form'){
@@ -450,6 +473,16 @@ test('canonical authored sections survive typed parsing batched saves immutable 
     const fields={cards:'items',process:'steps',pricing:'plans',facts:'facts',faq:'entries',features:'items',gallery:'items',testimonials:'quotes'};
     if(fields[item.type])assert.equal(result.entryCount,item.content[fields[item.type]].length,label+' every typed entry');
     if(item.type==='content')assert.equal(result.hasContent,true,label+' actual prose renderer');
+    if(item.type==='gallery'&&item.content.photo_settings){
+     const tiles=await block.locator('.gallery-card').evaluateAll(nodes=>nodes.map(node=>{
+      const caption=node.querySelector('.gallery-caption');
+      return caption?.getClientRects().length ? caption.textContent : '';
+     }));
+     assert.deepEqual(tiles,item.content.photo_settings.map(photo=>photo?.caption||''),label+' every visible tile caption');
+     const count=item.content.style.expand_photos ? item.content.items.length : 0;
+     assert.equal(await block.locator('.gallery-card > button.gallery-zoom').count(),count,label+' photo controls');
+     assert.equal(await block.locator('[data-gallery-view][popover] > img').count(),count,label+' uncropped views');
+    }
     assert.equal(result.images.length,item.images.length,label+' expected image count');
     for(const [imageIndex,expected] of item.images.entries()){
      const image=result.images[imageIndex],path=new URL(image.src,origin).pathname;
