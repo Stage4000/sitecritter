@@ -1,7 +1,7 @@
 import {sitePreview} from './builder-canvas-site-preview.js?v=6';
-import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=6';
+import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=7';
 import {designPages} from './builder-canvas-preview-pages.js?v=2';
-import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=2';
+import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=3';
 import {headerFields} from './builder-canvas-header.js?v=8';
 import {footerFields} from './builder-canvas-footer.js?v=1';
 import {connectAccent} from './builder-canvas-page.js?v=12';
@@ -44,7 +44,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     const store = siteStore(form, panel.dataset.identity, part, panel);
     const fields = ({header: headerFields, footer: footerFields, styles: styleFields})[part]({
         dialog, form, panel, signal: lifetime.signal, rememberUpload, store,
-        find, all, choose, edit, message, controls, active: () => panel.open && !pending,
+        find, all, choose, edit, message, controls, selectTab, previewDocument, active: () => panel.open && !pending,
     });
     const sample = styles && read().blocks.every(block => block.draft);
     const pages = designPages({panel, form, sample, signal: lifetime.signal, change: () => update(true)});
@@ -56,7 +56,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         },
         ready(value, failed) {
             rendered = value;
-            fields.ready?.(value, failed);
+            fields.ready?.(value, failed, comparing, !comparing && !!invalid && !failed);
             controls();
         },
     });
@@ -69,10 +69,12 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     let blocked = false;
     let invalid = '';
     const {sync: syncColor} = connectAccent(panel, custom, pageColor, {
-        form, part, signal: lifetime.signal, resetLabel: 'Match page accent',
-        previewDocument: () => rendered && !pending && !blocked && (!sample || pages.target)
-            ? find('[data-design-preview] iframe:not([hidden])')?.contentDocument : null,
+        form, part, signal: lifetime.signal, resetLabel: 'Match page accent', previewDocument,
     });
+    function previewDocument() {
+        return rendered && !pending && !blocked && (!sample || pages.target)
+            ? find('[data-design-preview] iframe:not([hidden])')?.contentDocument : null;
+    }
     const dirty = () => !!draft && (uncertain || !sameDesign(current.design, draft));
 
     function message(text, error = false) {
@@ -84,6 +86,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         const changed = dirty();
         save.disabled = !rendered || !!invalid || fields.busy?.() || (!changed && !current?.logoUnavailable) || pending || comparing || blocked;
         settings.disabled = pending || !current;
+        fields.lock?.(pending || !current || blocked || uncertain);
         pages.disable(pending || !current);
         find('[data-design-retry]').disabled = pending;
         compare.hidden = !changed || current?.logoUnavailable;
@@ -128,6 +131,8 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
             event.preventDefault();
             if (!save.disabled) save.click();
+        } else {
+            fields.shortcut?.(event);
         }
     }
 
@@ -173,6 +178,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
         if (!layout && draft.layout === 'original') draft.layout = footer ? 'columns' : 'studio';
         confirmation.hidden = true;
         comparing = false;
+        fields.record?.(immediate);
         sync();
         update(immediate, anchor);
     }

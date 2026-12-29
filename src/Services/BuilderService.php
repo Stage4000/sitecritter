@@ -2303,33 +2303,37 @@ class BuilderService
         $businessPhone = trim((string) ($websiteTheme['business_phone'] ?? ''));
         $businessEmail = trim((string) ($websiteTheme['business_email'] ?? ''));
         $businessAddress = trim((string) ($websiteTheme['business_address'] ?? ''));
+        // Catalog previews have fictional contacts. Keep their navigation inside the sample.
+        $contactLinks = $sampleHome === '';
         $businessInfoHtml = '';
 
         if ($businessPhone !== '' || $businessEmail !== '' || $businessAddress !== '') {
             $businessInfoItems = '';
 
             if ($businessPhone !== '') {
-                $businessInfoItems .= '<li><strong>Phone:</strong> ' . htmlspecialchars($businessPhone, ENT_QUOTES, 'UTF-8') . '</li>';
+                $phone = $contactLinks ? BuilderFooterRenderer::phone($businessPhone) : HtmlText::escape($businessPhone);
+                $businessInfoItems .= '<li><strong>Phone:</strong> ' . $phone . '</li>';
             }
 
             if ($businessEmail !== '') {
-                $businessInfoItems .= '<li><strong>Email:</strong> ' . htmlspecialchars($businessEmail, ENT_QUOTES, 'UTF-8') . '</li>';
+                $email = $contactLinks ? BuilderFooterRenderer::email($businessEmail) : null;
+                $businessInfoItems .= '<li><strong>Email:</strong> ' . ($email ?? HtmlText::escape($businessEmail)) . '</li>';
             }
 
             if ($businessAddress !== '') {
-                $businessInfoItems .= '<li><strong>Address:</strong><br>' . nl2br(htmlspecialchars($businessAddress, ENT_QUOTES, 'UTF-8')) . '</li>';
+                $businessInfoItems .= '<li><strong>Address:</strong> <span>' . nl2br(htmlspecialchars($businessAddress, ENT_QUOTES, 'UTF-8')) . '</span></li>';
             }
 
             $businessInfoHtml = <<<HTML
             <div class="business-card">
-                <div class="business-card-title">{$businessName}</div>
+                <h2 class="business-card-title">{$businessName}</h2>
                 <ul class="business-list">{$businessInfoItems}</ul>
             </div>
 HTML;
         }
         $socialLinksHtml = '';
 
-        if (!empty($websiteTheme['social_links']) && is_array($websiteTheme['social_links'])) {
+        if ($contactLinks && !empty($websiteTheme['social_links']) && is_array($websiteTheme['social_links'])) {
             $socialItems = '';
 
             foreach ($websiteTheme['social_links'] as $link) {
@@ -2350,7 +2354,7 @@ HTML;
             if ($socialItems !== '') {
                 $socialLinksHtml = <<<HTML
             <div class="social-card">
-                <div class="business-card-title">Follow us</div>
+                <h2 class="business-card-title">Follow us</h2>
                 <ul class="business-list">{$socialItems}</ul>
             </div>
 HTML;
@@ -2544,6 +2548,8 @@ HTML;
         if ($customFooter) {
             $footerHtml = BuilderFooterRenderer::html($footer, $siteName, $websiteTheme, $navPages);
             $blocksCss .= BuilderFooterRenderer::styles($footer, $this->accentTextColor($footer->color));
+        } elseif ($footerHtml !== '' && ($businessInfoHtml !== '' || $socialLinksHtml !== '')) {
+            $blocksCss .= BuilderFooterRenderer::contactStyles($accent);
         }
 
         return <<<HTML
@@ -2568,7 +2574,7 @@ HTML;
         .hero { padding: 5rem 0 3rem; background: linear-gradient(180deg, #fff, #eef4ff); }
         .hero h1 { font-size: clamp(2rem, 5vw, 4rem); margin: 0 0 0.75rem; }
         .hero p.lead { color: var(--muted); font-size: 1.1rem; max-width: 48rem; }
-        .hero .button { display: inline-block; margin-top: 1.5rem; background: var(--accent); color: #fff; padding: 0.85rem 1.2rem; border-radius: 0.75rem; text-decoration: none; font-weight: 700; }
+        .hero .button { display: inline-block; margin-top: 1.5rem; background: var(--accent); color: var(--accent-text); padding: 0.85rem 1.2rem; border-radius: 0.75rem; text-decoration: none; font-weight: 700; }
         .hero-image { margin-top: 2rem; }
         .hero-image img { width: 100%; max-width: 720px; border-radius: 1rem; display: block; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.14); }
         section { padding: 3rem 0; }
@@ -2588,16 +2594,6 @@ HTML;
         .contact-form :is(input, textarea, button):focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
         .small-note { color: var(--muted); font-size: 0.9rem; }
         footer { border-top: 1px solid #e2e8f0; color: var(--muted); padding: 2rem 0 3rem; }
-        .footer-shell { display: flex; gap: 1.5rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
-        .business-card { background: #fff; padding: 1rem 1.15rem; border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); min-width: min(100%, 22rem); }
-        .social-card { background: #fff; padding: 1rem 1.15rem; border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); min-width: min(100%, 16rem); }
-        .business-list a { color: var(--accent); text-decoration: none; font-weight: 600; }
-        .business-list a:hover { text-decoration: underline; }
-        .business-card-title { color: var(--ink); font-weight: 700; margin-bottom: 0.75rem; }
-        .business-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-        .business-list li { color: var(--muted); line-height: 1.6; }
-        .footer-shell > * { min-width: 0; max-width: 100%; }
-        .footer-shell .business-list { min-width: 0; overflow-wrap: anywhere; }
         {$demoStyles}
         {$blocksCss}{$fontStyles}
     </style>
@@ -3167,12 +3163,7 @@ CSS;
 
     private function accentTextColor(string $accent): string
     {
-        $rgb = str_split(substr($accent, 1), strlen($accent) === 4 ? 1 : 2);
-        [$r, $g, $b] = array_map(static function (string $channel): float {
-            $value = hexdec(strlen($channel) === 1 ? $channel . $channel : $channel) / 255;
-            return $value <= 0.04045 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
-        }, $rgb);
-        $luminance = (0.2126 * $r) + (0.7152 * $g) + (0.0722 * $b);
+        $luminance = BuilderPalette::luminance($accent);
         return 1.05 / ($luminance + 0.05) >= ($luminance + 0.05) / 0.05 ? '#fff' : '#000';
     }
 

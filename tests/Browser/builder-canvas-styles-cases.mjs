@@ -1,9 +1,11 @@
+import {registerPaletteCases} from './builder-palette-cases.mjs';
 import assert from 'node:assert/strict';
 import {siteDesignHarness} from './builder-site-design-harness.mjs';
 import {registerDesignPageCases} from './builder-canvas-preview-pages-cases.mjs';
 
 export function registerCanvasStyleCases(options) {
     registerDesignPageCases(options);
+    registerPaletteCases(options);
     const {test, fixture, origin, publicOrigin, base} = options;
     const {open, endpoint, original, send} = siteDesignHarness(options, 'styles');
     const accent = frame => frame.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--accent').trim());

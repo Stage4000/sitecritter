@@ -79,7 +79,7 @@ for (const width of [390, 1440]) {
             if (url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
             if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appStyles });
             if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
-            if (/^\/assets\/builder-(?:release-pages|website-preview)\.css$/.test(url.pathname)) {
+            if (/^\/assets\/builder-(?:release-pages|website-preview|visitor-paths)\.css$/.test(url.pathname)) {
                 return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
             if (/^\/assets\/(?:scenes\/[\w-]+|sitecritter-guide-mascot)\.webp$/.test(url.pathname)) {
