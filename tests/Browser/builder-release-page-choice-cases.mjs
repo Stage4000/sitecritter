@@ -140,7 +140,7 @@ export function registerReleasePageChoiceCases(dependencies) {
         const rules = page.getByLabel('Same-site redirects');
         const report = page.locator('#release-page-review');
         const results = page.locator('.choice-list li:visible');
-        const clear = button('Clear filters');
+        const clear = button('Clear choice filters');
         await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
         await fits(page);
         const included = hidden.locator('..').locator('.choice-keep');

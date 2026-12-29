@@ -620,7 +620,7 @@ final class BuilderPublicationView
                     <?php endif; ?>
                 </div>
                 <div class="release-page-actions">
-                    <?php if ($canPlanPages && !$stale && ($page['slug'] !== '/' || in_array($id, $omitted, true))): ?>
+                    <?php if ($canPlanPages && ($page['slug'] !== '/' || in_array($id, $omitted, true))): ?>
                         <a href="#release-choice-page-<?= $id ?>">Page choice<span class="visually-hidden"> for <?= self::escape($page['title']) ?></span></a>
                     <?php endif; ?>
                 <?php if ($previewRevision > 0): ?>

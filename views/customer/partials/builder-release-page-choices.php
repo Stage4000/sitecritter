@@ -27,12 +27,12 @@ $choiceOutlines = \App\View\BuilderReleaseChoices::outlines($website['pages'] ??
                 <option value="changes">Unsaved changes</option>
             </select>
         </label>
-        <button type="button" class="btn btn-outline-secondary" data-choice-clear>Clear filters</button>
+        <button type="button" class="btn btn-outline-secondary" data-choice-clear>Clear choice filters</button>
     </div>
-    <?php if (count($savedPages) > 6 && !$stale): ?>
+    <?php if (count($savedPages) > 6): ?>
         <a class="choice-jump" href="#release-check-choices">Skip to check page choices <span aria-hidden="true">↓</span></a>
     <?php endif; ?>
-    <fieldset id="choice-pages"<?= $stale ? ' disabled' : '' ?>>
+    <fieldset id="choice-pages">
         <legend>Check the pages to leave out</legend>
         <p class="choice-count" data-choice-count aria-live="polite" aria-atomic="true" hidden></p>
         <p data-choice-empty hidden>No pages match these filters.</p>
@@ -77,7 +77,6 @@ $choiceOutlines = \App\View\BuilderReleaseChoices::outlines($website['pages'] ??
             <?php endforeach; ?>
         </ul>
     </fieldset>
-    <?php if (!$stale): ?>
         <div class="choice-actions">
             <button id="release-check-choices" class="btn btn-outline-primary" type="submit" name="action" value="check_pages" formnovalidate
                     formaction="/services/<?= $serviceId ?>/builder/releases#release-page-review">Check page choices</button>
@@ -85,5 +84,4 @@ $choiceOutlines = \App\View\BuilderReleaseChoices::outlines($website['pages'] ??
         </div>
         <p>Check links without saving. To keep an old address working, add a <a href="#redirect-rules">redirect</a>.
             <strong>Save redirect draft</strong> keeps both page choices and redirects. The current release stays unchanged.</p>
-    <?php endif; ?>
 </section>
