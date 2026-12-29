@@ -19,7 +19,8 @@ if (PHP_SAPI !== 'cli') {
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/FormsDeliveryFixture.php';
 
-[$fixture, $source, $database] = forms_delivery_fixture(false);
+$unbound = ($argv[1] ?? '') === '--unbound-sender';
+[$fixture, $source, $database] = forms_delivery_fixture($unbound, !$unbound);
 try {
     $config = $source->config();
     $config['paths']['views'] = dirname(__DIR__, 2) . '/views';

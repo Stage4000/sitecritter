@@ -1,3 +1,25 @@
+.visual-fields .studio-gallery-view {
+    margin: .75rem 0 0;
+    min-width: 0;
+    padding: .5rem .75rem .75rem;
+    border: 1px solid var(--studio-line);
+    border-radius: .75rem;
+    background: var(--studio-wash);
+    color: var(--studio-ink);
+    overflow-wrap: anywhere;
+}
+.visual-fields .studio-gallery-view legend {
+    float: none;
+    width: auto;
+    padding: 0 .25rem;
+    margin: 0;
+    font-size: .875rem;
+    font-weight: 700;
+}
+.visual-fields .studio-gallery-view label { cursor: pointer; margin: 0; line-height: 1.35; }
+.visual-fields .studio-gallery-view label:focus-within { outline: 2px solid var(--studio-accent); outline-offset: 2px; border-radius: .25rem; }
+.visual-fields .studio-gallery-view small:not([hidden]) { display: block; font-size: .85rem; color: var(--studio-muted); line-height: 1.5; }
+
 /* The thumbnail is a single replacement target. Keep the description and
    removal actions separate so replacing a photo never removes it by mistake. */
 .visual-fields .photo-single {

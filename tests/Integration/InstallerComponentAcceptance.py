@@ -134,6 +134,26 @@ stage download
 download_release
 '''
 
+    def test_sender_prompts_only_for_explicit_mail_and_never_assumes_inbound_ip(self):
+        setup = r'''
+INSTALLER_MAIL_FROM_ADDRESS='notice@panel.example.test'
+INSTALLER_MAIL_IP='192.0.2.11'
+INSTALLER_NOTIFICATION_EMAIL_TRANSPORT='mail'
+'''
+        self.run_case(setup + r'''
+collect_outbound_sender <<< $'panel.example.test\n192.0.2.27'
+[[ "$INSTALLER_MAIL_OUTBOUND_DOMAIN" == panel.example.test ]]
+[[ "$INSTALLER_MAIL_OUTBOUND_IPV4" == 192.0.2.27 ]]
+INSTALLER_NOTIFICATION_EMAIL_TRANSPORT=log
+collect_outbound_sender </dev/null
+[[ -z "$INSTALLER_MAIL_OUTBOUND_DOMAIN" && -z "$INSTALLER_MAIL_OUTBOUND_IPV4" ]]
+''')
+        for domain, ip in [('other.test', '192.0.2.27'), ('panel.example.test', ''),
+                           ('panel.example.test', '192.0.2.300'), ('panel.example.test', '::1')]:
+            with self.subTest(domain=domain, ip=ip):
+                self.run_case(setup + 'collect_outbound_sender </dev/null', success=False,
+                              INSTALLER_MAIL_OUTBOUND_DOMAIN=domain, INSTALLER_MAIL_OUTBOUND_IPV4=ip)
+
     def test_source_does_not_execute_installer(self):
         self.run_case('declare -F main acquire_installer_lock write_status >/dev/null')
         self.assertFalse((self.root / 'state/status.json').exists())
@@ -578,6 +598,57 @@ class HealthComponents(unittest.TestCase):
         self.assertIn('verify candidate files', checks['bootstrap'])
         (self.root / 'bootstrap/app.php').unlink()
         self.assertEqual(self.health()[0], 1)
+
+    def test_renderer_requires_the_relay_identity_even_with_inbound_mail_configured(self):
+        def render(**inputs):
+            env = clean_env(INSTALLER_HOSTNAME='panel.example.test', INSTALLER_DB_PASS=FIXTURE_CANARY,
+                            INSTALLER_DB_NAME='fixture', INSTALLER_DB_USER='fixture', INSTALLER_MAIL_IP='192.0.2.11',
+                            INSTALLER_ADMIN_EMAIL='admin@panel.example.test',
+                            INSTALLER_MAIL_FROM_ADDRESS='notice@panel.example.test', **inputs)
+            result = subprocess.run([PHP, str(SOURCE / 'bin/install-render.php'), 'env'],
+                                    env=env, text=True, capture_output=True, timeout=10)
+            self.assertNotIn(FIXTURE_CANARY, result.stderr)
+            # Keep the private rendered environment out of assertion diagnostics.
+            return result.returncode, {line.split('=', 1)[0]: line.split('=', 1)[1] for line in result.stdout.splitlines()
+                                      if line.startswith(('MAIL_OUTBOUND_', 'NOTIFICATION_EMAIL_TRANSPORT='))}
+
+        binding = dict(INSTALLER_MAIL_OUTBOUND_DOMAIN='panel.example.test', INSTALLER_MAIL_OUTBOUND_IPV4='192.0.2.27')
+        native = dict(INSTALLER_NOTIFICATION_EMAIL_TRANSPORT='mail')
+        self.assertEqual(render(**native), (1, {}))
+        self.assertEqual(render(**native, **binding, INSTALLER_QUICKSTART='1'), (1, {}))
+        for key, bad in [('INSTALLER_MAIL_OUTBOUND_DOMAIN', 'other.test'), ('INSTALLER_MAIL_OUTBOUND_IPV4', '::1')]:
+            self.assertEqual(render(**native, **{**binding, key: bad}), (1, {}))
+        self.assertEqual(render(**native, **binding), (0, {
+            'MAIL_OUTBOUND_DOMAIN': '"panel.example.test"', 'MAIL_OUTBOUND_IPV4': '"192.0.2.27"',
+            'NOTIFICATION_EMAIL_TRANSPORT': '"mail"'}))
+        self.assertEqual(render(INSTALLER_QUICKSTART='1', **binding), (0, {
+            'MAIL_OUTBOUND_DOMAIN': '""', 'MAIL_OUTBOUND_IPV4': '""', 'NOTIFICATION_EMAIL_TRANSPORT': '"log"'}))
+
+    def test_unbound_active_native_senders_fail_local_health_without_disclosing_configuration(self):
+        notices, forms = 'config:notifications.sender', 'config:forms_delivery.sender'
+        self.write_config(NOTIFICATION_EMAIL_TRANSPORT='mail', MAIL_FROM_ADDRESS='notice@panel.example.test',
+                          MAIL_IP='192.0.2.11', FORMS_EMAIL_TRANSPORT='mail')
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertIn('failed', checks[notices])
+        self.assertNotIn(forms, checks)
+        self.write_config(NOTIFICATION_EMAIL_TRANSPORT='log', FORMS_EMAIL_ENABLED='1')
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertNotIn(notices, checks)
+        self.assertIn('failed', checks[forms])
+        self.write_config(NOTIFICATION_EMAIL_TRANSPORT='mail', MAIL_OUTBOUND_DOMAIN='other.test',
+                          MAIL_OUTBOUND_IPV4='192.0.2.27')
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        for key in [notices, forms]:
+            self.assertIn('failed', checks[key])
+        for private in ['panel.example.test', 'other.test', '192.0.2.27']:
+            self.assertNotIn(private, json.dumps(checks))
+        self.write_config(MAIL_OUTBOUND_DOMAIN='panel.example.test')
+        code, checks = self.health()
+        self.assertEqual(code, 0)
+        self.assertEqual((checks[notices], checks[forms]), ('ok', 'ok'))
 
     def test_offsite_configuration_checks_never_contact_a_provider(self):
         self.write_config(BACKUP_OFFSITE_ENABLED='1', BACKUP_OFFSITE_ENCRYPTION_KEY=FIXTURE_CANARY, BACKUP_OFFSITE_SFTP_HOST='sftp.example.invalid', BACKUP_OFFSITE_SFTP_USER='fixture', BACKUP_OFFSITE_SFTP_PASSWORD=FIXTURE_CANARY)

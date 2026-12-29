@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
+
 use App\Http\Request;
 use App\Services\BuilderBlockStack;
 use App\Services\BuilderPageValidationException;
@@ -9,7 +11,6 @@ use App\Services\FormChoiceQuestion;
 use App\Services\FormInboxDateRange;
 use App\Services\FormService;
 use App\Services\FormsDeliveryService;
-use App\Services\FormsDeliveryTransport;
 use App\Services\FormsInboxCsv;
 
 require_once dirname(__DIR__) . '/Support/FormsDeliveryFixture.php';
@@ -80,7 +81,7 @@ return [
             test_assert_same(['intent_id' => 1], $job['payload']);
             $revision->execute(['{"sections":[{"type":"form","enabled":true}]}', $fixture->contactPageId]);
             $sent = [];
-            $transport = new FormsDeliveryTransport(['transport' => 'mail', 'from_address' => 'sender@example.test'],
+            $transport = \Tests\Support\SyntheticMail::forms(['transport' => 'mail', 'from_address' => 'sender@example.test'],
                 static function ($to, $subject, $body, $headers) use (&$sent): bool {
                     $sent[] = [$subject, $body, $headers];
                     return false;

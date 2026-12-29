@@ -66,7 +66,11 @@ const authoringBatch = standardAuthoringBatch || compatibilityAuthoringBatch;
 let authoringCase = 0;
 const test = (...args) => {
     const registration = ++authoringCase;
-    const shard = registration % 3 === 0 ? '2' : '1';
+    // Standard's first job also runs the product suite. Move one extra
+    // case in eight to its companion, alternating between the two batches.
+    // Every 24 registrations split 7 + 7 + 10. Compatibility stays 8 + 8 + 8.
+    const companion = registration % 3 === 0 || (standardAuthoringShard !== '' && registration % 8 === 0);
+    const shard = companion ? '2' : '1';
     // Start a fresh process halfway through the heavier lane. Each batch
     // preserves registration order; neither retains the other's fixtures.
     const batch = Math.floor((registration - 1) / 3) % 2 === 0 ? '1' : '2';
@@ -167,7 +171,7 @@ async function mount(t,call,options){
   else if(url.origin===origin&&url.pathname==='/services/10/media/picker'&&request.method()==='GET'){
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),headers:{HTTP_ACCEPT:request.headers().accept||''}});
   }
-  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/canvas|\/header|\/footer|\/styles|\/sections(?:\/examples\/[a-z0-9-]+)?|\/homepage|\/releases|\/pages(?:\/create|\/\d+(?:\/(?:preview|history))?)?)?$/.test(url.pathname)){
+  else if(url.origin===origin&&/^\/services\/10\/builder(?:\/canvas|\/header|\/footer|\/styles|\/sections(?:\/examples\/[a-z0-9_-]+)?|\/homepage|\/releases|\/pages(?:\/create|\/\d+(?:\/(?:preview|history))?)?)?$/.test(url.pathname)){
    const params=new URLSearchParams(request.postData()||''),form=Object.fromEntries(params);for(const name of ['omitted'])if(params.has(name+'[]'))form[name]=params.getAll(name+'[]');
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),method:request.method(),form,headers:{HTTP_ACCEPT:request.headers().accept||''}});
   }else{unexpected.push(url.href);return route.abort();}

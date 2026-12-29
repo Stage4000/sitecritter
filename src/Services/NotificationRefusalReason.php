@@ -16,6 +16,7 @@ enum NotificationRefusalReason: string
     case InvalidSubject = "Transactional email requires a valid single-line subject.";
     case LongSubject = "Transactional email subject is too long.";
     case InvalidHeaderByte = "Transactional email contains an invalid header byte.";
+    case SenderDnsUnavailable = "The outgoing sender could not be verified. No mail was submitted.";
     case InvalidSender = "Transactional email requires a valid single-line sender.";
     case RecoveryRefused = "Account recovery mail was refused.";
 }

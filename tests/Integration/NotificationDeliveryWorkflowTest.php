@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
+
 use App\Application;
 use App\Services\NotificationService;
-use App\Services\TransactionalEmailService;
 
 require dirname(__DIR__) . '/bootstrap.php';
 
@@ -34,7 +35,7 @@ try {
         VALUES (1,'Synthetic notification owner','',NOW(),NOW())");
     $calls = 0;
     $callback = null;
-    $transport = new TransactionalEmailService('mail', 'fixture@example.invalid', 'Synthetic', '',
+    $transport = \Tests\Support\SyntheticMail::notices('mail', 'fixture@example.invalid', 'Synthetic', '',
         static function () use (&$calls, &$callback): bool {
             ++$calls;
             if ($callback !== null) { return $callback(); }

@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
 require_once dirname(__DIR__).'/Support/FormsDeliveryFixture.php';
 use App\Services\FormsDeliveryService;
 use App\Services\FormsDeliveryTransport;
@@ -10,7 +12,7 @@ return [
         try {
             $job=forms_delivery_queued($app,$fixture,$request);
             $sent=0;
-            $worker=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],
+            $worker=new FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],
                 static function () use (&$sent): bool { ++$sent; return true; }));
             $pdo->exec("UPDATE services SET suspension_reason='fixture hold' WHERE id=10");
             $worker->handle($job);
@@ -37,6 +39,28 @@ return [
         } finally { $fixture->cleanup(); }
     },
 
+    'A missing platform sender holds alerts without losing the inquiry or offering a doomed retry' => static function (): void {
+        [$fixture, $app, $pdo, $request] = forms_delivery_fixture(true, false);
+        try {
+            $delivery = $app->formDelivery();
+            $result = $delivery->saveSettings(1, 10, 'recipient@example.test', true, 0);
+            test_assert_same(false, $result['sending_active']);
+            test_assert_same(false, $delivery->settingsForCustomer(1, 10)['platform_enabled']);
+            $app->forms()->submit(20, $fixture->contactPageId, $request);
+            $message = $app->forms()->workspace(1, 10, submissionId: 1)['message'];
+            test_assert_same(false, $message['email_can_retry']);
+            test_assert_same(false, array_key_exists('email_retry_block', $message));
+            test_assert_same(false, array_key_exists('email_saved_recipient', $message));
+            $intent = $pdo->query('SELECT * FROM form_delivery_intents WHERE submission_id=1')->fetch(PDO::FETCH_ASSOC);
+            test_assert_same('sending_paused', $delivery->retryBlockReason($intent, $delivery->settingsForCustomer(1, 10)));
+            test_assert_throws(static fn() => $delivery->retryForCustomer(1, 10, 1, 1), DomainException::class);
+            test_assert_same('held', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'Forms disabled defaults and explicit boolean activation never queue real email accidentally' => static function():void {
         foreach([false,'true','1',1] as $enabled){[$fixture,$app,$pdo,$request]=forms_delivery_fixture($enabled);try {
             $app->forms()->submit(20,$fixture->contactPageId,$request);test_assert_same('disabled',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
@@ -47,7 +71,7 @@ return [
     'Forms actual queue worker and fake mail handoff preserve recipient snapshot and never claim inbox delivery' => static function():void {
         [$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {
             $job=forms_delivery_queued($app,$fixture,$request);test_assert_same(['intent_id'=>1],$job['payload']);test_assert_same(1,(int)$job['max_attempts']);$calls=[];
-            $transport=new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function($to,$subject,$body,$headers)use(&$calls){$calls[]=[$to,$subject,$headers];return true;});
+            $transport=\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function($to,$subject,$body,$headers)use(&$calls){$calls[]=[$to,$subject,$headers];return true;});
             $worker=new FormsDeliveryService($app,$transport);$worker->handle($job);$worker->handle($job);
             test_assert_same([['recipient@example.test','New website contact message',"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nFrom: sender@example.test"]],$calls);
             test_assert_same('accepted',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
@@ -66,7 +90,7 @@ return [
             test_assert_same($fixture->contactPageId, (int) $receipt['source_page_id']);
             test_assert_same('Contact', $receipt['source_page_title']);
             $messages = [];
-            $transport = new FormsDeliveryTransport(['transport' => 'mail', 'from_address' => 'sender@example.test'],
+            $transport = \Tests\Support\SyntheticMail::forms(['transport' => 'mail', 'from_address' => 'sender@example.test'],
                 static function (string $to, string $subject, string $body) use (&$messages): bool {
                     $messages[] = [$to, $body];
                     return true;
@@ -105,7 +129,7 @@ return [
                 test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'form.email_retry_requested'")->fetchColumn());
                 $pdo->exec("UPDATE form_delivery_intents SET state = 'queued'");
                 $sends = 0;
-                $transport = new FormsDeliveryTransport(['transport' => 'mail', 'from_address' => 'sender@example.test'],
+                $transport = \Tests\Support\SyntheticMail::forms(['transport' => 'mail', 'from_address' => 'sender@example.test'],
                     static function () use (&$sends): bool {
                         ++$sends;
                         return true;
@@ -138,7 +162,7 @@ return [
         foreach(['edit','disable','owner'] as $change){[$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {$job=forms_delivery_queued($app,$fixture,$request);
             $pdo->exec('UPDATE website_form_submissions SET page_id = NULL');
             if($change==='owner'){$pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');}else{$app->formDelivery()->saveSettings(1,10,'new@example.test',$change==='edit',1);}
-            $calls=0;$worker=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));$worker->handle($job);
+            $calls=0;$worker=new FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));$worker->handle($job);
             test_assert_same(0,$calls);test_assert_same('cancelled',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());test_assert_same('recipient@example.test',$pdo->query('SELECT recipient FROM form_delivery_intents')->fetchColumn());
         }finally{$fixture->cleanup();}}
     },
@@ -155,13 +179,13 @@ return [
     'Persisted sending after worker loss becomes unknown on replay without any adapter invocation' => static function():void {
         [$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {
             $job=forms_delivery_queued($app,$fixture,$request);$pdo->exec("UPDATE form_delivery_intents SET state='sending',claim_token='synthetic-persisted-claim'");$calls=0;
-            $worker=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));$worker->handle($job);
+            $worker=new FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));$worker->handle($job);
             test_assert_same(0,$calls);test_assert_same('unknown',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
         }finally{$fixture->cleanup();}
     },
     'Forms ambiguous handoff and duplicate in-flight claim become unknown with no safe retry' => static function():void {
         foreach(['throw','false','duplicate'] as $mode){[$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {$job=forms_delivery_queued($app,$fixture,$request);$calls=0;$worker=null;
-            $transport=new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls,&$worker,$job,$mode){$calls++;if($mode==='duplicate'){$worker->handle($job);return true;}if($mode==='throw'){throw new RuntimeException('PRIVATE-TRANSPORT-ERROR');}return false;});
+            $transport=\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls,&$worker,$job,$mode){$calls++;if($mode==='duplicate'){$worker->handle($job);return true;}if($mode==='throw'){throw new RuntimeException('PRIVATE-TRANSPORT-ERROR');}return false;});
             $worker=new FormsDeliveryService($app,$transport);$worker->handle($job);$worker->handle($job);
             test_assert_same(1,$calls);test_assert_same('unknown',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
             test_assert_throws(static fn()=>$app->formDelivery()->retryForCustomer(1,10,1,1),DomainException::class);
@@ -169,7 +193,7 @@ return [
     },
     'Forms known preflight failure supports scoped capped retry and never sends with invalid headers' => static function():void {
         [$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {$job=forms_delivery_queued($app,$fixture,$request);$calls=0;
-            $worker=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>"sender@example.test\r\nBcc: hidden@example.test"],static function()use(&$calls){$calls++;return true;}));
+            $worker=new FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>"sender@example.test\r\nBcc: hidden@example.test"],static function()use(&$calls){$calls++;return true;}));
             for($i=1;$i<=3;$i++){$worker->handle($job);$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']);test_assert_same('failed_preflight',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());if($i<3){$app->formDelivery()->retryForCustomer(1,10,1,1);$job=$app->queue()->claimNext('retry-worker');}}
             test_assert_same(0,$calls);test_assert_same(3,(int)$pdo->query('SELECT attempts FROM form_delivery_intents')->fetchColumn());
             test_assert_throws(static fn()=>$app->formDelivery()->retryForCustomer(1,10,1,1),DomainException::class);
@@ -177,18 +201,18 @@ return [
     },
     'Safe manual retry of a detached receipt succeeds after sender preflight repair without changing recipient snapshot' => static function():void {
         [$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {
-            $job=forms_delivery_queued($app,$fixture,$request);$bad=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'bad'],static function(){throw new RuntimeException('Unexpected sender invocation');}));$bad->handle($job);$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']);
+            $job=forms_delivery_queued($app,$fixture,$request);$bad=new FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'bad'],static function(){throw new RuntimeException('Unexpected sender invocation');}));$bad->handle($job);$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']);
             $pdo->exec('UPDATE website_form_submissions SET page_id = NULL');
             $pdo->prepare('DELETE FROM website_pages WHERE id = :page')->execute(['page' => $fixture->contactPageId]);
             $app->formDelivery()->retryForCustomer(1,10,1,1);$next=$app->queue()->claimNext('safe-retry-worker');$calls=0;
-            $good=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));$good->handle($next);
+            $good=new FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));$good->handle($next);
             test_assert_same(1,$calls);test_assert_same('accepted',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());test_assert_same('recipient@example.test',$pdo->query('SELECT recipient FROM form_delivery_intents')->fetchColumn());
             test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'form.email_retry_requested'")->fetchColumn());
         }finally{$fixture->cleanup();}
     },
     'Disabling settings cannot recall an already claimed handoff and never creates a second send' => static function():void {
         [$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {$job=forms_delivery_queued($app,$fixture,$request);$calls=0;
-            $worker=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use($app,&$calls){$calls++;$app->formDelivery()->saveSettings(1,10,'recipient@example.test',false,1);return true;}));$worker->handle($job);$worker->handle($job);
+            $worker=new FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use($app,&$calls){$calls++;$app->formDelivery()->saveSettings(1,10,'recipient@example.test',false,1);return true;}));$worker->handle($job);$worker->handle($job);
             test_assert_same(1,$calls);test_assert_same('accepted',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());test_assert_same(0,(int)$pdo->query('SELECT enabled FROM form_delivery_settings')->fetchColumn());
         }finally{$fixture->cleanup();}
     },

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerGalleryViewCases} from './builder-gallery-view-cases.mjs';
 import {registerPhotoCopyCases} from './builder-photo-copy-cases.mjs';
 import {registerCanvasMediaCases} from './builder-canvas-media-cases.mjs';
 
@@ -46,6 +47,7 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
         return {page, editor, frame, stack, ready, writes, photo, command, focus, caption, access, call};
     }
 
+    registerGalleryViewCases({test, open, gallery, mount, first, second, base, origin, publicOrigin});
     registerCanvasMediaCases({test, open, origin, publicOrigin, base});
     registerPhotoCopyCases({test, open, origin});
 
