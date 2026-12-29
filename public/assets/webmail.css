@@ -38,7 +38,7 @@ body, h1, h2, p, ul { margin: 0; }
    text-only zoom. Prefer a full-width reading pane to a squeezed third column. */
 body { container: mail / inline-size; }
 h1 { font-size: 1.45rem; }
-h1:focus-visible, h2:focus-visible {
+h1:focus-visible, h2:focus-visible, #draft-limit:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 4px;
     border-radius: .25rem;
@@ -138,7 +138,52 @@ small, .notice, #mail-help, dialog p, details p { color: var(--dim); font-size: 
 nav { padding: .7rem .95rem .7rem 0; }
 .account { font-weight: 640; text-wrap: balance; margin: 0 .25rem 1.15rem; font-size: .88rem; }
 .account bdi { overflow-wrap: anywhere; }
-#compose { width: 100%; }
+#compose, #drafts { width: 100%; }
+#drafts {
+    margin-top: .45rem;
+    color: var(--accent);
+    border-color: var(--line);
+    background: var(--paper);
+}
+#drafts:hover { background: var(--pale); }
+#drafts::before {
+    content: "";
+    width: .55rem;
+    height: .55rem;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
+}
+#draft-limit { background: var(--pale); color: var(--accent); border-radius: .75rem; padding: .7rem 1rem; }
+#draft-rows { list-style: none; padding: 0; margin-top: 1rem; }
+#draft-rows li { border-top: 1px solid var(--line); }
+#draft-rows button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+    align-items: center;
+    gap: .25rem .7rem;
+    text-align: start;
+    padding: .9rem .5rem;
+}
+#draft-rows :is(bdi, small) { grid-column: 1; overflow-wrap: anywhere; }
+#draft-rows button > bdi {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+#draft-rows small { font-weight: 450; }
+#draft-rows button::after {
+    content: "";
+    grid-column: 2;
+    grid-row: 1 / 4;
+    width: .55rem;
+    height: .55rem;
+    border-top: 2px solid currentColor;
+    border-right: 2px solid currentColor;
+    transform: rotate(45deg);
+}
 .filters { flex-direction: column; margin-block: 1.25rem; gap: .18rem; }
 .filters button { width: 100%; justify-content: flex-start; }
 .filters [aria-pressed=true] { color: var(--accent); background: var(--pale); }
@@ -264,7 +309,22 @@ article { width: min(100%, 49rem); margin-inline: auto; padding: 1.1rem clamp(1.
 details { border: 1px solid var(--line); border-radius: .85rem; padding: 1rem; margin-bottom: 1rem; }
 summary { cursor: pointer; font-weight: 600; }
 details li { font-size: .9rem; margin: .4rem 0; }
-dialog { width: min(38rem, calc(100% - 1rem)); max-height: 96dvh; }
+dialog {
+    width: min(38rem, calc(100% - 16px));
+    /* Browser dialog margins also grow with text zoom. Use that space for
+       the recipient and the first draft, while keeping a visible backdrop. */
+    max-width: calc(100% - 16px);
+    max-height: 96dvh;
+    padding: clamp(12px, 4vw, 2rem);
+    border-radius: min(1.4rem, 6vw);
+    scroll-padding-block: 8px;
+}
+@container mail (max-width: 21em) {
+    dialog button, dialog button.primary { padding-inline: .35rem; }
+    #draft-rows button { padding-inline: .15rem; gap: .2rem .35rem; }
+    #draft-limit { padding: .5rem; }
+    dialog textarea { max-height: 32dvh; }
+}
 dialog::backdrop { background: #120e1b85; }
 dialog :is(label, .actions) { margin-top: .9rem; }
 textarea { resize: vertical; }
@@ -274,7 +334,7 @@ textarea { resize: vertical; }
     #messages, #reading { border-radius: 1rem; }
     nav { display: flex; flex-wrap: wrap; align-items: center; padding: 0 0 .55rem; gap: .5rem; }
     .account { margin: 0 auto 0 0; }
-    #compose { width: auto; }
+    #compose, #drafts { width: auto; margin: 0; }
     .filters { width: 100%; flex-direction: row; margin: 0; container-type: inline-size; }
     .filters button { width: auto; justify-content: center; flex: 1 0 auto; }
     #workspace.reading .filters { display: none; }
@@ -287,7 +347,7 @@ textarea { resize: vertical; }
     .brand strong, .bar a span, #lock-mail span { display: none; }
     #lock-mail { padding: .35rem; }
     nav { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-    .filters { grid-column: 1 / -1; }
+    #drafts, .filters { grid-column: 1 / -1; }
     .account { margin: 0; font-size: .83rem; }
     .filters button svg { width: 1rem; height: 1rem; }
     .bar svg { width: 1.15rem; height: 1.15rem; }
