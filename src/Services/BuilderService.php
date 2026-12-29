@@ -2374,7 +2374,7 @@ CSS;
                 $heading = 'h1';
                 $primaryHeading = true;
             }
-            $html = $this->renderContentSectionHtml($section, $page, $website, $preview, $v2 ? $heading : null, $demo, $canvas);
+            $html = $this->renderContentSectionHtml($section, $page, $website, $preview, $v2 ? $heading : null, $demo, $canvas, (int) $index);
             if ($v2 && $html !== '' && ($at = strpos($html, '<section')) !== false) {
                 $style = BuilderBlockStack::options((array) ($section['style'] ?? []));
                 $attrs = ' data-builder-block data-layout="' . $style['layout']
@@ -2427,6 +2427,11 @@ CSS;
         }
         if ($canvas || ($v2 && str_contains($sectionsHtml, 'data-space-'))) {
             $blocksCss .= BuilderBlockSpacing::css($sectionsHtml, $canvas);
+        }
+        $enlarge = str_contains($sectionsHtml, 'class="gallery-zoom"');
+        $viewer = $enlarge && !$preview && !$canvas && !$canvasPage && !$demo ? BuilderGalleryView::navigation() : '';
+        if (str_contains($sectionsHtml, 'data-fit-photos=""') || $enlarge) {
+            $blocksCss .= BuilderGalleryView::styles();
         }
         if (str_contains($sectionsHtml, 'class="gallery-caption"')) {
             $blocksCss .= <<<'CSS'
@@ -2560,7 +2565,7 @@ HTML;
         {$sectionsHtml}
     </main>
     {$footerHtml}
-    {$supportComponent}
+    {$supportComponent}{$viewer}
 </body>
 </html>
 HTML;
@@ -2581,7 +2586,7 @@ HTML;
      */
     private function renderContentSectionHtml(
         array $section, array $page, array $website, bool $preview, ?string $blockHeading = null,
-        bool $demo = false, bool $canvas = false
+        bool $demo = false, bool $canvas = false, int $position = 0
     ): string
     {
         $type = strtolower(trim((string) ($section['type'] ?? '')));
@@ -2590,7 +2595,7 @@ HTML;
             'hero' => $this->renderHeroSectionHtml($section, $page, $website, $blockHeading, $demo),
             'content' => $this->renderTextSectionHtml($section, $blockHeading === null ? null : $website),
             'features' => $this->renderFeaturesSectionHtml($section, $blockHeading !== null),
-            'gallery' => $this->renderGallerySectionHtml($section, $website, $demo, $blockHeading !== null),
+            'gallery' => $this->renderGallerySectionHtml($section, $website, $demo, $blockHeading !== null, $position, $canvas),
             'form' => $this->renderFormSectionHtml($section, $page, $website, $preview, $blockHeading !== null, $canvas),
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
             'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section, $canvas),
@@ -2723,15 +2728,20 @@ HTML;
      * @param array<mixed> $section
      * @param array<mixed> $website
      */
-    private function renderGallerySectionHtml(array $section, array $website = [], bool $demo = false, bool $styleText = false): string
-    {
+    private function renderGallerySectionHtml(
+        array $section, array $website, bool $demo, bool $styleText, int $position, bool $canvas
+    ): string {
+        $style = $styleText && is_array($section['style'] ?? null) ? $section['style'] : [];
+        $expand = ($style['expand_photos'] ?? null) === true;
+        $fit = ($style['fit_photos'] ?? null) === true;
+        $viewer = '';
+        $number = 0;
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
 
-        foreach ((array) ($section['items'] ?? []) as $index => $image) {
-            if (!is_string($image) || trim($image) === '') {
-                continue;
-            }
+        $images = array_filter((array) ($section['items'] ?? []), static fn(mixed $v): bool => is_string($v) && trim($v) !== '');
+        foreach ($images as $index => $image) {
+            ++$number;
             $src = $this->assetUrl($image);
             $photo = self::galleryPhotoEntry($section['photo_settings'] ?? null, $index);
             $alt = self::photoText($photo['alt'] ?? null)
@@ -2739,10 +2749,21 @@ HTML;
                 ?? $this->imageAlternative($image, $website);
             $focus = BuilderImageSettings::attribute($photo['focus'] ?? null);
             $caption = trim(self::photoText($photo['caption'] ?? null) ?? '');
-            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8')
-                . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"' . $focus . '>';
+            $photoHtml = '<img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8')
+                . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy"';
+            $items .= '<div class="gallery-card">' . $photoHtml . $focus . '>';
+            $captionId = '';
+            if ($expand) {
+                $id = 'gallery-' . ($position + 1) . '-photo-' . $number;
+                $count = $number . ' of ' . count($images);
+                $items .= BuilderGalleryView::trigger($id, $count, $canvas, $caption !== '');
+                if (!$canvas) {
+                    $captionId = ' id="' . $id . '-caption"';
+                    $viewer .= BuilderGalleryView::panel($id, $count, $photoHtml . '>', $caption);
+                }
+            }
             if ($caption !== '') {
-                $items .= '<p class="gallery-caption">' . HtmlText::escape($caption) . '</p>';
+                $items .= '<p class="gallery-caption"' . $captionId . '>' . HtmlText::escape($caption) . '</p>';
             }
             $items .= '</div>';
         }
@@ -2750,11 +2771,13 @@ HTML;
             return '';
         }
         $headingHtml = $heading !== '' ? '<h2' . BuilderTextTypography::attribute($section, 'heading', $styleText) . '>' . $heading . '</h2>' : '';
-        $itemsHtml = $items !== '' ? '<div class="gallery-grid">' . $items . '</div>' : '';
+        $mode = $fit ? ' data-fit-photos=""' : '';
+        $group = !$canvas && $expand && $heading !== '' ? ' role="group" aria-label="' . $heading . '"' : '';
+        $itemsHtml = $items !== '' ? '<div class="gallery-grid"' . $mode . '>' . $items . '</div>' . $viewer : '';
 
         return <<<HTML
         <section>
-            <div class="shell">
+            <div class="shell"{$group}>
                 {$headingHtml}
                 {$itemsHtml}
             </div>

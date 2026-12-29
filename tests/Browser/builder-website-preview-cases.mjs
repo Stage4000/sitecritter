@@ -176,7 +176,7 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
         const started=new Promise(resolve=>began=resolve);
         const hold=new Promise(resolve=>release=resolve);
         await page.route(url=>url.pathname==='/assets/builder-website-preview.js',async route=>{
-            began();await hold;await route.fallback();
+            began(route.request().url());await hold;await route.fallback();
         });
         try {
             await launch.press('Enter');
@@ -188,8 +188,8 @@ export function registerWebsitePreviewCases({test, fixture, mount, origin, base,
                 assert.equal(await launch.isEnabled(),true,'A reopened review is not disabled by an old launch.');
             }
         } finally {release();}
-        // Await the actual same module, rather than a timeout, before checking that the old launch is retired.
-        await page.evaluate(async()=>{await import('/assets/builder-website-preview.js?v=1612-composed');});
+        // Await precisely the intercepted module, including the current cache key.
+        await page.evaluate(url => import(url).then(() => true), await started);
         assert.equal(await dialog.count(),0);
         assert.equal(requests.filter(r=>r.path===endpoint).length,0);
         if(!reopenBeforeReady) await editor.locator('[data-canvas-publish]').press('Enter');

@@ -403,7 +403,7 @@
     },
     {
       "file": "block-layouts-3.webp",
-      "sha256": "6efaa18338577e353889d6e05c568424fd1eb8347f60017e04842e8f505a03c7",
+      "sha256": "8907f194cb46afa5b44dd8cc359c4a73ceafda52afd47aa302e3bb6f163bc9cc",
       "designs": [
         [
           "section-gallery-facing-context-spreads",
@@ -419,15 +419,15 @@
         ],
         [
           "section-gallery-image-window",
-          "57e728993be922aa842d5fc9616912d9ea0311ad0d2eb3f21e84f75ffcb55c28"
+          "9cfacbc3e3a465b3175bdaf23c230c9661e117185b1774b31e98b04898ea6c1e"
         ],
         [
           "section-gallery-context-insets",
-          "9277f2f427e03abff4e141bfa2f42824c73464c25fdbf8e095d91b38f883dc38"
+          "5001914e726e3a125a931e8c387b149f55ccf746195b8cb73242bd8486f857a9"
         ],
         [
           "section-gallery-filmstrip",
-          "176f812ddebc02a15a1df626471489e7f3bf46d13d0117c047f8fb76ca2908fb"
+          "0cff146b689cf214dc3eb41782a520ef20faea6b16e0e64d851268583214e5f7"
         ],
         [
           "section-gallery-expanding-scene-sequence",

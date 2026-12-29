@@ -101,15 +101,16 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                 <?php
                 // Use only destinations offered by this website's navigation.
                 foreach ([
-                    'messages' => ['Form inbox', 'Read messages and enquiries'],
-                    'articles' => ['Blog articles', 'Write posts and review drafts'],
-                    'products' => ['Store products', 'Edit the catalog and variants'],
-                    'forum' => ['Forum', 'Manage discussions and replies'],
-                    'paid-access' => ['Paid access', 'Review offers and access settings'],
-                ] as $toolKey => [$toolTitle, $toolHint]):
+                    'messages' => ['Form inbox', 'Read messages and enquiries', 'inbox|form inbox|form messages|messages|form submissions'],
+                    'articles' => ['Blog articles', 'Write posts and review drafts', 'blog|blog articles|blog posts|write a post|new post|articles'],
+                    'products' => ['Store products', 'Edit the catalog and variants', 'store|store products|manage products|product catalog|online store'],
+                    'forum' => ['Forum', 'Manage discussions and replies', 'forum|discussions|forum discussions'],
+                    'paid-access' => ['Paid access', 'Review offers and access settings', 'paid access|paid offers|access settings'],
+                ] as $toolKey => [$toolTitle, $toolHint, $toolSearch]):
                     if (!isset($siteNavigationGroupLinks['content'][$toolKey])) { continue; }
                 ?>
                     <a href="<?= e($siteNavigationBase . $siteNavigationItems[$toolKey][0]) ?>" target="_blank" rel="noopener"
+                       data-tool-search="<?= e($toolSearch) ?>"
                        aria-labelledby="visual-tool-<?= e($toolKey) ?>" aria-describedby="visual-hint-<?= e($toolKey) ?> visual-content-note">
                         <strong id="visual-tool-<?= e($toolKey) ?>"><?= e($toolTitle) ?></strong>
                         <small id="visual-hint-<?= e($toolKey) ?>"><?= e($toolHint) ?></small>
