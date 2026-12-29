@@ -13,8 +13,9 @@ use stdClass;
  * fields that Website settings edits.
  *
  * @phpstan-import-type Icon from BuilderSiteIcon
- * @phpstan-type Options array{palette:string,buttons:string,width:string,source:string,icon?:Icon}
- * @phpstan-type Design array{palette:string,buttons:string,width:string,source:string,font:string,color:string,icon?:Icon}
+ * @phpstan-import-type Colors from BuilderPalette
+ * @phpstan-type Options array{palette:string|Colors,buttons:string,width:string,source:string,icon?:Icon}
+ * @phpstan-type Design array{palette:string|Colors,buttons:string,width:string,source:string,font:string,color:string,icon?:Icon}
  */
 final class BuilderSiteStyles
 {
@@ -40,13 +41,19 @@ final class BuilderSiteStyles
     public static function stored(mixed $value): ?array
     {
         if (!is_array($value) || count($value) !== count(self::DEFAULTS) + (int) array_key_exists('icon', $value)
-            || !is_string($value['palette'] ?? null) || !isset(self::PALETTES[$value['palette']])
             || !is_string($value['buttons'] ?? null) || !isset(self::RADII[$value['buttons']])
             || !is_string($value['width'] ?? null) || !isset(self::WIDTHS[$value['width']])
             || !is_string($value['source'] ?? null) || !in_array($value['source'], ['page', 'site'], true)) {
             return null;
         }
-        $options = ['palette' => $value['palette'], 'buttons' => $value['buttons'],
+        $palette = $value['palette'] ?? null;
+        if (!is_string($palette) || !isset(self::PALETTES[$palette])) {
+            $palette = BuilderPalette::custom($palette);
+            if ($palette === null) {
+                return null;
+            }
+        }
+        $options = ['palette' => $palette, 'buttons' => $value['buttons'],
             'width' => $value['width'], 'source' => $value['source']];
         if (array_key_exists('icon', $value)) {
             $icon = BuilderSiteIcon::stored($value['icon']);
@@ -108,7 +115,12 @@ final class BuilderSiteStyles
         }
         $css = '';
         if ($styles['palette'] !== 'original') {
-            [$paper, $tint, $ink, $muted] = self::PALETTES[$styles['palette']];
+            $palette = $styles['palette'];
+            if (is_string($palette)) {
+                [$paper, $tint, $ink, $muted] = self::PALETTES[$palette];
+            } else {
+                ['paper' => $paper, 'tint' => $tint, 'ink' => $ink, 'muted' => $muted] = $palette;
+            }
             $css .= <<<CSS
 
         :root { --bg: {$paper}; --ink: {$ink}; --muted: {$muted}; }

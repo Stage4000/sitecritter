@@ -454,8 +454,10 @@ export function registerCanvasLibraryCases({test, fixture, mount, origin, public
             await page.evaluate(value => document.documentElement.style.fontSize = value + '%', font);
             await add.press('Enter');
             assert.ok(await visibleFocus(), 'search at ' + width + ' with ' + font + '% text');
-            assert.ok(await tray.evaluate(el => [el, ...el.querySelectorAll('.visual-library-results, .studio-palette-grid, .studio-preset-card')]
-                .every(node => node.scrollWidth <= node.clientWidth + 1)));
+            assert.deepEqual(await tray.evaluate(el => [el, ...el.querySelectorAll('.visual-library-results, .studio-palette-grid, .studio-preset-card')]
+                .filter(node => node.scrollWidth > node.clientWidth + 1)
+                .map(node => [node.className, node.clientWidth, node.scrollWidth])), [],
+                'horizontal overflow at ' + width + ' with ' + font + '% text');
             await button('Next blocks').press('Enter');
             assert.ok(await visibleFocus(), 'page status at ' + width + ' with ' + font + '% text');
             assert.match(await tray.locator('[data-palette-result-status]:focus').textContent(), /^25–48/);

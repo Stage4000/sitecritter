@@ -830,7 +830,13 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                     <?php endif; ?>
                                 </nav>
                             <?php endif; ?>
-                            <?php $mailboxStatusPolicy = new \App\Services\MailboxStatusPolicy(); ?>
+                            <?php
+                            $mailboxStatusPolicy = new \App\Services\MailboxStatusPolicy();
+                            $webmailAvailability = $directSiteVisit && isset($app, $authUser)
+                                && \App\Controllers\SiteConnectionController::canOfferWorkspace($authUser)
+                                ? \App\Services\WebmailAccess::directory($app, $service, $emailDirectory['mailboxes'])
+                                : [];
+                            ?>
                             <?php require __DIR__ . '/partials/mailbox-action-style.php'; ?>
                             <?php foreach ($emailDirectory['mailboxes'] as $mailbox): ?>
                                 <?php
@@ -845,13 +851,13 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                         </div>
                                         <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>
                                     </div>
-                                    <?php if ($directSiteVisit && isset($app, $authUser)
-                                        && \App\Controllers\SiteConnectionController::canOfferWorkspace($authUser)
-                                        && \App\Services\WebmailAccess::offers($app, $service, $mailbox)): ?>
+                                    <?php if (!empty($webmailAvailability[$mailbox['id']])): ?>
                                         <a class="btn btn-outline-primary d-inline-flex align-items-center mb-2" style="min-height:44px"
                                            href="/services/<?= (int) $service['id'] ?>/mailboxes/<?= (int) $mailbox['id'] ?>/webmail">
                                             Open webmail<span class="visually-hidden"> for <?= e($mailbox['email_address']) ?></span>
                                         </a>
+                                    <?php elseif (isset($webmailAvailability[$mailbox['id']])): ?>
+                                        <p class="small mb-2">Webmail is unavailable for this address. Check the website and domain status, then refresh mailbox settings.</p>
                                     <?php endif; ?>
                                     <?php $mailNotice('business-email', (int) $mailbox['id']); ?>
                                     <div class="small text-muted mb-3">Quota <?= e((string) $mailbox['quota_mb']) ?> MB<?php if ($mailbox['provisioned_at']): ?> / provisioned <?= e((string) $mailbox['provisioned_at']) ?><?php endif; ?></div>

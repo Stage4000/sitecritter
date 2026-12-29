@@ -14,7 +14,21 @@ foreach (['header' => 'Header & menu', 'footer' => 'Site footer', 'styles' => 'S
                 <button type="button" data-design-size="1200" aria-pressed="false">Desktop</button>
                 <button type="button" data-design-size="390" aria-pressed="false">Phone</button>
             </div>
-            <button type="button" class="studio-button studio-primary" data-design-save disabled>Save <?= $sitePart ?></button>
+            <?php if ($sitePart === 'styles'): ?>
+                <div class="site-style-history" role="group" aria-label="Unsaved style changes">
+                    <?php foreach (['undo' => 'Undo', 'redo' => 'Redo'] as $direction => $caption): ?>
+                        <button type="button" data-style-step="<?= $direction ?>" aria-disabled="true"
+                                title="<?= $caption ?> style change" aria-label="<?= $caption ?> style change">
+                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9 5 3 11l6 6M3 11h11a7 7 0 0 1 7 7v1"/>
+                            </svg>
+                        </button>
+                    <?php endforeach; ?>
+                    <span class="visually-hidden" data-style-step-status role="status"></span>
+                </div>
+            <?php endif; ?>
+            <button type="button" class="studio-button studio-primary" data-design-save disabled>Save <span><?= $sitePart ?></span></button>
         </div>
         <div class="site-design-canvas">
             <div class="site-design-caption">
@@ -54,6 +68,20 @@ foreach (['header' => 'Header & menu', 'footer' => 'Site footer', 'styles' => 'S
             <span class="site-design-empty" role="status" data-design-empty hidden>No footer yet. Choose a layout to start.</span>
             <div class="site-design-loading">
                 <span role="status" data-design-loading>Opening site <?= $sitePart ?>…</span>
+                <?php if ($sitePart === 'styles'): ?>
+                    <div class="palette-suggestion" data-palette-suggestion hidden>
+                        <strong>Make the text easier to read</strong>
+                        <div class="palette-pairs" aria-hidden="true">
+                            <span> Aa </span>
+                            <svg viewBox="0 0 20 20" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none">
+                                <path d="M2 10h16m-6-6 6 6-6 6"/>
+                            </svg>
+                            <span> Aa </span>
+                        </div>
+                        <p id="palette-suggested-colors"></p>
+                        <button type="button" class="studio-primary" data-palette-apply aria-describedby="palette-suggested-colors">Fix colors</button>
+                    </div>
+                <?php endif; ?>
                 <button type="button" data-design-retry class="studio-button" hidden>Try again</button>
                 <button type="button" data-design-return class="studio-button" hidden>Back to this draft</button>
             </div>

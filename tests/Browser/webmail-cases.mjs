@@ -97,6 +97,45 @@ async function unlock(page) {
 }
 
 export function registerWebmailCases(browser) {
+    test('Webmail directory never offers an inbox that its owner cannot open', async t => {
+        const denied = [];
+        for (const control of ['active', 'parent', 'domain', 'detached', 'generation', 'owner', 'mismatch', 'inactive', 'hold', 'mixed', 'switch', 'preview']) {
+            const call = fixture(t);
+            const settings = await call({method:'GET', path:'/services/11', control});
+            const link = settings.body.includes('href="' + route + '"');
+            const screen = await call({method:'GET', path:route, control});
+            const expected = control === 'active';
+            if (['parent', 'domain', 'detached', 'generation', 'owner', 'mismatch', 'inactive'].includes(control)) {
+                assert.equal(settings.status, 200);
+                assert.match(settings.body, /Webmail is unavailable for this address/);
+                assert.equal(screen.status, 404);
+            } else {
+                assert.doesNotMatch(settings.body, /Webmail is unavailable for this address/);
+            }
+            if (link !== expected || (screen.status === 200) !== expected) {
+                denied.push({control, settings:settings.status, link, screen:screen.status});
+            }
+        }
+        assert.deepEqual(denied, []);
+    });
+
+    test('Webmail restores the shortcut after the website returns and keeps settings usable on a lookup failure', async t => {
+        const {page, call, requests} = await visit(t, browser(), 320, 'light', false);
+        await call({method: 'GET', path: route, control: 'parent'});
+        await page.getByRole('link', {name: 'Mailbox settings'}).press('Enter');
+        await page.getByText(/Webmail is unavailable for this address/).waitFor();
+        assert.equal(await page.getByRole('link', {name: /Open webmail/}).count(), 0);
+        assert.equal((await call({method: 'GET', path: route, control: 'restored'})).status, 200);
+        await page.reload();
+        await page.getByRole('link', {name: 'Open webmail for ' + address}).press('Enter');
+        await page.waitForURL(origin + route);
+        const settings = await call({method: 'GET', path: '/services/11', control: 'lookup-outage'});
+        assert.equal(settings.status, 200);
+        assert.match(settings.body, /Webmail is unavailable for this address/);
+        assert.doesNotMatch(settings.body, /Open webmail|SQLSTATE|native_session_generation/);
+        assert.ok(requests.every(item => item.status === 200));
+    });
+
     test('Webmail verifies the IMAPS peer and performs a read-only conversation over a private socket pair', () => {
         const script = fileURLToPath(new URL('../Integration/WebmailImaps.py', import.meta.url));
         const probe = spawnSync('/usr/bin/python3', ['-I', '-B', script], {encoding: 'utf8'});
@@ -161,6 +200,219 @@ export function registerWebmailCases(browser) {
             assert.equal(response.body, '{"state":"locked"}');
         }
         assert.equal((await call(request())).status, 429);
+    });
+
+    test('Webmail searches every inbox page explicitly, preserves the view and clears private search state', async t => {
+        const {page, requests} = await visit(t, browser(), 390, 'dark');
+        await unlock(page);
+        const search = page.getByRole('searchbox');
+        const entries = page.locator('#letters button');
+        const active = page.locator('#active-search bdi');
+        const first = requests.length;
+        await page.keyboard.press('/');
+        await search.pressSequentially('Edition 3');
+        await page.getByText('No matches on this page').waitFor();
+        assert.equal(requests.length, first);
+        await search.press('Enter');
+        await active.filter({hasText: 'Edition 3'}).waitFor();
+        assert.equal(requests.length, first + 1);
+        assert.equal(await entries.count(), 1);
+        assert.ok(await page.locator('#view-label:focus').isVisible());
+        await search.fill('Studio');
+        await page.getByRole('button', {name: 'Clear page filter'}).press('Enter');
+        assert.equal(await search.inputValue(), '');
+        assert.ok(await search.evaluate(node => node === document.activeElement));
+        await search.fill('nothing');
+        await search.press('Escape');
+        assert.equal(await entries.count(), 1);
+        assert.equal(await active.innerText(), 'Edition 3');
+        assert.equal(requests.length, first + 1);
+        await entries.first().press('Enter');
+        await page.locator('#copy').waitFor();
+        await page.locator('#close-letter').press('Enter');
+        assert.equal(await active.innerText(), 'Edition 3');
+        await search.fill('studio');
+        await page.getByRole('button', {name: 'Search all pages in Inbox'}).press('Enter');
+        await active.filter({hasText: 'studio'}).waitFor();
+        assert.equal(await entries.count(), 25);
+        await page.locator('#older').press('Enter');
+        await page.getByText('Page 2', {exact: true}).waitFor();
+        assert.equal(await entries.count(), 2);
+        assert.ok(await page.locator('#older').isDisabled());
+        await page.locator('#newer').press('Enter');
+        await page.getByText('Page 1', {exact: true}).waitFor();
+        await page.locator('[data-view=unread]').press('Enter');
+        await page.getByRole('heading', {name: 'Unread'}).waitFor();
+        assert.equal(await entries.count(), 1);
+        assert.match(await entries.first().getAttribute('aria-label'), /Order confirmation/);
+        await page.locator('#reload').press('Enter');
+        await page.locator('#mail:not([aria-busy])').waitFor();
+        assert.equal(await entries.count(), 1);
+        await page.getByRole('button', {name: 'Clear mailbox search'}).press('Enter');
+        await page.locator('#active-search').waitFor({state: 'hidden'});
+        assert.equal(await entries.count(), 2);
+        await search.fill('álvarez');
+        await search.press('Enter');
+        await active.filter({hasText: 'álvarez'}).waitFor();
+        assert.equal(await entries.count(), 1);
+        assert.match(await entries.first().getAttribute('aria-label'), /Nora Álvarez/);
+        assert.equal(page.url(), origin + route);
+        await page.locator('#lock-mail').press('Enter');
+        assert.ok(await search.isHidden());
+        assert.equal(await page.locator('#query').inputValue(), '');
+        assert.equal(await active.textContent(), '');
+        assert.equal(await page.locator('#active-search').getAttribute('title'), null);
+        assert.doesNotMatch(await page.locator('body').textContent(), /álvarez/i);
+    });
+
+    test('Webmail distinguishes server search refusals from empty results and keeps the last confirmed page', async t => {
+        const {page} = await visit(t, browser(), 320);
+        await unlock(page);
+        const search = page.getByRole('searchbox');
+        await search.fill('not supported');
+        await search.press('Enter');
+        await page.getByText(/could not search all pages/).waitFor();
+        assert.ok(await page.locator('#active-search').isHidden());
+        assert.equal(await search.inputValue(), 'not supported');
+        await page.locator('#clear').press('Enter');
+        assert.equal(await page.locator('#letters button').count(), 25);
+        await search.fill('missing from every page');
+        await search.press('Enter');
+        await page.getByRole('heading', {name: 'No matches in Inbox'}).waitFor();
+        assert.ok(await page.locator('#older').isDisabled());
+        await search.press('Escape');
+        await page.locator('#letters button').first().waitFor();
+        assert.equal(await page.locator('#letters button').count(), 25);
+        assert.equal(await page.locator('#active-search bdi').textContent(), '');
+    });
+
+    test('Webmail keeps mailbox search inside the same read-only scope, revision and limits', async t => {
+        const call = fixture(t);
+        const {form} = request();
+        for (const search of ['a'.repeat(101), 'one\ntwo', '   ', '\u2067', ['x']]) {
+            assert.equal((await call(request({form: {...form, search}}))).status, 400);
+        }
+        for (const value of [
+            {view: ['unread']}, {password: [form.password]}, {view: 'trash'}, {validity: '4294967296'},
+            {before: '28'}, {uid: '28', before: '27', validity: '1903'}, {search: 0}, {field: false},
+        ]) {
+            const response = await call(request({form: {...form, ...value}}));
+            assert.equal(response.status, 400);
+            assert.deepEqual(JSON.parse(response.body), {state: 'invalid'});
+        }
+        const filtered = {...form, search: 'álvarez'};
+        for (const field of ['body', 'subject OR ALL', ['sender'], '']) {
+            assert.equal((await call(request({form: {...filtered, field}}))).status, 400);
+        }
+        assert.equal((await call(request({form: {...form, field: 'sender'}}))).status, 400);
+        const names = await call(request({form: {...filtered, field: 'sender'}}));
+        assert.deepEqual(JSON.parse(names.body).items.map(item => item.uid), [28]);
+        const subjects = await call(request({form: {...filtered, field: 'subject'}}));
+        assert.deepEqual(JSON.parse(subjects.body).items, []);
+        assert.equal((await call(request({form: {...filtered, uid: '28', validity: '1903'}}))).status, 400);
+        assert.equal((await call(request({form: {...filtered, before: '27', validity: '10'}}))).status, 409);
+        assert.equal((await call(request({form: {...filtered, address: 'elsewhere@example.invalid'}}))).status, 404);
+        for (const control of ['switch', 'preview', 'hold', 'rotate']) {
+            const reply = await fixture(t)(request({form: filtered, control}));
+            assert.ok([403, 404].includes(reply.status));
+            assert.doesNotMatch(reply.body, /Álvarez|Courtyard|fictional-inbox/i);
+        }
+    });
+
+    test('Webmail navigates downloaded rows without reading and searches the displayed sender across the Inbox', async t => {
+        const {page, requests} = await visit(t, browser(), 1440);
+        await unlock(page);
+        const search = page.getByRole('searchbox');
+        const letters = page.locator('#letters button');
+        const before = requests.length;
+        await search.press('ArrowDown');
+        const hasFocus = target => target.evaluate(node => document.activeElement === node);
+        assert.ok(await hasFocus(letters.first()));
+        await page.keyboard.press('End');
+        assert.ok(await hasFocus(letters.last()));
+        await page.keyboard.press('Home');
+        await page.keyboard.press('ArrowUp');
+        assert.ok(await hasFocus(search));
+        await search.fill('Studio');
+        const field = name => page.getByRole('radio', {name});
+        assert.equal(await letters.count(), 24);
+        await field('Subject').check();
+        assert.equal(await letters.count(), 0);
+        await field('Subject').press('ArrowLeft');
+        assert.ok(await field('Sender').isChecked());
+        assert.equal(await letters.count(), 24);
+        assert.equal(requests.length, before);
+        await search.press('Enter');
+        const group = page.locator('#active-search');
+        await group.waitFor();
+        assert.equal(await group.locator('#match-field').innerText(), 'Sender');
+        assert.equal(await letters.count(), 25);
+        await page.locator('#older').press('Enter');
+        await page.getByText('Page 2', {exact: true}).waitFor();
+        assert.equal(await letters.count(), 2);
+        await page.locator('[data-view=starred]').press('Enter');
+        await page.getByRole('heading', {name: 'Starred'}).waitFor();
+        assert.equal(await letters.count(), 1);
+        await letters.first().press('Enter');
+        await page.getByText(/Replies go to a different address/).waitFor();
+        const sender = page.locator('.author bdi');
+        assert.equal(await sender.innerText(), 'studio@example.invalid');
+        await page.getByRole('button', {name: 'Search sender'}).press('Enter');
+        await group.locator('bdi').filter({hasText:'studio@example.invalid'}).waitFor();
+        assert.equal(await page.locator('#view-label').innerText(), 'Inbox');
+        assert.equal(await group.locator('#match-field').innerText(), 'Sender');
+        assert.equal(await letters.count(), 25);
+        assert.equal(await sender.textContent(), '');
+        assert.ok(await hasFocus(page.locator('#view-label')));
+        await search.fill('Studio');
+        await field('Subject').check();
+        await search.press('Enter');
+        await page.getByRole('heading', {name: 'No matches in Inbox'}).waitFor();
+        assert.equal(await group.locator('#match-field').innerText(), 'Subject');
+        await page.locator('#end-search').press('Enter');
+        await group.waitFor({state:'hidden'});
+        await search.fill('Nora');
+        assert.ok(await field('Both').isChecked());
+        assert.equal(await letters.count(), 1);
+        assert.equal(page.url(), origin + route);
+    });
+
+    test('Webmail cancels an outstanding server search when the customer clears or revises the filter', async t => {
+        const {page, call} = await visit(t, browser(), 390, 'dark');
+        await unlock(page);
+        const search = page.getByRole('searchbox');
+        const rows = page.locator('#letters button');
+        for (const action of ['clear', 'edit']) {
+            let release, start;
+            const waiting = new Promise(resolve => { release = resolve; });
+            const requested = new Promise(resolve => { start = resolve; });
+            let done;
+            const finished = new Promise(resolve => { done = resolve; });
+            const handler = async intercepted => {
+                const form = Object.fromEntries(new URLSearchParams(intercepted.request().postData()));
+                assert.equal(form.search, 'Edition 3');
+                const reply = await call(request({form}));
+                start();
+                await waiting;
+                try { await intercepted.fulfill(reply); } finally { done(); }
+            };
+            await page.route(origin + route, handler, {times: 1});
+            await search.fill('Edition 3');
+            await search.press('Enter');
+            await requested;
+            try {
+                assert.ok(await page.locator('#mail[aria-busy=true]').isVisible());
+                if (action === 'clear') await page.locator('#clear').press('Enter');
+                else await search.fill('catalog');
+                assert.ok(await page.locator('#mail:not([aria-busy])').isVisible());
+                assert.ok(await search.evaluate(input => input === document.activeElement));
+            } finally {
+                release();
+                await finished;
+            }
+            assert.ok(await page.locator('#active-search').isHidden());
+            assert.equal(await rows.count(), action === 'clear' ? 25 : 1);
+        }
     });
 
     test('Webmail opens through the email service, pages, searches locally and reads without remote content', async t => {
@@ -259,7 +511,7 @@ export function registerWebmailCases(browser) {
             assert.deepEqual(sizes, [], 'overflow at ' + width + ': ' + JSON.stringify(sizes));
         };
         const first = page.locator('#letters button').first();
-        for (const [width, text] of [[320, 1], [390, 2], [768, 1], [1440, 1]]) {
+        for (const [width, text] of [[320, 1], [320, 2], [390, 2], [768, 1], [1200, 2], [1440, 1], [1440, 2]]) {
             await page.setViewportSize({width, height: 920});
             await page.evaluate(scale => document.documentElement.style.fontSize = 100 * scale + '%', text);
             await fits(width);

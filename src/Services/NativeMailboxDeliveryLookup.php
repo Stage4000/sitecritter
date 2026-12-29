@@ -15,6 +15,24 @@ use RuntimeException;
  */
 final class NativeMailboxDeliveryLookup
 {
+    private const IDENTITY = 'm.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb,
+        e.id AS email_service_id, e.customer_id, d.id AS domain_id, d.domain_name';
+
+    private const ELIGIBLE = <<<'SQL'
+        FROM mailboxes m
+        JOIN services e ON e.id = m.service_id
+        JOIN services h ON h.id = e.parent_service_id AND h.customer_id = e.customer_id
+        JOIN customers account ON account.id=e.customer_id AND account.status='active'
+        JOIN domains d ON d.id = m.domain_id AND d.service_id = h.id AND d.customer_id = h.customer_id
+        WHERE m.status = 'active' AND m.service_hold = 0
+          AND m.provisioned_at IS NOT NULL AND m.mailbox_path IS NOT NULL AND m.mailbox_path <> ''
+          AND e.service_type = 'email_service' AND e.status = 'active' AND e.parent_hold_service_id IS NULL
+          AND (e.suspension_reason IS NULL OR e.suspension_reason = '')
+          AND h.service_type = 'website_hosting' AND h.status = 'active' AND h.parent_hold_service_id IS NULL
+          AND (h.suspension_reason IS NULL OR h.suspension_reason = '')
+          AND d.status IN ('dns_ready', 'ssl_active', 'active')
+        SQL;
+
     public function __construct(private readonly PDO $primary)
     {
     }
@@ -70,12 +88,54 @@ final class NativeMailboxDeliveryLookup
         return $session;
     }
 
+    /**
+     * Read just the visible page for a direct customer's webmail shortcuts.
+     * The inbox still checks its own authority on every request. This query
+     * selects neither credentials nor stored filesystem paths.
+     *
+     * @param list<int> $mailboxes
+     * @return array<int,string> Eligible mailbox IDs and their canonical addresses
+     */
+    public function directoryRecipients(int $customer, int $service, array $mailboxes): array
+    {
+        if ($customer < 1 || $service < 1 || !$mailboxes || count($mailboxes) > 50) {
+            return [];
+        }
+        if ($this->primary->inTransaction()) {
+            throw new RuntimeException('Mailbox directory requires a fresh primary statement.');
+        }
+        $marks = implode(',', array_fill(0, count($mailboxes), '?'));
+        $statement = $this->primary->prepare(
+            'SELECT ' . self::IDENTITY . ', m.native_session_generation ' . self::ELIGIBLE
+            . " AND e.customer_id = ? AND e.id = ? AND m.id IN ($marks)"
+        );
+        if ($statement === false || !$statement->execute([$customer, $service, ...$mailboxes])) {
+            throw new RuntimeException('Mailbox directory unavailable.');
+        }
+        $addresses = [];
+        while (($row = $statement->fetch(PDO::FETCH_ASSOC)) !== false) {
+            if (!is_string($row['email_address'] ?? null)) {
+                continue;
+            }
+            $parts = self::addressParts($row['email_address']);
+            $identity = $parts === null ? null : self::identity($row, $parts, true);
+            if (isset($identity['sessionGeneration']) && $identity['serviceId'] === $service
+                && $identity['customerId'] === $customer && in_array($identity['mailboxId'], $mailboxes, true)) {
+                $addresses[$identity['mailboxId']] = $identity['recipient'];
+            }
+        }
+        $state = $statement->errorCode();
+        if ($state !== null && $state !== '00000') {
+            throw new RuntimeException('Mailbox directory unavailable.');
+        }
+        return $addresses;
+    }
+
     /** @return array{mailboxId:int,customerId:int,serviceId:int,domainId:int,recipient:string,relativeMaildir:string,quotaMb:int,passwordHash:string,sessionGeneration?:int}|null */
     private function eligibleRow(string $address, bool $readCredential, bool $includeGeneration = false): ?array
     {
-        if (strlen($address) > 254 || preg_match('/\A([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@([a-z0-9.-]+)\z/iD', $address, $parts) !== 1
-            || !str_contains($parts[2], '.') || filter_var($address, FILTER_VALIDATE_EMAIL) === false
-            || filter_var($parts[2], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false) {
+        $parts = self::addressParts($address);
+        if ($parts === null) {
             return null;
         }
 
@@ -83,27 +143,13 @@ final class NativeMailboxDeliveryLookup
             throw new RuntimeException('Mailbox recipient authority requires a fresh primary statement.');
         }
 
-        $local = strtolower($parts[1]);
-        $host = strtolower($parts[2]);
+        [$local, $host] = $parts;
         $recipient = $local . '@' . $host;
         $credentialColumn = $readCredential ? ', m.password_hash' : '';
         $generationColumn = $includeGeneration ? ', m.native_session_generation' : '';
         $lookup = $this->primary->prepare(
-            "SELECT m.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb{$credentialColumn}{$generationColumn},
-                    e.id AS email_service_id, e.customer_id, d.id AS domain_id, d.domain_name
-             FROM mailboxes m
-             JOIN services e ON e.id = m.service_id
-             JOIN services h ON h.id = e.parent_service_id AND h.customer_id = e.customer_id
-             JOIN customers account ON account.id=e.customer_id AND account.status='active'
-             JOIN domains d ON d.id = m.domain_id AND d.service_id = h.id AND d.customer_id = h.customer_id
-             WHERE m.email_address = :recipient AND m.status = 'active' AND m.service_hold = 0
-               AND m.provisioned_at IS NOT NULL AND m.mailbox_path IS NOT NULL AND m.mailbox_path <> ''
-               AND e.service_type = 'email_service' AND e.status = 'active' AND e.parent_hold_service_id IS NULL
-               AND (e.suspension_reason IS NULL OR e.suspension_reason = '')
-               AND h.service_type = 'website_hosting' AND h.status = 'active' AND h.parent_hold_service_id IS NULL
-               AND (h.suspension_reason IS NULL OR h.suspension_reason = '')
-               AND d.status IN ('dns_ready', 'ssl_active', 'active')
-             LIMIT 2"
+            'SELECT ' . self::IDENTITY . $credentialColumn . $generationColumn . ' ' . self::ELIGIBLE
+            . ' AND m.email_address = :recipient LIMIT 2'
         );
         if ($lookup === false || !$lookup->execute(['recipient' => $recipient])) {
             throw new RuntimeException('Mailbox recipient authority is unavailable.');
@@ -115,8 +161,30 @@ final class NativeMailboxDeliveryLookup
         if ($state !== null && $state !== '00000') {
             throw new RuntimeException('Mailbox recipient authority is unavailable.');
         }
-        if (!is_array($row) || $extra !== false
-            || $row['email_address'] !== $recipient || $row['local_part'] !== $local || $row['domain_name'] !== $host) {
+        return is_array($row) && $extra === false ? self::identity($row, $parts, $includeGeneration) : null;
+    }
+
+    /** @return array{string,string}|null */
+    private static function addressParts(string $address): ?array
+    {
+        if (strlen($address) > 254 || preg_match('/\A([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)@([a-z0-9.-]+)\z/iD', $address, $parts) !== 1
+            || !str_contains($parts[2], '.') || filter_var($address, FILTER_VALIDATE_EMAIL) === false
+            || filter_var($parts[2], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false) {
+            return null;
+        }
+        return [strtolower($parts[1]), strtolower($parts[2])];
+    }
+
+    /**
+     * @param array<array-key,mixed> $row
+     * @param array{string,string} $parts
+     * @return array{mailboxId:int,customerId:int,serviceId:int,domainId:int,recipient:string,relativeMaildir:string,quotaMb:int,passwordHash:string,sessionGeneration?:int}|null
+     */
+    private static function identity(array $row, array $parts, bool $includeGeneration): ?array
+    {
+        [$local, $host] = $parts;
+        $recipient = $local . '@' . $host;
+        if ($row['email_address'] !== $recipient || $row['local_part'] !== $local || $row['domain_name'] !== $host) {
             return null;
         }
 

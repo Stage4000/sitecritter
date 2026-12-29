@@ -94,22 +94,34 @@ final class BuilderFooterRenderer
         return preg_match('~\Ahttps?://~i', $url) === 1 ? HtmlText::escape($url) : null;
     }
 
+    /** Keep extensions and other non-dialable labels intact as text. */
+    public static function phone(string $phone): string
+    {
+        $dial = str_replace([' ', '(', ')', '-', '.'], '', $phone);
+        $label = HtmlText::escape($phone);
+        return preg_match('/\A\+?[0-9]{3,15}\z/D', $dial)
+            ? '<a href="tel:' . $dial . '">' . $label . '</a>' : '<span>' . $label . '</span>';
+    }
+
+    public static function email(string $email): ?string
+    {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return null;
+        }
+        $href = str_replace('%40', '@', rawurlencode($email));
+        return '<a href="mailto:' . $href . '">' . HtmlText::escape($email) . '</a>';
+    }
+
     /** @param PublicDetails $details */
     private static function contacts(array $details, string $hours): string
     {
         $html = '';
-        $phone = $details['business_phone'];
-        if ($phone !== '') {
-            $dial = str_replace([' ', '(', ')', '-', '.'], '', $phone);
-            $label = HtmlText::escape($phone);
-            $text = preg_match('/\A\+?[0-9]{3,15}\z/D', $dial)
-                ? '<a href="tel:' . $dial . '">' . $label . '</a>' : '<span>' . $label . '</span>';
-            $html .= '<li>' . self::icon('phone') . $text . '</li>';
+        if ($details['business_phone'] !== '') {
+            $html .= '<li>' . self::icon('phone') . self::phone($details['business_phone']) . '</li>';
         }
-        $email = $details['business_email'];
-        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $href = str_replace('%40', '@', rawurlencode($email));
-            $html .= '<li>' . self::icon('email') . '<a href="mailto:' . $href . '">' . HtmlText::escape($email) . '</a></li>';
+        $email = self::email($details['business_email']);
+        if ($email !== null) {
+            $html .= '<li>' . self::icon('email') . $email . '</li>';
         }
         foreach (['place' => $details['business_address'], 'time' => $hours] as $key => $value) {
             if ($value !== '') {
@@ -131,6 +143,32 @@ final class BuilderFooterRenderer
         };
         return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"'
             . ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $path . '"/></svg>';
+    }
+
+    public static function contactStyles(string $accent): string
+    {
+        // The original footer places links on white, even on tinted pages.
+        $footerLink = 1.05 / (BuilderPalette::luminance($accent) + 0.05) >= 4.5 ? 'var(--accent)' : 'var(--ink)';
+        return <<<CSS
+        .footer-shell { display: flex; flex-wrap: wrap; gap: clamp(1rem, 2.7vw, 2rem); line-height: 1.55; }
+        .footer-shell > * { flex: 1 1 11rem; min-width: 0; max-width: 100%; }
+        .footer-shell > .business-card { flex: 3 1 20rem; }
+        .footer-shell :is(.business-card,.social-card) { background: #fff; padding: clamp(12px, 3vw, 24px); border-radius: 1rem; border: 1px solid #17243520; }
+        .business-card-title { color: var(--ink); margin: 0 0 .65rem; font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
+        .business-list { list-style: none; margin: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
+        .business-list li { color: var(--muted); padding-block: .2rem; }
+        .business-list li + li { border-top: 1px solid #17243520; }
+        .business-list strong { display: block; font-size: .9em; }
+        .business-card a { justify-self: start; }
+        .business-list a { display: inline-flex; align-items: center; max-width: 100%; min-width: 44px; min-height: 44px; color: {$footerLink}; text-underline-offset: .2em; font-weight: 600; }
+        .business-list a:hover { text-decoration-thickness: 2px; }
+        .business-list a:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; border-radius: .15rem; }
+        .social-card a { width: 100%; justify-content: space-between; gap: .65em; }
+        .social-card a::after { content: ""; flex: none; width: .48em; height: .48em; border: solid currentColor; border-width: .13em .13em 0 0; margin-right: .22em; transform: rotate(45deg); }
+        @media (min-width: 48rem) {
+            .business-card li { display: grid; grid-template-columns: 4.5em minmax(0,1fr); align-items: baseline; gap: .3em; }
+        }
+        CSS;
     }
 
     public static function styles(BuilderSiteFooter $design, string $ink): string
