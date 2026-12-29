@@ -31,7 +31,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-format.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-setting-index.css?v=3">
-    <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=2">

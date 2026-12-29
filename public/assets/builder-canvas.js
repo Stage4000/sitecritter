@@ -1,15 +1,15 @@
-import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=4';
+import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=writing-5';
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
-import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=4';
-import {createInspector} from './builder-canvas-inspector.js?v=21';
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=writing-5';
+import {createInspector} from './builder-canvas-inspector.js?v=writing-22';
 import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=10';
 import {tryBlock} from './builder-canvas-try.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
-import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=5';
+import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=6';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=12';
 import {connectOrganizer} from './builder-canvas-organize.js?v=4';
@@ -150,13 +150,24 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         },
     }, {paragraphs, problem: recovery.problem});
     const selection = connectCanvasSelection({dialog, fields, frame: () => activeFrame, index: () => index, signal});
-    const locator = connectLocator({dialog, fields, preview, picker, resize, signal});
     const inline = createCanvasTextEditor({
         paragraphs,
         save: () => saving.save(),
         onActiveChange(active, dirty) {
             saving.editing(active && dirty);
             protectInteraction(active);
+        },
+    });
+    const locator = connectLocator({
+        dialog, fields, preview, picker, resize, signal, writable: inline.writable,
+        write(frame, block, target, control) {
+            if (frame !== activeFrame || frame.inert || preview.getAttribute('aria-busy') !== 'false'
+                || renderedStack !== payload.value || block.dataset.canvasBlock !== String(index)
+                || !fields.contains(control) || !block.contains(target)) return null;
+            // The locator already resolved the exact source field, including
+            // its original item index. Do not synthesize a click in the frame.
+            if (!inline.begin(target, block, control, insertion ? null : preview)) return null;
+            return inline.editor;
         },
     });
     const saving = connectCanvasSave({
@@ -443,6 +454,12 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             const next = index + delta;
             if (!insertion && read().blocks[next]) inspect(next);
         },
+        write() {
+            if (insertion || !previewDocument() || renderedStack !== payload.value) return;
+            showPage(false);
+            tools.hide();
+            inspector.pickText(locator);
+        },
         photo() {
             if (insertion || !read().blocks[index]) return;
             showPage(false);
@@ -473,14 +490,14 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         else if (scroll) selected.scrollIntoView({block: 'start'});
         insertion?.align();
         mover?.sync();
-        if (insertion) fallback.hide();
-        else fallback.show(index, read().blocks, Boolean(photoSummary()));
         inspector.paintSelection(target);
         selection.sync();
-        locator.track(activeFrame, selected);
+        locator.track(activeFrame, selected, Boolean(insertion));
+        if (insertion) fallback.hide();
+        else fallback.show(index, read().blocks, Boolean(photoSummary()), inspector.canPickText(locator));
         if (!retry.hidden || preview.getAttribute('aria-busy') === 'true') return;
         const acceptsPhoto = ['hero', 'content', 'cards', 'testimonials', 'gallery'].includes(block.kind);
-        const hint = !insertion ? 'Preview only. Edit blocks in settings.'
+        const hint = !insertion ? 'Preview only. Edit with the controls below.'
             : acceptsPhoto && matchMedia('(pointer:fine)').matches
             ? 'Click text to edit. Drop a photo to preview it.'
             : 'Select text to edit. Use settings for other changes.';
