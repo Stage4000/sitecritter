@@ -18,11 +18,177 @@ export function registerSavedReviewCases({browser, directory, origin, fits}) {
         const frame = dialog.locator('iframe');
         const controls = dialog.locator('.directory-lens');
         const stage = dialog.getByRole('region', {name: 'Scroll saved page'});
-        const device = name => dialog.getByRole('button', {name, exact: true}).press('Space');
+        const device = async name => {
+            await dialog.getByRole('button', {name, exact: true}).press('Space');
+            await dialog.locator('.directory-stage[aria-busy=true]').waitFor({state: 'detached'});
+        };
         const zoom = key => controls.locator('[data-zoom=' + key + ']');
         const guide = stage.locator('.directory-highlight');
         return {...session, open, switcher, frame, controls, stage, jump, device, zoom, guide};
     }
+
+    test('Saved review selects the visible block on scaled paper without following a visitor link or turning a pan into a click', async t => {
+        const {page, dialog, jump, frame, stage, zoom, device, guide, previews} = await inspect(t, 390);
+        const before = previews.slice();
+        const edit = dialog.getByRole('link', {name: /Edit section/});
+        await device('Desktop');
+        await zoom('fit').press('Enter');
+        const button = frame.contentFrame().locator('main > section[data-builder-block] a[href="#contact"]').first();
+        const box = await button.boundingBox();
+        assert.ok(box && box.height > 0);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await guide.waitFor();
+        assert.equal(await jump.inputValue(), '0');
+        assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4');
+        assert.equal(page.url(), origin + '/dashboard');
+        await jump.selectOption('');
+        await zoom('actual').press('Enter');
+        await dialog.locator('.directory-stage[data-pan]').waitFor();
+        const bounds = await stage.boundingBox();
+        await page.mouse.move(bounds.x + 250, bounds.y + 90);
+        await page.mouse.down();
+        await page.mouse.move(bounds.x + 110, bounds.y + 90, {steps: 5});
+        await page.mouse.up();
+        assert.ok(await stage.evaluate(el => el.scrollLeft > 80));
+        assert.ok(await edit.isHidden());
+        assert.deepEqual(previews, before);
+    });
+
+    test('Saved review finds body text, prices and photo descriptions locally and drops the query on close', async t => {
+        const {page, dialog, jump, previews, switcher, open, guide} = await inspect(t, 320);
+        const before = previews.slice();
+        const toggle = dialog.getByRole('button', {name: 'Find on saved page'});
+        const input = dialog.getByRole('searchbox');
+        const edit = dialog.getByRole('link', {name: /Edit section/});
+        await toggle.press('Enter');
+        assert.ok(await input.evaluate(el => el.matches(':focus')));
+        await input.fill('  WETSUIT  ');
+        assert.equal(await jump.inputValue(), '1');
+        assert.equal(await dialog.locator('#section-find span').innerText(), '1 of 2');
+        await input.press('Enter');
+        assert.equal(await jump.inputValue(), '2');
+        assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-3-review-4');
+        await input.press('Shift+Enter');
+        assert.equal(await jump.inputValue(), '1');
+        await dialog.getByRole('button', {name: 'Next matching section'}).press('Space');
+        assert.equal(await jump.inputValue(), '2');
+        await input.fill('turquoise wave');
+        assert.equal(await jump.inputValue(), '0');
+        await input.fill('$160');
+        assert.equal(await jump.inputValue(), '1');
+        await input.fill('cafe\u0301');
+        assert.equal(await jump.inputValue(), '2');
+        for (const size of ['100%', '200%']) {
+            await page.evaluate(size => document.documentElement.style.fontSize = size, size);
+            await page.waitForFunction(() => {
+                const stage = document.querySelector('.directory-stage');
+                return stage.firstElementChild.offsetWidth === stage.clientWidth;
+            });
+            await fits(page);
+            assert.ok(await edit.evaluate(el => el.offsetHeight >= 44 && el.scrollWidth <= el.clientWidth + 1));
+        }
+        await input.fill('Missing <heading>');
+        assert.ok(await edit.isHidden());
+        assert.ok(await guide.isHidden());
+        assert.equal(await dialog.locator('#section-find span').innerText(), 'No sections found');
+        await input.press('Escape');
+        assert.ok(await toggle.evaluate(el => el.matches(':focus')));
+        await toggle.press('Enter');
+        await input.fill('yellow boards');
+        assert.deepEqual(previews, before);
+        await dialog.getByRole('button', {name: 'Close', exact: true}).press('Enter');
+        await page.locator('.directory-dialog iframe').waitFor({state: 'detached'});
+        await switcher.selectOption('2');
+        await page.locator('.dashboard-recent-cover').scrollIntoViewIfNeeded();
+        await open.press('Enter');
+        await toggle.press('Enter');
+        assert.equal(await input.inputValue(), '');
+        assert.ok(await edit.isHidden());
+        await input.fill('yellow boards');
+        assert.equal(await dialog.locator('#section-find span').innerText(), 'No sections found');
+    });
+
+    test('Saved review limits editing positions to direct customers on current, unrestricted previews', async t => {
+        const {fixture} = await directory(t, browser());
+        const path = '/services/10/builder/pages/1/preview?embedded=1&reviewed_revision=3&preview_from=websites';
+        for (const url of [path.replace('embedded=1&', ''), path.replace('reviewed_revision=3&', ''), path.replace('websites', 'other')]) {
+            const response = await fixture({path: url});
+            assert.equal(response.status, 200);
+            assert.doesNotMatch(response.body, /data-edit-position/);
+        }
+        await fixture({control: 'members'});
+        const gated = await fixture({path});
+        assert.equal(gated.status, 200);
+        assert.match(gated.body, /Join the flower club/);
+        assert.doesNotMatch(gated.body, /data-edit-position/);
+        await fixture({control: 'revoke'});
+        const withdrawn = await fixture({path});
+        assert.equal(withdrawn.status, 404);
+        assert.doesNotMatch(withdrawn.body, /Join the flower club|data-edit-position/);
+        assert.equal(withdrawn.writes, 0);
+    });
+
+    test('Saved review opens the selected dashboard section on the exact page and revision with the keyboard', async t => {
+        const {page, dialog, jump, frame, device, guide} = await inspect(t);
+        const edit = dialog.getByRole('link', {name: /Edit section/});
+        assert.ok(await edit.isHidden());
+        await jump.selectOption('1');
+        await device('Tablet');
+        await guide.waitFor();
+        assert.ok(await frame.evaluate(el => el.inert));
+        assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-2-review-4');
+        await jump.press('Tab');
+        assert.ok(await edit.evaluate(el => document.activeElement === el));
+        await edit.press('Enter');
+        const picker = page.locator('#visual-section');
+        await picker.waitFor();
+        assert.equal(await picker.inputValue(), '1');
+        assert.match(await picker.locator('option:checked').textContent(), /coming with you/i);
+        await page.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+    });
+
+    test('Saved review skips a private block and opens the original position from a narrow page preview', async t => {
+        const {page, cards, dialog, fixture} = await directory(t, browser(), {width: 320, theme: 'dark'});
+        await fixture({control: 'private-block'});
+        await page.goto(origin + '/websites?view=pages');
+        const card = cards.getByRole('article', {name: 'Home Fern & Field #10'});
+        await card.scrollIntoViewIfNeeded();
+        await card.getByRole('button', {name: /Preview/}).press('Enter');
+        const jump = dialog.getByRole('combobox');
+        await jump.waitFor();
+        const blocks = dialog.frameLocator('iframe').locator('main > section[data-builder-block]');
+        assert.doesNotMatch(await dialog.frameLocator('iframe').locator('body').innerText(), /Hidden plans|Not for the visitor/);
+        assert.equal(await blocks.nth(1).getAttribute('data-edit-position'), '3');
+        await jump.selectOption('1');
+        const edit = dialog.getByRole('link', {name: /Edit section/});
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-3-review-5');
+        await fits(page);
+        await edit.press('Enter');
+        const picker = page.locator('#visual-section');
+        await picker.waitFor();
+        assert.equal(await picker.inputValue(), '2');
+        await page.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+    });
+
+    test('Saved review refuses stale positions after a peer save and ordinary previews omit editing metadata', async t => {
+        const {page, dialog, open, fern, fixture} = await directory(t, browser());
+        const path = '/services/10/builder/pages/1/preview?embedded=1&reviewed_revision=3';
+        const plain = await fixture({path});
+        assert.equal(plain.status, 200);
+        assert.doesNotMatch(plain.body, /data-edit-position/);
+        await page.goto(origin + '/websites');
+        await fern.scrollIntoViewIfNeeded();
+        await open.press('Enter');
+        await dialog.getByRole('combobox').selectOption('0');
+        const edit = dialog.getByRole('link', {name: /Edit section/});
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-1-review-3');
+        await fixture({control: 'peer'});
+        await edit.press('Enter');
+        const stale = page.locator('[data-canvas-error]:visible');
+        await stale.waitFor();
+        assert.match(await stale.innerText(), /page changed after this preview/);
+        assert.ok(await page.locator('#visual-section').isHidden());
+    });
 
     test('Saved review holds the exact section across device switches, resizing and zoom on a single revision', async t => {
         const {page, dialog, previews, frame, controls, stage, jump, device, zoom, guide} = await inspect(t);

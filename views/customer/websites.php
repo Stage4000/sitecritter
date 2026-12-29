@@ -252,6 +252,6 @@ $hasPreview = false;
         <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
     <?php if (!$emptyAccount && ($source === null || $hasPreview)): ?>
-        <script type="module" src="/assets/website-directory.js?v=directory-resize-20261228"></script>
+        <script type="module" src="/assets/website-directory.js?v=review-section-1"></script>
     <?php endif; ?>
 </div>

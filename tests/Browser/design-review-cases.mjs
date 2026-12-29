@@ -13,6 +13,88 @@ export function registerDesignReviewCases({test, environment, origin, register, 
     const flowers = origin + '/designs/flowers/review';
     const mixed = style => origin + '/designs/bakery/review?' + new URLSearchParams({design_sections: ids, design_style: style});
 
+    for (const [key, labels] of [
+        ['pilates', ['Room to move.', 'Find your class', 'We’ll set out a mat.', 'Your first visit', 'Which class caught your eye?']],
+        ['gardens', ['A garden to linger in.', 'A path through the border', 'How much help do you need?', 'Before we break ground', 'Tell us about your garden']],
+    ]) {
+        test('Studio and garden starter keeps the full journey readable without scripts: ' + key, async t => {
+            const {page, requests} = await environment(t, {width: 1200, javascript: false});
+            await page.goto(origin + '/designs/' + key + '/preview');
+            const blocks = page.locator('main > [data-builder-block]');
+            assert.deepEqual(await blocks.evaluateAll(rows => rows.map(row =>
+                row.querySelector('h1,h2').textContent.trim())), labels);
+            assert.equal(await blocks.locator('img').count(), 2);
+            for (const photo of await blocks.locator('img').all()) {
+                await photo.scrollIntoViewIfNeeded();
+                assert.ok((await photo.getAttribute('alt'))?.trim());
+                assert.ok(await photo.evaluate(img => img.complete && img.naturalWidth > 0 && img.naturalHeight > 0));
+            }
+            for (const [width, px] of [[1200, 16], [768, 16], [390, 16], [320, 16], [320, 32], [1200, 32]]) {
+                await page.setViewportSize({width, height: 900});
+                await page.locator('html').evaluate((el, size) => { el.style.fontSize = size + 'px'; }, px);
+                await noOverflow(page);
+                const boxes = await blocks.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().toJSON()));
+                for (const [i, box] of boxes.entries()) {
+                    assert.ok(box.height > 0 && (!i || boxes[i - 1].bottom <= box.top + 1));
+                }
+                if (key === 'pilates') {
+                    const [photo, title, lead, copy, action] = await blocks.first().evaluate(hero =>
+                        ['img', 'h1', '.lead', '.content-copy', '.button'].map(name => hero.querySelector(name).getBoundingClientRect().toJSON()));
+                    assert.ok(title.bottom <= photo.top + 1 && lead.bottom <= copy.top + 1 && copy.bottom <= action.top + 1);
+                    assert.ok(action.top - copy.bottom <= 3 * px, 'Keep the booking action next to its explanation');
+                    if (width < 768) assert.ok(photo.bottom <= lead.top + 1);
+                    else assert.ok(photo.right <= lead.left && photo.right <= action.left);
+                }
+            }
+            assert.ok(requests.every(request => request.method === 'GET'));
+        });
+    }
+
+    test('Bakery keeps each unit with its price and pickup answers accessible without scripts', async t => {
+        const {page, requests} = await environment(t, {width: 1200, javascript: false});
+        await page.goto(origin + '/designs/bakery/preview');
+        const items = page.locator('[data-layout="section-pricing-cafe-counter-menu-folio"] article');
+        const questions = page.locator('main .builder-faq-entries > details');
+        assert.deepEqual(await items.locator('.builder-price-value').allTextContents(), ['$9', '$5', '$16']);
+        assert.deepEqual(await items.locator('.builder-price-unit').allTextContents(), ['per loaf', 'each', 'for four']);
+        assert.equal(await questions.count(), 4);
+        for (const [width, size] of [[1200, 16], [768, 16], [320, 16], [320, 32], [1200, 32]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.locator('html').evaluate((root, px) => { root.style.fontSize = px + 'px'; }, size);
+            const rows = await items.evaluateAll(cards => cards.map(item => {
+                const box = selector => item.querySelector(selector).getBoundingClientRect().toJSON();
+                return {name: box('h3'), price: box('.builder-price-value'), unit: box('.builder-price-unit'),
+                    copy: box('.content-copy'), row: item.getBoundingClientRect().toJSON()};
+            }));
+            for (const [i, {name, price, unit, copy, row}] of rows.entries()) {
+                // Adjacent grid rows share a painted edge. Firefox serializes
+                // bottom and top separately (a 1/8192 px difference at 1200).
+                if (i) assert.ok(Math.round(rows[i - 1].row.bottom * 64) <= Math.round(row.top * 64));
+                assert.ok(name.bottom <= copy.top && price.top >= row.top && unit.bottom <= row.bottom);
+                if (width >= 768 && size === 16) {
+                    assert.ok(name.right <= price.left && name.top < price.bottom && price.top < name.bottom);
+                    assert.ok(price.bottom <= unit.top && Math.abs(price.right - unit.right) < 1);
+                } else if (width === 320) {
+                    assert.ok(name.bottom <= price.top && unit.bottom <= copy.top);
+                }
+            }
+            const summary = questions.first().locator('summary');
+            const hit = await summary.boundingBox();
+            assert.ok(hit.height >= 44 && hit.width >= (await questions.first().boundingBox()).width - 4);
+            await summary.click({position: {x: hit.width - 6, y: hit.height / 2}});
+            assert.ok(await questions.first().locator('.content-copy').isVisible());
+            await summary.press('Space');
+            assert.equal(await questions.first().locator('.content-copy').isVisible(), false);
+            await page.keyboard.press('Tab');
+            assert.ok(await focused(questions.nth(1).locator('summary')));
+            await page.keyboard.press('Enter');
+            assert.ok(await questions.nth(1).locator('.content-copy').isVisible());
+            await noOverflow(page);
+            await page.keyboard.press('Space');
+        }
+        assert.ok(requests.every(request => request.method === 'GET'));
+    });
+
     test('Stoneware prices keep their unit alongside the amount and align the three labels', async t => {
         const {page, requests} = await environment(t, {width: 1200, javascript: false});
         await page.goto(origin + '/designs/stoneware/preview');

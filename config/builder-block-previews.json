@@ -7,7 +7,7 @@
   "sheets": [
     {
       "file": "block-layouts-1.webp",
-      "sha256": "1887e674d9931b9f7f9e3b8a65d3f5d6c727d85ccf55c84e24452cdc85cbab41",
+      "sha256": "c6270bf450cbf2883c93acf98b3d9ceabd282d28f7348cb5370a7f702eb6ea20",
       "designs": [
         [
           "hero-campaign-poster",
@@ -403,7 +403,7 @@
     },
     {
       "file": "block-layouts-3.webp",
-      "sha256": "6efaa18338577e353889d6e05c568424fd1eb8347f60017e04842e8f505a03c7",
+      "sha256": "8907f194cb46afa5b44dd8cc359c4a73ceafda52afd47aa302e3bb6f163bc9cc",
       "designs": [
         [
           "section-gallery-facing-context-spreads",
@@ -419,15 +419,15 @@
         ],
         [
           "section-gallery-image-window",
-          "57e728993be922aa842d5fc9616912d9ea0311ad0d2eb3f21e84f75ffcb55c28"
+          "9cfacbc3e3a465b3175bdaf23c230c9661e117185b1774b31e98b04898ea6c1e"
         ],
         [
           "section-gallery-context-insets",
-          "9277f2f427e03abff4e141bfa2f42824c73464c25fdbf8e095d91b38f883dc38"
+          "5001914e726e3a125a931e8c387b149f55ccf746195b8cb73242bd8486f857a9"
         ],
         [
           "section-gallery-filmstrip",
-          "176f812ddebc02a15a1df626471489e7f3bf46d13d0117c047f8fb76ca2908fb"
+          "0cff146b689cf214dc3eb41782a520ef20faea6b16e0e64d851268583214e5f7"
         ],
         [
           "section-gallery-expanding-scene-sequence",
@@ -1393,7 +1393,7 @@
     },
     {
       "file": "block-layouts-8.webp",
-      "sha256": "c7d098acafba8d37d87165f8d2f23f085d71349d43069740011989b211dd1fec",
+      "sha256": "ec3677a65f020b9a327cd0a535e196ada7b94396798ad6c91246c30878076dfb",
       "designs": [
         [
           "section-faq-reading-columns",
@@ -1789,7 +1789,7 @@
     },
     {
       "file": "block-layouts-10.webp",
-      "sha256": "e419ed3b9071f34780b04ead123c94cf9366c522c5ec6a0a8411029815546057",
+      "sha256": "07ebdea09f27592c4ad2d858933b38958456cddb3a019aad5706961b17eb4ff5",
       "designs": [
         [
           "section-form-room-reset-one-area-intake-riser",
@@ -2779,7 +2779,7 @@
     },
     {
       "file": "block-layouts-15.webp",
-      "sha256": "4da8bc98fec71a0efc5bc776377926a9bb0e07ee24d754406cfad3d47a4a8417",
+      "sha256": "5cb3de111d29893158dfaa842fed9bd1da47ebebea3bfa215b2a758e310a6519",
       "designs": [
         [
           "section-testimonials-mentor-meeting-next-step-reflections",

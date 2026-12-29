@@ -112,14 +112,95 @@ export function createInspector(dialog, label, failure) {
             }
             message.textContent = '';
             dialog.querySelector('footer').hidden = false;
-            review = reviewPage(dialog, stage, paper, frame);
+            review = reviewPage(dialog, stage, paper, frame, editor);
         }, label);
+    };
+}
+
+// Only index the rendered sections of this verified frame, on demand.
+// Never include private draft copy, send a query or persist it across pages.
+function connectSectionSearch(lens, blocks, signal, choose) {
+    const toggle = lens.querySelector('.section-find-toggle');
+    const panel = lens.parentElement.querySelector('#section-find');
+    const input = panel.querySelector('input');
+    const result = panel.querySelector('span');
+    const buttons = panel.querySelectorAll('[data-step]');
+    const normalize = text => text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+    let index;
+    let matches = [];
+    let current = -1;
+
+    function announce() {
+        const message = !input.value.trim() ? '' : !matches.length ? 'No sections found'
+            : current < 0 ? matches.length + ' matching' : (current + 1) + ' of ' + matches.length;
+        if (result.textContent !== message) result.textContent = message;
+        for (const button of buttons) button.disabled = !matches.length;
+    }
+
+    function step(direction) {
+        if (!matches.length) return;
+        const start = current < 0 && direction < 0 ? 0 : current;
+        current = (start + direction + matches.length) % matches.length;
+        choose(matches[current]);
+        announce();
+    }
+
+    function dismiss() {
+        input.value = '';
+        matches = [];
+        current = -1;
+        panel.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+        announce();
+    }
+
+    toggle.hidden = !blocks.length;
+    dismiss();
+    toggle.addEventListener('click', () => {
+        if (!panel.hidden) return dismiss();
+        panel.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        input.focus();
+    }, {signal});
+    input.addEventListener('input', () => {
+        const query = normalize(input.value);
+        index ??= blocks.map(block => normalize(block.innerText + ' ' +
+            [...block.querySelectorAll('img[alt]')].map(image => image.alt).join(' ')));
+        matches = query ? blocks.filter((_, i) => index[i].includes(query)) : [];
+        current = -1;
+        if (matches.length) step(1);
+        else {
+            choose(null);
+            announce();
+        }
+    }, {signal});
+    panel.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            dismiss();
+            toggle.focus();
+        } else if (event.target === input && event.key === 'Enter') {
+            event.preventDefault();
+            step(event.shiftKey ? -1 : 1);
+        }
+    }, {signal});
+    for (const button of buttons) {
+        button.addEventListener('click', () => step(Number(button.dataset.step)), {signal});
+    }
+    signal.addEventListener('abort', dismiss, {once: true});
+    return block => {
+        if (panel.hidden) return;
+        const next = matches.indexOf(block);
+        if (next === current) return;
+        current = next;
+        announce();
     };
 }
 
 // Use one verified, inert document for every size. Scale the paper, leaving
 // the viewport width (and therefore the page's breakpoints) unchanged.
-function reviewPage(dialog, stage, paper, frame) {
+function reviewPage(dialog, stage, paper, frame, editor) {
     const lifetime = new AbortController();
     const {signal} = lifetime;
     const lens = dialog.querySelector('.directory-lens');
@@ -127,6 +208,18 @@ function reviewPage(dialog, stage, paper, frame) {
     const zoom = key => lens.querySelector('[data-zoom="' + key + '"]');
     const doc = frame.contentDocument;
     const blocks = [...doc.querySelectorAll('main > section[data-builder-block]')];
+    // loadFrame verified the exact destination. Use only the revision from
+    // that URL and a server-supplied position, never a visible list index.
+    const revision = new URL(doc.URL).searchParams.get('reviewed_revision');
+    const edit = lens.querySelector('[data-section-edit]');
+    const hint = dialog.querySelector('[data-section-hint]');
+    function position(block) {
+        const value = block?.dataset.editPosition;
+        return /^[1-9]\d{0,18}$/.test(revision) && /^(?:[1-9]|[12]\d|30)$/.test(value) ? value : null;
+    }
+    const canSelect = blocks.some(position);
+    hint.hidden = !canSelect;
+    stage.toggleAttribute('data-pick', canSelect);
     const guide = document.createElement('div');
     guide.className = 'directory-highlight';
     guide.hidden = true;
@@ -144,10 +237,31 @@ function reviewPage(dialog, stage, paper, frame) {
     let fitScale = 1;
     let requested = null;
     let pinned;
+    let snapped = false;
     let top = 0;
     let drag;
 
+    const syncSearch = connectSectionSearch(lens, blocks, signal, block => {
+        if (block) selectSection(block, true);
+        else {
+            pinned = undefined;
+            track();
+        }
+    });
+
     function highlight() {
+        syncSearch(pinned);
+        const number = position(pinned);
+        if (number) {
+            edit.href = editor + '#design-' + number + '-review-' + revision;
+            edit.setAttribute('aria-label', 'Edit section ' + picker.selectedOptions[0].text);
+        } else {
+            if (edit.hidden && guide.hidden && !pinned) return;
+            if (document.activeElement === edit) picker.focus({preventScroll: true});
+            edit.removeAttribute('href');
+            edit.removeAttribute('aria-label');
+        }
+        edit.hidden = !number;
         guide.hidden = !pinned;
         if (!pinned) return;
         const rect = pinned.getBoundingClientRect();
@@ -168,11 +282,12 @@ function reviewPage(dialog, stage, paper, frame) {
     // can get much taller on a phone, so a percentage of the page would drift.
     function remember() {
         track();
-        if (pinned) return () => pinned.getBoundingClientRect().top;
+        if (pinned && snapped) return () => pinned.getBoundingClientRect().top;
         if (!stage.scrollTop) return () => 0;
         if (stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 1) return () => doc.documentElement.scrollHeight;
         const y = stage.scrollTop / scale;
-        const block = blocks[picker.selectedIndex - 1] || doc.body;
+        const block = (pinned && !snapped ? blocks.findLast(node => node.getBoundingClientRect().top <= y + 1)
+            : blocks[picker.selectedIndex - 1]) || doc.body;
         const rect = block.getBoundingClientRect();
         const fraction = (y - rect.top) / Math.max(1, rect.height);
         return () => {
@@ -181,13 +296,35 @@ function reviewPage(dialog, stage, paper, frame) {
         };
     }
 
+    let pendingResize;
+    let restore;
     function resizePreview() {
         if (!stage.clientWidth) return;
-        const y = remember();
+        const y = restore && Math.abs(stage.scrollTop - top) < 2 ? restore : remember();
         const center = (stage.scrollLeft + stage.clientWidth / 2) / Math.max(1, paper.offsetWidth);
         const pan = paper.offsetWidth > stage.clientWidth;
         const width = Number(dialog.querySelector('[data-width][aria-pressed=true]').dataset.width);
+        const changed = Number(frame.width) !== width;
         frame.width = width;
+        // WebKit can retain the previous viewport until paint. Carry the
+        // original reading anchor through this pass instead of calculating
+        // a new fraction in a section that has already moved.
+        if (changed && doc.documentElement.clientWidth !== width) {
+            restore = y;
+            top = stage.scrollTop;
+            stage.setAttribute('aria-busy', 'true');
+            cancelAnimationFrame(pendingResize);
+            pendingResize = requestAnimationFrame(() => {
+                pendingResize = requestAnimationFrame(() => {
+                    pendingResize = null;
+                    resizePreview();
+                    stage.removeAttribute('aria-busy');
+                });
+            });
+            return;
+        }
+        if (pendingResize) return;
+        restore = null;
         frame.height = 760;
         const height = doc.documentElement.scrollHeight;
         frame.height = height;
@@ -212,15 +349,21 @@ function reviewPage(dialog, stage, paper, frame) {
         zoom('in').setAttribute('aria-disabled', String(scale >= 2));
     }
 
-    picker.addEventListener('change', () => {
-        pinned = blocks[picker.selectedIndex - 1];
-        stage.scrollLeft = 0;
-        stage.scrollTop = (pinned?.getBoundingClientRect().top || 0) * scale;
+    function selectSection(block, scroll) {
+        restore = null;
+        pinned = block;
+        snapped = scroll;
+        picker.selectedIndex = blocks.indexOf(block) + 1;
+        if (scroll) {
+            stage.scrollLeft = 0;
+            stage.scrollTop = (pinned?.getBoundingClientRect().top || 0) * scale;
+        }
         top = stage.scrollTop;
         highlight();
-    }, {signal});
+    }
+    picker.addEventListener('change', () => selectSection(blocks[picker.selectedIndex - 1], true), {signal});
     stage.addEventListener('scroll', track, {signal, passive: true});
-    for (const button of lens.querySelectorAll('button')) {
+    for (const button of lens.querySelectorAll('[data-zoom]')) {
         button.addEventListener('click', () => {
             if (button.getAttribute('aria-disabled') === 'true') return;
             const value = button.dataset.zoom;
@@ -234,19 +377,50 @@ function reviewPage(dialog, stage, paper, frame) {
         }, {signal});
     }
 
+    // Keep the preview itself inert. A tap on the scaled paper selects
+    // a section just like the picker, without following a visitor link.
+    let tap;
+    paper.addEventListener('pointerdown', event => {
+        tap = canSelect && event.isPrimary && event.button === 0
+            ? {id: event.pointerId, x: event.clientX, y: event.clientY} : null;
+    }, {signal});
+    paper.addEventListener('pointermove', event => {
+        if (tap && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) tap = null;
+    }, {signal});
+    paper.addEventListener('pointercancel', () => { tap = null; }, {signal});
+    paper.addEventListener('pointerup', event => {
+        if (event.pointerId !== tap?.id) return;
+        const moved = Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6;
+        tap = null;
+        if (moved) return;
+        const y = (event.clientY - paper.getBoundingClientRect().top) / scale;
+        const index = blocks.findIndex(block => {
+            const rect = block.getBoundingClientRect();
+            return y >= rect.top && y < rect.bottom;
+        });
+        if (index < 0 || !position(blocks[index])) return;
+        selectSection(blocks[index], false);
+    }, {signal});
+
     // Touch and keyboard scrolling stay native. A mouse can also drag the
     // magnified page across the viewport without hunting for its scrollbar.
     paper.addEventListener('pointerdown', event => {
-        if (event.pointerType !== 'mouse' || event.button || !stage.hasAttribute('data-pan')) return;
+        // Firefox can report an empty type for a primary pointing device.
+        // Leave identified touch and pen gestures to native scrolling.
+        if ((event.pointerType && event.pointerType !== 'mouse') || !event.isPrimary
+            || event.button || !stage.hasAttribute('data-pan')) return;
         drag = {x: event.clientX + stage.scrollLeft, y: event.clientY + stage.scrollTop};
         paper.setPointerCapture(event.pointerId);
         stage.focus({preventScroll: true});
     }, {signal});
-    paper.addEventListener('pointermove', event => {
+    function pan(event) {
         if (!drag || !paper.hasPointerCapture(event.pointerId)) return;
         stage.scrollLeft = drag.x - event.clientX;
         stage.scrollTop = drag.y - event.clientY;
-    }, {signal});
+    }
+    paper.addEventListener('pointermove', pan, {signal});
+    // Fast drags can end between two coalesced pointer moves.
+    paper.addEventListener('pointerup', pan, {signal});
     paper.addEventListener('lostpointercapture', () => { drag = undefined; }, {signal});
 
     const resizer = new ResizeObserver(resizePreview);
@@ -258,7 +432,13 @@ function reviewPage(dialog, stage, paper, frame) {
         dispose() {
             lifetime.abort();
             resizer.disconnect();
+            cancelAnimationFrame(pendingResize);
+            stage.removeAttribute('aria-busy');
             guide.remove();
+            hint.hidden = edit.hidden = true;
+            edit.removeAttribute('href');
+            edit.removeAttribute('aria-label');
+            stage.removeAttribute('data-pick');
             picker.replaceChildren();
             stage.removeAttribute('data-pan');
             lens.hidden = true;

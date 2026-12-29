@@ -87,6 +87,8 @@ $app->router()->post('/services/{id}/domains/{domainId}/sync', [App\Controllers\
 $app->router()->post('/services/{id}/domains/{domainId}/verify', [App\Controllers\CustomerController::class, 'verifyDomain']);
 $app->router()->post('/services/{id}/ssl/request', [App\Controllers\CustomerController::class, 'requestSsl']);
 $app->router()->post('/services/{id}/backups', [App\Controllers\CustomerController::class, 'createBackup']);
+$app->router()->get('/services/{id}/mailboxes/{mailboxId}/webmail', [App\Controllers\WebmailController::class, 'open']);
+$app->router()->post('/services/{id}/mailboxes/{mailboxId}/webmail', [App\Controllers\WebmailController::class, 'read']);
 $app->router()->post('/services/{id}/mailboxes', [App\Controllers\CustomerController::class, 'createMailbox']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/password', [App\Controllers\CustomerController::class, 'updateMailboxPassword']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/status', [App\Controllers\CustomerController::class, 'updateMailboxStatus']);

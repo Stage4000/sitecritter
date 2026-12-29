@@ -125,7 +125,12 @@
     font-variant-numeric: tabular-nums;
 }
 .dashboard-recent-picker :is(button, label):hover { background: var(--dash-surface); color: var(--dash-action); }
+/* Keep the native select's full option text from sizing the page in WebKit.
+   The position label carries the visible focus ring and remains full size. */
+.dashboard-recent-picker label { overflow: hidden; }
 .dashboard-recent-picker select {
+    min-width: 0;
+    max-width: 100%;
     position: absolute;
     inset: 0;
     width: 100%;

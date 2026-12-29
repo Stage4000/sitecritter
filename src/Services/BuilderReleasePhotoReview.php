@@ -130,6 +130,11 @@ final class BuilderReleasePhotoReview
         }
         $indices = [];
         foreach ($doc->getElementsByTagName('img') as $image) {
+            // A larger view reuses the same checked photo. It has no second
+            // editable slot and must not shift the number of the next photo.
+            if ($image->parentNode instanceof DOMElement && $image->parentNode->hasAttribute('data-gallery-view')) {
+                continue;
+            }
             $source = $image->getAttribute('src');
             $slot = false;
             $logo = false;

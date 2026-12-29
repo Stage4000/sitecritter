@@ -13,7 +13,8 @@ final class TransactionalEmailService
         private readonly string $fromAddress,
         private readonly string $fromName,
         private readonly string $logPath,
-        private readonly ?\Closure $mailSender = null
+        private readonly ?\Closure $mailSender = null,
+        private readonly ?NativeMailAdmission $nativeAdmission = null
     ) {
     }
 
@@ -32,7 +33,8 @@ final class TransactionalEmailService
             strtolower(trim((string) ($notificationsConfig['email_transport'] ?? 'log'))),
             trim((string) ($notificationsConfig['mail_from_address'] ?? 'no-reply@example.test')),
             trim((string) ($notificationsConfig['mail_from_name'] ?? 'Unified Hosting Platform')),
-            $storagePath . '/transactional-email.log'
+            $storagePath . '/transactional-email.log',
+            nativeAdmission: new NativeMailAdmission((array) ($notificationsConfig['outbound'] ?? []))
         );
     }
 
@@ -60,6 +62,11 @@ final class TransactionalEmailService
         };
     }
 
+    public function hasNativeSender(): bool
+    {
+        return $this->transport === 'mail' && $this->nativeAdmission?->configuredFor($this->fromAddress) === true;
+    }
+
     /**
      * @return array<mixed>
      */
@@ -75,6 +82,9 @@ final class TransactionalEmailService
             'From' => $this->formatFromHeader(),
         ];
 
+        if ($this->nativeAdmission?->allows($this->fromAddress) !== true) {
+            throw new NotificationTransportRefused(NotificationRefusalReason::SenderDnsUnavailable);
+        }
         if ($this->mailSender !== null) {
             $lines = [];
             foreach ($headers as $name => $value) {

@@ -547,6 +547,26 @@ For supported local images, open **Image focus** and choose the part of the
 photo to keep in view when a layout crops it. Click, drag, or use the arrow
 keys. Hold **Shift** for smaller steps. Reset to use the layout's default.
 
+### Choose how visitors see gallery photos
+
+Select **Gallery** and open **Visitor view** in the photo settings.
+**Fit whole photos in tiles** keeps the entire picture visible. There may
+be space along its edges. Switch it off to use your saved focus points again.
+
+**Let visitors enlarge photos** adds an expand button to each picture. A
+visitor can open the original, read the caption and press **Escape** to
+return. With the viewer loaded, they can also use the arrow keys, the
+previous and next buttons or a horizontal swipe. With scripts off, a browser
+with native popovers can open one picture at a time.
+
+Check the edges of each original before sharing. A crop changes the framing
+on the page. It does not remove anything from the file. To leave out private
+details, replace the original with a redacted copy before publishing.
+
+On the editing canvas, choosing a photo still selects it for editing. Save
+the draft and open the website preview to try the visitor controls on local
+photos. External photos stay hidden there.
+
 ## Preview a link before sharing it
 
 On a public page with checked publishing, open **Page setup** and choose

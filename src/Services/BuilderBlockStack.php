@@ -290,7 +290,7 @@ final class BuilderBlockStack
 
     /** Only fixed tokens are ever used to construct attributes or CSS selectors.
      * @param array<mixed> $raw
-     * @return array{layout:string,tone:string,spacing:string,space_top?:string,space_bottom?:string,animation?:'soft-fade'|'rise',illustrated?:true} */
+     * @return array{layout:string,tone:string,spacing:string,space_top?:string,space_bottom?:string,animation?:'soft-fade'|'rise',illustrated?:true,expand_photos?:true,fit_photos?:true} */
     public static function options(array $raw, ?string $type = null): array
     {
         $layout = self::optionString($raw['layout'] ?? null);
@@ -304,7 +304,10 @@ final class BuilderBlockStack
             ($type === null || $type === 'hero') && ($raw['illustrated'] ?? null) === true
             && in_array($raw['layout'] ?? null, ['hero-editorial-masthead', 'hero-document-cover', 'hero-consultation-title-rail'], true)
                 ? ['illustrated' => true] : []
-        );
+        ) + (($type === null || $type === 'gallery') ? array_filter([
+            'expand_photos' => ($raw['expand_photos'] ?? null) === true,
+            'fit_photos' => ($raw['fit_photos'] ?? null) === true,
+        ]) : []);
     }
 
     /** Namespaced fragments stay independent of headings, order and built-in page IDs. */

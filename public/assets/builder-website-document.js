@@ -57,6 +57,48 @@ export function websiteSnapshot(data) {
         return cover && file(cover.getAttribute('src'));
     }
 
+    // Some scriptless frames also block listeners installed by the parent.
+    // Rebuild only native photo controls for matching, bundled image pairs.
+    // Never enable an existing button or copy an action from the release.
+    function addPhotoControls(doc) {
+        function button(name, target, symbol) {
+            const node = doc.createElement('button');
+            node.type = 'button';
+            node.setAttribute('aria-label', name);
+            node.setAttribute('popovertarget', target);
+            const icon = doc.createElement('span');
+            icon.textContent = symbol;
+            node.append(icon);
+            return node;
+        }
+
+        for (const grid of doc.querySelectorAll('main [data-builder-block] .gallery-grid')) {
+            const tiles = grid.querySelectorAll(':scope > .gallery-card');
+            tiles.forEach((tile, index) => {
+                const trigger = tile.querySelector(':scope > button.gallery-zoom');
+                const id = trigger?.getAttribute('popovertarget');
+                if (!id || !/^gallery-[1-9]\d*-photo-[1-9]\d*$/.test(id)) return;
+                const image = tile.querySelector(':scope > img');
+                const panel = doc.getElementById(id);
+                const close = panel?.querySelector(':scope > .gallery-bar > button');
+                if (!image?.src.startsWith('blob:') || !close || !panel.matches('div[popover][data-gallery-view]')
+                    || panel.parentElement !== grid.parentElement
+                    || panel.querySelector(':scope > img')?.src !== image.src) return;
+                const open = button('Enlarge photo ' + (index + 1) + ' of ' + tiles.length, id, '↗');
+                open.className = 'gallery-zoom';
+                open.setAttribute('aria-haspopup', 'dialog');
+                if (tile.querySelector(':scope > .gallery-caption')?.id === id + '-caption') {
+                    open.setAttribute('aria-describedby', id + '-caption');
+                }
+                const dismiss = button('Close photo', id, '×');
+                dismiss.setAttribute('popovertargetaction', 'hide');
+                dismiss.autofocus = true;
+                close.replaceWith(dismiss);
+                trigger.replaceWith(open);
+            });
+        }
+    }
+
     function documentFor(page) {
         const doc = parse(page);
         if (!doc.querySelector('main')) throw new Error('Missing preview page');
@@ -94,6 +136,7 @@ export function websiteSnapshot(data) {
             if (input.type === 'hidden') input.remove();
             else input.inert = true;
         }
+        addPhotoControls(doc);
         const links = [];
         for (const anchor of doc.querySelectorAll('a')) {
             const target = destination(anchor.getAttribute('href'), page.path);
