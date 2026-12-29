@@ -1,7 +1,7 @@
 import {selectionOrder} from './builder-canvas-selection-order.js?v=1';
 import {selectionPreview} from './builder-canvas-selection-preview.js?v=1';
-import {pageBlocks} from './builder-canvas-page-blocks.js?v=2';
-import {savedSections} from './builder-canvas-saved-sections.js?v=1';
+import {pageBlocks} from './builder-canvas-page-blocks.js?v=3';
+import {savedSections} from './builder-canvas-saved-sections.js?v=2';
 
 export function connectBlockSelection(options) {
     const {dialog, library, signal} = options;

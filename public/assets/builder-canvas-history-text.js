@@ -1,3 +1,4 @@
+import {bodyPhrases, updateBody} from './builder-body-text.js?v=1';
 import {textFields} from './builder-canvas-find-text.js?v=4';
 import {sampleError} from './builder-canvas-sample-text.js?v=2';
 import {textGroupError} from './builder-canvas-text-limits.js?v=1';
@@ -19,6 +20,14 @@ function destinations(source, blocks) {
             if (typeof previous !== 'string' || previous === value) continue;
             // A label from an old action can misdescribe a different destination.
             if (parent.at(-1) === 'button' && (!current.url || current.url !== read(source).url)) continue;
+            if (path.length === 1 && path[0] === 'body' && current.body_marks) {
+                // Restoring words alone must never remove a destination or
+                // silently give an existing link a different label.
+                const linked = item => bodyPhrases(item).filter(part => part.href).map(part => [part.text, part.href]);
+                const candidate = {...current};
+                updateBody(candidate, value);
+                if (JSON.stringify(linked(current)) !== JSON.stringify(linked(candidate))) continue;
+            }
             changes.push({label, path, previous, value});
         }
         targets.set(index, changes);
@@ -127,7 +136,8 @@ export function historyText({panel, blocks, labels, problem, preview, apply, bac
         const candidate = picked.length ? structuredClone(blocks) : blocks;
         for (const {path, value} of picked) {
             const owner = path.slice(0, -1).reduce((node, key) => node[key], candidate[focus]);
-            owner[path.at(-1)] = value;
+            if (path.length === 1 && path[0] === 'body') updateBody(owner, value);
+            else owner[path.at(-1)] = value;
         }
         const issue = picked.length ? textGroupError(candidate[focus], focus) || problem(candidate) : '';
         const proposed = withEdits && picked.length > 0 && !issue;

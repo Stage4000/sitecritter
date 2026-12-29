@@ -1,12 +1,13 @@
 // This dialog is a handoff to the site's existing review. It never approves a
 // release or constructs a publication request. Only the form can save a draft.
-export function connectReleasePanel({form, dialog, saving, read, frame, prepare, select, signal, summarizeLinks, summarizeImages, starterText}) {
+export function connectReleasePanel({form, dialog, saving, read, frame, prepare, select, signal, summarizeLinks, summarizeImages, starterText, payload, textFields, pickMatch}) {
     const find = selector => dialog.querySelector(selector);
     const start = find('[data-canvas-publish]');
     const panel = find('[data-release-panel]');
     const close = find('[data-release-close]');
     const status = find('[data-release-state]');
     const note = find('[data-release-note]');
+    const longText = find('[data-release-long-text]');
     const omitted = find('[data-release-omitted]');
     const summary = omitted.querySelector('summary');
     const preview = find('[data-release-preview]');
@@ -61,6 +62,40 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
             : hidden ? 'Hidden from the site menu' : 'Shown in the site menu';
     }
 
+    // Highlight the first long word in ordinary block copy. Do not scan
+    // destinations, descriptions or incomplete repeaters as visible text.
+    // BuilderQualityPolicy still checks the entire saved site on the server.
+    function reviewWord() {
+        const blocks = JSON.parse(payload.value);
+        const limit = Number(longText.dataset.releaseLongText);
+        const encoder = new TextEncoder();
+        for (const field of textFields(blocks)) {
+            const block = blocks[field.index];
+            const [key] = field.path;
+            if (field.draft || (block.type === 'form' && !block.enabled)) continue;
+            if (!(field.path.length === 1 && ['heading', 'subheading', 'body', 'intro'].includes(key))
+                && !(block.type === 'features' && key === 'items')) continue;
+            if (block.type === 'pricing' && key === 'body'
+                && !block.plans?.some(plan => plan.heading?.trim() && plan.price?.trim())) continue;
+            // PHP splits on ASCII whitespace and counts cleaned UTF-8 bytes.
+            for (const match of field.value.matchAll(/[^ \t\r\n\f\v]+/gu)) {
+                if (match[0].length * 3 <= limit) continue;
+                const clean = match[0].replace(/[^\p{L}\p{N}_-]/gu, '');
+                if (encoder.encode(clean).length <= limit) continue;
+                return {field, start: match.index, end: match.index + match[0].length};
+            }
+        }
+        return null;
+    }
+
+    longText.addEventListener('click', () => {
+        if (!panel.open || longText.hidden) return;
+        const hit = reviewWord();
+        if (!hit) return blockSummary();
+        back();
+        pickMatch(hit.field.index, hit);
+    }, {signal});
+
     // Use the actual canvas positions. A block can be absent because it is
     // draft-only or because its required content is incomplete.
     function blockSummary() {
@@ -69,6 +104,10 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         summarizeLinks(doc);
         summarizeImages();
         starterText.refresh();
+        const hit = reviewWord();
+        longText.hidden = !hit;
+        if (hit) longText.querySelector('strong').textContent =
+            'Review block ' + (hit.field.index + 1) + ' · ' + hit.field.label;
         const skipped = [];
         blocks.forEach((block, index) => {
             if (!block.draft && (!doc || doc.querySelector('[data-canvas-block="' + index + '"]'))) return;
@@ -195,7 +234,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         update();
         let failed = false;
         try {
-            const {openWebsitePreview} = await import('./builder-website-preview.js?v=1612-composed');
+            const {openWebsitePreview} = await import('./builder-website-preview.js?v=body-links-1');
             if (websiteLoad !== operation || !panel.open || signal.aborted || base !== destination()) return;
             openWebsitePreview({
                 root: panel, trigger: website, base, signal,
