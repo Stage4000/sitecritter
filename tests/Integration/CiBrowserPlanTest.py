@@ -273,6 +273,14 @@ class BrowserPlanTest(unittest.TestCase):
         ):
             self.assertEqual(mod.FULL, mod.classify(entry(changed)))
 
+    def test_full_standard_builder_shards_have_a_bounded_extra_runtime_budget(self):
+        lane = (path.parents[1] / '.github/workflows/ci-run-lane.yml').read_text()
+        budgets = [line.strip() for line in lane.splitlines() if line.startswith('    timeout-minutes:')]
+        self.assertEqual([
+            "timeout-minutes: ${{ inputs.profile == 'standard' && inputs.browser_full_a && contains(fromJSON('[\"Browser Support 3\",\"Browser Appearance\"]'), inputs.lane) && 35 || 25 }}"
+        ], budgets)
+        self.assertEqual(mod.FULL, mod.classify(entry(b".github/workflows/ci-run-lane.yml")))
+
     def test_shared_and_unknown_files_fail_safe(self):
         for path in (b".github/workflows/lint.yml", b"src/Application.php", b"public/assets/app.css",
                      b"tests/bootstrap.php", b"migrations/100_new.sql", b"tests/Browser/StoreWorkflowTest.mjs",
