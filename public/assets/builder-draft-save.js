@@ -21,8 +21,10 @@
     const path = '/services/' + service + '/builder/pages/' + page;
     const metadataFields = ['title', 'slug', 'seo_title', 'seo_description'];
     const metadataControls = Object.fromEntries(metadataFields.map(field => [field, form.elements.namedItem(field)]));
-    const validMetadata = value => value && metadataFields.every(field => typeof value[field] === 'string' && value[field].length <= 262144)
-        && value.title !== '' && value.seo_title !== '' && /^\/[a-z0-9/-]*$/.test(value.slug);
+    const validMetadata = (value, sent) => value && metadataFields.every(field => typeof value[field] === 'string' && value[field].length <= 262144)
+        && value.title !== '' && /^\/[a-z0-9/-]*$/.test(value.slug)
+        && (value.seo_title !== '' ? !Object.hasOwn(value, 'inherits_site_title')
+            : value.inherits_site_title === true && sent.get('seo_title_default') === 'site' && sent.get('seo_title')?.trim() === '');
     const validRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value);
     if (!/^[1-9][0-9]{0,18}$/.test(service) || !/^[1-9][0-9]{0,18}$/.test(page)
         || form.getAttribute('action') !== path || recovery?.getAttribute('href') !== path
@@ -344,7 +346,7 @@
             const receipt = result.receipt;
             if (response.status === 200 && result.ok === true && receipt?.service_id === service && receipt.page_id === page
                 && receipt.previous_revision === operation.revision && validRevision(receipt.revision)
-                && BigInt(receipt.revision) > BigInt(operation.revision) && validMetadata(receipt.metadata)) {
+                && BigInt(receipt.revision) > BigInt(operation.revision) && validMetadata(receipt.metadata, body)) {
                 const normalized = new Set(metadataFields);
                 if (Object.hasOwn(receipt.metadata, 'share_card')) {
                     if (!['', 'text'].includes(receipt.metadata.share_card)) throw new Error('Invalid preview preference');

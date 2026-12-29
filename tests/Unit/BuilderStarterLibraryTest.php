@@ -11,6 +11,62 @@ require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderStarterSchema.php';
 
 return [
+    'only unmodified bundled starters preview their authored sections and local navigation' => static function (): void {
+        $fixture = new BuilderSocialLinksFixture();
+        try {
+            $app = $fixture->application();
+            BuilderStarterSchema::prepare($app->db()->pdo());
+            BuilderStarterLibrary::install($app);
+            $choices = array_column($app->templates()->activeTemplates(), null, 'name');
+            foreach (BuilderStarterLibrary::definitions() as $definition) {
+                $id = (int) $choices[$definition['name']]['id'];
+                $template = $app->templates()->templateWithPages($id);
+                $sample = $template;
+                $targets = ['/templates/' . $id . '/preview', '#contact'];
+                foreach ($template['pages'] as $page) {
+                    $targets[] = '/templates/' . $id . '/preview?page=' . $page['id'];
+                }
+                foreach ($template['pages'] as $page) {
+                    $html = $app->builder()->templatePreview($template, (int) $page['id']);
+                    test_assert_true(str_contains($html, 'Fictional sample content.'));
+                    test_assert_true(!str_contains($html, '<form ') && !str_contains($html, '<script'));
+                    $dom = new DOMDocument();
+                    $dom->loadHTML('<meta charset="utf-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+                    $xpath = new DOMXPath($dom);
+                    $sections = $page['content']['sections'];
+                    $rendered = $xpath->query('//main//*[@data-builder-block]');
+                    test_assert_same(count($sections), $rendered->length);
+                    foreach ($sections as $index => $section) {
+                        $element = $rendered->item($index);
+                        test_assert_same($section['style']['layout'], $element->getAttribute('data-layout'));
+                        test_assert_true(str_contains($element->textContent, $section['heading']));
+                    }
+                    foreach ($xpath->query('//a[@href]') as $link) {
+                        test_assert_true(in_array($link->getAttribute('href'), $targets, true));
+                    }
+                }
+                test_assert_same($sample, $template);
+                $changed = $template;
+                $changed['theme']['accent'] = '#010101';
+                test_assert_true(str_contains($app->builder()->templatePreview($changed, (int) $template['pages'][0]['id']),
+                    'class="template-demo template-demo--'));
+                $changed = $template;
+                $changed['pages'][2]['seo_title'] = 'PRIVATE_SEARCH_CANARY';
+                $preview = $app->builder()->templatePreview($changed, (int) $template['pages'][2]['id']);
+                test_assert_true(str_contains($preview, 'class="template-demo template-demo--'));
+                test_assert_true(!str_contains($preview, 'PRIVATE_SEARCH_CANARY'));
+                $template['pages'][1]['content']['sections'][0]['body'] = 'PRIVATE_EDIT_CANARY';
+                $template['pages'][1]['content']['sections'][0]['button']['url'] = 'https://outside.example.invalid/private';
+                foreach ($template['pages'] as $page) {
+                    $html = $app->builder()->templatePreview($template, (int) $page['id']);
+                    test_assert_true(str_contains($html, 'class="template-demo template-demo--'));
+                    test_assert_true(!str_contains($html, 'PRIVATE_EDIT_CANARY') && !str_contains($html, 'outside.example.invalid'));
+                }
+            }
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'illustrations require explicit opt-in for a matching hero' => static function (): void {
         $style = ['layout' => 'hero-document-cover'];
         test_assert_true(!isset(BuilderBlockStack::options($style, 'hero')['illustrated']));
@@ -29,9 +85,9 @@ return [
             BuilderStarterLibrary::install($app);
             $website = $app->builder()->websiteForCustomerService(1, 10)['website'];
             $choices = array_column($website['available_templates'], null, 'name');
-            test_assert_count(19, $choices);
+            test_assert_count(21, $choices);
             $layouts = [];
-            foreach (['Listening Room', 'Pottery Workshop', 'Seasonal Florist'] as $name) {
+            foreach (['Listening Room', 'Pottery Workshop', 'Seasonal Florist', 'Architecture Photography', 'Bread and Pastry School'] as $name) {
                 $choice = $choices[$name];
                 test_assert_count(3, $choice['page_options']);
                 $template = $app->templates()->templateWithPages((int) $choice['id']);
@@ -46,14 +102,17 @@ return [
                     }
                     foreach ($sections as $section) {
                         foreach (array_merge([$section], $section['items'] ?? []) as $item) {
-                            if (!empty($item['button']['label'])) {
+                            if (($item['button']['url'] ?? '') === '#contact') {
+                                test_assert_count(1, array_filter($sections, static fn (array $s): bool =>
+                                    $s['type'] === 'form' && $s['enabled']));
+                            } elseif (!empty($item['button']['label'])) {
                                 test_assert_true(in_array($item['button']['url'], $slugs, true));
                             }
                         }
                     }
                 }
             }
-            test_assert_count(3, array_unique($layouts));
+            test_assert_count(5, array_unique($layouts));
         } finally {
             $fixture->cleanup();
         }
@@ -113,7 +172,11 @@ return [
             $pages = $read('website_pages');
             $original = $read('template_pages');
             BuilderStarterLibrary::install($app);
-            test_assert_count(18, $app->templates()->activeTemplates());
+            test_assert_count(20, $app->templates()->activeTemplates());
+            $choices = $app->templates()->homepageChoices();
+            test_assert_count(20, $choices);
+            test_assert_true(!in_array($existing, array_column($choices, 'template_id'), true));
+            test_assert_true(!str_contains(json_encode($choices, JSON_THROW_ON_ERROR), 'Studio edit'));
             test_assert_same($original, array_slice($read('template_pages'), 0, count($original)));
             $snapshot = array_map($read, ['templates', 'template_pages', 'audit_logs']);
             BuilderStarterLibrary::install($app);

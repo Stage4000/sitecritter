@@ -77,7 +77,6 @@ final class ProducerMarketEditions
 [data-builder-block][data-layout="section-content-farm-store-season-preview-reading-folio"] :is(.builder-reading-before,.builder-reading-after)>p{margin:.15rem 0 .63rem}
 [data-builder-block][data-layout="section-facts-maker-fair-end-of-day-note-rule"] .builder-fact-list.row{gap:.6rem;border-block:4px double var(--mk-ink);padding-block:.62rem}
 [data-builder-block][data-layout="section-facts-maker-fair-end-of-day-note-rule"] .builder-fact-list>li:first-child{border-inline-start:.36rem solid var(--mk-ink);background:var(--mk-quiet)}
-[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list>.builder-entry:nth-child(even){border-inline-start:.36rem solid var(--mk-ink)}
 [data-builder-block][data-layout="section-features-farmbox-texture-handling-side-tabs"] .feature-list.row{gap:.6rem;border-inline-start:4px solid var(--mk-ink);padding-inline-start:.65rem}
 [data-builder-block][data-layout="section-features-farmbox-texture-handling-side-tabs"] .feature-list>li{border-block-end:1px solid var(--mk-ink)}
 @container producer-market (min-width:48em){
@@ -122,12 +121,29 @@ final class ProducerMarketEditions
 [data-builder-block][data-layout="section-facts-maker-fair-end-of-day-note-rule"] .builder-fact-list>li:nth-child(2){grid-column:6/12}
 [data-builder-block][data-layout="section-facts-maker-fair-end-of-day-note-rule"] .builder-fact-list>li:nth-child(3){grid-column:7/-1}
 [data-builder-block][data-layout="section-facts-maker-fair-end-of-day-note-rule"] .builder-fact-list>li:nth-child(n+4){grid-column:1/-1}
-[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list>.builder-entry:first-child:has(>.builder-entry-image){grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:1rem;align-items:center}
-[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list>.builder-entry:nth-child(even){width:76%;margin-inline-start:auto}
-[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list>.builder-entry:nth-child(even) .builder-entry-copy{grid-template-columns:minmax(0,7fr) minmax(0,4fr);align-items:center}
-[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list>.builder-entry:nth-child(even) h3{grid-column:1/-1}
 [data-builder-block][data-layout="section-features-farmbox-texture-handling-side-tabs"] .feature-list>li{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.8rem;align-items:baseline;border-block-end:0}
 [data-builder-block][data-layout="section-features-farmbox-texture-handling-side-tabs"] .feature-list>li:nth-child(2n){background:var(--mk-quiet);margin-inline-end:13%}
+}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"][data-tone="tint"]{--mk-ground:#f6eee3;--mk-base:#fffaf3;--mk-text:#3e241d;--mk-ink:#964629;--mk-quiet:#ecdcce}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] h2{max-width:23ch;text-wrap:balance;margin-block-end:clamp(1.35rem,4cqi,3rem)}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list.row{gap:clamp(1rem,2.6cqi,1.75rem)}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list.row>.builder-entry{padding:0;gap:0;border:none;background:var(--mk-base);border-radius:.85rem;align-items:stretch}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry .builder-entry-image{height:100%;min-height:0;max-height:26rem;aspect-ratio:4/3;object-fit:cover;padding:0;border:none;border-radius:.85rem .85rem 0 0}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry .builder-entry-copy{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:1rem;padding:clamp(1.25rem,4.2cqi,3.5rem)}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry .builder-entry-copy h3{font-size:clamp(1.45rem,3.6cqi,2.55rem);line-height:1.1;letter-spacing:-.035em;text-wrap:balance}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry .content-copy{font-size:var(--sc-text-body-size,clamp(1rem,1.55cqi,1.16rem));line-height:1.65}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry a.builder-entry-action{justify-content:center;padding:.8rem 1.2rem;line-height:1.4;border:1px solid var(--mk-text);border-radius:.42rem;background:var(--mk-text);color:var(--mk-base);font-weight:700;text-align:center}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry a.builder-entry-action:hover{color:var(--mk-text);background:var(--mk-quiet)}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list.row>.builder-entry:nth-child(even){border-inline-start:.35rem solid var(--mk-ink)}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list.row>.builder-entry:nth-child(even) a.builder-entry-action{color:var(--mk-text);background:transparent}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list.row>.builder-entry:nth-child(even) a.builder-entry-action:hover{background:var(--mk-quiet)}
+@container producer-market (min-width:48em){
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list>.builder-entry:has(>.builder-entry-image){grid-template-columns:minmax(0,6fr) minmax(0,5fr)}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry .builder-entry-image{border-radius:.85rem 0 0 .85rem;max-height:none}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list.row>.builder-entry:nth-child(even){width:82%;margin-inline-start:auto}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-structured-list>.builder-entry:nth-child(even):not(:has(>.builder-entry-image)) .builder-entry-copy{grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:center;gap:.8rem 2rem}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry:nth-child(even) h3{grid-column:1/-1}
+[data-builder-block][data-layout="section-cards-market-kitchen-order-two-level-plates"] .builder-entry:nth-child(even) a.builder-entry-action{justify-self:end}
 }
 CSS;
     }

@@ -115,6 +115,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         await retry.waitFor();
         assert.equal(await use.count(), 0);
         assert.equal(await dialog.locator('[data-edit-preview][href]').count(), 0);
+        assert.equal(await dialog.locator('[data-review-set][href]').count(), 0);
         assert.equal(await dialog.locator('iframe').count(), 0);
         await retry.press('Enter');
         const frame = dialog.frameLocator('iframe:visible');

@@ -25,7 +25,7 @@ function paint(canvas, image) {
     context.drawImage(image, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
 }
 
-export function openShareCard({form, dialog, signal, opener, template, previewDocument, fallback, commit}) {
+export function openShareCard({form, dialog, signal, opener, template, previewDocument, fallback, fallbackTitle, commit}) {
     const doc = previewDocument();
     const photos = pictures(doc, form.dataset.serviceId);
     const modal = template.content.firstElementChild.cloneNode(true);
@@ -233,9 +233,10 @@ export function openShareCard({form, dialog, signal, opener, template, previewDo
         layout = button.dataset.shareLayout;
         preview();
     });
-    title.placeholder = field('title').trim() || 'Untitled page';
+    const pageTitle = field('title').trim() || 'Untitled page';
+    title.placeholder = fallbackTitle || pageTitle;
     description.placeholder = fallback || 'What can a visitor do on this page?';
-    find('page').textContent = title.placeholder;
+    find('page').textContent = pageTitle;
     find('path').textContent = field('slug').trim();
     find('intro').hidden = !intro || [...intro].length > 500;
     find('intro').addEventListener('click', () => {

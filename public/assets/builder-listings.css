@@ -1,0 +1,105 @@
+/* Search appearance uses the available workspace width beside the site rail. */
+.site-builder-overview .builder-listings {
+    container-type: inline-size;
+    min-width: 0;
+    border: 1px solid var(--dash-edge);
+    background: var(--dash-surface);
+    border-radius: 1rem;
+    color: var(--dash-ink);
+    margin-block-end: 1rem;
+    overflow-wrap: anywhere;
+}
+.builder-listings [hidden] { display: none !important; }
+.builder-listings summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    list-style: none;
+    gap: .5rem;
+    padding: 1rem min(4%, 1.25rem);
+    font-size: 1.06rem;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: inherit;
+}
+.builder-listings summary::-webkit-details-marker { display: none; }
+.builder-listings summary small { color: var(--dash-muted); font-size: .875rem; font-weight: 500; }
+.builder-listings summary svg { color: var(--dash-action); flex: none; }
+.builder-listings .listing-chevron { margin-inline-start: auto; }
+.builder-listings[open] .listing-chevron { transform: rotate(180deg); }
+#builder-search-listings {
+    padding: .4rem min(4%, 1.25rem) .25rem;
+    scroll-margin-block-start: 7rem;
+}
+.builder-listings header,
+.builder-listings .listing-tools,
+.builder-listings .listing-empty,
+.builder-listings [role="group"],
+.builder-listings .listing-source div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    align-items: center;
+}
+.builder-listings header { gap: 1rem; justify-content: space-between; }
+.builder-listings header > div { flex: 1 1 24rem; max-width: 65ch; }
+.builder-listings :is(h2, h3) { color: inherit; margin: 0 0 .35rem; font-weight: 700; }
+.builder-listings h2 { font-size: 1.25rem; letter-spacing: -.02em; }
+.builder-listings h3 { font-size: 1rem; }
+.builder-listings p { margin: 0; color: var(--dash-muted); font-size: .9375rem; line-height: 1.5; }
+.builder-listings .listing-tools { margin-top: 1rem; gap: .75rem; }
+.builder-listings label { flex: 1 1 11rem; min-width: 0; margin: 0; }
+.builder-listings :is(input, button, a) {
+    min-height: 44px;
+    max-width: 100%;
+    border-radius: .65rem;
+    border: 1px solid var(--dash-edge);
+    background: var(--dash-surface);
+    color: var(--dash-ink);
+    padding: .6rem .75rem;
+    font-size: .9rem;
+    font-weight: 650;
+    line-height: 1.45;
+}
+.site-builder-overview .builder-listings :is(a, button) {
+    text-decoration: none;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: .4rem;
+}
+.builder-listings input { width: 100%; font-size: 1rem; font-weight: 400; }
+.builder-listings button span { font-variant-numeric: tabular-nums; }
+.builder-listings button[aria-pressed="true"] { background: var(--dash-action); color: var(--dash-on-action); }
+.builder-listings li > a svg { flex: none; }
+.builder-listings :is(a, button):hover { border-color: currentColor; }
+.builder-listings :is(a, button, input, summary):focus-visible { outline: 3px solid var(--dash-action); outline-offset: 2px; }
+.builder-listings ul { list-style: none; margin: 1rem 0 0; padding: 0; }
+.builder-listings li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: .7rem;
+    padding: 1.15rem 0;
+    border-top: 1px solid var(--dash-edge);
+}
+.builder-listings .listing-source span {
+    padding: .15rem .5rem;
+    font-size: .8125rem;
+    border-radius: .45rem;
+    background: var(--dash-subtle);
+}
+.builder-listings [data-listing-duplicate], .builder-listings [data-listing-missing] { font-weight: 700; }
+.builder-listings .listing-snippet { border-inline-start: 3px solid var(--dash-edge); padding-inline-start: .875rem; }
+.builder-listings [data-listing-path] { display: block; color: var(--dash-muted); font-size: .875rem; }
+.builder-listings [data-listing-title] { display: block; margin: .1rem 0; font-size: 1.08rem; font-weight: 650; }
+.builder-listings [data-listing-description] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+}
+.builder-listings .listing-empty { justify-content: center; padding: 1rem 0; }
+@container (min-width: 43rem) {
+    .builder-listings li { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 9.25rem); gap: 1.2rem; }
+}

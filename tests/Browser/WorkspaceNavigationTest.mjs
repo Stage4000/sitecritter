@@ -58,11 +58,17 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (['/assets/media-batch-upload.js', '/assets/media-photo-queue.js', '/assets/builder-canvas-media-source.js',
             '/assets/media-photo-queue.css', '/assets/builder-release-address.js', '/assets/builder-release-choices.js',
             '/assets/builder-design-picker.js', '/assets/design-comparison.js',
+            '/assets/builder-page-copy.css', '/assets/builder-page-copy.js', '/assets/builder-page-address.js',
             '/assets/design-comparison.css', '/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
             return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         }
         if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|forms-inbox-tools|forms-inbox-reader|media-picker|builder-starter-reset|statistics-filters)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
+        if (req.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-listing-editor.js',
+            '/assets/builder-listings.css', '/assets/builder-listings.js', '/assets/builder-site-examples.css'].includes(url.pathname)) {
+            return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
         if (url.pathname === '/assets/member-downloads.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/member-downloads.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/paid-access-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/paid-access-workspace.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/media-library.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-library.css',import.meta.url),'utf8')});

@@ -3,8 +3,8 @@
 $pageChooser = ($mode ?? null) === 'create';
 $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementReview::version($website);
 ?>
-<link rel="stylesheet" href="/assets/builder-starters.css?v=page-preview-2">
-<script src="/assets/builder-starters.js?v=page-preview-2" defer></script>
+<link rel="stylesheet" href="/assets/builder-starters.css?v=complete-sites-1">
+<script src="/assets/builder-starters.js?v=confirm-3" defer></script>
 <details class="starter-gallery mb-4" data-starter-gallery<?= !$pageChooser && !$website['pages'] ? ' open' : '' ?>>
     <summary id="builder-starters">
         <?php if ($pageChooser): ?>
@@ -44,7 +44,7 @@ $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementRevi
         <div class="starter-results" id="starter-results">
             <?php foreach ($website['available_templates'] as $starter): ?>
                 <?php $templatePageOptions = array_values((array) ($starter['page_options'] ?? [])); ?>
-                <article class="starter-design" aria-labelledby="starter-title-<?= (int) $starter['id'] ?>">
+                <article class="starter-design" id="starter-set-<?= (int) $starter['id'] ?>" tabindex="-1" aria-labelledby="starter-title-<?= (int) $starter['id'] ?>">
                     <div class="starter-cover">
                         <?php require __DIR__ . '/builder-starter-art.php'; ?>
                         <?php if ($templatePageOptions !== []): ?>
@@ -106,9 +106,9 @@ $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementRevi
                                     </p>
                                     <label>
                                         <input type="checkbox" name="confirm_replace" value="1" required aria-describedby="starter-effect-<?= (int) $starter['id'] ?>">
-                                        Replace all pages and the theme with <?= e($starter['name']) ?>
+                                        <?= $website['pages'] ? 'Replace all pages and the theme with' : 'Create the draft pages and use the theme from' ?> <?= e($starter['name']) ?>
                                     </label>
-                                    <button class="btn btn-outline-danger" type="submit">Apply Site Template</button>
+                                    <button class="btn <?= $website['pages'] ? 'btn-outline-danger' : 'btn-primary' ?>" type="submit">Apply Site Template</button>
                                 </form>
                             </details>
                             <?php endif; ?>
