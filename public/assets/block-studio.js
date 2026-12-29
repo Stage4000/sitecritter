@@ -75,6 +75,8 @@
     if (!Array.isArray(stack)) return;
     stack = stack.filter(item => item && allowed.includes(item.type));
     const removedBlocks = [];
+    const removalLimit = 30;
+    const withRemovals = added => removedBlocks.concat(added).slice(-removalLimit);
     let reorderTarget = null;
     let dragFrom = null;
     let paletteButton = null;
@@ -1225,7 +1227,7 @@
         copy.disabled = block.type === 'form' || stack.length >= blockLimit;
         const remove = button('Remove', () => {
             removedBlocks.push({block: stack.splice(index, 1)[0], index});
-            if (removedBlocks.length > 30) removedBlocks.shift();
+            if (removedBlocks.length > removalLimit) removedBlocks.shift();
             activeBlock = stack[Math.min(index, stack.length - 1)] || null;
             sync(); draw();
             if (stack.length) focusCard(Math.min(index, stack.length - 1));
@@ -2084,7 +2086,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=gallery-61'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=organize-review-1'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -2111,9 +2113,9 @@
                     move, restoreHistory,
                     recovery: {
                         names,
-                        problem(next) {
+                        problem(next, removed = []) {
                             const previous = history[historyIndex];
-                            const bytes = JSON.stringify({stack: next, removedBlocks}).length * 2;
+                            const bytes = JSON.stringify({stack: next, removedBlocks: withRemovals(removed)}).length * 2;
                             if (!previous || previous.value !== blockState() || previous.bytes + bytes > historyByteLimit) {
                                 return 'This change is too large to undo safely. Try a smaller change.';
                             }
@@ -2131,8 +2133,9 @@
                             }
                             return '';
                         },
-                        apply(next, focus) {
+                        apply(next, focus, removed = []) {
                             sectionGeneration++;
+                            if (removed.length) removedBlocks.splice(0, removedBlocks.length, ...withRemovals(removed));
                             stack = next;
                             activeBlock = stack[focus];
                             sync();

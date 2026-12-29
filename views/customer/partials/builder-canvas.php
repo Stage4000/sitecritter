@@ -7,9 +7,9 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=7">
     <link rel="stylesheet" href="/assets/builder-share-card.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-layers.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=4">
     <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=2">
     <?php if ($canvasHasHistory): ?>
@@ -230,7 +230,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                         <input type="search" data-layer-search placeholder="Search headings or text" maxlength="120" autocomplete="off">
                     </label>
                     <div class="visual-layer-bar">
-                        <p data-layer-count role="status"></p>
+                        <p data-layer-count id="visual-layer-count" role="status"></p>
                         <div role="group" aria-label="Layer view">
                             <button type="button" data-layer-view="visual" aria-pressed="true" title="Block previews" aria-label="Block previews">
                                 <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -245,6 +245,10 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                             </button>
                         </div>
                     </div>
+                    <button type="button" class="studio-button" data-organize-matches hidden aria-haspopup="dialog"
+                            aria-describedby="visual-layer-count" aria-keyshortcuts="Control+Enter Meta+Enter">
+                        Organize matches
+                    </button>
                     <p data-layer-help id="visual-layer-help">Drag to reorder or press Alt + ↑ or ↓.</p>
                     <ol data-layer-list></ol>
                     <p class="visually-hidden" role="status" data-layer-feedback></p>

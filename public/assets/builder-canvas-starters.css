@@ -84,6 +84,28 @@
 }
 .canvas-starters :is(header,footer) { padding: .9rem var(--inset); }
 .canvas-starters header { padding-bottom: .7rem; }
+.canvas-starters .starter-identity {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: .85rem;
+    align-items: center;
+}
+.canvas-starters .starter-identity h2 { min-width: 0; }
+.canvas-starters .starter-identity .starter-select {
+    width: min(20rem, 45%);
+    font-size: .9rem;
+    background-color: var(--studio-wash);
+}
+@container page-gallery (max-width: 38rem) {
+    .canvas-starters .starter-identity { display: grid; grid-template-columns: minmax(0,1fr); gap: .25rem; }
+    .canvas-starters .starter-identity:has([data-starter-related]:not([hidden])) h2 {
+        font-size: .84rem;
+        letter-spacing: normal;
+        color: var(--studio-muted);
+    }
+    .canvas-starters .starter-identity .starter-select { width: 100%; }
+}
 .canvas-starters h2 {
     font-size: 1.38rem;
     line-height: 1.28;
@@ -291,6 +313,9 @@
 }
 
 .canvas-starters .starter-select {
+    /* WebKit otherwise contributes the longest option to the dialog's scroll
+       width, even when the native control already fits the column. */
+    contain: layout;
     max-width: 100%;
     min-width: 0;
     min-height: 44px;

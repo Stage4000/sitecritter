@@ -1,5 +1,5 @@
 import {createCanvasLibrary} from './builder-canvas-library.js?v=4';
-import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=2';
+import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=3';
 import {findMatches, textFields} from './builder-canvas-find-text.js?v=4';
 import {layerPreviews} from './builder-canvas-layer-preview.js?v=1';
 
@@ -129,7 +129,7 @@ function createPages({dialog, form, signal, beforeOpen, setup, read}) {
         if (!opener || peek) return;
         failure.hidden = true;
         try {
-            const {peekPages} = await import('./builder-canvas-page-peek.js?v=1');
+            const {peekPages} = await import('./builder-canvas-page-peek.js?v=2');
             if (signal.aborted || drawer.hidden || peek || opener.closest('li').hidden) return;
             const pages = [...list.querySelectorAll('li:not([hidden]) [data-peek-page]')];
             peek = peekPages({dialog, form, pages, opener, signal, closed() { peek = null; }});
@@ -162,6 +162,8 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     const layers = find('.visual-layers');
     const list = find('[data-layer-list]');
     const search = find('[data-layer-search]');
+    const organizeMatches = find('[data-organize-matches]');
+    let layerMatches;
     const views = layers.querySelectorAll('[data-layer-view]');
     const previews = layerPreviews({list, stage: find('[data-canvas-preview]'), previewDocument});
     let visual = true;
@@ -240,6 +242,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
                 matches.set(hit.field.index, hit);
             }
         }
+        const positions = [];
         const movable = !query && blocks.length > 1;
         find('[data-layer-help]').hidden = !movable;
         list.replaceChildren();
@@ -247,6 +250,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
             const direct = labels[position].toLowerCase().includes(query.toLowerCase());
             const hit = matches.get(position);
             if (!direct && !hit) return;
+            positions.push(position);
             const row = document.createElement('li');
             const button = document.createElement('button');
             button.type = 'button';
@@ -276,6 +280,12 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
             row.append(button);
             list.append(row);
         });
+        if (organizeMatches) {
+            // Use the exact displayed positions, including drafts and nested
+            // text matches. Repeated words in one block still select it once.
+            layerMatches = query && positions.length ? {query, positions, snapshot: payload.value} : null;
+            organizeMatches.hidden = !layerMatches;
+        }
         if (visual) previews.show();
         else previews.clear();
         find('[data-layer-count]').textContent = list.children.length
@@ -288,6 +298,7 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
         dragFrom = null;
         previews.clear();
         layers.hidden = true;
+        layerMatches = null;
         list.replaceChildren();
         toggle.setAttribute('aria-expanded', 'false');
         toggle.focus();
@@ -384,7 +395,10 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     search.addEventListener('keydown', event => {
         if (event.isComposing) return;
         if (event.key === 'Enter' || event.key === 'ArrowDown') event.preventDefault();
-        if (event.key === 'Enter') list.querySelector('button')?.click();
+        if (event.key === 'Enter') {
+            if ((event.ctrlKey || event.metaKey) && layerMatches) organizeMatches.click();
+            else list.querySelector('button')?.click();
+        }
         if (event.key === 'ArrowDown') list.querySelector('button')?.focus();
     });
     find('[data-canvas-close-layers]').addEventListener('click', hideLayers);
@@ -408,6 +422,16 @@ export function createCanvasTools({dialog, form, library, read, pick, reorder, i
     find('[data-blank-add]').addEventListener('click', () => openLibrary());
     return {
         hide, openLibrary,
+        matchingLayers() {
+            if (layers.hidden || !layerMatches) return [];
+            if (layerMatches.snapshot !== payload.value || layerMatches.query !== search.value.trim()) {
+                layerRows();
+                find('[data-layer-feedback]').textContent = 'The results changed. Review the list before organizing.';
+                search.focus();
+                return [];
+            }
+            return layerMatches.positions;
+        },
         update() {
             if (!layers.hidden) layerRows();
             if (!tray.hidden) targets(read().labels);
