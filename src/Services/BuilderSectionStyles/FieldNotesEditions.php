@@ -24,8 +24,6 @@ final class FieldNotesEditions
 [data-builder-block]:is([data-layout="section-content-restoration-condition-field-file"],[data-layout="section-content-maker-materials-captioned-register"]) .builder-block-copy>.content-copy p{margin:0 0 1.1rem}
 [data-builder-block][data-layout="section-content-restoration-condition-field-file"] .builder-block-copy{border-block:3px double var(--fn-line)}
 [data-builder-block][data-layout="section-content-restoration-condition-field-file"] h2{border-block-end:1px solid var(--fn-line);padding-block-end:.65rem;margin:0}
-[data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy{border-inline-end:.45rem solid var(--fn-line)}
-[data-builder-block][data-layout="section-content-maker-materials-captioned-register"] h2{margin:0;color:var(--fn-invert);background:var(--fn-ink);padding:clamp(9px,2.3cqi,24px)}
 [data-builder-block]:is([data-layout="section-testimonials-installation-principle-margin-citations"],[data-layout="section-testimonials-repair-principle-commonplace"]) .builder-structured-list.row{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0;padding:0}
 [data-builder-block]:is([data-layout="section-testimonials-installation-principle-margin-citations"],[data-layout="section-testimonials-repair-principle-commonplace"]) .builder-structured-list>.builder-entry{display:grid;gap:clamp(.75rem,2cqi,1.5rem);min-width:0;width:auto;max-width:none;margin:0;padding:clamp(12px,3cqi,30px);border:0;border-radius:0;box-shadow:none;background:var(--fn-panel);color:inherit}
 [data-builder-block]:is([data-layout="section-testimonials-installation-principle-margin-citations"],[data-layout="section-testimonials-repair-principle-commonplace"]) .builder-entry-image{max-width:100%;width:100%;height:auto;aspect-ratio:auto;object-fit:contain;border-radius:0}
@@ -77,9 +75,6 @@ final class FieldNotesEditions
 @container field-notes (min-width:46em){
  [data-builder-block][data-layout="section-content-restoration-condition-field-file"] .builder-block-copy:has(>.hero-image){grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start}
  [data-builder-block][data-layout="section-content-restoration-condition-field-file"] h2,[data-builder-block][data-layout="section-content-maker-materials-captioned-register"] h2{grid-column:1/-1}
- [data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy:has(>.hero-image){grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:start}
- [data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy:has(>.hero-image)>.hero-image{grid-area:2/2}
- [data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy:has(>.hero-image)>.content-copy{grid-area:2/1}
  [data-builder-block][data-layout="section-testimonials-installation-principle-margin-citations"] .builder-structured-list>.builder-entry:not(:has(>.builder-entry-image)){grid-template-columns:minmax(0,7fr) minmax(0,3fr);align-items:start}
  [data-builder-block][data-layout="section-testimonials-repair-principle-commonplace"] .builder-structured-list.row,[data-builder-block][data-layout="section-faq-restricted-access-appointment-tabs"] .builder-faq-entries.row,[data-builder-block][data-layout="section-cards-training-offer-class-board"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
  [data-builder-block][data-layout="section-testimonials-repair-principle-commonplace"] .builder-structured-list>.builder-entry:nth-child(2n){border-inline-end:1px solid var(--fn-line)}
@@ -101,6 +96,18 @@ final class FieldNotesEditions
  [data-builder-block][data-layout="section-facts-service-van-arrival-signals"] .builder-fact-list>li::before{grid-column:1;grid-row:1/3;margin:0;align-self:start}
  [data-builder-block][data-layout="section-facts-service-van-arrival-signals"] .builder-fact-list>li :is(strong,span){grid-column:2}
  [data-builder-block][data-layout="section-facts-service-van-arrival-signals"] .builder-fact-list>li+li{border-inline-start:0}
+}
+/* The photograph and its caption share a single frame. Keep the entire image visible. */
+[data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy{gap:1.15rem;padding:0;background:transparent}
+[data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy h2{margin:0;color:inherit;font-size:var(--sc-text-heading-size,clamp(1.6rem,4.5cqi,3.45rem));max-width:21ch;text-wrap:balance}
+[data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy>.hero-image{box-sizing:border-box;padding:.38rem;border:1px solid var(--fn-line);box-shadow:none}
+[data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy>.content-copy{padding-block-start:1rem;border-block-start:1px solid var(--fn-line)}
+[data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy>.content-copy p:last-child{margin-bottom:0}
+@container field-notes (min-width:48em){
+ [data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy:has(>.hero-image):has(>.content-copy){grid-template-columns:minmax(0,6fr) minmax(0,5fr);grid-template-rows:1fr auto auto 1fr;column-gap:4.5cqi;row-gap:0}
+ [data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy:has(>.hero-image)>.content-copy{grid-area:3/2}
+ [data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy:has(>.content-copy)>.hero-image{grid-area:1/1/5/2;align-self:center}
+ [data-builder-block][data-layout="section-content-maker-materials-captioned-register"] .builder-block-copy:has(>.hero-image):has(>.content-copy)>h2{grid-area:2/2;margin-block-end:1.25rem}
 }
 CSS;
     }

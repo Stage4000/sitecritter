@@ -14,11 +14,15 @@ try {
     $app = builder_draft_controller_application($fixture);
     $pdo = $app->db()->pdo();
     $_SESSION = ['_csrf_token' => 'synthetic-directory-token'];
+    $app->router()->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
+    $app->router()->get('/login', [App\Controllers\AuthController::class, 'showLogin']);
     $app->router()->get('/websites', [App\Controllers\CustomerController::class, 'websites']);
     $app->router()->get('/services/{id}/switch-website', [App\Controllers\CustomerController::class, 'websites']);
     $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [App\Controllers\BuilderController::class, 'previewPage']);
 
     $pdo->exec(<<<'SQL'
+        ALTER TABLE website_assets ADD COLUMN public_path TEXT;
+        ALTER TABLE website_assets ADD COLUMN alt_text TEXT;
         ALTER TABLE domains ADD COLUMN customer_id INTEGER;
         ALTER TABLE domains ADD COLUMN is_primary INTEGER;
         UPDATE websites SET name = 'Fern & Field' WHERE id = 20;
@@ -72,6 +76,15 @@ try {
                     $schema = json_decode($pdo->query('SELECT content_json FROM website_page_revisions WHERE id = 3')->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
                     $schema['page_access'] = ['mode' => 'members', 'offer_id' => 1, 'offer_revision' => 1, 'visitor_copy' => 'Join the flower club'];
                     $pdo->prepare('UPDATE website_page_revisions SET content_json = ? WHERE id = 3')->execute([json_encode($schema, JSON_THROW_ON_ERROR)]);
+                    break;
+                case 'private-block':
+                    $content = App\Services\BuilderPageDesigns::page('flowers')['content'];
+                    array_splice($content['sections'], 1, 0, [[
+                        'type' => 'content', 'heading' => 'Not for the visitor', 'body' => 'Hidden plans', 'draft_only' => true,
+                    ]]);
+                    $post = $draft('flowers');
+                    $post['block_stack_json'] = json_encode($content['sections'], JSON_THROW_ON_ERROR);
+                    $app->builder()->saveDraft(1, 10, 1, $post + ['access_revision' => '3'], 7);
                     break;
                 case 'versions':
                     $enquiry = App\Services\BuilderPageDesigns::page('flowers')['content'];
@@ -135,6 +148,8 @@ try {
                 'serviceSearch' => $search, 'websiteStatus' => $status,
                 'recentDesigns' => App\Services\DashboardRecentPages::forCustomer($pdo, 1, $services, $search, $status),
             ]);
+        } elseif (isset($input['canvas']) && preg_match('~^/services/(9|10)/builder/canvas$~D', $path)) {
+            $result = $app->router()->dispatch(new App\Http\Request('POST', $path, [], $input['canvas'], '', []), $app);
         } else {
             $result = $app->router()->dispatch(new App\Http\Request('GET', $path, $query, [], '', []), $app);
         }

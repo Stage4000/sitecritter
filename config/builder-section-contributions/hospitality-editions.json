@@ -5,9 +5,9 @@
       "id": "section-pricing-cafe-counter-menu-folio",
       "name": "Café counter menu folio",
       "industry": "Cafés",
-      "description": "A printed-menu folio puts each item and its price on the same line, followed by a short description across the full row.",
+      "description": "A double rule frames the menu. Dotted leaders connect each item to its price, with the unit beneath. On a phone, the price and unit move together below the name.",
       "task": "From the café counter",
-      "hierarchy": "A printed-menu folio puts each item and its price on the same line, followed by a short description across the full row.",
+      "hierarchy": "A double rule frames the menu. Dotted leaders connect each item to its price, with the unit beneath. On a phone, the price and unit move together below the name.",
       "preview_rows": [
         [
           12

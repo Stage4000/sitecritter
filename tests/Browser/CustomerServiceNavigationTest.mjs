@@ -7,6 +7,7 @@ import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {registerDirectoryCases} from './website-directory-cases.mjs';
+import {registerWebmailCases} from './webmail-cases.mjs';
 import {registerMailboxActionCases} from './mailbox-action-cases.mjs';
 import {registerSavedDnsReviewCases} from './saved-dns-review-cases.mjs';
 import {registerDelegationCases} from './domain-delegation-cases.mjs';
@@ -18,6 +19,7 @@ before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROM
 after(async()=>browser?.close());
 registerDirectoryCases(() => browser);
 registerMailboxActionCases(() => browser);
+registerWebmailCases(() => browser);
 registerSavedDnsReviewCases(() => browser);
 registerDelegationCases({test, environment, origin, fits});
 async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,blankMx=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {

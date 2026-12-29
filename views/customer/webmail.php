@@ -1,0 +1,138 @@
+<?php
+[$address, $service, $mailbox] = $scope('address', 'service', 'mailbox');
+if (!is_string($address) || !is_int($service) || !is_int($mailbox)) throw new LogicException('Mailbox identity required.');
+$back = '/services/' . $service . '#mailbox-address-' . $mailbox;
+?>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Mail · SiteCritter</title>
+    <link rel="stylesheet" href="/assets/webmail.css?v=1">
+    <script type="module" src="/assets/webmail.js?v=1"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="letter" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3 6 9 7 9-7"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="M3 14 6 4h12l3 10v6H3zm0 0h5l1.5 2h5l1.5-2h5"/></symbol>
+    <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-1 5m1-12v7h-7"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3m7-7-7 7 7 7"/></symbol>
+    <symbol id="pen" viewBox="0 0 24 24"><path d="m15 5 4 4M4 16 17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1z"/></symbol>
+</svg>
+<header class="bar">
+    <div class="brand"><i><svg aria-hidden="true"><use href="#letter"/></svg></i><strong>SiteCritter</strong> <span>Mail</span></div>
+    <a href="<?= e($back) ?>" title="Mailbox settings" aria-label="Mailbox settings">
+        <svg aria-hidden="true"><use href="#back"/></svg><span>Mailbox settings</span>
+    </a>
+    <button id="lock-mail" hidden aria-label="Lock mailbox" title="Lock mailbox"><svg aria-hidden="true"><use href="#lock"/></svg><span>Lock</span></button>
+</header>
+<main id="mail" data-address="<?= e($address) ?>" data-token="<?= e(csrf_token()) ?>">
+    <section id="unlock" aria-labelledby="unlock-heading">
+        <div class="stamp"><svg aria-hidden="true"><use href="#letter"/></svg></div>
+        <h1 id="unlock-heading">Open your inbox</h1>
+        <p><bdi><?= e($address) ?></bdi></p>
+        <p id="mail-fallback">JavaScript is required to read mail here. Use your email app or return to mailbox settings.</p>
+        <div id="sign-in" hidden>
+            <label for="mail-password">Mailbox password</label>
+            <input type="password" id="mail-password" maxlength="1024" autocomplete="off" aria-describedby="mail-help">
+            <p id="mail-help">Use the password for this address. Your SiteCritter account has a separate sign-in.</p>
+            <button class="primary" id="open-mail">Open inbox</button>
+            <p class="notice" role="status"></p>
+        </div>
+        <small>Reading a message won’t mark it as read. This tab locks after 10 minutes of inactivity.</small>
+    </section>
+    <div id="workspace" hidden>
+        <nav aria-label="Mailbox">
+            <p class="account"><bdi><?= e(strstr($address, '@', true) ?: '') ?><wbr><?= e(strstr($address, '@') ?: '') ?></bdi></p>
+            <button class="primary" id="compose" title="Write draft"><svg aria-hidden="true"><use href="#pen"/></svg><span>Write draft</span></button>
+            <div class="filters">
+                <button data-view="inbox" aria-pressed="true"><svg aria-hidden="true"><use href="#box"/></svg>Inbox</button>
+                <button data-view="unread" aria-pressed="false"><svg aria-hidden="true"><use href="#letter"/></svg>Unread</button>
+                <button data-view="starred" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg>Starred</button>
+            </div>
+            <small>Read-only mailbox<br>Sending stays in your email app.</small>
+        </nav>
+        <section id="messages" aria-labelledby="view-label">
+            <div class="tools">
+                <h1 id="view-label" tabindex="-1">Inbox</h1>
+                <button id="reload" aria-label="Refresh messages" title="Refresh"><svg aria-hidden="true"><use href="#refresh"/></svg></button>
+            </div>
+            <label class="search">
+                <svg aria-hidden="true"><use href="#search"/></svg>
+                <input id="query" type="search" aria-label="Search this page by sender or subject" placeholder="Search page" maxlength="100" autocomplete="off" spellcheck="false">
+            </label>
+            <p class="notice" role="status"></p>
+            <div class="rows">
+                <ul id="letters" aria-label="Messages"></ul>
+                <div id="empty" hidden>
+                    <svg aria-hidden="true"><use href="#box"/></svg>
+                    <h2></h2>
+                    <p></p>
+                    <button id="clear">Clear search</button>
+                </div>
+            </div>
+            <div class="pager">
+                <button id="newer">Newer</button>
+                <span></span>
+                <button id="older">Older</button>
+            </div>
+        </section>
+        <section id="reading" aria-label="Reading pane">
+            <div id="welcome">
+                <div class="stamp"><svg aria-hidden="true"><use href="#letter"/></svg></div>
+                <h2>Select a message</h2>
+                <p>Read without loading remote images or tracking pixels. Unread messages stay unread.</p>
+            </div>
+            <article hidden>
+                <div class="letter-nav">
+                    <button id="close-letter"><svg aria-hidden="true"><use href="#back"/></svg>Back to messages</button>
+                    <div role="group" aria-label="Messages on this page">
+                        <button id="prev-letter" aria-label="Previous message" title="Previous message"><svg aria-hidden="true"><use href="#back"/></svg></button>
+                        <span id="sequence"></span>
+                        <button id="next-letter" aria-label="Next message" title="Next message"><svg aria-hidden="true"><use href="#back"/></svg></button>
+                    </div>
+                </div>
+                <p class="notice" role="status"></p>
+                <div id="message" hidden>
+                    <h2 tabindex="-1" dir="auto"></h2>
+                    <div class="author">
+                        <div class="initial" aria-hidden="true"></div>
+                        <div><strong dir="auto"></strong><bdi></bdi><time></time></div>
+                    </div>
+                    <div id="copy" dir="auto"></div>
+                    <p id="shortened" hidden>Only the first 64,000 characters are shown. Open the original in your email app for the full message.</p>
+                    <details id="attachments" hidden>
+                        <summary></summary><ul></ul>
+                        <p>Open the original in your email app to download attachments.</p>
+                    </details>
+                    <p id="reply-note" hidden></p>
+                    <button id="reply" aria-describedby="reply-note">Draft reply</button>
+                </div>
+            </article>
+        </section>
+    </div>
+</main>
+<dialog aria-labelledby="writing">
+    <div class="tools">
+        <h2 id="writing">New draft</h2>
+        <button id="minimize">Minimize</button>
+    </div>
+    <p>Only in this tab. Download your draft to continue in an email app. Locking or leaving clears it.</p>
+    <p id="reply-source" hidden></p>
+    <label for="to">To</label><input type="email" id="to" required maxlength="254" autocomplete="off">
+    <label for="subject">Subject</label><input type="text" id="subject" maxlength="320" spellcheck="false" autocomplete="off">
+    <label for="body">Message</label><textarea id="body" rows="8" maxlength="60000" spellcheck="false" required autocomplete="off"></textarea>
+    <p role="status" class="notice"></p>
+    <div class="actions">
+        <button id="save-message" class="primary">Download draft</button>
+        <button id="discard">Discard</button>
+    </div>
+</dialog>
+</body>
+</html>

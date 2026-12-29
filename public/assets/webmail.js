@@ -1,0 +1,388 @@
+const $ = selector => document.querySelector(selector);
+const mail = $('#mail');
+const password = $('#mail-password');
+const list = $('#letters');
+const workspace = $('#workspace');
+const query = $('#query');
+const composer = $('dialog');
+const status = $('#messages .notice');
+const reading = $('#reading');
+const filters = [...document.querySelectorAll('[data-view]')];
+const fields = [$('#to'), $('#subject'), $('#body')];
+let secret = '';
+let timeout;
+let expires = 0;
+let pending;
+let items = [];
+let selected;
+let reply;
+let view = 'inbox';
+let validity = 0;
+let pages = [0];
+let older = 0;
+
+function notice(node, message = '', error = false) {
+    node.textContent = message;
+    node.toggleAttribute('data-error', error);
+}
+
+function cancelRead() {
+    pending?.abort();
+    pending = null;
+    mail.removeAttribute('aria-busy');
+    $('#open-mail').disabled = false;
+}
+
+function clearLetter() {
+    $('#message').hidden = true;
+    $('#message h2').textContent = $('#copy').textContent = '';
+    for (const node of document.querySelectorAll('.author strong, .author bdi, .author time, .author .initial, #attachments summary')) {
+        node.textContent = '';
+    }
+    $('#attachments ul').replaceChildren();
+    $('#attachments').open = false;
+    notice($('article .notice'));
+    $('#reply').onclick = null;
+    $('#sequence').textContent = $('#reply-note').textContent = '';
+}
+
+function back(restoreFocus = true) {
+    cancelRead();
+    clearLetter();
+    workspace.classList.remove('reading');
+    $('article').hidden = true;
+    $('#welcome').hidden = false;
+    selected?.removeAttribute('aria-current');
+    if (restoreFocus) (selected?.isConnected ? selected : $('#view-label')).focus();
+    selected = null;
+}
+
+function resetDraft() {
+    reply = null;
+    $('#reply-source').hidden = true;
+    $('#reply-source').textContent = '';
+    fields.forEach(input => { input.value = ''; });
+    composer.close();
+    notice($('dialog .notice'));
+    $('#compose').title = $('#compose span').textContent = 'Write draft';
+    $('#discard').textContent = 'Discard';
+}
+
+function lock(message = '', error = false) {
+    clearTimeout(timeout);
+    expires = 0;
+    secret = password.value = query.value = '';
+    resetDraft();
+    back(false);
+    validity = older = 0;
+    items = [];
+    pages = [0];
+    view = 'inbox';
+    list.replaceChildren();
+    notice(status);
+    workspace.hidden = $('#lock-mail').hidden = true;
+    $('#unlock').hidden = false;
+    notice($('#unlock .notice'), message, error);
+    if (document.visibilityState === 'visible') password.focus();
+}
+
+function expired() {
+    if (!secret || !expires || Date.now() < expires) return false;
+    lock('Locked after 10 minutes of inactivity.');
+    return true;
+}
+function renew() {
+    if (!secret || expired()) return;
+    clearTimeout(timeout);
+    expires = Date.now() + 600000;
+    timeout = setTimeout(expired, 600000);
+}
+// A suspended tab may not run its timer until after the user returns.
+document.addEventListener('visibilitychange', expired);
+window.addEventListener('focus', expired);
+for (const type of ['keydown', 'pointerdown', 'wheel']) {
+    document.addEventListener(type, event => { if (event.isTrusted) renew(); }, {passive: true});
+}
+window.addEventListener('pagehide', () => lock());
+$('#lock-mail').addEventListener('click', () => lock('Mailbox locked.'));
+
+const problems = {
+    expired: 'Your session changed. Return to mailbox settings and reopen webmail.',
+    locked: 'Check the password for this mailbox and try again.',
+    unavailable: 'Mailbox access changed. Return to mailbox settings.',
+    limited: 'Too many requests. Wait before opening this mailbox again.',
+    changed: 'The inbox changed. Refresh messages to see the latest list.',
+    large: 'This message is too large to display here. Open it in your email app.',
+    offline: 'Mail is temporarily unavailable. Try again later.',
+};
+
+async function read(params, output, complete) {
+    if (!secret || expired()) return;
+    cancelRead();
+    const controller = new AbortController();
+    pending = controller;
+    mail.setAttribute('aria-busy', 'true');
+    $('#open-mail').disabled = true;
+    notice(output, params.uid ? 'Opening message…' : 'Checking inbox…');
+    const limit = setTimeout(() => controller.abort(), 15000);
+    try {
+        const response = await fetch(location.pathname, {
+            // A no-referrer POST can carry a null Origin. Allow this same-origin
+            // request to identify itself while refusing redirects and off-site targets.
+            method: 'POST', mode: 'same-origin', referrerPolicy: 'same-origin', redirect: 'error', cache: 'no-store',
+            signal: controller.signal,
+            headers: {'X-SiteCritter-Webmail': 'read'},
+            body: new URLSearchParams({
+                _csrf: mail.dataset.token, address: mail.dataset.address, password: secret, ...params,
+            }),
+        });
+        const data = await response.json();
+        if (pending !== controller || expired()) return;
+        if (!response.ok || data.state !== 'ok') {
+            const reason = Object.hasOwn(problems, data.state) ? problems[data.state] : problems.offline;
+            if (workspace.hidden || [401, 403, 404, 429].includes(response.status)) lock(reason, true);
+            else notice(output, reason, true);
+            return;
+        }
+        notice(output);
+        complete(data);
+    } catch {
+        if (pending !== controller) return;
+        if (workspace.hidden) lock(problems.offline, true);
+        else notice(output, problems.offline, true);
+    } finally {
+        clearTimeout(limit);
+        if (pending === controller) cancelRead();
+    }
+}
+
+function initial(node, item) {
+    const text = item.name || item.from || '?';
+    node.textContent = Array.from(text)[0].toUpperCase();
+    node.dataset.tone = String(text.codePointAt(0) % 4);
+}
+
+function date(value, short) {
+    if (!value || !Number.isFinite(Date.parse(value))) return '';
+    return new Intl.DateTimeFormat(undefined, short
+        ? {month: 'short', day: 'numeric'} : {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(value));
+}
+
+function showMessage(item, button) {
+    back(false);
+    selected = button;
+    const row = button.parentElement;
+    $('#prev-letter').disabled = !row.previousElementSibling;
+    $('#next-letter').disabled = !row.nextElementSibling;
+    $('#sequence').textContent = ([...list.children].indexOf(row) + 1) + ' of ' + list.childElementCount;
+    button.setAttribute('aria-current', 'true');
+    workspace.classList.add('reading');
+    $('article').hidden = false;
+    $('#welcome').hidden = true;
+    reading.scrollTop = 0;
+    $('#close-letter').focus();
+    read({uid: item.uid, view, validity}, $('article .notice'), data => {
+        const message = data.message;
+        if (message.uid !== item.uid || data.validity !== validity) throw Error('Changed message');
+        $('#message h2').textContent = message.subject || '(No subject)';
+        initial($('.author .initial'), message);
+        $('.author strong').textContent = message.name || 'Unknown sender';
+        $('.author bdi').textContent = message.from || 'Sender address unavailable';
+        $('.author time').textContent = date(message.date, false);
+        $('#copy').textContent = message.text || 'No readable text. Open the original in your email app.';
+        $('#shortened').hidden = !message.shortened;
+        $('#attachments').hidden = !message.attachmentCount;
+        $('#attachments summary').textContent = 'Attachments (' + message.attachmentCount + ')';
+        for (const name of message.attachments) {
+            const li = document.createElement('li');
+            li.textContent = name;
+            $('#attachments ul').append(li);
+        }
+        const note = $('#reply-note');
+        note.hidden = !!message.reply && message.reply === message.from;
+        note.textContent = note.hidden ? '' : message.reply
+            ? 'Replies go to a different address. Check ' + message.reply + ' before sharing information.'
+            : 'Use your email app to check the reply addresses for this message.';
+        $('#reply').hidden = !message.reply;
+        $('#reply').onclick = () => write(message);
+        $('#message').hidden = false;
+        if (document.activeElement === $('#close-letter')) $('#message h2').focus();
+    });
+}
+
+function messageRow(item) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    const icon = document.createElement('span');
+    const name = document.createElement('bdi');
+    const subject = document.createElement('span');
+    const time = document.createElement('time');
+    icon.className = 'initial';
+    icon.setAttribute('aria-hidden', 'true');
+    initial(icon, item);
+    name.textContent = item.name || item.from || 'Unknown sender';
+    subject.className = 'subject';
+    subject.dir = 'auto';
+    subject.textContent = item.subject || '(No subject)';
+    time.textContent = date(item.date, true);
+    if (item.starred) time.prepend($('[data-view=starred] svg').cloneNode(true));
+    button.classList.toggle('unread', item.unread);
+    button.setAttribute('aria-label', [item.unread ? 'Unread' : 'Read', item.starred && 'Starred',
+        name.textContent, item.from, subject.textContent, time.textContent].filter(Boolean).join(', '));
+    button.append(icon, name, time, subject);
+    button.addEventListener('click', () => showMessage(item, button));
+    li.append(button);
+    return li;
+}
+
+function render() {
+    const term = query.value.trim().normalize().toLowerCase();
+    const visible = items.filter(item => [item.name, item.from, item.subject].some(
+        text => text.normalize().toLowerCase().includes(term)));
+    list.replaceChildren(...visible.map(messageRow));
+    $('.rows').scrollTop = 0;
+    $('#empty').hidden = !!visible.length;
+    $('#empty h2').textContent = term ? 'No matches on this page' : view === 'inbox' ? 'Your inbox is empty' : 'No ' + view + ' messages';
+    $('#empty p').textContent = term ? 'Try another name or subject, or check a different page.' : 'Refresh to check again.';
+    $('#clear').hidden = !term;
+    $('#newer').disabled = pages.length === 1;
+    $('#older').disabled = !older;
+    $('.pager span').textContent = 'Page ' + pages.length;
+    notice(status, term ? visible.length + ' of ' + items.length + ' on this page' : '');
+}
+
+function loadPage(nextView, nextPages, focus = false) {
+    back(false);
+    const current = nextPages.length > 1 ? validity : 0;
+    const output = workspace.hidden ? $('#unlock .notice') : status;
+    read({view: nextView, before: nextPages.at(-1), validity: current}, output, data => {
+        if (!Array.isArray(data.items) || !Number.isSafeInteger(data.validity) || data.validity < 1) throw Error('Missing inbox');
+        if (nextView !== view) query.value = '';
+        view = nextView;
+        pages = nextPages;
+        items = data.items;
+        validity = data.validity;
+        older = data.older;
+        for (const filter of filters) {
+            filter.setAttribute('aria-pressed', String(filter.dataset.view === view));
+            if (filter.dataset.view === view) $('#view-label').textContent = filter.textContent;
+        }
+        render();
+        $('#unlock').hidden = true;
+        workspace.hidden = $('#lock-mail').hidden = false;
+        if (focus) $('#view-label').focus();
+    });
+}
+
+function openMailbox() {
+    if (!password.value || pending) {
+        if (!pending) notice($('#unlock .notice'), 'Enter your mailbox password.', true);
+        return;
+    }
+    secret = password.value;
+    password.value = '';
+    renew();
+    loadPage('inbox', [0], true);
+}
+
+$('#mail-fallback').hidden = true;
+$('#sign-in').hidden = false;
+$('#open-mail').addEventListener('click', openMailbox);
+password.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) openMailbox();
+});
+$('#prev-letter').addEventListener('click', () => selected?.parentElement.previousElementSibling?.firstElementChild.click());
+$('#next-letter').addEventListener('click', () => selected?.parentElement.nextElementSibling?.firstElementChild.click());
+$('#close-letter').addEventListener('click', () => back());
+filters.forEach(filter => filter.addEventListener('click', () => loadPage(filter.dataset.view, [0])));
+$('#reload').addEventListener('click', () => loadPage(view, [0]));
+$('#older').addEventListener('click', () => loadPage(view, [...pages, older], true));
+$('#newer').addEventListener('click', () => loadPage(view, pages.slice(0, -1), true));
+query.addEventListener('input', () => { back(false); render(); });
+$('#clear').addEventListener('click', () => {
+    query.value = '';
+    render();
+    query.focus();
+});
+document.addEventListener('keydown', event => {
+    if (composer.open || workspace.hidden || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === 'Escape' && selected) back();
+    if (event.key === '/' && event.target !== query) {
+        event.preventDefault();
+        back(false);
+        query.focus();
+    }
+});
+
+// Compose on this device only. No draft, recipient or message text is submitted.
+const hasDraft = () => fields.some(field => field.value !== '');
+function write(message) {
+    const resume = hasDraft();
+    if (message && !resume) {
+        reply = {address: message.reply, parent: message.parent};
+        $('#to').value = reply.address;
+        if (reply.address !== message.from) {
+            $('#reply-source').hidden = false;
+            $('#reply-source').textContent = 'This reply uses a different address from the sender. Check the recipient carefully.';
+        }
+        $('#subject').value = /^re:/i.test(message.subject) ? message.subject : 'Re: ' + message.subject;
+    }
+    notice($('dialog .notice'), message && resume ? 'You have an unfinished draft. Download or discard it before starting a reply.' : '');
+    composer.showModal();
+    (resume || (message && message.reply === message.from) ? $('#body') : $('#to')).focus();
+}
+$('#compose').addEventListener('click', () => write(null));
+$('#minimize').addEventListener('click', () => composer.close());
+composer.addEventListener('close', () => {
+    $('#compose').title = $('#compose span').textContent = hasDraft() ? 'Resume draft' : 'Write draft';
+    $('#discard').textContent = 'Discard';
+});
+composer.addEventListener('input', () => {
+    notice($('dialog .notice'));
+    $('#discard').textContent = 'Discard';
+});
+$('#discard').addEventListener('click', () => {
+    if (hasDraft() && $('#discard').textContent === 'Discard') {
+        $('#discard').textContent = 'Confirm discard';
+        notice($('dialog .notice'), 'Discard this draft from the tab?');
+        return;
+    }
+    resetDraft();
+});
+
+function base64(text) {
+    let bytes = '';
+    for (const byte of new TextEncoder().encode(text)) bytes += String.fromCharCode(byte);
+    return btoa(bytes);
+}
+
+$('#save-message').addEventListener('click', () => {
+    if (!secret || expired()) return;
+    const [recipient, subject, body] = fields;
+    if (!recipient.reportValidity() || !body.reportValidity()) return;
+    const parts = [];
+    let part = '';
+    for (const character of subject.value) {
+        if (base64(part + character).length > 56) {
+            parts.push(part);
+            part = '';
+        }
+        part += character;
+    }
+    parts.push(part);
+    const encoded = subject.value === '' ? '' : parts.map(chunk => '=?UTF-8?B?' + base64(chunk) + '?=').join('\r\n ');
+    const thread = reply?.address === recipient.value && reply.parent
+        ? ['In-Reply-To: ' + reply.parent, 'References: ' + reply.parent] : [];
+    const lines = [
+        'X-Unsent: 1', 'From: ' + mail.dataset.address, 'To: ' + recipient.value,
+        'Subject: ' + encoded, ...thread, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64', '', ...base64(body.value.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g), '',
+    ];
+    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], {type: 'message/rfc822'}));
+    const link = document.createElement('a');
+    link.download = 'draft.eml';
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    notice($('dialog .notice'), 'Draft prepared for download. It has not been sent.');
+});

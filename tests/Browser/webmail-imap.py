@@ -1,0 +1,74 @@
+"""Exercise the shipped IMAP and MIME path without a network, server, or real mailbox."""
+from email.message import EmailMessage
+from email.policy import SMTP
+from pathlib import Path
+import json
+import runpy
+import sys
+
+reader = runpy.run_path(str(Path(__file__).resolve().parents[2] / "bin/webmail-read.py"))
+
+
+class SyntheticInbox:
+    def select(self, folder, readonly):
+        assert folder == "INBOX" and readonly
+        return "OK", [b"28"]
+
+    def response(self, key):
+        assert key == "UIDVALIDITY"
+        return key, [b"1903"]
+
+    def uid(self, action, key, query):
+        if action == "SEARCH":
+            assert key is None and query.startswith("UNDELETED")
+            ids = list(range(1, 29))
+            if "FLAGGED" in query:
+                ids = [27]
+            if "UNSEEN" in query:
+                ids = [26, 28]
+            if " UID 1:" in query:
+                ids = [number for number in ids if number <= int(query.split(":")[-1])]
+            return "OK", [" ".join(map(str, reversed(ids))).encode()]
+        assert action == "FETCH" and "BODY.PEEK[" in query
+        body = "BODY.PEEK[]" in query
+        if not body:
+            assert "HEADER.FIELDS" in query
+        result = []
+        for number in map(int, key.split(",")):
+            if number == 2 and body:
+                continue
+            mail = EmailMessage(policy=SMTP)
+            mail["Date"] = "Wed, 16 Dec 2026 08:20:00 -0800"
+            mail["From"] = "Nora Álvarez <nora@example.invalid>" if number == 28 else "Studio <studio@example.invalid>"
+            mail["Message-ID"] = f"<note.{number}@example.invalid>"
+            if number == 27:
+                mail["Reply-To"] = "Bookings <visits@example.invalid>"
+            if number == 26:
+                mail["Reply-To"] = "one@example.invalid, two@example.invalid"
+            mail["Subject"] = {
+                28: "Courtyard photos · Final selection", 27: "Your winter catalog",
+                26: "Order confirmation", 25: "Portfolio files", 24: "W" * 210,
+            }.get(number, "Edition " + str(number))
+            if number == 27:
+                mail.set_content('<html><head><style>PRIVATE STYLE</style></head><body><h2>A new collection</h2>'
+                                 '<img src="https://outside.invalid/beacon"><script>PRIVATE SCRIPT</script>'
+                                 '<p>Visit the new studio.</p></body></html>', subtype="html")
+            else:
+                mail.set_content("Here are the new photographs.\n\nLet’s use the courtyard at sunset.\n\nThanks,\nNora")
+                mail.add_attachment(b"NEVER-RETURN-ATTACHMENT", maintype="image", subtype="png",
+                                    filename='photo <img src="outside">.png')
+            raw = mail.as_bytes()
+            size = 4200000 if number == 25 else len(raw)
+            flags = b'\\Seen \\Flagged' if number == 27 else b'' if number in (26, 28) else b'\\Seen'
+            data = raw if body else raw.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n"
+            attrs = b"1 (UID %d FLAGS (%s) RFC822.SIZE %d BODY[]<0> {%d}" % (number, flags, size, len(data))
+            result.extend([(attrs, data), b")"])
+        return "OK", result
+
+
+request = json.load(sys.stdin)
+assert request["host"] == "mail.example.invalid" and request["address"] == "office@custom.example.invalid"
+assert request["password"] == "fictional-inbox"
+if request["uid"] == 23:
+    raise SystemExit(2)
+print(json.dumps(reader["read_inbox"](SyntheticInbox(), request)))
