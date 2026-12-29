@@ -13,7 +13,8 @@ async function reveal(locator) {
     }
 }
 
-export async function registerBuilderOwner(t, browser, root, origin, business, {entry = 'builder', withoutDomain = false} = {}) {
+export async function registerBuilderOwner(t, browser, root, origin, business, {entry = 'builder', withoutDomain = false, javaScriptEnabled = true} = {}) {
+    const page = await browser.newPage({viewport: {width: 390, height: 844}, javaScriptEnabled});
     const child = spawn(process.env.PHP_BINARY || 'php', [resolve(root, 'tests/Browser/builder-starter-journey.php')]);
     const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
     const completion = once(child, 'close');
@@ -25,7 +26,6 @@ export async function registerBuilderOwner(t, browser, root, origin, business, {
         assert.ok(!line.done, stderr);
         return JSON.parse(line.value);
     }
-    const page = await browser.newPage({viewport: {width: 390, height: 844}});
     page.setDefaultTimeout(8500);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -50,8 +50,12 @@ export async function registerBuilderOwner(t, browser, root, origin, business, {
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
         const headers = await req.allHeaders();
+        const contentType = headers['content-type'] || '';
+        const fields = contentType.startsWith('multipart/form-data')
+            ? await new Response(req.postDataBuffer(), {headers: {'Content-Type': contentType}}).formData()
+            : new URLSearchParams(req.postData() || '');
         const response = await call({method: req.method(), path: url.pathname, query: Object.fromEntries(url.searchParams),
-            form: Object.fromEntries(new URLSearchParams(req.postData() || '')),
+            form: Object.fromEntries(fields),
             headers: {HTTP_ACCEPT: headers.accept || '', HTTP_X_REQUESTED_WITH: headers['x-requested-with'] || ''}});
         if (response.headers.Location) {
             const next = new URL(response.headers.Location, url);
@@ -74,10 +78,11 @@ export async function registerBuilderOwner(t, browser, root, origin, business, {
     return {page, call, base};
 }
 
-async function openStarter(t, browser, root, origin, business, starter) {
+async function chooseStarter(t, browser, root, origin, business, starter, preview) {
     const {page, call, base} = await registerBuilderOwner(t, browser, root, origin, business);
     const design = page.locator('.site-builder-inset, .starter-design').filter({has: page.getByText(starter, {exact: true})}).last();
     await reveal(design);
+    if (preview) await preview(page, design);
     const confirm = design.locator('[name=confirm_replace]');
     await reveal(confirm);
     await confirm.press('Space');
@@ -89,6 +94,11 @@ async function openStarter(t, browser, root, origin, business, starter) {
     await page.waitForURL(/\/builder\/pages\/\d+#design$/);
     const workspace = page.getByRole('dialog', {name: 'Visual editor'});
     await workspace.frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible').locator('.hero').waitFor();
+    return {page, call, workspace};
+}
+
+async function openStarter(t, browser, root, origin, business, starter) {
+    const {page, call, workspace} = await chooseStarter(t, browser, root, origin, business, starter);
     // Page setup still offers the original form after entering through the visual editor.
     await workspace.getByRole('button', {name: 'Page setup'}).press('Enter');
     await workspace.locator('[data-page-advanced]').press('Enter');
@@ -111,6 +121,91 @@ export async function publish(page, call, origin) {
         page.getByRole('button', {name: 'Publish checked release', exact: true}).click()]);
 }
 
+export async function portfolioJourney(t, browser, root, origin, edition) {
+    const {name, title, next, contact, action, edited} = edition;
+    const {page, workspace, call} = await chooseStarter(t, browser, root, origin, 'Daylight Studio', name, async (page, design) => {
+        const [tab] = await Promise.all([page.waitForEvent('popup'), design.locator('.starter-sample').press('Enter')]);
+        try {
+            tab.setDefaultTimeout(8500);
+            await tab.getByRole('heading', {name: title, exact: true}).waitFor();
+            assert.equal(await tab.evaluate(() => window.opener), null);
+            await tab.locator('main .hero a').press('Enter');
+            await tab.getByRole('heading', {name: next, exact: true}).waitFor();
+            assert.match(tab.url(), /\/templates\/\d+\/preview\?page=\d+$/);
+            await tab.locator('main .hero a').press('Enter');
+            await tab.getByRole('heading', {name: contact, exact: true}).waitFor();
+            assert.equal(await tab.locator('form,script').count(), 0);
+            await tab.getByText('Sending is off in preview.').waitFor();
+        } finally {
+            await tab.close();
+        }
+    });
+    const heading = workspace.locator('.visual-fields .studio-heading-field input').first();
+    const liveTitle = text => workspace.frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible')
+        .getByRole('heading', {name: text, exact: true}).waitFor();
+    assert.equal(await heading.inputValue(), title);
+    await heading.fill(edited);
+    await heading.press('Tab');
+    await liveTitle(edited);
+    await workspace.locator('[data-canvas-undo]').press('Enter');
+    await liveTitle(title);
+    await workspace.locator('[data-canvas-redo]').press('Enter');
+    await liveTitle(edited);
+    await workspace.locator('[data-canvas-save]').press('Enter');
+    await workspace.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+    await page.reload();
+    await liveTitle(edited);
+    await publish(page, call, origin);
+    await page.getByRole('status').filter({hasText: /Checked release selected/}).waitFor();
+
+    const visitor = await browser.newPage({viewport: {width: 320, height: 680}, javaScriptEnabled: false});
+    visitor.setDefaultTimeout(8500);
+    const traffic = [], redirects = [];
+    const host = 'https://site.customer-1.invalid';
+    try {
+        await visitor.route('**/*', async route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            if (url.origin !== host || request.method() !== 'GET') {
+                traffic.push(request.url());
+                return route.abort();
+            }
+            if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+            const response = await call({public: true, path: url.pathname});
+            // Playwright only routes the first request of a redirect. Assert
+            // the real 308, then keep the next hop inside this offline fixture.
+            if (response.status === 308) {
+                assert.equal(response.headers.Location, host + url.pathname + '/');
+                redirects.push(url.pathname);
+                return route.fulfill({status: 200, headers: {refresh: '0;url=' + response.headers.Location}, body: ''});
+            }
+            assert.equal(response.status, 200, url.pathname);
+            await route.fulfill({status: response.status, headers: response.headers, body: Buffer.from(response.body, 'base64')});
+        });
+        await visitor.goto(host + '/');
+        for (const label of [edited, next, contact]) {
+            await visitor.getByRole('heading', {name: label, exact: true}).waitFor();
+            assert.equal(await visitor.locator('.preview-banner').count(), 0);
+            assert.equal(await visitor.locator('a[href*="/templates/"]').count(), 0);
+            for (const image of await visitor.locator('main img').all()) {
+                assert.match(await image.getAttribute('src'), /^\/media\/[a-f0-9]{64}\.webp$/);
+                // A scriptless Firefox document can leave decode() pending.
+                // Scroll lazy photos into view and check the rendered resource.
+                await image.scrollIntoViewIfNeeded();
+                await visitor.waitForFunction(el => el.complete, await image.elementHandle());
+                assert.ok(await image.evaluate(el => el.naturalWidth > 0 && el.naturalHeight > 0));
+            }
+            await visitor.locator('main .hero a').press('Enter');
+        }
+        await visitor.waitForURL(/#contact$/);
+        await visitor.getByRole('button', {name: action, exact: true}).focus();
+        assert.deepEqual(redirects, edition.routes);
+        assert.deepEqual(traffic, []);
+    } finally {
+        await visitor.close();
+    }
+}
+
 export async function starterJourney(t, browser, root, origin, output) {
     const {page, editor, heading, save, call} = await openStarter(t, browser, root, origin, 'Clay Studio', 'Pottery Workshop');
     assert.equal(await heading.inputValue(), 'Make a cup by hand');
@@ -124,6 +219,7 @@ export async function starterJourney(t, browser, root, origin, output) {
     await page.goto(editor + '/preview');
     assert.equal(await page.locator('h1').innerText(), title);
     assert.equal(await page.locator('[data-illustrated]').count(), 0);
+    assert.equal(await page.locator('svg.hero-print').count(), 0);
     await page.goto(editor);
     await reveal(artwork);
     assert.equal(await artwork.isChecked(), false);
@@ -131,6 +227,9 @@ export async function starterJourney(t, browser, root, origin, output) {
     await save();
     await page.goto(editor + '/preview');
     await page.locator('.hero[data-illustrated]').waitFor();
+    const print = page.locator('.hero svg.hero-print[aria-hidden=true][focusable=false]');
+    assert.ok(await print.isVisible());
+    const shape = await print.evaluate(el => el.outerHTML);
     if (output) await page.screenshot({path: resolve(output, 'edited-pottery-preview.png'), fullPage: true});
     await publish(page, call, origin);
     for (const [path, text] of [['/', title], ['/workshops/', 'Two ways into clay'], ['/visit/', 'First visit']]) {
@@ -138,7 +237,14 @@ export async function starterJourney(t, browser, root, origin, output) {
         assert.equal(response.status, 200, path);
         const html = Buffer.from(response.body, 'base64').toString();
         assert.ok(html.includes(text), path);
-        if (path === '/') assert.ok(html.includes('data-illustrated'));
+        if (path === '/') {
+            assert.ok(html.includes('data-illustrated'));
+            const saved = await page.evaluate(text => {
+                const doc = new DOMParser().parseFromString(text, 'text/html');
+                return doc.querySelector('.hero svg.hero-print')?.outerHTML;
+            }, html);
+            assert.equal(saved, shape);
+        }
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 }

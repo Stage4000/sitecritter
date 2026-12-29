@@ -1,6 +1,7 @@
 <template data-image-review>
     <dialog class="image-review" aria-labelledby="image-review-heading">
         <link rel="stylesheet" href="/assets/builder-canvas-framing.css?v=1">
+        <link rel="stylesheet" href="/assets/builder-canvas-web-photo.css?v=1">
         <header class="image-review-head">
             <button type="button" data-images-back aria-label="Back to images">
                 <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 5-7 7 7 7"/></svg>
@@ -66,6 +67,12 @@
                         Replace photo
                     </button>
                 </div>
+                <button type="button" data-images-web class="studio-button" aria-haspopup="dialog" hidden>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+                        <path d="m3 3 6 6M3 9h6V3m12 18-6-6m6 0h-6v6M3 15v6h6m6-18h6v6"/>
+                    </svg>
+                    Make a smaller copy
+                </button>
                 <div class="photo-adjustments" hidden>
                     <p data-images-note></p>
                     <button type="button" data-images-restore>Restore photo</button>
@@ -120,6 +127,57 @@
             <button type="button" class="studio-button" data-images-discard>Discard changes</button>
         </dialog>
         <div data-images-frame hidden></div>
+        <template data-images-web-dialog>
+            <dialog class="web-photo" aria-labelledby="web-photo-title">
+                <header>
+                    <div>
+                        <h2 id="web-photo-title">Make a smaller copy</h2>
+                        <bdi data-web-name></bdi>
+                    </div>
+                    <button type="button" data-web-close aria-label="Close without changing the draft" title="Close" autofocus>
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                    </button>
+                </header>
+                <div class="web-photo-body">
+                    <section aria-label="Photo comparison">
+                        <div class="web-photo-stage">
+                            <img alt="" data-web-preview hidden>
+                            <span data-web-label aria-hidden="true"></span>
+                        </div>
+                        <div class="web-photo-switch" role="group" aria-label="Compare image quality">
+                            <button type="button" data-web-original aria-pressed="true" disabled>
+                                Original <small data-web-before></small>
+                            </button>
+                            <button type="button" data-web-copy aria-pressed="false" disabled>
+                                JPG copy <small data-web-after></small>
+                            </button>
+                        </div>
+                    </section>
+                    <section aria-label="Copy settings">
+                        <label>Longest side
+                            <select data-web-size>
+                                <option value="2400">Up to 2,400 px</option>
+                                <option value="1600" selected>Up to 1,600 px</option>
+                                <option value="1200">Up to 1,200 px</option>
+                                <option value="800">Up to 800 px</option>
+                            </select>
+                        </label>
+                        <p data-web-saving></p>
+                        <p>Each use keeps its crop, caption and description.</p>
+                        <label data-web-multiple hidden>
+                            <input type="checkbox" data-web-all>
+                            <span></span>
+                        </label>
+                        <p>Replace every use, even on other pages, to reduce release size.</p>
+                    </section>
+                </div>
+                <footer>
+                    <p role="status" data-web-status></p>
+                    <button type="button" class="studio-button" data-web-retry hidden>Try again</button>
+                    <button type="button" class="studio-button studio-primary" data-web-save disabled>Upload &amp; use copy</button>
+                </footer>
+            </dialog>
+        </template>
         <template data-images-matching>
             <dialog class="photo-match" aria-labelledby="photo-match-heading">
                 <header class="photo-review-bar">
