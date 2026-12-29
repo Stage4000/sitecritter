@@ -65,6 +65,8 @@ final class BlogReleaseRenderer
         $layout = $delivery === null ? null : self::approvedLayout($publication);
         $magazine = ($layout['layout'] ?? null) === 'magazine';
         $chronicle = ($layout['layout'] ?? null) === 'chronicle';
+        $lookbook = ($layout['layout'] ?? null) === 'lookbook';
+        $newestFirst = $chronicle || $lookbook;
         if ($delivery === null) {
             $appearance = ['theme_revision' => $this->id($publication['theme_revision'] ?? null),
                 'navigation_revision' => $this->id($publication['navigation_revision'] ?? null)];
@@ -99,6 +101,9 @@ final class BlogReleaseRenderer
                 throw new DomainException('Chronicle stylesheet is unavailable.');
             }
             $variantStyles .= 'main{--blog-accent:' . $accent . '}' . $chronicleStyles;
+        }
+        if ($lookbook) {
+            $variantStyles .= 'main{--blog-accent:' . $accent . '}' . BlogLookbookLayout::styles();
         }
         $renderPage = function (
             string $title, string $description, string $body, ?string $canonical,
@@ -163,10 +168,16 @@ final class BlogReleaseRenderer
                 : $heading . $image;
             if ($magazine) $intro = '<div class="blog-magazine-intro"><div>' . $heading . '</div>' . $image . '</div>';
             if ($chronicle) $intro = '<div class="blog-chronicle-intro"><div>' . $heading . '</div>' . $image . '</div>';
+            if ($lookbook) $intro = '<div class="blog-lookbook-intro"><div>' . $heading . '</div>' . $image . '</div>';
             $summary = '<p>' . $this->e($content['summary']) . '</p>';
             $related = $topicPath === null || !isset($topics[$topicPath]) ? ''
                 : $this->moreInTopic($topics[$topicPath], $articles, $article['id']);
-            $articleClass = $magazine ? ' class="blog-article-magazine"' : ($chronicle ? ' class="blog-article-chronicle"' : '');
+            $articleClass = match (true) {
+                $magazine => ' class="blog-article-magazine"',
+                $chronicle => ' class="blog-article-chronicle"',
+                $lookbook => ' class="blog-article-lookbook"',
+                default => '',
+            };
             $inlinePaths = [];
             foreach ($article['inline_media'] as $assetId => $inlineImage) {
                 $inlinePaths[$assetId] = $inlineImage['path'];
@@ -179,25 +190,26 @@ final class BlogReleaseRenderer
             );
             $card = '<article><h2><a href="/blog/' . $slug . '/">' . $title . '</a></h2>'
                 . $image . ($layout === null ? '' : $author);
-            if ($magazine) {
+            $cardSuffix = '';
+            if ($magazine || $chronicle || $lookbook) {
                 $cardImage = $article['media'] === null ? '' : '<img class="blog-card-photo" loading="lazy" decoding="async" width="640" height="480" src="'
                     . $this->e($article['media']['path']) . '" alt="' . $this->e($content['alt_text']) . '">';
-                $card = '<article>' . $cardImage . '<div class="blog-card-copy"><h2><a href="/blog/' . $slug . '/">' . $title . '</a></h2>' . $author;
-            }
-            $cardSuffix = $magazine ? '</div>' : '';
-            if ($chronicle) {
-                $cardImage = $article['media'] === null ? '' : '<img class="blog-card-photo" loading="lazy" decoding="async" width="640" height="480" src="'
-                    . $this->e($article['media']['path']) . '" alt="' . $this->e($content['alt_text']) . '">';
-                $card = '<article class="blog-chronicle-card' . ($cardImage === '' ? '' : ' has-photo') . '"><div class="blog-card-copy"><h2><a href="/blog/' . $slug . '/">' . $title . '</a></h2>' . $author;
-                $cardSuffix = '</div>' . $cardImage;
+                $cardClass = match (true) {
+                    $chronicle => 'blog-chronicle-card',
+                    $lookbook => 'blog-lookbook-card',
+                    default => '',
+                };
+                $card = $cardClass === '' ? '<article>' : '<article class="' . $cardClass . ($cardImage === '' ? '' : ' has-photo') . '">';
+                $card .= ($chronicle ? '' : $cardImage) . '<div class="blog-card-copy"><h2><a href="/blog/' . $slug . '/">' . $title . '</a></h2>' . $author;
+                $cardSuffix = '</div>' . ($chronicle ? $cardImage : '');
             }
             $renderedCard = $card . ($layout === null ? '' : $topicDetails) . $summary . $cardSuffix . '</article>';
             // Keep manifest bindings in their original ascending order while
-            // matching the private preview's newest-first Chronicle reading order.
-            $index = $chronicle ? $renderedCard . $index : $index . $renderedCard;
+            // matching the newest-first Chronicle and Lookbook previews.
+            $index = $newestFirst ? $renderedCard . $index : $index . $renderedCard;
             if ($topicPath !== null) {
                 $archiveCard = $card . $summary . $cardSuffix . '</article>';
-                $archiveCards[$topicPath] = $chronicle ? $archiveCard . ($archiveCards[$topicPath] ?? '') : ($archiveCards[$topicPath] ?? '') . $archiveCard;
+                $archiveCards[$topicPath] = $newestFirst ? $archiveCard . ($archiveCards[$topicPath] ?? '') : ($archiveCards[$topicPath] ?? '') . $archiveCard;
             }
             $entry=['article_id'=>$article['id'],'revision'=>$article['revision'],'media_sha256'=>$article['media']['sha256']??null];
             if($format===self::STRUCTURED_FORMAT)$entry['inline_media']=self::inlineDigests($article['inline_media']);
@@ -311,6 +323,7 @@ final class BlogReleaseRenderer
             'feature' => 'blog-index blog-index-feature',
             'magazine' => 'blog-index blog-index-magazine',
             'chronicle' => 'blog-index blog-index-chronicle',
+            'lookbook' => 'blog-index blog-index-lookbook',
             default => 'blog-index',
         };
         return '<div class="' . $class . '">' . $cards . '</div>';

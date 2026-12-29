@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {test} from 'node:test';
+import {cameraPhoto, registerCameraCases} from './media-camera-cases.mjs';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -195,7 +196,11 @@ test('Photo queue stops on a lost response and retries only the unconfirmed file
     assert.match(await receipt.innerText(), /1 already in Media/);
 });
 
-test('Gallery upload mixes saved and new images, preserves undo and freezes the checked release', {timeout: 60000}, async t => {
+registerCameraCases({workspace, photos, samples, media, capture});
+
+for (const camera of [false, true]) test(camera
+    ? 'Camera queue takes a local copy through gallery placement, undo, save and exact visitor delivery'
+    : 'Gallery upload mixes saved and new images, preserves undo and freezes the checked release', {timeout: 60000}, async t => {
     const {page, context, control, origin, csrf, upload} = await environment(t, {viewport: {width: 1440, height: 960}});
     const files = snapshotUiAssets(fileURLToPath(new URL('../../', import.meta.url)));
     await page.route('**/assets/**', route => {
@@ -233,7 +238,18 @@ test('Gallery upload mixes saved and new images, preserves undo and freezes the 
     await command('Add photos');
     await command('Upload');
     const picker = editor.locator('.visual-media[open]');
-    await picker.locator('.photo-queue input[type=file]').setInputFiles(photos.slice(0, 2));
+    const choose = picker.locator('.photo-queue input[type=file]');
+    if (camera) {
+        await cameraPhoto(choose);
+        await choose.setInputFiles(photos[1]);
+        await inspectGallery('builder-resize');
+        await command('Prepare 1 copy');
+        await picker.locator('.queue-meta').first().filter({hasText: '2400 × 1600'}).waitFor();
+        assert.deepEqual(await control({op: 'state'}), before);
+        assert.deepEqual(await stack(), start);
+    } else {
+        await choose.setInputFiles(photos.slice(0, 2));
+    }
     for (let n = 0; n < 2; n++) await picker.locator('.queue-description input').nth(n).fill(samples[n][2]);
     await picker.locator('.queue-meta').last().filter({hasText: 'px'}).waitFor();
     async function inspectGallery(step) {
@@ -255,6 +271,15 @@ test('Gallery upload mixes saved and new images, preserves undo and freezes the 
     const after = await control({op: 'state'});
     assert.deepEqual(await stack(), start);
     assert.equal(after.revisions, before.revisions);
+    let copy;
+    if (camera) {
+        assert.equal(after.assets[1].original_name, 'Workshop-web.jpg');
+        const image = await context.request.get(origin + media + '/' + after.assets[1].id + '/image');
+        assert.equal(image.status(), 200);
+        copy = await image.body();
+        assert.ok(copy.length && copy.length <= 2 * 1024 * 1024);
+        assert.ok(!copy.includes('Only in original camera file'));
+    }
     await inspectGallery('builder-select');
     await command('Add 3 photos');
     await ready();
@@ -300,8 +325,14 @@ test('Gallery upload mixes saved and new images, preserves undo and freezes the 
         await card.evaluate(img => img.decode());
         assert.equal(await card.getAttribute('alt'), samples[source][2]);
         const src = await card.getAttribute('src');
-        assert.match(src, /^\/media\/[a-f0-9]{64}\.webp$/);
-        assert.ok(requests.get(src).equals(photos[source].buffer));
+        if (camera && source === 0) {
+            assert.match(src, /^\/media\/[a-f0-9]{64}\.jpg$/);
+            assert.ok(requests.get(src).equals(copy));
+            assert.deepEqual(await card.evaluate(img => [img.naturalWidth, img.naturalHeight]), [2400, 1600]);
+        } else {
+            assert.match(src, /^\/media\/[a-f0-9]{64}\.webp$/);
+            assert.ok(requests.get(src).equals(photos[source].buffer));
+        }
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, 'published-gallery');

@@ -18,7 +18,29 @@ try {
         public function db():App\Database\Database{return $this->source->db();}
         public function blog():App\Services\BlogService{return $this->source->blog();}
     };
-    $source->blog()->saveDraft(1,10,null,['title'=>'Sample saved article','body'=>'A saved article for a private layout preview.','author_name'=>'Sample writer','category'=>'Workshop'],0,1);
+    $catalog = $argv[1] ?? 'single';
+    if ($catalog === 'studio') {
+        foreach ([
+            ['title'=>'Before the wheel', 'summary'=>'Choosing a clay body for the table.', 'category'=>'Materials'],
+            ['title'=>'The quiet shelf', 'summary'=>'Why a little more drying time can save a handle.', 'category'=>'Process'],
+            ['title'=>'A brush of cobalt', 'summary'=>'A blue line follows the curve of a painted pitcher.',
+                'category'=>'Studio notes', 'asset_id'=>1, 'alt_text'=>'Blue ceramic pitcher beside a bowl'],
+        ] as $story) {
+            $source->blog()->saveDraft(1, 10, null, $story + [
+                'author_name'=>'Lin & Ari', 'body'=>'Private draft body outside the design sketch.',
+            ], 0, 1);
+        }
+    } elseif ($catalog === 'long') {
+        $source->blog()->saveDraft(1, 10, null, [
+            'title'=>str_repeat('Irises', 32), 'body'=>'No article body on the settings page.',
+            'summary'=>str_repeat('W', 490), 'author_name'=>str_repeat('T', 116),
+            'category'=>str_repeat('Q', 75), 'slug'=>'wide',
+        ], 0, 1);
+    } elseif ($catalog === 'single') {
+        $source->blog()->saveDraft(1,10,null,['title'=>'Sample saved article','body'=>'A saved article for a private layout preview.','author_name'=>'Sample writer','category'=>'Workshop'],0,1);
+    } elseif ($catalog !== 'empty') {
+        throw new RuntimeException('Unknown layout test data.');
+    }
     $router=(static fn()=>(require dirname(__DIR__,2).'/bootstrap/app.php')->router())();
     $_SESSION=['_csrf_token'=>'fixture-blog-layout'];
     echo "{\"ready\":true}\n";flush();
