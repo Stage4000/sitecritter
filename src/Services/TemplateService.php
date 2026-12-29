@@ -15,6 +15,41 @@ class TemplateService
     }
 
     /**
+     * Only active template metadata belongs in the first-page chooser.
+     * @return list<array{id:int,name:string,template_id:int,page_count:int,outline:string}>
+     */
+    public function homepageChoices(): array
+    {
+        $rows = $this->app->db()->query(
+            'SELECT tp.id, t.name, tp.template_id, tp.title, tp.is_homepage
+             FROM template_pages tp JOIN templates t ON t.id = tp.template_id
+             WHERE t.is_active = 1 ORDER BY t.name, t.id, tp.is_homepage DESC, tp.sort_order, tp.id'
+        )->fetchAll(PDO::FETCH_ASSOC);
+
+        $titles = [];
+        foreach ($rows as $row) {
+            $titles[(int) $row['template_id']][] = (string) $row['title'];
+        }
+
+        $choices = [];
+        foreach ($rows as $row) {
+            if ((int) $row['is_homepage'] !== 1) {
+                continue;
+            }
+            $id = (int) $row['template_id'];
+            $pages = $titles[$id];
+            $outline = implode(' · ', array_slice($pages, 0, 3));
+            $choices[] = [
+                'id' => (int) $row['id'], 'name' => (string) $row['name'], 'template_id' => $id,
+                'page_count' => count($pages),
+                'outline' => count($pages) > 3 ? $outline . ' + ' . (count($pages) - 3) . ' more' : $outline,
+            ];
+        }
+
+        return $choices;
+    }
+
+    /**
      * @return array<mixed>
      */
     public function activeTemplates(): array

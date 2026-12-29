@@ -102,8 +102,15 @@
     gallery.addEventListener('toggle', () => {
         if (!gallery.open) cards.forEach(card => resetReplacement(card.replacement));
     });
-    window.addEventListener('pageshow', () => {
-        cards.forEach(card => resetReplacement(card.replacement));
+    // A user can open and confirm a design before the last image loads.
+    // Reset on history visits and reloads, including a restored live document.
+    let firstShow = true;
+    window.addEventListener('pageshow', event => {
+        const arrival = performance.getEntriesByType?.('navigation')[0]?.type;
+        if (!firstShow || event.persisted || arrival !== 'navigate') {
+            cards.forEach(card => resetReplacement(card.replacement));
+        }
+        firstShow = false;
         filter();
     });
     input.addEventListener('input', filter);

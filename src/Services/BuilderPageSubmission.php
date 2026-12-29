@@ -11,7 +11,7 @@ class BuilderPageSubmission
 
     /** @var list<string> */
     private const FIELDS = [
-        'title', 'slug', 'seo_title', 'seo_description', 'is_homepage', 'hide_from_navigation',
+        'title', 'slug', 'seo_title', 'seo_description', 'seo_title_default', 'is_homepage', 'hide_from_navigation',
         'accent_color', 'hero_heading', 'hero_subheading', 'hero_body', 'hero_image_url',
         'button_label', 'button_url', 'content_heading', 'content_body',
         'features_heading', 'features_items', 'gallery_heading', 'gallery_images',
@@ -50,6 +50,16 @@ class BuilderPageSubmission
             if (!isset($errors[$required]) && trim($values[$required] ?? '') === '') {
                 $errors[$required] = 'Enter a page ' . $required . '.';
             }
+        }
+        // The page and search titles are VARCHAR(255). The description is
+        // TEXT, whose capacity is measured in bytes even with utf8mb4.
+        foreach (['title' => 'page title', 'seo_title' => 'search title'] as $field => $label) {
+            if (isset($values[$field]) && mb_strlen(trim($values[$field]), 'UTF-8') > 255) {
+                $errors[$field] = "Use at most 255 characters for the {$label}.";
+            }
+        }
+        if (isset($values['seo_description']) && strlen(trim($values['seo_description'])) > 65535) {
+            $errors['seo_description'] = 'Shorten the search description to 65,535 bytes or less. Some characters take more than one byte.';
         }
         if (isset($values['content_mode']) && !in_array($values['content_mode'], ['', 'blocks'], true)) {
             $errors['block_stack_json'] = 'This editor mode is not recognized. Reload the page and try again.';
@@ -100,6 +110,12 @@ class BuilderPageSubmission
         if (($values['content_mode'] ?? null) === 'blocks' && isset($values['block_stack_json'])) {
             $context['block_stack_submitted_json'] = $values['block_stack_json'];
             $context['block_stack'] = BuilderBlockStack::recover($values['block_stack_json']) ?? ($context['block_stack'] ?? null);
+        }
+        if (isset($errors['slug'], $values['slug']) && is_array($context['website'] ?? null)
+            && is_array($context['website']['pages'] ?? null)) {
+            $context['alternative_address'] = (new BuilderTemplateDraftPolicy())->alternativeAddress(
+                $values['slug'], $context['website']['pages'], (int) ($page['id'] ?? 0)
+            );
         }
         $context['draft_errors'] = $errors;
         $context['draft_unsaved'] = true;

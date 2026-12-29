@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace App\Installer;
 
 use App\Application;
-use App\Services\FloralStarter;
 use App\Services\IndustryStarterCatalog;
-use App\Services\ListeningRoomStarter;
-use App\Services\PotteryStarter;
 use PDO;
 use RuntimeException;
 
@@ -18,21 +15,7 @@ final class BuilderStarterLibrary
     /** @return list<array{name:string,category:string,description:string,accent_color:string,is_active:int,template_pages_json:string}> */
     public static function definitions(): array
     {
-        $definitions = IndustryStarterCatalog::definitions();
-        foreach ([
-            ['Listening Room', 'live music', 'Introduce the room, compare session formats and take visitor questions.',
-                ListeningRoomStarter::ACCENT, ListeningRoomStarter::pages()],
-            ['Pottery Workshop', 'arts and education', 'Guide first-time makers from a workshop choice to a studio visit.',
-                PotteryStarter::ACCENT, PotteryStarter::pages()],
-            ['Seasonal Florist', 'flowers and events', 'Compare floral arrangements, pick a palette and send an event brief.',
-                FloralStarter::ACCENT, FloralStarter::pages()],
-        ] as [$name, $category, $description, $accent, $pages]) {
-            $definitions[] = [
-                'name' => $name, 'category' => $category, 'description' => $description, 'accent_color' => $accent,
-                'is_active' => 1, 'template_pages_json' => json_encode($pages, JSON_THROW_ON_ERROR),
-            ];
-        }
-        return $definitions;
+        return IndustryStarterCatalog::definitions(includeLibrary: true);
     }
 
     public static function install(Application $app): void

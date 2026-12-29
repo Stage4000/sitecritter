@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Support\CsrfToken;
 use App\Support\FlashMessages;
+use App\Services\BuilderHomepageDrafts;
 use App\Services\BuilderPageSubmission;
 use App\Services\BuilderSettingsSubmission;
 use App\Services\BuilderPageValidationException;
@@ -186,7 +187,8 @@ class BuilderController
         $sections = $request->input('design_sections');
         /** @var mixed $style */
         $style = $request->input('design_style');
-        $source = $request->only(['copy_page_id', 'template_page_id']);
+        $source = $request->only(['copy_page_id', 'template_page_id', 'copy_revision']);
+        $copyRevision = CustomerSupportGrants::id($source['copy_revision']);
         $templatePageId = CustomerSupportGrants::id($source['template_page_id']);
         if ($design !== null || $preview !== null || $sections !== null || $style !== null) {
             $headers = ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
@@ -206,6 +208,7 @@ class BuilderController
             $standalone = is_string($design) && isset(\App\Services\BuilderPageDesigns::directory()[$design])
                 && $source['template_page_id'] === null;
             if ($service === null || (!$standalone && !$templatePreview) || $source['copy_page_id'] !== null
+                || $source['copy_revision'] !== null
                 || ($preview !== null && $preview !== '1')) {
                 return new Response('Page design unavailable.', 404, $headers);
             }
@@ -229,6 +232,7 @@ class BuilderController
         $templateSelected = !in_array($source['template_page_id'], [null, '', '0', 0], true);
         $copyPageId = CustomerSupportGrants::id($source['copy_page_id']);
         if (($copySelected && $copyPageId === null) || ($templateSelected && $templatePageId === null)
+            || ($source['copy_revision'] !== null && (!$copySelected || $copyRevision === null))
             || ($copySelected && $templateSelected)) {
             FlashMessages::add('danger', 'Choose one available page or start with a blank page.');
             return $this->app->redirect('/services/' . (int) $request->route('id') . '/builder');
@@ -237,7 +241,7 @@ class BuilderController
         try {
             if ($copyPageId !== null) {
                 $context = $this->app->builder()->copyPageDraftForCustomerService(
-                    (int) $user['customer_id'], (int) $request->route('id'), $copyPageId
+                    (int) $user['customer_id'], (int) $request->route('id'), $copyPageId, $copyRevision
                 );
             } else {
                 $context = $this->app->builder()->createPageDraftForCustomerService(
@@ -252,14 +256,15 @@ class BuilderController
         } catch (RuntimeException $exception) {
             FlashMessages::add('danger', $exception->getMessage());
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect('/services/' . (int) $request->route('id') . ($copySelected ? '/builder#builder-pages-heading' : ''));
         }
 
-        return $this->app->render('customer/builder-page-form', array_merge(
+        $response = $this->app->render('customer/builder-page-form', array_merge(
             $context,
             ['mode' => 'create'], $this->app->builder()->editorLinkOptions($context),
             $this->pixabayContext($request)
         ));
+        return $copySelected ? $response->withHeaders(['Cache-Control' => 'private, no-store']) : $response;
     }
 
     public function storePage(Request $request): Response
@@ -386,6 +391,20 @@ class BuilderController
             }
             return $this->pageSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
         }
+        // Browsers omit a disabled checkbox. Old native forms may still
+        // submit a checked one after correcting a duplicate address.
+        $home = BuilderHomepageDrafts::established($context['website']['pages'] ?? null);
+        $keptHome = false;
+        if ($home !== null) {
+            $editingHome = $mode === 'edit' && $pageId === $home['id'];
+            $keptHome = !$editingHome && ($submission['values']['is_homepage'] ?? '') === '1';
+            if ($json && $keptHome) {
+                return $this->draftJson(['ok' => false, 'errors' => [
+                    'is_homepage' => 'Use “Change the saved homepage” in Builder to move both pages together.',
+                ]], 422, $requestId);
+            }
+            $submission['values']['is_homepage'] = $editingHome ? '1' : '';
+        }
         try {
             if ($mode === 'create') {
                 $pageId = $this->app->builder()->createPage((int) $user['customer_id'], $serviceId, $submission['values'], $this->editorActor($user));
@@ -403,7 +422,11 @@ class BuilderController
         // A new visual draft gets its permanent page ID here. Only a bounded
         // block number can influence the fragment of the fixed local address.
         $fragment = $mode === 'create' ? $this->canvasPositionFragment($request->input('canvas_position')) : '';
-        FlashMessages::add('success', $mode === 'create' ? 'Page created. Your changes are saved as a draft.' : 'Draft saved.');
+        $notice = $mode === 'create' ? 'Page created. Your changes are saved as a draft.' : 'Draft saved.';
+        if ($keptHome) {
+            $notice .= ' Your homepage stayed at /. To switch pages, choose “Change the saved homepage” in Builder.';
+        }
+        FlashMessages::add('success', $notice);
         return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId . $fragment);
     }
 

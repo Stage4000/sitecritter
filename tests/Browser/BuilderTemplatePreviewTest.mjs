@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {guesthouseJourney, registerBuilderOwner, starterJourney} from './builder-starter-journey.mjs';
+import {guesthouseJourney, portfolioJourney, registerBuilderOwner, starterJourney} from './builder-starter-journey.mjs';
 import {homepageGuideCases} from './builder-homepage-guide-cases.mjs';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -58,7 +58,7 @@ async function mount(t, fixture, width, scheme) {
                 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer',
             }});
         }
-        if (/^\/assets\/builder-demos\/(?:auto|stay|advisory|table|studio)-(?:hero|detail)\.webp$/.test(url.pathname) && !url.search) {
+        if (/^\/assets\/builder-demos\/(?:auto|stay|advisory|table|studio|courtyard|gardens|bakery)-(?:hero|detail)\.webp$/.test(url.pathname) && !url.search) {
             return route.fulfill({contentType: 'image/webp', body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
         }
         if (fixture.media?.has(url.pathname) && !url.search) {
@@ -190,6 +190,75 @@ const variants = [
 ];
 homepageGuideCases({getBrowser: () => browser, root, origin});
 
+for (const [entry, width, scripts] of [['dashboard', 390, true], ['website', 1200, true], ['dashboard', 320, false]]) {
+    test('Full design from ' + entry + ' at ' + width + ' requires a separate review and confirmation', {timeout: 45000}, async t => {
+        const {page, base} = await registerBuilderOwner(t, browser, root, origin, 'Flour & Stone',
+            {entry, withoutDomain: true, javaScriptEnabled: scripts});
+        const writes = [];
+        page.on('request', request => { if (request.method() !== 'GET') writes.push(request.url()); });
+        const home = page.getByRole('region', {name: 'Design your homepage'});
+        const picker = home.getByRole('combobox', {name: 'Starting design'});
+        const browse = home.getByRole('link', {name: 'Browse full designs'});
+        const url = base + '#builder-starters';
+        await page.setViewportSize({width, height: 820});
+        await page.emulateMedia({colorScheme: width === 390 ? 'dark' : 'light'});
+        assert.equal(await browse.getAttribute('href'), url);
+        const school = 'Bread and Pastry School';
+        const allPages = {name: 'Review all 3 pages'};
+        await picker.selectOption({label: school});
+        if (output) await home.screenshot({path: resolve(output, 'full-site-' + width + '.jpg')});
+        if (scripts) {
+            const review = home.getByRole('link', allPages);
+            const href = await review.getAttribute('href');
+            assert.equal(await home.locator('[data-set-outline]').textContent(), 'Bread school · Classes · Visit');
+            assert.match(href, /^\/services\/10\/builder#starter-set-\d+$/);
+            await picker.selectOption('');
+            assert.doesNotMatch(await home.locator('[data-set-outline]').textContent(), /Bread school/);
+            assert.equal(await browse.getAttribute('href'), url);
+            await picker.selectOption({label: school});
+            await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+            assert.ok(await home.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            if (entry === 'dashboard') {
+                await home.getByRole('button', {name: 'Preview template'}).press('Enter');
+                const dialog = page.getByRole('dialog', {name: 'Design preview'});
+                const set = dialog.getByRole('link', allPages);
+                const choices = dialog.getByRole('combobox', {name: 'Design to preview'});
+                assert.equal(await set.getAttribute('href'), href);
+                await choices.selectOption({label: 'Architecture Photography'});
+                assert.notEqual(await set.getAttribute('href'), href);
+                await choices.selectOption({label: school});
+                assert.equal(await set.getAttribute('href'), href);
+                assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+                await set.press('Enter');
+            } else {
+                await review.press('Enter');
+            }
+            await page.waitForURL(origin + href);
+            await page.locator('.starter-design:target').getByRole('heading', {name: school}).waitFor();
+        } else {
+            assert.equal(await home.getByRole('button', {name: 'Preview template'}).count(), 0);
+            await browse.press('Enter');
+            await page.waitForURL(origin + url);
+        }
+        const card = page.getByRole('article', {name: school, exact: true});
+        assert.equal(await card.locator('.starter-edit').count(), 3);
+        const confirm = card.getByRole('checkbox', {name: /Create the draft pages/});
+        await card.locator('.starter-replace summary').press('Enter');
+        assert.equal(await confirm.isChecked(), false);
+        const apply = card.getByRole('button', {name: 'Apply Site Template'});
+        await apply.press('Enter');
+        assert.ok(await confirm.evaluate(el => !el.validity.valid));
+        assert.deepEqual(writes, []);
+        await confirm.press('Space');
+        await apply.press('Enter');
+        await page.getByText(/Template applied/).first().waitFor();
+        assert.deepEqual(writes, [origin + base + '/templates/apply']);
+        await page.locator('#builder-starters').press('Enter');
+        assert.match(await card.locator('.starter-replace summary').textContent(), /Replace all pages/);
+        assert.equal(await card.locator('[name=confirm_replace]').isChecked(), false);
+    });
+}
+
 for (const width of [320, 1200]) {
     test('Guided florist homepage offers an optional starter text review before the first save at ' + width, {timeout: 45000}, async t => {
         const {page} = await registerBuilderOwner(t, browser, root, origin, 'Juniper House');
@@ -263,40 +332,72 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
     });
     assert.equal(run.status, 0, run.stderr);
     const {sites, media: attachments} = JSON.parse(run.stdout);
-    assert.equal(sites.length, 27);
-    assert.equal(new Set(sites.map(site => site.name)).size, 9);
+    assert.equal(sites.length, 39);
+    assert.equal(new Set(sites.map(site => site.name)).size, 13);
+    const newStarterPaths = new Map([
+        ['Local Services Starter', ['', 'about', 'contact']],
+        ['Restaurant and Cafe Launch', ['', 'menu', 'reservations']],
+    ]);
+    for (const [name, paths] of newStarterPaths) {
+        assert.deepEqual(sites.filter(site => site.name === name).map(site => site.path), paths);
+    }
     const media = new Map();
     for (const [path, encoded] of Object.entries(attachments)) {
         const bytes = Buffer.from(encoded, 'base64');
         assert.equal(path, '/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp');
         media.set(path, bytes);
     }
-    assert.equal(media.size, 6);
+    assert.equal(media.size, 14);
     const {page} = await mount(t, {pages: {}, media}, 320, 'light');
     for (const site of sites) {
+        let example;
         for (const mode of ['demo', 'release']) {
             await page.setContent(site[mode].replace('<head>', '<head><base href="' + origin + '/">'));
+            const photoSet = ['Architecture Photography', 'Bread and Pastry School'].includes(site.name);
             const illustratedSite = ['Advisory Studio', 'Guesthouse and Local Stay', 'Neighborhood Auto Repair'].includes(site.name);
-            if (mode === 'release') {
-                const images = page.locator('img');
-                const hasImage = illustratedSite && ['', 'services', 'stay'].includes(site.path);
-                assert.equal(await images.count(), hasImage ? 1 : 0, site.name + ' /' + site.path);
-                if (illustratedSite && !hasImage) {
-                    assert.equal(await page.locator('.hero a[href="#contact"]').count(), 1);
-                    assert.equal(await page.locator('#contact form[method="post"]').count(), 1);
-                }
-                if (hasImage) {
-                    const image = images.first();
-                    assert.ok(media.has(await image.getAttribute('src')));
-                    assert.ok(await image.evaluate(el => el.naturalWidth > 0 && el.alt.trim() !== ''));
+            const newStarter = newStarterPaths.has(site.name);
+            const images = page.locator('main img');
+            const expected = newStarter ? (site.path === '' ? 2 : (['about', 'menu'].includes(site.path) ? 1 : 0))
+                : photoSet ? (['', 'classes', 'courtyard'].includes(site.path) ? 2 : 0)
+                : (illustratedSite && ['', 'services', 'stay'].includes(site.path) ? 1 : 0);
+            const label = site.name + ' /' + site.path;
+            assert.equal(await images.count(), expected, label);
+            if ((illustratedSite || photoSet || newStarter) && !expected) {
+                assert.equal(await page.locator('.hero a[href="#contact"]').count(), 1);
+                assert.equal(await page.locator('#contact form[method="post"]').count(), mode === 'release' ? 1 : 0);
+            }
+            const sources = [];
+            for (const image of await images.all()) {
+                assert.ok(await image.evaluate(el => el.naturalWidth > 0 && el.alt.trim() !== ''), label);
+                const src = await image.getAttribute('src');
+                if (mode === 'release') {
+                    assert.ok(media.has(src));
+                    sources.push(src);
+                } else {
+                    const url = new URL(src, origin);
+                    assert.equal(url.origin, origin);
+                    const bytes = readFileSync(resolve(root, 'public', '.' + url.pathname));
+                    sources.push('/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp');
                 }
             }
+            const content = {
+                headings: await page.locator('main :is(h1,h2,h3)').allTextContents(),
+                layouts: await page.locator('main [data-builder-block]').evaluateAll(els => els.map(el => el.dataset.layout)),
+                descriptions: await images.evaluateAll(els => els.map(el => el.alt)),
+                sources,
+            };
+            if (mode === 'demo') {
+                assert.equal(await page.locator('form,script').count(), 0);
+                assert.ok(await page.locator('a[href]').evaluateAll(links => links.every(link =>
+                    /^\/templates\/\d+\/preview(?:\?page=\d+)?$/.test(link.getAttribute('href')) || link.getAttribute('href') === '#contact')));
+                example = content;
+            } else assert.deepEqual(content, example, label);
             if (!site.path) {
                 const hero = page.locator('.hero');
                 const art = await hero.locator(':scope > .shell').evaluate(el => getComputedStyle(el, '::after').backgroundImage);
                 const illustrated = ['Listening Room', 'Pottery Workshop', 'Seasonal Florist'].includes(site.name);
                 assert.equal(await hero.evaluate(el => el.hasAttribute('data-illustrated')), illustrated);
-                if ((mode === 'demo' && !illustrated) || illustratedSite) {
+                if (photoSet || illustratedSite || newStarter) {
                     assert.equal(art, 'none');
                     assert.equal(await hero.locator('img').evaluate(img => img.naturalWidth > 0), true);
                 } else {
@@ -309,6 +410,14 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
                 const label = [site.name, site.path || 'home', mode, width].join('-');
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, label);
                 assert.equal(await page.locator('h1').count(), 1, label);
+                if (width === 320 && (photoSet || newStarter)) {
+                    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+                    const overflow = await page.locator('main, main [data-builder-block], main a, main h1, main h2, main h3, main button')
+                        .evaluateAll(elements => elements.filter(node => node.scrollWidth > node.clientWidth + 1)
+                            .map(node => node.dataset.layout || node.tagName));
+                    assert.deepEqual(overflow, [], label + ' at double text size');
+                    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+                }
                 if (site.name === 'Walking Holiday Guide' && !site.path && mode === 'release') {
                     const markerBox = await page.locator('.builder-process .builder-entry').first().evaluate(entry => {
                         const marker = getComputedStyle(entry, '::before');
@@ -368,6 +477,17 @@ for (const [width, scale, tone, accent] of [[1440, 200, 'dark', '#ffff00'], [320
     if (output) await page.screenshot({path: resolve(output, `normal-${tone}-${width}-${scale}.png`), fullPage: true});
     reports.push({mode: 'normal', width, scale, tone, accent, ratios, focus, fixtureHashes: Object.fromEntries(Object.entries(fixture.pages).map(([id, value]) => [id, value.sha256])), requests: requests.length});
 });
+
+for (const edition of [
+    {name: 'Architecture Photography', title: 'Where the light falls', routes: ['/courtyard', '/brief'], next: 'Inside the courtyard',
+        contact: 'Tell us about the space', action: 'Send project brief', edited: 'Where the evening light falls'},
+    {name: 'Bread and Pastry School', title: 'Flour on your hands.', routes: ['/classes', '/visit'], next: 'At the pastry bench',
+        contact: 'Pull up a stool', action: 'Send class inquiry', edited: 'Bread school at the old mill'},
+]) {
+    test('A new owner previews, edits and publishes ' + edition.name, async t => {
+        await portfolioJourney(t, browser, root, origin, edition);
+    });
+}
 
 test('a new owner publishes a guesthouse with the edited headline and both packaged images', async t => {
     await guesthouseJourney(t, browser, root, origin, output);

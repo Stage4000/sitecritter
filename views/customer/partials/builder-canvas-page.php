@@ -32,10 +32,8 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                 <input type="text" data-page-field="slug" placeholder="/about" required autocomplete="off"
                        autocapitalize="none" spellcheck="false" aria-describedby="visual-address-help">
             </label>
-            <p id="visual-address-help"></p>
-            <?php if ($mode === 'create'): ?>
-                <button type="button" data-address-suggestion hidden></button>
-            <?php endif; ?>
+            <p id="visual-address-help" role="status"></p>
+            <button type="button" data-address-suggestion hidden></button>
             <label class="visual-page-switch">
                 Set as homepage
                 <input type="checkbox" data-page-field="is_homepage" aria-describedby="visual-address-help">
@@ -68,7 +66,7 @@ foreach (($website['pages'] ?? []) as $canvasPage) {
                     <span class="studio-label">Search title</span>
                     <input type="text" data-page-field="seo_title" autocomplete="off" aria-describedby="visual-search-help">
                 </label>
-                <p id="visual-search-help">Leave blank to use the page title.</p>
+                <p id="visual-search-help" data-search-suffix="<?= e($siteTitleSuffix) ?>"><?php if ($siteTitleSuffix !== ''): ?>Leave blank to use the page title and site suffix. A custom title replaces both.<?php else: ?>Leave blank to use the page title.<?php endif; ?></p>
                 <label class="studio-field">
                     <span class="studio-label">Search description</span>
                     <textarea data-page-field="seo_description" rows="3" autocomplete="off"
