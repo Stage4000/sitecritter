@@ -1,6 +1,7 @@
 <?php
 use App\View\BuilderPageVersion;
 use App\View\BuilderPageOutline;
+use App\View\BuilderSearchListings;
 
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
@@ -26,6 +27,8 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     [$workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex, $workspaceSection] = $scope('workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex', 'workspaceSection');
 }
 $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null);
+$listingOwner = BuilderSearchListings::owner($authUser ?? null, $service, $website);
+$builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
 ?><div class="container py-4 site-workspace site-builder-overview">
     <?php
         $checkedPublicationHeld = ($checkedPublicationHeld ?? false) === true;
@@ -69,6 +72,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
         <nav class="site-builder-overview-tools" aria-label="Builder tools">
             <?php if ($website['pages']): ?><a href="#builder-designs" data-show-designs>One-page designs</a><?php endif; ?>
             <?php if ($website['available_templates']): ?><a href="#builder-starters" data-open-starters>Browse page starters</a><?php endif; ?>
+            <?php if ($builderListings): ?><a href="#builder-search-listings" data-open-listings>Search listings</a><?php endif; ?>
             <a href="#link-review">Review links</a>
             <?php if ($directSiteVisit): ?>
             <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
@@ -147,6 +151,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
         <p class="builder-review-clear">Draft checks passed. Preview your pages before publishing.</p>
     <?php endif; ?>
 
+    <?php require __DIR__ . '/partials/builder-site-examples.php'; ?>
     <section class="card table-card mb-4" id="builder-pages" aria-labelledby="builder-pages-heading" tabindex="-1">
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
@@ -480,6 +485,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
         </div>
     </section>
 
+    <?php require __DIR__ . '/partials/builder-search-listings.php'; ?>
     <?php require __DIR__ . '/partials/builder-page-designs.php'; ?>
     <?php require __DIR__ . '/partials/builder-quick-preview.php'; ?>
 
@@ -1001,5 +1007,5 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=6" defer></script>
+<script src="/assets/settings-save.js?v=7" defer></script>
 <script src="/assets/builder-font-catalog.js?v=2" defer></script>

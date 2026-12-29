@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {sitePersonalizationCases} from './builder-site-personalization-cases.mjs';
 import {homepageEntryCases} from './homepage-setup-entry-cases.mjs';
 import {publish, registerBuilderOwner} from './builder-starter-journey.mjs';
 
@@ -21,6 +22,7 @@ async function checkLayout(guide) {
 
 export function homepageGuideCases({getBrowser, root, origin}) {
     homepageEntryCases({getBrowser, root, origin});
+    sitePersonalizationCases({getBrowser, root, origin});
     for (const [width, colorScheme] of [[320, 'dark'], [768, 'light'], [1200, 'light']]) {
         test('Homepage guide keeps a mixed design from registration to checked output at ' + width, {timeout: 60000}, async t => {
             const {page, call, base} = await registerBuilderOwner(t, getBrowser(), root, origin, 'Mill Studio');

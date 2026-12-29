@@ -115,6 +115,7 @@ try {
     $router->post($base . '/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
     $router->post($base . '/pages', [BuilderController::class, 'storePage']);
     $router->post($base . '/templates/apply', [BuilderController::class, 'applyTemplate']);
+    $router->post($base . '/settings', [BuilderController::class, 'updateSettings']);
     $router->get($base . '/pages/{pageId}', [BuilderController::class, 'editPage']);
     $router->post($base . '/pages/{pageId}', [BuilderController::class, 'updatePage']);
     $router->get($base . '/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
