@@ -25,6 +25,28 @@ $fixture = static function (): array {
 };
 
 return [
+    'webmail directory resolves only requested service mailboxes without credentials or stored paths' => static function () use ($fixture): void {
+        [$pdo, $lookup] = $fixture();
+        $pdo->exec("ALTER TABLE mailboxes ADD COLUMN native_session_generation INTEGER NOT NULL DEFAULT 1;
+            ALTER TABLE mailboxes DROP COLUMN password_hash;
+            INSERT INTO mailboxes VALUES (3,11,110,'sales','sales@one.example',128,'active',0,'2026-01-01','/private/path',2)");
+        test_assert_same([1=>'billing@one.example'], $lookup->directoryRecipients(1, 11, [1, 2]));
+        test_assert_same([3=>'sales@one.example'], $lookup->directoryRecipients(1, 11, [3]));
+        test_assert_same([], $lookup->directoryRecipients(2, 11, [1, 2, 3]));
+        test_assert_same([], $lookup->directoryRecipients(1, 21, [2]));
+        test_assert_same([], $lookup->directoryRecipients(1, 11, []));
+        test_assert_same([], $lookup->directoryRecipients(1, 11, range(1, 51)));
+        $rows = $lookup->directoryRecipients(1, 11, [3, 2, 1]);
+        ksort($rows);
+        test_assert_same([1=>'billing@one.example', 3=>'sales@one.example'], $rows);
+        $pdo->exec("UPDATE mailboxes SET native_session_generation=0 WHERE id=1");
+        test_assert_same([3=>'sales@one.example'], $lookup->directoryRecipients(1, 11, [1, 3]));
+        $pdo->exec("UPDATE mailboxes SET local_part='wrong' WHERE id=3");
+        test_assert_same([], $lookup->directoryRecipients(1, 11, [1, 3]));
+        $pdo->beginTransaction();
+        test_assert_throws(static fn () => $lookup->directoryRecipients(1, 11, [1]), RuntimeException::class);
+        $pdo->rollBack();
+    },
     'native mail recipient lookup keeps similarly named tenants separate and derives its own relative path' => static function () use ($fixture): void {
         [, $lookup] = $fixture();
         test_assert_same(['mailboxId'=>1,'customerId'=>1,'serviceId'=>11,'domainId'=>110,'recipient'=>'billing@one.example',

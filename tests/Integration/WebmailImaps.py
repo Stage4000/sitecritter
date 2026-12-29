@@ -16,11 +16,13 @@ request = dict(address="office@example.invalid", password="synthetic only", host
                view="unread", uid=0, before=0, validity=0)
 
 
-def serve(peer, context):
+def serve(peer, context, term, fields, refusal):
     with context.wrap_socket(peer, server_side=True) as secured:
         with secured.makefile("rwb", buffering=0) as stream:
             stream.write(b"* OK test only\r\n")
-            for expected in [b"CAPABILITY", b"AUTHENTICATE", b"EXAMINE", b"UID", b"UID", b"LOGOUT"]:
+            searches = list(fields)
+            operations = max(1, len(searches)) + (0 if refusal else 1)
+            for expected in [b"CAPABILITY", b"AUTHENTICATE", b"EXAMINE", *([b"UID"] * operations), b"LOGOUT"]:
                 tag, command = stream.readline(1024).strip().split(b" ", 1)
                 assert command.split()[0] == expected
                 if command == b"CAPABILITY":
@@ -30,9 +32,22 @@ def serve(peer, context):
                     assert base64.b64decode(stream.readline(1024)) == b"\0office@example.invalid\0synthetic only"
                 elif command == b"EXAMINE INBOX":
                     stream.write(b"* 1 EXISTS\r\n* OK [UIDVALIDITY 43] valid\r\n")
+                elif command.startswith(b"UID SEARCH ") and term:
+                    literal = term.encode("utf-8")
+                    assert command == (b"UID SEARCH CHARSET UTF-8 UNDELETED UNSEEN " + searches.pop(0)
+                                       + b" {%d}" % len(literal))
+                    if not searches and refusal:
+                        # Some servers decline the charset before asking for literal data.
+                        stream.write(tag + b" " + refusal + b" Search unavailable\r\n")
+                        continue
+                    stream.write(b"+ continue\r\n")
+                    assert stream.readline(1024) == literal + b"\r\n"
+                    # A header matching both criteria must only be fetched once.
+                    stream.write(b"* SEARCH 17\r\n")
                 elif command == b"UID SEARCH UNDELETED UNSEEN":
                     stream.write(b"* SEARCH 17\r\n")
                 elif command.startswith(b"UID FETCH 17 "):
+                    assert not searches
                     assert b"BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)]<0.8192>" in command
                     payload = b"Subject: =?utf-8?Q?Caf=C3=A9?=\r\nFrom: Studio <team@example.invalid>\r\n\r\n"
                     stream.write(b"* 1 FETCH (UID 17 FLAGS () RFC822.SIZE 900 BODY[HEADER.FIELDS "
@@ -44,16 +59,16 @@ def serve(peer, context):
                 stream.write(tag + b" OK completed\r\n")
 
 
-def exchange(server, client_trust, name):
+def exchange(server, client_trust, name, term="", field="both", fields=(), refusal=None):
     left, right = socket.socketpair()
     left.settimeout(3)
     right.settimeout(3)
     with left, right, concurrent.futures.ThreadPoolExecutor(max_workers=1) as workers:
-        task = workers.submit(serve, right, server)
+        task = workers.submit(serve, right, server, term, fields, refusal)
         with patch.object(socket, "create_connection", return_value=left) as connect, \
                 patch.object(ssl, "create_default_context", return_value=client_trust):
             try:
-                result = reader["run"]({**request, "host": name})
+                result = reader["run"]({**request, "host": name, "search": term, "field": field})
             except ssl.SSLCertVerificationError:
                 if name == host:
                     raise
@@ -61,6 +76,10 @@ def exchange(server, client_trust, name):
             assert name == host
             task.result(timeout=5)
             assert connect.call_count == 1 and connect.call_args.args[0] == (host, 993)
+            if refusal:
+                assert result == {"state": "search_unavailable"}
+                return
+            assert len(result["items"]) == 1
             assert result["validity"] == 43 and result["older"] == 0
             assert result["items"][0]["subject"] == "Café"
             assert result["items"][0]["unread"] and result["items"][0]["uid"] == 17
@@ -77,5 +96,10 @@ with tempfile.TemporaryDirectory() as folder:
     server_context.load_cert_chain(cert, key)
     trust = ssl.create_default_context(cafile=cert)
     exchange(server_context, trust, host)
+    exchange(server_context, trust, host, 'Café · "studio" \\ December', fields=(b"FROM", b"SUBJECT"))
+    exchange(server_context, trust, host, 'team@example.invalid', 'sender', (b"FROM",))
+    exchange(server_context, trust, host, 'Café', 'subject', (b"SUBJECT",))
+    for refusal in (b"NO", b"BAD"):
+        exchange(server_context, trust, host, 'studio', fields=(b"FROM", b"SUBJECT"), refusal=refusal)
     exchange(server_context, trust, "other.example.invalid")
 print("Verified IMAPS host identity, mailbox authentication and read-only summary fetch")

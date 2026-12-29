@@ -70,6 +70,8 @@ try {
     $router->post('/services/{id}/builder/settings', [App\Controllers\BuilderController::class, 'updateSettings']);
     $router->post('/services/{id}/builder/find', [App\Controllers\BuilderSectionsController::class, 'findText']);
     $router->post('/services/{id}/builder/pages/{pageId}/history', [App\Controllers\BuilderSectionsController::class, 'history']);
+    $router->get('/services/{id}/builder/templates/{templateId}/add', [App\Controllers\BuilderStarterPagesController::class, 'choose']);
+    $router->post('/services/{id}/builder/templates/{templateId}/add', [App\Controllers\BuilderStarterPagesController::class, 'choose']);
     $router->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
     $router->get('/templates/{id}/preview', static fn (Request $request, Application $app) =>
         (new App\Controllers\TemplatePreviewController($app))->show($request));

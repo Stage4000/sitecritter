@@ -19,12 +19,14 @@ $archivePath = $topic === null ? $indexPath : $indexPath . '?topic=' . rawurlenc
 $featureLayout = $blogLayout['layout'] === 'feature';
 $magazineLayout = $blogLayout['layout'] === 'magazine';
 $chronicleLayout = $blogLayout['layout'] === 'chronicle';
+$lookbookLayout = $blogLayout['layout'] === 'lookbook';
 ?>
 <section class="site-workspace">
     <p class="text-secondary mb-1"><?= e((string) $website['name']) ?></p>
     <h1><?= $topic === null ? 'Article list preview' : e($topic) . ' archive preview' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
     <?php if ($magazineLayout): ?><style><?= \App\Services\BlogMagazineLayout::styles() ?></style><?php endif; ?>
+    <?php if ($lookbookLayout): ?><style><?= \App\Services\BlogLookbookLayout::styles() ?></style><?php endif; ?>
     <?php if ($chronicleLayout): ?><style><?php readfile(dirname(__DIR__, 2) . '/public/assets/blog-chronicle.css'); ?></style><?php endif; ?>
     <p class="article-notice"><strong>Private preview.</strong> <?= $topic === null
         ? 'This list uses the saved drafts and layout for this website.'
@@ -45,10 +47,16 @@ $chronicleLayout = $blogLayout['layout'] === 'chronicle';
             <a class="site-link" href="<?= e($servicePath . '/articles') ?>">Manage articles</a>
         <?php endif; ?>
     <?php else: ?>
-        <div class="blog-index-drafts<?= $featureLayout ? ' blog-index-drafts-feature' : '' ?><?= $magazineLayout ? ' blog-index-magazine' : '' ?><?= $chronicleLayout ? ' blog-index-chronicle' : '' ?>" style="--blog-accent:<?= e($blogAccent) ?>">
+        <div class="blog-index-drafts<?= $featureLayout ? ' blog-index-drafts-feature' : '' ?><?= $magazineLayout ? ' blog-index-magazine' : '' ?><?= $chronicleLayout ? ' blog-index-chronicle' : '' ?><?= $lookbookLayout ? ' blog-index-lookbook' : '' ?>" style="--blog-accent:<?= e($blogAccent) ?>">
             <?php foreach ($articles as $item): ?>
-                <article class="<?= $chronicleLayout ? 'blog-chronicle-card' . (($item['photo'] ?? null) !== null ? ' has-photo' : '') : 'rounded' . ($magazineLayout ? '' : ' p-3') ?>">
-                    <?php if ($magazineLayout): ?>
+                <?php $cardClass = match (true) {
+                    $chronicleLayout => 'blog-chronicle-card',
+                    $lookbookLayout => 'blog-lookbook-card',
+                    $magazineLayout => 'rounded',
+                    default => 'rounded p-3',
+                }; ?>
+                <article class="<?= $cardClass ?><?= ($chronicleLayout || $lookbookLayout) && isset($item['photo']) ? ' has-photo' : '' ?>">
+                    <?php if ($magazineLayout || $lookbookLayout): ?>
                         <?php if (($item['photo'] ?? null) !== null): ?><img class="blog-card-photo" src="<?= e($item['photo']['path']) ?>" alt="<?= e($item['photo']['alt']) ?>" width="640" height="480" loading="lazy" decoding="async"><?php endif; ?>
                         <div class="blog-card-copy">
                     <?php endif; ?>
@@ -63,7 +71,7 @@ $chronicleLayout = $blogLayout['layout'] === 'chronicle';
                     <?php if ($item['summary'] !== ''): ?>
                         <p class="mb-0"><?= e((string) $item['summary']) ?></p>
                     <?php endif; ?>
-                    <?php if ($magazineLayout || $chronicleLayout): ?></div><?php endif; ?>
+                    <?php if ($magazineLayout || $chronicleLayout || $lookbookLayout): ?></div><?php endif; ?>
                     <?php if ($chronicleLayout && ($item['photo'] ?? null) !== null): ?><img class="blog-card-photo" src="<?= e($item['photo']['path']) ?>" alt="<?= e($item['photo']['alt']) ?>" width="640" height="480" loading="lazy" decoding="async"><?php endif; ?>
                 </article>
             <?php endforeach; ?>

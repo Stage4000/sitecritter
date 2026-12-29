@@ -6,6 +6,7 @@ namespace Tests\Support;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BlogArticleBody;
+require_once __DIR__ . '/StudioPhoto.php';
 require_once __DIR__.'/BlogCheckedPublicationFixture.php';
 
 /** Real routed SQLite and managed-upload release topology; no host/provider activation. */
@@ -26,7 +27,7 @@ final class BlogStructuredBodyFixture
     }
     public static function photoBytes():string
     {
-        return (string)base64_decode('iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABJUlEQVR4nO3RUUlFARQF0ZvEYEbwywxGMsErYBUzmEI2zFkwAQbW8/b+qXDP/ED/GuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4z8fr+3K/P1/tAO8NAAMGDBgw4IvNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBjwWeA/ewuZpkQRwmUAAAAASUVORK5CYII=',true);
+        return StudioPhoto::bytes();
     }
     /** @return array{format:int,blocks:list<array<string,mixed>>} */
     public static function document():array

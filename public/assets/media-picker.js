@@ -276,7 +276,24 @@
     const uploadFeedback = uploadForm?.querySelector('[data-media-upload-feedback]');
     if (fileField && preview && previewCanvas && previewCaption && uploadFeedback) {
         let selection = 0;
+        const sizes = uploadForm.querySelector('[data-media-size-choice]');
+        const prepare = sizes?.querySelector('button');
+        const size = sizes?.querySelector('select');
+        const canResize = prepare && size && typeof DataTransfer === 'function' && typeof createImageBitmap === 'function'
+            && typeof HTMLCanvasElement.prototype.toBlob === 'function' && typeof window.AbortSignal?.prototype.throwIfAborted === 'function';
+        const fileHelp = uploadForm.querySelector('#media-file-help');
+        if (canResize && fileHelp) fileHelp.textContent += ' You can prepare smaller copies of JPGs up to 16 MB here.';
+        let resizing, webCopy;
+        const stopResize = () => {
+            if (!resizing) return;
+            resizing.abort();
+            resizing = null;
+            prepare.removeAttribute('aria-disabled');
+            size.disabled = false;
+            uploadFeedback.textContent = fileField.validationMessage;
+        };
         const clearPreview = () => {
+            stopResize();
             selection++;
             previewCanvas.width = 0;
             previewCanvas.height = 0;
@@ -290,6 +307,8 @@
             fileField.removeAttribute('aria-invalid');
             const file = fileField.files?.[0];
             uploadFeedback.textContent = '';
+            if (sizes) sizes.hidden = true;
+            if (file !== webCopy?.file) webCopy = null;
             if (!file) return;
             const type = file.type.toLowerCase();
             // Some browsers leave File.type empty. Let the server inspect those
@@ -303,10 +322,16 @@
             if (problem) {
                 fileField.setCustomValidity(problem);
                 fileField.setAttribute('aria-invalid', 'true');
-                uploadFeedback.textContent = problem;
+                if (canResize && type === 'image/jpeg' && file.size > 2 * 1024 * 1024 && file.size <= 16 * 1024 * 1024) {
+                    sizes.hidden = false;
+                    size.selectedIndex = 0;
+                    uploadFeedback.textContent = 'This JPG is over 2 MB. Prepare a copy or choose a smaller file.';
+                } else uploadFeedback.textContent = problem;
                 return;
             }
-            previewCaption.textContent = file.name;
+            previewCaption.textContent = file === webCopy?.file
+                ? file.name + ' · ' + webCopy.width + ' × ' + webCopy.height + ' px · ' + Math.ceil(file.size / 1024) + ' KB'
+                : file.name;
             uploadFeedback.textContent = 'Preparing a preview of ' + file.name + '…';
             try {
                 if (typeof createImageBitmap !== 'function') throw new Error('Image preview unavailable');
@@ -329,6 +354,47 @@
                 uploadFeedback.textContent = 'This image could not be previewed. The upload will be checked after submission.';
             }
         };
+        prepare?.addEventListener('click', async () => {
+            const file = fileField.files?.[0];
+            if (!canResize || sizes.hidden || resizing || !file) return;
+            const job = resizing = new AbortController();
+            const dialog = uploadForm.closest('dialog');
+            dialog?.addEventListener('close', stopResize);
+            const current = () => !job.signal.aborted && fileField.files?.[0] === file && fileField.isConnected
+                && (!dialog || dialog.open);
+            size.disabled = true;
+            prepare.setAttribute('aria-disabled', 'true');
+            uploadFeedback.textContent = 'Preparing a copy on this device…';
+            try {
+                const {makePhotoCopy} = await import('./builder-photo-copy.js?v=2');
+                if (!current()) return;
+                const result = await makePhotoCopy(file, Number(size.value), job.signal);
+                if (!current()) return;
+                if (!result) {
+                    uploadFeedback.textContent = size.value === '2400'
+                        ? 'Still over 2 MB. Try 1,600 px.' : 'Still over 2 MB. Choose a smaller file.';
+                    return;
+                }
+                // Retain the original native selection and its validity error until
+                // a complete, bounded copy is ready. Never submit on this action.
+                const replacement = new DataTransfer();
+                replacement.items.add(result.file);
+                fileField.files = replacement.files;
+                webCopy = result;
+                const focused = document.activeElement === prepare;
+                fileField.dispatchEvent(new Event('change', {bubbles: true}));
+                if (focused) uploadForm.elements.alt_text.focus();
+            } catch {
+                if (current()) uploadFeedback.textContent = 'Could not prepare this JPG. Try again or choose a smaller file.';
+            } finally {
+                dialog?.removeEventListener('close', stopResize);
+                if (resizing === job) {
+                    resizing = null;
+                    prepare.removeAttribute('aria-disabled');
+                    size.disabled = false;
+                }
+            }
+        });
         fileField.addEventListener('change', reviewSelection);
         // A native file choice may precede the deferred enhancement.
         if (fileField.files?.length) reviewSelection();

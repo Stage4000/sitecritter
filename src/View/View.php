@@ -48,6 +48,7 @@ class View
                 'customer/builder-index' => 'Website Builder',
                 'customer/builder-find' => 'Find website text',
                 'customer/builder-page-form' => ($data['mode'] ?? '') === 'create' ? 'Create page' : 'Edit page',
+                'customer/builder-starter-pages' => 'Add starter pages',
                 'customer/builder-project-preview' => 'Site preview',
                 'customer/builder-publication' => 'Publishing and redirects',
                 'customer/builder-sections' => 'Saved sections',
