@@ -1,5 +1,5 @@
 import {replaceBodyCopy} from './builder-body-text.js?v=1';
-import {textFields} from './builder-canvas-find-text.js?v=4';
+import {textFields} from './builder-canvas-find-text.js?v=6';
 
 function layoutKey(block) {
     const layout = block?.style?.layout || (block?.type === 'form' && block.layout);

@@ -1,4 +1,4 @@
-import {tryText} from './builder-canvas-try-text.js?v=1';
+import {tryText} from './builder-canvas-try-text.js?v=2';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {fitPreview} from './builder-canvas-preview.js?v=6';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';

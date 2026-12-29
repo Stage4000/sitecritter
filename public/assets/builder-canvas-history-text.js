@@ -1,6 +1,6 @@
 import {bodyPhrases, updateBody} from './builder-body-text.js?v=1';
-import {textFields} from './builder-canvas-find-text.js?v=4';
-import {sampleError} from './builder-canvas-sample-text.js?v=2';
+import {textFields} from './builder-canvas-find-text.js?v=6';
+import {sampleError} from './builder-canvas-sample-text.js?v=4';
 import {textGroupError} from './builder-canvas-text-limits.js?v=1';
 
 // All paths come from the typed copy inventory. A revision supplies text,

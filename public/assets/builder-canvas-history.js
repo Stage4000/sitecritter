@@ -1,6 +1,6 @@
 import {historyReader} from './builder-canvas-history-reader.js?v=2';
 import {historyPreview} from './builder-canvas-history-preview.js?v=4';
-import {historyText} from './builder-canvas-history-text.js?v=2';
+import {historyText} from './builder-canvas-history-text.js?v=3';
 
 // Blocks have no stable identity across revisions. Match by all editable
 // values, counting repeated blocks separately and ignoring object key order.
