@@ -328,3 +328,164 @@ html:has(.homepage-guide[open]) { overflow: hidden; }
     max-width: 100%;
     border: 1px solid currentColor;
 }
+
+/* A shortcut from the opening into the rest of this specific design. */
+.hg-scroll [data-edit-sections] {
+    width: 100%;
+    justify-content: start;
+    gap: 12px;
+    padding: 13px;
+    margin-bottom: 20px;
+    text-align: start;
+    border-color: var(--dash-edge);
+    border-radius: 14px;
+    background: linear-gradient(105deg, var(--dash-subtle), var(--dash-surface));
+}
+.hg-scroll [data-edit-sections] > span { flex: 1; min-width: 0; }
+.hg-scroll [data-edit-sections] svg:first-child { color: var(--dash-action); }
+.hg-scroll [data-section-summary] {
+    display: block;
+    margin-top: 4px;
+    font-size: .9em;
+    color: var(--dash-muted);
+    font-weight: 500;
+}
+.hg-scroll [data-edit-sections]:enabled:hover { border-color: var(--dash-action); }
+.hg-scroll [data-to-opening] {
+    padding-inline: 0;
+    margin-bottom: 4px;
+    font-size: .85em;
+    color: var(--dash-action);
+}
+.hg-scroll [data-section-editor] h3 { margin-bottom: 16px; }
+/* WebKit otherwise includes the full native option text in the scroll width
+   of the surrounding settings panel at enlarged text sizes. */
+.hg-scroll select { contain: paint; }
+.hg-scroll [data-section-select] { font-weight: 600; }
+.hg-visibility {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    border-block: 1px solid var(--dash-edge);
+    margin-bottom: 12px;
+    padding-block: 6px;
+    gap: 4px;
+}
+.hg-visibility .hg-check { margin: 0; }
+.hg-visibility output {
+    max-width: 100%;
+    padding: 3px 10px;
+    font-size: .8em;
+    font-weight: 650;
+    background: var(--dash-subtle);
+    color: var(--dash-muted);
+    border-radius: 12px;
+}
+.hg-scroll fieldset {
+    min-width: 0;
+    border: 1px solid var(--dash-edge);
+    border-radius: 14px;
+    padding: 14px 14px 0;
+    margin: 20px 0;
+}
+.hg-scroll legend {
+    float: none;
+    width: auto;
+    font-size: .85em;
+    padding: 0 6px;
+    margin: 0;
+    font-weight: 700;
+    color: var(--dash-action);
+}
+.hg-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    margin-bottom: 16px;
+}
+.hg-copy label { display: flex; align-items: center; min-height: 32px; margin: 0; }
+.hg-copy :is(input, textarea) { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+.hg-copy button {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 32px;
+    font-size: .8em;
+    padding: 4px 6px;
+    color: var(--dash-action);
+    text-decoration: underline;
+}
+@container settings (max-width: 18rem) {
+    .hg-scroll fieldset { padding-inline: 9px; }
+    .hg-copy button { grid-row: 3; grid-column: 1 / -1; justify-self: end; min-height: 44px; }
+}
+.hg-scroll .hg-use-name {
+    margin: -8px 0 16px;
+    border: 1px solid var(--dash-edge);
+    font-size: .86em;
+    color: var(--dash-action);
+    background: var(--dash-subtle);
+    text-align: start;
+}
+
+.hg-tools [data-find-copy] { border-color: var(--dash-edge); background: var(--dash-surface); }
+@container homepage (max-width: 50em) {
+    .hg-tools [data-find-copy] span { display: none; }
+}
+.hg-finder {
+    width: min(32rem, calc(100% - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 32px);
+    height: fit-content;
+    padding: 16px;
+    border: 1px solid var(--dash-edge);
+    border-radius: 18px;
+    color: var(--dash-ink);
+    background: var(--dash-surface);
+    box-shadow: 0 22px 64px #11081730;
+    overflow-wrap: anywhere;
+}
+.hg-finder::backdrop { background: #11081770; }
+.hg-finder[open] { display: grid; gap: 12px; grid-template-rows: auto auto auto minmax(5em, 1fr); }
+.hg-finder header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hg-finder h3 { font-size: 1.15em; font-weight: 700; }
+.hg-finder header button { border-color: var(--dash-edge); }
+.hg-finder input {
+    width: 100%;
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid var(--dash-edge);
+    background: var(--dash-surface);
+}
+.hg-finder [role=status], .hg-hits span { font-size: .85em; color: var(--dash-muted); }
+.hg-hits {
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    max-height: 54dvh;
+    padding: 5px;
+}
+.hg-hits button {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    text-align: start;
+    padding: 12px;
+    gap: 5px;
+    border: 1px solid var(--dash-edge);
+    margin-bottom: 8px;
+}
+.hg-hits strong {
+    display: block;
+    margin-top: 3px;
+    font-weight: 500;
+}
+.hg-hits mark {
+    color: var(--dash-action);
+    background: var(--dash-next);
+    font-weight: 740;
+    padding: 0;
+}
+.hg-hits button:focus-visible { background: var(--dash-subtle); }
+.hg-hits bdi { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }

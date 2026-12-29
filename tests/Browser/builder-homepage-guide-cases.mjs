@@ -1,3 +1,4 @@
+import {homepageSectionCases} from './builder-homepage-section-cases.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {sitePersonalizationCases} from './builder-site-personalization-cases.mjs';
@@ -21,6 +22,7 @@ async function checkLayout(guide) {
 }
 
 export function homepageGuideCases({getBrowser, root, origin}) {
+    homepageSectionCases({getBrowser, root, origin, checkLayout});
     homepageEntryCases({getBrowser, root, origin});
     sitePersonalizationCases({getBrowser, root, origin});
     for (const [width, colorScheme] of [[320, 'dark'], [768, 'light'], [1200, 'light']]) {

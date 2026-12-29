@@ -7,6 +7,8 @@ use App\Controllers\AuthController;
 use App\Controllers\BuilderController;
 use App\Controllers\BuilderPublicationController;
 use App\Controllers\CustomerController;
+use App\Controllers\PublicFormController;
+use App\Controllers\SiteWorkspaceController;
 use App\Hosting\CheckedBuilderReleaseHttp;
 use App\Http\Request;
 use App\Http\Response;
@@ -60,6 +62,13 @@ try {
         }
     };
     $pdo = $app->db()->pdo();
+    $pdo->exec("ALTER TABLE website_form_submissions ADD COLUMN submitted_name TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN submitted_email TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN submitted_phone TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN submitted_message TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN ip_address TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN user_agent TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN created_at TEXT;");
     // Start without the fixture owner or sample pages. The first registration owns ID 1.
     $pdo->exec("DELETE FROM user_roles; DELETE FROM users; DELETE FROM customers;
         DELETE FROM website_page_revisions; DELETE FROM website_pages;
@@ -123,6 +132,9 @@ try {
     $router->get($base . '/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
     $router->get($base . '/releases', [BuilderPublicationController::class, 'show']);
     $router->post($base . '/releases', [BuilderPublicationController::class, 'update']);
+    $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
+    $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
+    $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);
     $delivery = new CheckedBuilderReleaseHttp(new BuilderRedirectPublication($app));
     $_SESSION = ['_csrf_token' => 'starter-journey'];
     while (($line = fgets(STDIN)) !== false) {
@@ -137,6 +149,15 @@ try {
                 $pdo->exec('DELETE FROM domains WHERE service_id = 10');
             }
             $response = new Response('', 204);
+        } elseif (isset($input['visitor'])) {
+            // The separate browser submitting a published form has no owner session.
+            $owner = $_SESSION;
+            $_SESSION = [];
+            try {
+                $response = $router->dispatch(new Request('POST', $input['path'], [], $input['form'], '', []), $app);
+            } finally {
+                $_SESSION = $owner;
+            }
         } elseif (isset($input['public'])) {
             $response = $delivery->respond(1, 10, 'site.customer-1.invalid', 'GET', $input['path']);
         } else {

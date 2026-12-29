@@ -54,6 +54,125 @@ return [
             $fixture->close();
         }
     },
+    'Guided section edits round trip every offered field and leave all other starter data intact' => static function (): void {
+        $fixture = homepageGuideFixture();
+        try {
+            $before = $fixture->snapshot();
+            $types = [];
+            foreach (array_keys(BuilderPageDesigns::directory()) as $key) {
+                $request = ['design' => $key];
+                $preview = json_decode(homepageGuideRequest($fixture, $request)['body'], true, flags: JSON_THROW_ON_ERROR);
+                $expected = BuilderPageDesigns::page($key)['content']['sections'];
+                $edits = ['source' => $preview['source']];
+                foreach ($preview['sections'] as $section) {
+                    $i = $section['index'];
+                    $types[$section['type']] = true;
+                    test_assert_same($expected[$i]['type'], $section['type']);
+                    foreach ($section['fields'] as $field) {
+                        $id = $field['key'];
+                        test_assert_true(!isset($edits[$id]));
+                        $path = explode('.', $id);
+                        test_assert_same('s' . $i, array_shift($path));
+                        $target = &$expected[$i];
+                        foreach ($path as $part) $target = &$target[$part];
+                        test_assert_same($target, $field['value']);
+                        $edits[$id] = $target = 'Mølle ' . count($edits);
+                        unset($target);
+                    }
+                }
+                $request['section_edits'] = json_encode($edits, JSON_THROW_ON_ERROR);
+                $changed = homepageGuideRequest($fixture, $request);
+                test_assert_same(200, $changed['status'], $key);
+                $response = json_decode($changed['body'], true, flags: JSON_THROW_ON_ERROR);
+                test_assert_true($response['version'] !== $preview['version']);
+                test_assert_same($preview['sections'], $response['sections'], 'Restore always uses original examples');
+                test_assert_same(409, homepageGuideRequest($fixture, $request + [
+                    'operation' => 'open', 'version' => $preview['version'],
+                ])['status']);
+                $open = homepageGuideRequest($fixture, $request + ['operation' => 'open', 'version' => $response['version']]);
+                test_assert_same(200, $open['status']);
+                test_assert_same(1, preg_match('/data-stack-input value="([^"]+)"/', $open['body'], $match));
+                test_assert_same($expected, json_decode(html_entity_decode($match[1], ENT_QUOTES), true, flags: JSON_THROW_ON_ERROR), $key);
+            }
+            foreach (['content', 'facts', 'process', 'pricing', 'cards', 'features', 'faq', 'form'] as $kind) {
+                test_assert_true(isset($types[$kind]), $kind);
+            }
+            test_assert_same($before, $fixture->snapshot());
+        } finally {
+            $fixture->close();
+        }
+    },
+    'Guide binds repeated sections to the exact design and rejects structural edits and invalid choices' => static function (): void {
+        $fixture = homepageGuideFixture();
+        try {
+            $before = $fixture->snapshot();
+            $mix = ['design_sections' => 'bakery.hero,bakery.pricing,rooms.pricing,pilates.form'];
+            $source = json_decode(homepageGuideRequest($fixture, $mix)['body'], true, flags: JSON_THROW_ON_ERROR);
+            $edits = static fn(array $values): array => ['section_edits' => json_encode(
+                ['source' => $source['source']] + $values, JSON_THROW_ON_ERROR
+            )];
+            $price = 's2.plans.0.price';
+            $valid = $edits([$price => '£81 & <test>', 's3.choice.options.0' => 'Evening']);
+            $changed = homepageGuideRequest($fixture, $mix + $valid);
+            test_assert_same(200, $changed['status']);
+            $preview = json_decode($changed['body'], true, flags: JSON_THROW_ON_ERROR);
+            test_assert_true(str_contains($preview['html'], '£81 &amp; &lt;test&gt;'));
+            test_assert_true(!str_contains($preview['html'], '$145'));
+            test_assert_true(str_contains($preview['html'], 'Evening'));
+            test_assert_same(422, homepageGuideRequest($fixture, $valid + [
+                'design_sections' => 'bakery.hero,rooms.pricing,bakery.pricing,pilates.form',
+            ])['status']);
+            foreach (['{}', '[1]', false, ['source' => $source['source']], str_repeat(' ', 262145)] as $input) {
+                test_assert_same(422, homepageGuideRequest($fixture, $mix + ['section_edits' => $input])['status']);
+            }
+            $later = $edits(['s1.later' => true, 's2.plans.0.price' => '£70']);
+            $private = json_decode(homepageGuideRequest($fixture, $mix + $later)['body'], true, flags: JSON_THROW_ON_ERROR);
+            test_assert_true(!str_contains($private['html'], 'Country sourdough'));
+            test_assert_true(str_contains($private['html'], '£70'));
+            $version = $private['version'];
+            test_assert_same(409, homepageGuideRequest($fixture, $mix + [
+                'operation' => 'open', 'version' => $version,
+            ])['status']);
+            $opened = homepageGuideRequest($fixture, $mix + $later + ['operation' => 'open', 'version' => $version]);
+            test_assert_same(200, $opened['status']);
+            test_assert_same(1, preg_match('/data-stack-input value="([^"]+)"/', $opened['body'], $match));
+            $stack = json_decode(html_entity_decode($match[1], ENT_QUOTES), true, flags: JSON_THROW_ON_ERROR);
+            test_assert_same(true, $stack[1]['draft_only']);
+            test_assert_same('Country sourdough', $stack[1]['plans'][0]['heading']);
+            foreach (['s0.later', 's3.later', 's4.later', 's1.draft_only'] as $forbidden) {
+                test_assert_same(422, homepageGuideRequest($fixture, $mix + $edits([$forbidden => true]))['status']);
+            }
+            foreach (['s1.later', 's0.heading', 's1.style.layout', 's1.anchor', 's2.plans.0.button.url', 's1.plans.0.featured',
+                's2.plans.50.price', 's3.choice.required', 's3.enabled', 's3.choice.options.5', 's3.submit_label'] as $key) {
+                test_assert_same(422, homepageGuideRequest($fixture, $mix + $edits([$key => 'No']))['status'], $key);
+            }
+            foreach ([
+                [$price, "   "], [$price, "One\nTwo"], [$price, "\0"], [$price, null], [$price, ['13']],
+                [$price, str_repeat('界', 41)], ['s3.choice.options.0', 'morning FLOW'],
+                ['s3.choice.options.2', 'Skip this question'], ['s3.choice.label', str_repeat('x', 101)],
+            ] as [$key, $value]) {
+                $rejected = homepageGuideRequest($fixture, $mix + $edits([$key => $value]));
+                test_assert_same(422, $rejected['status']);
+                test_assert_same($key, json_decode($rejected['body'], true, flags: JSON_THROW_ON_ERROR)['field']);
+            }
+            foreach ([
+                0 => [0 => 'Morning flow', 3 => 'A different time'],
+                1 => [0 => 'Evening', 1 => 'Evening', 2 => 'Other'],
+            ] as $offending => $values) {
+                $options = [];
+                foreach ($values as $index => $text) $options["s3.choice.options.$index"] = $text;
+                $error = homepageGuideRequest($fixture, $mix + $edits($options));
+                test_assert_same(422, $error['status']);
+                test_assert_same("s3.choice.options.$offending", json_decode($error['body'], true, flags: JSON_THROW_ON_ERROR)['field']);
+            }
+            test_assert_same(403, homepageGuideRequest($fixture, $mix + $valid + ['_csrf' => null])['status']);
+            $fixture->identity->actor = 2;
+            test_assert_same(404, homepageGuideRequest($fixture, $mix + $valid)['status']);
+            test_assert_same($before, $fixture->snapshot());
+        } finally {
+            $fixture->close();
+        }
+    },
     'Homepage setup retains mixed sections and style through preview, handoff and stale preview rejection' => static function (): void {
         $fixture = homepageGuideFixture();
         try {
