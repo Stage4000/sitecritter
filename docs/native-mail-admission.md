@@ -32,6 +32,22 @@ no DNS request and sends no email.
    procedure, retain receipts and investigate. Do not replay an uncertain
    handoff or roll back to an unchecked sender.
 
+## Installer and local health
+
+The advanced Ubuntu 24.04 wizard defaults to local recording. Select
+`mail` only after independent relay verification. It prompts for
+`INSTALLER_MAIL_OUTBOUND_DOMAIN` and `INSTALLER_MAIL_OUTBOUND_IPV4` with no
+inferred defaults. Quickstart stays on `log`. Selecting native mail does
+not enable Forms delivery or generate an account recovery key.
+
+The ordinary `bin/install-healthcheck.php` checks the local binding for
+notifications and enabled Forms when a native transport is selected.
+An invalid binding or unsupported transport fails the check. Review
+`config:notifications.sender` and `config:forms_delivery.sender` in its
+output. Log-only or disabled channels have no native check. This step
+never tests DNS, queue processing, the final envelope or delivery. Do
+those separately under the approval conditions above.
+
 ## Supported single-server profile
 
 Each submission asks the host resolver for absolute owner names. The
