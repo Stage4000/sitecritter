@@ -332,15 +332,22 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
     });
     assert.equal(run.status, 0, run.stderr);
     const {sites, media: attachments} = JSON.parse(run.stdout);
-    assert.equal(sites.length, 33);
-    assert.equal(new Set(sites.map(site => site.name)).size, 11);
+    assert.equal(sites.length, 39);
+    assert.equal(new Set(sites.map(site => site.name)).size, 13);
+    const newStarterPaths = new Map([
+        ['Local Services Starter', ['', 'about', 'contact']],
+        ['Restaurant and Cafe Launch', ['', 'menu', 'reservations']],
+    ]);
+    for (const [name, paths] of newStarterPaths) {
+        assert.deepEqual(sites.filter(site => site.name === name).map(site => site.path), paths);
+    }
     const media = new Map();
     for (const [path, encoded] of Object.entries(attachments)) {
         const bytes = Buffer.from(encoded, 'base64');
         assert.equal(path, '/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp');
         media.set(path, bytes);
     }
-    assert.equal(media.size, 11);
+    assert.equal(media.size, 14);
     const {page} = await mount(t, {pages: {}, media}, 320, 'light');
     for (const site of sites) {
         let example;
@@ -348,12 +355,14 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
             await page.setContent(site[mode].replace('<head>', '<head><base href="' + origin + '/">'));
             const photoSet = ['Architecture Photography', 'Bread and Pastry School'].includes(site.name);
             const illustratedSite = ['Advisory Studio', 'Guesthouse and Local Stay', 'Neighborhood Auto Repair'].includes(site.name);
+            const newStarter = newStarterPaths.has(site.name);
             const images = page.locator('main img');
-            const expected = photoSet ? (['', 'classes', 'courtyard'].includes(site.path) ? 2 : 0)
+            const expected = newStarter ? (site.path === '' ? 2 : (['about', 'menu'].includes(site.path) ? 1 : 0))
+                : photoSet ? (['', 'classes', 'courtyard'].includes(site.path) ? 2 : 0)
                 : (illustratedSite && ['', 'services', 'stay'].includes(site.path) ? 1 : 0);
             const label = site.name + ' /' + site.path;
             assert.equal(await images.count(), expected, label);
-            if ((illustratedSite || photoSet) && !expected) {
+            if ((illustratedSite || photoSet || newStarter) && !expected) {
                 assert.equal(await page.locator('.hero a[href="#contact"]').count(), 1);
                 assert.equal(await page.locator('#contact form[method="post"]').count(), mode === 'release' ? 1 : 0);
             }
@@ -388,7 +397,7 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
                 const art = await hero.locator(':scope > .shell').evaluate(el => getComputedStyle(el, '::after').backgroundImage);
                 const illustrated = ['Listening Room', 'Pottery Workshop', 'Seasonal Florist'].includes(site.name);
                 assert.equal(await hero.evaluate(el => el.hasAttribute('data-illustrated')), illustrated);
-                if (photoSet || illustratedSite) {
+                if (photoSet || illustratedSite || newStarter) {
                     assert.equal(art, 'none');
                     assert.equal(await hero.locator('img').evaluate(img => img.naturalWidth > 0), true);
                 } else {
@@ -401,7 +410,7 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
                 const label = [site.name, site.path || 'home', mode, width].join('-');
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, label);
                 assert.equal(await page.locator('h1').count(), 1, label);
-                if (width === 320 && photoSet) {
+                if (width === 320 && (photoSet || newStarter)) {
                     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
                     const overflow = await page.locator('main, main [data-builder-block], main a, main h1, main h2, main h3, main button')
                         .evaluateAll(elements => elements.filter(node => node.scrollWidth > node.clientWidth + 1)

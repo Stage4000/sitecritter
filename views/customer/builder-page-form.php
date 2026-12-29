@@ -1488,4 +1488,4 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-7" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-8" defer></script><?php endif; ?>

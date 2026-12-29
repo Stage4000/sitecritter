@@ -184,12 +184,14 @@ class BuilderService
                 $existingSlugs[] = (string) ($existingPage['slug'] ?? '/');
             }
 
-            $page = array_merge(
-                $page,
-                $this->templateDraft()->draftPageMetadata($templatePage, $existingSlugs, !$isFirstPage)
-            );
-
+            $metadata = $this->templateDraft()->draftPageMetadata($templatePage, $existingSlugs, !$isFirstPage);
             $content = (array) ($templatePage['content'] ?? []);
+            if (!$isFirstPage && $designKey === null && is_array($context['website'])) {
+                $metadata['title'] = BuilderStarterPages::draftTitle(
+                    $metadata['title'], $content, BuilderStarterPages::savedTitles($context['website'])
+                );
+            }
+            $page = array_merge($page, $metadata);
             if ($content === []) {
                 $content = $this->blankSchema(trim((string) $page['title']) ?: 'Page');
             }
@@ -370,6 +372,48 @@ class BuilderService
                 $reset->execute(['website_id' => $websiteId]);
             }
 
+            return $this->insertDraftPages($pdo, $websiteId, $serviceId, $actorUserId, [
+                compact('title', 'slug', 'schema', 'input', 'isHomepage'),
+            ])[0];
+        });
+    }
+
+    /**
+     * Only the chosen page metadata crosses the browser boundary. Rebuild the
+     * reviewed drafts from the locked design before inserting the first page.
+     *
+     * @param array<string,string> $fields
+     * @return non-empty-list<int>
+     */
+    public function addStarterPages(int $customer, int $service, int $actor, int $template, array $fields, string $version): array
+    {
+        $pdo = $this->app->db()->pdo();
+        return BuilderDraftTransaction::run($pdo, function () use ($pdo, $customer, $service, $actor, $template, $fields, $version): array {
+            $plan = (new BuilderStarterPages($this->app))->plan($customer, $service, $actor, $template, $fields, true);
+            $drafts = $plan['drafts'];
+            if ($drafts === [] || $plan['errors'] !== [] || !hash_equals($plan['version'], $version)) {
+                throw new BuilderPageValidationException(['selection' => 'The design, your choices or your site changed. Check the current pages and review again.'], true);
+            }
+
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            foreach ($drafts as $draft) {
+                $this->assertDraftAddressAvailable($pdo, $plan['websiteId'], $draft['slug'], $lock);
+            }
+            return $this->insertDraftPages($pdo, $plan['websiteId'], $service, $actor, $drafts);
+        });
+    }
+
+    /**
+     * The caller holds the website and page locks inside BuilderDraftTransaction.
+     *
+     * @param non-empty-list<array{title:string,slug:string,schema:array<mixed>,input:array<mixed>,isHomepage:int}> $drafts
+     * @return non-empty-list<int>
+     */
+    private function insertDraftPages(PDO $pdo, int $websiteId, int $serviceId, ?int $actorUserId, array $drafts): array
+    {
+        $ids = [];
+        foreach ($drafts as $draft) {
+            ['title' => $title, 'slug' => $slug, 'input' => $input, 'schema' => $schema, 'isHomepage' => $isHomepage] = $draft;
             $insertPage = $pdo->prepare(
                 'INSERT INTO website_pages
                     (website_id, title, slug, seo_title, seo_description, is_homepage, is_published, created_at, updated_at)
@@ -418,8 +462,9 @@ class BuilderService
                 'slug' => $slug,
             ]);
 
-            return $pageId;
-        });
+            $ids[] = $pageId;
+        }
+        return $ids;
     }
 
     /**

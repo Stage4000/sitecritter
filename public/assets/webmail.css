@@ -34,6 +34,9 @@
 }
 [hidden], .symbols { display: none !important; }
 body, h1, h2, p, ul { margin: 0; }
+/* Measure the mail layout in the reader's actual text size, including
+   text-only zoom. Prefer a full-width reading pane to a squeezed third column. */
+body { container: mail / inline-size; }
 h1 { font-size: 1.45rem; }
 h1:focus-visible, h2:focus-visible {
     outline: 2px solid var(--focus);
@@ -97,7 +100,7 @@ small, .notice, #mail-help, dialog p, details p { color: var(--dim); font-size: 
 .brand i, .stamp { display: grid; place-items: center; background: var(--solid); color: white; }
 .brand i { width: 2.2rem; height: 2.2rem; border-radius: .72rem .72rem .72rem .2rem; margin-right: .2rem; }
 .bar a { color: var(--dim); }
-#lock-mail, #reply, #clear { border-color: var(--line); }
+#lock-mail, #reply { border-color: var(--line); }
 #unlock, dialog {
     width: min(28rem, calc(100% - 1.5rem));
     border: 1px solid var(--line);
@@ -125,27 +128,92 @@ small, .notice, #mail-help, dialog p, details p { color: var(--dim); font-size: 
 #workspace {
     display: grid;
     grid-template-columns: minmax(12rem, 16vw) minmax(20rem, 26vw) minmax(0,1fr);
+    grid-template-rows: minmax(0, 1fr);
     padding: 1rem;
     gap: .2rem;
     height: calc(100dvh - 4.35rem);
-    min-height: 32rem;
+    min-height: 36rem;
 }
 #workspace > * { min-width: 0; }
 nav { padding: .7rem .95rem .7rem 0; }
-.account { font-weight: 640; text-wrap: balance; margin: 0 .65rem 1.3rem; font-size: .88rem; }
+.account { font-weight: 640; text-wrap: balance; margin: 0 .25rem 1.15rem; font-size: .88rem; }
+.account bdi { overflow-wrap: anywhere; }
 #compose { width: 100%; }
 .filters { flex-direction: column; margin-block: 1.25rem; gap: .18rem; }
 .filters button { width: 100%; justify-content: flex-start; }
 .filters [aria-pressed=true] { color: var(--accent); background: var(--pale); }
 nav small { display: block; border-top: 1px solid var(--line); padding: 1rem .65rem; }
 #messages, #reading { background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); }
-#messages { border-radius: 1.2rem .45rem .45rem 1.2rem; display: flex; flex-direction: column; padding: .9rem 0 0; }
-#messages > :is(.tools, .search, .notice) { margin-inline: 1.1rem; }
+#messages { min-height: 0; border-radius: 1.2rem .45rem .45rem 1.2rem; display: flex; flex-direction: column; padding: .9rem 0 0; }
+#messages > :is(.tools, .search, .notice, #search-all, #active-search) { margin-inline: 1.1rem; }
 .tools, .pager { justify-content: space-between; }
 #reload { padding: .2rem; }
 .search { position: relative; margin-block: .6rem .9rem; }
-.search svg { position: absolute; top: calc(50% - .61rem); left: .85rem; color: var(--dim); }
+.search > svg { position: absolute; top: calc(50% - .61rem); left: .85rem; color: var(--dim); pointer-events: none; }
+.search input::-webkit-search-cancel-button { appearance: none; }
+.search:has(#clear:not([hidden])) input { padding-right: max(46px, 2.2rem); }
+#clear {
+    position: absolute;
+    right: 1px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: max(44px, 2rem);
+    padding: 0;
+    color: var(--dim);
+}
+#clear:focus-visible { outline-offset: -4px; }
 .search input { background: var(--canvas); padding-left: 2.7rem; }
+.mail-hint {
+    position: absolute;
+    block-size: 1px;
+    inline-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+#search-all, #active-search {
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    margin-bottom: .5rem;
+    background: var(--pale);
+    color: var(--accent);
+    font-size: .88rem;
+}
+#search-all { text-align: start; align-self: stretch; }
+#search-all:hover { border-color: currentColor; }
+#search-fields {
+    border: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+    margin: 0 1.1rem .5rem;
+    min-width: 0;
+}
+#search-fields label { position: relative; flex: 1 0 auto; color: var(--dim); font-size: .84rem; }
+#search-fields input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; opacity: 0; }
+#search-fields span {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    padding: .25rem .45rem;
+}
+#search-fields :checked + span { border-color: currentColor; background: var(--pale); color: var(--accent); font-weight: 720; }
+#search-fields :focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+#search-sender { margin-inline-start: auto; color: var(--accent); background: var(--pale); font-size: .88rem; }
+#search-all kbd { margin-inline-start: auto; font: inherit; }
+#active-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-inline-start: .8rem;
+    color: var(--dim);
+}
+#active-search > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#active-search bdi { color: var(--ink); font-weight: 650; }
+#end-search { padding: 0; }
 .rows { overflow: auto; flex: 1; border-top: 1px solid var(--line); }
 #letters { list-style: none; padding: 0; }
 #letters button {
@@ -200,21 +268,21 @@ dialog { width: min(38rem, calc(100% - 1rem)); max-height: 96dvh; }
 dialog::backdrop { background: #120e1b85; }
 dialog :is(label, .actions) { margin-top: .9rem; }
 textarea { resize: vertical; }
-@media (max-width: 68rem) {
+@container mail (max-width: 68em) {
     #workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); min-height: 36rem; padding: .75rem; }
     #workspace:not(.reading) #reading, #workspace.reading #messages, nav small { display: none; }
     #messages, #reading { border-radius: 1rem; }
     nav { display: flex; flex-wrap: wrap; align-items: center; padding: 0 0 .55rem; gap: .5rem; }
     .account { margin: 0 auto 0 0; }
     #compose { width: auto; }
-    .filters { width: 100%; flex-direction: row; margin: 0; }
+    .filters { width: 100%; flex-direction: row; margin: 0; container-type: inline-size; }
     .filters button { width: auto; justify-content: center; flex: 1 0 auto; }
     #workspace.reading .filters { display: none; }
     #workspace.reading #reading { grid-row: 2; }
     #workspace { height: auto; }
     #messages, #reading, .rows { overflow: visible; }
 }
-@media (max-width: 33rem) {
+@container mail (max-width: 33em) {
     .bar { gap: .2rem; min-height: 3.6rem; padding: .4rem .6rem; }
     .brand strong, .bar a span, #lock-mail span { display: none; }
     #lock-mail { padding: .35rem; }
@@ -225,8 +293,9 @@ textarea { resize: vertical; }
     .bar svg { width: 1.15rem; height: 1.15rem; }
     .brand i { width: 1.9rem; height: 1.9rem; }
     #messages { padding-top: .4rem; }
-    #messages > :is(.tools, .search, .notice) { margin-inline: .7rem; }
+    #messages > :is(.tools, .search, .notice, #search-all, #active-search) { margin-inline: .7rem; }
     .search { margin-block: .25rem .7rem; }
+    #search-fields { margin-inline: .7rem; }
     #compose span {
         position: absolute;
         width: 1px;
@@ -248,12 +317,24 @@ textarea { resize: vertical; }
     #letters time { max-width: 7rem; }
     article { padding: .75rem; }
 }
-@media (max-width: 68rem) {
-    .filters { container-type: inline-size; }
-    @container (max-width: 16rem) {
-        .filters button { flex-basis: 30%; font-size: .74rem; flex-direction: column; padding-inline: .1rem; }
-    }
+@container mail (max-width: 18em) {
+    .bar { padding: .35rem .4rem; gap: .2rem; }
+    .bar a, .bar #lock-mail { width: 44px; padding: 0; }
+    .brand { font-size: 1rem; }
+    .brand i { width: 1.45rem; height: 1.45rem; }
+    .account { text-wrap: pretty; }
+    #compose { padding: .35rem; }
+    #search-all { gap: .3rem; }
+    #search-all kbd { display: none; }
+    #messages .tools { flex-wrap: nowrap; }
+}
+@container (max-width: 16rem) {
+    .filters button { flex-basis: 30%; font-size: .8rem; flex-direction: column; padding-inline: .1rem; }
+}
+@container (max-width: 12rem) {
+    .filters button { flex-basis: 100%; flex-direction: row; justify-content: flex-start; padding-block: .2rem; gap: .5rem; }
 }
 @media (forced-colors: active) {
+    #search-fields :checked + span { border: 3px solid Highlight; }
     .filters [aria-pressed=true], #letters [aria-current=true] { outline: 2px solid Highlight; outline-offset: -3px; }
 }

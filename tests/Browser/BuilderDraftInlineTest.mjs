@@ -395,6 +395,102 @@ test('Builder field correction opens collapsed settings and focuses the actual e
 });
 const reviewButton = page => page.getByRole('button', {name: 'Review changes', exact: true});
 const changes = page => page.getByRole('dialog', {name: 'Changes in this tab'});
+for (const action of ['remove', 'duplicate']) {
+    test('Builder change review identifies one ' + action + ' without calling later blocks edits', async t => {
+        const {page, posts, responses} = await environment(t, {width: 390, theme:'dark'});
+        const blocks = page.locator('.studio-card');
+        assert.equal(await blocks.count(), 5);
+        const block = blocks.nth(1);
+        if (!await block.evaluate(el => el.open)) await block.locator('summary').first().press('Enter');
+        const body = await block.getByRole('textbox', {name:'Body text', exact:true}).inputValue();
+        await block.locator('[data-block-action=' + action + ']').press('Enter');
+        const removed = action === 'remove';
+        assert.equal(await blocks.count(), removed ? 4 : 6);
+        const activity = responses.length;
+        await reviewButton(page).press('Enter');
+        const panel = changes(page);
+        const rows = panel.getByRole('listitem');
+        assert.equal(await rows.count(), 2);
+        assert.match(await rows.first().innerText(), removed ? /5 before, 4 now/ : /5 before, 6 now/);
+        assert.equal(await rows.first().getByRole('button').count(), 0, 'a count has no edit target');
+        const changed = rows.last();
+        assert.match(await changed.innerText(), removed ? /Removed block 2/ : /Added block/);
+        assert.doesNotMatch(await panel.innerText(), /Highlights|Contact form|Gallery|Different block in this position/);
+        assert.equal(await changed.locator('textarea').count(), 0);
+        await changed.locator('summary').press('Enter');
+        const box = changed.getByRole('textbox', {name:removed ? 'Body text · Before' : 'Body text · In this tab', exact:true});
+        assert.equal(await box.inputValue(), body);
+        assert.ok(await box.evaluate(el => el.readOnly && !el.form));
+        if (removed) {
+            assert.equal(await changed.getByRole('button', {name:/Go to edit/}).count(), 0);
+            await page.keyboard.press('Escape');
+            await panel.waitFor({state:'detached'});
+        } else {
+            await panel.getByRole('button', {name:/Go to edit 3\. Text/}).press('Enter');
+            assert.ok(await blocks.nth(2).evaluate(node => node.open && node.querySelector('summary') === document.activeElement));
+        }
+        assert.equal(responses.length, activity);
+        assert.equal(posts.length, 0);
+    });
+}
+
+for (const [width, availability] of [[320,'denied'], [390,'absent'], [1440,'allowed']]) {
+    test('Builder change review recovers exact text in a paused tab with clipboard ' + availability, async t => {
+        const {page, fixture, posts, responses} = await environment(t, {width, theme:width === 390 ? 'dark' : 'light'});
+        await page.evaluate(mode => {
+            window.copiedWords = [];
+            Object.defineProperty(navigator, 'clipboard', {configurable:true, value:mode === 'absent' ? undefined : {
+                writeText: async value => {
+                    if (mode === 'denied') throw new Error('Clipboard unavailable');
+                    window.copiedWords.push(value);
+                }
+            }});
+        }, availability);
+        const initial = await version(page).inputValue();
+        const block = page.locator('.studio-card').nth(1);
+        if (!await block.evaluate(el => el.open)) await block.locator('summary').first().press('Enter');
+        const body = block.getByRole('textbox', {name:'Body text', exact:true});
+        const before = await body.inputValue();
+        const latest = 'From the studio <b>café</b> & tea.\n' + 'Monday'.repeat(44) + ' — 明日';
+        await body.fill(latest);
+        await fixture({control:'peer'});
+        await save(page);
+        await waitPaused(page);
+        assert.equal(lastSave(responses).status, 409);
+        const activity = responses.length;
+        const panel = changes(page);
+        await reviewButton(page).press('Enter');
+        await panel.locator('summary').press('Enter');
+        const old = panel.getByRole('textbox', {name:'Body text · Before', exact:true});
+        const current = panel.getByRole('textbox', {name:'Body text · In this tab', exact:true});
+        assert.equal(await old.inputValue(), before);
+        assert.equal(await current.inputValue(), latest);
+        assert.equal(await panel.locator('b, script, input, img').count(), 0);
+        assert.doesNotMatch(await panel.innerText(), /_csrf|access_revision|block_stack_json|draft_request_id/);
+        assert.deepEqual(await page.evaluate(() => window.copiedWords), []);
+        const transfer = panel.getByRole('button', {name:/^(Copy|Select) text · Body text · In this tab$/});
+        await transfer.press('Enter');
+        if (availability === 'allowed') {
+            await panel.getByText('Copied', {exact:true}).waitFor();
+            assert.deepEqual(await page.evaluate(() => window.copiedWords), [latest]);
+        } else {
+            await panel.getByText('Text selected.', {exact:false}).waitFor();
+            assert.ok(await current.evaluate(el => document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length));
+            assert.deepEqual(await page.evaluate(() => window.copiedWords), []);
+        }
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.ok(await panel.evaluate(el => [document.documentElement, el, ...el.querySelectorAll('button, a, li, label, summary, textarea')].every(item => item.scrollWidth <= item.clientWidth + 1)));
+        await panel.locator('summary').press('Enter');
+        await current.waitFor({state:'detached'});
+        await page.keyboard.press('Escape');
+        await panel.waitFor({state:'detached'});
+        assert.equal(await version(page).inputValue(), initial);
+        assert.equal(await body.inputValue(), latest);
+        assert.equal(await page.locator('#builder-save-button').isDisabled(), true);
+        assert.equal(posts.length, 1);
+        assert.equal(responses.length, activity);
+    });
+}
 for (const [width, theme] of [[320, 'light'], [390, 'dark'], [768, 'dark'], [1440, 'light']]) {
     test('Builder change review locates retained edits after a conflict at ' + width + 'px', async t => {
         const {page, fixture, posts, responses} = await environment(t, {width, theme});
@@ -442,6 +538,45 @@ for (const [width, theme] of [[320, 'light'], [390, 'dark'], [768, 'dark'], [144
         assert.equal(responses.length, activity, 'review, dismissal and focusing edits are local');
     });
 }
+
+test('Builder change review compares the last confirmed copy and keeps later edits and undo local', async t => {
+    const {page, posts, responses} = await environment(t, {width:768});
+    const points = page.locator('.studio-card').nth(2);
+    if (!await points.evaluate(el => el.open)) await points.locator('summary').first().press('Enter');
+    const list = points.getByRole('textbox', {name:/Bullet points/});
+    const committed = 'First consultation\nOne-week turnaround';
+    await list.fill(committed);
+    await title(page).fill('Opening hours');
+    await save(page);
+    await waitIdle(page);
+    assert.equal(lastSave(responses).status, 200);
+    const receipt = await version(page).inputValue();
+    const updated = 'First consultation\nTwo-week turnaround';
+    await list.fill(updated);
+    await title(page).fill('Our hours this month');
+    const activity = responses.length;
+    await reviewButton(page).press('Enter');
+    const panel = changes(page);
+    await panel.getByLabel('Review text for Page title').press('Enter');
+    assert.equal(await panel.getByRole('textbox', {name:'Page title · Before'}).inputValue(), 'Opening hours');
+    assert.equal(await panel.getByRole('textbox', {name:'Page title · In this tab'}).inputValue(), 'Our hours this month');
+    await panel.getByLabel('Review text for 3. Highlights').press('Space');
+    assert.equal(await panel.getByRole('textbox', {name:'Highlights · Before'}).inputValue(), committed);
+    assert.equal(await panel.getByRole('textbox', {name:'Highlights · In this tab'}).inputValue(), updated);
+    await panel.getByRole('button', {name:'Go to edit 3. Highlights'}).press('Enter');
+    assert.ok(await points.evaluate(el => el.open && el.querySelector('summary') === document.activeElement));
+    assert.equal(await list.inputValue(), updated);
+    await page.getByRole('button', {name:'Undo block change', exact:true}).press('Enter');
+    await reviewButton(page).press('Enter');
+    assert.equal(await panel.locator('li').count(), 1);
+    assert.equal(await panel.getByLabel('Review text for 3. Highlights').count(), 0);
+    await page.keyboard.press('Escape');
+    assert.equal(await list.inputValue(), committed);
+    assert.equal(await title(page).inputValue(), 'Our hours this month');
+    assert.equal(await version(page).inputValue(), receipt);
+    assert.equal(posts.length, 1);
+    assert.equal(responses.length, activity);
+});
 
 test('Builder change review resets its comparison at the last confirmed save', async t => {
     const {page, posts} = await environment(t);

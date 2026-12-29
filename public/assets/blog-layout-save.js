@@ -8,16 +8,23 @@
     const revision = form?.elements.namedItem('revision');
     const identity = form?.elements.namedItem('layout_identity');
     const button = form?.querySelector('button[type=submit]');
+    const restore = form?.querySelector('[data-blog-restore]');
     const status = root.querySelector('#blog-layout-status');
     const feedback = root.querySelector('[data-blog-feedback]');
     const error = root.querySelector('#blog-layout-error');
     const recovery = root.querySelector('[data-blog-recovery]');
     const current = root.querySelector('[data-blog-current]');
-    if (!form || choices?.length !== 4 || !details || !revision || !identity || !button || !status || !feedback || !error || !recovery || !current) return;
+    const layouts = new Map([
+        ['reading', 'Reading'], ['feature', 'Photo feature'], ['magazine', 'Magazine'],
+        ['chronicle', 'Chronicle'], ['lookbook', 'Lookbook'],
+    ]);
+    if (!form || !details || !revision || !identity || !button || !status || !feedback || !error || !recovery || !current) return;
+    const keys = new Set([...choices].map(option => option.value));
+    if (choices.length !== layouts.size || keys.size !== layouts.size || ![...keys].every(key => layouts.has(key))) return;
     const valid = value => value && typeof value === 'object' && value.identity === identity.value
         && typeof value.revision === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value.revision)
         && (value.revision.length < 19 || value.revision <= '9223372036854775807')
-        && value.values && ['reading','feature','magazine','chronicle'].includes(value.values.layout) && typeof value.values.show_details === 'boolean';
+        && value.values && layouts.has(value.values.layout) && typeof value.values.show_details === 'boolean';
     let saved;
     try { saved = JSON.parse(root.querySelector('[data-blog-snapshot]').textContent); } catch { return; }
     if (!valid(saved) || saved.revision !== revision.value) return;
@@ -32,6 +39,7 @@
         // A paused save remains unavailable, with an actionable recovery link.
         const moveToRecovery = paused && document.activeElement === button;
         button.disabled = paused;
+        if (restore) restore.hidden = paused || uncertain || !!pending || !changed();
         button.classList.toggle('disabled', !!pending && !paused);
         if (pending && !paused) {
             button.setAttribute('aria-disabled', 'true');
@@ -53,11 +61,24 @@
         paused = true; uncertain = true;
         feedback.hidden = false; error.textContent = message; recovery.hidden = false;
         if (valid(snapshot)) {
-            current.textContent = 'Currently saved: ' + ({reading:'Reading',feature:'Photo feature',magazine:'Magazine',chronicle:'Chronicle'}[snapshot.values.layout])
+            current.textContent = 'Currently saved: ' + layouts.get(snapshot.values.layout)
                 + '; author and topic ' + (snapshot.values.show_details ? 'shown' : 'hidden') + '. Your choices remain below.';
             current.hidden = false;
         }
     };
+    // Use the latest verified receipt. A native reset would restore the
+    // page's original values, even after a later save succeeded.
+    restore?.addEventListener('click', () => {
+        if (paused || uncertain || pending || !changed()) return;
+        const option = [...choices].find(choice => choice.value === saved.values.layout);
+        if (!option) return;
+        option.checked = true;
+        details.checked = saved.values.show_details;
+        retained = false;
+        clearError();
+        update();
+        option.focus();
+    });
     form.addEventListener('submit',async event => {
         event.preventDefault();
         if (pending || paused || !form.reportValidity()) return;

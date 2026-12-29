@@ -16,6 +16,8 @@ async function environment(t,width=390,theme='light',javaScriptEnabled=true,phot
 }
 import {registerBlockGalleryCases} from './builder-block-gallery-cases.mjs';
 registerBlockGalleryCases({environment, origin, base});
+import {registerStarterPagesCases} from './builder-starter-pages-cases.mjs';
+registerStarterPagesCases({environment, origin, base});
 import {registerAddressReviewCases} from './builder-address-review-cases.mjs';
 registerAddressReviewCases({environment, origin, base});
 async function keyboard(page,target){await target.scrollIntoViewIfNeeded();for(let i=0;i<150&&!await target.evaluate(e=>e===document.activeElement);i++)await page.keyboard.press('Tab');assert.ok(await target.evaluate(e=>e===document.activeElement),'keyboard reaches task action');assert.ok((await target.boundingBox()).height>=44);await page.keyboard.press('Enter');}
@@ -259,7 +261,7 @@ for (const [width, theme, scripted] of [[320,'dark',true], [768,'light',false], 
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     const [sample] = await Promise.all([page.waitForEvent('popup'),menu.locator('.starter-sample').press('Enter')]);
     await sample.waitForLoadState();
-    assert.match(await sample.locator('body').innerText(),/Seasonal food, served simply/);
+    assert.match(await sample.locator('body').innerText(),/Stay for lunch\./);
     await sample.close();
     await menu.getByRole('link',{name:/^Menu —/}).press('Enter');
     await page.waitForURL(url=>url.pathname===base+'/pages/create' && url.searchParams.has('template_page_id'));

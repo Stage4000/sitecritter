@@ -100,7 +100,15 @@ final class BlogController
                 $context = $this->app->blog()->workspace($customer,$service,before:$before,includeLayout:true,topic:$topic);
                 return $this->app->render('customer/blog-index-preview',$context+$workspace+['before'=>$before,'topic'=>$topic]);
             }
-            $context = $this->app->blog()->workspace($customer,$service,includeLayout:true);
+            // The normal list cursor is exclusive. Begin the sketch at the
+            // requested saved story so even older drafts work in one scoped read.
+            $story = $this->optionalIdentifier($request->input('story'));
+            $before = $story !== null && $story < PHP_INT_MAX ? $story + 1 : null;
+            $context = $this->app->blog()->workspace($customer, $service, before:$before, includeLayout:true);
+            if ($story !== null && ($context['articles'][0]['id'] ?? null) !== $story) {
+                throw new \DomainException('Story unavailable for this Blog.');
+            }
+            $context['layoutStory'] = $story;
             $website = $this->layoutWebsiteId($context['website'] ?? null);
             $savedLayout = $this->savedLayoutValues($context['blogLayout'] ?? null);
             $identity = BlogLayoutSnapshot::identity($actor,$customer,$service,$website);
@@ -148,7 +156,8 @@ final class BlogController
                     $receipt = $this->app->blog()->saveLayout($customer,$service,$expected,$layout,$details==='1',$actor,$website,$authorize);
                     if ($json) return $this->layoutJson(['ok'=>true,'snapshot'=>BlogLayoutSnapshot::scoped($receipt,$identity)]);
                     FlashMessages::add('success','Blog layout saved. Open an article preview to see it.');
-                    return $this->app->redirect('/services/'.$service.'/builder/blog-layout',303);
+                    $path = '/services/' . $service . '/builder/blog-layout';
+                    return $this->app->redirect($story === null ? $path : $path . '?story=' . $story, 303);
                 }
             } catch (BlogLayoutConflict $conflict) {
                 $current = BlogLayoutSnapshot::scoped($conflict->current,$identity);

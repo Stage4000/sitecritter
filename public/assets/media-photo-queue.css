@@ -66,6 +66,7 @@
     background: var(--queue-paper);
 }
 .media-batch .media-batch-dialog {
+    container: queue-shell / inline-size;
     width: min(53rem, 96vw);
     max-width: 100%;
     max-height: 92dvh;
@@ -144,6 +145,39 @@
 .photo-queue progress { display: block; height: .5rem; width: 100%; margin: .25rem 0 .6rem; accent-color: var(--queue-accent); }
 .photo-queue .queue-notice { font-size: .875rem; color: var(--queue-muted); margin: 0 0 .8rem; }
 .photo-queue .queue-notice:empty { margin: 0; }
+.photo-queue .queue-copies {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .75rem 1rem;
+    border: 1px solid var(--queue-line);
+    border-radius: .85rem;
+    padding: clamp(.7rem, 2.5cqi, 1.15rem);
+    margin-block: .5rem .8rem;
+    background: var(--queue-tint);
+    line-height: 1.45;
+}
+.photo-queue .queue-copies > div { flex: 1 1 17rem; min-width: 0; }
+.photo-queue .queue-copies p { margin: .25rem 0 0; font-size: .9em; }
+.photo-queue .queue-copies label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; min-width: 0; font-weight: 600; }
+.photo-queue .queue-copies select {
+    width: 100%;
+    min-height: 44px;
+    max-width: 100%;
+    min-width: 0;
+    padding: .4rem;
+    color: var(--queue-ink);
+    background-color: var(--queue-paper);
+    border: 1px solid var(--queue-muted);
+    border-radius: .6rem;
+    font: inherit;
+}
+.photo-queue .queue-copies select:focus-visible { outline: 3px solid var(--queue-accent); outline-offset: 3px; }
+.photo-queue .queue-copies button { min-width: min(100%, 9rem); max-width: 100%; padding-inline: .8rem; font-weight: 650; }
+.photo-queue [data-queue-prepare] { color: var(--queue-accent); border-color: currentColor; }
+@container photo-review (width < 32rem) {
+    .photo-queue .queue-copies > * { flex-basis: 100%; }
+}
 .photo-queue .queue-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; list-style: none; margin: 0; padding: 0; }
 .photo-queue .queue-row {
     display: grid;
@@ -180,6 +214,16 @@
 .photo-queue :is(.queue-state, .queue-description) { font-size: .835rem; font-weight: 600; }
 .photo-queue .queue-state { grid-area: 1 / 2; color: var(--queue-muted); }
 .photo-queue [data-state="error"] .queue-state { grid-area: auto / 1 / auto / -1; color: var(--dash-danger, var(--queue-accent)); }
+.photo-queue .queue-row[data-needs-copy] { border-color: var(--queue-line); }
+.photo-queue .queue-row[data-needs-copy] .queue-state { color: var(--queue-ink); }
+.photo-queue .queue-camera {
+    position: absolute;
+    inset: 20% 0 0 10%;
+    margin: auto;
+    width: min(42%, 3.5rem);
+    height: auto;
+    color: var(--queue-accent);
+}
 .photo-queue [data-state="saved"] .queue-state { color: var(--dash-success-ink, var(--queue-ink)); }
 .photo-queue .queue-saved-description { grid-column: 1 / -1; font-size: .9rem; }
 .photo-queue .queue-check {
@@ -277,4 +321,14 @@
     .media-batch .media-batch-dialog { max-height: 100dvh; width: 100%; height: 100dvh; border-radius: 0; }
     .media-batch-dialog .media-batch-footer .btn { flex: 1 1 auto; }
     .media-batch .media-batch-heading, .media-batch .media-batch-footer { padding-block: .6rem; }
+}
+
+/* When enlarged text would crowd the list between two fixed bars,
+   keep the whole dialog in one keyboard-scrollable flow. */
+@container queue-shell (width < 18em) {
+    .media-batch-dialog > .photo-queue,
+    .media-batch-dialog > .media-batch-footer,
+    .media-batch-dialog > .media-batch-heading { flex: none; }
+    .media-batch-dialog > .photo-queue { min-height: 0; overflow: visible; }
+    .media-batch-dialog .media-batch-heading h2 { font-size: 1.1rem; }
 }

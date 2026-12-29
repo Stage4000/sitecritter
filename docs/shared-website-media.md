@@ -31,6 +31,29 @@ image in its Photo select. Builder URL fields can use the readonly **Image addre
 under each available image. The legacy Builder upload POST delegates to the same
 validated service and returns to the Builder Media link.
 
+## Photos from a camera
+
+**Add an image**, **Upload photos** and the Builder gallery’s **Add photos → Upload**
+can prepare large JPGs locally on supported devices. Choose 2,400 px for more
+detail or 1,600 px for a smaller file. This is the maximum length of the longer
+side. Photos keep their shape and are never enlarged. The original on the device
+is untouched. The new file ends in `-web.jpg`. Check the copy and description
+before choosing Upload. Preparing a copy sends no photo to the server.
+
+For a group, **Prepare copies** processes only the large JPGs in order, one at
+a time. Other files keep their original bytes. **Stop preparing** keeps finished
+copies and leaves the rest on the device. Remove a copy and choose the original
+again to try a different size. A gallery upload adds photos to the website’s
+public Media library. Placing them on the page, saving and publishing are
+separate actions.
+
+The existing 2 MiB upload limit still applies to each file. Local preparation
+accepts JPGs up to 16 MiB, 28 megapixels and 10,000 px per side. Very detailed
+photos can still exceed the limit. Try the smaller setting or export a smaller
+image first. Use that same manual option for other formats or when local
+preparation is unavailable. A browser without JavaScript still uses the ordinary
+single-file form.
+
 ## Authority and storage
 
 `MediaController` is explicitly registered in the application resolver. List,

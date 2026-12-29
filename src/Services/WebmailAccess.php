@@ -34,19 +34,51 @@ final readonly class WebmailAccess
     }
 
     /**
-     * @psalm-api Mailbox directory affordance.
+     * Only a directly signed-in customer on the bound service can see a
+     * shortcut. A pending directory check never grants access to the inbox.
+     *
+     * @psalm-api Mailbox settings view.
      * @param array<mixed> $service
-     * @param array<mixed> $mailbox
+     * @param array<mixed> $mailboxes
+     * @return array<int,bool> Missing entries are outside the webmail offer.
      */
-    public static function offers(Application $app, array $service, array $mailbox): bool
+    public static function directory(Application $app, array $service, array $mailboxes): array
     {
         $id = CustomerSupportGrants::id($service['id'] ?? null);
-        return $id !== null && self::host($app, $id) !== null && PlatformSuperAdmin::isDirectSession()
-            && !$app->auth()->inCustomerSupport() && ($app->auth()->user()['roles'] ?? null) === ['customer']
-            && ($service['service_type'] ?? null) === 'email_service'
-            && !MailboxStatusPolicy::serviceBlocksActivation($service)
-            && ($mailbox['status'] ?? null) === 'active' && !empty($mailbox['provisioned_at'])
-            && !EmailDirectorySearch::savedServiceHold($mailbox);
+        if ($id === null || self::host($app, $id) === null || !PlatformSuperAdmin::isDirectSession()
+            || $app->auth()->inCustomerSupport() || ($service['service_type'] ?? null) !== 'email_service'
+            || MailboxStatusPolicy::serviceBlocksActivation($service)) {
+            return [];
+        }
+        $user = $app->auth()->user();
+        if (($user['roles'] ?? null) !== ['customer'] || isset($user['support_mode'])
+            || (isset($user['is_active']) && !$user['is_active'])
+            || CustomerSupportGrants::id($user['id'] ?? null) === null
+            || ($customer = CustomerSupportGrants::id($user['customer_id'] ?? null)) === null) {
+            return [];
+        }
+        $candidates = [];
+        /** @var mixed $mailbox */
+        foreach ($mailboxes as $mailbox) {
+            if (is_array($mailbox) && ($mailbox['status'] ?? null) === 'active' && !empty($mailbox['provisioned_at'])
+                && !EmailDirectorySearch::savedServiceHold($mailbox) && is_string($mailbox['email_address'] ?? null)
+                && ($key = CustomerSupportGrants::id($mailbox['id'] ?? null)) !== null) {
+                $candidates[$key] = $mailbox['email_address'];
+            }
+        }
+        if (!$candidates) return [];
+        try {
+            $lookup = new NativeMailboxDeliveryLookup($app->db()->pdo());
+            $eligible = $lookup->directoryRecipients($customer, $id, array_keys($candidates));
+        } catch (\Throwable) {
+            // A failed optional read must leave the owner's settings accessible.
+            $eligible = [];
+        }
+        $status = [];
+        foreach ($candidates as $key => $address) {
+            $status[$key] = ($eligible[$key] ?? null) === $address;
+        }
+        return $status;
     }
 
     /** Resolve from the primary every time, including after the IMAP operation. */
