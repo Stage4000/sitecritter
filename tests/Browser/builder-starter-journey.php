@@ -107,6 +107,8 @@ try {
     $router->get('/services/{id}', [CustomerController::class, 'serviceDetail']);
     $router->get('/register', [AuthController::class, 'showRegister']);
     $router->post('/register', [AuthController::class, 'register']);
+    $router->get('/templates/{id}/preview', static fn (Request $request, Application $app) =>
+        (new App\Controllers\TemplatePreviewController($app))->show($request));
     $router->get('/catalog', [CustomerController::class, 'catalog']);
     $base = '/services/{id}/builder';
     $router->get($base, [BuilderController::class, 'index']);
@@ -115,6 +117,7 @@ try {
     $router->post($base . '/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
     $router->post($base . '/pages', [BuilderController::class, 'storePage']);
     $router->post($base . '/templates/apply', [BuilderController::class, 'applyTemplate']);
+    $router->post($base . '/settings', [BuilderController::class, 'updateSettings']);
     $router->get($base . '/pages/{pageId}', [BuilderController::class, 'editPage']);
     $router->post($base . '/pages/{pageId}', [BuilderController::class, 'updatePage']);
     $router->get($base . '/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);

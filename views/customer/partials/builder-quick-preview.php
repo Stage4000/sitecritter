@@ -83,6 +83,14 @@
     .builder-quick-preview footer > div { min-width: 0; flex: 1 1 13rem; }
     .builder-quick-preview footer p { font-size: .85rem; color: var(--dash-muted); margin: 0; }
     .builder-quick-preview footer strong { font-size: .9rem; }
+    .builder-quick-preview footer :is([data-edit-preview], [data-review-set]) {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
     @media (max-width: 52rem) {
         .builder-quick-preview .quick-page-choice { order: 2; max-width: none; flex-basis: 100%; }
         .builder-quick-preview :is(.quick-toolbar, footer) { padding: .6rem .8rem; gap: .5rem; }
@@ -142,6 +150,7 @@
             </svg>
             Shortlist
         </button>
+        <a class="btn btn-outline-secondary" data-review-set hidden></a>
         <a class="btn btn-primary" data-edit-preview>Edit page</a>
     </footer>
 </dialog>
@@ -174,6 +183,7 @@
     const message = placeholder.querySelector('[role="status"]');
     const retry = placeholder.querySelector('button');
     const edit = dialog.querySelector('[data-edit-preview]');
+    const review = dialog.querySelector('[data-review-set]');
     let pages = [];
     let designMode = false;
     let opener;
@@ -206,6 +216,8 @@
         const label = select.options[index].text;
         position.textContent = (index + 1) + ' of ' + pages.length + ' · ' + label;
         // Do not leave a previous design actionable while the next one loads.
+        review.hidden = true;
+        review.removeAttribute('href');
         edit.hidden = designMode;
         if (designMode) edit.removeAttribute('href');
         else edit.href = page.edit;
@@ -254,6 +266,11 @@
                 doc.querySelector('body > .preview-banner').remove();
                 fitSavedDraft();
                 resize.observe(canvas);
+            }
+            if (page.set) {
+                review.href = page.set.href;
+                review.textContent = page.set.label;
+                review.hidden = false;
             }
             edit.href = page.edit;
             edit.hidden = false;
@@ -336,7 +353,26 @@
     const starters = document.querySelector('#first-homepage-choice');
     const previewTemplate = document.querySelector('.first-homepage-preview');
     if (starters && previewTemplate) {
-        const refresh = () => { previewTemplate.hidden = !starters.value; };
+        const sets = document.querySelector('.first-homepage-set a');
+        const outline = document.querySelector('[data-set-outline]');
+        const summary = outline?.textContent;
+        const directory = sets?.getAttribute('href');
+        const browseLabel = sets?.textContent;
+        function fullDesign(option) {
+            if (!directory || !option?.dataset.setId) return null;
+            return {
+                href: directory.split('#')[0] + '#starter-set-' + option.dataset.setId,
+                label: 'Review all ' + option.dataset.pages + ' pages',
+            };
+        }
+        const refresh = () => {
+            previewTemplate.hidden = !starters.value;
+            if (!sets) return;
+            const selected = fullDesign(starters.selectedOptions[0]);
+            sets.href = selected?.href ?? directory;
+            sets.textContent = selected?.label ?? browseLabel;
+            if (outline) outline.textContent = selected ? starters.selectedOptions[0].dataset.outline : summary;
+        };
         starters.addEventListener('change', refresh);
         window.addEventListener('pageshow', refresh);
         refresh();
@@ -348,7 +384,7 @@
                 const edit = url.href;
                 url.hash = '';
                 url.searchParams.set('design_preview', '1');
-                return {title: option.text, preview: url.href, edit, template: true};
+                return {title: option.text, preview: url.href, edit, template: true, set: fullDesign(option)};
             });
             open(previewTemplate, choices, options.indexOf(starters.selectedOptions[0]), true);
         });

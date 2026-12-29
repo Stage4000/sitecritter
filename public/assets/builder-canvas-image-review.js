@@ -1,3 +1,4 @@
+import {canMakeCopy, openWebPhoto} from './builder-canvas-web-photo.js?v=1';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
 import {photoPicker} from './builder-canvas-photo-picker.js?v=4';
@@ -278,7 +279,9 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
             find('gallery').hidden = !gallery;
             caption.value = gallery ? galleryCaption(row, edits.get(row)) : '';
             panel.querySelector('.photo-adjustments').hidden = !replaced;
-            find('note').textContent = gallery
+            find('web').hidden = replaced || !sameOriginImage(row.path) || !canMakeCopy(row.path, form.dataset.serviceId);
+            find('note').textContent = replacement(row)?.smaller
+                ? 'Smaller copy in Media. Check the framing before applying.' : gallery
                 ? 'Previous caption and crop cleared.' : 'Check the new description.';
             input.maxLength = row.limit;
             input.value = text(row);
@@ -334,7 +337,7 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         const locked = checking || Boolean(issue) || !current;
         find('batch').hidden = tiles.size > 0 && available().length < 2;
         find('batch').disabled = find('replace').disabled = find('restore').disabled = locked;
-        find('view').disabled = find('framing').disabled = locked || Boolean(invalid);
+        find('web').disabled = find('view').disabled = find('framing').disabled = locked || Boolean(invalid);
         save.disabled = !changed || checking || Boolean(problem);
         save.textContent = changed ? 'Apply ' + changed : 'Apply';
         save.setAttribute('aria-label', 'Apply ' + count(changed, 'change'));
@@ -486,6 +489,40 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         else edits.delete(current);
         repaint([current]);
         find('replace').focus();
+    };
+    find('web').onclick = () => {
+        const row = current;
+        if (!row || !ready() || invalidRow() || replacement(row) || !sameOriginImage(row.path)) return;
+        const uses = [row, ...images.filter(other =>
+            other !== row && other.path === row.path && !replacement(other))];
+        const prior = new Map(uses.map(item => [item, edits.get(item)]));
+        openWebPhoto({
+            panel, form, signal: lifetime.signal, path: row.path, name: row.name, uses: uses.length,
+            stale: () => blocked() || (!ready() || current !== row || uses.some(item => edits.get(item) !== prior.get(item))
+                ? 'The photo changed. Close and reopen Page images.' : ''),
+            apply(asset, all) {
+                const path = asset.public_path;
+                const selected = all ? uses : [row];
+                // The server may reuse an earlier copy. Keep both the current
+                // and restorable gallery paths unique, even on a partial edit.
+                if (path === row.path || sameOriginImage(path) !== path || !path.endsWith('.jpg')
+                    || selected.some(item => item.gallery !== undefined && images.some(other =>
+                        other.index === item.index && (other.path === path || pathOf(other) === path)))) {
+                    return 'Check Site images. This copy cannot be used here or is already in the gallery.';
+                }
+                options.rememberUpload(asset);
+                for (const item of selected) {
+                    const before = prior.get(item);
+                    const next = {...before, photo: {path, description: item.original, prior: before, smaller: true}};
+                    const point = imageFocus(item, before);
+                    if (point) next.focus = point;
+                    if (item.gallery !== undefined) next.caption = galleryCaption(item, before);
+                    edits.set(item, next);
+                }
+                keepCopies(item => !selected.includes(item));
+                repaint(selected);
+            },
+        });
     };
     find('framing').onclick = () => {
         const row = current;

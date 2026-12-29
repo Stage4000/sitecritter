@@ -27,12 +27,15 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
             return route.fulfill({contentType: 'text/css', body: dependencies.bootstrap});
         }
         if (url.origin === origin) {
+            if (request.method() === 'GET' && url.pathname === '/assets/builder-listing-editor.css') {
+                return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+            }
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (/^\/assets\/(?:builder-(?:website-preview|release-pages)\.(?:css|js)|builder-website-(?:document|devices|blocks)\.js|builder-(?:canvas-preview|site-icon)\.js)$/.test(url.pathname)) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript',
                     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
-            if (/^\/assets\/(app\.css|panel-product\.css|block-studio\.css|sitecritter-guide-mascot\.webp|scenes\/sitecritter-release-scene-v1-640\.webp)$/.test(url.pathname)) {
+            if (/^\/assets\/(app\.css|panel-product\.css|block-studio\.css|builder-page-copy\.css|sitecritter-guide-mascot\.webp|scenes\/sitecritter-release-scene-v1-640\.webp)$/.test(url.pathname)) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
                     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }

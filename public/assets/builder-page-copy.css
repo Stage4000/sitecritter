@@ -1,0 +1,116 @@
+/* A saved copy is a new, editable page. Keep its origin next to Page setup. */
+#builder-copy {
+    --copy-ink: var(--dash-action, #b42332);
+    margin-block: 0 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 1rem;
+    background: linear-gradient(115deg, color-mix(in srgb, var(--copy-ink) 7%, var(--bs-body-bg)), var(--bs-body-bg) 70%);
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+    scroll-margin-top: 1rem;
+}
+#builder-copy .copy-intro {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    gap: .6rem 1rem;
+    align-items: center;
+    padding: 1.15rem 1.25rem;
+}
+.copy-intro .copy-art { color: var(--copy-ink); }
+.copy-intro p { margin: 0; color: var(--bs-secondary-color); font-size: .94rem; }
+.copy-intro .copy-kicker {
+    font-size: .74rem;
+    font-weight: 750;
+    color: var(--copy-ink);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+.copy-intro h2 { font-size: 1.25rem; line-height: 1.25; margin: .16rem 0 .35rem; text-wrap: balance; }
+.copy-intro a { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; }
+#builder-copy details { border-top: 1px solid var(--bs-border-color); padding: .25rem 1.25rem; }
+#builder-copy summary { padding: .65rem 0; font-size: .9rem; font-weight: 650; min-height: 44px; }
+#builder-copy ul { padding-inline-start: 1.2rem; margin: 0 0 .65rem; }
+#builder-copy li { margin-bottom: .35rem; }
+#builder-copy li a { font-weight: 650; text-underline-offset: .2em; }
+#builder-copy :is(summary,a):focus-visible, .copy-address:focus-visible {
+    outline: 3px solid var(--copy-ink, var(--bs-emphasis-color));
+    outline-offset: 2px;
+}
+[data-bs-theme=dark] #builder-copy { --copy-ink: #ff9ba8; }
+#builder-copy:focus-visible { outline: 3px solid var(--copy-ink); outline-offset: 2px; }
+.builder-identity .form-check[hidden] { display: none; }
+.builder-home-status {
+    display: flex;
+    gap: .55rem;
+    align-items: baseline;
+    overflow-wrap: anywhere;
+    font-size: .9rem;
+    color: var(--bs-secondary-color);
+}
+.builder-home-status > svg { flex: 0 0 auto; align-self: flex-start; margin-top: .12rem; }
+.builder-home-status a { display: inline-block; max-width: 100%; padding-block: .15rem; text-underline-offset: .2em; }
+.builder-home-status a svg { vertical-align: -.1em; }
+#builder-editor-form [data-address-warning]:empty { margin: 0; }
+#visual-address-help, #builder-editor-form [data-address-warning] { overflow-wrap: anywhere; }
+#builder-editor-form .copy-address {
+    color: var(--bs-link-color);
+    border: 0;
+    background: transparent;
+    padding: .4rem 0;
+    min-height: 44px;
+    max-width: 100%;
+    text-align: start;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+    overflow-wrap: anywhere;
+}
+@container (max-width: 38rem) {
+    #builder-copy .copy-intro { grid-template-columns: 3.25rem minmax(0,1fr); padding: 1rem; column-gap: .75rem; }
+    #builder-copy .copy-art { width: 100%; height: auto; align-self: start; }
+    #builder-copy .copy-intro a { grid-column: 1 / -1; }
+    #builder-copy details { padding-inline: 1rem; }
+}
+@container (max-width: 17rem) {
+    #builder-copy .copy-intro { grid-template-columns: minmax(0,1fr); }
+    #builder-copy .copy-art { display: none; }
+}
+
+#builder-draft-errors[autofocus] { scroll-margin-top: 1rem; overflow-wrap: anywhere; }
+#builder-draft-errors[autofocus]:focus { outline: 3px solid currentColor; outline-offset: 3px; }
+#builder-draft-errors code { color: inherit; font-weight: 700; }
+.builder-address-recovery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    align-items: center;
+    margin-bottom: .75rem;
+}
+.builder-address-recovery .btn { max-width: 100%; min-height: 44px; overflow-wrap: anywhere; }
+.builder-address-recovery a { padding-block: .65rem; min-height: 44px; text-underline-offset: .2em; }
+#builder-page-slug { scroll-margin-block: 6rem; }
+
+/* Keep the page name as the primary action. Match the preview control. */
+#visual-pages .visual-page-list a[data-copy-saved-page] {
+    flex: 0 0 max(3.2rem, 44px);
+    display: grid;
+    place-items: center;
+    align-content: center;
+    grid-template-columns: minmax(0,1fr);
+    font-size: .75rem;
+    line-height: 1.3;
+    font-weight: 650;
+    padding: .35rem .1rem;
+    text-align: center;
+    color: var(--studio-ink);
+}
+#visual-pages .visual-page-list a[data-copy-saved-page]:hover { color: var(--studio-accent); }
+#visual-pages .visual-page-list a[data-copy-saved-page][hidden] { display: none; }
+@container page-list (max-width: 18rem) {
+    #visual-pages .visual-page-list li:has([data-copy-saved-page]:not([hidden])) { flex-wrap: wrap; }
+    #visual-pages .visual-page-list li:has([data-copy-saved-page]:not([hidden])) > :first-child { flex-basis: 100%; }
+    #visual-pages .visual-page-list li:has([data-copy-saved-page]) > :is([data-peek-page],a[data-copy-saved-page]) {
+        flex: 1 0 44px;
+        min-height: 44px;
+    }
+}

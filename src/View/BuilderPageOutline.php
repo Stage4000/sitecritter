@@ -7,6 +7,7 @@ namespace App\View;
 use App\Services\BuilderBlockStack;
 use App\Services\BuilderPageAccess;
 use App\Services\BuilderPageNavigation;
+use App\Services\BuilderPrivateProjectMedia;
 use RuntimeException;
 
 /**
@@ -38,6 +39,7 @@ final readonly class BuilderPageOutline
         public int $held = 0,
         public array $sections = [],
         public array $positions = [],
+        public bool $privatePictures = false,
     ) {
     }
 
@@ -67,10 +69,12 @@ final readonly class BuilderPageOutline
         }
         $sections = $positions = [];
         $held = 0;
+        $privatePictures = false;
         foreach ($blocks as $index => $block) {
             if (!is_array($block) || !is_string($block['type'] ?? null) || !isset(self::SECTIONS[$block['type']])) {
                 return new self();
             }
+            $privatePictures = $privatePictures || BuilderPrivateProjectMedia::placements($block) !== [];
             if (($block['draft_only'] ?? false) === true) {
                 ++$held;
                 continue;
@@ -87,12 +91,17 @@ final readonly class BuilderPageOutline
             $sections[] = $type;
             if (!$classic) $positions[] = $index + 1;
         }
-        return new self(true, false, BuilderPageNavigation::hidden($schema), $held, $sections, $positions);
+        return new self(true, false, BuilderPageNavigation::hidden($schema), $held, $sections, $positions, $privatePictures);
+    }
+
+    public function canPreview(): bool
+    {
+        return $this->readable && !$this->members;
     }
 
     public function canCopy(): bool
     {
-        return $this->readable && !$this->members;
+        return $this->canPreview() && !$this->privatePictures;
     }
 
     /** @return list<string> One hit per page, even for repeated blocks. */

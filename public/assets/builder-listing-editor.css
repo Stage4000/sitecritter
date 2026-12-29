@@ -1,0 +1,22 @@
+#builder-editor-form .search-edit {
+    background: var(--dash-subtle);
+    padding: .9rem min(4%, 1rem);
+    margin-bottom: 1rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .85rem;
+    overflow-wrap: anywhere;
+}
+.search-edit p { margin: 0; font-size: .9375rem; line-height: 1.5; }
+.search-edit .search-edit-label { margin-block-end: .5rem; color: var(--dash-muted); font-weight: 650; }
+.search-edit [data-listing-copy] {
+    background: var(--dash-surface);
+    border-radius: .7rem;
+    padding: .8rem min(4%, 1rem);
+}
+.search-edit bdi { font-size: .875rem; color: var(--dash-muted); }
+.search-edit strong { display: block; margin-block: .15rem; font-size: 1.08rem; }
+.search-edit .search-edit-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+.search-edit button { margin-block-start: .75rem; }
+.search-edit a { display: inline-flex; align-items: center; text-underline-offset: .2em; margin-block-start: .35rem; }
+.search-edit :is(a, button) { font-weight: 650; min-height: 44px; white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+.search-edit [hidden] { display: none !important; }
