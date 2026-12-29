@@ -294,6 +294,29 @@ try {
     test_assert_same($jobsBefore,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     echo "[PASS] MariaDB Magazine receipts preparation selection and exact rollback preserve Builder and jobs\n";$passed++;
 
+    $savedStyle = $second->blog()->workspace(1, 10, includeLayout:true)['blogLayout'];
+    $lookbook = $checkedApp->blog()->saveLayout(1, 10, $savedStyle['revision'], 'lookbook', false, 1, 20);
+    test_assert_same(['layout'=>'lookbook', 'show_details'=>false], $lookbook['values']);
+    $older = $second->blog()->workspace(1, 10, before:$article + 1, includeLayout:true);
+    test_assert_same($article, $older['articles'][0]['id']);
+    test_assert_same('lookbook', $older['blogLayout']['layout']);
+    test_assert_throws(fn() => $second->blog()->workspace(2, 10, before:$article + 1, includeLayout:true), DomainException::class);
+    $candidate = $checkedBlog->prepare(1, 10, 1, $magazineArticle, 1);
+    test_assert_same($current, $checkedBlog->selectedDelivery(1, 10));
+    $checkedBlog->select(1, 10, 1, $magazineArticle, 1, $candidate['generation'], $candidate['id']);
+    $lookbookFiles = $checkedBlog->selectedDelivery(1, 10);
+    test_assert_true($lookbookFiles !== null);
+    $lookbookManifest = json_decode($lookbookFiles['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+    test_assert_same('lookbook', $lookbookManifest['appearance']['layout']['layout']);
+    test_assert_same(false, $lookbookManifest['appearance']['layout']['showDetails']);
+    test_assert_true(str_contains($lookbookFiles['files']['blog/index.html'], 'class="blog-index blog-index-lookbook"'));
+    test_assert_true(str_contains($lookbookFiles['files']['blog/native-magazine-story/index.html'], 'class="blog-article-lookbook"'));
+    $checkedBlog->rollback(1, 10, 1, $candidate['generation'] + 1, $current['id']);
+    test_assert_same($current, $checkedBlog->selectedDelivery(1, 10));
+    test_assert_same($builderSelected, $checkedBuilder->selectedDelivery(1, 10));
+    test_assert_same($jobsBefore, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    echo "[PASS] MariaDB Lookbook preparation, selection and rollback preserve the prior delivery, Builder and jobs\n"; $passed++;
+
     $summaryId=$app->blog()->saveDraft(1,10,null,['title'=>'Original announcement','summary'=>'Greenhouse %_! notices','body'=>'Body-only indicator','category'=>'Summary verification'],0,1);
     $app->blog()->saveDraft(1,10,null,['title'=>'Different scope','summary'=>'Greenhouse %_! notices','category'=>'Other topic'],0,1);
     test_assert_same([$summaryId],array_column($app->blog()->workspace(1,10,topic:'Summary verification',titleSearch:'Greenhouse %_!')['articles'],'id'));

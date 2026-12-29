@@ -110,7 +110,30 @@
 .media-upload-dialog input[type="file"] { width: 100%; min-width: 0; font-size: min(1rem, 20px); }
 @media (max-width: 40rem) { .media-upload-dialog-header { display: block; } .media-upload-dialog-header button { display: block; margin-block: .75rem 0; } }
 .media-upload-preview { display: grid; gap: .5rem; max-width: 24rem; margin: 1rem 0 0; padding: .65rem; border: 1px solid var(--media-edge); border-radius: .75rem; background: var(--bs-tertiary-bg, #f0edf1); }
-.media-upload-preview[hidden] { display: none; }
+.media-upload-preview[hidden], .media-size-choice[hidden] { display: none; }
+.media-size-choice {
+    padding: clamp(.6rem, 3vw, 1rem);
+    margin-block: .8rem;
+    border-radius: .85rem;
+    border: 1px solid var(--media-edge);
+    background: var(--media-tint);
+    color: var(--media-ink);
+    overflow-wrap: anywhere;
+}
+.media-size-choice p { margin: .2rem 0; font-size: .92rem; }
+.media-size-choice .form-select {
+    appearance: auto;
+    width: 100%;
+    max-width: 14rem;
+    min-width: 0;
+    min-height: 44px;
+    padding: .35rem;
+    background-image: none;
+    color: var(--media-ink);
+    background-color: var(--media-surface);
+}
+.media-size-choice .btn { min-height: 44px; max-width: 100%; white-space: normal; }
+.media-size-choice :is(select, button):focus-visible { outline: 3px solid var(--media-accent); outline-offset: 3px; }
 .media-upload-preview canvas { display: block; max-width: 100%; max-height: 18rem; width: auto; height: auto; margin-inline: auto; border-radius: .45rem; }
 .media-upload-preview figcaption { font-size: .9rem; font-weight: 650; overflow-wrap: anywhere; }
 .media-upload-feedback:not(:empty) { margin: .75rem 0 0; color: var(--media-muted); }

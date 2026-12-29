@@ -102,6 +102,9 @@ class BuilderController
 
         $context['text_style_choices'] = $this->app->builder()->textStyleChoices($context['website']);
         $context['available_google_fonts'] = array_keys($this->app->builder()->availableGoogleFonts($context['website']));
+        $context['builder_starter_pages_allowed'] = (new \App\Services\BuilderStarterPages($this->app))->directOwner($user)
+            && ($context['service']['status'] ?? null) === 'active'
+            && !isset($context['service']['parent_service_id']) && !isset($context['service']['parent_hold_service_id']);
         $context['builder_content_export_allowed'] = !array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])
             && !$this->app->auth()->inCustomerSupport()
             && in_array('customer', (array) ($user['roles'] ?? []), true)

@@ -6,6 +6,7 @@ use App\View\BuilderSearchListings;
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $available_google_fonts, $blockingPages, $builderPageQuality, $builderPageRows] = $scope('authUser', 'available_google_fonts', 'blockingPages', 'builderPageQuality', 'builderPageRows');
+    [$builder_starter_pages_allowed] = $scope('builder_starter_pages_allowed');
     [$builderPageSearch, $builderPagesUrl, $builderVisiblePages, $builder_content_export_allowed, $builder_project_export_allowed] = $scope('builderPageSearch', 'builderPagesUrl', 'builderVisiblePages', 'builder_content_export_allowed', 'builder_project_export_allowed');
     [$builderChangesOnly, $checkedPublicationHeld] = $scope('builderChangesOnly', 'checkedPublicationHeld');
     [$canEdit, $candidateSlug, $caption, $errors, $field] = $scope('canEdit', 'candidateSlug', 'caption', 'errors', 'field');

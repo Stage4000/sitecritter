@@ -61,7 +61,15 @@ final class IndustryStarterCatalog
      */
     public static function bundledPages(string $name, string $category, array $theme): ?array
     {
-        $edition = self::editions(true)[$name] ?? null;
+        // These two editions are seeded by TemplateService, not the optional
+        // library installer. Preview only when the same bundled pages match.
+        $edition = match ($name) {
+            'Local Services Starter' => ['local service businesses', '',
+                GardenCareStarter::ACCENT, GardenCareStarter::pages(...)],
+            'Restaurant and Cafe Launch' => ['restaurants and cafes', '',
+                MarketCafeStarter::ACCENT, MarketCafeStarter::pages(...)],
+            default => self::editions(true)[$name] ?? null,
+        };
         if ($edition === null || $edition[0] !== $category || $theme !== ['accent' => $edition[2]]) {
             return null;
         }
