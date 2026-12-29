@@ -65,7 +65,11 @@ const authoringBatch = standardAuthoringBatch || compatibilityAuthoringBatch;
 let authoringCase = 0;
 const test = (...args) => {
     const registration = ++authoringCase;
-    const shard = registration % 3 === 0 ? '2' : '1';
+    // Standard's first job also runs the product suite. Move one extra
+    // case in eight to its companion, alternating between the two batches.
+    // Every 24 registrations split 7 + 7 + 10. Compatibility stays 8 + 8 + 8.
+    const companion = registration % 3 === 0 || (standardAuthoringShard !== '' && registration % 8 === 0);
+    const shard = companion ? '2' : '1';
     // Start a fresh process halfway through the heavier lane. Each batch
     // preserves registration order; neither retains the other's fixtures.
     const batch = Math.floor((registration - 1) / 3) % 2 === 0 ? '1' : '2';
