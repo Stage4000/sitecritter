@@ -1,3 +1,4 @@
+import {validPalette} from './builder-palette.js?v=1';
 import {validIcon} from './builder-canvas-icon.js?v=1';
 
 // Keep each site design independent of the page form and its revision.
@@ -45,7 +46,7 @@ export function siteStore(form, identity, part, panel) {
             return pages.size === 0 && design && Object.keys(design).length === (hasIcon ? 7 : 6) &&
                 (!hasIcon || validIcon(design.icon, panel)) &&
                 ['page','site'].includes(design.source) && typeof design.color === 'string' && /^#[\da-f]{6}$/.test(design.color) &&
-                ['original','linen','grove','coast','clay','iris','slate'].includes(design.palette) &&
+                validPalette(design.palette) &&
                 ['original','modern','editorial','humanist'].includes(design.font) &&
                 ['original','square','soft','pill'].includes(design.buttons) &&
                 ['narrow','standard','wide'].includes(design.width);

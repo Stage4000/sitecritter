@@ -80,10 +80,12 @@ $stylePalettes = \App\Services\BuilderSiteStyles::PALETTES;
     <p data-style-source-note></p>
     <?php $headerAccent = true; require __DIR__ . '/builder-accent-controls.php'; ?>
     <h3>Block palette</h3>
-    <p>Sets the light, tinted and dark tones you choose for individual blocks.</p>
+    <?php require __DIR__ . '/builder-style-palette.php'; ?>
+    <h3>Preset palettes</h3>
     <div class="site-palette-list" role="group" aria-label="Block palette">
         <?php foreach ($stylePalettes as $palette => [$paper, $tint, $ink]): ?>
-            <button type="button" data-style-palette="<?= $palette ?>" aria-pressed="false">
+            <button type="button" data-style-palette="<?= $palette ?>" aria-pressed="false"
+                    data-style-colors="<?= e(json_encode($stylePalettes[$palette], JSON_THROW_ON_ERROR)) ?>">
                 <svg aria-hidden="true" width="54" height="24" viewBox="0 0 54 24">
                     <path d="M0 0h18v24H0z" fill="<?= $paper ?>"/>
                     <path d="M18 0h18v24H18z" fill="<?= $tint ?>"/>

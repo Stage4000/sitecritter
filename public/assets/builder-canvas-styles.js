@@ -1,3 +1,6 @@
+import {paletteFields} from './builder-canvas-palette.js?v=1';
+import {styleHistory} from './builder-style-history.js?v=1';
+import {sameDesign} from './builder-canvas-site-store.js?v=7';
 import {iconFields} from './builder-canvas-icon.js?v=1';
 
 // The controls edit a copy owned by the site dialog. No block or form
@@ -8,7 +11,16 @@ export function styleFields(context) {
     const looks = new Map([...all('[data-style-look]')].map(button => [button, JSON.parse(button.dataset.lookValues)]));
     const keys = ['palette', 'source', 'font', 'buttons', 'width'];
     const original = {palette: 'original', font: 'original', source: 'page', buttons: 'original', width: 'standard'};
-    let draft, savedColor, pendingColor;
+    let draft, savedColor, pendingColor, current;
+    const palette = paletteFields(context);
+    const history = styleHistory(context, (values, previousColor) => {
+        const sameIcon = sameDesign({icon: draft.icon}, {icon: values.icon});
+        if (!values.icon) delete draft.icon;
+        Object.assign(draft, values);
+        pendingColor = previousColor;
+        if (!sameIcon) icon.install(current, draft);
+        edit();
+    });
 
     for (const [button, values] of looks) {
         button.addEventListener('click', () => {
@@ -48,16 +60,25 @@ export function styleFields(context) {
 
     return {
         connect: icon.connect,
-        ready: icon.ready,
+        ready(visible, failed, comparing, paused) {
+            icon.ready(visible, failed);
+            palette.ready(visible, comparing, paused && !icon.validation());
+        },
         busy: icon.busy,
-        validation: icon.validation,
+        validation: () => icon.validation() || palette.validation(),
+        record: immediate => history.record(draft, pendingColor, immediate),
+        shortcut: history.shortcut,
+        lock: busy => history.controls(busy || icon.busy() || !!icon.validation()),
         install(snapshot, copy) {
+            current = snapshot;
             icon.install(snapshot, copy);
             draft = copy;
             savedColor = pendingColor = snapshot.design.color;
+            history.reset(draft, pendingColor);
         },
         sync() {
             icon.sync();
+            palette.sync(draft);
             for (const key of keys) choose(...options(key), draft[key]);
             for (const [button, values] of looks) {
                 const matches = Object.keys(values).every(key => values[key] === draft[key]);
