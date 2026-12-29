@@ -4,7 +4,7 @@ $pageChooser = ($mode ?? null) === 'create';
 $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementReview::version($website);
 ?>
 <link rel="stylesheet" href="/assets/builder-starters.css?v=complete-sites-1">
-<script src="/assets/builder-starters.js?v=page-preview-2" defer></script>
+<script src="/assets/builder-starters.js?v=confirm-3" defer></script>
 <details class="starter-gallery mb-4" data-starter-gallery<?= !$pageChooser && !$website['pages'] ? ' open' : '' ?>>
     <summary id="builder-starters">
         <?php if ($pageChooser): ?>
