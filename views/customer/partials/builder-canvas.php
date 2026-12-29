@@ -23,7 +23,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-layouts.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=4">
     <link rel="stylesheet" href="/assets/builder-canvas-media.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-style-match.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=contact-retry-focus-3">

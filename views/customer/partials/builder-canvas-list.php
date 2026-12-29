@@ -15,18 +15,19 @@
             <section class="organize-sidebar" aria-label="List content">
                 <div class="organize-summary">
                     <strong data-list-count></strong>
+                    <button type="button" data-list-undo hidden></button>
                     <button type="button" data-list-paste aria-expanded="false" aria-controls="edit-list-paste">Paste rows</button>
                 </div>
                 <div id="edit-list-paste" hidden>
                     <label for="edit-list-source" data-list-format></label>
                     <p id="edit-list-guide">Copy two columns without headers, or separate each pair with a vertical bar ( | ). Use one line per row.</p>
                     <textarea id="edit-list-source" rows="4" spellcheck="false" aria-describedby="edit-list-guide edit-list-problem"></textarea>
-                    <label for="edit-list-mode">Put these rows</label>
-                    <select id="edit-list-mode">
-                        <option value="append">After the last row</option>
-                        <option value="update">Starting at row 1</option>
+                    <label for="edit-list-mode">Start at</label>
+                    <select id="edit-list-mode" aria-describedby="edit-list-effect">
+                        <option value="append">End of list</option>
+                        <option value="update">Row 1</option>
                     </select>
-                    <p data-list-effect></p>
+                    <p id="edit-list-effect" data-list-effect role="status"></p>
                     <p role="alert" id="edit-list-problem"></p>
                 </div>
                 <div data-list-edit>
@@ -45,5 +46,11 @@
             <button type="button" data-list-reset class="studio-button" disabled>Reset list</button>
             <button type="button" data-list-apply class="studio-button studio-primary" disabled>Apply changes</button>
         </footer>
+        <dialog data-list-leave aria-labelledby="edit-list-discard-title" aria-describedby="edit-list-discard-note">
+            <h3 id="edit-list-discard-title"></h3>
+            <p id="edit-list-discard-note"></p>
+            <button type="button" class="studio-button studio-primary" data-list-keep>Keep editing</button>
+            <button type="button" class="studio-button" data-list-discard></button>
+        </dialog>
     </dialog>
 </template>

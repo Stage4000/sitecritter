@@ -13,11 +13,13 @@ final class BuilderPricingBlock
     public static function render(array $section, callable $safeUrl, bool $canvas = false): string
     {
         $cards = '';
+        $visible = 0;
         foreach (array_slice(is_array($section['plans'] ?? null) ? $section['plans'] : [], 0, 6) as $position => $plan) {
             if (!is_array($plan)) continue;
             $heading = self::text($plan['heading'] ?? null);
             $price = self::text($plan['price'] ?? null);
             if ($heading === '' || $price === '') continue;
+            ++$visible;
             $body = self::text($plan['body'] ?? null);
             $unit = self::text($plan['unit'] ?? null);
             $badge = self::text($plan['badge'] ?? null);
@@ -43,17 +45,83 @@ final class BuilderPricingBlock
                 . $action . '</article>';
         }
         if ($cards === '') return '';
+        // Keep split cards, specialist compositions and single offers byte-stable.
+        $style = is_array($section['style'] ?? null) ? $section['style'] : [];
+        $rows = $visible > 1 && ($style['layout'] ?? 'stacked') === 'stacked' ? ' data-price-rows=""' : '';
         $heading = self::text($section['heading'] ?? null);
         $body = self::text($section['body'] ?? null);
         return '<section class="builder-pricing"><div class="shell">'
             . ($heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . HtmlText::escape($heading) . '</h2>')
             . ($body === '' ? '' : '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body') . '>' . nl2br(HtmlText::escape($body)) . '</div>')
-            . '<div class="builder-pricing-list">' . $cards . '</div></div></section>';
+            . '<div class="builder-pricing-list"' . $rows . '>' . $cards . '</div></div></section>';
     }
 
     private static function text(mixed $value): string
     {
         return is_string($value) ? trim($value) : '';
+    }
+
+    public static function rowStyles(): string
+    {
+        return <<<'CSS'
+
+        [data-price-rows] { container: offers / inline-size; gap: .875rem; }
+        [data-price-rows] .builder-price-card {
+            min-inline-size: 0;
+            padding: clamp(1rem, 3vw, 1.75rem);
+            border-color: color-mix(in srgb, currentColor 32%, transparent);
+        }
+        [data-price-rows] .builder-price-card--featured {
+            border: 2px solid currentColor;
+            background: color-mix(in srgb, currentColor 4%, transparent);
+        }
+        [data-price-rows] .builder-price-badge {
+            border-radius: 2rem;
+            padding: .3em .85em;
+            line-height: 1.4;
+            margin-bottom: .75rem;
+        }
+        [data-price-rows] .builder-price-card--featured .builder-price-badge {
+            background: var(--builder-ink);
+            color: var(--bg);
+            border-color: transparent;
+        }
+        [data-tone="dark"] [data-price-rows] .builder-price-card--featured .builder-price-badge { color: var(--ink); }
+        [data-price-rows] .builder-price-value { font-variant-numeric: tabular-nums; }
+        [data-price-rows] .builder-price-unit { color: var(--muted); }
+        [data-price-rows] .builder-price-features { margin-block: .9rem; }
+        [data-price-rows] .builder-price-action { margin-block-start: .75rem; }
+        @container offers (min-width: 42rem) {
+            [data-price-rows] .builder-price-card {
+                display: grid;
+                grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+                grid-template-areas: "heading price" "detail unit" "features action";
+                align-items: start;
+                column-gap: 2rem;
+            }
+            [data-price-rows] .builder-price-card:has(> .builder-price-badge) {
+                grid-template-areas: "badge price" "heading price" "detail unit" "features action";
+            }
+            [data-price-rows] .builder-price-card > * { min-inline-size: 0; }
+            [data-price-rows] .builder-price-badge { grid-area: badge; justify-self: start; }
+            [data-price-rows] h3 { grid-area: heading; align-self: center; margin: 0; }
+            [data-price-rows] .builder-price-value { grid-area: price; align-self: center; margin: 0; text-align: end; }
+            [data-price-rows] .builder-price-unit { grid-area: unit; margin: .35rem 0 0; text-align: end; }
+            [data-price-rows] .content-copy { grid-area: detail; margin-top: .35rem; }
+            [data-price-rows] .builder-price-features {
+                grid-area: features;
+                display: flex;
+                flex-wrap: wrap;
+                gap: .5rem 2rem;
+                margin-bottom: 0;
+            }
+            [data-price-rows] .builder-price-features li { min-width: 0; margin: 0; }
+            [data-price-rows] .builder-price-action { grid-area: action; justify-self: end; align-self: end; }
+        }
+        @media (forced-colors: active) {
+            [data-price-rows] .builder-price-card { border-color: CanvasText; }
+        }
+CSS;
     }
 
     public static function styles(): string
