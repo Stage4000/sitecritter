@@ -18,7 +18,9 @@ return [
             BuilderStarterSchema::prepare($app->db()->pdo());
             BuilderStarterLibrary::install($app);
             $choices = array_column($app->templates()->activeTemplates(), null, 'name');
-            foreach (BuilderStarterLibrary::definitions() as $definition) {
+            foreach (array_merge(BuilderStarterLibrary::definitions(), [
+                ['name' => 'Local Services Starter'], ['name' => 'Restaurant and Cafe Launch'],
+            ]) as $definition) {
                 $id = (int) $choices[$definition['name']]['id'];
                 $template = $app->templates()->templateWithPages($id);
                 $sample = $template;
