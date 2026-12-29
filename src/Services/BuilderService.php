@@ -1033,7 +1033,7 @@ class BuilderService
      * @psalm-api The authenticated Builder preview route serves HTML and scoped font files.
      * @return array<string,string> Empty only when the requested review revision is no longer current.
      */
-    public function previewDocument(int $customerId, int $serviceId, int $pageId, string $accessPreview, bool $allowAccessSimulation, ?int $reviewedRevision = null): array
+    public function previewDocument(int $customerId, int $serviceId, int $pageId, string $accessPreview, bool $allowAccessSimulation, ?int $reviewedRevision = null, bool $includeEditPositions = false): array
     {
         $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
         /** @var mixed $page */
@@ -1093,7 +1093,8 @@ class BuilderService
             $schema,
             $navPages,
             true,
-            $state
+            $state,
+            editPositions: $includeEditPositions && $gate === null && $reviewedRevision !== null
         );
         $files = ['index.html' => $html];
         $selected = $this->selectedGoogleFonts($website);
@@ -2151,7 +2152,8 @@ class BuilderService
         bool $canvas = false,
         bool $canvasPage = false,
         bool $linkReview = false,
-        ?string $designStyle = null
+        ?string $designStyle = null,
+        bool $editPositions = false
     ): string
     {
         $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
@@ -2323,6 +2325,11 @@ CSS;
                 }
                 if ($canvas) {
                     $attrs .= ' data-canvas-block="' . (int) $index . '"';
+                }
+                if ($editPositions && $preview && is_int($index)) {
+                    // Visible order can skip draft-only or empty blocks. Use the original
+                    // position in this saved revision, without exposing any skipped text.
+                    $attrs .= ' data-edit-position="' . ($index + 1) . '"';
                 }
                 if ($linkReview) {
                     // Empty sections can render no HTML. Retain the public

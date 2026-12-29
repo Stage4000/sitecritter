@@ -34,10 +34,6 @@ final class NeighborhoodEditions
 [data-builder-block][data-layout="section-cards-donation-dropoff-counter-rhythm"] .builder-structured-list>.builder-entry:first-child{border-block-start:.4rem solid var(--nb-line);background:var(--nb-tint)}
 [data-builder-block]:is([data-layout="section-cards-donation-dropoff-counter-rhythm"],[data-layout="section-form-volunteer-skills-interview-sheet"],[data-layout="section-pricing-membership-contribution-ledger"],[data-layout="section-cta-community-evening-open-envelope"],[data-layout="section-cards-neighborhood-directory-contact-ladders"]) :is(.builder-entry-action,.contact-form>button,.builder-price-action,.builder-cta-button){display:inline-flex;align-items:center;justify-self:start;box-sizing:border-box;min-height:44px;width:auto;max-width:100%;margin:0;padding:.6rem .92rem;border:1px solid var(--nb-line);border-radius:0;background:var(--nb-tint);color:var(--nb-ink);white-space:normal}
 [data-builder-block]:is([data-layout="section-cards-donation-dropoff-counter-rhythm"],[data-layout="section-form-volunteer-skills-interview-sheet"],[data-layout="section-pricing-membership-contribution-ledger"],[data-layout="section-cta-community-evening-open-envelope"],[data-layout="section-cards-neighborhood-directory-contact-ladders"]) :is(.builder-entry-action,.contact-form>button,.builder-price-action,.builder-cta-button):focus-visible,[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary:focus-visible,[data-builder-block][data-layout="section-form-volunteer-skills-interview-sheet"] .contact-form :is(input,textarea):focus-visible{outline:3px solid var(--nb-ink);outline-offset:4px}
-[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries.row{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0;border:1px solid var(--nb-line);background:var(--nb-panel)}
-[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries>details{width:auto;min-width:0;box-sizing:border-box;margin:0;padding:clamp(9px,2.3cqi,23px);border:0;border-block-end:1px dashed var(--nb-line);border-radius:0;background:none;color:inherit}
-[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary{min-height:44px;color:inherit;font-weight:740}
-[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] details>.content-copy{max-width:63ch;margin:.55rem 0 0;color:inherit;font-size:calc(.77rem + .46cqi)}
 [data-builder-block][data-layout="section-form-volunteer-skills-interview-sheet"]>.shell{box-sizing:border-box;max-width:69rem;padding-block:clamp(12px,3.2cqi,35px);border-block:3px double var(--nb-line);background:var(--nb-panel)}
 [data-builder-block][data-layout="section-form-volunteer-skills-interview-sheet"] .contact-form{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;margin:0;padding:0;min-width:0;max-width:100%;border:0;border-radius:0;background:none;color:inherit;box-shadow:none}
 [data-builder-block][data-layout="section-form-volunteer-skills-interview-sheet"] .contact-form label{width:auto;min-width:0;margin:0;color:inherit}
@@ -76,8 +72,7 @@ final class NeighborhoodEditions
  [data-builder-block][data-layout="section-facts-neighborhood-hours-arch"] .builder-fact-list>li:last-child:nth-child(3n+2){grid-column:2/-1}
  [data-builder-block][data-layout="section-cards-donation-dropoff-counter-rhythm"] .builder-structured-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:stretch}
  [data-builder-block][data-layout="section-cards-donation-dropoff-counter-rhythm"] .builder-structured-list>.builder-entry:first-child{grid-row:span 2}
- [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries.row,[data-builder-block][data-layout="section-features-library-volunteer-starter-routes"] .feature-list.row,[data-builder-block][data-layout="section-cards-neighborhood-directory-contact-ladders"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
- [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries>details:nth-child(2n+1){border-inline-end:3px double var(--nb-line)}
+ [data-builder-block][data-layout="section-features-library-volunteer-starter-routes"] .feature-list.row,[data-builder-block][data-layout="section-cards-neighborhood-directory-contact-ladders"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
  [data-builder-block][data-layout="section-form-volunteer-skills-interview-sheet"] .contact-form{grid-template-columns:repeat(2,minmax(0,1fr))}
  [data-builder-block][data-layout="section-form-volunteer-skills-interview-sheet"] .contact-form>label:has(textarea),[data-builder-block][data-layout="section-form-volunteer-skills-interview-sheet"] .contact-form>.small-note,[data-builder-block][data-layout="section-form-volunteer-skills-interview-sheet"] .contact-form>button{grid-column:1/-1}
  [data-builder-block][data-layout="section-pricing-membership-contribution-ledger"] .builder-price-card + .builder-price-card{border-inline-start:1px solid var(--nb-line)}
@@ -104,6 +99,34 @@ final class NeighborhoodEditions
  [data-builder-block][data-layout="section-features-library-volunteer-starter-routes"] .feature-list>li:first-child{grid-area:1/1}
  [data-builder-block][data-layout="section-features-library-volunteer-starter-routes"] .feature-list>li:nth-child(2){grid-area:1/2/span 2/3;border-block-start:.38rem solid var(--nb-line)}
  [data-builder-block][data-layout="section-features-library-volunteer-starter-routes"] .feature-list>li:last-child{grid-area:2/1;margin-inline-start:0}
+}
+/* Let the whole pickup question open its answer, including the space beside the label. */
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"]:not([data-tone="dark"]):not([data-tone="tint"]){--nb-bg:#f2ece2;--nb-ink:#302d29;--nb-panel:#fffaf2;--nb-line:#735949;--nb-tint:#eadcc8}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"]>.shell>h2{font-size:var(--sc-text-heading-size,clamp(1.55rem,4.3cqi,3.45rem));text-wrap:balance}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries.row{display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;margin:0;align-items:start}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries>details{width:auto;min-width:0;margin:0;padding:0;border:0;border-block-start:2px solid var(--nb-line);border-radius:0;background:var(--nb-panel);color:inherit}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary{position:relative;display:flex;align-items:center;box-sizing:border-box;min-height:3.75rem;min-block-size:max(44px,3.75rem);padding:1rem 3.7rem 1rem 1.1rem;list-style:none;color:inherit;font-weight:720;line-height:1.4;cursor:pointer}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary::-webkit-details-marker{display:none}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary::after{content:"";position:absolute;inset-inline-end:1.1rem;inset-block-start:50%;width:1.55rem;height:1.55rem;transform:translateY(-50%);border:1px solid currentColor;border-radius:50%;background:linear-gradient(currentColor 0 0) center/.7rem 2px no-repeat,linear-gradient(currentColor 0 0) center/2px .7rem no-repeat}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] details[open]>summary::after{background-size:.7rem 2px,0 0}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary:hover,[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] details[open]>summary{background-color:var(--nb-tint)}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] details>summary:focus-visible{outline:3px solid var(--nb-ink);outline-offset:-4px}
+[data-builder-block][data-layout="section-faq-pickup-options-bank-book"] details>.content-copy{max-width:65ch;margin:0;padding:1rem 1.1rem 1.3rem;color:inherit;line-height:1.65}
+@container neighborhood (max-width:24em){
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary{padding-inline:12px 48px}
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary::after{inset-inline-end:12px;width:24px;height:24px;background-size:12px 2px,2px 12px}
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] details[open]>summary::after{background-size:12px 2px,0 0}
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] details>.content-copy{padding-inline:12px}
+}
+@container neighborhood (min-width:52em){
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries.row{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.5rem}
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries.row{position:relative}
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] .builder-faq-entries.row::before{content:"";position:absolute;inset-block:0;inset-inline-start:50%;border-inline-start:1px dashed var(--nb-line);pointer-events:none}
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] details:last-child:nth-child(odd){position:relative;grid-column:1/-1}
+}
+@media(forced-colors:active){
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary{display:list-item;list-style:revert;padding-inline:1rem}
+ [data-builder-block][data-layout="section-faq-pickup-options-bank-book"] summary::after{display:none}
 }
 CSS;
     }

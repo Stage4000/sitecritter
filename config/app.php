@@ -84,6 +84,9 @@ return [
     ],
     'mail' => [
         'host' => env('MAIL_HOST', 'mail.example.test'),
+        // Independent, operator-reviewed binding. Never infer permission from mail app instructions.
+        'webmail_service_id' => env('WEBMAIL_SERVICE_ID', ''),
+        'webmail_imaps_host' => env('WEBMAIL_IMAPS_HOST', ''),
         'native_session_rotation_service' => (int) env('MAIL_NATIVE_SESSION_ROTATION_SERVICE_ID', '0'),
         'ip' => env('MAIL_IP', '203.0.113.25'),
         'imap_port' => (int) env('MAIL_IMAP_PORT', '993'),

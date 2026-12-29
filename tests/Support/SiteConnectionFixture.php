@@ -77,6 +77,7 @@ final class SiteConnectionFixture
     public SiteConnectionObserver $observer;
     public DateTimeImmutable $now;
     public ?int $actor=1;
+    public ?\App\Services\WebmailReader $webmailReader = null;
     private readonly bool $hadSession;
     private readonly mixed $priorSession;
     private readonly bool $hadUri;
@@ -124,6 +125,9 @@ final class SiteConnectionFixture
             public function auth():AuthService {return $this->fixtureAuth;}
             public function resolve(string $class):object
             {
+                if ($class === \App\Controllers\WebmailController::class && $this->fixture->webmailReader !== null) {
+                    return new \App\Controllers\WebmailController($this, $this->fixture->webmailReader);
+                }
                 if($class===SiteConnectionController::class) {return new SiteConnectionController($this,$this->fixture->service());}
                 return parent::resolve($class);
             }
