@@ -11,7 +11,25 @@ use Throwable;
 final class FormsDeliveryService
 {
     public function __construct(private readonly Application $app,private readonly ?FormsDeliveryTransport $transport = null) {}
-    public function platformEnabled(): bool { return $this->app->config('forms_delivery.enabled',false) === true; }
+    public function platformEnabled(): bool
+    {
+        if ($this->app->config('forms_delivery.enabled', false) !== true) {
+            return false;
+        }
+
+        // Preserve local recording. Native sending without a bound identity
+        // must stay visibly paused, including on an existing queued job.
+        $config = (array) $this->app->config('forms_delivery', []);
+        if (($config['transport'] ?? null) !== 'mail') {
+            return ($config['transport'] ?? null) === 'log';
+        }
+        if (!is_string($config['from_address'] ?? null)) {
+            return false;
+        }
+        $policy = new NativeMailAdmission((array) ($config['outbound'] ?? []));
+        return $policy->configuredFor($config['from_address']);
+    }
+
     public static function statusLabel(string $state): string
     {
         return match($state) {
@@ -158,7 +176,14 @@ final class FormsDeliveryService
                     is_string($message['choice_answer']) ? $message['choice_answer'] : null)];
         });
         if($claim===null){return;}
-        try{$outcome=$transport->send($claim['recipient'],$claim['body']);if(!in_array($outcome,['recorded','accepted'],true)){$outcome='unknown';}}catch(Throwable $error){$outcome='unknown';}
+        try {
+            $outcome = $transport->send($claim['recipient'], $claim['body']);
+            if (!in_array($outcome, ['recorded', 'accepted', 'failed_preflight'], true)) {
+                $outcome = 'unknown';
+            }
+        } catch (Throwable) {
+            $outcome = 'unknown';
+        }
         // A crash/lost commit acknowledgement leaves sending or unknown, neither retryable.
         $this->transaction(function()use($claim,$outcome):void {
             $this->execute("UPDATE form_delivery_intents SET state=:state,updated_at=NOW() WHERE id=:id AND state='sending' AND claim_token=:token",['state'=>$outcome,'id'=>$claim['id'],'token'=>$claim['token']]);

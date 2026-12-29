@@ -52,10 +52,16 @@ final class AccountPasswordRecovery
             && !isset($parts['query']) && !isset($parts['fragment']);
     }
 
+    /** Missing sender configuration blocks new requests without invalidating a link already issued. */
+    public function canRequest(): bool
+    {
+        return $this->available() && $this->mail->hasNativeSender();
+    }
+
     /** Keep caller responses identical for known, unknown and inactive addresses. */
     public function request(string $email): void
     {
-        if (!$this->available()) return;
+        if (!$this->canRequest()) return;
         $email = strtolower(trim($email));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) return;
 

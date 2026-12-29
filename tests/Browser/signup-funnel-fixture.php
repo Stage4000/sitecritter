@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
 if (PHP_SAPI !== 'cli') exit(1);
 require dirname(__DIR__) . '/bootstrap.php';
 $root = sys_get_temp_dir() . '/sitecritter-signup-' . bin2hex(random_bytes(8));
@@ -86,8 +88,13 @@ $app->router()->get('/websites',[App\Controllers\CustomerController::class,'webs
 $app->router()->get('/dashboard',static fn()=>new App\Http\Response('Synthetic dashboard'));
 $resetMail=[];
 $resetJobs=[];
-$resetSender=new App\Services\TransactionalEmailService('mail','no-reply@example.invalid','SiteCritter',$root.'/mail.log',
+$resetSender=\Tests\Support\SyntheticMail::notices('mail','no-reply@example.invalid','SiteCritter',$root.'/mail.log',
     static function(string $to,string $subject,string $body) use (&$resetMail): bool {$resetMail[]=$body;return true;});
+if (($argv[2] ?? '') === 'unbound') {
+    $resetSender = App\Services\TransactionalEmailService::fromConfig([
+        'email_transport' => 'mail', 'mail_from_address' => 'no-reply@example.invalid',
+    ], []);
+}
 $resetService=new App\Services\AccountPasswordRecovery($pdo,$resetSender,'https://signup.example.test',true,null,
     static function(int $id) use (&$resetJobs): int {$resetJobs[]=$id;return $id;},str_repeat('ab',32));
 $resetController=new App\Controllers\PasswordRecoveryController($app,$resetService);
