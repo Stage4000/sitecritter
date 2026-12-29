@@ -26,6 +26,9 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
             return route.fulfill({contentType: 'text/css', body: dependencies.bootstrap});
         }
+        if (url.origin === origin && request.method() === 'GET' && url.pathname === '/assets/builder-visitor-paths.css') {
+            return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/builder-visitor-paths.css', import.meta.url))});
+        }
         if (url.origin === origin) {
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (/^\/assets\/(?:builder-(?:website-preview|release-pages)\.(?:css|js)|builder-website-(?:document|devices|blocks)\.js|builder-(?:canvas-preview|site-icon)\.js)$/.test(url.pathname)) {
