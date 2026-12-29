@@ -1,5 +1,5 @@
 <?php
-if ($waitingSites === []) {
+if ($waitingSites === [] && !$reviewUnavailable) {
     return;
 }
 
@@ -17,20 +17,44 @@ foreach ($waitingSites as $waiting) {
 $queueCount = array_sum($totals);
 $canFilterQueues = count($waitingSites) > 1 && count($totals) > 1;
 ?>
-<link rel="stylesheet" href="/assets/dashboard-work-queues.css">
+<link rel="stylesheet" href="/assets/dashboard-work-queues.css?v=recovery-1">
 <section class="work-queues" data-work-queues aria-labelledby="needs-review">
     <div class="work-queues-head">
         <h2 id="needs-review" tabindex="-1">Needs review</h2>
-        <span class="work-queues-count" role="status" aria-atomic="true" data-work-count>
-            <?= $queueCount ?> <?= $queueCount === 1 ? 'item' : 'items' ?> on
-            <?= count($waitingSites) ?> <?= count($waitingSites) === 1 ? 'website' : 'websites' ?>
-        </span>
+        <?php if ($waitingSites !== []): ?>
+            <span class="work-queues-count" role="status" aria-atomic="true" data-work-count>
+                <?= $queueCount ?> <?= $queueCount === 1 ? 'item' : 'items' ?> on
+                <?= count($waitingSites) ?> <?= count($waitingSites) === 1 ? 'website' : 'websites' ?>
+            </span>
+        <?php endif; ?>
         <?php if ($serviceParams !== []): ?>
             <a class="site-link" href="<?= e('/dashboard' . ($invoiceParams ? '?' . http_build_query($invoiceParams, '', '&', PHP_QUERY_RFC3986) : '') . '#needs-review') ?>">Show all websites</a>
         <?php endif; ?>
     </div>
-    <?php if (!empty($workQueues['partial'])): ?>
-        <p class="work-queues-note">Some counts are unavailable. Open your website to check the other inboxes.</p>
+    <?php if ($reviewUnavailable): ?>
+        <div class="work-queues-recovery">
+            <p><strong>Some counts are unavailable.</strong>
+                <?= $waitingSites === [] ? 'We couldn’t confirm whether anything needs your attention.' : 'Only items we could check are counted.' ?>
+                Choose a website to check directly or try again here.
+            </p>
+            <div class="work-queues-actions">
+                <?php foreach (['messages' => 'messages', 'reports' => 'forum', 'approvals' => 'articles'] as $kind => $tool): ?>
+                    <?php if (in_array($kind, $workQueues['unavailable'] ?? [], true)): ?>
+                        <a href="/websites?tool=<?= e($tool) ?>">Check <?= e($queueTypes[$kind][1]) ?></a>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                <form action="/dashboard#needs-review" method="get">
+                    <?php foreach ($serviceParams + $invoiceParams as $name => $value): ?>
+                        <input type="hidden" name="<?= e($name) ?>" value="<?= e($value) ?>">
+                    <?php endforeach; ?>
+                    <button type="submit">Check again</button>
+                </form>
+            </div>
+        </div>
+    <?php endif; ?>
+    <?php if ($waitingSites === []): ?>
+        </section>
+        <?php return; ?>
     <?php endif; ?>
     <?php if ($canFilterQueues || count($waitingSites) > 4): ?>
         <div class="work-queues-tools" data-work-tools hidden>
