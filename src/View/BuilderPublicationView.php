@@ -75,6 +75,10 @@ final class BuilderPublicationView
             && ($actor['support_mode'] ?? null) !== 'admin_switch' && !($context['in_customer_support'] ?? false)
             && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
         $canPreviewWebsite = $canSelect && $directCustomer;
+        $canPlanPages = $savedPages !== [] && \App\Services\BuilderRedirectPublication::mayPlanPages(
+            $actor ?? [], $service, ($context['in_customer_support'] ?? false) === true
+        );
+        $openPageChoices = $canPlanPages && ($context['open_page_choices'] ?? false) === true;
         $customerId = self::integer($actor['customer_id'] ?? null);
         $ownerGuidance = $directCustomer && $submitted === null && $selected_error === null
             && $release_error !== null && ($context['candidate'] ?? null) === null
@@ -191,6 +195,10 @@ final class BuilderPublicationView
 ?>
 <div class="container py-4 site-workspace publication-workspace" data-workspace-unsaved="<?= $submitted !== null ? 'true' : 'false' ?>" data-redirect-revision="<?= self::escape((string) $draftRevision) ?>">
     <?php require __DIR__ . '/../../views/customer/partials/builder-release-style.php'; ?>
+    <?php if ($canPlanPages): ?>
+        <?php require __DIR__ . '/../../views/customer/partials/builder-release-choice-style.php'; ?>
+        <script defer src="/assets/builder-release-choices.js?v=1"></script>
+    <?php endif; ?>
     <?= SiteNavigationView::render($serviceId, $serviceType, $actor, 'redirects', true, false, false, false, false, false, null, false) ?>
     <header class="site-module-header site-builder-release-header release-review-heading">
         <div>
@@ -241,6 +249,9 @@ final class BuilderPublicationView
                     <?php if ($selected_error !== null): ?>
                         <h2 id="builder-release-state">Check your release history</h2>
                         <a href="#release-history">See recovery options</a>
+                    <?php elseif (isset($context['page_choice_report']) || isset($context['page_choice_error'])): ?>
+                        <h2 id="builder-release-state">Review unsaved page choices</h2>
+                        <a href="#release-page-choices">Return to your choices</a>
                     <?php elseif ($submitted !== null): ?>
                         <h2 id="builder-release-state">Your redirect edits are unsaved</h2>
                         <a href="#redirect-draft">Return to your edits</a>
@@ -374,6 +385,7 @@ final class BuilderPublicationView
                     <?php else: ?><span>No checked release ready</span><?php endif; ?>
                 </li>
             </ol>
+            <?php if ($canPlanPages): ?><a href="#release-page-choices">Choose pages</a><?php endif; ?>
             <a href="#redirect-draft">Edit redirect draft</a>
         </nav>
     </section>
@@ -587,6 +599,9 @@ final class BuilderPublicationView
                     <?php endif; ?>
                 </div>
                 <div class="release-page-actions">
+                    <?php if ($canPlanPages && !$stale && ($page['slug'] !== '/' || in_array($id, $omitted, true))): ?>
+                        <a href="#release-choice-page-<?= $id ?>">Page choice<span class="visually-hidden"> for <?= self::escape($page['title']) ?></span></a>
+                    <?php endif; ?>
                 <?php if ($previewRevision > 0): ?>
                     <a href="/services/<?= $serviceId ?>/builder/pages/<?= $id ?>/preview?reviewed_revision=<?= $previewRevision ?>" target="_blank" rel="noopener noreferrer" class="release-preview">Preview<span class="visually-hidden"> saved <?= self::escape($page['title']) ?> (new tab)</span>
                         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 3h6v6m0-6-7 7M6 4H3v11h11v-3"/></svg>
@@ -701,7 +716,7 @@ final class BuilderPublicationView
             <button form="release-edit" type="submit" name="action" value="publish" class="btn <?= $alreadySelected ? 'btn-outline-secondary' : 'btn-primary' ?>">Publish checked release</button>
         </div>
     </section><?php endif; ?>
-    <details class="release-review-advanced" id="redirect-draft-options" <?= $submitted !== null || $suggestions !== [] || $restoreAttempt ? 'open' : '' ?>>
+    <details class="release-review-advanced" id="redirect-draft-options" <?= $openPageChoices || $submitted !== null || $suggestions !== [] || $restoreAttempt ? 'open' : '' ?>>
         <summary>Redirect draft and page exclusions</summary>
         <p>Use these settings when a page address changes or a page should be left out. Changes apply only after you save the draft and select a fresh reviewed release.</p>
     <?php if ($suggestions !== [] && $suggestionChoices === []): ?><section><h2>Changed page addresses</h2><p>No current verified suggestions are available. Review saved addresses before entering a redirect.</p></section><?php endif; ?>
@@ -749,8 +764,12 @@ final class BuilderPublicationView
         <?php if (!$stale): ?>
             <p id="redirect-help">Enter one rule per line, such as <code>/old-page -&gt; /new-page</code>. Use up to 20 rules and five hops on this website. Avoid loops, reserved paths and existing page addresses.</p>
         <?php endif; ?>
+        <?php if ($canPlanPages): ?>
+            <?php require __DIR__ . '/../../views/customer/partials/builder-release-page-choices.php'; ?>
+        <?php else: ?>
         <fieldset<?= $stale ? ' disabled' : '' ?>><legend>Pages to leave out of the next release</legend><p>Editor drafts are retained. A removed address needs a redirect to a remaining public page if old links should continue working.</p>
         <?php foreach ($savedPages as $page): ?><label class="d-block"><input type="checkbox" name="omitted[]" value="<?= self::escape((string) $page['id']) ?>" <?= in_array($page['id'], $omitted, true) ? 'checked' : '' ?>> Leave out <?= self::escape($page['title']) ?> (<?= self::escape($page['slug']) ?>)</label><?php endforeach; ?></fieldset>
+        <?php endif; ?>
         <?php if (!$stale): ?>
         <button class="btn btn-primary" type="submit" name="action" value="save" formnovalidate>Save redirect draft</button>
         <?php if (($selectedId ?? null) !== null && $selected_error === null): ?>

@@ -6,7 +6,7 @@ use App\View\BuilderPageOutline;
 if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$authUser, $available_google_fonts, $blockingPages, $builderPageQuality, $builderPageRows] = $scope('authUser', 'available_google_fonts', 'blockingPages', 'builderPageQuality', 'builderPageRows');
     [$builderPageSearch, $builderPagesUrl, $builderVisiblePages, $builder_content_export_allowed, $builder_project_export_allowed] = $scope('builderPageSearch', 'builderPagesUrl', 'builderVisiblePages', 'builder_content_export_allowed', 'builder_project_export_allowed');
-    [$builderChangesOnly, $checkedPublicationHeld] = $scope('builderChangesOnly', 'checkedPublicationHeld');
+    [$builderChangesOnly, $checkedPublicationHeld, $builderReleaseChoices] = $scope('builderChangesOnly', 'checkedPublicationHeld', 'builderReleaseChoices');
     [$canEdit, $candidateSlug, $caption, $errors, $field] = $scope('canEdit', 'candidateSlug', 'caption', 'errors', 'field');
     [$fontInput, $homepageCandidate, $homepageMarkers, $homepageTarget, $homepageTargets] = $scope('fontInput', 'homepageCandidate', 'homepageMarkers', 'homepageTarget', 'homepageTargets');
     [$id, $isHomepage, $issue, $job, $key] = $scope('id', 'isHomepage', 'issue', 'job', 'key');
@@ -105,6 +105,19 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
         .builder-review h2 { font-weight: 700; }
         .builder-review p { color: var(--dash-muted); }
         .builder-review .btn { min-block-size: 44px; max-inline-size: 100%; white-space: normal; }
+        .site-builder-overview .builder-page-choice-link {
+            display: flex;
+            gap: .45rem;
+            min-height: 44px;
+            align-items: center;
+            justify-content: space-between;
+            padding: .45rem .7rem;
+            border-radius: .55rem;
+            background: var(--dash-subtle);
+            text-underline-offset: .2em;
+            font-weight: 600;
+        }
+        .builder-page-choice-link svg { flex-shrink: 0; }
         .builder-page-checks { margin-block: .4rem .7rem; border: 1px solid var(--dash-edge); border-radius: .55rem; }
         .builder-page-checks summary {
             min-block-size: 44px;
@@ -240,6 +253,30 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 $builderPageRows[] = [$page, $errors, $warnings, $quality, $pageVersion, $matches, $outline];
             }
             ?>
+            <?php
+            $hasPageChoices = $directSiteVisit && ($builderReleaseChoices ?? null) instanceof \App\View\BuilderReleaseChoices;
+            if ($hasPageChoices):
+                $exclusions = $builderReleaseChoices->excluded;
+                $choicesUrl = '/services/' . (int) $service['id'] . '/builder/releases?choose_pages=1';
+            ?>
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 rounded-3 border px-3 py-2 mb-3" data-page-plan>
+                    <div class="small text-break">
+                        <strong class="d-block">Next release</strong>
+                        <?php if ($exclusions === null): ?>
+                            The saved page choices could not be verified.
+                        <?php else: ?>
+                            <?= count($exclusions) === 0 ? 'No pages left out.' : count($exclusions) . (count($exclusions) === 1 ? ' page left out.' : ' pages left out.') ?>
+                            <?php if ($homepageMarkers === 1 && $savedHomepage !== null && isset($exclusions[(int) $savedHomepage['id']])): ?>
+                                <strong>The saved homepage is left out.</strong>
+                                <a href="<?= e($choicesUrl) ?>#release-choice-page-<?= (int) $savedHomepage['id'] ?>">Review the homepage before publishing</a>
+                            <?php else: ?>
+                                Hiding a page from the menu does not make it private.
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    </div>
+                    <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($choicesUrl) ?>#release-page-choices">Choose pages</a>
+                </div>
+            <?php endif; ?>
             <form id="builder-page-filters" class="mb-3" method="get" action="<?= e($builderPagesUrl) ?>"
                   role="search" aria-label="Filter saved Builder pages">
             <div class="builder-filter-fields">
@@ -268,6 +305,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                         <label for="builder-page-feature" class="form-label small mb-1">Pages with</label>
                         <select id="builder-page-feature" class="form-select form-select-sm">
                             <option value="">All drafts</option>
+                            <?php if ($hasPageChoices && !empty($exclusions)): ?>
+                                <option value="excluded">Left out of next release (<?= count($exclusions) ?>)</option>
+                            <?php endif; ?>
                             <?php foreach (BuilderPageOutline::FILTERS as $feature => $featureLabel): ?>
                                 <?php if (isset($outlineCounts[$feature])): ?>
                                     <option value="<?= e($feature) ?>"><?= e($featureLabel) ?> (<?= $outlineCounts[$feature] ?>)</option>
@@ -330,7 +370,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             <?php if ($outline->readable && !$outline->members && $outline->sections !== [] && $draftRevision !== null): ?>
                             data-page-cover="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview?embedded=1&amp;reviewed_revision=<?= $draftRevision ?>"
                             <?php endif; ?>
-                            data-page-features="<?= e(implode(' ', $outline->filters())) ?>"
+                            data-page-features="<?= e(implode(' ', $outline->filters())) ?><?= $hasPageChoices && isset($exclusions[(int) $page['id']]) ? ' excluded' : '' ?>"
                                 data-page-changes="<?= $pageVersion->hasUnpublishedChanges() ? '1' : '0' ?>"<?= $matches ? '' : ' hidden' ?>>
                                 <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
                                     <?php if ($outline->canCopy() && $outline->sections !== []): ?>
@@ -377,6 +417,16 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                             </span>
                                         <?php endif; ?>
                                     </div>
+                                    <?php if ($hasPageChoices && $exclusions !== null && (isset($exclusions[(int) $page['id']]) || $outline->unlisted)): ?>
+                                        <a class="small text-break builder-page-choice-link"
+                                           href="<?= e($choicesUrl) ?>#release-choice-page-<?= (int) $page['id'] ?>">
+                                            <?= isset($exclusions[(int) $page['id']]) ? 'Left out of the next release' : 'Still in the release draft' ?>
+                                            <span class="visually-hidden"> — Review <?= e($page['title']) ?></span>
+                                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                                                <path d="M2 8h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                            </svg>
+                                        </a>
+                                    <?php endif; ?>
                                     <?php if ($pageErrorCount || $pageWarningCount): ?>
                                         <details class="builder-page-checks small text-break">
                                             <summary class="fw-semibold">Page checks<span class="visually-hidden"> for <?= e($page['title']) ?></span></summary>

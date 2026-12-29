@@ -8,6 +8,16 @@ Open **Website Builder → Pages**. Search by title or slug, then narrow the res
 
 The grid requests each saved revision in an isolated visitor preview. External images stay hidden. Protected pages and pages without a readable, visible outline keep their individual actions. If loading fails, try the affected card again. If someone saved a newer revision, save any pending site settings before refreshing Builder. A preview never publishes a page.
 
+## Choose which pages to release
+
+In **Pages**, **Choose pages** opens the list for a website using checked releases. A saved revision, menu visibility and inclusion in the next release answer different questions. Hiding a link in the menu alone still lets visitors reach a page by address. Leaving it out of a release preserves the draft. Neither control protects sensitive information.
+
+1. Check the pages to leave out. Search by title or address, or filter to hidden pages, changes or pages already left out. The filters only change what you see. **Undo page choices** restores the saved checkboxes without discarding typed redirects.
+2. **Check page choices** reviews internal links in the remaining saved drafts against the proposed exclusions and redirects. It does not contact external sites. Follow an affected link to the source editor in a new tab or back to a matching page choice. Save editor changes before checking again. A skipped or unreadable draft needs separate review.
+3. Use **Save redirect draft** to save both redirects and page choices. Check the resulting website, including any old addresses that need redirects, before approving the checked release separately. Saving the draft alone does not change what visitors see.
+
+Without JavaScript, use the full list and the same check and save buttons. If another session saved first, open the latest draft before applying your choices. Rolling back a release leaves editor drafts and saved exclusions intact. A link check cannot certify a publishing destination or enable hosting.
+
 ## Edit a page
 
 For existing pages, Edit opens the [visual editor](builder-visual-editor.md) when available. The full page form keeps page identity and address, content, saved preview and release review in order. A blank page has no checked-quality score. Existing-page checks describe the revision loaded into the editor, and a refresh link opens the latest saved copy. Saving a draft never selects a release.
