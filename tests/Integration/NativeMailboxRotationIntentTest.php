@@ -88,6 +88,16 @@ try {
     test_assert_same(2,(int)$mailbox(301)['native_session_generation']);
     test_assert_same([[301,1,1,12,101]],$intents());
     $lookup = new \App\Services\NativeMailboxDeliveryLookup($gate);
+    // The directory and authenticated reader agree after rotation. Neither
+    // a queued address nor the other customer's mailbox becomes a shortcut.
+    $visible = static fn (): array => $lookup->directoryRecipients(1, 12, [301, 302, 303]);
+    test_assert_same([301 => 'sales@one.example'], $visible());
+    test_assert_same([], $lookup->directoryRecipients(2, 12, [301]));
+    $pdo->exec("UPDATE services SET status = 'suspended' WHERE id = 11");
+    test_assert_same([], $visible());
+    test_assert_same(null, $lookup->authenticatedSession('sales@one.example', 'disposable-first-generation', 1, 12, true));
+    $pdo->exec("UPDATE services SET status = 'active' WHERE id = 11");
+    test_assert_same([301 => 'sales@one.example'], $visible());
     $session = $lookup->authenticatedSession('sales@one.example','disposable-first-generation',1,12,true);
     test_assert_same('scmail-301-2',$session['sessionGenerationTag'] ?? null);
     test_assert_same(null,$lookup->authenticatedSession('sales@one.example','disposable-off-pilot',1,12,true));

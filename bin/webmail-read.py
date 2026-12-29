@@ -111,6 +111,44 @@ def checked(result):
     return data
 
 
+SEARCH_FIELDS = {"both": ("FROM", "SUBJECT"), "sender": ("FROM",), "subject": ("SUBJECT",)}
+
+
+def search_uids(client, query, term, scope, before):
+    # IMAP4rev1 accepts a non-ASCII search key as a synchronizing literal.
+    # Only fixed criteria go on the command line, never user text. A single
+    # literal terminates each search. Merge before paging so mail matching
+    # both the sender and subject is fetched and displayed only once.
+    if term and (len(term) > 100 or term != clean(term, 100)):
+        raise ValueError("Invalid mail search")
+    found = set()
+    for field in SEARCH_FIELDS[scope] if term else (None,):
+        if field is None:
+            answer = checked(client.uid("SEARCH", None, query))
+        else:
+            client.literal = term.encode("utf-8")
+            try:
+                result, answer = client.uid("SEARCH", "CHARSET", "UTF-8", query, field)
+            except imaplib.IMAP4.abort:
+                raise
+            except imaplib.IMAP4.error:
+                return None
+            finally:
+                client.literal = None
+            if result != "OK":
+                return None
+        if len(answer) != 1 or not isinstance(answer[0], bytes):
+            raise ValueError("Incomplete search")
+        for token in answer[0].split():
+            if not token.isdigit() or len(token) > 10:
+                raise ValueError("Invalid search result")
+            uid = int(token)
+            if not 0 < uid <= 4294967295 or (before and uid >= before):
+                raise ValueError("Invalid result")
+            found.add(uid)
+    return sorted(found)
+
+
 def read_inbox(client, request):
     checked(client.select("INBOX", readonly=True))
     validity = int(client.response("UIDVALIDITY")[1][0])
@@ -130,13 +168,13 @@ def read_inbox(client, request):
             return dict(response, items=[], older=0)
         if before:
             query += " UID 1:" + str(before - 1)
-        found = checked(client.uid("SEARCH", None, query))[0].split()
+        found = search_uids(client, query, request.get("search", ""), request.get("field", "both"), before)
+        if found is None:
+            return {"state": "search_unavailable"}
         if not found:
             return dict(response, items=[], older=0)
         # Do not assume a particular SEARCH order. Keep the newest UIDs on this page.
-        expected = sorted(int(value) for value in found)[-PAGE:]
-        if any(number <= 0 or number > 4294967295 or (before and number >= before) for number in expected):
-            raise ValueError("Invalid result")
+        expected = found[-PAGE:]
         response["older"] = min(expected) if len(found) > PAGE else 0
         fields = "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)]<0.8192>)"
 
