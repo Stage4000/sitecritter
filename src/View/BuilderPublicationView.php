@@ -414,7 +414,7 @@ final class BuilderPublicationView
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
                 <link rel="stylesheet" href="/assets/builder-website-preview.css?v=4">
-                <script type="module" src="/assets/builder-release-pages.js?v=1612-composed"></script>
+                <script type="module" src="/assets/builder-release-pages.js?v=gallery-1"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
