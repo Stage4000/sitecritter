@@ -228,6 +228,80 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
         test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions WHERE inbox_reviewed_at IS NOT NULL')->fetchColumn());
         test_assert_true(!str_contains($visit('/dashboard')['body'], 'data-work-queues'));
         test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+        if ($design === 'flowers') {
+            // A florist hosts a supper. Add two café pages to an established
+            // mixed-industry site without replacing its published homepage.
+            App\Installer\BuilderStarterLibrary::install($app);
+            $ids = $db->query("SELECT p.slug, p.id FROM template_pages p INNER JOIN templates t ON t.id=p.template_id
+                WHERE t.name = 'Restaurant and Cafe Launch'")->fetchAll(PDO::FETCH_KEY_PAIR);
+            $menu = (int) $ids['/menu'];
+            $table = (int) $ids['/reservations'];
+            $template = (int) $db->query("SELECT id FROM templates WHERE name='Restaurant and Cafe Launch'")->fetchColumn();
+            $choose = $base . '/templates/' . $template . '/add';
+            test_assert_true(str_contains($visit($base)['body'], $choose));
+            $value = static function (string $document, string $name): string {
+                test_assert_same(1, preg_match('/name="' . preg_quote($name, '/') . '" value="([a-f0-9]{64})"/', $document, $result));
+                return $result[1];
+            };
+            $proposal = $token + [
+                'design_version' => $value($visit($choose)['body'], 'design_version'),
+                "take_$menu" => '1', "title_$menu" => 'Garden supper', "slug_$menu" => '/supper',
+                "title_$table" => 'Join us', "slug_$table" => '/join-us',
+            ];
+            $partial = $visit($choose, $proposal + ['action' => 'review'])['body'];
+            test_assert_true(str_contains($partial, '2 buttons need a destination'));
+            $complete = $visit($choose, $proposal + [
+                'action' => 'include:' . $table, 'version' => $value($partial, 'version'),
+                "revise_headline_$menu" => 'Dinner in the flower studio',
+                "revise_intro_$menu" => "An evening of flowers.\nA changing menu.",
+            ])['body'];
+            test_assert_true(str_contains($complete, 'Add 2 drafts and edit'));
+            test_assert_true(!str_contains($complete, '2 buttons need a destination'));
+            $add = $proposal + [
+                'action' => 'add', 'version' => $value($complete, 'version'), "take_$table" => '1',
+                "headline_$menu" => 'Dinner in the flower studio',
+                "intro_$menu" => "An evening of flowers.\r\nA changing menu.",
+            ];
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+            $session(1);
+            $visit($choose, $add, 404);
+            $session(2);
+            $visit($choose, array_replace($add, ["intro_$menu" => 'Changed after review']), 409);
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+            $saved = $visit($choose, $add, 302);
+            test_assert_same($base . '/pages/2#design', $saved['headers']['Location']);
+            $visit($choose, $add, 409);
+            test_assert_same(3, (int) $db->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+            test_assert_same($release['id'], $publication->selected(1, 1)['id']);
+            test_assert_true($read('/') === $html);
+            $review = $visit($base . '/releases')['body'];
+            $visit($base . '/releases', $token + [
+                'revision' => (string) $publication->context(1, 1)['redirect_state']['revision'],
+                'candidate' => $value($review, 'candidate'), 'action' => 'publish', 'confirm' => '1',
+            ]);
+            test_assert_true($publication->selected(1, 1)['id'] !== $release['id']);
+            $supper = $read('/supper/');
+            test_assert_true(str_contains($supper, 'Dinner in the flower studio'));
+            test_assert_true(str_contains($supper, 'An evening of flowers.'));
+            test_assert_true(!str_contains($supper, '/reservations'));
+            test_assert_same(2, substr_count($supper, 'href="/join-us"'));
+            test_assert_true(str_contains($read('/join-us/'), '/forms/submit/1/3'));
+            test_assert_true(str_contains($read('/'), 'href="/supper/"'));
+            $visit($base . '/releases', $token + [
+                'revision' => (string) $publication->context(1, 1)['redirect_state']['revision'],
+                'release' => $release['id'], 'action' => 'rollback', 'confirm' => '1',
+            ]);
+            test_assert_same($release['id'], $publication->selected(1, 1)['id']);
+            test_assert_true($read('/') === $html);
+            foreach (['/supper/', '/join-us/'] as $path) {
+                test_assert_same(404, builder_draft_response($delivery->respond(1, 1, 'site.customer-1.invalid', 'GET', $path))['status']);
+            }
+            test_assert_true(str_contains($visit($base . '/pages/2/preview')['body'], 'Dinner in the flower studio'));
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions WHERE inbox_reviewed_at IS NOT NULL')->fetchColumn());
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM invoices')->fetchColumn());
+            echo "[PASS] Review, edit and add supper pages to the florist, then publish and restore its previous release\n";
+        }
+
         if ($design === 'courtyard') {
             // Reuse the published listing as a second, independent viewing page.
             // Keep the first page, inquiry, media and last release intact throughout.
