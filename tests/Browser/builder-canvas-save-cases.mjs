@@ -396,6 +396,7 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, publicOri
             }
             await open();
             const original = await revision.inputValue();
+            const previousHeading = await heading.inputValue();
             await heading.fill('Keep this version');
             if (failure === 'conflict') await saveElsewhere(call, original);
             await save.press('Enter');
@@ -413,6 +414,19 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, publicOri
             await heading.press('Control+s');
             await dialog.locator('[data-canvas-review-save]').press('Enter');
             await page.locator('[data-draft-recovery]:focus').waitFor();
+            const review = page.getByRole('button', {name: 'Review changes', exact: true});
+            const panel = page.getByRole('dialog', {name: 'Changes in this tab'});
+            await review.press('Enter');
+            await panel.locator('summary').press('Enter');
+            const retained = panel.getByRole('textbox', {name: 'Heading · In this tab', exact: true});
+            assert.equal(await retained.inputValue(), 'Keep this version');
+            assert.equal(await panel.getByRole('textbox', {name: 'Heading · Before', exact: true}).inputValue(), previousHeading);
+            assert.doesNotMatch(await panel.innerText(), /authoring-release-token|access_revision|Peer content/);
+            assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+            await retained.press('Escape');
+            await panel.waitFor({state: 'hidden'});
+            assert.ok(await review.evaluate(el => el.matches(':focus')));
+            assert.equal(await revision.inputValue(), original);
             await open();
             await waitFor('paused');
             assert.ok(await save.isDisabled());
@@ -420,6 +434,50 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, publicOri
             assert.deepEqual(saves().map(r => r.result.status), [failure === 'conflict' ? 409 : 200]);
         });
     }
+
+    test('Canvas change review preserves removed photo and inquiry wording without exposing destinations', async t => {
+        const {page, call, revision, saves} = await session(t, {width: 390});
+        const seeded = await call({path, method: 'POST', form: {
+            _csrf: 'authoring-release-token', title: 'Classes', slug: '/', is_homepage: '1',
+            content_mode: 'blocks', access_revision: await revision.inputValue(),
+            block_stack_json: JSON.stringify([
+                {type: 'hero', heading: 'Visit the studio'},
+                {type: 'gallery', heading: 'The workshop', items: ['/assets/builder-demos/gardens-hero.webp'],
+                    photo_settings: [{caption: 'Saturday at the studio', alt: 'A bench among the trees'}]},
+                {type: 'form', heading: 'Request a place', enabled: true, submit_label: 'Ask the studio',
+                    choice: {label: 'Which session?', options: ['Morning', 'Afternoon'], required: false},
+                    message_label: 'Your group', message_hint: 'Tell us how many people will be joining.'},
+            ]),
+        }});
+        assert.equal(seeded.status, 302);
+        await page.reload();
+        const cards = page.locator('.studio-card');
+        await cards.nth(2).waitFor();
+        const before = await revision.inputValue();
+        for (const index of [2, 1]) {
+            const card = cards.nth(index);
+            if (!await card.evaluate(el => el.open)) await card.locator('summary').first().press('Enter');
+            await card.locator('[data-block-action=remove]').press('Enter');
+            assert.equal(await cards.count(), index);
+        }
+        await page.getByRole('button', {name: 'Review changes', exact: true}).press('Enter');
+        const panel = page.getByRole('dialog', {name: 'Changes in this tab'});
+        await panel.getByLabel('Review text for Removed block 2').press('Enter');
+        await panel.getByLabel('Review text for Removed block 3').press('Enter');
+        for (const [label, expected] of [
+            ['Photo 1 · Caption', 'Saturday at the studio'], ['Photo 1 · Image description', 'A bench among the trees'],
+            ['Choice question', 'Which session?'], ['Answer options', 'Morning\nAfternoon'],
+            ['Message label', 'Your group'], ['Help text', 'Tell us how many people will be joining.'],
+        ]) {
+            const field = panel.getByRole('textbox', {name: label + ' · Before', exact: true});
+            assert.equal(await field.inputValue(), expected);
+            assert.ok(await field.evaluate(el => el.readOnly && !el.form));
+        }
+        const values = await panel.locator('textarea').evaluateAll(nodes => nodes.map(node => node.value));
+        assert.doesNotMatch(values.join('\n'), /gardens-hero|authoring-release-token|access_revision|photo_settings/);
+        assert.equal(await revision.inputValue(), before);
+        assert.equal(saves().length, 0);
+    });
 
     test('Canvas pauses on a native conflict and links back to the server-rendered comparison', async t => {
         const {page, dialog, open, call, save, heading, revision, waitFor, saves} = await session(t, {native: true});

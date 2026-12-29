@@ -11,7 +11,7 @@ async function previewMenu(page, gallery) {
     await tab.waitForLoadState();
     const target = new URL(await edit.getAttribute('href'), page.url());
     assert.equal(new URL(tab.url()).searchParams.get('page'), target.searchParams.get('template_page_id'));
-    assert.equal(await tab.locator('h1').first().innerText(), 'Menu');
+    assert.equal(await tab.locator('h1').first().innerText(), 'The lunch menu');
     assert.equal(await tab.locator('form, [type="submit"]').count(), 0);
     assert.equal(await tab.evaluate(() => window.opener === null), true);
     await tab.close();
