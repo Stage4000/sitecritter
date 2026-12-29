@@ -57,8 +57,6 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         assert.equal(url.origin, origin, 'No external requests');
         if (['/assets/media-batch-upload.js', '/assets/media-photo-queue.js', '/assets/builder-canvas-media-source.js',
             '/assets/media-photo-queue.css', '/assets/builder-release-address.js', '/assets/builder-release-choices.js',
-            '/assets/builder-listings.css', '/assets/builder-listings.js',
-            '/assets/builder-listing-editor.css', '/assets/builder-listing-editor.js',
             '/assets/builder-design-picker.js', '/assets/design-comparison.js',
             '/assets/design-comparison.css', '/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
             return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',

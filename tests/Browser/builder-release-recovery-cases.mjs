@@ -33,14 +33,21 @@ export function registerReleaseRecoveryCases({test, fixture, mount, save, origin
         await omit.waitFor();
         await omit.press('Space');
         assert.ok(await omit.isChecked());
-        const submit = async name => {
+        // A deferred script may clear the entry fragment while the owner
+        // checks Contact. That history change has no HTTP response.
+        await review.waitForLoadState('load');
+        assert.ok(await omit.isChecked());
+        const submit = async (name, action) => {
             const [response] = await Promise.all([
-                review.waitForNavigation(),
+                review.waitForResponse(r => r.request().method() === 'POST' && r.request().isNavigationRequest()
+                    && r.frame() === review.mainFrame() && r.url() === origin + base + '/releases'),
+                review.waitForEvent('load'),
                 review.getByRole('button', {name, exact: true}).press('Enter'),
             ]);
             assert.equal(response.status(), 200);
+            assert.equal(new URLSearchParams(response.request().postData()).get('action'), action);
         };
-        await submit('Check page choices');
+        await submit('Check page choices', 'check_pages');
         const report = review.locator('#release-page-review');
         const [editor] = await Promise.all([
             review.waitForEvent('popup'),
@@ -69,14 +76,14 @@ export function registerReleaseRecoveryCases({test, fixture, mount, save, origin
         await editor.close();
 
         assert.ok(await omit.isChecked());
-        await submit('Check page choices');
+        await submit('Check page choices', 'check_pages');
         assert.match(await report.innerText(), /No broken internal links found/);
-        await submit('Save redirect draft');
+        await submit('Save redirect draft', 'save');
         const saved = await call({path: base + '/releases'});
         assert.equal(saved.selectedId, null);
         assert.equal(saved.releaseCount, 0);
         await review.getByLabel('I approve selecting this reviewed release.').press('Space');
-        await submit('Publish checked release');
+        await submit('Publish checked release', 'publish');
         assert.equal((await call({path: base + '/releases'})).releaseCount, 1);
         await review.goto(publicOrigin + '/');
         assert.doesNotMatch(await review.locator('body').innerText(), /Private draft notes/);
