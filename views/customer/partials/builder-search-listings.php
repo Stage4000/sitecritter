@@ -67,4 +67,4 @@
         </ul>
     </section>
 </details>
-<script src="/assets/builder-listings.js?v=1" defer></script>
+<script src="/assets/builder-listings.js?v=2" defer></script>

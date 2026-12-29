@@ -50,6 +50,7 @@ async function environment(t, width, javaScriptEnabled = true, builder = false) 
         if (builder && req.method() === 'GET' && [
             '/assets/block-studio.css', '/assets/sitecritter-guide-mascot.webp',
             '/assets/builder-layout-comparison.css', '/assets/builder-canvas-store.css',
+            '/assets/builder-listing-editor.css',
             '/assets/media-photo-queue.css', '/assets/builder-canvas-inspect.css',
             '/assets/builder-canvas-footer.css', '/assets/builder-canvas-history-text.css',
             '/assets/builder-canvas-framing.css', '/assets/builder-demos/studio-hero-thumb.webp',

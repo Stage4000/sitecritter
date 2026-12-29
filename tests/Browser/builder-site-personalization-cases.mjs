@@ -239,7 +239,15 @@ export function sitePersonalizationCases({getBrowser, root, origin}) {
             assert.equal(await draft.getAttribute('data-unsaved'), 'false');
         };
         await page.locator('[data-open-listings]').press('Enter');
-        await listings.getByRole('link', {name: 'Edit listing for Arrangements'}).press('Enter');
+        await page.waitForURL(origin + base + '#builder-search-listings');
+        const editListing = listings.getByRole('link', {name: 'Edit listing for Arrangements'});
+        await editListing.waitFor({state: 'visible'});
+        await editListing.focus();
+        // A queued fragment event must not steal the next keystroke from a listing.
+        await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
+        assert.ok(await editListing.evaluate(link => link === document.activeElement));
+        await page.keyboard.press('Enter');
+        await page.waitForURL(origin + base + '/pages/2#builder-page-seo-title');
         await searchTitle.waitFor();
         assert.equal(await searchTitle.inputValue(), 'Start with a palette');
         const card = page.locator('[data-search-edit]');
@@ -271,7 +279,13 @@ export function sitePersonalizationCases({getBrowser, root, origin}) {
         assert.equal(await listings.locator('[data-listing-duplicate]:visible').count(), 2);
         assert.equal(await listings.locator('[data-listing-missing]:visible').count(), 1);
         await listings.getByRole('link', {name: 'Edit listing for Arrangements'}).press('Enter');
-        await page.locator('#builder-page-exclude-search').press('Space');
+        // The listing link targets the title inside a disclosure. Chromium can
+        // find the checkbox before fragment navigation has opened that section.
+        await page.waitForURL(origin + base + '/pages/2#builder-page-seo-title');
+        const exclude = page.locator('#builder-page-exclude-search');
+        await exclude.waitFor({state: 'visible'});
+        await exclude.press('Space');
+        assert.equal(await exclude.isChecked(), true);
         await card.locator('[data-listing-skip]').waitFor();
         await saved();
         await back.press('Enter');

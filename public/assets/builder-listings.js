@@ -68,7 +68,9 @@
     function reveal() {
         if (location.hash === '#' + section.id) {
             drawer.open = true;
-            section.focus();
+            // The browser can focus the fragment before hashchange arrives.
+            // Keep a later keyboard choice inside the open listings.
+            if (!section.contains(document.activeElement)) section.focus();
         }
     }
     window.addEventListener('hashchange', reveal);
