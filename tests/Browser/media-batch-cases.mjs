@@ -531,3 +531,194 @@ for(const moved of [false,true])test('Standalone photo queue retains meaningful 
     assert.equal(posts,2);assert.ok(await (moved?close:apply).evaluate(el=>el===document.activeElement));
     assert.equal((await control({op:'state'})).assets.length,2);
 });
+
+test('Page images makes one smaller Media copy and publishes its exact bytes with independent crops and captions', async t => {
+    const {page: review, ready: fixture, context, control, origin, csrf, upload} = await environment(t, {viewport: {width: 1440, height: 960}});
+    const files = snapshotUiAssets(fileURLToPath(new URL('../../', import.meta.url)));
+    await context.route('**/assets/**', route => {
+        const request = route.request();
+        const result = localUiResponse(files, origin, new URL(request.url()), request.resourceType());
+        return result ? route.fulfill(result) : route.fallback();
+    });
+    const errors = [];
+    review.on('pageerror', error => errors.push(error.message));
+    t.after(() => assert.deepEqual(errors, []));
+    await control({op: 'gallery-checked'});
+    const photo = readFileSync(new URL('../../public/assets/builder-demos/gardens-hero.webp', import.meta.url));
+    assert.equal((await upload({name: 'Arbor.webp', mimeType: 'image/webp', bytes: photo})).status(), 303);
+    const {public_path: src} = (await control({op: 'state'})).assets[0];
+    const blocks = [
+        {type: 'hero', heading: 'Make room for shade', body: 'See how we shape a courtyard.',
+            image_url: src, image_focus: [36, 27], image_alt: 'The garden entrance'},
+        {type: 'gallery', heading: 'Walk the garden', items: ['/assets/builder-demos/gardens-detail.webp', src],
+            photo_settings: [null, {alt: 'Paving beneath the arch', caption: 'The west path', focus: [23, 75]}]},
+        {type: 'content', heading: 'A closer look', body: 'Shelter through the seasons.', image_url: src, image_alt: ''},
+    ];
+    const path = origin + '/services/10/builder/pages/1';
+    const edit = await context.request.get(path);
+    const revision = (await edit.text()).match(/name="access_revision" value="(\d+)"/)?.[1];
+    assert.ok(revision);
+    const response = await context.request.post(path, {maxRedirects: 0, form: {
+        _csrf: await csrf(), title: 'A garden walk', slug: '/', is_homepage: '1', access_revision: revision,
+        content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
+    }});
+    assert.equal(response.status(), 302);
+    const releases = origin + '/services/10/builder/releases';
+    const approval = review.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+    async function selectRelease() {
+        assert.ok(!await approval.isChecked());
+        await approval.check();
+        await review.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+        await review.getByRole('status').filter({hasText: /^Checked release selected\b/}).waitFor();
+    }
+    await review.goto(releases);
+    await selectRelease();
+    const visitorHome = () => control({op: 'gallery-public', path: '/'});
+    const original = await visitorHome();
+    assert.equal(original.status, 200);
+
+    // Fill the second page with real, distinct library photos. Together with
+    // the repeated original this exceeds the fixed release size, even after deduplication.
+    const others = [
+        'courtyard-hero', 'bakery-detail', 'flowers-detail', 'courtyard-detail', 'vinyl-hero',
+        'surf-hero', 'bakery-hero', 'stoneware-hero', 'surf-detail', 'pilates-detail',
+        'vinyl-detail', 'flowers-hero', 'stay-hero', 'stoneware-detail', 'portraits-detail',
+        'portraits-hero', 'advisory-hero',
+    ].map(name => '/assets/builder-demos/' + name + '.webp');
+    const second = origin + '/services/10/builder/pages/' + fixture.page;
+    const other = await context.request.get(second);
+    const version = (await other.text()).match(/name="access_revision" value="(\d+)"/)?.[1];
+    assert.ok(version);
+    assert.equal((await context.request.post(second, {maxRedirects: 0, form: {
+        _csrf: await csrf(), title: 'The collection', slug: '/contact', access_revision: version,
+        content_mode: 'blocks', block_stack_json: JSON.stringify([
+            {type: 'gallery', heading: 'Places', items: others.slice(0, 9)},
+            {type: 'gallery', heading: 'Details', items: others.slice(9)},
+        ]),
+    }})).status(), 302);
+    await review.goto(releases);
+    const report = review.getByRole('region', {name: 'Largest images in this release'});
+    await review.getByRole('link', {name: 'Review large photos'}).press('Enter');
+    assert.equal(await approval.count(), 0);
+    assert.equal((await visitorHome()).body, original.body);
+    await report.getByText('3 locations', {exact: true}).waitFor();
+    await report.getByText(/Make a smaller copy/).waitFor();
+    const before = await control({op: 'state'});
+    const [page] = await Promise.all([review.waitForEvent('popup'),
+        report.getByRole('link', {name: /A garden walk Block 1 · Image 1/}).press('Enter')]);
+    page.on('pageerror', error => errors.push(error.message));
+    const editor = page.locator('.visual-editor[open]');
+    const ready = () => editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+    const stack = async () => JSON.parse(await page.locator('[data-stack-input]').inputValue());
+    await ready();
+    const start = await stack();
+    assert.equal(await page.evaluate(() => window.opener), null);
+    const pinned = page.url();
+    assert.match(pinned, /#design-1-review-\d+-photo-1$/);
+    const panel = editor.locator('dialog.image-review[open]');
+    const opener = panel.getByRole('button', {name: 'Make a smaller copy'});
+    const modal = panel.locator('dialog.web-photo[open]');
+    const use = modal.getByRole('button', {name: 'Upload & use copy'});
+    await panel.locator('[data-images-text]').fill('A shaded garden entrance');
+    await opener.press('Enter');
+    const size = modal.getByLabel('Longest side');
+    await size.selectOption('800');
+    await modal.locator('[data-web-save]:enabled').waitFor();
+    const image = modal.locator('img');
+    const pixels = () => image.evaluate(async el => { await el.decode(); return [el.naturalWidth, el.naturalHeight]; });
+    assert.deepEqual(await pixels(), [800, 533]);
+    assert.match(await modal.locator('[data-web-before]').textContent(), /^662\.5 KB/);
+    await modal.getByRole('button', {name: /Original/}).press('Space');
+    assert.deepEqual(await pixels(), [1536, 1024]);
+    await modal.getByRole('button', {name: /JPG copy/}).press('Enter');
+    const all = modal.getByRole('checkbox', {name: /all 3 visible/});
+    assert.ok(!await all.isChecked());
+    await all.press('Space');
+    for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({width, height: 900});
+        await page.emulateMedia({colorScheme: width < 600 ? 'dark' : 'light'});
+        await page.evaluate(value => document.documentElement.style.fontSize = value, width === 320 ? '200%' : '100%');
+        await modal.evaluate(el => { el.scrollTop = 0; });
+        await capture(page, 'smaller-copy');
+        assert.deepEqual(await modal.evaluate(el => [el, ...el.querySelectorAll('section, select, button, footer')]
+            .filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.tagName)), [], 'width ' + width);
+    }
+    assert.deepEqual(await control({op: 'state'}), before);
+    await use.press('Enter');
+    await modal.waitFor({state: 'detached'});
+    const saved = await control({op: 'state'});
+    assert.equal(saved.assets.length, 2);
+    assert.equal(saved.events, before.events + 1);
+    assert.equal(saved.revisions, before.revisions);
+    assert.equal(saved.assets[1].alt_text, null);
+    assert.deepEqual(await stack(), start);
+    const copy = saved.assets[1].public_path;
+    const bytes = await (await context.request.get(origin + copy)).body();
+    assert.ok(bytes.length > 0 && bytes.length < photo.length);
+    assert.deepEqual(await (await context.request.get(origin + src)).body(), photo);
+    await panel.getByRole('button', {name: 'Apply 3 changes'}).press('Enter');
+    await panel.waitFor({state: 'detached'});
+    await ready();
+    const expected = structuredClone(start);
+    expected[0].image_url = expected[1].items[1] = expected[2].image_url = copy;
+    expected[0].image_alt = 'A shaded garden entrance';
+    assert.deepEqual(await stack(), expected);
+    await editor.locator('[data-canvas-undo]').press('Enter');
+    await ready();
+    assert.deepEqual(await stack(), start);
+    await editor.locator('[data-canvas-redo]').press('Enter');
+    await ready();
+    assert.deepEqual(await stack(), expected);
+    assert.equal(page.url(), pinned);
+    await editor.locator('[data-canvas-save]').press('Enter');
+    await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+    assert.equal(page.url(), path + '#design');
+    await page.reload();
+    await ready();
+    assert.deepEqual(await stack(), expected);
+    await report.getByRole('button', {name: 'Recheck release size'}).press('Enter');
+    await approval.waitFor();
+    assert.equal(await report.count(), 0);
+    assert.equal((await visitorHome()).body, original.body);
+    const meter = review.locator('meter[aria-label="Space used in this release"]');
+    assert.equal(await meter.getAttribute('max'), '6291456');
+    const total = Number(await meter.getAttribute('value'));
+    assert.ok(total > 0 && total < 6291456);
+    const unique = [blocks[1].items[0], ...others].reduce((sum, file) =>
+        sum + readFileSync(new URL('../../public' + file, import.meta.url)).length, bytes.length);
+    assert.ok(total > unique);
+    assert.equal(await review.getByText('19 image files', {exact: true}).count(), 1);
+    assert.equal(await review.getByText(unique.toLocaleString('en-US') + ' bytes', {exact: true}).count(), 1);
+    t.diagnostic('Original ' + photo.length + ', copy ' + bytes.length + ', unique photos ' + unique + ', release ' + total);
+    await selectRelease();
+    assert.notEqual((await visitorHome()).body, original.body);
+
+    const site = 'https://gallery.example.invalid';
+    const guest = await context.browser().newPage({javaScriptEnabled: false, viewport: {width: 390, height: 840}});
+    t.after(() => guest.close());
+    const traffic = [];
+    await guest.route('**/*', async route => {
+        const request = route.request();
+        if (new URL(request.url()).origin !== site || request.method() !== 'GET') {
+            traffic.push(request.url());
+            return route.abort();
+        }
+        const result = await control({op: 'gallery-public', path: new URL(route.request().url()).pathname});
+        await route.fulfill({status: result.status, headers: result.headers, body: Buffer.from(result.body, 'base64')});
+    });
+    await guest.goto(site + '/');
+    const images = guest.locator('main [data-builder-block] img');
+    assert.equal(await images.count(), 4);
+    const frozen = await images.first().getAttribute('src');
+    assert.match(frozen, /^\/media\/[a-f0-9]{64}\.jpg$/);
+    const asset = await control({op: 'gallery-public', path: frozen});
+    assert.deepEqual(Buffer.from(asset.body, 'base64'), bytes);
+    for (const [i, alt, focus] of [[0, 'A shaded garden entrance', '36% 27%'], [2, 'Paving beneath the arch', '23% 75%'], [3, '', '']]) {
+        assert.equal(await images.nth(i).getAttribute('src'), frozen);
+        assert.equal(await images.nth(i).getAttribute('alt'), alt);
+        assert.equal(await images.nth(i).evaluate(img => img.style.objectPosition), focus);
+    }
+    assert.equal(await guest.locator('.gallery-caption').textContent(), 'The west path');
+    assert.deepEqual(traffic, []);
+    await capture(guest, 'published-copy');
+});

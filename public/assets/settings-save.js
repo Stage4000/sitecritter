@@ -85,6 +85,9 @@
                 saved = result.snapshot.values; version.value = result.snapshot.version; uncertain = false;
                 for (const field of fields) if (controls[field].value === sent[field]) controls[field].value = saved[field];
                 for (const name of document.querySelectorAll('[data-settings-site-name]')) name.textContent = saved.website_name;
+                form.dispatchEvent(new CustomEvent('builder:listing-defaults', {
+                    detail: {suffix: saved.default_seo_title, description: saved.default_seo_description},
+                }));
                 notice('Website settings saved. Publishing is a separate action.', 'success');
                 status.textContent = dirty() ? 'Earlier settings saved. Your newer edits are unsaved.' : 'Settings saved. No unsaved settings changes.';
             } else if (response.status === 409 && result.ok === false && valid(result.current, scope)) {
