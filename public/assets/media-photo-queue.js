@@ -51,6 +51,14 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
     const progress = find('progress');
     const list = find('ol');
     const template = find('template');
+    const copies = find('.queue-copies');
+    const size = copies?.querySelector('select');
+    const prepare = find('[data-queue-prepare]');
+    const cancel = find('[data-queue-cancel]');
+    const canResize = copies && typeof createImageBitmap === 'function'
+        && typeof HTMLCanvasElement.prototype.toBlob === 'function' && typeof window.AbortSignal?.prototype.throwIfAborted === 'function';
+    if (canResize) find('[data-queue-large-hint]').hidden = false;
+    let preparing = null;
     const rows = [];
     let running = false;
     let stopping = false;
@@ -65,6 +73,15 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
         const count = rows.length - queue.length;
         const room = remaining();
         const failed = queue.find(row => row.fail);
+        if (canResize) {
+            const large = queue.filter(row => row.large).length;
+            copies.hidden = !large && !preparing;
+            copies.querySelector('strong').textContent = preparing ? 'Preparing web copies' : (large === 1 ? '1 JPG over 2 MB' : large + ' JPGs over 2 MB');
+            size.disabled = Boolean(preparing);
+            prepare.hidden = Boolean(preparing);
+            prepare.textContent = large === 1 ? 'Prepare 1 copy' : 'Prepare ' + large + ' copies';
+            cancel.hidden = !preparing;
+        }
         const total = find('[data-queue-total]');
         total.textContent = running ? 'Uploading ' + (count + 1) + ' of ' + rows.length
             : rows.length ? photos(rows.length) + ' · ' + count + ' confirmed' : 'Choose up to ' + photos(room);
@@ -86,6 +103,8 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
             element.querySelector('.queue-number').textContent = String(index + 1);
             element.dataset.state = saved ? 'saved' : problem || row.fail ? 'error' : row.sending ? 'sending' : 'ready';
             state.textContent = row.label || problem || row.fail || (row.sending ? 'Uploading…' : 'Ready');
+            row.camera?.toggleAttribute('hidden', !row.large);
+            element.toggleAttribute('data-needs-copy', Boolean(row.large && !row.copyFailed));
             field.disabled = saved || running || Boolean(row.problem);
             field.closest('label').hidden = saved;
             row.summary.hidden = !saved || !row.receipt.asset.alt_text;
@@ -103,11 +122,83 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
                 control.setAttribute('aria-label', label + ' · ' + (index + 1) + ', ' + name);
             }
         }
-        button.disabled = running || !queue.length || queue.some(row => row.problem || descriptionProblem(row.field));
+        button.disabled = running || Boolean(preparing) || !queue.length || queue.some(row => row.problem || descriptionProblem(row.field));
         button.textContent = running ? 'Uploading ' + (count + 1) + ' of ' + rows.length + '…'
             : failed ? 'Retry and continue' : 'Upload ' + (queue.length ? photos(queue.length) : 'photos');
         changed({running, pending: queue.length, confirmed: count});
     }
+
+    // Run large decodes on the same serial chain as thumbnails. Cancelled
+    // work can finish decoding, but cannot repopulate a cleared or closed queue.
+    async function prepareCopies() {
+        const batch = pending().filter(row => row.large);
+        if (running || preparing || signal.aborted || !batch.length) return;
+        const job = preparing = new AbortController();
+        const longest = Number(size.value);
+        let prepared = 0;
+        paint();
+        cancel.focus();
+        const first = batch[0];
+        for (const [index, row] of batch.entries()) {
+            if (job.signal.aborted) return;
+            if (!row.file) continue;
+            const original = row.file;
+            report('Preparing copy ' + (index + 1) + ' of ' + batch.length + ' on this device…');
+            previews = previews.then(async () => {
+                if (job.signal.aborted || row.file !== original) return;
+                try {
+                    const {makePhotoCopy} = await import('./builder-photo-copy.js?v=2');
+                    if (job.signal.aborted || row.file !== original) return;
+                    const result = await makePhotoCopy(original, longest, job.signal);
+                    if (job.signal.aborted || row.file !== original) return;
+                    if (!result || fileProblem(result.file)) {
+                        row.copyFailed = true;
+                        row.problem = longest === 2400 ? 'Still over 2 MB. Try 1,600 px.' : 'Still over 2 MB. Remove this photo and choose a smaller one.';
+                        return;
+                    }
+                    row.file = result.file;
+                    row.name = result.file.name;
+                    row.problem = '';
+                    row.large = false;
+                    row.element.querySelector('.queue-name').textContent = row.name;
+                    row.meta.textContent = 'Copy · ' + (original.size / 1048576).toFixed(1) + ' MB → '
+                        + Math.ceil(row.file.size / 1024) + ' KB';
+                    ++prepared;
+                    await thumbnail(row);
+                } catch {
+                    if (!job.signal.aborted && row.file === original) {
+                        row.copyFailed = true;
+                        row.problem = 'Could not prepare this JPG. Try again or remove it and choose a smaller image.';
+                    }
+                }
+            });
+            await previews;
+            if (job.signal.aborted) return;
+            paint();
+        }
+        const restore = document.activeElement === cancel;
+        preparing = null;
+        paint();
+        const left = pending().some(row => row.problem);
+        report((prepared ? photos(prepared) + ' resized. ' : '') + (left
+            ? 'Review the marked files before uploading.' : 'Review the copies and descriptions before uploading.'));
+        if (restore) {
+            const field = first.element.isConnected && !first.field.disabled ? first.field : null;
+            (field || (copies.hidden ? choose : size)).focus();
+        }
+    }
+
+    function cancelCopies() {
+        if (!preparing) return;
+        const restore = document.activeElement === cancel;
+        preparing.abort();
+        preparing = null;
+        paint();
+        report('Stopped preparing. Completed copies are still here. Nothing was uploaded by this step.');
+        if (restore) (copies.hidden ? choose : prepare).focus();
+    }
+    prepare?.addEventListener('click', prepareCopies);
+    cancel?.addEventListener('click', cancelCopies);
 
     function reviewConfirmed() {
         if (rows.length && !pending().length) {
@@ -126,9 +217,13 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
             summary: one('.queue-saved-description'), check: one('.queue-check'),
             earlier: one('[data-queue-earlier]'), later: one('[data-queue-later]'), remove: one('[data-queue-remove]'),
         };
+        row.large = canResize && file.type === 'image/jpeg' && file.size > 2 * 1024 * 1024 && file.size <= 16 * 1024 * 1024;
+        if (row.large) row.problem = 'Needs a smaller copy';
+        row.camera = one('.queue-camera');
         row.check.href = library;
         one('.queue-name').textContent = row.name;
-        row.meta.textContent = Math.ceil(file.size / 1024) + ' KB';
+        row.meta.textContent = row.large && file.size >= 2.1 * 1048576
+            ? (file.size / 1048576).toFixed(1) + ' MB' : Math.ceil(file.size / 1024) + ' KB';
         row.field.addEventListener('input', () => {
             const problem = descriptionProblem(row.field);
             if (problem || row.field.getAttribute('aria-invalid') === 'true') {
@@ -165,6 +260,7 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
         row.file = null;
         row.element.remove();
         rows.splice(rows.indexOf(row), 1);
+        if (preparing && !rows.some(item => item.large)) cancelCopies();
     }
 
     function reset() {
@@ -188,10 +284,12 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
             if (!row.problem) previews = previews.then(() => thumbnail(row));
         }
         paint();
-        report(rows.some(row => row.problem) ? 'Remove the marked files before uploading.' : 'Review descriptions and order before uploading.');
+        report(rows.some(row => row.problem && !row.large) ? 'Remove the unsupported files before uploading.'
+            : rows.some(row => row.large) ? 'Only the large JPGs will be resized.' : 'Review descriptions and order before uploading.');
     }
 
     function pause() {
+        cancelCopies();
         if (!running || stopping) return;
         stopping = true;
         stop.setAttribute('aria-disabled', 'true');
@@ -200,7 +298,7 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
 
     async function submit() {
         const queue = pending();
-        if (running || button.disabled || signal.aborted || !queue.length) return;
+        if (running || preparing || button.disabled || signal.aborted || !queue.length) return;
         if (queue.some(row => row.problem || descriptionProblem(row.field))) {
             paint();
             report('Check the marked photos before uploading.');
@@ -277,6 +375,8 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
     });
     stop.addEventListener('click', pause);
     signal.addEventListener('abort', () => {
+        preparing?.abort();
+        preparing = null;
         for (const row of [...rows]) remove(row);
     }, {once: true});
     return {change, paint, submit, pause, reset, focus: () => choose.focus()};

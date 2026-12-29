@@ -9,6 +9,7 @@ use App\Http\Response;
 use App\Services\AuthService;
 use App\Services\BuilderRedirectPublication;
 use PDO;
+require_once __DIR__ . '/StudioPhoto.php';
 require_once __DIR__.'/BuilderPublicationFixture.php';
 
 /** Disposable real routed Builder/library fixture; no live DB, mail or provider adapter. */
@@ -72,7 +73,7 @@ final class BuilderSectionLibraryFixture
     }
     public static function photoBytes():string
     {
-        return (string)base64_decode('iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABJUlEQVR4nO3RUUlFARQF0ZvEYEbwywxGMsErYBUzmEI2zFkwAQbW8/b+qXDP/ED/GuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4gOMBjgc4HuB4z8fr+3K/P1/tAO8NAAMGDBgw4IvNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBgw4KPNAQADBgwYMOCjzQEAAwYMGDDgo80BAAMGDBjwWeA/ewuZpkQRwmUAAAAASUVORK5CYII=',true);
+        return StudioPhoto::bytes();
     }
     /** @return array{status:int,headers:array<string,string>,body:string} */
     public function dispatch(string $method,string $path,array $body=[],array $query=[],array $server=[]):array

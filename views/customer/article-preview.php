@@ -110,6 +110,13 @@ $servicePath = '/services/' . (int) $service['id'];
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
     <p class="site-module-help">This preview does not publish your article. A release review checks the saved articles before any publication step.</p>
 
+    <?php if (($canEdit ?? false) && isset($blogLayout['layout'])): ?>
+        <p class="article-actions">
+            <span>Blog layout · <?= e(\App\Services\BlogLayoutSnapshot::LABELS[$blogLayout['layout']] ?? 'Saved style') ?></span>
+            <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout?story=' . (int) $article['id']) ?>">Try layouts with this story</a>
+        </p>
+    <?php endif; ?>
+
     <?php if (isset($releaseCheck)): ?>
         <?php
         $pagePaths = $releaseCheck['pagePaths'];
@@ -148,10 +155,12 @@ $servicePath = '/services/' . (int) $service['id'];
     <?php endif; ?>
 
     <?php $magazineLayout = ($blogLayout['layout'] ?? 'reading') === 'magazine'; $chronicleLayout = ($blogLayout['layout'] ?? 'reading') === 'chronicle'; ?>
+    <?php $lookbookLayout = ($blogLayout['layout'] ?? 'reading') === 'lookbook'; ?>
+    <?php if ($lookbookLayout): ?><style><?= \App\Services\BlogLookbookLayout::styles() ?></style><?php endif; ?>
     <?php if ($magazineLayout): ?><style><?= \App\Services\BlogMagazineLayout::styles() ?></style><?php endif; ?>
     <?php if ($chronicleLayout): ?><style><?php readfile(dirname(__DIR__, 2) . '/public/assets/blog-chronicle.css'); ?></style><?php endif; ?>
-    <article class="article-draft-preview<?= $magazineLayout ? ' blog-article-magazine' : '' ?><?= $chronicleLayout ? ' blog-article-chronicle' : '' ?>" style="border-top:4px solid <?= e($blogAccent ?? '#124a83') ?>">
-        <div class="article-preview-intro<?= $featurePhoto ? ' article-preview-intro-feature' : '' ?><?= $magazineLayout ? ' blog-magazine-intro' : '' ?><?= $chronicleLayout ? ' blog-chronicle-intro' : '' ?>">
+    <article class="article-draft-preview<?= $magazineLayout ? ' blog-article-magazine' : '' ?><?= $chronicleLayout ? ' blog-article-chronicle' : '' ?><?= $lookbookLayout ? ' blog-article-lookbook' : '' ?>" style="border-top:4px solid <?= e($blogAccent ?? '#124a83') ?><?php if ($lookbookLayout): ?>;--blog-accent:<?= e($blogAccent ?? '#124a83') ?><?php endif; ?>">
+        <div class="article-preview-intro<?= $featurePhoto ? ' article-preview-intro-feature' : '' ?><?= $magazineLayout ? ' blog-magazine-intro' : '' ?><?= $chronicleLayout ? ' blog-chronicle-intro' : '' ?><?= $lookbookLayout ? ' blog-lookbook-intro' : '' ?>">
             <div>
                 <h2><?= e((string) ($content['title'] ?? '')) ?></h2>
                 <?php if ($showDetails && ($content['author_name'] ?? '') !== ''): ?>

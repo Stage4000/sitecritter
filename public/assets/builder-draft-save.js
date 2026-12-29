@@ -128,7 +128,7 @@
         const readStack = entries => {
             try {
                 const stack = JSON.parse(entries?.[0]);
-                if (!Array.isArray(stack) || !stack.every(block => block && typeof block === 'object')) return null;
+                if (!Array.isArray(stack) || stack.length > 30 || !stack.every(block => block && typeof block === 'object')) return null;
                 // Legacy galleries start with an empty image slot. The studio drops it on the first block edit.
                 for (const block of stack) {
                     if (block.type === 'gallery' && Array.isArray(block.items)) {
@@ -138,14 +138,171 @@
                 return stack;
             } catch { return null; }
         };
-        // Positions, not transient IDs, are the stable reference in an ordered stack.
+        // Match unchanged copies first so insertion/removal does not turn every
+        // following block into an edit. The Builder bounds a page to 30 blocks.
+        // A repeated value represents equivalent copies, not a persistent ID.
+        function compareBlocks(before, after) {
+            const keys = before.map(block => JSON.stringify(block));
+            const remaining = new Set(before.keys());
+            const pair = predicate => {
+                for (const index of remaining) {
+                    if (!predicate(index)) continue;
+                    remaining.delete(index);
+                    return index;
+                }
+                return null;
+            };
+            const sources = after.map(block => {
+                const key = JSON.stringify(block);
+                return pair(index => keys[index] === key);
+            });
+            // Pair changed content of the same kind in page order. Unmatched
+            // kinds are removal and insertion, never an assumed field edit.
+            after.forEach((block, index) => {
+                if (sources[index] === null) sources[index] = pair(i => before[i].type === block.type);
+            });
+            const order = sources.filter(source => source !== null).sort((a, b) => a - b);
+            let next = 0;
+            const changes = [];
+            after.forEach((block, index) => {
+                const source = sources[index];
+                if (source === null) {
+                    changes.push({index, source, reason: 'Added block'});
+                    return;
+                }
+                const shifted = order[next++] !== source;
+                const edited = keys[source] !== JSON.stringify(block);
+                if (!shifted && !edited) return;
+                const reason = edited ? blockDifference(before[source], block) : 'Different block in this position';
+                changes.push({index, source, reason, shifted});
+            });
+            return {changes, removed: remaining};
+        }
+
+        // Plain editorial copy only. Do not walk arbitrary keys, render HTML,
+        // or turn image paths, button URLs or access settings into copy actions.
+        const editorialTypes = new Set(['hero','content','features','gallery','cta','faq','facts',
+            'form','cards','process','testimonials','pricing']);
+        function blockText(block) {
+            const text = new Map();
+            if (!block || !editorialTypes.has(block.type)) return text;
+            const put = (label, value) => {
+                if (typeof value === 'string' && value !== '') text.set(label, value);
+            };
+            const lines = list => Array.isArray(list) && list.every(item => typeof item === 'string') ? list.join('\n') : '';
+            put('Heading', block.heading);
+            if (block.type === 'hero') put('Subheading', block.subheading);
+            if (['hero','content','cta','pricing'].includes(block.type)) put('Body text', block.body);
+            if (['hero','content'].includes(block.type)) put('Image description', block.image_alt);
+            if (['hero','cta','content'].includes(block.type)) put('Button label', block.button?.label);
+            if (block.type === 'form') {
+                put('Introduction', block.intro);
+                put('Choice question', block.choice?.label);
+                put('Answer options', lines(block.choice?.options));
+                put('Message label', block.message_label);
+                put('Help text', block.message_hint);
+                put('Submit button', block.submit_label);
+                put('Confirmation', block.success_message);
+            }
+            if (block.type === 'features') put('Highlights', lines(block.items));
+            const groups = {
+                gallery: ['Photo', block.photo_settings, {caption:'Caption', alt:'Image description'}],
+                faq: ['Question', block.entries, {question:'Question', answer:'Answer'}],
+                facts: ['Fact', block.facts, {value:'Value', label:'Label'}],
+                cards: ['Card', block.items, {heading:'Heading', body:'Text', image_alt:'Image description'}],
+                process: ['Step', block.steps, {heading:'Heading', body:'Text'}],
+                testimonials: ['Quote', block.quotes, {quote:'Quote', name:'Name', role:'Role', image_alt:'Image description'}],
+                pricing: ['Plan', block.plans, {heading:'Heading', price:'Price', unit:'Unit', body:'Text', badge:'Badge'}],
+            };
+            if (!Object.prototype.hasOwnProperty.call(groups, block.type)) return text;
+            const [name, items, fields] = groups[block.type];
+            if (Array.isArray(items)) items.forEach((item, index) => {
+                const prefix = name + ' ' + (index + 1) + ' · ';
+                for (const [key, label] of Object.entries(fields)) put(prefix + label, item?.[key]);
+                if (block.type === 'pricing') put(prefix + 'Features', lines(item?.features));
+                if (block.type === 'cards' || block.type === 'pricing') put(prefix + 'Button label', item?.button?.label);
+            });
+            return text;
+        }
+
+        // Only materialize full text when the owner asks. Leave a manual copy
+        // path if clipboard permission is unavailable, including on a phone.
+        function textReview(previous, current) {
+            const changed = [...new Set([...previous.keys(), ...current.keys()])]
+                .filter(key => previous.get(key) !== current.get(key));
+            if (!changed.length) return null;
+            const details = element('details', 'w-100');
+            const action = element('summary', 'fw-semibold py-2', 'Review text (' + changed.length + ')');
+            action.style.minHeight = '44px';
+            details.append(action);
+            const contents = element('div', 'd-grid gap-3 pb-1');
+            details.append(contents);
+            details.addEventListener('toggle', () => {
+                contents.replaceChildren();
+                if (!details.open) return;
+                for (const field of changed) {
+                    const pair = element('div', 'p-3 rounded-3 border bg-body-tertiary');
+                    pair.append(element('h3', 'h6 fw-bold mb-1', field));
+                    for (const [caption, copy] of [['Before', previous.get(field)], ['In this tab', current.get(field)]]) {
+                        if (copy === undefined) {
+                            pair.append(element('p', 'small text-body-secondary my-2', caption + ' · Empty'));
+                            continue;
+                        }
+                        const name = field + ' · ' + caption;
+                        const title = element('label', 'd-block small fw-semibold mt-2', caption);
+                        const box = element('textarea', 'form-control mt-1');
+                        box.readOnly = true;
+                        box.spellcheck = false;
+                        box.autocomplete = 'off';
+                        box.dir = 'auto';
+                        box.rows = Math.min(6, Math.max(2, copy.split('\n', 6).length, Math.ceil(copy.length / 46)));
+                        box.setAttribute('aria-label', name);
+                        box.value = copy;
+                        title.append(box);
+                        const row = element('div', 'd-flex flex-wrap align-items-center gap-2 mt-1');
+                        const canCopy = typeof navigator.clipboard?.writeText === 'function';
+                        const verb = canCopy ? 'Copy' : 'Select';
+                        const copyButton = button('btn-outline-secondary', verb + ' text');
+                        copyButton.setAttribute('aria-label', verb + ' text · ' + name);
+                        const result = element('span', 'small text-body-secondary');
+                        result.setAttribute('role', 'status');
+                        copyButton.addEventListener('click', async () => {
+                            const startedOn = document.activeElement;
+                            result.textContent = '';
+                            if (canCopy) {
+                                try {
+                                    await navigator.clipboard.writeText(copy);
+                                    result.textContent = 'Copied';
+                                    return;
+                                } catch { /* Manual selection still works. */ }
+                            }
+                            if (!box.isConnected || !details.open) return;
+                            if (document.activeElement !== startedOn) {
+                                result.textContent = 'Select the text above and use Copy on your device.';
+                                return;
+                            }
+                            box.focus();
+                            box.select();
+                            result.textContent = 'Text selected. Use Copy on your device.';
+                        });
+                        row.append(copyButton, result);
+                        pair.append(title, row);
+                    }
+                    contents.append(pair);
+                }
+            });
+            return details;
+        }
+
         function blockDifference(old, block) {
             if (!old || old.type !== block.type) return 'Different block in this position';
             const labels = {
                 heading: 'Heading', body: 'Text', subheading: 'Subheading', button: 'Button',
                 style: 'Design', text_styles: 'Typography', image_url: 'Image', image_alt: 'Image description',
                 draft_only: 'Draft visibility', items: 'Items', steps: 'Steps', facts: 'Facts', entries: 'Questions',
-                intro: 'Introduction', submit_label: 'Submit button', success_message: 'Confirmation',
+                photo_settings: 'Photo details', choice: 'Choice question', message_label: 'Message label',
+                message_hint: 'Help text', intro: 'Introduction', submit_label: 'Submit button', success_message: 'Confirmation',
+                quotes: 'Quotes', plans: 'Plans', anchor: 'Section link', collect_phone: 'Phone field',
             };
             const differences = Object.keys(labels).filter(key => JSON.stringify(old[key]) !== JSON.stringify(block[key]));
             return differences.length ? differences.map(key => labels[key]).join(' · ') : 'Block settings';
@@ -169,7 +326,8 @@
             const current = fields(serialize());
             const differs = key => JSON.stringify(before.get(key)) !== JSON.stringify(current.get(key));
             const panel = element('dialog', 'border rounded-4 bg-body text-body shadow-lg p-0 text-break');
-            panel.style.width = 'min(35rem, calc(100% - 1rem))';
+            panel.style.width = 'min(40rem, calc(100% - 1rem))';
+            panel.style.maxHeight = '90dvh';
             panel.setAttribute('aria-labelledby', 'draft-review-title');
             const header = element('div', 'p-3 border-bottom');
             header.style.borderTop = '4px solid var(--dash-action)';
@@ -188,7 +346,7 @@
                     : 'Saving is paused. Keep this tab open and compare the saved page before reapplying edits.'));
             panel.append(header);
             const list = element('ul', 'list-unstyled mb-0');
-            const add = (label, detail, target, reason = '') => {
+            const add = (label, detail, target, reason = '', review = null, position = '') => {
                 const row = element('li', 'border-bottom d-flex flex-wrap align-items-center gap-2 p-3');
                 const copy = element('div', 'flex-grow-1');
                 copy.style.flexBasis = '8.5rem';
@@ -198,6 +356,7 @@
                     const excerpt = detail.length > 160 ? detail.slice(0, 159) + '…' : detail;
                     copy.append(element('bdi', 'd-block small text-body-secondary', excerpt));
                 }
+                if (position) copy.append(element('span', 'd-block small text-body-secondary', position));
                 if (reason) copy.append(element('span', 'd-block small fw-semibold mt-1 text-body', reason));
                 row.append(copy);
                 if (target) {
@@ -208,6 +367,10 @@
                         revealControl(target);
                     });
                     row.append(jump);
+                }
+                if (review) {
+                    review.querySelector('summary').setAttribute('aria-label', 'Review text for ' + label);
+                    row.append(review);
                 }
                 list.append(row);
             };
@@ -222,7 +385,11 @@
                 const detail = metadataFields.includes(key) && target
                     ? target.value.trim() || 'Cleared'
                     : 'Setting changed';
-                add(label, detail, target);
+                const review = metadataFields.includes(key) && target
+                    ? textReview(new Map([[label, before.get(key)?.[0] || undefined]]),
+                        new Map([[label, target.value || undefined]]))
+                    : null;
+                add(label, detail, target, '', review);
             }
             if (blocks && differs('block_stack_json')) {
                 const first = readStack(before.get('block_stack_json'));
@@ -231,17 +398,24 @@
                 if (!first || !now || cards.length !== now.length) {
                     add('Page blocks', 'Content or order changed', cards[0]);
                 } else {
+                    const {changes, removed} = compareBlocks(first, now);
                     if (first.length !== now.length) {
-                        add('Block count', first.length + ' before, ' + now.length + ' now', cards[0]);
+                        add('Block count', first.length + ' before, ' + now.length + ' now');
                     }
-                    now.forEach((block, index) => {
-                        if (JSON.stringify(first[index]) === JSON.stringify(block)) return;
+                    for (const {index, source, reason, shifted} of changes) {
                         const card = cards[index];
-                        // Use the same visible label and heading as the destination in the editor.
                         const label = card.querySelector('h3')?.textContent.trim() || 'Block ' + (index + 1);
                         const caption = card.querySelector('.studio-block-caption')?.textContent.trim();
-                        add(label, caption, card, blockDifference(first[index], block));
-                    });
+                        const prior = source === null ? null : first[source];
+                        const position = shifted ? 'Previously block ' + (source + 1) : '';
+                        add(label, caption, card, reason, textReview(blockText(prior), blockText(now[index])), position);
+                    }
+                    for (const index of removed) {
+                        const prior = first[index];
+                        const heading = blockText(prior).get('Heading') || '';
+                        add('Removed block ' + (index + 1), heading, null, 'No longer in this draft',
+                            textReview(blockText(prior), new Map()));
+                    }
                 }
             }
             if (list.children.length) panel.append(list);
