@@ -304,15 +304,33 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
 <?php if (isset($draftErrors['hide_from_navigation'])): ?>
     <div class="invalid-feedback d-block" id="builder-page-navigation-error"><?= htmlspecialchars((string) $draftErrors['hide_from_navigation'], ENT_QUOTES, 'UTF-8') ?></div>
 <?php endif; ?>
-<details class="builder-secondary"><summary>Search listing and page appearance</summary>                        <div class="mb-3">
+<details class="builder-secondary"<?= isset($draftErrors['seo_title']) || isset($draftErrors['seo_description']) ? ' open' : '' ?>>
+                        <summary>Search listing and page appearance</summary>
+                        <?php $siteTitleSuffix = trim((string) ($website['theme']['default_seo_title'] ?? '')); ?>
+                        <div class="mb-3">
                             <label class="form-label" for="builder-page-seo-title">SEO title</label>
-                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" aria-describedby="builder-page-seo-title-help" value="<?= e((string) $page['seo_title']) ?>">
-                            <div class="form-text" id="builder-page-seo-title-help">Leave blank to use the page title in the browser tab and search listing.</div>
+                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" data-suffix="<?= e($siteTitleSuffix) ?>"
+                                   aria-describedby="builder-page-seo-title-help<?= isset($draftErrors['seo_title']) ? ' draft-seo-title-error' : '' ?>"
+                                   value="<?= e((string) $page['seo_title']) ?>" <?= isset($draftErrors['seo_title']) ? 'aria-invalid="true"' : '' ?>>
+                            <?php if (isset($draftErrors['seo_title'])): ?>
+                                <div class="invalid-feedback d-block" id="draft-seo-title-error"><?= e((string) $draftErrors['seo_title']) ?></div>
+                            <?php endif; ?>
+                            <?php if ($siteTitleSuffix !== ''): ?>
+                                <input type="hidden" name="seo_title_default" value="site">
+                                <div class="form-text" id="builder-page-seo-title-help">Leave blank to use the page title followed by <bdi><?= e($siteTitleSuffix) ?></bdi>. A custom title replaces both.</div>
+                            <?php else: ?>
+                                <div class="form-text" id="builder-page-seo-title-help">Leave blank to use the page title in the browser tab and search listing.</div>
+                            <?php endif; ?>
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="builder-page-seo-description">SEO description</label>
-                            <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
+                            <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"
+                                      <?= isset($draftErrors['seo_description']) ? 'aria-invalid="true" aria-describedby="draft-seo-description-error"' : '' ?>><?= e((string) $page['seo_description']) ?></textarea>
+                            <?php if (isset($draftErrors['seo_description'])): ?>
+                                <div class="invalid-feedback d-block" id="draft-seo-description-error"><?= e((string) $draftErrors['seo_description']) ?></div>
+                            <?php endif; ?>
                         </div>
+                        <?php require __DIR__ . '/partials/builder-listing-editor.php'; ?>
                         <div class="mb-3">
                             <?php if (!empty($website['checked_release_binding']) && ($access_editor['access_visibility'] ?? '') !== 'members'): ?>
                                 <?php require __DIR__ . '/partials/builder-share-settings.php'; ?>
@@ -1470,4 +1488,4 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-6" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-7" defer></script><?php endif; ?>

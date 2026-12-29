@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use App\Services\BuilderHeroStyles\Illustration;
 use App\Support\HtmlText;
 use DomainException;
 use PDO;
@@ -379,7 +380,7 @@ class BuilderService
                 'website_id' => $websiteId,
                 'title' => $title,
                 'slug' => $slug,
-                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
+                'seo_title' => self::draftSearchTitle($input, $title),
                 'seo_description' => trim((string) ($input['seo_description'] ?? '')) ?: null,
                 'is_homepage' => $isHomepage,
             ]);
@@ -423,7 +424,21 @@ class BuilderService
 
     /**
      * @param array<mixed> $input
-     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string,metadata:array{title:string,slug:string,seo_title:string,seo_description:string,share_card?:string}}
+     */
+    private static function draftSearchTitle(array $input, string $title): string
+    {
+        // The current editor explicitly offers inheritance when a site title
+        // is configured. Keep the old fallback for other forms and callers.
+        $override = trim((string) ($input['seo_title'] ?? $title));
+        if (($input['seo_title_default'] ?? null) === 'site' && $override === '') {
+            return '';
+        }
+        return $override ?: $title;
+    }
+
+    /**
+     * @param array<mixed> $input
+     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string,metadata:array{title:string,slug:string,seo_title:string,seo_description:string,share_card?:string,inherits_site_title?:true}}
      */
     public function saveDraft(int $customerId, int $serviceId, int $pageId, array $input, ?int $actorUserId): array
     {
@@ -514,7 +529,7 @@ class BuilderService
             $schema = BuilderShareCard::apply($schema, $input, $serviceId, $current['current_content_json']);
             $revisionId = $this->insertRevision($pageId, $revisionNumber, $schema);
             $metadata = ['title' => $title, 'slug' => $slug,
-                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
+                'seo_title' => self::draftSearchTitle($input, $title),
                 'seo_description' => trim((string) ($input['seo_description'] ?? ''))];
 
             $updatePage = $pdo->prepare(
@@ -552,6 +567,9 @@ class BuilderService
                 'service_id' => $serviceId,
                 'revision_id' => $revisionId,
             ]);
+            if ($metadata['seo_title'] === '') {
+                $metadata['inherits_site_title'] = true;
+            }
             // Keep the form in sync when a removed photo falls back to text or the page becomes private.
             if (isset($input['share_card']) && $input['share_card'] !== ($schema['share_card'] ?? '')) {
                 $metadata['share_card'] = BuilderShareCard::setting($schema);
@@ -2609,6 +2627,9 @@ HTML;
             $headingHtml = $blockHeading === '' ? '' : '<' . $blockHeading . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</' . $blockHeading . '>';
             if ($headingHtml === '' && $subheadingHtml === '' && $bodyHtml === '' && $buttonHtml === '' && $imageHtml === '') {
                 return '';
+            }
+            if ($imageUrl === '' && is_array($section['style'] ?? null)) {
+                $imageHtml = Illustration::render($section['style']);
             }
             return <<<HTML
         <section class="hero">

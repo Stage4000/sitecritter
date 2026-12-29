@@ -1,4 +1,4 @@
-import {openShareCard} from './builder-share-card.js?v=1';
+import {openShareCard} from './builder-share-card.js?v=2';
 
 import {addressConflict, suggestPageAddress} from './builder-page-address.js?v=1';
 
@@ -160,6 +160,7 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
         if (opener.hidden || dialog.querySelector('.share-editor[open]')) return;
         openShareCard({form, dialog, signal, opener, template, previewDocument,
             fallback: fields.seo_description.placeholder,
+            fallbackTitle: fields.seo_title.placeholder,
             commit(title, description, choice) {
                 if (choice && !Array.from(share.options).some(option => option.value === choice)) {
                     share.add(new Option('Title, description and selected page photo', choice));
@@ -236,7 +237,8 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
         const title = sources.title.value.trim();
         if (!name || name === 'title') {
             heading.textContent = title || 'Untitled page';
-            fields.seo_title.placeholder = title;
+            const suffix = find('#visual-search-help').dataset.searchSuffix || '';
+            fields.seo_title.placeholder = title && suffix ? title + ' | ' + suffix : title || suffix;
         }
         if (!name || name === 'accent_color') {
             dialog.style.setProperty('--site-accent', sources.accent_color.value);
@@ -245,7 +247,7 @@ export function createPageSettings({form, dialog, signal, previewDocument, revea
         if (!name || ['slug', 'is_homepage', 'hide_from_navigation'].includes(name)) updateAddress();
         if (!name || ['title', 'slug', 'is_homepage'].includes(name)) suggestAddress();
         if (!name || name === 'title' || name === 'seo_title') {
-            find('[data-page-result-title]').textContent = sources.seo_title.value.trim() || title;
+            find('[data-page-result-title]').textContent = sources.seo_title.value.trim() || fields.seo_title.placeholder;
         }
         if (!name || name === 'seo_description') {
             find('[data-page-result-description]').textContent = sources.seo_description.value.trim()

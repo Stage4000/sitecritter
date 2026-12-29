@@ -50,8 +50,12 @@ export async function registerBuilderOwner(t, browser, root, origin, business, {
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
         const headers = await req.allHeaders();
+        const contentType = headers['content-type'] || '';
+        const fields = contentType.startsWith('multipart/form-data')
+            ? await new Response(req.postDataBuffer(), {headers: {'Content-Type': contentType}}).formData()
+            : new URLSearchParams(req.postData() || '');
         const response = await call({method: req.method(), path: url.pathname, query: Object.fromEntries(url.searchParams),
-            form: Object.fromEntries(new URLSearchParams(req.postData() || '')),
+            form: Object.fromEntries(fields),
             headers: {HTTP_ACCEPT: headers.accept || '', HTTP_X_REQUESTED_WITH: headers['x-requested-with'] || ''}});
         if (response.headers.Location) {
             const next = new URL(response.headers.Location, url);
@@ -215,6 +219,7 @@ export async function starterJourney(t, browser, root, origin, output) {
     await page.goto(editor + '/preview');
     assert.equal(await page.locator('h1').innerText(), title);
     assert.equal(await page.locator('[data-illustrated]').count(), 0);
+    assert.equal(await page.locator('svg.hero-print').count(), 0);
     await page.goto(editor);
     await reveal(artwork);
     assert.equal(await artwork.isChecked(), false);
@@ -222,6 +227,9 @@ export async function starterJourney(t, browser, root, origin, output) {
     await save();
     await page.goto(editor + '/preview');
     await page.locator('.hero[data-illustrated]').waitFor();
+    const print = page.locator('.hero svg.hero-print[aria-hidden=true][focusable=false]');
+    assert.ok(await print.isVisible());
+    const shape = await print.evaluate(el => el.outerHTML);
     if (output) await page.screenshot({path: resolve(output, 'edited-pottery-preview.png'), fullPage: true});
     await publish(page, call, origin);
     for (const [path, text] of [['/', title], ['/workshops/', 'Two ways into clay'], ['/visit/', 'First visit']]) {
@@ -229,7 +237,14 @@ export async function starterJourney(t, browser, root, origin, output) {
         assert.equal(response.status, 200, path);
         const html = Buffer.from(response.body, 'base64').toString();
         assert.ok(html.includes(text), path);
-        if (path === '/') assert.ok(html.includes('data-illustrated'));
+        if (path === '/') {
+            assert.ok(html.includes('data-illustrated'));
+            const saved = await page.evaluate(text => {
+                const doc = new DOMParser().parseFromString(text, 'text/html');
+                return doc.querySelector('.hero svg.hero-print')?.outerHTML;
+            }, html);
+            assert.equal(saved, shape);
+        }
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 }
