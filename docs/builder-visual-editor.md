@@ -295,6 +295,32 @@ The font pair and site accent are shared with **Website settings**. Save
 any page edits you want to include, review the website and publish a checked
 release when ready.
 
+### Make a palette from your own colors
+
+In **Colors → Block palette**, choose **Build from page accent** or
+**Build from site accent** to start with shades of the current accent.
+You can also open **Palettes from photos**. Choose a loaded photo from the
+page preview or use **Choose from device** with a JPG, PNG or WebP up to
+2 MB. Device photos stay in this tab. Closing the photo chooser removes
+the image and keeps any colors you applied.
+
+Select a row to try its four colors. The accent stays as it was unless you
+check **Also use the sampled color as one site accent** before choosing a row.
+If a preview photo is missing, try **Refresh photo list** once it has loaded.
+You can still use your accent or **Edit colors** if the browser cannot read
+an image.
+
+* **Edit colors** accepts a color picker or six hex digits per field.
+  The two backgrounds need enough contrast with both text colors. Dark
+  blocks reverse the pairs. If contrast falls below 4.5 to 1, review the
+  suggested changes and choose **Fix colors** or adjust the values yourself.
+* **Show on page** takes you to a block whose background matches the palette.
+  Use **Next block** to check the others. Some designs keep their own colors.
+  Review text over photos separately.
+* **Undo style change** and **Redo style change** cover the last 30 edits
+  in this dialog, including looks and icon changes. Saving or closing
+  clears this history. Your page edits have their own undo history.
+
 ## Design the site header
 
 Open **Pages → Header & menu** or select a custom header on the canvas.
