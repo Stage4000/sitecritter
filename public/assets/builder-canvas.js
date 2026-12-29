@@ -27,7 +27,7 @@ import {connectPageHistory} from './builder-canvas-history.js?v=4';
 import {sectionLinks} from './builder-canvas-section-links.js?v=2';
 import {connectReleasePanel} from './builder-canvas-release.js?v=address-1';
 import {connectStarterText} from './builder-canvas-samples.js?v=3';
-import {connectImageReview} from './builder-canvas-image-review.js?v=8';
+import {connectImageReview} from './builder-canvas-image-review.js?v=9';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=2';
 import {connectCanvasFinder} from './builder-canvas-finder.js?v=3';
 import {browseLayouts} from './builder-canvas-layouts.js?v=4';
@@ -55,6 +55,20 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
     const {signal} = lifetime;
     const render = createRenderer(form, payload);
     connectMobileDock(dialog, signal);
+
+    if (reviewTarget) {
+        // A checked link identifies a block in one specific revision. Once
+        // this tab saves a new revision, refresh should return to the editor
+        // without reusing that position or changing the original review link.
+        const entry = location.href;
+        const revision = form.elements.namedItem('access_revision');
+        const opened = revision?.value;
+        form.addEventListener('builder:draft-saved', event => {
+            if (location.href !== entry || !opened || revision.value === opened
+                || revision.value !== String(event.detail?.revision)) return;
+            window.history.replaceState(window.history.state, '', '#design');
+        }, {signal, once: true});
+    }
 
     let index = read().index;
     let card;

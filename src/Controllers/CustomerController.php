@@ -178,10 +178,7 @@ class CustomerController
             return $step;
         }
         try {
-            $step['homepages'] = $this->app->db()->query(
-                'SELECT tp.id, t.name FROM template_pages tp JOIN templates t ON t.id = tp.template_id
-                 WHERE t.is_active = 1 AND tp.is_homepage = 1 ORDER BY t.name, tp.id'
-            )->fetchAll(\PDO::FETCH_ASSOC);
+            $step['homepages'] = $this->app->templates()->homepageChoices();
         } catch (\PDOException) {
             // A catalog outage must leave the original domain action available.
             return $step;

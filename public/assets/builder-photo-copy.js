@@ -37,6 +37,29 @@ export async function makePhotoCopy(file, longest, signal) {
         throw new Error(unreadable);
     }
     await checkHeader(file);
+    return encode(file, longest, uploadLimit, signal);
+}
+
+// A checked site image may also be a starter photo. Only accept a single
+// opaque VP8 frame. Never flatten transparency or discard animation here.
+export async function smallerPhoto(file, longest, signal) {
+    if (file.size > uploadLimit || ![800, 1200, 1600, 2400].includes(longest)) throw new Error(unreadable);
+    if (file.type === 'image/jpeg') await checkHeader(file);
+    else {
+        const header = new DataView(await file.slice(0, 30).arrayBuffer());
+        const size = header.byteLength === 30 ? header.getUint32(16, true) : 0;
+        if (file.type !== 'image/webp' || size < 10 || header.getUint32(0) !== 0x52494646
+            || header.getUint32(4, true) !== file.size - 8 || header.getUint32(8) !== 0x57454250
+            || header.getUint32(12) !== 0x56503820 || size + 20 + size % 2 !== file.size
+            || (header.getUint8(20) & 1) || header.getUint16(23) !== 0x9d01 || header.getUint8(25) !== 0x2a) {
+            throw new Error('Choose a JPG or a simple WebP photo. Images with layers, transparency or motion stay as they are.');
+        }
+        checkSize(header.getUint16(26, true) & 0x3fff, header.getUint16(28, true) & 0x3fff);
+    }
+    return encode(file, longest, file.size - 1, signal);
+}
+
+async function encode(file, longest, limit, signal) {
     signal.throwIfAborted();
     const canvas = document.createElement('canvas');
     let bitmap;
@@ -59,11 +82,11 @@ export async function makePhotoCopy(file, longest, signal) {
             const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
             signal.throwIfAborted();
             if (!blob?.size || blob.type !== 'image/jpeg') throw new Error(unreadable);
-            if (blob.size <= uploadLimit) {
+            if (blob.size <= limit) {
                 const name = file.name.replace(/\.[^.]*$/, '').slice(0, 60).trim() || 'photo';
                 return {
                     file: new File([blob], name + '-web.jpg', {type: blob.type}),
-                    width: canvas.width, height: canvas.height,
+                    width: canvas.width, height: canvas.height, originalWidth: width, originalHeight: height,
                 };
             }
         }

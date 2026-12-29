@@ -85,6 +85,133 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
 
     registerFramingCases({test, photos, hero, gallery, cards, portrait, story, base, path, origin, publicOrigin});
 
+    // WebKit exposes local object URLs to Playwright routing. Allow only the
+    // editor’s own in-memory image reads, keeping all network checks intact.
+    async function allowPhotoBlobs(page) {
+        await page.route(url => url.protocol === 'blob:' && url.origin === origin, route => {
+            const req = route.request();
+            if (req.method() === 'GET' && req.resourceType() === 'image') return route.continue();
+            return route.fallback();
+        });
+    }
+
+    test('Smaller photo previews stay local, cancel cleanly and never overwrite a stale page', async t => {
+        const {page, find, stack, panel, items} = await photos(t, {blocks: [
+            {...hero, image_url: '/assets/builder-demos/gardens-hero.webp'}, portrait,
+            {...story, image_url: 'https://example.org/offline.jpg'},
+        ]});
+        const before = await stack();
+        const open = () => find('web').press('Enter');
+        await allowPhotoBlobs(page);
+        const modal = panel.locator('dialog.web-photo[open]');
+        const close = () => modal.press('Escape');
+        const submit = modal.locator('[data-web-save]');
+        const request = origin + '/assets/builder-demos/gardens-hero.webp';
+        await items.nth(1).press('Enter');
+        assert.ok(await find('web').isHidden(), 'PNG does not offer conversion');
+        await items.nth(2).press('Enter');
+        assert.ok(await find('web').isHidden(), 'no external photo requests');
+        await items.nth(0).press('Enter');
+        let failed = 0;
+        await page.route(request, route => {
+            if (route.request().resourceType() !== 'fetch') return route.fallback();
+            failed++;
+            if (failed === 1) return route.fulfill({status: 404});
+            if (failed === 2) return route.fulfill({contentType: 'image/webp', body: Buffer.alloc(2097153)});
+            if (failed === 3) return route.fulfill({contentType: 'image/webp', body: Buffer.from('invalid')});
+            return route.fallback();
+        });
+        await open();
+        const retry = modal.getByRole('button', {name: 'Try again'});
+        await retry.waitFor();
+        assert.ok(await submit.isDisabled());
+        await retry.press('Enter');
+        await retry.waitFor();
+        assert.ok(await submit.isDisabled());
+        await retry.press('Enter');
+        await modal.getByRole('status').filter({hasText: 'simple WebP'}).waitFor();
+        assert.ok(await submit.isDisabled());
+        await close();
+        assert.ok(await focused(find('web')));
+        await open();
+        await modal.getByLabel('Longest side').selectOption('800');
+        await modal.locator('[data-web-save]:enabled').waitFor();
+        await modal.locator('img').evaluate(el => el.decode());
+        await page.locator('[name=access_revision]').evaluate(field => { field.value = '8997'; });
+        await submit.press('Enter');
+        assert.ok(await submit.isDisabled());
+        assert.match(await modal.getByRole('status').textContent(), /page changed/);
+        await close();
+        assert.ok(await find('apply').isDisabled());
+        assert.deepEqual(await stack(), before);
+        assert.equal(failed, 4);
+    });
+
+    test('Smaller photo uploads reject foreign and duplicate receipts and restore each use separately', async t => {
+        const {page, find, items, stack, panel} = await photos(t, {blocks: [
+            {...hero, image_url: '/assets/builder-demos/gardens-hero.webp'},
+            {...gallery, items: [upload, '/assets/builder-demos/gardens-hero.webp', '/assets/builder-demos/courtyard-hero.webp']},
+        ]});
+        const before = await stack();
+        await allowPhotoBlobs(page);
+        const modal = panel.locator('dialog.web-photo[open]');
+        const submit = modal.locator('[data-web-save]');
+        const path = '/uploads/service-10/test-copy.jpg';
+        const asset = {id: 4, original_name: 'Smaller copy.jpg', alt_text: 'Different description', public_path: path};
+        let sent = 0;
+        await page.route(origin + '/services/10/media/picker', route => {
+            assert.equal(route.request().method(), 'POST');
+            sent++;
+            const json = sent === 1 ? {service: 11, asset: {...asset, public_path: '/uploads/service-11/other.jpg'}}
+                : {service: 10, asset: sent === 2 ? {...asset, public_path: upload} : asset};
+            return route.fulfill({json: {...json, reused: true}});
+        });
+        await page.route(origin + path, route => route.fulfill({status: 404}));
+        const prepare = async () => {
+            await find('web').press('Enter');
+            await modal.getByLabel('Longest side').selectOption('800');
+            await modal.locator('[data-web-save]:enabled').waitFor();
+            if (await modal.getByRole('checkbox').count()) await modal.getByRole('checkbox').press('Space');
+        };
+        await items.nth(2).press('Enter');
+        await find('caption').fill('Evening light');
+        await prepare();
+        await submit.press('Enter');
+        await modal.getByRole('status').filter({hasText: 'Upload not confirmed'}).waitFor();
+        assert.equal(await page.locator('[src*="service-11"]').count(), 0);
+        await submit.press('Enter');
+        await modal.getByRole('status').filter({hasText: 'already in the gallery'}).waitFor();
+        assert.ok(await submit.isDisabled());
+        await modal.press('Escape');
+        assert.equal(await find('apply').textContent(), 'Apply 1');
+        assert.equal(await find('caption').inputValue(), 'Evening light');
+        await prepare();
+        await submit.press('Enter');
+        await modal.waitFor({state: 'detached'});
+        assert.equal(await find('apply').textContent(), 'Apply 2');
+        assert.equal(await find('caption').inputValue(), 'Evening light');
+        assert.equal(await find('text').inputValue(), 'Our lodge');
+        assert.ok(await focused(find('restore')));
+        // Media may return a valid JPG already pending in the same gallery.
+        await items.nth(3).press('Enter');
+        await prepare();
+        await submit.press('Enter');
+        await modal.getByRole('status').filter({hasText: 'already in the gallery'}).waitFor();
+        assert.ok(await submit.isDisabled());
+        await modal.press('Escape');
+        assert.equal(await find('apply').textContent(), 'Apply 2');
+        await items.nth(2).press('Enter');
+        await find('restore').press('Enter');
+        assert.equal(await find('caption').inputValue(), 'Evening light');
+        await items.first().press('Enter');
+        await find('restore').press('Enter');
+        assert.equal(await find('apply').textContent(), 'Apply 1');
+        await find('close').press('Enter');
+        await find('discard').press('Enter');
+        assert.equal(sent, 4);
+        assert.deepEqual(await stack(), before);
+    });
+
     test('Page images keeps unapplied descriptions on Escape and requires an explicit discard', async t => {
         const {page, panel, shortcut, stack, find, items, canvases} = await photos(t);
         const before = await stack();

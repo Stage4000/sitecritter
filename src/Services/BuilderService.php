@@ -2114,10 +2114,14 @@ class BuilderService
         $profile = TemplatePreviewContent::profile((string) $template['category']);
         $title = (string) $page['title'];
         $otherPages = array_diff_key($urls, [(int) $page['id'] => true]);
-        $schema = TemplatePreviewContent::schema(
+        $starter = TemplatePreviewContent::starter($template, $urls, (int) $page['id']);
+        $schema = $starter ?? TemplatePreviewContent::schema(
             (array) ($page['content'] ?? []), $profile, $title, (bool) ($page['is_homepage'] ?? false),
             reset($otherPages) ?: ''
         );
+        if ($starter !== null) {
+            $profile['name'] = (string) $template['name'] . ' (Demo)';
+        }
         $website = ['theme_json' => json_encode([
             'accent' => BuilderSiteSettings::accentColor($template['theme']['accent'] ?? null) ?? '#0d6efd',
             'footer_text' => 'Fictional business, shown for template preview only.',
@@ -2252,8 +2256,10 @@ HTML;
         }
         $brandUrl = $sampleHome === '' ? '/' : e($sampleHome);
         $demo = $sampleHome !== '';
-        $demoBody = $demo ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
-        $demoStyles = $demo ? TemplateDemoDesign::styles() : '';
+        // Unchanged installed starters already carry their own layout and artwork.
+        $skin = $demo && isset($schema['theme']['demo_variant']);
+        $demoBody = $skin ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
+        $demoStyles = $skin ? TemplateDemoDesign::styles() : '';
         $fontPair = BuilderTypography::normalize($websiteTheme['font_pair']);
         $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme);
         $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
