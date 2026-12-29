@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
+
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
@@ -219,7 +221,8 @@ $root = sys_get_temp_dir() . '/' . $database;
 $passed = 0;
 try {
     test_assert_true(mkdir($root, 0700));
-    $app = new Application(['url' => 'https://platform.example.test', 'forms_delivery'=>['enabled'=>true,'transport'=>'mail','from_address'=>'sender@example.test'],'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
+    $app = new Application(['url' => 'https://platform.example.test', 'forms_delivery'=>['enabled'=>true,'transport'=>'mail','from_address'=>'sender@example.test',
+        'outbound' => ['domain' => 'example.test', 'ipv4' => '192.0.2.36']],'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
         'paths' => ['uploads' => $root . '/uploads', 'backups' => $root . '/backups', 'sites' => $root . '/sites']]);
     $pdo = $app->db()->pdo();
@@ -255,7 +258,7 @@ try {
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_intents')->fetchColumn());
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     $job=$app->queue()->claimNext('synthetic-mail-worker');$calls=0;
-    $worker=new App\Services\FormsDeliveryService($app,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));
+    $worker=new App\Services\FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));
     $worker->handle($job);$worker->handle($job);test_assert_same(1,$calls);test_assert_same('accepted',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
     $app->queue()->complete((int)$job['id'],(int)$job['attempt_id']);
     echo "[PASS] MariaDB atomic intent/job and fake transport claimed once without real email\n";$passed++;
@@ -320,8 +323,8 @@ try {
     $pdo->prepare('DELETE FROM website_pages WHERE id = :page AND website_id = 20')->execute(['page' => $gatedPage]);
     $app->forms()->submit(20,30,$request);$overlapJob=$app->queue()->claimNext('overlap-worker');
     $secondApp=new Application($app->config());test_assert_true($secondApp->db()->pdo() !== $pdo);$firstCalls=0;$secondCalls=0;
-    $secondWorker=new App\Services\FormsDeliveryService($secondApp,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$secondCalls){$secondCalls++;return true;}));
-    $firstWorker=new App\Services\FormsDeliveryService($app,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$firstCalls,$secondWorker,$overlapJob){$firstCalls++;$secondWorker->handle($overlapJob);return true;}));
+    $secondWorker=new App\Services\FormsDeliveryService($secondApp,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$secondCalls){$secondCalls++;return true;}));
+    $firstWorker=new App\Services\FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$firstCalls,$secondWorker,$overlapJob){$firstCalls++;$secondWorker->handle($overlapJob);return true;}));
     $firstWorker->handle($overlapJob);test_assert_same(1,$firstCalls);test_assert_same(0,$secondCalls);
     $query=$pdo->prepare('SELECT state FROM form_delivery_intents WHERE job_id=:job');$query->execute(['job'=>$overlapJob['id']]);test_assert_same('unknown',$query->fetchColumn());
     $app->queue()->complete((int)$overlapJob['id'],(int)$overlapJob['attempt_id']);
@@ -336,7 +339,7 @@ try {
     test_assert_throws(static fn()=>$pdo->exec("INSERT INTO form_delivery_intents(submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at) SELECT submission_id,website_id,service_id,customer_id,recipient,config_revision,state,NOW(),NOW() FROM form_delivery_intents LIMIT 1"),PDOException::class);
     echo "[PASS] MariaDB unique submission intent enforced\n";$passed++;
     $app->forms()->submit(20,30,$request);$job=$app->queue()->claimNext('synthetic-mail-worker');
-    $unknown=new App\Services\FormsDeliveryService($app,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function(){throw new RuntimeException('synthetic ambiguous handoff');}));
+    $unknown=new App\Services\FormsDeliveryService($app,\Tests\Support\SyntheticMail::forms(['transport'=>'mail','from_address'=>'sender@example.test'],static function(){throw new RuntimeException('synthetic ambiguous handoff');}));
     $unknown->handle($job);$unknown->handle($job);$query=$pdo->prepare("SELECT submission_id FROM form_delivery_intents WHERE state='unknown' AND job_id=:job");$query->execute(['job'=>$job['id']]);$submission=(int)$query->fetchColumn();
     test_assert_true($submission>0);test_assert_throws(static fn()=>$app->formDelivery()->retryForCustomer(1,10,$submission,1),DomainException::class);
     echo "[PASS] MariaDB ambiguous handoff persists unknown and refuses resend\n";$passed++;

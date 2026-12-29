@@ -24,8 +24,8 @@ registerPlanChoiceCases({ environment, origin });
 registerEmailCatalogParentCases(() => browser);
 registerCatalogBudgetCases({ environment, origin, register, checkFit: page => noOverflow(page) });
 
-async function environment(t,{width=390,theme='light',javascript=true,pilot=''}={}) {
- const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot]);
+async function environment(t,{width=390,theme='light',javascript=true,pilot='',outbound=''}={}) {
+ const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot,outbound]);
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');
  assert.equal(JSON.parse((await lines.next()).value).ready,true);
  let pending=Promise.resolve();
@@ -727,6 +727,22 @@ test('mismatched recovery details stay local, can be corrected, and submit exact
  assert.equal(await page.getByRole('link',{name:'Request another link'}).getAttribute('href'),'/forgot-password');
 });
 
+for (const [width, javascript] of [[320, false], [1200, true]]) {
+ test(`password recovery explains missing sender setup at ${width}px`, async t => {
+  const {page} = await environment(t, {width, theme:'dark', javascript, outbound:'unbound'});
+  await page.goto(origin + '/login');
+  await page.getByRole('link', {name:'Forgot your password?'}).press('Enter');
+  await page.waitForURL(origin + '/forgot-password');
+  await page.getByRole('heading', {name:'Reset your password'}).waitFor();
+  assert.match(await page.locator('.site-auth-intro').innerText(), /Email recovery is unavailable right now/);
+  assert.equal(await page.getByRole('textbox').count(), 0);
+  assert.equal(await page.getByRole('button', {name:'Send reset link'}).count(), 0);
+  if (javascript) await page.addStyleTag({content:'html { font-size: 200%; }'});
+  await noOverflow(page);
+  await page.getByRole('link', {name:'Back to sign in'}).press('Enter');
+  await page.waitForURL(origin + '/login');
+ });
+}
 for(const [width,theme,javascript] of [[320,'light',false],[768,'dark',true],[1200,'light',true]])
 test(`password recovery stays usable at ${width}px with JavaScript ${javascript}`,async t=>{
  const {page,fixture,requests}=await environment(t,{width,theme,javascript});

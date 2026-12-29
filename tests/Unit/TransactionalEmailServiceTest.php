@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
+
 use App\Services\TransactionalEmailService;
 
 return [
@@ -26,7 +28,7 @@ return [
         test_assert_true(class_exists(TransactionalEmailService::class), 'TransactionalEmailService class is missing.');
 
         $called = false;
-        $service = new TransactionalEmailService(
+        $service = \Tests\Support\SyntheticMail::notices(
             'mail',
             'no-reply@example.test',
             'Platform',
@@ -56,7 +58,7 @@ return [
             ['notifications@example.test', "Platform\nPortal", 'Invoice paid', 'valid single-line sender'],
             ['notifications@example.test', 'Platform', "Invoice\npaid", 'single-line subject'],
         ] as [$address, $name, $subject, $error]) {
-            $service = new TransactionalEmailService('mail', $address, $name, sys_get_temp_dir() . '/unused.log', $sender);
+            $service = \Tests\Support\SyntheticMail::notices('mail', $address, $name, sys_get_temp_dir() . '/unused.log', $sender);
             test_assert_throws(
                 static fn (): array => $service->send('owner@example.test', $subject, "A legitimate\nmultiline body"),
                 \App\Services\NotificationTransportRefused::class,
@@ -67,7 +69,7 @@ return [
     },
     'php mail preserves legal quoted display names and multiline message bodies' => static function (): void {
         $called = false;
-        $service = new TransactionalEmailService(
+        $service = \Tests\Support\SyntheticMail::notices(
             'mail', 'no-reply@example.test', 'Support "Desk"', sys_get_temp_dir() . '/unused.log',
             static function (string $to, string $subject, string $body, string $headers) use (&$called): bool {
                 $called = true;
@@ -93,7 +95,7 @@ return [
     'Transactional native mail encodes a long multibyte subject as bounded ASCII words' => static function (): void {
         $original = 'Invoice paid ' . str_repeat('é 🚀 ', 15);
         $captured = null;
-        $service = new TransactionalEmailService('mail', 'notifications@example.test', 'Platform', '/unused',
+        $service = \Tests\Support\SyntheticMail::notices('mail', 'notifications@example.test', 'Platform', '/unused',
             static function (string $to, string $subject, string $body, string $headers) use (&$captured): bool {
                 $captured = [$to, $subject];
                 return true;

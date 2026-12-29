@@ -9,7 +9,11 @@ use DomainException;
 class FormsDeliveryTransport
 {
     /** @param array<mixed> $config */
-    public function __construct(private readonly array $config, private readonly ?Closure $sender = null) {}
+    public function __construct(
+        private readonly array $config,
+        private readonly ?Closure $sender = null,
+        private readonly ?NativeMailAdmission $nativeAdmission = null
+    ) {}
     public static function validAddress(string $address): bool
     {
         return strlen($address) <= 254 && !str_contains($address,"\r") && !str_contains($address,"\n")
@@ -27,8 +31,16 @@ class FormsDeliveryTransport
         $this->preflight($recipient);
         if ($this->config['transport'] === 'log') { return 'recorded'; }
         $headers="MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nFrom: ".$this->config['from_address'];
-        $accepted=$this->sender !== null ? ($this->sender)($recipient,FormsAlertMessage::SUBJECT,$body,$headers)
-            : mail($recipient,FormsAlertMessage::SUBJECT,$body,$headers);
+        // Only here, after the claim transaction commits. Never wait for DNS under its locks.
+        $admission = $this->nativeAdmission ?? new NativeMailAdmission((array) ($this->config['outbound'] ?? []));
+        if (!$admission->allows((string) $this->config['from_address'])) {
+            return 'failed_preflight';
+        }
+        if ($this->sender !== null) {
+            $accepted = ($this->sender)($recipient, FormsAlertMessage::SUBJECT, $body, $headers);
+        } else {
+            $accepted = mail($recipient, FormsAlertMessage::SUBJECT, $body, $headers);
+        }
         if ($accepted !== true) { throw new \RuntimeException('Mail handoff was not confirmed.'); }
         return 'accepted';
     }

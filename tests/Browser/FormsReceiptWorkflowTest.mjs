@@ -28,8 +28,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-function startFixture(t) {
-    const php = spawn(process.env.PHP_BINARY || 'php', ['-d', 'display_errors=stderr', fixturePath]);
+function startFixture(t, unbound = false) {
+    const php = spawn(process.env.PHP_BINARY || 'php', ['-d', 'display_errors=stderr', fixturePath, ...(unbound ? ['--unbound-sender'] : [])]);
     const messages = createInterface({ input: php.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = '';
     let pending = Promise.resolve();
@@ -52,11 +52,11 @@ function startFixture(t) {
     };
 }
 
-async function environment(t, { width, javascript, colorScheme }) {
+async function environment(t, { width, javascript, colorScheme, unbound }) {
     const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript, ...(colorScheme ? {colorScheme} : {}) });
     context.setDefaultTimeout(8000);
     t.after(() => context.close());
-    const fixture = startFixture(t);
+    const fixture = startFixture(t, unbound);
     // Wait for disposable fixture initialization before browser navigation deadlines.
     await fixture({ method: 'GET', path: '/contact', customer: null });
     const submissions = [];
@@ -1237,6 +1237,37 @@ for (const width of [390, 1440]) {
         assert.equal(final.settings[0].revision, 4);
         const foreign = await fixture({ method: 'GET', path, customer: 2 }); assert.equal(foreign.status, 404); assert.deepEqual(foreign.state, receiptState);
         const admin = await fixture({ method: 'GET', path, customer: 1, administrator: true }); assert.equal(admin.location, '/admin');
+        assert.deepEqual(unexpected, []);
+    });
+}
+
+for (const [width, javascript] of [[320, false], [1200, true]]) {
+    test(`unbound sender holds alerts and keeps the saved message readable at ${width}px`, async t => {
+        const {page, fixture, context, unexpected} = await environment(t, {width, javascript, unbound: true});
+        const path = '/services/10/forms/email-settings';
+        await page.goto(platformOrigin + path);
+        const paused = page.locator('[data-sending-inactive]');
+        assert.equal(await paused.isVisible(), true);
+        await page.locator('#alert-recipient').fill('owner@example.test');
+        await page.locator('#alert-enabled').check();
+        await page.getByRole('button', {name:'Save email settings', exact:true}).press('Enter');
+        await page.getByRole('status').filter({hasText:'Email alert settings saved.'}).waitFor();
+        assert.equal(await paused.isVisible(), true);
+        await checkWidth(page);
+        const visitor = await context.newPage();
+        await visitor.goto(contact);
+        assert.equal(await submit(visitor, 'Studio visitor', 'A private message for the owner.'), 200);
+        const saved = await fixture({method:'GET', path, customer:1});
+        assert.equal(saved.state.messages, 1);
+        assert.deepEqual(saved.state.alerts, ['held']);
+        assert.equal(saved.state.jobs, 0);
+        assert.equal(saved.settings[0].recipient, 'owner@example.test');
+        await page.goto(inbox);
+        await page.getByRole('link', {name:/Studio visitor/}).press('Enter');
+        await page.getByText('A private message for the owner.', {exact:true}).first().waitFor();
+        await page.getByText('Saved; email sending is paused', {exact:true}).first().waitFor();
+        assert.equal(await page.getByRole('button', {name:'Try this email alert'}).count(), 0);
+        await checkWidth(page);
         assert.deepEqual(unexpected, []);
     });
 }

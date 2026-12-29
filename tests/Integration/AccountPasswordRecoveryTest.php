@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/SyntheticMail.php';
+
 require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Application;
@@ -70,7 +72,7 @@ try {
     $s->execute([$customer, 'Synthetic owner', 'owner@example.invalid', password_hash($oldPassword, PASSWORD_DEFAULT)]);
     $owner = (int) $pdo->lastInsertId();
     $pdo->prepare('INSERT INTO user_roles(user_id,role_id,created_at) VALUES (?,1,NOW())')->execute([$owner]);
-    $sender = new TransactionalEmailService('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log',
+    $sender = \Tests\Support\SyntheticMail::notices('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log',
         static function (string $to, string $subject, string $body) use (&$mail): bool {
             $mail[] = ['to' => $to, 'subject' => $subject, 'body' => $body];
             return true;
@@ -112,6 +114,17 @@ try {
     test_assert_true(preg_match('/token=([a-f0-9]{64})/', $mail[0]['body'], $match) === 1);
     $token = $match[1];
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM account_password_resets')->fetchColumn());
+    $unbound = AccountPasswordRecovery::fromApplication($app);
+    test_assert_same(false, $unbound->canRequest());
+    test_assert_same(true, $unbound->valid($token));
+    $unbound->request('owner@example.invalid');
+    $unboundController = new PasswordRecoveryController($app, $unbound);
+    $unboundController->request(new Request('POST', '/forgot-password', [], $csrf + ['email' => 'owner@example.invalid'], '', []));
+    consume_flashes();
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM account_password_resets')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='account.recovery.deliver' AND status='queued'")->fetchColumn());
+    test_assert_same(true, $unbound->valid($token));
+    echo "[PASS] Missing sender binding prevents a new job and preserves an issued reset link\n";
     $row = $pdo->query('SELECT token_hash FROM account_password_resets')->fetchColumn();
     test_assert_same(hash('sha256', $token), $row);
     test_assert_same(false, str_contains((string) $row, $token));
@@ -209,7 +222,7 @@ try {
     echo "[PASS] A link fails at its 30-minute expiry without changing the password\n";
 
     $failed = new AccountPasswordRecovery($pdo,
-        new TransactionalEmailService('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log', static fn(): bool => false),
+        \Tests\Support\SyntheticMail::notices('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log', static fn(): bool => false),
         'https://recovery.example.invalid', true, null, $dispatch, $key);
     $priorHashes = $pdo->query("SELECT token_hash FROM account_password_resets WHERE delivery_state='sent' ORDER BY token_hash")->fetchAll(PDO::FETCH_COLUMN);
     $failed->request('owner@example.invalid');
@@ -282,7 +295,7 @@ try {
     $deliverNewerInsideOlder = false;
     $newerJob = null;
     $interleaved = null;
-    $interleavedSender = new TransactionalEmailService('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log',
+    $interleavedSender = \Tests\Support\SyntheticMail::notices('mail', 'no-reply@example.invalid', 'SiteCritter', $root . '/mail.log',
         static function (string $to, string $subject, string $body) use (&$interleavedMail, &$deliverNewerInsideOlder, &$newerJob, &$interleaved): bool {
             $interleavedMail[] = $body;
             if ($deliverNewerInsideOlder) {
@@ -345,7 +358,29 @@ try {
     $fakeSendmail = $root . '/fake-sendmail.sh';
     file_put_contents($fakeSendmail, "#!/bin/sh\n/bin/cat > " . escapeshellarg($capturedMail) . "\n");
     chmod($fakeSendmail, 0700);
+    // Keep the real CLI, configuration loader, DNS gate and native mail call.
+    // Replace only the resolver, inside this process with a local capture script.
+    $fakeDns = $root . '/fake-dns.php';
+    file_put_contents($fakeDns, <<<'PHP'
+<?php
+namespace App\Services;
+
+if (PHP_SAPI !== 'cli' || \function_exists('dns_get_record') || ini_get('sendmail_path') !== __DIR__ . '/fake-sendmail.sh') {
+    throw new \RuntimeException('Expected disabled DNS and isolated sendmail.');
+}
+
+function dns_get_record(string $name, int $type): array
+{
+    if ($type !== DNS_TXT) throw new \RuntimeException('Unexpected query type.');
+    $policy = match ($name) {
+        'example.invalid.' => 'v=spf1 ip4:192.0.2.36 -all',
+        '_dmarc.example.invalid.' => 'v=DMARC1; p=reject',
+    };
+    return [['host' => $name, 'type' => 'TXT', 'txt' => $policy]];
+}
+PHP);
     $worker = proc_open([PHP_BINARY, '-d', 'sendmail_path=' . $fakeSendmail,
+        '-d', 'disable_functions=dns_get_record', '-d', 'auto_prepend_file=' . $fakeDns,
         dirname(__DIR__, 2) . '/bin/worker.php', '--once'],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes,
         dirname(__DIR__, 2), [
@@ -357,6 +392,8 @@ try {
             'ACCOUNT_RECOVERY_KEY' => $key,
             'MAIL_FROM_ADDRESS' => 'no-reply@example.invalid',
             'MAIL_FROM_NAME' => 'SiteCritter',
+            'MAIL_OUTBOUND_DOMAIN' => 'example.invalid',
+            'MAIL_OUTBOUND_IPV4' => '192.0.2.36',
         ]);
     test_assert_true(is_resource($worker));
     fclose($pipes[0]);
