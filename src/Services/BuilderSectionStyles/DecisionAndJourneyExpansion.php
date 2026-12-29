@@ -41,17 +41,34 @@ final class DecisionAndJourneyExpansion
     display:block; flex-shrink:0; width:100%; height:auto; aspect-ratio:16/9; object-fit:cover;
 }
 
-/* A choice stays whole as the reader advances through the contained native rail. */
+/* A partially visible action can gain keyboard focus without scrolling.
+   Fit whole cards to the actual rail width, including at larger text sizes. */
 .builder-cards[data-layout="section-cards-participation-choice-rail"] .builder-entry-action {
     align-self:stretch; justify-content:center; margin-block-start:auto; text-align:center; scroll-margin-inline:2.5rem;
+}
+@media (max-width:767px) {
+    .builder-cards[data-layout="section-cards-participation-choice-rail"] :is(.builder-entry-copy,.builder-entry-action) {
+        padding-inline:min(1.25rem,4vw);
+    }
 }
 @media (min-width:768px) {
     .builder-cards[data-layout="section-cards-participation-choice-rail"] > .shell > .builder-structured-list {
         display:flex; flex-wrap:nowrap; gap:1.25rem; overflow-x:auto; overscroll-behavior-inline:contain;
-        padding:.5rem .25rem 1rem;
+        container:choice-list / inline-size; scroll-snap-type:x mandatory;
+        padding:.5rem .25rem 1rem; scroll-padding-inline:.25rem;
     }
     .builder-cards[data-layout="section-cards-participation-choice-rail"] .builder-structured-list > .builder-entry {
-        flex:0 0 min(23rem,calc(100% - 2rem)); width:min(23rem,calc(100% - 2rem));
+        flex:0 0 100%; scroll-snap-align:start;
+    }
+    @container choice-list (min-width:40rem) {
+        .builder-cards[data-layout="section-cards-participation-choice-rail"] .builder-structured-list > .builder-entry {
+            flex-basis:calc((100% - 1.25rem) / 2);
+        }
+    }
+    @container choice-list (min-width:60rem) {
+        .builder-cards[data-layout="section-cards-participation-choice-rail"] .builder-structured-list > .builder-entry {
+            flex-basis:calc((100% - 2.5rem) / 3);
+        }
     }
 }
 
