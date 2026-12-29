@@ -4,6 +4,7 @@
     <p role="alert">The saved pages exceed the six-megabyte snapshot limit. Reduce the total by at least
         <strong><?= number_format($photoReview->reduceKB) ?> KB</strong> with smaller files.</p>
     <p>A shared image counts once. Replace it everywhere it appears. Cropping alone keeps the original file size.</p>
+    <p>Open a photo and choose <strong>Make a smaller copy</strong> if available. You can reuse the copy on other pages from Media.</p>
     <div class="release-photo-grid">
         <?php foreach ($photoReview->photos as $photo):
             $places = count($photo['uses']); ?>

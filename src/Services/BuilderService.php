@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use App\Services\BuilderHeroStyles\Illustration;
 use App\Support\HtmlText;
 use DomainException;
 use PDO;
@@ -290,26 +291,10 @@ class BuilderService
      *
      * @return array<string, mixed>
      */
-    public function copyPageDraftForCustomerService(int $customerId, int $serviceId, int $sourcePageId): array
+    public function copyPageDraftForCustomerService(int $customerId, int $serviceId, int $sourcePageId, ?int $expectedRevision = null): array
     {
-        $source = $this->pageForCustomerService($customerId, $serviceId, $sourcePageId);
-        if (!array_key_exists('access_policy', $source) || $source['access_policy'] !== null) {
-            throw new RuntimeException('Members-only pages cannot be copied into a new public draft.');
-        }
-        /** @var mixed $sourcePage */
-        $sourcePage = $source['page'] ?? null;
-        /** @var mixed $editor */
-        $editor = $source['editor'] ?? null;
-        /** @var mixed $blockStack */
-        $blockStack = $source['block_stack'] ?? null;
-        if (!is_array($sourcePage) || self::previewReferenceId($sourcePage['id'] ?? null) !== $sourcePageId
-            || !is_string($sourcePage['title'] ?? null) || !is_string($sourcePage['slug'] ?? null)
-            || !is_string($sourcePage['seo_title'] ?? '') || !is_string($sourcePage['seo_description'] ?? '')
-            || !is_array($editor) || !array_key_exists('block_stack', $source)
-            || ($blockStack !== null && (!is_array($blockStack) || !array_is_list($blockStack)))) {
-            throw new RuntimeException('The saved Builder page could not be verified for copying.');
-        }
-
+        // The create context already has the authorized directory. Avoid
+        // loading a second website, revision history and paid offer editor.
         $context = $this->createPageDraftForCustomerService($customerId, $serviceId);
         /** @var mixed $website */
         $website = $context['website'] ?? null;
@@ -318,26 +303,49 @@ class BuilderService
         if (!is_array($website) || !is_array($website['pages'] ?? null) || !is_array($draft)) {
             throw new RuntimeException('The new Builder page draft could not be prepared.');
         }
+        $websiteId = self::previewReferenceId($website['id'] ?? null);
         $existingSlugs = [];
+        $revision = null;
         foreach ($website['pages'] as $page) {
             if (!is_array($page) || !is_string($page['slug'] ?? null)) {
                 throw new RuntimeException('The saved Builder page addresses could not be verified.');
             }
+            if (self::previewReferenceId($page['id'] ?? null) === $sourcePageId) {
+                $revision = self::previewReferenceId($page['current_revision_id'] ?? null);
+            }
             $existingSlugs[] = $page['slug'];
         }
+        if ($websiteId === null || $revision === null) {
+            throw new RuntimeException('Choose an available saved page on this website.');
+        }
+        // Read the actual saved revision, never the editor’s blank fallback.
+        $sourcePage = $this->fetchPage($websiteId, $sourcePageId);
+        if (($expectedRevision !== null && $revision !== $expectedRevision)
+            || self::previewReferenceId($sourcePage['current_revision_id'] ?? null) !== $revision) {
+            throw new RuntimeException('This saved page changed. Reopen Pages and check the latest version before copying.');
+        }
+        if (!is_string($sourcePage['title'] ?? null) || !is_string($sourcePage['slug'] ?? null)
+            || !is_string($sourcePage['seo_title'] ?? '') || !is_string($sourcePage['seo_description'] ?? '')) {
+            throw new RuntimeException('The saved Builder page could not be verified for copying.');
+        }
+        $schema = BuilderPageCopy::schema($sourcePage['current_content_json'] ?? null,
+            (array) ($website['assets'] ?? []), (string) $this->app->config('url'));
+        $settings = BuilderPageCopy::settings($schema, $serviceId);
         $metadata = $this->templateDraft()->draftPageMetadata(
-            ['title' => 'Copy of ' . $sourcePage['title'],
+            ['title' => mb_substr('Copy of ' . $sourcePage['title'], 0, 255, 'UTF-8'),
                 'slug' => $sourcePage['slug'],
-                'seo_title' => $sourcePage['seo_title'] ?? '',
+                // A default title follows the new name. Keep custom listings editable.
+                'seo_title' => ($sourcePage['seo_title'] ?? '') === $sourcePage['title'] ? '' : ($sourcePage['seo_title'] ?? ''),
                 'seo_description' => $sourcePage['seo_description'] ?? ''],
             $existingSlugs,
             true
         );
-        $context['page'] = array_merge($draft, $metadata, ['is_homepage' => 0]);
-        $context['editor'] = $editor;
-        $context['block_stack'] = $blockStack;
+        $context['page'] = array_merge($draft, $metadata, $settings, ['is_homepage' => 0]);
+        $context['editor'] = $this->schemaToEditorFields($schema);
+        $context['block_stack'] = BuilderBlockStack::stored($schema);
         $context['copied_page_title'] = $sourcePage['title'];
         $context['copied_page_id'] = $sourcePageId;
+        $context['copied_page_revision'] = $revision;
 
         return $context;
     }
@@ -370,7 +378,7 @@ class BuilderService
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
             $this->assertDraftAddressAvailable($pdo, $websiteId, $slug, $lock);
-            $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
+            $isHomepage = $this->draftHomepage($pdo, $websiteId, $input, $slug, $lock);
 
             if ($isHomepage === 1) {
                 $reset = $pdo->prepare(
@@ -389,7 +397,7 @@ class BuilderService
                 'website_id' => $websiteId,
                 'title' => $title,
                 'slug' => $slug,
-                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
+                'seo_title' => self::draftSearchTitle($input, $title),
                 'seo_description' => trim((string) ($input['seo_description'] ?? '')) ?: null,
                 'is_homepage' => $isHomepage,
             ]);
@@ -433,7 +441,21 @@ class BuilderService
 
     /**
      * @param array<mixed> $input
-     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string,metadata:array{title:string,slug:string,seo_title:string,seo_description:string,share_card?:string}}
+     */
+    private static function draftSearchTitle(array $input, string $title): string
+    {
+        // The current editor explicitly offers inheritance when a site title
+        // is configured. Keep the old fallback for other forms and callers.
+        $override = trim((string) ($input['seo_title'] ?? $title));
+        if (($input['seo_title_default'] ?? null) === 'site' && $override === '') {
+            return '';
+        }
+        return $override ?: $title;
+    }
+
+    /**
+     * @param array<mixed> $input
+     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string,metadata:array{title:string,slug:string,seo_title:string,seo_description:string,share_card?:string,inherits_site_title?:true}}
      */
     public function saveDraft(int $customerId, int $serviceId, int $pageId, array $input, ?int $actorUserId): array
     {
@@ -506,7 +528,7 @@ class BuilderService
                 ? $input['hide_from_navigation'] === '1'
                 : BuilderPageNavigation::hidden($current['current_content_json']);
             $revisionNumber = ((int) $current['latest_revision_number']) + 1;
-            $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
+            $isHomepage = $this->draftHomepage($pdo, $websiteId, $input, $slug, $lock, $current);
 
             if ($isHomepage === 1) {
                 $reset = $pdo->prepare(
@@ -524,7 +546,7 @@ class BuilderService
             $schema = BuilderShareCard::apply($schema, $input, $serviceId, $current['current_content_json']);
             $revisionId = $this->insertRevision($pageId, $revisionNumber, $schema);
             $metadata = ['title' => $title, 'slug' => $slug,
-                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
+                'seo_title' => self::draftSearchTitle($input, $title),
                 'seo_description' => trim((string) ($input['seo_description'] ?? ''))];
 
             $updatePage = $pdo->prepare(
@@ -562,6 +584,9 @@ class BuilderService
                 'service_id' => $serviceId,
                 'revision_id' => $revisionId,
             ]);
+            if ($metadata['seo_title'] === '') {
+                $metadata['inherits_site_title'] = true;
+            }
             // Keep the form in sync when a removed photo falls back to text or the page becomes private.
             if (isset($input['share_card']) && $input['share_card'] !== ($schema['share_card'] ?? '')) {
                 $metadata['share_card'] = BuilderShareCard::setting($schema);
@@ -761,6 +786,36 @@ class BuilderService
             . ($page === null ? '' : ' AND id = :page') . ' ORDER BY id' . $lock);
         $rows->execute(['website' => $website] + $bound);
         $rows->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * Called with the website lock held. Only the confirmed two-page switch
+     * may move an established homepage. Keep legacy incomplete sites editable.
+     * @param array<mixed> $input
+     * @param array<mixed>|null $current
+     */
+    private function draftHomepage(PDO $pdo, int $website, array $input, string $slug, string $lock, ?array $current = null): int
+    {
+        $message = 'Use “Change the saved homepage” in Builder to move the homepage and its address together.';
+        // Versioned editor saves cannot demote the root. The unversioned
+        // internal API still supports moving it in two deliberate steps.
+        if (($current['slug'] ?? null) === '/' && !empty($current['is_homepage'])
+            && (isset($input['access_revision']) || !empty($input['is_homepage']))) {
+            if ($slug !== '/') {
+                throw new BuilderPageValidationException(['slug' => $message]);
+            }
+            // The locked native checkbox is not posted.
+            return 1;
+        }
+        if (empty($input['is_homepage'])) {
+            return 0;
+        }
+        $statement = $pdo->prepare("SELECT id FROM website_pages WHERE website_id = ? AND slug = '/' AND is_homepage = 1 LIMIT 1" . $lock);
+        $statement->execute([$website]);
+        if ($statement->fetchColumn() !== false) {
+            throw new BuilderPageValidationException(['is_homepage' => $message]);
+        }
+        return 1;
     }
 
     private function assertDraftAddressAvailable(PDO $pdo, int $website, string $slug, string $lock, ?int $page = null): void
@@ -2131,10 +2186,14 @@ class BuilderService
         $profile = TemplatePreviewContent::profile((string) $template['category']);
         $title = (string) $page['title'];
         $otherPages = array_diff_key($urls, [(int) $page['id'] => true]);
-        $schema = TemplatePreviewContent::schema(
+        $starter = TemplatePreviewContent::starter($template, $urls, (int) $page['id']);
+        $schema = $starter ?? TemplatePreviewContent::schema(
             (array) ($page['content'] ?? []), $profile, $title, (bool) ($page['is_homepage'] ?? false),
             reset($otherPages) ?: ''
         );
+        if ($starter !== null) {
+            $profile['name'] = (string) $template['name'] . ' (Demo)';
+        }
         $website = ['theme_json' => json_encode([
             'accent' => BuilderSiteSettings::accentColor($template['theme']['accent'] ?? null) ?? '#0d6efd',
             'footer_text' => 'Fictional business, shown for template preview only.',
@@ -2251,8 +2310,10 @@ HTML;
             }
         }
         $demo = $sampleHome !== '';
-        $demoBody = $demo ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
-        $demoStyles = $demo ? TemplateDemoDesign::styles() : '';
+        // Unchanged installed starters already carry their own layout and artwork.
+        $skin = $demo && isset($schema['theme']['demo_variant']);
+        $demoBody = $skin ? ' class="template-demo template-demo--' . TemplateDemoDesign::variant($schema['theme']['demo_variant'] ?? null) . '"' : '';
+        $demoStyles = $skin ? TemplateDemoDesign::styles() : '';
         $fontPair = BuilderTypography::normalize($websiteTheme['font_pair']);
         $fontStyles = BuilderTypography::styles($fontPair) . BuilderTextTypography::siteCss($websiteTheme);
         $fontBody = $fontPair === 'original' ? '' : ' data-builder-typography="' . $fontPair . '"';
@@ -2558,6 +2619,9 @@ HTML;
             $headingHtml = $blockHeading === '' ? '' : '<' . $blockHeading . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</' . $blockHeading . '>';
             if ($headingHtml === '' && $subheadingHtml === '' && $bodyHtml === '' && $buttonHtml === '' && $imageHtml === '') {
                 return '';
+            }
+            if ($imageUrl === '' && is_array($section['style'] ?? null)) {
+                $imageHtml = Illustration::render($section['style']);
             }
             return <<<HTML
         <section class="hero">

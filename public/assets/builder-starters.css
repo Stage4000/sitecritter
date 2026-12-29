@@ -105,6 +105,11 @@
     background: var(--dash-surface);
     box-shadow: 0 .3rem 1rem rgb(41 26 39 / 5%);
 }
+.starter-design:target {
+    scroll-margin-block-start: 6rem;
+    outline: 3px solid var(--dash-action);
+    outline-offset: 3px;
+}
 .starter-design:has([aria-pressed="true"]) {
     border-color: var(--dash-action);
     box-shadow: 0 0 0 1px var(--dash-action);

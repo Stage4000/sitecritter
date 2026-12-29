@@ -5,6 +5,8 @@ $starterIllustration = match ($starterCategory) {
     'automotive repair' => 'auto-hero',
     'lodging and tourism' => 'stay-hero',
     'food and catering' => 'table-detail',
+    'architectural photography' => 'cover-courtyard-hero',
+    'baking classes' => 'cover-bakery-detail',
     default => null,
 };
 ?>

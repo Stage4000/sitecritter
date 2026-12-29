@@ -19,12 +19,20 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
  if(['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-site-icon.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
   return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  }
+ if (['/assets/builder-page-copy.css', '/assets/builder-page-copy.js', '/assets/builder-page-address.js'].includes(url.pathname)) {
+  return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+   body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
+ }
  if(syntheticCatalog&&url.pathname==='/assets/block-studio.js'){
   const js=readFileSync(resolve(root,'public/assets/block-studio.js'),'utf8');
   const entries=Array.from({length:1000},(_,i)=>['content','Synthetic '+String(i+1).padStart(4,'0'),'Stress example only','text',{heading:'Synthetic '+String(i+1).padStart(4,'0'),body:'Fixture only.'}]);
   return route.fulfill({contentType:'text/javascript',body:js.replace('    const catalog = presets.map','    presets.push(...'+JSON.stringify(entries)+');\n    const catalog = presets.map')});
  }
  if(/^\/assets\/(?:app\.css|panel-product\.css|block-studio\.(?:css|js)|builder-sections\.(?:css|js)|builder-draft-save\.js|builder-starter-reset\.js|media-picker\.js|sitecritter-guide-mascot\.webp|scenes\/sitecritter-(?:builder|release)-scene-v1-640\.webp|builder-demos\/(?:studio-hero|auto-detail|stay-hero|table-detail)-thumb\.webp)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
+ if (request.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-listing-editor.js'].includes(url.pathname)) {
+  return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+   body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
+ }
  if(libraryPaths.includes(url.pathname)||/^\/assets\/builder-demos\/block-layouts-[1-9]\d*\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if (request.method() === 'GET' && url.pathname === '/assets/builder-visitor-paths.css') {
      return route.fulfill({contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/builder-visitor-paths.css'))});

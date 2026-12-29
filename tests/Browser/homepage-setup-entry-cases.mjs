@@ -3,6 +3,50 @@ import {test} from 'node:test';
 import {registerBuilderOwner, publish} from './builder-starter-journey.mjs';
 
 export function homepageEntryCases({getBrowser, root, origin}) {
+    test('Full design confirmation survives a delayed welcome image and clears on return', async t => {
+        const {page, base} = await registerBuilderOwner(t, getBrowser(), root, origin, 'Berry Street',
+            {entry: 'dashboard', withoutDomain: true});
+        let release;
+        const image = new Promise(resolve => { release = resolve; });
+        const writes = [];
+        page.on('request', request => {
+            if (request.method() === 'POST') writes.push(request.url());
+        });
+        await page.route('**/scenes/sitecritter-builder-red-v2-512.webp', async route => {
+            await image;
+            await route.fallback();
+        });
+        const card = page.getByRole('article', {name: 'Seasonal Florist', exact: true});
+        const panel = card.locator('.starter-replace');
+        const confirm = panel.getByRole('checkbox', {name: /Seasonal Florist/});
+        try {
+            await page.goto(origin + base + '#builder-starters', {waitUntil: 'domcontentloaded'});
+            await panel.locator('summary').press('Enter');
+            assert.equal(await confirm.isChecked(), false);
+            await confirm.press('Space');
+            assert.equal(await confirm.isChecked(), true);
+            assert.equal(await page.evaluate(() => document.readyState), 'interactive');
+        } finally {
+            release();
+        }
+        await page.waitForLoadState('load');
+        assert.ok(await confirm.isVisible());
+        assert.ok(await confirm.isChecked());
+        assert.ok(await confirm.evaluate(el => document.activeElement === el));
+
+        await page.goto(origin + '/dashboard');
+        await page.goBack();
+        await card.waitFor();
+        assert.equal(await panel.evaluate(el => el.open), false);
+        assert.equal(await panel.locator('[name="confirm_replace"]').isChecked(), false);
+        await panel.locator('summary').press('Enter');
+        await confirm.press('Space');
+        await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+        assert.equal(await panel.evaluate(el => el.open), false);
+        assert.equal(await panel.locator('[name="confirm_replace"]').isChecked(), false);
+        assert.deepEqual(writes, []);
+    });
+
     test('Homepage setup keeps blank creation available when the guide fails at double text size', async t => {
         const {page, base} = await registerBuilderOwner(t, getBrowser(), root, origin, 'Maple',
             {entry: 'dashboard', withoutDomain: true});

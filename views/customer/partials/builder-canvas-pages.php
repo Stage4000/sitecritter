@@ -4,6 +4,7 @@ use App\View\BuilderPageVersion;
 
 $canvasPagesPath = '/services/' . (int) $service['id'] . '/builder/pages/';
 $canvasCurrentId = (int) ($page['id'] ?? 0);
+$canvasCurrentRevision = BuilderPageVersion::revision($page['current_revision_id'] ?? null);
 ?>
 <section id="visual-pages" aria-labelledby="visual-pages-heading" hidden>
     <div class="visual-layer-head">
@@ -70,6 +71,16 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
             <button type="button" data-current-page aria-current="page" title="Edit page settings">
                 <strong></strong><small></small><span>Editing</span>
             </button>
+            <?php
+            if ($sectionLibraryAllowed && $canvasCurrentId > 0 && $canvasCurrentRevision !== null
+                && (int) ($website['id'] ?? 0) > 0 && (int) ($page['website_id'] ?? 0) === (int) $website['id']
+                && BuilderPageOutline::fromPage($page)->canCopy()) {
+                $copyPageId = $canvasCurrentId;
+                $copyPageRevision = $canvasCurrentRevision;
+                $copyPageLabel = 'Copy the last saved version of this page';
+                require __DIR__ . '/builder-page-copy-link.php';
+            }
+            ?>
         </li>
         <?php foreach (($website['pages'] ?? []) as $canvasLink): ?>
             <?php
@@ -87,7 +98,7 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
                 $canvasTypes === [] => 'No visible blocks',
                 default => implode(' · ', $canvasLabels),
             };
-            $canvasPreview = $canvasRevision !== null && $canvasOutline->canCopy() && $canvasTypes !== []
+            $canvasCanPreview = $canvasRevision !== null && $canvasOutline->canPreview()
                 && (int) ($website['id'] ?? 0) > 0 && (int) ($canvasLink['website_id'] ?? 0) === (int) $website['id'];
             ?>
             <li data-page-types="<?= e(implode(' ', $canvasTypes)) ?>">
@@ -97,7 +108,7 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
                     <?php if (!empty($canvasLink['is_homepage'])): ?><span>Home</span><?php endif; ?>
                     <em><?= e($canvasSummary) ?></em>
                 </a>
-                <?php if ($canvasPreview): ?>
+                <?php if ($canvasCanPreview && $canvasTypes !== []): ?>
                     <button type="button" data-peek-page="<?= $canvasLinkId ?>" data-revision="<?= $canvasRevision ?>"
                             data-positions="<?= e(implode(',', $canvasOutline->positions)) ?>"
                             aria-label="Preview saved page <?= e((string) $canvasLink['title']) ?>" aria-haspopup="dialog" title="Preview saved page">
@@ -106,6 +117,14 @@ $canvasCurrentId = (int) ($page['id'] ?? 0);
                         </svg>
                     </button>
                 <?php endif; ?>
+                <?php
+                if ($sectionLibraryAllowed && $canvasCanPreview && $canvasOutline->canCopy()) {
+                    $copyPageId = $canvasLinkId;
+                    $copyPageRevision = $canvasRevision;
+                    $copyPageLabel = 'Copy saved draft at ' . $canvasLink['slug'];
+                    require __DIR__ . '/builder-page-copy-link.php';
+                }
+                ?>
             </li>
         <?php endforeach; ?>
     </ul>
