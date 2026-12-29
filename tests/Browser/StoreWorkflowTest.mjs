@@ -60,6 +60,7 @@ async function environment(t, width, javaScriptEnabled = true, theme = "light") 
             assert.equal(preview.status, 200);
             return route.fulfill({status: preview.status, headers: preview.headers, body: preview.body});
         }
+        if (url.pathname === '/assets/dashboard-work-queues.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/dashboard-work-queues.css', import.meta.url))});
         if (url.pathname === '/assets/dashboard-billing.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/dashboard-billing.css', import.meta.url))});
         // Serve the local thumbnails used by both the original and current dashboard starters.
         if ([
@@ -80,7 +81,7 @@ async function environment(t, width, javaScriptEnabled = true, theme = "light") 
             contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
         });
         if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js', '/assets/store-product-card.js', '/assets/store-quote-estimate.js', '/assets/store-quote-reference.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
-        assert.ok(url.pathname === '/dashboard' || /^\/services\/(10|11)(?:\/store\/[a-z0-9/-]+)?$/.test(url.pathname));
+        assert.ok(url.pathname === '/dashboard' || /^\/services\/(10|11)(?:\/store\/[a-z0-9/-]+)?$/.test(url.pathname), 'Unexpected fixture route: ' + url.pathname);
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,
             form: Object.fromEntries(new URLSearchParams(req.postData() || '')) });
         responses.push(result);

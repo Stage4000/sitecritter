@@ -91,6 +91,16 @@ return [
         $fixture->pdo->exec('DROP TABLE forum_thread_reports');
         test_assert_same(false, $fixture->queues('Studio North')['partial']);
     },
+    'unavailable review counts carry only the failed tools and never synthesize zeros' => static function (): void {
+        $fixture = new DashboardWorkQueuesFixture();
+        test_assert_same(['reports' => 1], $fixture->queues('Harbour')['sites'][0]['counts']);
+        $fixture->pdo->exec('DROP TABLE forum_thread_reports');
+        test_assert_same(['sites' => [], 'partial' => true, 'unavailable' => ['reports']], $fixture->queues('Harbour'));
+        test_assert_same(['sites' => [], 'partial' => false], $fixture->queues('No such website'));
+        $fixture->pdo->exec('DROP TABLE website_form_submissions; DROP TABLE website_articles');
+        test_assert_same(['messages'], $fixture->queues('Studio North')['unavailable']);
+        test_assert_same(['messages', 'reports', 'approvals'], $fixture->queues('Harbour')['unavailable']);
+    },
     'dashboard keeps working links and discloses incomplete counts when a workspace is unavailable' => static function (): void {
         $fixture = new DashboardWorkQueuesFixture();
         $fixture->pdo->exec('DROP TABLE forum_thread_reports');

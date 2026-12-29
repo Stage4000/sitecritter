@@ -65,17 +65,11 @@ final class MovementStudioClasses
 [data-builder-block]:is([data-layout="section-features-studio-visit-what-to-share-privacy-list"],[data-layout="section-features-movement-studio-class-transition-notes"]) .feature-list>li{display:block;line-height:1.55}
 [data-builder-block]:is([data-layout="section-content-movement-studio-first-class-room-intro"],[data-layout="section-content-movement-studio-session-change-note"]) .builder-block-copy{gap:clamp(.57rem,2.64cqi,1.75rem);border:1px solid var(--ms-line)}
 [data-builder-block]:is([data-layout="section-content-movement-studio-first-class-room-intro"],[data-layout="section-content-movement-studio-session-change-note"]) .builder-reading-after{padding:.64rem;max-width:none;border-block:4px double var(--ms-line);background:var(--ms-quiet)}
-[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy h2{border-inline-start:5px solid var(--ms-line);padding-inline-start:.56rem}
-[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row{gap:1px;padding:1px;background:var(--ms-line)}
-[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list>li:first-child{background:var(--ms-quiet);border-block-start:4px double var(--ms-line)}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.46rem}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell>.builder-block-copy{display:contents}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"] h2{margin:0;padding:.65rem;border-block:4px double var(--ms-line);background:var(--ms-book)}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell .content-copy{margin:0;padding:.72rem;border-inline-start:5px solid var(--ms-line);background:var(--ms-quiet);min-width:0;max-width:none}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell>.builder-cta-button{justify-self:stretch;justify-content:center}
-[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list>.builder-entry{border:1px solid var(--ms-line)}
-[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list>.builder-entry:first-child{background:var(--ms-quiet);border-block-start:5px double var(--ms-line)}
-[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry-image{padding:.35rem;border:1px solid var(--ms-line);background:var(--ms-book);max-height:23rem}
 [data-builder-block][data-layout="section-faq-movement-class-first-visit-prep-questions"] .builder-faq-entries>details:first-child{background:var(--ms-quiet);border-inline-start:5px solid var(--ms-line)}
 [data-builder-block][data-layout="section-pricing-movement-studio-class-access-comparison"] .builder-pricing-list>.builder-price-card{border-block-end:3px double var(--ms-line)}
 [data-builder-block][data-layout="section-pricing-movement-studio-class-access-comparison"] .builder-pricing-list>.builder-price-card:nth-child(2){border-block-start:5px double var(--ms-line)}
@@ -112,19 +106,10 @@ final class MovementStudioClasses
 [data-builder-block][data-layout="section-process-movement-studio-try-and-choose-next"] .builder-structured-list>.builder-entry:first-child{background:var(--ms-quiet);border-block-start:5px double var(--ms-line)}
 [data-builder-block][data-layout="section-process-movement-studio-try-and-choose-next"] .builder-structured-list>.builder-entry:nth-child(4){background:var(--ms-quiet);border-block-end:5px double var(--ms-line)}
 @container movement-studios (min-width:47em){
-[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy{grid-template-columns:repeat(12,minmax(0,1fr));align-items:start}
-[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy>h2{grid-area:1/1/2/6;align-self:center}
-[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/6/2/-1;max-width:42rem;justify-self:center;margin:0}
-[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-reading-before{grid-area:2/1/3/8}
-[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-reading-after{grid-area:2/8/3/-1}
-[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
-[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.62rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"] h2{grid-area:1/1}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell .content-copy{grid-area:2/1}
 [data-builder-block][data-layout="section-cta-movement-studio-class-fit-question"]>.shell>.builder-cta-button{grid-area:1/2/span 2/3;align-self:stretch;border-inline-end:5px solid var(--ms-line)}
-[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list.row{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
-[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list>.builder-entry:first-child{grid-column:1/-1;grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:center}
 [data-builder-block][data-layout="section-faq-movement-class-first-visit-prep-questions"] .builder-faq-entries.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-faq-movement-class-first-visit-prep-questions"] .builder-faq-entries>details:first-child{grid-column:1/-1}
 [data-builder-block][data-layout="section-pricing-movement-studio-class-access-comparison"] .builder-pricing-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr);align-items:end}
@@ -172,6 +157,54 @@ final class MovementStudioClasses
 [data-builder-block][data-layout="section-process-movement-studio-try-and-choose-next"] .builder-structured-list>.builder-entry:first-child{grid-area:1/1/span 2/2;align-content:center}
 [data-builder-block][data-layout="section-process-movement-studio-try-and-choose-next"] .builder-structured-list>.builder-entry:nth-child(4){grid-column:1/-1}
 [data-builder-block][data-layout="section-process-movement-studio-try-and-choose-next"] .builder-structured-list>.builder-entry:nth-child(4) .builder-entry-copy{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:baseline}
+}
+/* First visit. Three movement studies pair the class choices with the curved studio photograph. */
+[data-builder-block]:is([data-layout="section-cards-movement-studio-first-visit-route-cards"],[data-layout="section-content-movement-studio-first-class-room-intro"],[data-layout="section-facts-beginner-studio-class-arrival-keys"]){--studio-blue:#203c75;--studio-sand:#f7d5a8;--ms-ink:#162e56;--ms-bg:#fffdf8;--ms-book:#fff;--ms-quiet:#f7ecdc}
+[data-builder-block]:is([data-layout="section-cards-movement-studio-first-visit-route-cards"],[data-layout="section-content-movement-studio-first-class-room-intro"],[data-layout="section-facts-beginner-studio-class-arrival-keys"])[data-tone="tint"]{--ms-ink:#162e56;--ms-bg:#eef3fc;--ms-book:#fff;--ms-quiet:#dbe7fc}
+[data-builder-block]:is([data-layout="section-cards-movement-studio-first-visit-route-cards"],[data-layout="section-content-movement-studio-first-class-room-intro"],[data-layout="section-facts-beginner-studio-class-arrival-keys"])[data-tone="dark"]{--ms-bg:#112952;--ms-ink:#f9f7f1;--ms-book:#203b69;--ms-quiet:#2d4977}
+[data-builder-block]:is([data-layout="section-cards-movement-studio-first-visit-route-cards"],[data-layout="section-content-movement-studio-first-class-room-intro"],[data-layout="section-facts-beginner-studio-class-arrival-keys"]) h2{font-size:var(--sc-text-heading-size,clamp(2.1rem,5.15cqi,3.7rem));font-weight:600;line-height:1.06;text-wrap:balance}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list.row{gap:clamp(.9rem,2cqi,1.4rem)}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list>.builder-entry{grid-template-columns:minmax(0,1fr);align-content:start;gap:clamp(1.1rem,2.5cqi,1.75rem);padding:clamp(1.3rem,3.6cqi,2.5rem);border:0;border-radius:1.35rem}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list>.builder-entry:first-child{background:var(--studio-blue);color:#fffdf7}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry-copy{gap:.85rem}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry-copy h3{font-size:var(--sc-text-subheading-size,clamp(1.5rem,3cqi,2.15rem));line-height:1.15;letter-spacing:-.035em;font-weight:600}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry-copy .content-copy{max-width:48ch;line-height:1.63;text-wrap:pretty}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry-image{max-height:23rem;border-radius:.8rem}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry:not(:has(.builder-entry-image))::before{content:"";display:block;inline-size:clamp(4rem,7.5cqi,5rem);max-inline-size:100%;aspect-ratio:1.7;background:radial-gradient(circle at 50% 100%,currentColor 21%,transparent 22% 30%,currentColor 31% 36%,transparent 37% 45%,currentColor 46% 51%,transparent 52%)}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry:nth-child(3n+2)::before{background:radial-gradient(circle at 69% 27%,currentColor 15%,transparent 16%),radial-gradient(ellipse at 0 100%,var(--studio-sand) 46%,transparent 47%),radial-gradient(ellipse at 85% 103%,#91b4f0 37%,transparent 38%);border-radius:0 0 .25rem .25rem}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry:nth-child(3n)::before{background:radial-gradient(ellipse at 30% 0,#91b4f0 39%,transparent 40%),radial-gradient(ellipse at 70% 100%,currentColor 39%,transparent 40%)}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list>.builder-entry:first-child::before{color:var(--studio-sand);inline-size:clamp(6rem,13cqi,9rem)}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry:first-child a.builder-entry-action{background:#fff;color:#152c51;border-color:#fff}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry:first-child a:focus-visible{outline-color:#fff}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy{padding:0;gap:clamp(1.2rem,2.9cqi,2rem);background:none;border:0}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy>.hero-image{box-shadow:none}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-row:2;border:0;padding:0;background:none}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy>.hero-image img{box-shadow:none;display:block;width:100%;height:auto;border-radius:clamp(3rem,12cqi,9rem) .85rem .85rem .85rem}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy .builder-reading-before{grid-row:3;max-width:56ch}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy .builder-reading-after{grid-row:4;background:none;padding:1.2rem 0 0;border:0;border-block-start:1px solid var(--ms-line);max-width:56ch}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy :is(.builder-reading-before,.builder-reading-after)>p{line-height:1.65;margin:0;text-wrap:pretty}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row{gap:0}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row>li{background:none;padding:clamp(1.35rem,3.1cqi,2.3rem) 0;border-block-start:1px solid color-mix(in srgb,currentColor 32%,transparent)}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row>li strong{font-size:var(--sc-text-subheading-size,clamp(2rem,5.65cqi,4rem));font-weight:500;line-height:1.06;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"][data-tone="dark"] .builder-fact-list.row>li strong{color:var(--studio-sand)}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row>li span{line-height:1.5;max-width:34ch;text-wrap:pretty}
+@container movement-studios (min-width:47em){
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list>.builder-entry:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,4fr);align-items:center}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-structured-list>.builder-entry:is(:first-child,:last-child:nth-child(even)):has(.builder-entry-image){grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry:first-child:not(:has(.builder-entry-image)) .builder-entry-copy{grid-template-columns:minmax(0,3fr) minmax(0,5fr);align-items:center;gap:1.1rem}
+[data-builder-block][data-layout="section-cards-movement-studio-first-visit-route-cards"] .builder-entry:first-child .builder-entry-copy .builder-entry-action{grid-column:1/-1}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy:has(.hero-image){grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:clamp(2rem,5cqi,4rem);align-content:center}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy:has(.hero-image)>h2{grid-area:1/2;align-self:end}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy:has(.hero-image)>.hero-image{grid-area:1/1/4/2;align-self:center;width:100%;margin:0}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy:has(.hero-image)>.content-copy{grid-area:2/2/4/3}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy:has(.hero-image) .builder-reading-before{grid-area:2/2}
+[data-builder-block][data-layout="section-content-movement-studio-first-class-room-intro"] .builder-block-copy:has(.hero-image) .builder-reading-after{grid-area:3/2}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row>li:nth-child(even){padding-inline-end:clamp(1rem,3.6cqi,3rem)}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr) minmax(0,1fr);align-items:center;padding-inline-end:0}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row>li:is(:first-child,:last-child:nth-child(even)) strong{margin:0;padding-inline-end:1rem}
+[data-builder-block][data-layout="section-facts-beginner-studio-class-arrival-keys"] .builder-fact-list.row>li:first-child::after{content:"";justify-self:end;inline-size:min(80%,7.5rem);aspect-ratio:2;background:radial-gradient(circle at 50% 100%,currentColor 20%,transparent 21% 28%,currentColor 29% 33%,transparent 34% 41%,currentColor 42% 46%,transparent 47% 54%,currentColor 55% 59%,transparent 60%);opacity:.76}
 }
 CSS;
     }

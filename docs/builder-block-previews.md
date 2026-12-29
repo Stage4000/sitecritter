@@ -2,6 +2,33 @@
 
 The gallery uses bundled samples. A preview is not a new catalog entry. Favorites, history, page content, publication and the catalog count still use the original block.
 
+## Find content tools
+
+In the visual editor, search **Add block** for **blog**, **inbox**, **store**,
+**forum** or **paid access**. With no other filters selected, available tools
+open in a separate tab, keeping your design in place. The down arrow still
+selects a matching block first. If there are no blocks, it moves to the tool.
+Opening a tool does not add a section, save a draft or publish anything.
+
+## Browse full-size samples
+
+Open **Add block** and narrow the results by search, category, industry or goal.
+Choose **Preview** (the eye). Use the previous and next buttons or the left
+and right arrow keys to browse matching samples across result pages. The
+counter includes only designs with a full preview. **Phone width** stays on
+when moving between designs on a wide screen. On small screens, use
+**Layout details** for the description of the current block.
+
+The star updates Favorites. While browsing Favorites, removing a design
+shows the next available one or returns to the empty list. Close the preview
+to return to the last design you viewed. **Add to draft** inserts it at
+the chosen position. In **Select multiple** mode, the action instead adds
+or removes a choice from the group. In the visual editor you can also open
+**Try on page** from an eligible sample before inserting it.
+
+If a sample fails to load, use **Retry preview** or browse another design.
+Browsing never saves a page or changes its content.
+
 ## Compare blocks on your page
 
 In the visual editor, open **Add block**. The eye opens the sample on its own. **Try on page** shows a compatible design with the current draft, including unsaved edits. Use **Position** to see it at the beginning or after any block. On a small screen, **Browse** switches between the results and the preview.

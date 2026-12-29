@@ -131,6 +131,12 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     position: relative;
     margin: 0;
 }
+.directory-lens label:focus-within {
+    outline: 3px solid var(--dash-action);
+    outline-offset: 3px;
+    border-radius: .65rem;
+}
+.directory-lens label { overflow: hidden; max-width: 25rem; }
 .directory-lens label svg { position: absolute; left: .8rem; pointer-events: none; color: var(--dash-muted); }
 .directory-lens select {
     min-width: 0;
@@ -146,6 +152,48 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     padding: .35rem .65rem .35rem 2.45rem;
     min-height: 44px;
 }
+.directory-lens .section-find-toggle[aria-expanded=true] {
+    color: var(--dash-action);
+    border-color: currentColor;
+}
+#section-find {
+    margin-block-end: .55rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem;
+    min-width: 0;
+}
+#section-find input {
+    flex: 1 1 10rem;
+    min-width: 0;
+    max-width: 100%;
+    padding: .45rem .65rem;
+    min-height: 44px;
+    font: inherit;
+    color: var(--dash-ink);
+    background: var(--dash-surface);
+    border: 1px solid var(--dash-edge);
+    border-radius: .65rem;
+}
+#section-find span {
+    color: var(--dash-muted);
+    margin-inline: auto .25rem;
+    overflow-wrap: anywhere;
+}
+.directory-lens [data-section-edit] {
+    gap: .35rem;
+    padding: .35rem .75rem;
+    border-radius: .65rem;
+    background: var(--dash-action);
+    color: var(--dash-on-action, white);
+    text-decoration: none;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.directory-lens [data-section-edit]:hover { text-decoration: underline; }
+.directory-lens [data-section-edit] svg { flex: none; }
+.directory-stage[data-pick] > div { cursor: pointer; }
 .directory-lens [data-preview-width] { color: var(--dash-muted); font-size: .85rem; }
 .directory-lens [role=group] {
     display: flex;
@@ -155,7 +203,8 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     align-items: center;
     gap: .2rem;
 }
-.directory-lens button {
+.directory-lens button,
+#section-find button {
     min-width: 44px;
     color: var(--dash-ink);
     border: 1px solid transparent;
@@ -164,7 +213,8 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     padding: .3rem;
 }
 .directory-lens [data-zoom=actual] { min-width: 4.2rem; }
-.directory-lens button:is([aria-pressed=true], :hover:not([aria-disabled=true])) {
+.directory-lens button:is([aria-pressed=true], :hover:not([aria-disabled=true])),
+#section-find button:enabled:hover {
     color: var(--dash-action);
     border-color: currentColor;
 }
@@ -173,11 +223,15 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     dialog.directory-dialog { width: 100vw; height: 100dvh; border-radius: 0; padding: .65rem; }
     .directory-dialog .directory-preview-bar { margin-bottom: .45rem; }
     .directory-dialog .directory-lens { gap: .35rem; padding-block: .35rem; }
-    .directory-lens select { max-width: none; }
+    .directory-lens :is(label, select) { max-width: none; }
     .directory-lens label { flex-basis: 100%; }
+    .directory-lens:has([data-section-edit]:not([hidden])) label { flex-basis: 7.5rem; }
+    #section-find input { flex-basis: 100%; }
+    .directory-lens [data-section-edit] { flex: 1 0 auto; }
     dialog.directory-dialog footer { margin-top: .5rem; }
 }
 @media (forced-colors: active) {
     .directory-highlight { outline: 4px solid Highlight; outline-offset: -4px; }
     .directory-lens [aria-pressed=true] { border-color: Highlight; }
+    .directory-lens [data-section-edit] { border: 1px solid LinkText; }
 }

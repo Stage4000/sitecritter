@@ -1,7 +1,7 @@
 import {previewFrame} from './builder-canvas-preview.js?v=6';
 import {websiteBlocks} from './builder-website-blocks.js?v=2';
 import {websiteDevices} from './builder-website-devices.js?v=device-focus-5';
-import {websiteSnapshot} from './builder-website-document.js?v=2';
+import {websiteSnapshot} from './builder-website-document.js?v=gallery-3';
 
 // The editor pins a saved revision. The release gallery and its full-screen
 // reader each recheck the exact candidate, including when a page is reopened.
@@ -203,7 +203,13 @@ export function openWebsitePreview(options) {
             else note.textContent = 'This destination is outside the preview.';
         }
         doc.addEventListener('click', follow);
+        if (doc.querySelector('main .gallery-grid button.gallery-zoom:not([inert])')) {
+            import('./builder-gallery-view.js?v=1').then(({connectGalleryViews}) => {
+                if (doc.defaultView) connectGalleryViews(doc);
+            }).catch(() => { note.textContent = 'Open a photo individually. Previous and next controls could not load.'; });
+        }
         doc.addEventListener('keydown', event => {
+            if (doc.querySelector('.gallery-reader[open]') || doc.activeElement?.closest('[data-gallery-view]')) return;
             if (event.key === 'Enter') follow(event);
             shortcuts(event);
         });

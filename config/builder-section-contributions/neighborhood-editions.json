@@ -133,9 +133,9 @@
       "id": "section-faq-pickup-options-bank-book",
       "name": "Pickup options bank-book spread",
       "industry": "Community collection desks",
-      "description": "Two stitched question sheets share one narrow center binding. Each question opens its own complete answer rather than sharing a fixed answer region.",
+      "description": "Two columns of pickup questions share a stitched center line. Open any row to read the answer. On smaller screens the questions form a single list.",
       "task": "Before collecting a reserved item",
-      "hierarchy": "Two stitched question sheets share one narrow center binding. Each question opens its own complete answer rather than sharing a fixed answer region.",
+      "hierarchy": "Two columns of pickup questions share a stitched center line. Open any row to read the answer. On smaller screens the questions form a single list.",
       "preview_rows": [
         [
           6,

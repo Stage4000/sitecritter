@@ -527,7 +527,10 @@ class BuilderController
                 $pageId,
                 is_string($state) ? $state : 'visitor',
                 in_array('customer', $roles, true),
-                $revision
+                $revision,
+                includeEditPositions: $embedded && $revision !== null && $state === 'visitor'
+                    && ($ownerPreview || $request->input('preview_from') === 'websites')
+                    && SiteConnectionController::canOfferWorkspace($user)
             );
         } catch (RuntimeException) {
             return $font === null
