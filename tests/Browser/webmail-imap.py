@@ -9,6 +9,16 @@ import sys
 reader = runpy.run_path(str(Path(__file__).resolve().parents[2] / "bin/webmail-read.py"))
 
 
+def headers(number):
+    return {
+        "FROM": "Nora Álvarez <nora@example.invalid>" if number == 28 else "Studio <studio@example.invalid>",
+        "SUBJECT": {
+            28: "Courtyard photos · Final selection", 27: "Your winter catalog",
+            26: "Order confirmation", 25: "Portfolio files", 24: "W" * 210,
+        }.get(number, "Edition " + str(number)),
+    }
+
+
 class SyntheticInbox:
     def select(self, folder, readonly):
         assert folder == "INBOX" and readonly
@@ -18,9 +28,19 @@ class SyntheticInbox:
         assert key == "UIDVALIDITY"
         return key, [b"1903"]
 
-    def uid(self, action, key, query):
+    def uid(self, action, key, query, *criteria):
         if action == "SEARCH":
-            assert key is None and query.startswith("UNDELETED")
+            term = ""
+            if criteria:
+                assert (key, query) == ("CHARSET", "UTF-8")
+                query, field = criteria
+                assert field in ("FROM", "SUBJECT")
+                term = self.literal.decode("utf-8").casefold()
+                if term == "not supported" and field == "SUBJECT":
+                    return "NO", []
+            else:
+                assert key is None
+            assert query.startswith("UNDELETED")
             ids = list(range(1, 29))
             if "FLAGGED" in query:
                 ids = [27]
@@ -28,6 +48,8 @@ class SyntheticInbox:
                 ids = [26, 28]
             if " UID 1:" in query:
                 ids = [number for number in ids if number <= int(query.split(":")[-1])]
+            if term:
+                ids = [number for number in ids if term in headers(number)[field].casefold()]
             return "OK", [" ".join(map(str, reversed(ids))).encode()]
         assert action == "FETCH" and "BODY.PEEK[" in query
         body = "BODY.PEEK[]" in query
@@ -39,16 +61,13 @@ class SyntheticInbox:
                 continue
             mail = EmailMessage(policy=SMTP)
             mail["Date"] = "Wed, 16 Dec 2026 08:20:00 -0800"
-            mail["From"] = "Nora Álvarez <nora@example.invalid>" if number == 28 else "Studio <studio@example.invalid>"
+            mail["From"] = headers(number)["FROM"]
             mail["Message-ID"] = f"<note.{number}@example.invalid>"
             if number == 27:
                 mail["Reply-To"] = "Bookings <visits@example.invalid>"
             if number == 26:
                 mail["Reply-To"] = "one@example.invalid, two@example.invalid"
-            mail["Subject"] = {
-                28: "Courtyard photos · Final selection", 27: "Your winter catalog",
-                26: "Order confirmation", 25: "Portfolio files", 24: "W" * 210,
-            }.get(number, "Edition " + str(number))
+            mail["Subject"] = headers(number)["SUBJECT"]
             if number == 27:
                 mail.set_content('<html><head><style>PRIVATE STYLE</style></head><body><h2>A new collection</h2>'
                                  '<img src="https://outside.invalid/beacon"><script>PRIVATE SCRIPT</script>'

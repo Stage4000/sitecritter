@@ -38,6 +38,14 @@ try {
         if ($control === 'mixed') $pdo->exec('INSERT INTO user_roles VALUES(1,2)');
         if ($control === 'switch') $_SESSION['customer_support_session'] = ['support_mode' => 'admin_switch'];
         if ($control === 'preview') $_SESSION['admin_customer_preview'] = ['customer_id' => 1];
+        if ($control === 'parent') $pdo->exec("UPDATE services SET status='suspended' WHERE id=10");
+        if ($control === 'restored') $pdo->exec("UPDATE services SET status='active' WHERE id=10");
+        if ($control === 'lookup-outage') $pdo->exec('ALTER TABLE mailboxes DROP COLUMN native_session_generation');
+        if ($control === 'domain') $pdo->exec("UPDATE domains SET status='pending' WHERE id=30");
+        if ($control === 'detached') $pdo->exec("UPDATE mailboxes SET mailbox_path='' WHERE id=31");
+        if ($control === 'generation') $pdo->exec('UPDATE mailboxes SET native_session_generation=0 WHERE id=31');
+        if ($control === 'owner') $pdo->exec('UPDATE domains SET customer_id=2 WHERE id=30');
+        if ($control === 'mismatch') $pdo->exec("UPDATE mailboxes SET local_part='gallery' WHERE id=31");
         if ($control === 'rotate') {
             // A password rotation between the authenticated read and the final identity check.
             $generation = 0;

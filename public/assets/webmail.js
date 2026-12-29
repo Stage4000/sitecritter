@@ -4,6 +4,12 @@ const password = $('#mail-password');
 const list = $('#letters');
 const workspace = $('#workspace');
 const query = $('#query');
+const searchAll = $('#search-all');
+const searchFields = $('#search-fields');
+const searchSender = $('#search-sender');
+const searchField = () => searchFields.querySelector(':checked').value;
+const initialSearch = {term: '', field: 'both'};
+const currentSearch = $('#active-search');
 const composer = $('dialog');
 const status = $('#messages .notice');
 const reading = $('#reading');
@@ -20,6 +26,7 @@ let view = 'inbox';
 let validity = 0;
 let pages = [0];
 let older = 0;
+let search = initialSearch;
 
 function notice(node, message = '', error = false) {
     node.textContent = message;
@@ -42,7 +49,8 @@ function clearLetter() {
     $('#attachments ul').replaceChildren();
     $('#attachments').open = false;
     notice($('article .notice'));
-    $('#reply').onclick = null;
+    $('#reply').onclick = searchSender.onclick = null;
+    searchSender.hidden = true;
     $('#sequence').textContent = $('#reply-note').textContent = '';
 }
 
@@ -71,7 +79,13 @@ function resetDraft() {
 function lock(message = '', error = false) {
     clearTimeout(timeout);
     expires = 0;
-    secret = password.value = query.value = '';
+    secret = password.value = '';
+    search = initialSearch;
+    resetFilter();
+    currentSearch.hidden = searchFields.hidden = searchAll.hidden = true;
+    $('#match-field').textContent = '';
+    currentSearch.querySelector('bdi').textContent = '';
+    currentSearch.removeAttribute('title');
     resetDraft();
     back(false);
     validity = older = 0;
@@ -113,6 +127,7 @@ const problems = {
     limited: 'Too many requests. Wait before opening this mailbox again.',
     changed: 'The inbox changed. Refresh messages to see the latest list.',
     large: 'This message is too large to display here. Open it in your email app.',
+    search_unavailable: 'Your mail server could not search all pages. You can still filter the current page.',
     offline: 'Mail is temporarily unavailable. Try again later.',
 };
 
@@ -123,7 +138,7 @@ async function read(params, output, complete) {
     pending = controller;
     mail.setAttribute('aria-busy', 'true');
     $('#open-mail').disabled = true;
-    notice(output, params.uid ? 'Opening message…' : 'Checking inbox…');
+    notice(output, params.uid ? 'Opening message…' : params.search ? 'Searching all pages…' : 'Checking inbox…');
     const limit = setTimeout(() => controller.abort(), 15000);
     try {
         const response = await fetch(location.pathname, {
@@ -205,6 +220,18 @@ function showMessage(item, button) {
             : 'Use your email app to check the reply addresses for this message.';
         $('#reply').hidden = !message.reply;
         $('#reply').onclick = () => write(message);
+        const address = message.from;
+        if (address && address.length <= query.maxLength && address.includes('@')) {
+            searchSender.hidden = false;
+            searchSender.onclick = () => {
+                query.value = address;
+                searchFields.querySelector('[value=sender]').checked = true;
+                back(false);
+                render();
+                query.focus();
+                loadPage('inbox', [0], {focus: true, filter: {field: 'sender', term: address}});
+            };
+        }
         $('#message').hidden = false;
         if (document.activeElement === $('#close-letter')) $('#message h2').focus();
     });
@@ -235,37 +262,58 @@ function messageRow(item) {
     return li;
 }
 
+function resetFilter() {
+    query.value = '';
+    searchFields.querySelector('[value=both]').checked = true;
+}
+
 function render() {
     const term = query.value.trim().normalize().toLowerCase();
-    const visible = items.filter(item => [item.name, item.from, item.subject].some(
-        text => text.normalize().toLowerCase().includes(term)));
+    const field = searchField();
+    const matches = text => text.normalize().toLowerCase().includes(term);
+    const visible = items.filter(item => (field !== 'subject' && (matches(item.name) || matches(item.from)))
+        || (field !== 'sender' && matches(item.subject)));
     list.replaceChildren(...visible.map(messageRow));
     $('.rows').scrollTop = 0;
     $('#empty').hidden = !!visible.length;
-    $('#empty h2').textContent = term ? 'No matches on this page' : view === 'inbox' ? 'Your inbox is empty' : 'No ' + view + ' messages';
-    $('#empty p').textContent = term ? 'Try another name or subject, or check a different page.' : 'Refresh to check again.';
+    const name = $('#view-label').textContent;
+    searchFields.hidden = searchAll.hidden = !term;
+    searchAll.querySelector('span').textContent = 'Search all pages in ' + name;
+    currentSearch.hidden = !search.term;
+    $('#match-field').textContent = {sender: 'Sender', subject: 'Subject', both: 'Matching'}[search.field];
+    currentSearch.querySelector('bdi').textContent = search.term;
+    currentSearch.title = search.term;
+    $('#empty h2').textContent = term ? 'No matches on this page' : search.term ? 'No matches in ' + name
+        : view === 'inbox' ? 'Your inbox is empty' : 'No ' + view + ' messages';
+    $('#empty p').textContent = term ? 'Search all pages or try another name or subject.'
+        : search.term ? 'Try a different name or subject, or clear the mailbox search.' : 'Refresh to check again.';
     $('#clear').hidden = !term;
     $('#newer').disabled = pages.length === 1;
     $('#older').disabled = !older;
     $('.pager span').textContent = 'Page ' + pages.length;
-    notice(status, term ? visible.length + ' of ' + items.length + ' on this page' : '');
+    notice(status, term ? visible.length + ' of ' + items.length + ' on this page'
+        : search.term ? items.length + (items.length === 1 ? ' match' : ' matches') + ' on page ' + pages.length : '');
 }
 
-function loadPage(nextView, nextPages, focus = false) {
+// Typing only filters downloaded headers. The explicit search action
+// starts a new server query. Keep the last confirmed view on failure.
+function loadPage(nextView, nextPages, {focus = false, paging = false, filter = search} = {}) {
     back(false);
-    const current = nextPages.length > 1 ? validity : 0;
+    // Check the same mailbox identity in both directions, even back to page 1.
+    const current = paging ? validity : 0;
     const output = workspace.hidden ? $('#unlock .notice') : status;
-    read({view: nextView, before: nextPages.at(-1), validity: current}, output, data => {
+    read({view: nextView, before: nextPages.at(-1), validity: current, search: filter.term, field: filter.field}, output, data => {
         if (!Array.isArray(data.items) || !Number.isSafeInteger(data.validity) || data.validity < 1) throw Error('Missing inbox');
-        if (nextView !== view) query.value = '';
+        if (nextView !== view || filter !== search) resetFilter();
+        search = filter;
         view = nextView;
         pages = nextPages;
         items = data.items;
         validity = data.validity;
         older = data.older;
-        for (const filter of filters) {
-            filter.setAttribute('aria-pressed', String(filter.dataset.view === view));
-            if (filter.dataset.view === view) $('#view-label').textContent = filter.textContent;
+        for (const button of filters) {
+            button.setAttribute('aria-pressed', String(button.dataset.view === view));
+            if (button.dataset.view === view) $('#view-label').textContent = button.textContent;
         }
         render();
         $('#unlock').hidden = true;
@@ -282,7 +330,7 @@ function openMailbox() {
     secret = password.value;
     password.value = '';
     renew();
-    loadPage('inbox', [0], true);
+    loadPage('inbox', [0], {focus: true});
 }
 
 $('#mail-fallback').hidden = true;
@@ -296,13 +344,55 @@ $('#next-letter').addEventListener('click', () => selected?.parentElement.nextEl
 $('#close-letter').addEventListener('click', () => back());
 filters.forEach(filter => filter.addEventListener('click', () => loadPage(filter.dataset.view, [0])));
 $('#reload').addEventListener('click', () => loadPage(view, [0]));
-$('#older').addEventListener('click', () => loadPage(view, [...pages, older], true));
-$('#newer').addEventListener('click', () => loadPage(view, pages.slice(0, -1), true));
-query.addEventListener('input', () => { back(false); render(); });
-$('#clear').addEventListener('click', () => {
-    query.value = '';
+$('#older').addEventListener('click', () => loadPage(view, [...pages, older], {focus: true, paging: true}));
+$('#newer').addEventListener('click', () => loadPage(view, pages.slice(0, -1), {focus: true, paging: true}));
+function updateFilter() {
+    back(false);
+    if (!query.value.trim()) searchFields.querySelector('[value=both]').checked = true;
     render();
+}
+
+query.addEventListener('input', updateFilter);
+searchFields.addEventListener('change', updateFilter);
+function searchMailbox() {
+    const term = query.value.trim();
+    if (term && !expired()) loadPage(view, [0], {focus: true, filter: {term, field: searchField()}});
+}
+
+query.addEventListener('keydown', event => {
+    if (event.isComposing || event.repeat) return;
+    if (event.key === 'Enter' && query.value.trim()) {
+        event.preventDefault();
+        searchMailbox();
+    } else if (event.key === 'ArrowDown' && !pending && list.firstElementChild) {
+        event.preventDefault();
+        list.firstElementChild.firstElementChild.focus();
+    } else if (event.key === 'Escape' && query.value) {
+        event.preventDefault();
+        clearFilter();
+    } else if (event.key === 'Escape' && search.term) {
+        event.preventDefault();
+        loadPage(view, [0], {focus: true, filter: initialSearch});
+    }
+});
+searchAll.addEventListener('click', searchMailbox);
+$('#end-search').addEventListener('click', () => loadPage(view, [0], {focus: true, filter: initialSearch}));
+function clearFilter() {
+    resetFilter();
+    updateFilter();
     query.focus();
+}
+$('#clear').addEventListener('click', clearFilter);
+list.addEventListener('keydown', event => {
+    if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const row = event.target.closest('li');
+    if (!row) return;
+    const next = {ArrowDown: row.nextElementSibling, ArrowUp: row.previousElementSibling,
+        Home: list.firstElementChild, End: list.lastElementChild}[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    if (next) next.firstElementChild.focus();
+    else if (event.key === 'ArrowUp') query.focus();
 });
 document.addEventListener('keydown', event => {
     if (composer.open || workspace.hidden || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -310,6 +400,7 @@ document.addEventListener('keydown', event => {
     if (event.key === '/' && event.target !== query) {
         event.preventDefault();
         back(false);
+        render();
         query.focus();
     }
 });
