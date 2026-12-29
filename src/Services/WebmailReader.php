@@ -11,7 +11,10 @@ final readonly class WebmailReader
 {
     public function __construct(private string $helper = __DIR__ . '/../../bin/webmail-read.py') {}
 
-    /** @return array<string,mixed> */
+    /**
+     * @param array{term:string,field:'both'|'sender'|'subject'} $search
+     * @return array<string,mixed>
+     */
     public function read(
         WebmailAccess $access,
         #[\SensitiveParameter] string $password,
@@ -19,10 +22,12 @@ final readonly class WebmailReader
         int $before,
         int $uid,
         int $validity,
+        #[\SensitiveParameter] array $search,
     ): array {
         $input = json_encode([
             'host' => $access->host, 'address' => $access->address, 'password' => $password,
             'view' => $view, 'before' => $before, 'uid' => $uid, 'validity' => $validity,
+            'search' => $search['term'], 'field' => $search['field'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (strlen($input) > 4096 || !function_exists('proc_open')) {
             throw new RuntimeException('Mailbox reader unavailable.');

@@ -63,15 +63,28 @@ final readonly class WebmailController
             || !CsrfToken::verifyInput($request->bodyInput('_csrf'))) {
             return self::result('expired', 403);
         }
-        $password = $request->bodyInput('password');
-        $view = $request->bodyInput('view');
+        $password = self::text($request->bodyInput('password'));
+        $view = self::text($request->bodyInput('view'));
+        $search = self::text($request->bodyInput('search') ?? '');
+        $field = self::text($request->bodyInput('field') ?? 'both');
         $before = self::number($request->bodyInput('before'));
         $uid = self::number($request->bodyInput('uid'));
         $validity = self::number($request->bodyInput('validity'));
-        if (!is_string($password) || $password === '' || strlen($password) > 1024 || preg_match('/[\x00-\x1f\x7f]/', $password)
-            || !is_string($view) || !in_array($view, ['inbox', 'unread', 'starred'], true)
-            || $uid === null || $before === null || $validity === null || ($uid > 0 && $before > 0)
+        if ($password === null || $password === '' || strlen($password) > 1024
+            || preg_match('/[\x00-\x1f\x7f]/', $password) !== 0) {
+            return self::result('invalid', 400);
+        }
+        if (!in_array($view, ['inbox', 'unread', 'starred'], true)
+            || !in_array($field, ['both', 'sender', 'subject'], true)) {
+            return self::result('invalid', 400);
+        }
+        if ($uid === null || $before === null || $validity === null || ($uid > 0 && $before > 0)
             || (($uid > 0 || $before > 0) && $validity === 0)) {
+            return self::result('invalid', 400);
+        }
+        if ($search === null || ($search === '' && $field !== 'both') || strlen($search) > 400
+            || mb_strlen($search, 'UTF-8') > 100 || preg_match('/[\p{Cc}\x{202a}-\x{202e}\x{2066}-\x{2069}]/u', $search) !== 0
+            || ($search !== '' && ($uid !== 0 || preg_match('/\S/u', $search) !== 1))) {
             return self::result('invalid', 400);
         }
 
@@ -90,11 +103,14 @@ final readonly class WebmailController
                 return self::result('locked', 401);
             }
             $limit->clear('webmail-login', $scope);
-            $reply = $this->reader->read($access, $password, $view, $before, $uid, $validity);
+            $reply = $this->reader->read($access, $password, $view, $before, $uid, $validity, [
+                'term' => trim($search), 'field' => $field,
+            ]);
             // Account removal, hold, password rotation or reassignment can race a slow read.
             if ($access != $this->access($request)) return self::result('expired', 403);
             return match ($reply['state']) {
                 'ok' => self::result('ok', 200, array_intersect_key($reply, array_flip(['items', 'message', 'older', 'validity']))),
+                'search_unavailable' => self::result('search_unavailable', 422),
                 'changed' => self::result('changed', 409),
                 'large' => self::result('large', 413),
                 default => self::result('offline', 503),
@@ -102,6 +118,11 @@ final readonly class WebmailController
         } catch (Throwable) {
             return self::result('offline', 503);
         }
+    }
+
+    private static function text(#[\SensitiveParameter] mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
     }
 
     private static function number(mixed $value): ?int

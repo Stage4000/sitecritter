@@ -11,8 +11,8 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=1">
-    <script type="module" src="/assets/webmail.js?v=1"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=inbox-search-2">
+    <script type="module" src="/assets/webmail.js?v=inbox-search-2"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -63,10 +63,32 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
                 <h1 id="view-label" tabindex="-1">Inbox</h1>
                 <button id="reload" aria-label="Refresh messages" title="Refresh"><svg aria-hidden="true"><use href="#refresh"/></svg></button>
             </div>
-            <label class="search">
+            <div class="search">
                 <svg aria-hidden="true"><use href="#search"/></svg>
-                <input id="query" type="search" aria-label="Search this page by sender or subject" placeholder="Search page" maxlength="100" autocomplete="off" spellcheck="false">
-            </label>
+                <input id="query" type="search" aria-label="Search this page by sender or subject" aria-describedby="search-help"
+                    placeholder="Sender or subject" maxlength="100" enterkeyhint="search" autocomplete="off" spellcheck="false">
+                <button type="button" id="clear" aria-label="Clear page filter" title="Clear page filter" hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
+                </button>
+            </div>
+            <p id="search-help" class="mail-hint">Typing filters this page. Choose sender, subject or both. Press Enter to search every page in this view, or Down Arrow for results.</p>
+            <fieldset id="search-fields" hidden>
+                <legend class="mail-hint">Search in</legend>
+                <label><input type="radio" name="field" value="both" checked autocomplete="off"><span>Both</span></label>
+                <label><input type="radio" name="field" value="sender" autocomplete="off"><span>Sender</span></label>
+                <label><input type="radio" name="field" value="subject" autocomplete="off"><span>Subject</span></label>
+            </fieldset>
+            <button id="search-all" type="button" aria-keyshortcuts="Enter" hidden>
+                <svg aria-hidden="true"><use href="#search"/></svg>
+                <span>Search all pages</span>
+                <kbd aria-hidden="true">↵</kbd>
+            </button>
+            <div id="active-search" hidden>
+                <span><span id="match-field">Matching</span> <bdi></bdi></span>
+                <button type="button" id="end-search" aria-label="Clear mailbox search" title="Clear mailbox search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
+                </button>
+            </div>
             <p class="notice" role="status"></p>
             <div class="rows">
                 <ul id="letters" aria-label="Messages"></ul>
@@ -74,7 +96,6 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
                     <svg aria-hidden="true"><use href="#box"/></svg>
                     <h2></h2>
                     <p></p>
-                    <button id="clear">Clear search</button>
                 </div>
             </div>
             <div class="pager">
@@ -104,6 +125,9 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
                     <div class="author">
                         <div class="initial" aria-hidden="true"></div>
                         <div><strong dir="auto"></strong><bdi></bdi><time></time></div>
+                        <button id="search-sender" type="button" hidden>
+                            <svg aria-hidden="true"><use href="#search"/></svg>Search sender
+                        </button>
                     </div>
                     <div id="copy" dir="auto"></div>
                     <p id="shortened" hidden>Only the first 64,000 characters are shown. Open the original in your email app for the full message.</p>

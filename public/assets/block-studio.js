@@ -1794,6 +1794,13 @@
             });
         }
         dialog.querySelector('[data-layout-close]').addEventListener('click', () => finish());
+        // Escape must follow the same restoration path as the Close control.
+        // Native cancellation closes the dialog before its asynchronous close
+        // event, temporarily exposing the wrong catalog page.
+        dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            finish();
+        });
         dialog.addEventListener('close', () => finish(), {once: true});
         previous.addEventListener('click', () => step(-1));
         next.addEventListener('click', () => step(1));
@@ -2086,7 +2093,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=organize-review-1'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=organize-review-palette-site-title-65'), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
