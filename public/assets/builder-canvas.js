@@ -1,8 +1,8 @@
 import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=writing-5';
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
-import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=writing-5';
-import {createInspector} from './builder-canvas-inspector.js?v=writing-photo-copy-23';
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=inside-pages-writing-20261230';
+import {createInspector} from './builder-canvas-inspector.js?v=inside-pages-writing-photo-20261230';
 import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';

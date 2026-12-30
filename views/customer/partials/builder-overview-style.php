@@ -651,4 +651,20 @@
     @container font-picker (max-width: 6rem) {
         #builder-font-picker .btn { padding-inline: .25rem; }
     }
+/* Preserve the space for link text and whole action labels when the two
+   dashboard rails, a phone or enlarged text make the review narrow. */
+#link-review { container: link-review / inline-size; }
+#link-review .list-group-item { overflow-wrap: anywhere; }
+#link-review .review-actions .btn { max-width: 100%; white-space: normal; line-height: 1.35; }
+#link-review .review-actions svg { flex: none; }
+@container link-review (max-width: 30rem) {
+    #link-review > .card-body { padding-inline: clamp(8px, 3cqi, 1rem); }
+    #link-review .list-group-item { padding-inline: clamp(8px, 3cqi, 1rem); }
+    #link-review .row { --bs-gutter-x: 0; }
+    #link-review .btn { padding-inline: .45rem; }
+}
+@container link-review (max-width: 17rem) {
+    #link-review .review-actions .btn { width: 100%; justify-content: center; padding-inline: 5px; }
+    #link-review .review-actions svg { display: none; }
+}
 </style>

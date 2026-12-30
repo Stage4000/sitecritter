@@ -20,7 +20,13 @@ The inbox fetches up to 25 headers per page. Typing filters downloaded senders a
 
 **Write draft** starts a separate message. **Minimize** or Escape keeps your work in the unlocked tab. **Resume draft** opens a single draft. With several drafts, **Drafts** lets you choose by subject and recipient. Drafts with matching subjects and recipients have a number that stays with each draft in the tab. You can keep up to five at once. At the limit, open an existing draft, download a copy if you need it, and explicitly discard it to make room.
 
+**Add Cc** adds one visible copy at a time. Type one address in To and up to five in Cc. Everyone can see the whole list, including every copy. Review the full addresses above Download draft. Edit recipients returns to the first address. Remove any unused copy with the button beside its label. Downloads require plain ASCII addresses of up to 254 characters and reject duplicates ignoring case. This check cannot verify who owns an address.
+
+Recipients are never copied from the original To or Cc list. Adding Cc closes the original message preview and leaves conversation headers out of the file. Removing all copies before minimizing restores the normal reply if To is unchanged. Minimizing with a copy makes this a separate draft, even if you remove that copy later.
+
 **Draft reply** returns to the reply for that message. Two messages with the same sender and subject keep separate replies. Changing the recipient removes the conversation headers from the download. Minimizing with a changed recipient keeps the text as a separate message.
+
+If you have a draft open or minimized, the tab warns you in the last minute before the ten-minute idle lock. Use the keyboard or tap the reminder to continue. The reminder does not extend the deadline. A sleeping or background tab may go straight to the lock screen when you return.
 
 Download prepares an unsent message on your device. It does not send it or save it to a mail server. Locking, leaving the page or losing mailbox access clears every in-tab draft. A temporary service interruption leaves drafts in the unlocked tab. Access refusals and rate limits lock the tab even if the server returns an error page. A downloaded file remains on your device.
 

@@ -56,7 +56,7 @@ return [
             $render = static fn (int $page, string $path, string $visibility = 'visible'): string =>
                 $builder->canvasPreview(1, 10, $page, $stack, 'Find <us>', '#883153', compact('path', 'visibility'));
             $html = $render($contact, '  Visit  ');
-            foreach (['<a href="/">Home</a>', '<a href="/visit">Find &lt;us&gt;</a>', 'Preview only', '#883153',
+            foreach (['<a href="/">Home</a>', '<a href="/visit" aria-current="page">Find &lt;us&gt;</a>', 'Preview only', '#883153',
                 "default-src 'none'", "form-action 'none'", 'no-referrer'] as $fragment) {
                 test_assert_true(str_contains($html, $fragment), 'Missing ' . $fragment);
             }
@@ -66,8 +66,8 @@ return [
             }
             $hidden = $render($contact, '/visit', 'hidden');
             test_assert_true(!str_contains($hidden, '/visit') && str_contains($hidden, '>Home</a>'));
-            test_assert_true(str_contains($render($home, '/', 'hidden'), '<a href="/">Find &lt;us&gt;</a>'));
-            test_assert_true(str_contains($render(0, '/new'), '<a href="/new">Find &lt;us&gt;</a>'));
+            test_assert_true(str_contains($render($home, '/', 'hidden'), '<a href="/" aria-current="page">Find &lt;us&gt;</a>'));
+            test_assert_true(str_contains($render(0, '/new'), '<a href="/new" aria-current="page">Find &lt;us&gt;</a>'));
             test_assert_true(!str_contains($render(0, '//external.invalid'), 'external.invalid'));
             test_assert_true(!str_contains($render(0, '/new', 'members'), '>Home</a>'));
             test_assert_same($before, $builder->previewHtml(1, 10, $home));

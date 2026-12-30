@@ -11,8 +11,8 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=reader-journeys-1">
-    <script type="module" src="/assets/webmail.js?v=reader-journeys-1"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=draft-recipients-1">
+    <script type="module" src="/assets/webmail.js?v=draft-recipients-1"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -178,13 +178,43 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
 </main>
 <dialog id="composer" aria-labelledby="writing" aria-describedby="writing-help">
     <div class="tools">
-        <h2 id="writing">New draft</h2>
+        <div class="composer-title">
+            <svg aria-hidden="true"><use href="#pen"/></svg>
+            <h2 id="writing">New draft</h2>
+        </div>
         <button id="minimize">Minimize</button>
     </div>
-    <p id="writing-help">Minimize to keep this draft in the tab. Download to continue in an email app. Locking or leaving clears all drafts.</p>
+    <p id="writing-help">Drafts stay in this tab until you lock it or leave. Download to finish in an email app.</p>
     <p id="reply-source" hidden></p>
-    <label for="to">To</label><input type="email" id="to" required maxlength="254" autocomplete="off">
-    <label for="subject">Subject</label><input type="text" id="subject" maxlength="320" spellcheck="false" autocomplete="off">
+    <div id="recipients">
+        <div class="address-row">
+            <label for="to">To</label>
+            <input type="email" id="to" required maxlength="255" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <div id="copies" hidden>
+            <p id="cc-help">Everyone in To and Cc can see these addresses. Add up to five people to Cc.</p>
+            <div id="cc-rows"></div>
+        </div>
+        <button type="button" id="add-cc" aria-controls="cc-rows">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>
+            <span>Add Cc</span>
+        </button>
+        <p id="address-error" role="alert" hidden></p>
+    </div>
+    <template id="cc-template">
+        <div class="address-row">
+            <label></label>
+            <input type="email" required maxlength="255" autocomplete="off" autocapitalize="off" spellcheck="false"
+                   aria-describedby="cc-help">
+            <button type="button">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+        </div>
+    </template>
+    <div class="subject-line">
+        <label for="subject">Subject</label>
+        <input type="text" id="subject" maxlength="320" spellcheck="false" autocomplete="off">
+    </div>
     <button type="button" id="read-original" aria-expanded="false" aria-controls="original" hidden>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
         Review original
@@ -199,9 +229,19 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
             <label for="body">Message</label><textarea id="body" rows="8" maxlength="60000" spellcheck="false" required autocomplete="off"></textarea>
         </div>
     </div>
+    <section id="address-review" aria-labelledby="review-heading" hidden>
+        <div class="tools">
+            <h3 id="review-heading">Check recipients</h3>
+            <button type="button" id="edit-addresses">Edit recipients</button>
+        </div>
+        <dl></dl>
+    </section>
     <p role="status" class="notice"></p>
     <div class="actions">
-        <button id="save-message" class="primary">Download draft</button>
+        <button id="save-message" class="primary">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            Download draft
+        </button>
         <button id="discard">Discard</button>
     </div>
 </dialog>
