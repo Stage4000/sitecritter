@@ -35,6 +35,30 @@ return [
         test_assert_true(str_contains($html, 'Email recovery is unavailable'));
         test_assert_true(!str_contains($html, 'Send reset link'));
     },
+    'Published support contact remains accessible in the unavailable recovery state without a form or reset link' => static function () use ($accountEntry): void {
+        $contact = \App\Services\PublicSupportContact::fromConfiguration('help+access@example.invalid');
+        [$html, $xpath] = $accountEntry('auth/forgot-password', ['recovery_available' => false, 'publicSupportContact' => $contact]);
+        test_assert_same(1, $xpath->query('//a[@href="mailto:help%2Baccess@example.invalid"]')->length);
+        test_assert_same(0, $xpath->query('//form | //input')->length);
+        test_assert_true(str_contains($html, 'Don’t share your password or reset link.'));
+        test_assert_true(!str_contains($html, '?subject='));
+    },
+    'Unavailable reset offers the configured help address without exposing the supplied reset token' => static function () use ($accountEntry): void {
+        $contact = \App\Services\PublicSupportContact::fromConfiguration('help+access@example.invalid');
+        [$html, $xpath] = $accountEntry('auth/reset-password', [
+            'reset_valid' => false,
+            'reset_unavailable' => true,
+            'reset_token' => 'SYNTHETIC-UNAVAILABLE-TOKEN',
+            'publicSupportContact' => $contact,
+        ]);
+        test_assert_same(1, $xpath->query('//a[@href="mailto:help%2Baccess@example.invalid"]')->length);
+        test_assert_same(0, $xpath->query('//form | //input')->length);
+        test_assert_same(1, $xpath->query('//a[@href="/login"]')->length);
+        test_assert_true(!str_contains($html, 'SYNTHETIC-UNAVAILABLE-TOKEN'));
+        test_assert_true(!str_contains($html, '?subject='));
+        [$missing] = $accountEntry('auth/reset-password', ['reset_valid' => false, 'reset_unavailable' => true]);
+        test_assert_true(str_contains($missing, 'No public support email is listed here.'));
+    },
     'Expired reset removes all credential inputs, discards the reset token and escapes server errors' => static function () use ($accountEntry): void {
         [$html, $xpath] = $accountEntry('auth/reset-password', [
             'reset_valid' => false,

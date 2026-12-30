@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'home' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$comparison] = $scope('comparison');
+    [$comparison, $publicSupportContact] = $scope('comparison', 'publicSupportContact');
 }
 $websitePlans = $comparison['websites'];
 $hasBuilder = in_array(true, array_column($websitePlans, 'builder'), true);
@@ -55,6 +55,7 @@ sort($capacities, SORT_NUMERIC);
                 <nav class="home-learn-nav" aria-label="Learn about SiteCritter">
                     <a href="#field-notes">Blog &amp; tutorials</a>
                     <a href="#home-faq">FAQ</a>
+                    <?php if (isset($publicSupportContact)): ?><a href="#home-contact">Contact</a><?php endif; ?>
                 </nav>
             </div>
             <figure class="site-home-illustration" aria-hidden="true">
@@ -214,6 +215,19 @@ sort($capacities, SORT_NUMERIC);
         </section>
         <?php endif; ?>
         <?php require __DIR__ . '/public/partials/home-learning.php'; ?>
+        <?php if (isset($publicSupportContact)): ?>
+            <section class="home-questions" aria-labelledby="home-contact">
+                <div>
+                    <p class="site-home-eyebrow">Talk to us</p>
+                    <h2 id="home-contact" tabindex="-1">Questions before you get started?</h2>
+                </div>
+                <div>
+                    <p>Ask about a website plan, moving an existing site, or getting help with your account. Sending an email opens your own email app; it does not place an order or create an account.</p>
+                    <p><a class="site-home-text-link text-break" href="<?= e($publicSupportContact['href']) ?>"><?= e($publicSupportContact['address']) ?></a></p>
+                    <p class="site-home-note">Please don’t share passwords, payment details or reset links.</p>
+                </div>
+            </section>
+        <?php endif; ?>
         <footer class="site-home-footer"><span>SiteCritter · A workspace for your website.</span><a href="/login">Already have an account? Sign in</a></footer>
     </div>
 </div>
