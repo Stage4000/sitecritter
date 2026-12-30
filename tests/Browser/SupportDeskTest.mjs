@@ -95,6 +95,41 @@ async function environment(t, width, remember=false, legacySetup=true, firstBack
     return { context, visitor, agent, origin, fixture, directory };
 }
 
+test('Support startup fails closed with actionable read guidance and recovers after reload', {timeout:30000}, async t=>{
+    const {context,visitor,agent,origin,fixture,directory}=await environment(t,320);
+    await create(visitor);
+    const bootstrap=join(directory,'bootstrap','app.php');
+    const original=readFileSync(bootstrap);
+    const before=fixture('counts');
+    try {
+        writeFileSync(bootstrap, '<?php throw new RuntimeException("private synthetic startup failure");');
+        const response=await context.request.get(origin+'/support-api.php?action=workspaces');
+        assert.equal(response.status(),503);
+        assert.match(response.headers()['content-type'],/application\/json/);
+        assert.match(response.headers()['cache-control'],/no-store/);
+        const body=await response.json();
+        assert.match(body.error,/Reload the page.*administrator.*Support setup/);
+        assert.doesNotMatch(body.error,/operation ID|private synthetic/i);
+        const update=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1');
+        assert.equal(update.status(),503);
+        assert.match((await update.json()).error,/Try again in a moment/);
+        const denied=await context.request.post(origin+'/support-api.php',{headers:{Origin:'https://unrelated.example'},data:{action:'send'}});
+        assert.equal(denied.status(),403);
+        const write=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin},data:{action:'send'}});
+        assert.equal(write.status(),503);
+        assert.match((await write.json()).error,/same operation ID/);
+        await agent.goto(origin+'/support/?workspace=1');
+        await agent.locator('#status').filter({hasText:'Support could not load.'}).waitFor();
+        assert.doesNotMatch(await agent.locator('#status').innerText(),/operation ID|private synthetic/i);
+    } finally {
+        writeFileSync(bootstrap,original);
+    }
+    await agent.reload();
+    await agent.getByRole('heading',{name:'Select a ticket'}).waitFor();
+    await agent.getByRole('button',{name:/Synthetic browser ticket/}).waitFor();
+    assert.equal(fixture('counts'),before);
+});
+
 test('widget uses its exact saved origin and refuses invalid saved configuration', {timeout:30000}, async t=>{
     const {context,origin,fixture}=await environment(t,320);
     const widget=origin+'/support-widget.php?site=browser-site-000001';
