@@ -3,7 +3,7 @@ import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-graph-73
 
 // Scope validation to the exact serialized stack. Selection, scrolling and
 // changing device widths are local and never start a second request.
-export function draftPreview({panel, name, title, render, signal, shortcuts, update, decorate, reveal, verify, retain = false}) {
+export function draftPreview({panel, name, title, render, signal, shortcuts, update, decorate, reveal, inspect, verify, retain = false}) {
     const attribute = key => 'data-' + name + '-' + key;
     const find = key => panel.querySelector('[' + attribute(key) + ']');
     const viewport = find('frame');
@@ -59,11 +59,11 @@ export function draftPreview({panel, name, title, render, signal, shortcuts, upd
         const active = request.signal;
         timeout = setTimeout(() => fail('The preview took too long. Your choices are still here.'), 15000);
         try {
-            const result = await loadBlockFrame({render, viewport, signal: active, blocks, title});
+            const result = await loadBlockFrame({render, viewport, signal: active, blocks, title, inspect});
             if (active.aborted) return;
             if (result.issue) return fail(result.issue);
             const {doc} = result;
-            const problem = verify?.(doc, blocks);
+            const problem = verify?.(doc, blocks, result.details);
             if (problem) return fail(problem);
             doc.addEventListener('keydown', shortcuts);
             decorate(doc);
