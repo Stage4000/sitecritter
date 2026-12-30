@@ -216,6 +216,12 @@
 }
 @container websites (max-width: 21rem) {
     .site-directory .directory-controls { grid-template-columns: minmax(0, 1fr); }
+    .directory-library #library-version {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        padding-inline: 8px 30px;
+        background-position: right 8px center;
+    }
     .site-directory .directory-query svg { display: none; }
     .site-directory #directory-search { padding-inline-start: .65rem; }
     .site-directory .directory-toolbar { margin-block-start: .6rem; }
@@ -346,7 +352,7 @@
 @container websites (max-width: 21rem) {
     .site-directory .directory-actions a { padding-inline: .35rem; font-size: .865rem; }
     .site-directory .directory-actions svg { display: none; }
-    .directory-library form { padding: .75rem; }
+    .directory-library form { padding: .75rem clamp(8px, 4cqi, .75rem); }
     .directory-library .library-intro { column-gap: .35rem; }
     .directory-library .library-guide summary, .directory-library .directory-back { font-size: .85rem; }
     .directory-library .library-results > div > span { display: none; }

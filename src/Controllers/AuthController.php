@@ -167,6 +167,22 @@ class AuthController
             return $this->app->redirect($this->signupPath('/register', $request));
         }
 
+        // Count valid submissions at the network boundary, even if registration succeeds.
+        // Reuse the security limiter's hashed scope and atomic admission; never collect a
+        // new account identifier or clear this aggregate on successful signup.
+        $admissionAction = 'auth.register.admission';
+        $admissionScope = 'ip=' . $request->ip();
+        $admissionLimit = max(1, (int) $this->app->config('security.auth_rate_limit.register_admission_attempts', 12));
+        if (!$this->app->rateLimiter()->admit($admissionAction, [$admissionScope], $admissionLimit,
+            $rateLimit['window_seconds'], $rateLimit['lockout_seconds'])) {
+            $admissionState = $this->app->rateLimiter()->inspect($admissionAction, $admissionScope,
+                $admissionLimit, $rateLimit['window_seconds'], $rateLimit['lockout_seconds']);
+            FlashMessages::add('danger', $admissionState['limited']
+                ? $this->lockoutMessage('registration', $admissionState['retry_after_seconds'])
+                : 'Registration is temporarily busy. Please try again shortly.');
+            return $this->app->redirect($this->signupPath('/register', $request));
+        }
+
         try {
             $this->app->auth()->registerCustomer($companyName, $fullName, $email, $password);
         } catch (\Throwable $exception) {
