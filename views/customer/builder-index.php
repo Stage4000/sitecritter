@@ -62,6 +62,9 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
         <?php if (!$website['pages'] && $directSiteVisit): ?>
             <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
         <?php endif; ?>
+        <?php if (!empty($website['pages']) && $directSiteVisit): ?>
+            <?php require __DIR__ . '/partials/builder-continue.php'; ?>
+        <?php endif; ?>
         <dl class="site-builder-overview-status" aria-label="Saved Builder status">
             <div><dt>Publish status</dt><dd><?php if ($checkedPublicationHeld): ?>Review needed<?php else: ?><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span><?php endif; ?></dd></div>
             <div><dt>Pages</dt><dd><?= count($website['pages']) ?></dd></div>
@@ -80,7 +83,16 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
             <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
             <?php endif; ?>
             <a href="#builder-tools" data-open-site-tools>Site tools</a>
+            <?php if (isset($recentDraft)): ?>
+                <button type="button" data-design-shortcuts aria-expanded="false" aria-controls="builder-site-design" hidden>
+                    Site design
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+            <?php endif; ?>
         </nav>
+        <?php if (isset($recentDraft)): ?>
+            <?php require __DIR__ . '/partials/builder-design-links.php'; ?>
+        <?php endif; ?>
     </div>
     <?php
         $canEdit = true;

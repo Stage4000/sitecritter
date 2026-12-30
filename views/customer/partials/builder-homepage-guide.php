@@ -23,7 +23,7 @@ $guideIdentity = implode(':', [
             </div>
             <ol aria-label="Setup progress">
                 <li aria-current="step"><span>1</span>Design</li>
-                <li><span>2</span>Opening</li>
+                <li><span>2</span>Content</li>
                 <li><span>3</span>Contact</li>
             </ol>
             <button type="button" data-close aria-label="Close setup" title="Close setup">
@@ -41,6 +41,10 @@ $guideIdentity = implode(':', [
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg>
                     </button>
                 </div>
+                <button type="button" data-find-copy aria-haspopup="dialog" aria-label="Find page text" title="Find page text" hidden>
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                    <span>Find</span>
+                </button>
                 <button type="button" data-expand aria-expanded="false">Expand</button>
             </div>
             <div class="hg-sheet">
@@ -68,31 +72,50 @@ $guideIdentity = implode(':', [
                     </div>
                 </section>
                 <section data-step="1" hidden>
-                    <h3 tabindex="-1">Make it yours</h3>
-                    <p>Tell visitors what you offer and give them one clear next step.</p>
-                    <div class="hg-reuse" hidden>
-                        <div>
-                            <strong data-reuse-title></strong>
-                            <span id="hg-reuse-summary"></span>
+                    <div data-opening>
+                        <h3 tabindex="-1">Make it yours</h3>
+                        <p>Write your opening below. <span data-copy-tip>Use Find to jump to any section.</span></p>
+                        <button type="button" data-edit-sections hidden>
+                            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                                <path d="m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/>
+                            </svg>
+                            <span>Edit sample sections<span data-section-summary></span></span>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+                        </button>
+                        <div class="hg-reuse" hidden>
+                            <div>
+                                <strong data-reuse-title></strong>
+                                <span id="hg-reuse-summary"></span>
+                            </div>
+                            <button type="button" data-reuse-opening aria-describedby="hg-reuse-summary"></button>
                         </div>
-                        <button type="button" data-reuse-opening aria-describedby="hg-reuse-summary"></button>
+                        <label>Page title <input data-field="title" maxlength="100" required></label>
+                        <label>Short line <small>Optional</small><input data-field="hero_subheading" maxlength="800"></label>
+                        <label>Headline <input data-field="hero_heading" maxlength="300" required></label>
+                        <label>Introduction <small>Optional</small><textarea data-field="hero_body" rows="4" maxlength="16000"></textarea></label>
+                        <hr>
+                        <label>Button text <input data-field="button_label" maxlength="120" required></label>
+                        <label>Button action
+                            <select data-field="destination">
+                                <option value="contact">Go to the contact form</option>
+                                <option value="web">Open a booking or website link</option>
+                                <option value="phone">Call a number</option>
+                                <option value="email">Write an email</option>
+                            </select>
+                        </label>
+                        <label hidden><span data-address-label></span><input autocomplete="off" data-field="address" maxlength="2048" required></label>
+                        <p data-public-warning hidden>This destination will be public after publishing. The contact form stays on your page.</p>
                     </div>
-                    <label>Page title <input data-field="title" maxlength="100" required></label>
-                    <label>Short line <small>Optional</small><input data-field="hero_subheading" maxlength="800"></label>
-                    <label>Headline <input data-field="hero_heading" maxlength="300" required></label>
-                    <label>Introduction <small>Optional</small><textarea data-field="hero_body" rows="4" maxlength="16000"></textarea></label>
-                    <hr>
-                    <label>Button text <input data-field="button_label" maxlength="120" required></label>
-                    <label>Button action
-                        <select data-field="destination">
-                            <option value="contact">Go to the contact form</option>
-                            <option value="web">Open a booking or website link</option>
-                            <option value="phone">Call a number</option>
-                            <option value="email">Write an email</option>
-                        </select>
-                    </label>
-                    <label hidden><span data-address-label></span><input autocomplete="off" data-field="address" maxlength="2048" required></label>
-                    <p data-public-warning hidden>This destination will be public after publishing. The contact form stays on your page.</p>
+                    <div data-section-editor hidden>
+                        <button type="button" data-to-opening>
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12H4m7-7-7 7 7 7"/></svg>
+                            Back to opening
+                        </button>
+                        <h3 tabindex="-1">Page sections</h3>
+                        <label>Editing section<select data-section-select></select></label>
+                        <p>Replace the examples with your own details. You can remove items or change photos in Builder.</p>
+                        <div data-section-fields></div>
+                    </div>
                 </section>
                 <section data-step="2" hidden>
                     <h3 tabindex="-1">Invite a reply</h3>
@@ -100,6 +123,7 @@ $guideIdentity = implode(':', [
                     <label>Form heading <input data-field="form_heading" maxlength="300" required></label>
                     <label>Form introduction <small>Optional</small><textarea data-field="form_intro" rows="4" maxlength="4000"></textarea></label>
                     <label class="hg-check"><input type="checkbox" data-field="form_phone"> Include an optional phone number</label>
+                    <div data-contact-fields></div>
                     <label>Send button text <input data-field="form_submit_label" maxlength="120" required></label>
                     <label>Thank you message <textarea data-field="form_success_message" rows="3" maxlength="1200" required></textarea></label>
                     <div class="hg-handoff">
@@ -120,6 +144,17 @@ $guideIdentity = implode(':', [
                 </button>
             </footer>
         </div>
+        <dialog class="hg-finder" aria-labelledby="hg-find-heading">
+            <header>
+                <h3 id="hg-find-heading">Find page text</h3>
+                <button type="button" aria-label="Close text search">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg>
+                </button>
+            </header>
+            <input type="search" autocomplete="off" placeholder="Try a price, heading or phrase" aria-label="Search page text" enterkeyhint="search">
+            <span role="status"></span>
+            <div class="hg-hits"></div>
+        </dialog>
         <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/homepage/prepare#design" autocomplete="off" hidden>
             <?= csrf_input() ?>
             <input type="hidden" name="identity" value="<?= e($guideIdentity) ?>">
@@ -129,6 +164,7 @@ $guideIdentity = implode(':', [
             <input type="hidden" name="design_sections">
             <input type="hidden" name="design_style">
             <input type="hidden" name="personalization">
+            <input type="hidden" name="section_edits">
         </form>
     </dialog>
 </template>
@@ -150,7 +186,7 @@ $guideIdentity = implode(':', [
             notice.hidden = true;
             start.setAttribute('aria-busy', 'true');
             try {
-                const guide = await import('/assets/builder-homepage-guide.js?v=2');
+                const guide = await import('/assets/builder-homepage-guide.js?v=3');
                 await guide.openGuide(start);
             } catch {
                 notice.textContent = 'Setup could not load. Try again or open a design directly.';

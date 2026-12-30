@@ -172,10 +172,18 @@ export function registerMessageDetailCases({test, environment, inbox, platformOr
             await panel.getByRole('link', {name:'Older matches'}).press('Enter');
             await page.waitForURL(url => url.searchParams.get('same_email') === '20');
             assert.deepEqual(await destinations(), [18,16].map(id => list.path + '/' + id));
-            await panel.getByRole('link', {name:'Newest matches'}).press('Enter');
-            await page.waitForURL(url => url.searchParams.get('same_email') === 'recent');
-            await panel.getByRole('link', {name:'Back to original message'}).press('Enter');
-            await page.waitForURL(url => url.hash === '#website-message-heading');
+            await Promise.all([
+                page.waitForURL(url => url.searchParams.get('same_email') === 'recent' && url.hash === '#address-history'),
+                panel.getByRole('link', {name:'Newest matches'}).press('Enter'),
+            ]);
+            // A URL update alone is not evidence that the restored page and
+            // native fragment focus are ready for the next keyboard action.
+            await page.locator('#address-history:focus').waitFor();
+            assert.deepEqual(await destinations(), ['26','28?view=archived','24','22','20'].map(id => list.path + '/' + id));
+            await Promise.all([
+                page.waitForURL(url => url.hash === '#website-message-heading'),
+                panel.getByRole('link', {name:'Back to original message'}).press('Enter'),
+            ]);
             assert.equal(await page.evaluate(() => document.activeElement.id), 'website-message-heading');
             await opener.press('Enter');
             await page.waitForURL(url => url.hash === '#address-history');

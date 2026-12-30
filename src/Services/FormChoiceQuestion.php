@@ -25,9 +25,12 @@ final class FormChoiceQuestion
     }
 
     /** @param array<mixed> $data
+     * @param list<int>|null $answerIssues Indexes of invalid answers, including both sides of a duplicate.
+     * @param-out list<int> $answerIssues
      * @return self|string A valid question or a plain, author-facing correction. */
-    public static function validate(array $data): self|string
+    public static function validate(array $data, ?array &$answerIssues = null): self|string
     {
+        $answerIssues = [];
         $label = self::line($data['label'] ?? null, self::LABEL_LIMIT);
         if ($label === null) {
             return 'Enter a question on one line using up to ' . self::LABEL_LIMIT . ' characters.';
@@ -40,17 +43,19 @@ final class FormChoiceQuestion
             return 'Choose whether visitors have to answer the question.';
         }
         $options = [];
-        $seen = [mb_strtolower(self::SKIP, 'UTF-8') => true];
+        $seen = [mb_strtolower(self::SKIP, 'UTF-8') => -1];
         foreach (array_keys($values) as $index) {
             $option = self::line($values[$index], self::OPTION_LIMIT);
             if ($option === null) {
+                $answerIssues = [$index];
                 return 'Enter answer ' . ($index + 1) . ' on one line using up to ' . self::OPTION_LIMIT . ' characters.';
             }
             $key = mb_strtolower($option, 'UTF-8');
             if (isset($seen[$key])) {
+                $answerIssues = $seen[$key] === -1 ? [$index] : [$index, $seen[$key]];
                 return 'Give answer ' . ($index + 1) . ' a different name. Each answer must be distinct from the others and “' . self::SKIP . '”.';
             }
-            $seen[$key] = true;
+            $seen[$key] = $index;
             $options[] = $option;
         }
         return new self($label, $options, $data['required']);

@@ -7,6 +7,22 @@
         padding-inline: 3px;
     }
 }
+/* The rail can be much narrower than the viewport, particularly beside a
+   landscape preview. Keep both view names intact when the text is enlarged. */
+.visual-editor .visual-controls { container: setting-strip / inline-size; }
+@container setting-strip (width < 20rem) {
+    .visual-editor .visual-tabs [data-panel] { padding-inline: 2px; }
+    .visual-editor .visual-tabs [data-panel] svg { display: none; }
+}
+@container setting-strip (width < calc(8.25rem + 54px)) {
+    .visual-editor .visual-tabs:has([data-setting-index]:not([hidden])) {
+        grid-template-columns: minmax(0, 1fr) 44px;
+    }
+    .visual-editor .visual-tabs [data-setting-index] {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+    }
+}
 .visual-editor .visual-tabs [data-setting-index] {
     border-radius: 8px;
     padding: 0;
