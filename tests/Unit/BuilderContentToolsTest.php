@@ -28,6 +28,7 @@ return [
             $_SESSION = [];
             $direct = $render($context, $customer);
             test_assert_true(str_contains($direct, 'data-website-tools'));
+            test_assert_true(str_contains($direct, 'data-inquiry-tools'));
             foreach (['forms', 'articles', 'store/products', 'forum', 'paid-access'] as $path) {
                 test_assert_true(str_contains($direct, 'href="/services/10/' . $path . '" target="_blank" rel="noopener"'));
             }
@@ -46,6 +47,7 @@ return [
                 // customer-shaped view still contains the canvas template.
                 test_assert_same(isset($state['admin_customer_preview']), str_contains($html, 'data-canvas-dialog'));
                 test_assert_true(!str_contains($html, 'data-website-tools'));
+                test_assert_true(!str_contains($html, 'data-inquiry-tools'));
                 test_assert_true(!str_contains($html, 'visual-content-note'));
             }
         } finally {

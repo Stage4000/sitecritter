@@ -656,17 +656,20 @@ final class BuilderPageDesigns
                         'heading' => 'Group lesson', 'price' => '$60', 'unit' => 'per surfer',
                         'body' => 'Meet other beginners on a weekend morning.',
                         'features' => ['90 minutes', 'Up to four surfers'],
+                        'button' => ['label' => 'Ask about a group', 'url' => '#contact'],
                     ],
                     [
                         'heading' => 'Bring a friend', 'price' => '$160', 'unit' => 'for two',
                         'body' => 'Work on the same waves with a coach to yourselves.',
                         'features' => ['90 minutes', 'Choose a weekday or weekend'],
                         'badge' => 'Just the two of you', 'featured' => true,
+                        'button' => ['label' => 'Ask about a pair', 'url' => '#contact'],
                     ],
                     [
                         'heading' => 'Private lesson', 'price' => '$110', 'unit' => 'per session',
                         'body' => 'Choose a skill and spend the hour getting it right.',
                         'features' => ['60 minutes', 'One surfer, one coach'],
+                        'button' => ['label' => 'Ask about a solo session', 'url' => '#contact'],
                     ],
                 ],
             ],
@@ -684,13 +687,20 @@ final class BuilderPageDesigns
                 'heading' => 'Planning around the tide',
                 'entries' => [
                     ['question' => 'When do lessons start?', 'answer' => 'Start times move with the tide. Give us the days you’re here and we’ll send the available times.'],
-                    ['question' => 'What if the waves are too big?', 'answer' => 'If we call off your lesson, we’ll contact you to arrange another date or a refund.'],
+                    ['question' => 'What if the waves are too big?', 'answer' => 'Check with us before travelling to the beach. We’ll talk through the conditions and possible dates with you.'],
                     ['question' => 'Can I use my own board?', 'answer' => 'Tell us the size and shape when you write. The coach will help you decide which board to bring.'],
                 ],
             ],
             self::contact('section-form-outdoor-group-visit-request', 'Pick your beach day',
-                'Tell us your dates, group size and lesson choice. We’ll reply with times and how to book.',
-                'Check lesson times', 'We have your request. Look for an email with times and next steps.'),
+                'Tell us when you’ll be at East Beach. Ask about availability here. You can decide whether to book after you hear back.',
+                'Request lesson times', 'Thanks for getting in touch. We’ve received your lesson request.',
+                'When would you like to surf?', 'Include your dates, group size and any experience in the water.') + [
+                    'choice' => [
+                        'label' => 'Which lesson interests you?',
+                        'options' => ['Group lesson', 'Bring a friend', 'Private lesson', 'Help me choose'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 

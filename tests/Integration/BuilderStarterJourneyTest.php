@@ -27,10 +27,11 @@ $server = new PDO($dsn, $user, $password, $options);
 $directory = BuilderPageDesigns::directory();
 
 $preferences = [
+    'surf' => 'Bring a friend',
     'bakery' => 'Sunday', 'pilates' => 'Morning flow', 'gardens' => 'Planting plan',
     'portraits' => 'Room to roam', 'stoneware' => 'Loop jug', 'courtyard' => 'Private appointment',
 ];
-foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
+foreach (['flowers', 'vinyl', ...array_keys($preferences)] as $design) {
     $database = 'sc_starter_' . bin2hex(random_bytes(8));
     $server->exec("CREATE DATABASE `$database`");
     try {
@@ -198,6 +199,12 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
             'form_attempt' => bin2hex(random_bytes(16)), 'contact_extra' => '',
         ];
         if (isset($preferences[$design])) {
+            // A receipt from a form without this question must not be accepted
+            // as if its visitor saw the current set of options.
+            if ($design === 'surf') {
+                $visit('/forms/submit/1/1', $request, 409);
+                test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            }
             // Submit the version from the delivered page, just as a visitor's browser does.
             test_assert_same(1, preg_match('/name="choice_version" value="([a-f0-9]{64})"/', $html, $version));
             test_assert_true(str_contains($html, $preferences[$design]));

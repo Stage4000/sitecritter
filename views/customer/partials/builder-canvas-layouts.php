@@ -1,4 +1,3 @@
-<link rel="stylesheet" href="/assets/builder-layout-comparison.css?v=1">
 <template data-layout-dialog>
     <dialog class="visual-layouts" aria-labelledby="visual-layouts-title" aria-describedby="visual-layouts-help">
         <header class="layout-toolbar">

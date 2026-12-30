@@ -3,7 +3,8 @@ import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=writing-5';
 import {createInspector} from './builder-canvas-inspector.js?v=photos-copy-24';
-import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
+import {connectFormTest} from './builder-canvas-form-test.js?v=inquiries-4';
+import {connectInquiries} from './builder-canvas-inquiries.js?v=1';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=10';
@@ -38,6 +39,17 @@ import {browseLayouts} from './builder-canvas-layouts.js?v=4';
 // draft. The full-page preview additionally shows the site's navigation.
 export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, paragraphs, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null, reviewTextLink = null, textTarget = null, siteTarget = null}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
+    // Firefox can speculatively fetch links inside nested templates, even on the
+    // native page. Restore them inside the detached tools so only opening the
+    // respective dialog requests its styles, in their original cascade order.
+    for (const tool of dialog.querySelectorAll('template')) {
+        for (const marker of tool.content.querySelectorAll('template[data-dialog-stylesheet]')) {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = marker.dataset.dialogStylesheet;
+            marker.replaceWith(link);
+        }
+    }
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
     const fields = find('.visual-fields');
@@ -298,6 +310,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         },
     };
     connectFormTest(draftTools);
+    const showInquiries = connectInquiries(draftTools, library.blockLimit);
     connectPageHistory(draftTools);
     const findOnPage = connectPageFind({...draftTools, select: pickMatch});
     connectOrganizer(draftTools, library.blockLimit);
@@ -390,6 +403,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         const state = read();
         const block = state.blocks[index];
         const count = state.blocks.length;
+        showInquiries(block, state.blocks);
         const option = picker.options[index];
         if (block && option && option.textContent !== state.labels[index]) option.textContent = state.labels[index];
         find('[data-block-count]').textContent = count ? (index + 1) + ' / ' + count : '0 / 30';

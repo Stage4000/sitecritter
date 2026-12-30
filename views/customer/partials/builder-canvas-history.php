@@ -1,4 +1,3 @@
-<link rel="stylesheet" href="/assets/builder-canvas-history-text.css?v=1">
 <template data-page-history>
     <dialog class="site-design-editor page-history" aria-labelledby="page-history-heading" data-identity="<?= e($siteDesignIdentity) ?>">
         <div class="site-design-bar">
