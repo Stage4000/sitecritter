@@ -6,9 +6,13 @@ import {pageBlockPreview} from './builder-canvas-page-blocks-preview.js?v=1';
 function copyOf(block, path) {
     const copy = structuredClone(block);
     delete copy.anchor;
+    const source = path.replace(/\/?$/, '/');
+    for (const mark of copy.body_marks || []) {
+        if (mark.href?.startsWith('#')) mark.href = source + mark.href;
+    }
     for (const item of [copy, ...(copy.items || []), ...(copy.plans || [])]) {
         const button = item?.button;
-        if (button?.url?.startsWith('#')) button.url = path.replace(/\/?$/, '/') + button.url;
+        if (button?.url?.startsWith('#')) button.url = source + button.url;
     }
     return copy;
 }

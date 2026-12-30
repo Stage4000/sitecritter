@@ -1,3 +1,5 @@
+import {bodyPhrases} from './builder-body-text.js?v=1';
+
 // Section addresses belong to blocks, never to their positions. No identifier
 // is written until an owner applies a link or explicitly sets an address.
 export function sectionPath(slug) {
@@ -8,17 +10,27 @@ export function sectionPath(slug) {
 export function localLinks(blocks, path) {
     return blocks.flatMap((block, source) => {
         const entries = block.type === 'pricing' ? block.plans : block.type === 'cards' ? block.items : [block];
-        return (entries || []).flatMap((item, entry) => {
-            const button = item.button;
-            const url = button?.url?.trim() || '';
+        const links = [];
+        function record(url, label, entry, update) {
             const hash = url.indexOf('#section-');
-            if (hash < 0) return [];
+            if (hash < 0) return;
             // A copied site path can also point back to this page. Leave other
             // pages, external URLs and query-bearing links exactly as written.
             const prefix = url.slice(0, hash);
-            if (prefix && prefix !== path && prefix + '/' !== path) return [];
-            return [{button, source, entry, prefix, name: url.slice(hash + 1)}];
+            if (prefix && prefix !== path && prefix + '/' !== path) return;
+            links.push({source, label, entry, update, prefix, name: url.slice(hash + 1)});
+        }
+        (entries || []).forEach((item, entry) => {
+            const button = item.button;
+            if (button?.url) record(button.url.trim(), button.label, entry, url => { button.url = url; });
         });
+        for (const {start, end, text, href, parts} of bodyPhrases(block)) {
+            if (!href) continue;
+            record(href, text, {start, end}, url => {
+                for (const {source} of parts) source.href = url;
+            });
+        }
+        return links;
     });
 }
 
@@ -130,6 +142,8 @@ function manageAddress({dialog, signal, path, index, labels, names, original, js
     const sources = find('[data-address-sources]');
     const incoming = links.filter(link => link.name === previous);
     const count = incoming.length;
+    const hasText = incoming.some(link => !Number.isInteger(link.entry));
+    if (hasText) sources.querySelector('summary').textContent = 'Find linked buttons and text';
     const hidden = original[index].draft_only === true;
     let deleting = false;
 
@@ -154,6 +168,7 @@ function manageAddress({dialog, signal, path, index, labels, names, original, js
         remove.hidden = !previous || count > 0 || deleting;
         find('[data-address-warning]').hidden = !previous || (!deleting && previous === name);
         status.textContent = error || (deleting ? 'Visitors using the old link will land at the top of the page.'
+            : hasText ? count + (count === 1 ? ' link points here.' : ' links point here.') + ' Renaming updates all of them on this page.'
             : count ? count + (count === 1 ? ' button on this page uses' : ' buttons on this page use')
                 + ' this link. Renaming it updates ' + (count === 1 ? 'the button.' : 'them together.')
             : hidden ? 'Include this block in your next publish to make its link available.'
@@ -171,7 +186,7 @@ function manageAddress({dialog, signal, path, index, labels, names, original, js
             const name = 'section-' + input.value;
             next[index].anchor = name;
             for (const link of localLinks(next, path)) {
-                if (link.name === previous) link.button.url = link.prefix + '#' + name;
+                if (link.name === previous) link.update(link.prefix + '#' + name);
             }
         }
         const error = commit(next, close);
@@ -179,12 +194,12 @@ function manageAddress({dialog, signal, path, index, labels, names, original, js
     }
 
     find('[data-address-title]').textContent = labels[index];
-    for (const {button, source, entry} of incoming) {
+    for (const {label, source, entry} of incoming) {
         const row = find('[data-address-source]').content.firstElementChild.cloneNode(true);
         const block = original[source];
         const item = block.type === 'pricing' ? ' · Package ' + (entry + 1)
             : block.type === 'cards' ? ' · Card ' + (entry + 1) : '';
-        row.querySelector('strong').textContent = button.label || 'Untitled button';
+        row.querySelector('strong').textContent = label || 'Untitled button';
         row.querySelector('small').textContent = labels[source] + item + (block.draft_only ? ' · Draft only' : '');
         row.addEventListener('click', () => {
             if (!update() || sources.hidden) return;

@@ -1,5 +1,6 @@
+import {mountFormatting} from './builder-canvas-format.js?v=1';
 import {storePicker} from './builder-canvas-store.js?v=1';
-import {sectionPicker} from './builder-canvas-section-picker.js?v=1';
+import {sectionPicker} from './builder-canvas-section-picker.js?v=2';
 import {emailDestination} from './builder-canvas-email.js?v=1';
 
 // The page form owns the URL, validation and Undo history. Only Apply writes
@@ -58,14 +59,19 @@ function describe(input, caption, picker, sections) {
     return '';
 }
 
-function chooseLink(dialog, input, caption, picker, sections, storeNames) {
+function chooseLink(dialog, input, caption, picker, sections, storeNames, phrase) {
     const panel = dialog.querySelector('[data-link-dialog]').content.firstElementChild.cloneNode(true);
     const find = selector => panel.querySelector(selector);
     const search = find('[data-link-search]');
     const list = find('[data-link-results]');
     const help = find('#visual-link-help');
     const apply = find('[data-link-apply]');
-    const original = input.value;
+    const original = phrase?.href ?? input.value;
+    const source = input.value;
+    if (phrase) {
+        find('#visual-link-title').textContent = 'Link selected text';
+        find('[data-link-fragment] span').textContent = 'Text links to';
+    }
     const url = original.trim();
     const fields = Object.fromEntries([...panel.querySelectorAll('[data-link-field]')]
         .map(label => [label.dataset.linkField, label.querySelector('input')]));
@@ -86,7 +92,7 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
         phone: 'Use digits with an optional + at the start.',
     };
     let pending = '';
-    const section = sectionPicker({panel, sections, picker, original, update, close, shortcuts});
+    const section = sectionPicker({panel, sections, picker, original, update, close, shortcuts, phrase});
     const store = storePicker(panel, url, update);
     const email = emailDestination(panel, fields.email, url, update);
     const destinations = {section, store, email};
@@ -167,7 +173,7 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
     }
 
     function valid() {
-        if (!input.isConnected || input.value !== original || dialog.classList.contains('visual-no-links')) {
+        if (!input.isConnected || input.value !== source || dialog.classList.contains('visual-no-links')) {
             help.textContent = 'The link changed. Cancel and reopen the current link.';
             apply.disabled = true;
             return false;
@@ -181,10 +187,10 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
         if (kind === 'store') {
             const destination = pending;
             if (!await store.verify(destination) || !panel.open || kind !== 'store' || pending !== destination || !valid()) return;
-            storeNames.set(input, {url: destination, name: store.choice().name});
+            if (!phrase) storeNames.set(input, {url: destination, name: store.choice().name});
         }
-        if (kind === 'section') {
-            const issue = section.apply();
+        if (kind === 'section' || phrase) {
+            const issue = kind === 'section' ? section.apply() : phrase.apply(pending, close);
             if (issue) {
                 help.textContent = issue;
                 apply.disabled = true;
@@ -242,7 +248,8 @@ function chooseLink(dialog, input, caption, picker, sections, storeNames) {
     panel.showModal();
 }
 
-export function connectLinkSettings(dialog, content, signal, sections) {
+export function connectLinkSettings(dialog, content, signal, sections, {paragraphs, problem}) {
+    let formatting;
     const template = dialog.querySelector('[data-link-tools]');
     // A short label for a confirmed choice, scoped to this field and editor.
     // A pasted address never triggers a Store request.
@@ -257,6 +264,13 @@ export function connectLinkSettings(dialog, content, signal, sections) {
     }, {signal});
     return {
         sync() {
+            const input = content.querySelector('.studio-body-field textarea');
+            const binding = paragraphs.get(input);
+            if (binding && !formatting) {
+                formatting = mountFormatting({dialog, input, binding, sections, problem,
+                    choose: (field, label, picker, phrase) => chooseLink(dialog, field, label, picker, sections, storeNames, phrase)});
+            }
+            formatting?.refresh();
             if (!template || dialog.classList.contains('visual-no-links')) return;
             for (const group of groups()) {
                 const picker = group.querySelector('select');
@@ -273,6 +287,8 @@ export function connectLinkSettings(dialog, content, signal, sections) {
             }
         },
         release() {
+            formatting?.release();
+            formatting = null;
             for (const group of groups()) {
                 group.querySelector('[data-edit-link]')?.remove();
                 group.querySelector('[data-link-summary]')?.remove();
