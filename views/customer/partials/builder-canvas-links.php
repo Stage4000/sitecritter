@@ -1,3 +1,30 @@
+<template data-format-tools="<?= \App\Services\BuilderInlineText::MAX_RUNS ?>">
+    <div class="visual-format" data-body-format>
+        <div role="group" aria-label="Format selected text">
+            <button type="button" data-format="bold" title="Bold (Ctrl or ⌘ + B)" aria-label="Bold" aria-pressed="false" aria-keyshortcuts="Control+B Meta+B">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4h6a4 4 0 0 1 0 8H7zm0 8h7a4 4 0 0 1 0 8H7z" stroke-width="3"/></svg>
+            </button>
+            <button type="button" data-format="italic" title="Italic (Ctrl or ⌘ + I)" aria-label="Italic" aria-pressed="false" aria-keyshortcuts="Control+I Meta+I">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 4h8M5 20h8M15 4 9 20"/></svg>
+            </button>
+            <button type="button" data-format="link" title="Add or edit link (Ctrl or ⌘ + K)" aria-label="Add or edit text link" aria-haspopup="dialog">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 7 3-3a5 5 0 0 1 7 7l-3 3M7 10l-3 3a5 5 0 0 0 7 7l3-3M8 16l8-8"/></svg>
+                <span>Link</span>
+            </button>
+            <button type="button" data-format="unlink" title="Remove link" aria-label="Remove text link">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 5 1-1a5 5 0 0 1 7 7l-1 1M5 12l-1 1a5 5 0 0 0 7 7l1-1M4 4l16 16"/></svg>
+            </button>
+            <button type="button" data-format="clear" title="Clear formatting and links" aria-label="Clear formatting and links">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h14M13 4 7 20M4 20h6m5-5 6 6m0-6-6 6"/></svg>
+            </button>
+        </div>
+        <small data-format-note role="status"></small>
+        <details hidden>
+            <summary></summary>
+            <div data-format-ranges></div>
+        </details>
+    </div>
+</template>
 <template data-link-tools>
     <button type="button" class="studio-button" data-edit-link aria-haspopup="dialog">
         <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">

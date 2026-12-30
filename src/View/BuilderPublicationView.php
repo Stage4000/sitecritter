@@ -427,8 +427,8 @@ final class BuilderPublicationView
                     Preview website
                 </button>
                 <?php require __DIR__ . '/../../views/customer/partials/builder-website-preview.php'; ?>
-                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=4">
-                <script type="module" src="/assets/builder-release-pages.js?v=gallery-1"></script>
+                <link rel="stylesheet" href="/assets/builder-website-preview.css?v=5">
+                <script type="module" src="/assets/builder-release-pages.js?v=gallery-body-links-2"></script>
             <?php endif; ?>
         </div>
         <?php if ($savedPages === []): ?><p>No saved pages yet. Start in Builder to add your first page.</p><?php else: ?>
@@ -944,7 +944,7 @@ final class BuilderPublicationView
         return $releases;
     }
 
-    /** @return array{complete:bool,hasErrors:bool,issues:list<array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,optional:bool,block:?int}>,scanned_pages:?int}|null */
+    /** @return array{complete:bool,hasErrors:bool,issues:list<array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,optional:bool,block:?int,text_link:?int}>,scanned_pages:?int}|null */
     private static function report(mixed $value): ?array
     {
         if (!is_array($value)) {
@@ -960,9 +960,11 @@ final class BuilderPublicationView
                 return ['complete' => false, 'hasErrors' => true, 'issues' => $issues, 'scanned_pages' => null];
             }
             $position = self::integer($row['block'] ?? null);
+            $phrase = self::integer($row['text_link'] ?? null);
             $issues[] = ['page_id' => $id, 'page_title' => $row['page_title'], 'path' => $row['path'],
                 'label' => self::text($row['label'] ?? null) ?? 'Link',
                 'optional' => $row['reason'] === BuilderLinkReview::REDIRECT_ADVICE,
+                'text_link' => $phrase >= 1 && $phrase <= \App\Services\BuilderInlineText::MAX_RUNS ? $phrase : null,
                 'block' => $position >= 1 && $position <= 30 ? $position : null,
                 'destination' => $row['destination'], 'reason' => $row['reason'], 'repair' => $row['repair']];
         }

@@ -134,7 +134,7 @@ final class BuilderSectionLibrary
                 $raw = $this->storedBlock($row);
                 $block = $this->canonicalBlock($pdo, $context, $customer, $service, $actor, $raw, true, $assets);
                 $section = $this->summary($row, $raw) + ['block' => $block];
-                $links = self::localButtons($block);
+                $links = self::localDestinations($block);
                 if ($links) {
                     $page = (int) $row['source_page_id'];
                     $sources[$page] ??= $this->sourceTargets($pdo, $website, $page);
@@ -148,9 +148,17 @@ final class BuilderSectionLibrary
 
     /** @param array<string,mixed> $block
      * @return array<string,true> */
-    private static function localButtons(array $block): array
+    private static function localDestinations(array $block): array
     {
         $links = [];
+        if (is_array($block['body_marks'] ?? null)) {
+            /** @var mixed $href */
+            foreach (array_column($block['body_marks'], 'href') as $href) {
+                if (is_string($href) && ($href === '#contact' || str_starts_with($href, '#section-'))) {
+                    $links[$href] = true;
+                }
+            }
+        }
         $items = is_array($block['items'] ?? null) ? $block['items'] : [];
         $plans = is_array($block['plans'] ?? null) ? $block['plans'] : [];
         /** @var mixed $entry */
