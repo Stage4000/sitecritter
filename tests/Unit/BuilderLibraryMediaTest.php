@@ -7,7 +7,7 @@ use App\Services\BuilderLibraryMedia;
 use App\Services\BuilderPageValidationException;
 
 return [
-    'Library media admits exactly sixteen literal public paths and no aliases' => static function (): void {
+    'Library media admits exactly the listed literal public paths and no aliases' => static function (): void {
         $paths = [
             '/assets/builder-demos/studio-hero.webp',
             '/assets/builder-demos/studio-detail.webp',
@@ -44,6 +44,10 @@ return [
             '/assets/builder-demos/cloth-mist.webp',
             '/assets/builder-demos/walk-river.webp',
             '/assets/builder-demos/walk-ridge.webp',
+            '/assets/builder-demos/office-hero.webp',
+            '/assets/builder-demos/office-detail.webp',
+            '/assets/builder-demos/residency-hero.webp',
+            '/assets/builder-demos/residency-detail.webp',
         ];
         test_assert_same($paths, BuilderLibraryMedia::paths());
         foreach ($paths as $path) {
@@ -112,6 +116,10 @@ return [
             '/assets/builder-demos/cloth-mist.webp' => ['9f879e7153a12be3793db072f6337fb0221dcda52a6553fe88c4971b0451dbc8', 1536, 1024],
             '/assets/builder-demos/walk-river.webp' => ['a3e42edf8ce7aa931315625a6ed59321028f12b0d9b95aee1e3af79e1c11198a', 1536, 1024],
             '/assets/builder-demos/walk-ridge.webp' => ['4aa4d30e8d5f892f6d46a912c9f0d3dca7ad898da165471ea60b41afb73dc69a', 1536, 1024],
+            '/assets/builder-demos/office-hero.webp' => ['067d035669b66d0b5fccf8f5ce12f1354f5c35171a6ea021fe118028842ef956', 1536, 1024],
+            '/assets/builder-demos/office-detail.webp' => ['c49d06c27d011d7e8b7309a4e4998d2bc8094074ca23ca6b29e3f955228a5d7a', 1536, 1024],
+            '/assets/builder-demos/residency-hero.webp' => ['87c5f0b127c96326766e49e1aeaa0527ec13857efe61f98cb19ccd2cdbb2582c', 1536, 1024],
+            '/assets/builder-demos/residency-detail.webp' => ['1ca927c8825a41bd0f68e47b627c83a321989cd6767c9949f2cf1e97a14f5ce5', 1536, 1024],
         ];
         $alternatives = [];
         foreach ($expected as $path => [$hash, $width, $height]) {
@@ -124,7 +132,7 @@ return [
             test_assert_true(is_array($image));
             test_assert_same([$width, $height, IMAGETYPE_WEBP, 'image/webp'], [$image[0], $image[1], $image[2], $image['mime']]);
             $alternative = BuilderLibraryMedia::alternative($path);
-            if (preg_match('~/(?:(supper|flowers|surf|vinyl|bakery|pilates|gardens|portraits|stoneware|courtyard)-(hero|detail)|cloth-(stripe|check|mist)|walk-(river|ridge))\.webp$~', $path)) {
+            if (preg_match('~/(?:(supper|flowers|surf|vinyl|bakery|pilates|gardens|portraits|stoneware|courtyard|office|residency)-(hero|detail)|cloth-(stripe|check|mist)|walk-(river|ridge))\.webp$~', $path)) {
                 test_assert_true(strlen($alternative) > 20 && !str_starts_with($alternative, 'Illustrated '));
             } else {
                 test_assert_true(str_starts_with($alternative, 'Illustrated '));

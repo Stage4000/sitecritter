@@ -245,6 +245,34 @@ final class BuilderLibraryMedia
             'cover_sha256' => '27df31714cbc8712b5ea03cb737042f4049496645c674b623aeda182e21c2075',
             'alternative' => 'A path through sunlit ferns and pines above a valley of green fields.',
         ],
+        '/assets/builder-demos/office-hero.webp' => [
+            'file' => 'office-hero.webp',
+            'title' => 'Typewriter and pencils',
+            'sha256' => '067d035669b66d0b5fccf8f5ce12f1354f5c35171a6ea021fe118028842ef956',
+            'cover_sha256' => 'c72e20caf2f808fd8092da187d7c985c48913b3a12d72991a76822b8f878bde1',
+            'alternative' => 'An indigo typewriter with cream paper and two red pencils on a writer’s desk.',
+        ],
+        '/assets/builder-demos/office-detail.webp' => [
+            'file' => 'office-detail.webp',
+            'title' => 'Reading room',
+            'sha256' => 'c49d06c27d011d7e8b7309a4e4998d2bc8094074ca23ca6b29e3f955228a5d7a',
+            'cover_sha256' => 'a8d9be5ea8e5c4bb98c83f03caf8c0fa585b9578ff2264c6f4f190ae5eb0a8ec',
+            'alternative' => 'Two chairs and a round table with manuscript pages beside a wall of blue bookshelves.',
+        ],
+        '/assets/builder-demos/residency-hero.webp' => [
+            'file' => 'residency-hero.webp',
+            'title' => 'Woodland studio',
+            'sha256' => '87c5f0b127c96326766e49e1aeaa0527ec13857efe61f98cb19ccd2cdbb2582c',
+            'cover_sha256' => '82480f4f932bce9e66c57ade66e0cf7c79832498e8559f2c34f3dbc319fb8ef2',
+            'alternative' => 'Rust-red timber cabin with a lit studio window and an open door among tall evergreens.',
+        ],
+        '/assets/builder-demos/residency-detail.webp' => [
+            'file' => 'residency-detail.webp',
+            'title' => 'Printmaking table',
+            'sha256' => '1ca927c8825a41bd0f68e47b627c83a321989cd6767c9949f2cf1e97a14f5ce5',
+            'cover_sha256' => 'eeb786394710ae227bb4697d4deec03d5cd8fb2ec3d0fa0bf81c8462eddb5b4f',
+            'alternative' => 'A hand-carved printing block, roller and red and green prints on the workbench by the window.',
+        ],
     ];
 
     private static ?bool $admission = null;
