@@ -92,3 +92,17 @@
 @media (forced-colors: active) {
     [data-canvas-dock]::before { background: ButtonText; }
 }
+
+/* In scriptless previews the inspector, tool rail and toolbar share the
+   viewport. Size the edit label to the remaining column, including at zoom. */
+.visual-preview-controls { container: preview-actions / inline-size; }
+.visual-preview-pencil { display: none; }
+@container preview-actions (width < 26rem) {
+    .visual-preview-controls button span { display: none; }
+}
+@container preview-actions (width < 20rem) {
+    .visual-preview-controls button { padding-inline: 4px; }
+    .visual-preview-controls button:has(.visual-preview-pencil) { min-width: 44px; }
+    .visual-preview-controls .visual-preview-pencil { display: block; }
+    .visual-preview-controls button:has(.visual-preview-pencil) strong { display: none; }
+}

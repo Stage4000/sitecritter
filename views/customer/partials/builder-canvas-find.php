@@ -10,10 +10,28 @@
         </header>
         <section class="find-sidebar" aria-label="Page text">
             <div class="find-fields">
-                <label class="studio-field">
-                    <span class="studio-label">Find</span>
-                    <input type="search" data-find-query autofocus placeholder="Name, date or phrase" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="find-help">
-                </label>
+                <div class="find-term studio-field">
+                    <div>
+                        <label for="find-term" class="studio-label">Find</label>
+                        <?php
+                        $findOwner = $sectionLibraryAllowed && ($access_policy ?? null) === null
+                            ? \App\View\BuilderTextSearch::identity($authUser ?? null, $service, $website) : null;
+                        if ($findOwner !== null):
+                        ?>
+                            <button type="button" data-find-site data-identity="<?= e($findOwner) ?>"
+                                    data-action="/services/<?= (int) $service['id'] ?>/builder/find" disabled
+                                    aria-describedby="find-site-help">
+                                Search saved pages<span class="visually-hidden"> (new tab)</span>
+                                <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+                            </button>
+                        <?php endif; ?>
+                    </div>
+                    <input type="search" id="find-term" data-find-query autofocus placeholder="Name, date or phrase" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="find-help">
+                    <?php if ($findOwner !== null): ?>
+                        <span id="find-site-help" class="visually-hidden">Search this phrase across saved pages with the same case and word options. Changes stay in this editor.</span>
+                        <small data-find-length hidden>Use up to 120 characters to search saved pages.</small>
+                    <?php endif; ?>
+                </div>
                 <label class="studio-field">
                     <span class="studio-label">Replace with</span>
                     <input type="text" data-find-replacement placeholder="New text" maxlength="1000" autocomplete="off">

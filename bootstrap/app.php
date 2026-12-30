@@ -114,6 +114,7 @@ $app->router()->get('/services/{id}/builder/sections/receipts/{operationKey}', [
 $app->router()->get('/services/{id}/builder/sections/{sectionId}/preview', [App\Controllers\BuilderSectionsController::class, 'preview']);
 $app->router()->get('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
 $app->router()->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
+$app->router()->post('/services/{id}/builder/find', [App\Controllers\BuilderSectionsController::class, 'findText']);
 $app->router()->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
 $app->router()->post('/services/{id}/builder/header', [App\Controllers\BuilderSectionsController::class, 'header']);
 $app->router()->post('/services/{id}/builder/footer', [App\Controllers\BuilderSectionsController::class, 'footer']);

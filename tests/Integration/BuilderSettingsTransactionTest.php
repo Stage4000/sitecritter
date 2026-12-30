@@ -8,6 +8,7 @@ use App\Services\BuilderSiteDesignEditor;
 use App\Services\BuilderSiteHeader;
 use App\Services\BuilderSiteStyles;
 use App\Services\BuilderPageValidationException;
+use App\Services\BuilderSavedText;
 use App\Services\BuilderSettingsTransaction;
 use App\Services\BuilderDraftTransaction;
 use App\Services\CheckedBuilderReleaseBackup;
@@ -309,6 +310,36 @@ try {
     test_assert_same($revisions, $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
     $pdo->exec("UPDATE websites SET theme_json='{}' WHERE id=20");
     echo "[PASS] Concurrent site styles save once and preserve header, footer and page revisions\n"; $passed++;
+
+    $textPage = ['title' => 'Studio hours', 'slug' => '/studio-hours', 'content_mode' => 'blocks'];
+    $textId = $app->builder()->createPage(1, 10, $textPage + [
+        'block_stack_json' => json_encode([['type' => 'content', 'body' => 'Initial booking closes on Friday.']], JSON_THROW_ON_ERROR),
+    ], 1);
+    $revision = (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id=' . $textId)->fetchColumn();
+    $search = new BuilderSavedText($app);
+    $find = static fn (string $term): array => $search->search(1, 1, 10, '1:1:10:20', $term);
+    $before = $draftWrites();
+    $found = $find('initial');
+    test_assert_same(['#settings-website_name'], array_column($found['settings'], 'target'));
+    test_assert_same([$textId], array_column($found['pages'], 'id'));
+    test_assert_same('#design-1-find-' . $revision . '-body-0-7', $found['pages'][0]['hits'][0]['target']);
+    test_assert_same($before, $draftWrites());
+    $app->builder()->saveDraft(1, 10, $textId, $textPage + [
+        'access_revision' => $revision,
+        'block_stack_json' => json_encode([['type' => 'content', 'body' => 'Booking closes on Monday.']], JSON_THROW_ON_ERROR),
+    ], 1);
+    $before = $draftWrites();
+    test_assert_same([], $find('Friday')['pages']);
+    test_assert_same([$textId], array_column($find('Monday')['pages'], 'id'));
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec('UPDATE users SET is_active=0 WHERE id=1');
+        test_assert_throws(static fn () => $find('Monday'), DomainException::class);
+    } finally {
+        $pdo->rollBack();
+    }
+    test_assert_same($before, $draftWrites());
+    echo "[PASS] Saved text searches read only current revisions and recheck active owners on MariaDB\n"; $passed++;
 
     $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
 

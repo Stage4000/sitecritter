@@ -25,9 +25,10 @@ final class BuilderHomepagePlan
     /**
      * @param array<string,mixed> $context From createPageDraftForCustomerService with a catalog design.
      * @return array{draft:array{block_stack:array<array-key,mixed>,page:array{title:string,...},
-     *     editor:array{accent_color:string,...},...<string,mixed>},fields:array<string,string>,version:string}
+     *     editor:array{accent_color:string,...},...<string,mixed>},fields:array<string,string>,version:string,
+     *     source:string,sections:list<array<string,mixed>>}
      */
-    public static function prepare(array $context, string $identity, mixed $input): array
+    public static function prepare(array $context, string $identity, mixed $input, mixed $sectionEdits = null): array
     {
         /** @var mixed $rawBlocks */
         $rawBlocks = $context['block_stack'] ?? null;
@@ -56,6 +57,8 @@ final class BuilderHomepagePlan
             throw new BuilderPageValidationException(['design' => 'Choose a design with an opening and a contact form.']);
         }
 
+        $copy = BuilderHomepageSections::prepare($blocks, $sectionEdits);
+        $blocks = $copy['blocks'];
         $fields = ['title' => 'Home', 'destination' => 'contact', 'address' => ''];
         foreach (self::TEXT as $key => $_) {
             if ($key !== 'title') {
@@ -70,7 +73,6 @@ final class BuilderHomepagePlan
         $blocks[0]['body'] = $fields['hero_body'];
         $blocks[0]['button'] = ['label' => $fields['button_label'], 'url' => $url];
 
-        // Leave the form's choice, message prompts, layout and all mixed sections intact.
         $blocks[$last]['heading'] = $fields['form_heading'];
         $blocks[$last]['intro'] = $fields['form_intro'];
         $blocks[$last]['submit_label'] = $fields['form_submit_label'];
@@ -87,7 +89,10 @@ final class BuilderHomepagePlan
             $identity, $site['name'], $site['theme'], $context['page'],
             $editor['accent_color'], $context['block_stack'],
         ], JSON_THROW_ON_ERROR));
-        return ['draft' => $context, 'fields' => $fields, 'version' => $version];
+        return [
+            'draft' => $context, 'fields' => $fields, 'version' => $version,
+            'sections' => $copy['sections'], 'source' => $copy['source'],
+        ];
     }
 
     /**
