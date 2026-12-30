@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-export function registerSavedReviewCases({browser, directory, origin, fits}) {
+export function registerSavedReviewCases({browser, directory, origin, fits, assertContrast}) {
     async function inspect(t, width = 1440) {
         const session = await directory(t, browser(), {width, theme: width <= 390 ? 'dark' : 'light'});
         const {page, dialog} = session;
@@ -26,6 +26,253 @@ export function registerSavedReviewCases({browser, directory, origin, fits}) {
         const guide = stage.locator('.directory-highlight');
         return {...session, open, switcher, frame, controls, stage, jump, device, zoom, guide};
     }
+
+    async function reviewPhotos(t, width = 1200) {
+        const session = await directory(t, browser(), {width, theme: width <= 390 ? 'dark' : 'light'});
+        const {fixture, page, dialog, cards} = session;
+        await fixture({control: 'photo-review'});
+        await page.goto(origin + '/websites?view=pages');
+        const card = cards.getByRole('article', {name: 'Home Fern & Field #10'});
+        await card.getByRole('button', {name: /Preview/}).press('Enter');
+        const jump = dialog.getByRole('combobox', {name: 'Jump to a section in the saved preview'});
+        await jump.waitFor();
+        const photos = dialog.getByRole('combobox', {name: 'Choose a photo in this section'});
+        const edit = dialog.locator('[data-section-edit]');
+        const guide = dialog.locator('.directory-highlight');
+        const frame = dialog.locator('iframe');
+        return {...session, jump, photos, edit, guide, frame};
+    }
+
+    test('Saved review opens the precise repeated photo by keyboard from Pages, skipping drafts and viewer copies', async t => {
+        const {page, jump, dialog, photos, edit, frame, previews, shot} = await reviewPhotos(t, 320);
+        const before = previews.slice();
+        assert.ok(await frame.evaluate(el => el.inert && el.sandbox.value === 'allow-same-origin'));
+        assert.doesNotMatch(await jump.textContent(), /Private sketches/);
+        await jump.selectOption('1');
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-3-review-5');
+        assert.deepEqual(await photos.locator('option').allTextContents(), [
+            'Choose a photo', '1 · East window', '2 · Oak & linen / detail', '3 · Plant by a window',
+        ]);
+        await jump.press('Tab');
+        assert.ok(await photos.evaluate(el => el.matches(':focus')));
+        await photos.press('ArrowDown');
+        await photos.press('ArrowDown');
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-3-review-5-photo-2');
+        assert.match(await edit.innerText(), /Edit photo 2/);
+        await assertContrast(page, '.directory-dialog[open] [data-section-edit] span', 1);
+        await fits(page);
+        await shot('selected-gallery');
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await page.waitForFunction(() => {
+            const stage = document.querySelector('.directory-stage');
+            return stage && stage.querySelector('iframe').parentElement.offsetWidth <= stage.clientWidth;
+        });
+        await fits(page);
+        const preview = dialog.locator('.directory-stage');
+        assert.ok(await preview.evaluate(stage => stage.getBoundingClientRect().top < window.innerHeight - 100),
+            'The selected photo should still be visible below the enlarged toolbar');
+        await shot('enlarged-gallery');
+        await shot('preview');
+        assert.deepEqual(previews, before);
+        await photos.press('Tab');
+        assert.ok(await edit.evaluate(el => el.matches(':focus')));
+        await edit.press('Enter');
+        const panel = page.locator('dialog.image-review[open]');
+        await panel.locator('[data-images-text]:enabled').waitFor();
+        assert.equal(await page.locator('#visual-section').inputValue(), '2');
+        assert.equal(await panel.locator('[data-images-list] button[aria-pressed=true]').count(), 1);
+        assert.equal(await panel.locator('[data-images-caption]').inputValue(), 'Oak & linen / detail');
+        assert.equal(await panel.locator('[data-images-text]').inputValue(), 'Table and bench');
+    });
+
+    test('Saved review picks the visible photo on scaled paper, holds it through zoom and clears it when changing section', async t => {
+        const {page, dialog, jump, photos, edit, guide, frame, previews, shot} = await reviewPhotos(t);
+        const before = previews.slice();
+        const tile = frame.contentFrame().locator('.gallery-grid .gallery-card > img').nth(1);
+        await jump.selectOption('1');
+        const box = await tile.boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-3-review-5-photo-2');
+        assert.equal(await photos.inputValue(), '2');
+        await assertContrast(page, '.directory-dialog[open] [data-section-edit] span', 1);
+        await dialog.locator('[data-zoom=in]').press('Enter');
+        await dialog.getByRole('button', {name: 'Phone', exact: true}).press('Enter');
+        await dialog.locator('.directory-stage[aria-busy=true]').waitFor({state: 'detached'});
+        await guide.waitFor();
+        await page.waitForFunction(() => {
+            const photo = document.querySelector('dialog[open] iframe').contentDocument.querySelectorAll('.gallery-card > img')[1];
+            const rect = photo.getBoundingClientRect();
+            const marker = document.querySelector('.directory-highlight');
+            const scale = parseFloat(marker.parentElement.querySelector('iframe').style.transform.slice(6));
+            return Math.abs(marker.offsetTop - scale * rect.top) <= 2 && Math.abs(marker.offsetWidth - scale * rect.width) <= 2;
+        });
+        assert.equal(await photos.inputValue(), '2');
+        await shot('phone-paper');
+        await shot('preview');
+        await photos.selectOption('');
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-3-review-5');
+        await jump.selectOption('2');
+        assert.deepEqual(await photos.locator('option').allTextContents(), ['Choose a photo', '1 · Drawing', '2 · Weaving']);
+        await photos.selectOption('2');
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-4-review-5-photo-2');
+        await jump.selectOption('3');
+        assert.equal(await photos.inputValue(), '');
+        await photos.selectOption('1');
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-5-review-5-photo-1');
+        await jump.selectOption('');
+        assert.ok(await photos.isHidden() && await edit.isHidden());
+        assert.deepEqual(previews, before);
+    });
+
+    test('Saved review rejects stale photo links and never reuses the index in the new revision', async t => {
+        const {page, fixture, jump, photos, edit} = await reviewPhotos(t);
+        await jump.selectOption('0');
+        await photos.selectOption('1');
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-1-review-5-photo-1');
+        await fixture({control: 'peer'});
+        await edit.press('Enter');
+        const stale = page.locator('[data-canvas-error]:visible');
+        await stale.waitFor();
+        assert.match(await stale.innerText(), /page changed after this preview/);
+        assert.equal(await page.locator('dialog.image-review[open]').count(), 0);
+        assert.ok(await page.locator('#visual-section').isHidden());
+    });
+
+    test('Saved review finds a unique caption or description locally and keeps ambiguous hits at section level', async t => {
+        const {page, dialog, photos, edit, previews} = await reviewPhotos(t, 768);
+        const before = previews.slice();
+        const input = dialog.getByRole('searchbox');
+        await dialog.getByRole('button', {name: 'Find on saved page'}).press('Enter');
+        await input.fill('  TABLE and   BENCH ');
+        assert.equal(await photos.inputValue(), '2');
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-3-review-5-photo-2');
+        await input.fill('linen / detail');
+        assert.equal(await photos.inputValue(), '2');
+        await input.fill('window');
+        assert.equal(await photos.inputValue(), '');
+        assert.equal(await edit.getAttribute('href'), '/services/10/builder/pages/1#design-3-review-5');
+        await input.fill('Oak & linen');
+        assert.equal(await photos.inputValue(), '');
+        await input.fill('Private sketches');
+        assert.ok(await photos.isHidden() && await edit.isHidden());
+        assert.equal(await dialog.locator('#section-find span').innerText(), 'No sections found');
+        await input.fill('East window');
+        assert.equal(await photos.inputValue(), '1');
+        await input.press('Escape');
+        assert.ok(await dialog.getByRole('button', {name: 'Find on saved page'}).evaluate(el => el.matches(':focus')));
+        await dialog.getByRole('button', {name: 'Close', exact: true}).press('Enter');
+        await page.locator('.directory-dialog iframe').waitFor({state: 'detached'});
+        assert.equal(await page.locator('[data-review-photos] option').count(), 0);
+        assert.equal(await page.locator('[data-section-edit]').getAttribute('href'), null);
+        assert.deepEqual(previews, before);
+    });
+
+    test('Saved review saves one occurrence and confirms the revised caption through a fresh website preview', async t => {
+        const {page, jump, photos, edit, fixture, cards, dialog} = await reviewPhotos(t);
+        await jump.selectOption('1');
+        await photos.selectOption('2');
+        await edit.press('Enter');
+        const panel = page.locator('dialog.image-review[open]');
+        await panel.locator('[data-images-caption]:enabled').fill('Worktable after lunch');
+        await panel.locator('[data-images-apply]').press('Enter');
+        await panel.waitFor({state: 'detached'});
+
+        // Only this deliberate save may write. Keep the shared directory fixture
+        // read-only before and after it, including every canvas render.
+        const path = '/services/10/builder/pages/1';
+        let receipt;
+        await page.route(origin + path, async route => {
+            const request = route.request();
+            assert.equal(request.method(), 'POST');
+            receipt = await fixture({
+                path, save: Object.fromEntries(new URLSearchParams(request.postData())), accept: request.headers().accept,
+            });
+            await route.fulfill({body: receipt.body, headers: receipt.headers, status: receipt.status});
+        }, {times: 1});
+        await page.locator('[data-canvas-save]').press('Enter');
+        await page.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        assert.equal(receipt.status, 200);
+        assert.ok(receipt.writes > 0);
+
+        await page.goto(origin + '/websites?view=pages');
+        const card = cards.getByRole('article', {name: 'Home Fern & Field #10'});
+        await card.getByRole('button', {name: /Preview/}).press('Enter');
+        await jump.selectOption('1');
+        assert.deepEqual(await photos.locator('option').allTextContents(), [
+            'Choose a photo', '1 · East window', '2 · Worktable after lunch', '3 · Plant by a window',
+        ]);
+        await photos.selectOption('2');
+        assert.equal(await edit.getAttribute('href'), path + '#design-3-review-6-photo-2');
+        const grid = dialog.frameLocator('iframe').locator('.gallery-grid');
+        assert.deepEqual(await grid.locator('.gallery-caption').allTextContents(), ['East window', 'Worktable after lunch']);
+        assert.deepEqual(await grid.locator('.gallery-card > img').evaluateAll(items => items.map(item => item.alt)),
+            ['Window at sunrise', 'Table and bench', 'Plant by a window']);
+    });
+
+    for (const control of ['expired-support', 'admin-preview']) {
+        test('Saved review withholds photo targets during ' + control, async t => {
+            const {fixture} = await directory(t, browser());
+            await fixture({control: 'photo-review'});
+            const path = '/services/10/builder/pages/1/preview?embedded=1&reviewed_revision=5&preview_from=';
+            const direct = await fixture({path: path + 'pages'});
+            assert.equal(direct.status, 200);
+            assert.match(direct.body, /data-edit-position="3"/);
+            for (const from of ['dashboard', 'pages', 'websites']) {
+                // The router clears a rejected support session on each request.
+                await fixture({control});
+                const preview = await fixture({path: path + from});
+                if (control === 'expired-support') {
+                    assert.equal(preview.status, 403);
+                    assert.match(preview.body, /support is no longer authorized/);
+                } else {
+                    assert.equal(preview.status, from === 'websites' ? 200 : 404);
+                }
+                assert.equal(preview.writes, 0);
+                assert.doesNotMatch(preview.body, /Private sketches|data-edit-position/);
+            }
+        });
+    }
+
+    test('Saved review hands a Dashboard hero to Page images without loading another preview', async t => {
+        const {page, jump, dialog, previews, frame} = await inspect(t, 390);
+        const before = previews.slice();
+        await jump.selectOption('0');
+        const photos = dialog.getByRole('combobox', {name: 'Choose a photo in this section'});
+        assert.match(await photos.textContent(), /turquoise wave/);
+        await photos.selectOption('1');
+        const edit = dialog.getByRole('link', {name: /Edit photo 1/});
+        assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4-photo-1');
+        await jump.selectOption('1');
+        assert.ok(await photos.isHidden());
+        await jump.selectOption('0');
+        assert.equal(await photos.inputValue(), '');
+        await photos.selectOption('1');
+        assert.deepEqual(previews, before);
+        assert.ok(await frame.evaluate(el => el.inert));
+        await edit.press('Enter');
+        const panel = page.locator('dialog.image-review[open]');
+        await panel.locator('[data-images-text]:enabled').waitFor();
+        assert.match(await panel.locator('[data-images-text]').inputValue(), /turquoise wave/);
+    });
+
+    test('Saved review distinguishes the exposed hero image from its overlapping call to action', async t => {
+        const {page, dialog, frame, device, zoom, previews} = await inspect(t, 390);
+        const before = previews.slice();
+        await device('Desktop');
+        await zoom('fit').press('Enter');
+        const hero = frame.contentFrame().locator('main > section[data-builder-block]').first();
+        const image = await hero.locator('.hero-image > img').boundingBox();
+        const button = await hero.locator('a[href="#contact"]').boundingBox();
+        const edit = dialog.locator('[data-section-edit]');
+        assert.ok(button.y < image.y + image.height && button.y >= image.y);
+        await page.mouse.click(image.x + image.width / 2, image.y + image.height / 2);
+        assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4-photo-1');
+        const target = await hero.locator('a[href="#contact"]').boundingBox();
+        await page.mouse.click(target.x + target.width / 2, target.y + 2);
+        assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4');
+        assert.equal(page.url(), origin + '/dashboard');
+        assert.deepEqual(previews, before);
+    });
 
     test('Saved review selects the visible block on scaled paper without following a visitor link or turning a pan into a click', async t => {
         const {page, dialog, jump, frame, stage, zoom, device, guide, previews} = await inspect(t, 390);

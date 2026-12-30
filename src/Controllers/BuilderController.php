@@ -520,7 +520,12 @@ class BuilderController
 
         if ($request->input('preview_from') === 'pages'
             && !WebsitePageLibrary::canPreview($this->app->db()->pdo(), (int) $user['customer_id'], $serviceId, $pageId)) {
-            return new Response('', 404, $font === null ? $previewHeaders : $fontHeaders);
+            // A zero-byte HTML denial can leave Firefox waiting for the embedded
+            // preview timeout. Match the other missing previews without disclosing
+            // the site, its owner, or the reason the page is unavailable.
+            return $font === null
+                ? new Response('The saved page preview is unavailable. Return to Builder and choose a saved page.', 404, $previewHeaders)
+                : new Response('', 404, $fontHeaders);
         }
         try {
             $document = $this->app->builder()->previewDocument(
