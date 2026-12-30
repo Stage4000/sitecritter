@@ -81,6 +81,142 @@ if(class_exists('Pdo\\Sqlite')) {class BuilderSectionsUnitPdo extends Pdo\Sqlite
 else {class BuilderSectionsUnitPdo extends PDO {use BuilderSectionsUnitFaults;}}
 
 return [
+    'Builder overview offers My sections only to a direct owner, including after leaving assisted access' => static function (): void {
+        builder_sections_unit(static function ($f): void {
+            $builder = '/services/10/builder';
+            $link = 'href="' . $builder . '/sections"';
+            $before = builder_sections_rows($f->pdo);
+            $overview = static fn() => $f->dispatch('GET', $builder);
+            $direct = $overview();
+            test_assert_same(200, $direct['status']);
+            test_assert_same(1, substr_count($direct['body'], $link));
+            $f->pdo->exec('ALTER TABLE users ADD COLUMN support_mode TEXT');
+            foreach (['admin_switch', 'support'] as $mode) {
+                $f->pdo->prepare('UPDATE users SET support_mode=? WHERE id=1')->execute([$mode]);
+                $view = $overview();
+                test_assert_same(200, $view['status']);
+                test_assert_same(false, str_contains($view['body'], $link));
+            }
+            $f->pdo->exec('UPDATE users SET support_mode=NULL WHERE id=1');
+            $_SESSION[CustomerSupportGrants::SESSION_KEY] = null;
+            test_assert_same(false, str_contains($overview()['body'], $link));
+            unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);
+            test_assert_true(str_contains($overview()['body'], $link));
+            $f->identity->actor = 2;
+            test_assert_same(false, str_contains($overview()['body'], $link));
+            test_assert_same($before, builder_sections_rows($f->pdo));
+        });
+    },
+    'Section placement binds an owner, site, section and public destination without changing either' => static function (): void {
+        builder_sections_unit(static function ($f, $model): void {
+            $id = builder_sections_capture($f, 'First visit timeline', builder_sections_key('use'), 1)['receipt']['sectionId'];
+            $base = '/services/10/builder/sections';
+            $contact = (int) $f->source->source->contactPageId;
+            $revision = (int) $f->pdo->query("SELECT current_revision_id FROM website_pages WHERE id=$contact")->fetchColumn();
+            $f->pdo->exec("UPDATE website_pages SET title='Useful %_! <contact>' WHERE id=$contact");
+            $state = builder_sections_rows($f->pdo);
+            $list = static fn(array $input) => $f->dispatch('GET', "$base/$id", [], $input + ['place' => '1']);
+            $response = $list(['title' => '%_!']);
+            test_assert_same(200, $response['status']);
+            test_assert_same('private, no-store, max-age=0', $response['headers']['Cache-Control']);
+            $body = $response['body'];
+            test_assert_true(str_contains($body, "pages/$contact#design-use-$id-1-$revision"));
+            test_assert_true(str_contains($body, 'Useful %_! &lt;contact&gt;'));
+            test_assert_same(1, substr_count($body, 'Preview on page'));
+            test_assert_same(false, str_contains($body, 'Listen first'));
+            test_assert_true(str_contains($list(['title' => 'missing'])['body'], 'No matching pages'));
+            test_assert_same(422, $list(['title' => []])['status']);
+            test_assert_same(422, $list(['title' => str_repeat('界', 81)])['status']);
+            test_assert_same(422, $list(['before' => '0'])['status']);
+            $stale = $list(['place' => '2']);
+            test_assert_same(409, $stale['status']);
+            test_assert_true(str_contains($stale['body'], 'href="' . $base . '/' . $id . '">Review current section'));
+            test_assert_same(false, str_contains($stale['body'], 'Preview on page'));
+            test_assert_same(422, $list(['place' => '01'])['status']);
+            $selection = ['format' => 'json', 'picker' => '1:1:10:20', 'picks' => "$id:1"];
+            $read = static fn(array $input) => $f->dispatch('GET', $base, [], $input + $selection);
+            $pin = ['destination' => "$contact:$revision"];
+            $result = json_decode($read($pin)['body'], true, 32, JSON_THROW_ON_ERROR);
+            test_assert_same($pin['destination'], $result['destination']);
+            test_assert_same('Listen first', $result['sections'][0]['block']['steps'][0]['heading']);
+            foreach (['01:1', '1:0', ['2:1'], '1:2,3:4', '3:3:3', '2:04', "1:1\n"] as $invalid) {
+                test_assert_same(422, $read(['destination' => $invalid])['status']);
+            }
+            test_assert_same(422, $f->dispatch('GET', $base, [], ['format' => 'json'] + $pin)['status']);
+            foreach (['1:' . $revision, "$contact:999", '999:1'] as $missing) {
+                $denied = $read(['destination' => $missing]);
+                test_assert_same(409, $denied['status']);
+                test_assert_same(false, str_contains($denied['body'], 'First visit timeline'));
+            }
+            test_assert_same(403, $read(['picker' => '1:1:10:21'] + $pin)['status']);
+            test_assert_same(409, $read(['picks' => "$id:2"] + $pin)['status']);
+            test_assert_same($state, builder_sections_rows($f->pdo));
+            $f->pdo->exec("UPDATE website_pages SET website_id=999 WHERE id=$contact");
+            test_assert_same(409, $read($pin)['status']);
+            test_assert_same(false, str_contains($list([])['body'], 'Useful %_!'));
+            $f->pdo->exec("UPDATE website_pages SET website_id=20 WHERE id=$contact");
+            $hide = $f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?');
+            $schema = ['version' => 2, 'sections' => [['type' => 'content', 'heading' => 'Secret section']], 'theme' => []];
+            foreach (['{', str_repeat('a', 262145), json_encode($schema + ['page_access' => []]),
+                json_encode($schema + ['page_access' => ['mode' => 'members', 'offer_id' => 1, 'offer_revision' => 1, 'visitor_copy' => 'Ask.']])] as $raw) {
+                $hide->execute([$raw, $revision]);
+                test_assert_same(409, $read($pin)['status']);
+                test_assert_same(false, str_contains($list([])['body'], "/pages/$contact#design-use-"));
+                test_assert_same(false, str_contains($list([])['body'], 'Secret section'));
+            }
+            $_SESSION[CustomerSupportGrants::SESSION_KEY] = null;
+            test_assert_same(403, $list([])['status']);
+            test_assert_same(403, $read($pin)['status']);
+        });
+    },
+    'Section placement keeps title filters across pages, explains incompatible drafts and checks capture coordinates' => static function (): void {
+        builder_sections_unit(static function ($f, $model): void {
+            $section = builder_sections_capture($f, 'Consultation form', builder_sections_key('consultation'), 2)['receipt']['sectionId'];
+            $page = $f->pdo->prepare('INSERT INTO website_pages (id, website_id, title, slug, current_revision_id) VALUES (?,20,?,?,?)');
+            $revision = $f->pdo->prepare('INSERT INTO website_page_revisions (id, page_id, revision_number, content_json) VALUES (?,?,1,?)');
+            $block = ['type' => 'content', 'heading' => 'Walks', 'body' => 'Bring a map.'];
+            for ($id = 100; $id <= 127; $id++) {
+                $page->execute([$id, $id === 126 ? 'Elsewhere' : "Rivers & Lakes $id", "/trip-$id", 1000 + $id]);
+                $blocks = match ($id) {
+                    100 => array_fill(0, 30, $block),
+                    101 => [['type' => 'unknown', 'heading' => 'Other editor']],
+                    102 => [['type' => 'form', 'heading' => 'Join us', 'enabled' => false]],
+                    default => [$block],
+                };
+                $revision->execute([1000 + $id, $id, json_encode(['version' => 2, 'theme' => [], 'sections' => $blocks], JSON_THROW_ON_ERROR)]);
+            }
+            $before = builder_sections_rows($f->pdo);
+            $base = '/services/10/builder/sections';
+            $path = "$base/$section";
+            $first = $f->dispatch('GET', $path, [], ['place' => '1', 'title' => 'rivers & lakes']);
+            test_assert_same(200, $first['status']);
+            test_assert_same(25, substr_count($first['body'], 'class="destination-page"'));
+            test_assert_true(str_contains($first['body'], 'rivers%20%26%20lakes&amp;before=102#choose-page'));
+            test_assert_true(str_contains($first['body'], 'This page already has a contact form.'));
+            test_assert_same(false, str_contains($first['body'], 'Elsewhere'));
+            test_assert_same(false, str_contains($first['body'], 'pages/102#design-use-'));
+            $last = $f->dispatch('GET', $path, [], ['place' => '1', 'title' => 'rivers & lakes', 'before' => '102']);
+            test_assert_same(2, substr_count($last['body'], 'class="destination-page"'));
+            test_assert_same(false, str_contains($last['body'], 'Older pages'));
+            test_assert_true(str_contains($last['body'], 'First results'));
+            test_assert_true(str_contains($last['body'], 'This page is full.'));
+            test_assert_true(str_contains($last['body'], 'block the editor cannot open'));
+            test_assert_same(false, str_contains($last['body'], 'Preview on page'));
+            $home = $f->source->source->homePageId;
+            $source = $model->captureContext(1, 10, 1, $home, 2)['source']['currentRevisionId'];
+            $query = ['page' => (string) $home, 'position' => '2', 'from_revision' => (string) $source];
+            test_assert_same(200, $f->dispatch('GET', "$base/capture", [], $query)['status']);
+            foreach ([['position' => '30'], ['from_revision' => '1127']] as $change) {
+                $failed = $f->dispatch('GET', "$base/capture", [], $change + $query);
+                test_assert_same(409, $failed['status']);
+                test_assert_same(false, str_contains($failed['body'], 'Talk to us'));
+            }
+            foreach (['', '0', '03', ['2']] as $invalid) {
+                test_assert_same(422, $f->dispatch('GET', "$base/capture", [], ['from_revision' => $invalid] + $query)['status']);
+            }
+            test_assert_same($before, builder_sections_rows($f->pdo));
+        });
+    },
     'Saved section picker reads one site and rejects an entire selection on a stale, missing or damaged pin' => static function (): void {
         builder_sections_unit(static function ($f, $model): void {
             $first = builder_sections_capture($f, 'A private photo', builder_sections_key('photo'))['receipt']['sectionId'];
@@ -214,7 +350,7 @@ return [
             test_assert_same($before,$f->snapshot());
         });
     },
-    'Section library preserves canonical all eleven saved block types and Unicode names and content'=>static function():void {
+    'Section library preserves every supported block type, layout and Unicode text through placement'=>static function():void {
         builder_sections_unit(static function($f,$model):void {
             $image=$f->photoUrl;$blocks=[
                 ['type'=>'hero','heading'=>'Hero','body'=>'Hello','image_url'=>$image,'button'=>['label'=>'Ask','url'=>'/contact']],
@@ -229,14 +365,24 @@ return [
                 ['type'=>'process','heading'=>'Steps','steps'=>[['heading'=>'Listen','body'=>'Plan together.']]],
                 ['type'=>'testimonials','heading'=>'Quotes','quotes'=>[['quote'=>'Synthetic quotation','name'=>'Fixture name','role'=>'Fixture','image_url'=>$image,'image_alt'=>'Authored alt']]],
             ];
+            $stoneware = \App\Services\BuilderPageDesigns::page('stoneware')['content']['sections'];
+            $blocks[] = array_column($stoneware, null, 'type')['pricing'];
+            test_assert_same(BuilderBlockStack::TYPES, array_column($blocks, 'type'));
             $f->app->builder()->saveDraft(1,10,$f->source->source->homePageId,['title'=>'Home','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks',
                 'block_stack_json'=>json_encode($blocks,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)],1);
             $source=builder_sections_source($f);$canonical=BuilderBlockStack::parse(json_encode($blocks,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),[['public_path'=>$image]],'https://platform.example.test');
+            $pins = [];
             foreach($canonical as $position=>$block) {
                 $receipt=builder_sections_capture($f,$position===1?str_repeat('😀',100):'Block '.$position,builder_sections_key('type-'.$position),$position)['receipt'];
                 test_assert_same($block,$model->load(1,10,1,$receipt['sectionId'],1)['section']['block']);
+                $pins[$receipt['sectionId']] = 1;
             }
-            test_assert_same(11,count($model->workspace(1,10,1)['sections']));test_assert_same($source,builder_sections_source($f));
+            test_assert_same(count(BuilderBlockStack::TYPES), count($model->workspace(1, 10, 1)['sections']));
+            $page = $f->source->source->contactPageId;
+            $revision = $model->captureContext(1, 10, 1, $page)['source']['currentRevisionId'];
+            $selection = $model->selection(1, 10, 1, $pins, page: $page, revisionId: $revision);
+            test_assert_same($canonical, array_column($selection['sections'], 'block'));
+            test_assert_same($source,builder_sections_source($f));
             test_assert_throws(fn()=>builder_sections_capture($f,str_repeat('😀',101),builder_sections_key('name-over')),BuilderSectionValidationException::class);
             test_assert_throws(fn()=>builder_sections_capture($f,"Invalid\xff",builder_sections_key('name-bytes')),BuilderSectionValidationException::class);
         });
