@@ -28,7 +28,7 @@ foreach (is_array($setupDetail) ? [$setupDetail] : (array) $setupServices as $se
             require __DIR__ . '/builder-homepage-guide.php';
         })($setupOwner, $setupService, $setupSite);
         ?>
-        <span class="homepage-setup-note">Pick a design, write a headline and set up your contact form.</span>
+        <span class="homepage-setup-note">Pick a design, edit the example sections and set up your contact form.</span>
     </div>
     <?php
     break;

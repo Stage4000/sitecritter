@@ -1,3 +1,6 @@
+import {textFinder} from './builder-homepage-finder.js?v=1';
+import {setupTargets} from './builder-homepage-targets.js?v=1';
+import {sectionEditor} from './builder-homepage-sections.js?v=1';
 import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
 
 let styles;
@@ -5,7 +8,7 @@ function stylesheet() {
     return styles ??= new Promise((resolve, reject) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/assets/builder-homepage-guide.css?v=2';
+        link.href = '/assets/builder-homepage-guide.css?v=3';
         link.onload = resolve;
         link.onerror = () => {
             styles = null;
@@ -67,10 +70,28 @@ export async function openGuide(opener) {
     let debounce;
     let controller;
     let rendered;
+    let targets;
     let invalid;
     let deadline;
     let dirty = false;
     let leaving = false;
+
+    const copy = sectionEditor(dialog, {
+        onEdit() {
+            dirty = true;
+            update(280);
+        },
+        navigate(index, keepFocus = false) {
+            copy.show(index);
+            describeNext();
+            find('.hg-scroll').scrollTop = 0;
+            if (!keepFocus) copy.focus();
+            focusSection();
+        },
+        focusPreview: focusSection,
+    });
+
+    const finder = textFinder(dialog, reveal);
 
     // A design owns its edits. Offer only the last successfully previewed
     // opening, never addresses, button actions, form content or sample text.
@@ -118,9 +139,29 @@ export async function openGuide(opener) {
         update();
     });
 
+    function fieldFor(key) {
+        return Object.hasOwn(fields, key) ? fields[key] : copy.inputs.get(key);
+    }
+
+    function reveal(input) {
+        show(Number(input.closest('[data-step]').dataset.step), Number(input.closest('[data-section]')?.dataset.section || 0));
+        input.focus({preventScroll: true});
+        input.scrollIntoView({block: 'center', behavior: 'instant'});
+    }
+
+    function enableTargets() {
+        targets?.active(step !== 0 && Boolean(form.elements.version.value) && !dialog.classList.contains('expanded'));
+    }
+
     function focusSection() {
         const doc = rendered?.contentDocument;
         if (!doc) return;
+        const key = document.activeElement?.dataset.copy;
+        if (step === 1 && copy.selected) {
+            if (copy.previewIndex !== null) targets?.follow(document.activeElement, copy.previewIndex);
+            return;
+        }
+        if (step === 2 && key) return targets?.follow(document.activeElement, doc.querySelectorAll('[data-builder-block]').length - 1);
         const selector = {
             hero_heading: '.hero h1', hero_subheading: '.hero .lead', hero_body: '.hero .content-copy',
             button_label: '.hero .button', destination: '.hero .button', address: '.hero .button',
@@ -169,7 +210,7 @@ export async function openGuide(opener) {
         loading.hidden = true;
         feedback.hidden = false;
         find('[role=alert]').textContent = message;
-        const input = Object.hasOwn(fields, field) ? fields[field] : null;
+        const input = fieldFor(field);
         invalid = input;
         describeNext();
         find('[data-retry]').hidden = Boolean(input);
@@ -181,9 +222,9 @@ export async function openGuide(opener) {
 
     // A previous step must never trap the owner away from an invalid field.
     function describeNext() {
-        find('[data-next] span').textContent = ['Edit opening', 'Set up contact', 'Open in Builder'][step];
+        find('[data-next] span').textContent = ['Edit opening', copy.more ? 'Next section' : 'Set up contact', 'Open in Builder'][step];
         if (!invalid) return;
-        const elsewhere = invalid.closest('[data-step]').hidden;
+        const elsewhere = Boolean(invalid.closest('[hidden]'));
         next.disabled = !elsewhere;
         if (elsewhere) find('[data-next] span').textContent = 'Return to field';
     }
@@ -203,6 +244,7 @@ export async function openGuide(opener) {
             if (signal.aborted) return;
             if (!response.ok && result.message) return fail(result.message, result.field);
             if (!response.ok || result.identity !== form.elements.identity.value || !/^[a-f0-9]{64}$/.test(result.version)
+                || !Array.isArray(result.sections) || !/^[a-f0-9]{64}$/.test(result.source)
                 || !result.html || !result.fields) throw new Error('Unexpected preview');
             const frame = previewFrame('Your private homepage preview');
             frame.style.visibility = 'hidden';
@@ -222,12 +264,26 @@ export async function openGuide(opener) {
                 rendered = frame;
                 frame.style.visibility = '';
                 if (!drafts.has(current)) {
-                    drafts.set(current, {initial: {...result.fields}, values: result.fields, addresses: {}});
+                    const draft = {
+                        initial: {...result.fields}, values: result.fields, addresses: {},
+                        sections: result.sections, copy: {source: result.source},
+                    };
+                    drafts.set(current, draft);
+                    copy.bind(draft);
                 }
                 if (step === 0) populate(drafts.get(current).values);
+                targets = setupTargets(doc, drafts.get(current), fieldFor, input => {
+                    if (rendered === frame && !signal.aborted && !leaving) reveal(input);
+                });
+                find('[data-copy-tip]').textContent = targets.interactive
+                    ? 'Click text in the preview or use Find to jump to a field.'
+                    : 'Use Find to jump to a price, heading or phrase.';
                 focusSection();
-                find('.hg-summary').textContent = current.dataset.label + ' · ' + result.count + ' sections';
+                const hidden = copy.hiddenCount;
+                const totals = hidden ? (result.count - hidden) + ' visible · ' + hidden + ' draft only' : result.count + ' sections';
+                find('.hg-summary').textContent = current.dataset.label + ' · ' + totals;
                 form.elements.version.value = result.version;
+                enableTargets();
                 viewport.setAttribute('aria-busy', 'false');
                 loading.hidden = true;
                 next.disabled = false;
@@ -248,9 +304,12 @@ export async function openGuide(opener) {
         controller = new AbortController();
         next.disabled = true;
         form.elements.version.value = '';
-        form.elements.personalization.value = JSON.stringify(drafts.get(current)?.values || {});
+        enableTargets();
+        const draft = drafts.get(current);
+        form.elements.personalization.value = JSON.stringify(draft?.values || {});
+        form.elements.section_edits.value = draft ? JSON.stringify(draft.copy) : '';
         feedback.hidden = true;
-        for (const input of controls) {
+        for (const input of all('[aria-invalid=true]')) {
             input.removeAttribute('aria-invalid');
             input.removeAttribute('aria-describedby');
         }
@@ -270,9 +329,13 @@ export async function openGuide(opener) {
         form.elements.design_sections.value = button.dataset.sections || '';
         form.elements.design_style.value = button.dataset.style || '';
         find('.hg-summary').textContent = button.dataset.label;
-        if (drafts.has(button)) populate(drafts.get(button).values);
+        if (drafts.has(button)) {
+            populate(drafts.get(button).values);
+            copy.bind(drafts.get(button));
+        }
         rendered?.remove();
         rendered = null;
+        targets = null;
         update();
     }
     for (const button of choices) {
@@ -292,7 +355,7 @@ export async function openGuide(opener) {
             choose(target);
         });
     }
-    const search = find('[type=search]');
+    const search = steps[0].querySelector('[type=search]');
     search.addEventListener('input', () => {
         const query = search.value.trim().toLowerCase();
         let matches = 0;
@@ -336,7 +399,7 @@ export async function openGuide(opener) {
     }
     find('[data-retry]').addEventListener('click', () => update());
 
-    function show(index) {
+    function show(index, section = 0) {
         if (step === 1 && index === 0 && form.elements.version.value) {
             const draft = drafts.get(current);
             const keys = changed(draft);
@@ -346,7 +409,12 @@ export async function openGuide(opener) {
             }
         }
         step = index;
-        if (step === 1) offerReuse();
+        finder.hidden = step === 0;
+        enableTargets();
+        if (step === 1) {
+            copy.show(section);
+            offerReuse();
+        }
         steps.forEach((panel, i) => { panel.hidden = i !== step; });
         all('ol li').forEach((item, i) => {
             if (i === step) item.setAttribute('aria-current', 'step');
@@ -356,7 +424,8 @@ export async function openGuide(opener) {
         back.textContent = step === 0 ? 'Cancel' : 'Back';
         describeNext();
         find('.hg-scroll').scrollTop = 0;
-        steps[step].querySelector('h3').focus({preventScroll: true});
+        if (step === 1) copy.focus();
+        else steps[step].querySelector('h3').focus({preventScroll: true});
         focusSection();
     }
     for (const button of all('[data-width]')) {
@@ -370,6 +439,8 @@ export async function openGuide(opener) {
         expand.setAttribute('aria-expanded', String(value));
         expand.textContent = value ? 'Edit' : 'Expand';
         dialog.classList.toggle('expanded', value);
+        finder.hidden = value || step === 0;
+        enableTargets();
     }
     expand.addEventListener('click', () => expanded(!dialog.classList.contains('expanded')));
 
@@ -403,14 +474,19 @@ export async function openGuide(opener) {
         opener.focus();
     }, {once: true});
     find('[data-close]').addEventListener('click', close);
-    back.addEventListener('click', () => step ? show(step - 1) : close());
+    back.addEventListener('click', () => {
+        if (step === 2) return show(1, copy.selected);
+        if (step === 1 && copy.selected) return show(1, copy.selected - 1);
+        if (step === 1) return show(0);
+        close();
+    });
     next.addEventListener('click', () => {
         if (invalid) {
-            show(Number(invalid.closest('[data-step]').dataset.step));
-            invalid.focus();
+            reveal(invalid);
             return;
         }
         if (!form.elements.version.value) return;
+        if (step === 1 && copy.more) return show(1, copy.selected + 1);
         if (step < 2) return show(step + 1);
         leaving = true;
         next.disabled = true;

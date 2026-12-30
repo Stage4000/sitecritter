@@ -75,7 +75,9 @@ final class BuilderHomepageGuideController
             if ($request->bodyInput('identity') !== $identity || $site['pages'] !== []) {
                 return self::failure($opening, 409, 'This website has changed. Reopen Builder to check your pages.');
             }
-            $plan = BuilderHomepagePlan::prepare($context, $identity, $request->bodyInput('personalization'));
+            $plan = BuilderHomepagePlan::prepare(
+                $context, $identity, $request->bodyInput('personalization'), $request->bodyInput('section_edits')
+            );
             $draft = $plan['draft'];
             if (!$opening) {
                 $html = $builder->canvasPreview(
@@ -84,6 +86,7 @@ final class BuilderHomepageGuideController
                 );
                 return self::json([
                     'html' => $html, 'fields' => $plan['fields'], 'version' => $plan['version'],
+                    'source' => $plan['source'], 'sections' => $plan['sections'],
                     'count' => count($draft['block_stack']), 'identity' => $identity,
                 ]);
             }
