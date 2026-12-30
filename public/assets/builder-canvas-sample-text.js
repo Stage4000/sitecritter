@@ -1,4 +1,5 @@
-import {textFields} from './builder-canvas-find-text.js?v=4';
+import {replaceBodyCopy} from './builder-body-text.js?v=1';
+import {textFields} from './builder-canvas-find-text.js?v=6';
 
 function layoutKey(block) {
     const layout = block?.style?.layout || (block?.type === 'form' && block.layout);
@@ -89,7 +90,11 @@ export function sampleChanges(blocks, fields, edits) {
         const issue = sampleError(field, value);
         if (issue) return {field, issue};
         const parent = field.path.slice(0, -1).reduce((node, key) => node[key], next[field.index]);
-        parent[field.path.at(-1)] = value.trim();
+        if (field.path.length === 1 && field.path[0] === 'body' && parent.body_marks) {
+            if (!replaceBodyCopy(parent, value.trim())) {
+                return {field, issue: 'This change crosses a text link. Edit those words in Block settings.'};
+            }
+        } else parent[field.path.at(-1)] = value.trim();
     }
     return {blocks: next, value: JSON.stringify(next)};
 }

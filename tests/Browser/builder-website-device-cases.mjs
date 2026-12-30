@@ -112,10 +112,46 @@ export function registerDeviceReviewCases({test, session, origin, base, review, 
         return saved;
     }
 
+    // Playwright can intercept WebKit's local blob reads. Verify provenance
+    // and the exact fixture bytes before letting the browser decode its own
+    // image. All other requests still go through the private panel allowlist.
+    async function allowSamplePhoto(page, call) {
+        const photo = await call({photo: true});
+        assert.equal(photo.status, 200);
+        await page.addInitScript(expected => {
+            if (window !== top) return;
+            const create = URL.createObjectURL.bind(URL);
+            const matches = new Map();
+            URL.createObjectURL = blob => {
+                const url = create(blob);
+                if (blob.type === 'image/png' && blob.size === expected.length) {
+                    matches.set(url, blob.arrayBuffer().then(data =>
+                        new Uint8Array(data).every((byte, index) => byte === expected[index])));
+                }
+                return url;
+            };
+            window.isSamplePhoto = url => matches.get(url) ?? false;
+        }, [...photo.bytes]);
+        await page.route(/^blob:/, async route => {
+            const request = route.request();
+            if (request.resourceType() === 'image' && request.method() === 'GET'
+                && new URL(request.url()).origin === origin
+                && await page.evaluate(url => window.isSamplePhoto(url), request.url())) {
+                const frame = request.frame();
+                const cover = frame === page.mainFrame() && await page.locator('.wpv-rail .wpv-cover img')
+                    .evaluateAll((images, url) => images.some(image => image.src === url), request.url());
+                if (!cover && frame.url() !== 'about:srcdoc') return route.fallback();
+                return route.continue();
+            }
+            return route.fallback();
+        });
+    }
+
     async function open(t, width, editor = false) {
         const tools = await session(t, width);
         const {page, call, control, dialog, ready, start} = tools;
         await savedPage(call);
+        await allowSamplePhoto(page, call);
         if (editor) {
             await page.goto(origin + base + '/pages/1#design');
             await page.locator('[data-canvas-preview][aria-busy=false] iframe').waitFor();
@@ -284,6 +320,12 @@ export function registerDeviceReviewCases({test, session, origin, base, review, 
         const {page, dialog, control, compare} = await open(t, 320);
         await compare();
         await control('side="phone"').press('Enter');
+        const sample = dialog.frameLocator('.wpv-phone iframe').locator('main img').first();
+        const size = await sample.evaluate(async image => {
+            await image.decode();
+            return [image.naturalWidth, image.naturalHeight];
+        });
+        assert.deepEqual(size, [160, 100]);
         const viewports = [[320, 568], [390, 844], [568, 320], [768, 640], [913, 499], [1080, 768], [1200, 800], [1440, 850]];
         const failures = [];
         for (const scale of [100, 200]) {

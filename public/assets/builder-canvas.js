@@ -1,12 +1,13 @@
 import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=4';
+import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
-import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=3';
-import {createInspector} from './builder-canvas-inspector.js?v=20';
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=4';
+import {createInspector} from './builder-canvas-inspector.js?v=22';
 import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=11';
-import {tryBlock} from './builder-canvas-try.js?v=3';
+import {createCanvasTools} from './builder-canvas-tools.js?v=12';
+import {tryBlock} from './builder-canvas-try.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=5';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
@@ -14,28 +15,28 @@ import {createPageSettings} from './builder-canvas-page.js?v=12';
 import {connectOrganizer} from './builder-canvas-organize.js?v=5';
 import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=3';
-import {connectPageFind} from './builder-canvas-find.js?v=6';
-import {textFields} from './builder-canvas-find-text.js?v=4';
-import {revealMatch} from './builder-canvas-match.js?v=2';
+import {connectPageFind} from './builder-canvas-find.js?v=8';
+import {textFields} from './builder-canvas-find-text.js?v=6';
+import {revealMatch} from './builder-canvas-match.js?v=3';
 import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=device-focus-5';
-import {connectSiteDesign} from './builder-canvas-site.js?v=palette-site-title-2';
-import {connectCanvasSave} from './builder-canvas-save.js?v=6';
+import {connectSiteDesign} from './builder-canvas-site.js?v=palette-site-title-3';
+import {connectCanvasSave} from './builder-canvas-save.js?v=7';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
-import {connectBlockSelection} from './builder-canvas-selection-list.js?v=1';
+import {connectBlockSelection} from './builder-canvas-selection-list.js?v=2';
 import {connectBlockPlacement} from './builder-canvas-place.js?v=1';
-import {connectPageHistory} from './builder-canvas-history.js?v=4';
-import {sectionLinks} from './builder-canvas-section-links.js?v=2';
-import {connectReleasePanel} from './builder-canvas-release.js?v=gallery-2';
-import {connectStarterText} from './builder-canvas-samples.js?v=3';
-import {connectImageReview} from './builder-canvas-image-review.js?v=9';
+import {connectPageHistory} from './builder-canvas-history.js?v=6';
+import {sectionLinks} from './builder-canvas-section-links.js?v=3';
+import {connectReleasePanel} from './builder-canvas-release.js?v=gallery-body-links-address-3';
+import {connectStarterText} from './builder-canvas-samples.js?v=5';
+import {connectImageReview} from './builder-canvas-image-review.js?v=10';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=2';
-import {connectCanvasFinder} from './builder-canvas-finder.js?v=3';
+import {connectCanvasFinder} from './builder-canvas-finder.js?v=4';
 import {browseLayouts} from './builder-canvas-layouts.js?v=4';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null, textTarget = null, siteTarget = null}) {
+export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, paragraphs, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null, reviewTextLink = null, textTarget = null, siteTarget = null}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -97,9 +98,21 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         }
         if (!active && deferredRefresh) requestPreview();
     }
+    function revealLink(entry) {
+        if (Number.isInteger(entry)) {
+            const link = fields.querySelectorAll('[data-edit-link]')[entry];
+            if (link) inspector.reveal(link);
+            return;
+        }
+        const input = fields.querySelector('.studio-body-field textarea');
+        if (input) {
+            inspector.reveal(input);
+            input.setSelectionRange(entry.start, entry.end);
+        }
+    }
     function showButton(source, entry) {
         inspect(source);
-        inspector.reveal(fields.querySelectorAll('[data-edit-link]')[entry]);
+        revealLink(entry);
         selection.sync(true);
     }
     const sections = sectionLinks({
@@ -112,8 +125,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
                 find('[data-address-open]').focus();
                 return;
             }
-            const link = fields.querySelectorAll('[data-edit-link]')[entry];
-            if (link) inspector.reveal(link);
+            revealLink(entry);
         },
     });
     const inspector = createInspector(dialog, signal, form, mediaBindings, sections, {
@@ -136,10 +148,11 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             mover?.resize();
             insertion?.align();
         },
-    });
+    }, {paragraphs, problem: recovery.problem});
     const selection = connectCanvasSelection({dialog, fields, frame: () => activeFrame, index: () => index, signal});
     const locator = connectLocator({dialog, fields, preview, picker, resize, signal});
     const inline = createCanvasTextEditor({
+        paragraphs,
         save: () => saving.save(),
         onActiveChange(active, dirty) {
             saving.editing(active && dirty);
@@ -284,6 +297,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
     const publish = connectReleasePanel({
         form, dialog, saving, read, signal, prepare, select: draftTools.select,
         frame: previewDocument, summarizeLinks, summarizeImages: images.summarize, starterText,
+        payload, textFields, pickMatch,
     });
     connectPagePreview({
         dialog, render, signal, prepare, publish, payload, read, device: () => chosenDevice,
@@ -967,6 +981,14 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             if (reviewPhoto && !compareHistory && reviewPhoto.block === read().index) {
                 images.openLocation(reviewPhoto);
             }
+        } else if (reviewTarget === 'link' && reviewTextLink) {
+            const index = read().index;
+            const blocks = JSON.parse(payload.value);
+            const field = textFields(blocks).find(item => item.index === index && item.path.join('.') === 'body');
+            const range = field && bodyPhrases(blocks[index]).filter(part => part.href)[reviewTextLink - 1];
+            // Never fall back to the hero button if the reviewed words are missing.
+            if (range) pickMatch(index, {field, start: range.start, end: range.end});
+            else picker.focus();
         } else if (reviewTarget === 'link') {
             // Only move to a specific button if its destination is unambiguous.
             // For cards and pricing plans the owner can choose the named item.

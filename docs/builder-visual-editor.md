@@ -56,6 +56,31 @@ Choose the magnifying glass next to the page name, or press **Ctrl K**
    Use **Pages** to find another page or start a new one. While edits are
    pending, other pages open in a new tab.
 
+## Emphasize words or link a phrase
+
+Open **Content** for a hero, text or call-to-action block. Select words in
+**Body text** and choose **Bold**, **Italic** or **Link**. Use Ctrl or ⌘
+with B, I or K while editing. If you're typing on the page, **Format**
+brings your selection into settings. On browsers that restrict editing
+inside a preview, use the same controls in settings.
+
+- For a public page, choose a destination and apply it. Linking to a
+  section can give it a new address. Undo reverses both edits together.
+  A link can span bold and regular words without adding extra tab stops.
+- Open **formatted phrases** below the controls to select specific words
+  again. You can retype the label, change the destination, remove just
+  the link or clear all formatting. An address is never part of text search.
+- A block can contain up to 64 styled runs. Changing emphasis within one
+  phrase can use several runs. Simplify the selection if you reach the limit.
+- The portable project archive does not yet support formatted phrases.
+  Export stops instead of dropping the formatting. Without JavaScript,
+  saving page settings preserves the saved text and its formatting.
+
+If **Before you publish** identifies a long word, choose **Review block**
+to select it. Add spaces or shorten it, save, then check the whole site.
+This shortcut covers primary block copy on the open page. The server also
+checks other pages and completed entries such as FAQs and pricing plans.
+
 ## Place a block on the page
 
 On a page with blocks, open **Add block** and look for the six dots on a
@@ -178,9 +203,34 @@ with sending turned off. Check the page list and the website name, then
 expand **Use the full design** and confirm to create the drafts. Replace
 sample details, photos and form wording before publishing.
 
-On a site that already has pages, applying a whole design deletes the
-existing drafts and replaces the theme. Choose an individual page title
-instead to keep the other drafts.
+## Add pages to an existing site
+
+Applying a whole design replaces the existing drafts and theme. To keep
+your site, open **Page starters** and use **Choose pages to add**. For
+example, a florist hosting a supper can take the café menu and reservation
+form and keep the florist homepage.
+
+1. Select the pages you need. Give each a short navigation title and a
+   free address. Hiding a page from navigation does not make it private.
+2. Choose **Review pages**. Scroll through a preview, follow the button
+   destinations in the page list, or use **Previous** and **Next**.
+   When available, **Expand** lets you check phone and full-width layouts.
+   The sample forms and links inside the preview are inactive.
+3. For a missing destination, include that page or choose a saved address
+   and use **Update links**. For example, two table requests can both use
+   an existing contact page. Check that visitors can access the target.
+4. Open **Edit text and page details** to change an opening heading,
+   introduction, menu title or address. **Update review** checks your
+   changes. Buttons from the other new pages follow a renamed address.
+   Existing pages and their links stay as they were.
+5. **Add drafts and edit** opens the first new page. Review the sample
+   prices, dates, photos, contact details and confirmation wording on
+   every added page. Check the navigation and publish a checked release
+   when the site is ready.
+
+No draft is saved by previewing a page. If something changed since your
+review, check the latest selection before adding it. Restoring a previous
+release changes what visitors see and keeps your saved drafts.
 
 ## Compare designs before you create a page
 
@@ -852,6 +902,12 @@ five pages, search by title or address. Use the arrow keys to browse results
 and Enter to open a page. Escape clears the search. **Next unviewed page** helps you
 reach a page even if it isn't in the menu.
 
+Choose **Page links** to browse internal links on the current page,
+including links within paragraphs. Search by label or page address,
+use ↓ to reach the first result and Enter to follow it. With one result,
+Enter in the search field opens it directly. Escape returns to the preview.
+This also works when your browser restricts clicks inside the preview.
+
 The preview loads the checked images and fonts from the saved version.
 External images, external links, forms and support widgets stay inactive.
 Press Escape to close the page list or return to the screen that opened
@@ -873,8 +929,9 @@ and footers have no block shortcut.
 
 If the site can't be previewed, open **Review website** and check **Saved
 link checks**. For an issue in a structured block, choose **Edit block**
-and use **Edit link** to pick a destination. A block with several actions
-may need you to select the named card or plan first. Save the draft and
+to open its settings. If the review highlights words, choose **Link** to
+change their destination. For a button, choose **Edit link**. You may
+need to select the named card or plan first. Save the draft and
 review the website again. If another editor has changed the page, reopen
 the review to get the current block position.
 

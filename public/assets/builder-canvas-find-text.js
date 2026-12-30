@@ -1,3 +1,4 @@
+import {replaceBodyCopy} from './builder-body-text.js?v=1';
 import {textGroupError} from './builder-canvas-text-limits.js?v=1';
 
 // A block has several strings that are NOT copy (paths, layouts, asset
@@ -146,7 +147,12 @@ export function proposeChanges(original, selected, replacement) {
         result += value.slice(tail);
         if (encoder.encode(result).length > bytes) return {issue: prefix + ' is too long. Use a shorter replacement.'};
         const parent = path.slice(0, -1).reduce((object, key) => object[key], blocks[index]);
-        parent[path.at(-1)] = result;
+        if (path.length === 1 && path[0] === 'body' && parent.body_marks) {
+            const edits = matches.map(({start, end}) => ({start, end, length: replacement.length}));
+            if (!replaceBodyCopy(parent, result, edits)) {
+                return {issue: prefix + ' crosses a text link. Edit the linked words separately or skip this match.'};
+            }
+        } else parent[path.at(-1)] = result;
         changed.add(index);
     }
     for (const index of changed) {

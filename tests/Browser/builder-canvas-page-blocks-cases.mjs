@@ -6,7 +6,11 @@ const cabin = [
         button: {label: 'Plan your stay', url: '/contact'}, style: {tone: 'tint', layout: 'split'}},
     {type: 'content', heading: 'At the cabin', body: 'Watch the morning light move across the deck.'},
     {type: 'content', heading: 'Opening soon', body: 'Unreleased details', draft_only: true},
-    {type: 'cta', heading: 'Spend a weekend', button: {label: 'Check dates', url: '#contact'}},
+    {type: 'cta', heading: 'Spend a weekend', button: {label: 'Check dates', url: '#contact'},
+        body: 'Ask us about the cabin.', body_marks: [
+            {start: 0, text: 'Ask', bold: true, href: '#contact'},
+            {start: 3, text: ' us', href: '#contact'},
+        ]},
     {type: 'form', heading: 'Ask for dates', enabled: true, submit_label: 'Get in touch'},
 ];
 const travel = [
@@ -147,6 +151,7 @@ export function registerPageBlockCases({test, fixture, mount, origin, publicOrig
         await panel.locator('#selection-position').selectOption({index: 2});
         await apply();
         assert.equal((await stack())[2].button.url, '/#contact');
+        assert.deepEqual((await stack())[2].body_marks, cabin[3].body_marks.map(mark => ({...mark, href: '/#contact'})));
         await editor.locator('.studio-heading-field input').fill('Choose a weekend');
         assert.equal((await stack())[2].heading, 'Choose a weekend');
         await editor.locator('[data-canvas-publish]').press('Enter');
@@ -165,9 +170,13 @@ export function registerPageBlockCases({test, fixture, mount, origin, publicOrig
         assert.equal(await page.locator('[data-source-block],.selection-sources,script').count(), 0);
         const link = page.locator('main').getByRole('link', {name: 'Check dates'});
         assert.equal(await link.getAttribute('href'), '/#contact');
+        const inline = page.locator('main').getByRole('link', {name: 'Ask us', exact: true});
+        assert.equal(await inline.getAttribute('href'), '/#contact');
+        assert.equal(await inline.locator('strong').innerText(), 'Ask');
         await link.click();
         await page.waitForURL(publicOrigin + '/#contact');
         assert.ok(await page.locator('#contact').isVisible());
+        assert.equal(await inline.getAttribute('href'), '#contact');
         assert.match(await page.locator('main').innerText(), /Spend a weekend/);
         assert.doesNotMatch(await page.locator('main').innerText(), /Choose a weekend|Opening soon/);
     });

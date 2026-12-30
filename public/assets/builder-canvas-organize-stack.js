@@ -1,4 +1,4 @@
-import {localLinks, sectionPath} from './builder-canvas-section-links.js?v=2';
+import {localLinks, sectionPath} from './builder-canvas-section-links.js?v=3';
 
 // Indices always refer to the current proposal, including blocks omitted
 // from the preview. The original and every history snapshot stay immutable.

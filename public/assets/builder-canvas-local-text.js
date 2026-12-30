@@ -1,4 +1,4 @@
-import {textFields} from './builder-canvas-find-text.js?v=4';
+import {textFields} from './builder-canvas-find-text.js?v=6';
 
 // Read only the copy already in this editor. Never fetch the saved revision,
 // generate a share link, or export form data, destinations or raw block JSON.
