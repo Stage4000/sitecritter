@@ -195,9 +195,34 @@ with sending turned off. Check the page list and the website name, then
 expand **Use the full design** and confirm to create the drafts. Replace
 sample details, photos and form wording before publishing.
 
-On a site that already has pages, applying a whole design deletes the
-existing drafts and replaces the theme. Choose an individual page title
-instead to keep the other drafts.
+## Add pages to an existing site
+
+Applying a whole design replaces the existing drafts and theme. To keep
+your site, open **Page starters** and use **Choose pages to add**. For
+example, a florist hosting a supper can take the café menu and reservation
+form and keep the florist homepage.
+
+1. Select the pages you need. Give each a short navigation title and a
+   free address. Hiding a page from navigation does not make it private.
+2. Choose **Review pages**. Scroll through a preview, follow the button
+   destinations in the page list, or use **Previous** and **Next**.
+   When available, **Expand** lets you check phone and full-width layouts.
+   The sample forms and links inside the preview are inactive.
+3. For a missing destination, include that page or choose a saved address
+   and use **Update links**. For example, two table requests can both use
+   an existing contact page. Check that visitors can access the target.
+4. Open **Edit text and page details** to change an opening heading,
+   introduction, menu title or address. **Update review** checks your
+   changes. Buttons from the other new pages follow a renamed address.
+   Existing pages and their links stay as they were.
+5. **Add drafts and edit** opens the first new page. Review the sample
+   prices, dates, photos, contact details and confirmation wording on
+   every added page. Check the navigation and publish a checked release
+   when the site is ready.
+
+No draft is saved by previewing a page. If something changed since your
+review, check the latest selection before adding it. Restoring a previous
+release changes what visitors see and keeps your saved drafts.
 
 ## Compare designs before you create a page
 

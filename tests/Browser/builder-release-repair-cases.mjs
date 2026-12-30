@@ -30,6 +30,9 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
             if (request.method() === 'GET' && url.pathname === '/assets/builder-listing-editor.css') {
                 return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
+            if (request.method() === 'GET' && url.pathname === '/assets/builder-canvas-local-photos.js') {
+                return route.fulfill({contentType: 'application/javascript', body: readFileSync(new URL('../../public/assets/builder-canvas-local-photos.js', import.meta.url))});
+            }
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (/^\/assets\/(?:builder-(?:website-preview|release-pages)\.(?:css|js)|builder-website-(?:document|devices|blocks|links)\.js|builder-(?:canvas-preview|canvas-preview-controls|site-icon)\.js)$/.test(url.pathname)) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript',

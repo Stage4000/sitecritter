@@ -10,7 +10,18 @@ const searchSender = $('#search-sender');
 const searchField = () => searchFields.querySelector(':checked').value;
 const initialSearch = {term: '', field: 'both'};
 const currentSearch = $('#active-search');
-const composer = $('dialog');
+const composer = $('#composer');
+const draftPicker = $('#draft-picker');
+const draftButton = $('#drafts');
+const draftRows = $('#draft-rows');
+// Minimized drafts are scoped to this unlocked tab. The open draft lives
+// only in the composer and occupies one of the same five places.
+const drafts = [];
+const draftLimit = 5;
+// A tab-local number distinguishes otherwise identical rows, even when a
+// draft moves to the top of the list. It never goes into the downloaded file.
+let sequence = 0;
+let draftNumber = 0;
 const status = $('#messages .notice');
 const reading = $('#reading');
 const filters = [...document.querySelectorAll('[data-view]')];
@@ -67,13 +78,20 @@ function back(restoreFocus = true) {
 
 function resetDraft() {
     reply = null;
+    draftNumber = 0;
+    $('#writing').textContent = 'New draft';
     $('#reply-source').hidden = true;
     $('#reply-source').textContent = '';
     fields.forEach(input => { input.value = ''; });
     composer.close();
     notice($('dialog .notice'));
-    $('#compose').title = $('#compose span').textContent = 'Write draft';
     $('#discard').textContent = 'Discard';
+    draftButton.hidden = !drafts.length;
+    draftButton.textContent = !drafts.length ? '' : drafts.length === 1 ? 'Resume draft' : 'Drafts (' + drafts.length + ')';
+    if (secret && (document.activeElement === document.body ||
+        (draftButton.hidden && document.activeElement === draftButton))) {
+        (drafts.length ? draftButton : $('#compose')).focus();
+    }
 }
 
 function lock(message = '', error = false) {
@@ -86,6 +104,9 @@ function lock(message = '', error = false) {
     $('#match-field').textContent = '';
     currentSearch.querySelector('bdi').textContent = '';
     currentSearch.removeAttribute('title');
+    drafts.length = 0;
+    sequence = 0;
+    clearDraftPicker();
     resetDraft();
     back(false);
     validity = older = 0;
@@ -131,6 +152,13 @@ const problems = {
     offline: 'Mail is temporarily unavailable. Try again later.',
 };
 
+const accessRefusals = new Map([
+    [401, problems.locked],
+    [403, problems.expired],
+    [404, problems.unavailable],
+    [429, problems.limited],
+]);
+
 async function read(params, output, complete) {
     if (!secret || expired()) return;
     cancelRead();
@@ -151,11 +179,18 @@ async function read(params, output, complete) {
                 _csrf: mail.dataset.token, address: mail.dataset.address, password: secret, ...params,
             }),
         });
+        // A server error page can replace a JSON refusal. Lock on the
+        // status before parsing a body that may be empty, delayed or HTML.
+        if (pending !== controller || expired()) return;
+        if (accessRefusals.has(response.status)) {
+            lock(accessRefusals.get(response.status), true);
+            return;
+        }
         const data = await response.json();
         if (pending !== controller || expired()) return;
         if (!response.ok || data.state !== 'ok') {
             const reason = Object.hasOwn(problems, data.state) ? problems[data.state] : problems.offline;
-            if (workspace.hidden || [401, 403, 404, 429].includes(response.status)) lock(reason, true);
+            if (workspace.hidden) lock(reason, true);
             else notice(output, reason, true);
             return;
         }
@@ -395,7 +430,7 @@ list.addEventListener('keydown', event => {
     else if (event.key === 'ArrowUp') query.focus();
 });
 document.addEventListener('keydown', event => {
-    if (composer.open || workspace.hidden || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (composer.open || draftPicker.open || workspace.hidden || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape' && selected) back();
     if (event.key === '/' && event.target !== query) {
         event.preventDefault();
@@ -407,28 +442,112 @@ document.addEventListener('keydown', event => {
 
 // Compose on this device only. No draft, recipient or message text is submitted.
 const hasDraft = () => fields.some(field => field.value !== '');
+function describeDraft() {
+    const changed = reply && $('#to').value !== reply.address;
+    $('#writing').textContent = reply && !changed ? 'Draft reply' : 'New draft';
+    const warning = $('#reply-source');
+    warning.hidden = !changed && !reply?.different;
+    warning.textContent = changed
+        ? 'The recipient changed. This download will leave out the original conversation headers.'
+        : reply?.different ? 'This reply uses a different address from the sender. Check the recipient carefully.' : '';
+}
+
+function showComposer(focus) {
+    describeDraft();
+    composer.showModal();
+    focus.focus();
+}
+
+function clearDraftPicker() {
+    draftPicker.close();
+    draftRows.replaceChildren();
+    $('#draft-limit').hidden = true;
+}
+
+function resumeDraft(draft) {
+    if (!secret || expired() || composer.open) return;
+    const index = drafts.indexOf(draft);
+    if (index < 0) return;
+    clearDraftPicker();
+    drafts.splice(index, 1);
+    reply = draft.reply;
+    draftNumber = draft.number;
+    fields.forEach((field, i) => { field.value = draft.values[i]; });
+    showComposer($('#to').value && !reply?.different ? $('#body') : $('#to'));
+}
+
+function chooseDraft(atLimit = false) {
+    if (!secret || expired() || composer.open || !drafts.length) return;
+    if (drafts.length === 1) return resumeDraft(drafts[0]);
+    $('#draft-limit').hidden = !atLimit;
+    draftPicker.setAttribute('aria-describedby', atLimit ? 'draft-limit draft-help' : 'draft-help');
+    draftRows.replaceChildren();
+    for (const draft of drafts) {
+        const [recipient, subject] = draft.values;
+        const row = document.createElement('li');
+        const action = document.createElement('button');
+        action.type = 'button';
+        const heading = document.createElement('bdi');
+        heading.textContent = subject.trim() || '(No subject)';
+        const details = document.createElement('small');
+        const address = document.createElement('bdi');
+        address.textContent = recipient || 'No recipient yet';
+        const duplicate = drafts.some(other => other !== draft && other.values[0] === recipient &&
+            other.values[1].trim() === subject.trim());
+        if (duplicate) details.append('Draft ' + draft.number + ' · ');
+        details.append(draft.reply ? 'Reply · ' : 'To · ', address);
+        action.append(heading, details);
+        action.addEventListener('click', () => resumeDraft(draft));
+        row.append(action);
+        draftRows.append(row);
+    }
+    draftPicker.showModal();
+    // At large text sizes the first draft may be below the explanation.
+    (atLimit ? $('#draft-limit') : draftRows.querySelector('button')).focus();
+}
+
 function write(message) {
-    const resume = hasDraft();
-    if (message && !resume) {
-        reply = {address: message.reply, parent: message.parent};
+    if (!secret || expired() || composer.open || draftPicker.open) return;
+    if (message) {
+        // Two messages from one sender can have identical subject lines.
+        const earlier = drafts.find(draft => draft.reply && draft.reply.uid === message.uid &&
+            draft.reply.validity === validity && draft.reply.address === message.reply &&
+            draft.reply.parent === message.parent);
+        if (earlier) return resumeDraft(earlier);
+    }
+    if (drafts.length >= draftLimit) return chooseDraft(true);
+    if (message) {
+        reply = {uid: message.uid, validity, address: message.reply, parent: message.parent,
+            different: message.reply !== message.from};
         $('#to').value = reply.address;
-        if (reply.address !== message.from) {
-            $('#reply-source').hidden = false;
-            $('#reply-source').textContent = 'This reply uses a different address from the sender. Check the recipient carefully.';
-        }
         $('#subject').value = /^re:/i.test(message.subject) ? message.subject : 'Re: ' + message.subject;
     }
-    notice($('dialog .notice'), message && resume ? 'You have an unfinished draft. Download or discard it before starting a reply.' : '');
-    composer.showModal();
-    (resume || (message && message.reply === message.from) ? $('#body') : $('#to')).focus();
+    showComposer(reply && !reply.different ? $('#body') : $('#to'));
+}
+
+function minimize() {
+    if (!secret || expired() || !composer.open) return;
+    // Keep only the editable fields and the reply identity. Never retain
+    // the source message body, attachment names or mailbox credentials.
+    if (hasDraft()) drafts.unshift({number: draftNumber || ++sequence, values: fields.map(field => field.value),
+        reply: reply?.address === $('#to').value ? reply : null});
+    resetDraft();
 }
 $('#compose').addEventListener('click', () => write(null));
-$('#minimize').addEventListener('click', () => composer.close());
-composer.addEventListener('close', () => {
-    $('#compose').title = $('#compose span').textContent = hasDraft() ? 'Resume draft' : 'Write draft';
-    $('#discard').textContent = 'Discard';
+draftButton.addEventListener('click', () => chooseDraft());
+$('#close-drafts').addEventListener('click', clearDraftPicker);
+draftPicker.addEventListener('cancel', event => {
+    event.preventDefault();
+    clearDraftPicker();
+});
+$('#minimize').addEventListener('click', minimize);
+composer.addEventListener('cancel', event => {
+    event.preventDefault();
+    minimize();
 });
 composer.addEventListener('input', () => {
+    if (!hasDraft()) reply = null;
+    describeDraft();
     notice($('dialog .notice'));
     $('#discard').textContent = 'Discard';
 });
