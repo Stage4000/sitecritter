@@ -497,7 +497,8 @@ for (const [width, javascript, theme] of [[320, false, 'light'], [1440, true, 'd
         const {page, context, fixture, responses, posts} = await environment(t, width, javascript, theme);
         if (javascript) await context.addInitScript(() => {
             // Keep the system clipboard untouched, including the permission-denied path.
-            Object.defineProperty(navigator, 'clipboard', {value: {writeText: async value => {
+            // Chromium may run the init script again in the same popup document.
+            Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async value => {
                 if (window.refuseCopy) throw new Error('Unavailable');
                 window.copied = value;
             }}});
