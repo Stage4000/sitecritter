@@ -10,6 +10,41 @@ use App\Services\BuilderQualityPolicy;
 require_once dirname(__DIR__) . '/Support/BuilderMediaFixture.php';
 
 return [
+    'oversized writing identifies the exact block, repeated entry and field without echoing private words' => static function (): void {
+        $long = str_repeat('私', 81);
+        foreach ([
+            [['type'=>'faq', 'entries'=>[['question'=>'First'], ['question'=>$long]]], 'Question 2'],
+            [['type'=>'facts', 'facts'=>[['value'=>'1','label'=>'One'], ['value'=>'2', 'label'=>$long]]], 'Label 2'],
+            [['type'=>'cards', 'items'=>[['heading'=>'First'], ['heading'=>$long]]], 'Card 2 heading'],
+            [['type'=>'process', 'steps'=>[['heading'=>$long]]], 'Step 1 heading'],
+            [['type'=>'testimonials', 'quotes'=>[['role'=>$long]]], 'Quote 1 role'],
+            [['type'=>'pricing', 'plans'=>[['heading'=>'First'], ['heading'=>$long]]], 'Package 2 heading'],
+        ] as [$block, $field]) {
+            $json = json_encode([['type'=>'content'], $block], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            try {
+                BuilderBlockStack::parse($json, [], 'https://platform.example.test');
+                throw new RuntimeException('Expected a length rejection for ' . $field);
+            } catch (BuilderPageValidationException $error) {
+                test_assert_same(['block_stack_json' =>
+                    "Shorten {$field} in block 2. It uses 243 of 240 bytes. Some characters use more than one byte."], $error->errors);
+            }
+            $corrected = str_replace($long, str_repeat('私', 80), $json);
+            test_assert_same(2, count(BuilderBlockStack::parse($corrected, [], 'https://platform.example.test')));
+        }
+    },
+    'package feature errors locate the line and preserve all words on recovery' => static function (): void {
+        $long = str_repeat('🪴', 101);
+        $raw = json_encode([['type'=>'pricing', 'plans'=>[['heading'=>'Basic'],
+            ['heading'=>'Seasonal', 'features'=>['Monthly visits', $long]]]]], JSON_THROW_ON_ERROR);
+        try {
+            BuilderBlockStack::parse($raw, [], 'https://platform.example.test');
+            throw new RuntimeException('Expected a package feature rejection');
+        } catch (BuilderPageValidationException $error) {
+            test_assert_same(['block_stack_json' =>
+                'Shorten Package 2 feature 2 in block 1. It uses 404 of 400 bytes. Some characters use more than one byte.'], $error->errors);
+        }
+        test_assert_same($long, BuilderBlockStack::recover($raw)[0]['plans'][1]['features'][1]);
+    },
     'block draft persists repeated types and ordered layout through real preview and publish' => static function (): void {
         with_builder_media_fixture(static function ($fixture): void {
             $image = upload_builder_media_fixture($fixture, 'Library alternative');

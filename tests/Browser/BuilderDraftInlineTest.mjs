@@ -601,6 +601,110 @@ test('Builder change review resets its comparison at the last confirmed save', a
     assert.equal(posts.length, 1);
 });
 
+
+for (const [width, theme, permission] of [[320, 'light', 'denied'], [390, 'dark', 'absent'], [768, 'dark', 'granted'], [1440, 'light', 'granted']]) {
+    test('Builder writing recovery keeps only current passages after a conflict at ' + width + 'px', async t => {
+        const {page, fixture, posts, responses} = await environment(t, {width, theme});
+        await page.evaluate(mode => {
+            window.written = [];
+            Object.defineProperty(navigator, 'clipboard', {configurable:true, value:mode === 'absent' ? undefined : {
+                writeText: async text => {
+                    if (mode === 'denied') throw new Error('Permission denied');
+                    window.written.push(text);
+                }
+            }});
+        }, permission);
+        const original = await version(page).inputValue();
+        const heading = 'Hours and location';
+        const words = 'Sunday, 9 am\n' + '明日'.repeat(40) + ' <b>Café</b> & tea';
+        await title(page).fill('Plan a visit');
+        await page.getByRole('textbox', {name:'Page address', exact:true}).fill('/private-address');
+        const block = page.locator('.studio-card').nth(1);
+        if (!await block.evaluate(el => el.open)) await block.locator('summary').first().press('Enter');
+        await block.getByRole('textbox', {name:'Heading', exact:true}).fill(heading);
+        const body = block.getByRole('textbox', {name:'Body text', exact:true});
+        await body.fill('Earlier text that must stay out');
+        await fixture({control:'peer'});
+        await save(page);
+        await waitPaused(page);
+        assert.equal(lastSave(responses).status, 409);
+        const activity = responses.length;
+        await body.fill(words);
+        const dialog = changes(page);
+        await reviewButton(page).press('Enter');
+        const keep = dialog.getByRole('button', {name:'Keep my writing'});
+        assert.equal(await keep.getAttribute('aria-expanded'), 'false');
+        assert.equal(await dialog.locator('textarea, [download]').count(), 0);
+        await keep.press('Enter');
+        assert.equal(await keep.getAttribute('aria-expanded'), 'true');
+        const note = dialog.getByRole('textbox', {name:'Changed writing'});
+        const expected = 'Page title\nPlan a visit\n\n2. Text · Heading\n' + heading + '\n\n2. Text · Body text\n' + words;
+        assert.equal(await note.inputValue(), expected);
+        assert.equal(await note.isEditable(), false);
+        assert.deepEqual(await page.evaluate(() => window.written), []);
+        assert.equal(await dialog.locator('b, script, input, img').count(), 0);
+        if (process.env.BUILDER_DRAFT_SCREENSHOTS) {
+            mkdirSync(process.env.BUILDER_DRAFT_SCREENSHOTS, {recursive:true});
+            await page.screenshot({path:resolve(process.env.BUILDER_DRAFT_SCREENSHOTS, 'writing-' + width + '-' + theme + '.png')});
+        }
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.ok(await dialog.evaluate(el => [document.documentElement, el, ...el.querySelectorAll('button, a, textarea, li')]
+            .every(node => node.scrollWidth <= node.clientWidth + 1)));
+        const transfer = dialog.getByRole('button', {name:permission === 'absent' ? 'Select all' : 'Copy all', exact:true});
+        await transfer.press('Enter');
+        if (permission === 'granted') {
+            await dialog.getByText('Copied', {exact:true}).waitFor();
+            assert.deepEqual(await page.evaluate(() => window.written), [expected]);
+        } else {
+            await dialog.getByText('Text selected.', {exact:false}).waitFor();
+            assert.ok(await note.evaluate(node => document.activeElement === node && node.selectionStart === 0 && node.selectionEnd === node.value.length));
+            assert.deepEqual(await page.evaluate(() => window.written), []);
+        }
+        const link = dialog.getByRole('link', {name:'Download .txt'});
+        assert.match(await link.getAttribute('href'), /^blob:/);
+        const [download] = await Promise.all([page.waitForEvent('download'), link.press('Enter')]);
+        assert.equal(download.suggestedFilename(), 'page-writing.txt');
+        assert.equal(readFileSync(await download.path(), 'utf8'), expected);
+        await keep.press('Space');
+        assert.equal(await dialog.locator('textarea, [download]').count(), 0);
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({state:'detached'});
+        assert.ok(await reviewButton(page).evaluate(node => document.activeElement === node));
+        assert.equal(await body.inputValue(), words);
+        assert.equal(await version(page).inputValue(), original);
+        assert.ok(await page.locator('#builder-save-button').isDisabled());
+        assert.equal(posts.length, 1);
+        assert.equal(responses.length, activity);
+    });
+}
+
+test('Builder writing recovery leaves settings and cleared words in the individual comparison', async t => {
+    const {page, posts, responses} = await environment(t);
+    const block = page.locator('.studio-card').nth(1);
+    if (!await block.evaluate(el => el.open)) await block.locator('summary').first().press('Enter');
+    const heading = block.getByRole('textbox', {name:'Heading', exact:true});
+    await heading.fill('Saved in this tab');
+    await save(page);
+    await waitIdle(page);
+    assert.equal(lastSave(responses).status, 200);
+    await heading.fill('');
+    await page.getByRole('textbox', {name:'Page address', exact:true}).fill('/private-address');
+    const dialog = changes(page);
+    await reviewButton(page).press('Enter');
+    await dialog.waitFor();
+    assert.equal(await dialog.getByRole('button', {name:'Keep my writing'}).count(), 0);
+    await dialog.locator('summary[aria-label^="Review text for 2. Text"]').press('Enter');
+    assert.equal(await dialog.getByRole('textbox', {name:'Heading · Before'}).inputValue(), 'Saved in this tab');
+    await page.keyboard.press('Escape');
+    await title(page).fill('Open house');
+    await block.getByRole('textbox', {name:'Body text', exact:true}).fill('This Saturday');
+    await reviewButton(page).press('Enter');
+    await dialog.getByRole('button', {name:'Keep my writing'}).press('Enter');
+    assert.equal(await dialog.getByRole('textbox', {name:'Changed writing'}).inputValue(),
+        'Page title\nOpen house\n\n2. Text · Body text\nThis Saturday');
+    assert.equal(posts.length, 1);
+});
+
 test('Builder stale revision pauses without adopting the peer revision or replaying', async t => {
     const { page, fixture, posts, responses } = await environment(t); const old = await version(page).inputValue();
     const peer = await fixture({ control: 'peer' }); await title(page).fill('Keep my stale draft'); await save(page); await waitPaused(page);
@@ -882,4 +986,142 @@ test('Builder native menu visibility can be hidden and restored with the keyboar
     await page.waitForFunction(old => document.querySelector('[name=access_revision]')?.value !== old, hiddenRevision);
     assert.equal(await choice.isChecked(), false);
     assert.equal(posts.at(-1).hide_from_navigation, '0');
+});
+
+async function addRecoveryBlock(page, type, name) {
+    await page.getByRole('button', {name:'Add block', exact:true}).press('Enter');
+    await page.locator('[data-insert="' + type + '"]').filter({has:page.getByText(name, {exact:true})}).press('Enter');
+    return page.locator('.studio-card').last();
+}
+
+test('Builder writing correction reaches the rejected FAQ, accepts the exact limit and preserves the public copy', async t => {
+    const {page, posts, responses} = await environment(t, {width:390, theme:'dark'});
+    const original = await version(page).inputValue();
+    const block = await addRecoveryBlock(page, 'faq', 'Frequently asked questions');
+    const question = block.getByRole('textbox', {name:'Question 1', exact:true});
+    await question.fill('あ'.repeat(81));
+    await block.getByRole('textbox', {name:'Answer 1', exact:true}).fill('日曜日です。');
+    assert.equal(await question.inputValue(), 'あ'.repeat(81));
+    await save(page);
+    await waitIdle(page);
+    assert.equal(lastSave(responses).status, 422);
+    assert.equal(await version(page).inputValue(), original);
+    const feedback = page.locator('[data-draft-errors]');
+    assert.match(await feedback.innerText(), /Question 1 in block 6.*243 of 240 bytes/);
+    assert.doesNotMatch(await feedback.innerText(), /あ/);
+    const action = feedback.getByRole('button', {name:'Go to block 6 · FAQ 1 · Question'});
+    await block.locator('summary').first().press('Enter');
+    await action.press('Enter');
+    assert.ok(await question.evaluate(el => el === document.activeElement && el.selectionStart === el.selectionEnd));
+    assert.equal(await question.getAttribute('aria-invalid'), 'true');
+    await page.keyboard.press('Backspace');
+    assert.equal(await question.inputValue(), 'あ'.repeat(80));
+    assert.equal(await question.getAttribute('aria-invalid'), 'false');
+    await page.getByText('This length fits. 240 of 240 bytes.', {exact:true}).waitFor();
+    await page.locator('#builder-save-button').press('Enter');
+    await waitIdle(page);
+    assert.equal(lastSave(responses).status, 200);
+    assert.notEqual(await version(page).inputValue(), original);
+    assert.equal(await question.getAttribute('aria-invalid'), null);
+    assert.equal(await question.getAttribute('aria-describedby'), null);
+    assert.equal(await action.count(), 0);
+    assert.equal(posts.length, 2);
+    await page.reload();
+    assert.equal(JSON.parse(await page.locator('[data-stack-input]').inputValue()).at(-1).entries[0].question, 'あ'.repeat(80));
+});
+
+test('Builder writing correction follows a repeated package feature through a collapsed card and a blank line', async t => {
+    const {page, posts, responses} = await environment(t, {width:320});
+    const block = await addRecoveryBlock(page, 'pricing', 'Pricing cards');
+    await block.getByRole('button', {name:'Add package', exact:true}).press('Enter');
+    const second = block.getByRole('textbox', {name:/Package 2 features/});
+    const line = '秋'.repeat(134);
+    await second.fill('Monthly care\n\n' + line + '\nConsultation');
+    await block.locator('summary').first().press('Enter');
+    await save(page);
+    await waitIdle(page);
+    assert.equal(lastSave(responses).status, 422);
+    const feedback = page.locator('[data-draft-errors]');
+    assert.match(await feedback.innerText(), /Package 2 feature 2 in block 6.*402 of 400 bytes/);
+    await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+    const action = feedback.getByRole('button', {name:'Go to block 6 · Package 2 · Feature 2'});
+    await action.waitFor();
+    assert.ok(await action.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth));
+    await action.press('Enter');
+    assert.ok(await second.evaluate(el => el === document.activeElement && el.selectionStart === el.selectionEnd));
+    assert.equal(await second.evaluate(el => el.selectionStart), 'Monthly care\n\n'.length + line.length);
+    await page.keyboard.press('Backspace');
+    assert.equal(await second.inputValue(), 'Monthly care\n\n' + '秋'.repeat(133) + '\nConsultation');
+    await save(page);
+    await waitIdle(page);
+    assert.equal(posts.length, 2);
+    assert.equal(lastSave(responses).status, 200);
+    assert.deepEqual(JSON.parse(posts.at(-1).block_stack_json).at(-1).plans[1].features, ['Monthly care', '秋'.repeat(133), 'Consultation']);
+});
+
+test('Builder writing correction never redirects newer edits while a rejection is in flight', async t => {
+    let release, started;
+    const gate = new Promise(resolve => { release = resolve; });
+    const rejected = new Promise(resolve => { started = resolve; });
+    const {page, posts, responses} = await environment(t, {intercept: async (route, r, form, count) => {
+        if (count === 1) { started(); await gate; }
+        return deliver(route, r);
+    }});
+    t.after(() => release());
+    const block = await addRecoveryBlock(page, 'faq', 'Frequently asked questions');
+    const question = block.getByRole('textbox', {name:'Question 1', exact:true});
+    await question.fill('秋'.repeat(81));
+    await save(page);
+    await rejected;
+    await question.fill('When is the next open house?');
+    release();
+    await waitIdle(page);
+    assert.equal(lastSave(responses).status, 422);
+    assert.ok(await question.evaluate(el => document.activeElement === el));
+    assert.equal(await page.locator('[data-draft-errors] button').count(), 0);
+    assert.match(await page.locator('[data-draft-message]').innerText(), /messages refer to the submitted version/);
+    assert.equal(await question.inputValue(), 'When is the next open house?');
+    await save(page);
+    await waitIdle(page);
+    assert.equal(lastSave(responses).status, 200);
+    assert.equal(posts.length, 2);
+});
+
+test('Builder writing correction retains an overlong question and its location after native submission', async t => {
+    const {page, posts, responses} = await environment(t, {asset:false, width:320});
+    const before = await version(page).inputValue();
+    const block = await addRecoveryBlock(page, 'faq', 'Frequently asked questions');
+    await block.getByRole('textbox', {name:'Question 1', exact:true}).fill('あ'.repeat(81));
+    await block.getByRole('textbox', {name:'Answer 1', exact:true}).fill('午後です。');
+    await page.locator('#builder-save-button').press('Enter');
+    const alert = page.locator('#builder-draft-errors');
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /Question 1 in block 6.*243 of 240 bytes/);
+    assert.equal(posts.length, 1);
+    assert.equal(lastSave(responses).status, 422);
+    assert.equal(await version(page).inputValue(), before);
+    const item = JSON.parse(await page.locator('[data-stack-input]').inputValue()).at(-1);
+    assert.deepEqual(item.entries[0], {question:'あ'.repeat(81), answer:'午後です。'});
+});
+
+test('Builder writing recovery keeps a delayed clipboard denial from stealing focus after dismissal', async t => {
+    const {page, posts} = await environment(t);
+    await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+            writeText: () => new Promise((resolve, reject) => { window.denyCopy = reject; }),
+        }});
+    });
+    await title(page).fill('Studio hours');
+    await page.getByRole('textbox', {name:'SEO title', exact:true}).fill('Drop in');
+    await reviewButton(page).press('Enter');
+    const panel = changes(page);
+    const keep = panel.getByRole('button', {name:'Keep my writing'});
+    await keep.press('Enter');
+    await panel.getByRole('button', {name:'Copy all', exact:true}).press('Enter');
+    await keep.press('Enter');
+    await page.evaluate(() => window.denyCopy(new Error('Permission denied')));
+    assert.ok(await keep.evaluate(el => document.activeElement === el));
+    assert.equal(await panel.locator('textarea, [download]').count(), 0);
+    await page.keyboard.press('Escape');
+    assert.equal(posts.length, 0);
 });
