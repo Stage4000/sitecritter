@@ -1,4 +1,4 @@
-import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photos-7';
+import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
 
 // Both page history and text replacement compare a proposed block stack with
 // the current page settings. Keep them in the same script-free preview.

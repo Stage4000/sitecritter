@@ -139,6 +139,14 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
 
     test('A prepared camera copy retains verified dimensions when its optional thumbnail cannot decode', async t => {
         const {page, origin, control, dialog, rows, apply, choose} = await workspace(t, 1440);
+        const graph = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => {
+            const url = new URL(entry.name);
+            return url.pathname + url.search;
+        }));
+        // The photo-page feature and copy repair must arrive in one cache generation.
+        for (const expected of ['/assets/media-batch-upload.js?v=6', '/assets/media-photo-queue.js?v=5']) {
+            assert.deepEqual([...new Set(graph.filter(url => url.split('?')[0] === expected.split('?')[0]))], [expected]);
+        }
         const before = await control({op: 'state'});
         await page.evaluate(() => {
             const decode = window.createImageBitmap.bind(window);

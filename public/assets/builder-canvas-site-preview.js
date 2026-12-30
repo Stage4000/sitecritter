@@ -1,4 +1,4 @@
-import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=photos-7';
+import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=photo-graph-73';
 
 // Keep the open draft independent of the saved pages being used to try a design.
 export function sitePreview({part, panel, pages, render, signal, shortcuts, ready, connect}) {

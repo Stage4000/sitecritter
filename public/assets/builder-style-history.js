@@ -1,4 +1,4 @@
-import {sameDesign} from './builder-canvas-site-store.js?v=7';
+import {sameDesign} from './builder-canvas-site-store.js?v=photo-graph-73';
 
 // A single open Site styles dialog owns these snapshots. No page history,
 // upload files, tabs, receipt versions or persistent browser storage.

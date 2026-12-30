@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photos-7';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
 
 // One sandbox per source, regardless of block count. The original sections
 // are inert and the buttons reference indices in the verified block array.

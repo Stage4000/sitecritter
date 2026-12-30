@@ -1,11 +1,11 @@
 import {canMakeCopy, openWebPhoto} from './builder-canvas-web-photo.js?v=1';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-graph-73';
 import {photoPicker} from './builder-canvas-photo-picker.js?v=reuse-copy-6';
 import {photoReuse} from './builder-canvas-photo-reuse.js?v=1';
-import {previewPhotos} from './builder-canvas-photo-preview.js?v=photos-3';
+import {previewPhotos} from './builder-canvas-photo-preview.js?v=photo-graph-73';
 import {focusControl} from './builder-canvas-photos.js?v=7';
-import {compareCrops} from './builder-canvas-framing.js?v=photos-3';
+import {compareCrops} from './builder-canvas-framing.js?v=photo-graph-73';
 import {
     imagePlacements, imageProposal, imageFocus, galleryCaption, descriptionError, renderedDescriptions,
 } from './builder-canvas-image-placements.js?v=2';

@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photos-7';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
 
 // Match the real unsaved rendering by its editor positions. Empty blocks and
 // unpublished sections have no selectable node. No markup is read back on Apply.

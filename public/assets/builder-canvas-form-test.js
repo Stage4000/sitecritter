@@ -1,4 +1,4 @@
-import {previewFrame} from './builder-canvas-preview.js?v=6';
+import {previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
 
 // Compare the displayed options before combining a sample answer with the
 // question from the draft. An older response can contain different choices.

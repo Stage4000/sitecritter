@@ -1,4 +1,4 @@
-import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=6';
+import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
 
 // Both frames come from one checked document. Match the actual section order,
 // including repeated layouts, missing headings and an optional shared footer.

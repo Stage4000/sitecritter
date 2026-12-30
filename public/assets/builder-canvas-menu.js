@@ -1,4 +1,4 @@
-import {pickMenuSections} from './builder-canvas-menu-sections.js?v=photos-2';
+import {pickMenuSections} from './builder-canvas-menu-sections.js?v=photo-graph-73';
 import {menuDrag} from './builder-canvas-menu-order.js?v=1';
 
 // One ordered list serves the editor, the saved theme and the visitor header.

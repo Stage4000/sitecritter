@@ -91,6 +91,7 @@ class View
                 'customer/site-connection' => 'Website connection',
                 'customer/site-connection-unavailable' => 'Website connection unavailable',
                 'customer/media-index' => 'Media',
+                'customer/media-photo-page' => 'Create a photo page',
                 'customer/media-unavailable' => 'Media unavailable',
                 'customer/articles-unavailable' => 'Articles unavailable',
                 'customer/forum-unavailable' => 'Forum unavailable',

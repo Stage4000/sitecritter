@@ -1,6 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/media-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$canStartPhotoPage] = $scope('canStartPhotoPage');
     [$afterImages, $defaultDescription, $imageId, $previousAfter, $searchError] = $scope('afterImages', 'defaultDescription', 'imageId', 'previousAfter', 'searchError');
     [$asset, $assets, $authUser, $beforeImages, $block] = $scope('asset', 'assets', 'authUser', 'beforeImages', 'block');
     [$builderImageUsage, $canEdit, $checkLatest, $description, $freshMedia] = $scope('builderImageUsage', 'canEdit', 'checkLatest', 'description', 'freshMedia');
@@ -189,6 +190,16 @@ if ($builderImageUsage !== null) {
                 </button>
                 <span data-batch-hint hidden></span>
             </div>
+            <?php if (!empty($canStartPhotoPage)): ?>
+                <form action="<?= e($mediaBase . '/photo-page') ?>" method="post" data-batch-page hidden>
+                    <?= csrf_input() ?>
+                    <input type="hidden" name="website_service" value="<?= (int) $service['id'] ?>">
+                    <input type="hidden" name="title" value="Gallery">
+                    <input type="hidden" name="action" value="update">
+                    <span data-confirmed-photos hidden></span>
+                    <button class="btn btn-outline-secondary" type="submit">Create a page with these photos</button>
+                </form>
+            <?php endif; ?>
             <div class="media-batch-receipt" role="status" hidden></div>
             <template data-batch-template>
                 <dialog class="media-batch-dialog" aria-labelledby="batch-title">
@@ -238,6 +249,17 @@ if ($builderImageUsage !== null) {
             <button class="btn btn-primary" type="submit">Upload image</button>
         </form>
     </details>
+    <?php if (!empty($canStartPhotoPage) && $assets !== []): ?>
+        <?php
+            $photoPageQuery = $filters;
+            // A reused upload can be older than the first page of Media.
+            $photoStartId = isset($imageId) && !empty($assets[0]['available']) && $assets[0]['id'] === $imageId
+                ? $imageId : null;
+            if (isset($beforeImages)) { $photoPageQuery['before'] = (int) $beforeImages; }
+            if (isset($afterImages)) { $photoPageQuery['after'] = (int) $afterImages; }
+            require __DIR__ . '/partials/media-page-start.php';
+        ?>
+    <?php endif; ?>
     <a class="media-review" href="<?= e($descriptionLink) ?>" target="_blank" rel="noopener noreferrer" aria-label="Review descriptions for existing images (new tab)"><span><span class="media-review-verb">Review </span>descriptions</span> <span aria-hidden="true">↗</span></a>
     </div>
     <?php if (!empty($searchError)): ?><p class="alert alert-warning" id="media-search-error" role="alert"><?= e($searchError) ?></p><?php endif; ?>
@@ -427,5 +449,5 @@ if ($builderImageUsage !== null) {
 <script src="/assets/media-picker.js?v=camera-1" defer></script>
 <?php if (!$picker && $nativeProduct === null): ?>
     <link rel="stylesheet" href="/assets/media-photo-queue.css?v=4">
-    <script type="module" src="/assets/media-batch-upload.js?v=5"></script>
+    <script type="module" src="/assets/media-batch-upload.js?v=6"></script>
 <?php endif; ?>

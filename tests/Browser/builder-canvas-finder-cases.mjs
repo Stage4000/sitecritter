@@ -122,6 +122,14 @@ export function registerFinderCases({test, start, fixture, mount, origin, public
         assert.ok(modules.includes('/assets/builder-canvas-find-text.js'));
         assert.deepEqual(modules.filter((path, index) => modules.indexOf(path) !== index), [],
             'Load one copy of each editor module');
+        const graph = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => {
+            const url = new URL(entry.name);
+            return url.pathname + url.search;
+        }));
+        for (const name of ['builder-canvas-preview.js', 'builder-canvas-site-store.js', 'builder-canvas-block-preview.js']) {
+            const path = '/assets/' + name;
+            assert.deepEqual(graph.filter(url => url.split('?')[0] === path), [path + '?v=photo-graph-73']);
+        }
         await editor.locator('[data-canvas-layers]').press('Enter');
         await bar.fill('Lake');
         await bar.press('Control+k');
