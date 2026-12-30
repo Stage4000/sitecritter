@@ -47,7 +47,7 @@
 .blog-editor-workspace .article-address label { margin-bottom: .5rem; line-height: 1.4; }
 .blog-editor-workspace .article-address label[for="article-slug"] { margin-top: .5rem; }
 .blog-editor-workspace .article-search-fields label:first-child { margin-top: 0; }
-.blog-editor-workspace .article-search-fields textarea { min-height: 7.5rem; }
+.blog-editor-workspace .article-search-fields textarea { min-height: max(140px, 9rem); }
 @container (min-width: 18rem) {
     .article-address-input { grid-template-columns: auto minmax(0, 1fr); }
     .article-address-input span {
