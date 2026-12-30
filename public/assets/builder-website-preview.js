@@ -203,13 +203,23 @@ export function openWebsitePreview(options) {
             else note.textContent = 'This destination is outside the preview.';
         }
         doc.addEventListener('click', follow);
+        if (doc.querySelector('main .gallery-grid[data-compare-photos]')) {
+            // Only attach parent-owned controls when the frame actually delivers
+            // events. In stricter browsers Try comparison remains in the editor.
+            let receives = false;
+            doc.addEventListener('comparison-probe', () => { receives = true; }, {once: true});
+            doc.dispatchEvent(new Event('comparison-probe'));
+            if (receives) import('./builder-gallery-comparison.js?v=1').then(({connectPhotoComparisons}) => {
+                if (doc.defaultView) connectPhotoComparisons(doc);
+            }).catch(() => { note.textContent = 'Comparison unavailable. View each photo in the gallery.'; });
+        }
         if (doc.querySelector('main .gallery-grid button.gallery-zoom:not([inert])')) {
             import('./builder-gallery-view.js?v=1').then(({connectGalleryViews}) => {
                 if (doc.defaultView) connectGalleryViews(doc);
             }).catch(() => { note.textContent = 'Open a photo individually. Previous and next controls could not load.'; });
         }
         doc.addEventListener('keydown', event => {
-            if (doc.querySelector('.gallery-reader[open]') || doc.activeElement?.closest('[data-gallery-view]')) return;
+            if (doc.querySelector('.gallery-reader[open], .sc-compare[open]') || doc.activeElement?.closest('[data-gallery-view]')) return;
             if (event.key === 'Enter') follow(event);
             shortcuts(event);
         });

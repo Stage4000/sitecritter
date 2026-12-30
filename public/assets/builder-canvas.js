@@ -10,6 +10,7 @@ import {tryBlock} from './builder-canvas-try.js?v=3';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=5';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
+import {connectGallerySelection} from './builder-canvas-gallery-selection.js?v=1';
 import {createPageSettings} from './builder-canvas-page.js?v=12';
 import {connectOrganizer} from './builder-canvas-organize.js?v=3';
 import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
@@ -704,6 +705,16 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
                 el.removeAttribute('action');
             });
             const insert = interactive ? bindPreview(frame, doc) : null;
+            if (!interactive) connectGallerySelection(frame, target => {
+                if (previewDocument() !== doc || renderedStack !== payload.value || inline.active || moving ||
+                    picker.disabled || dialog.querySelector('dialog[open]')) return;
+                const id = Number(target.closest('[data-canvas-block]')?.dataset.canvasBlock);
+                if (!Number.isInteger(id) || read().blocks[id]?.kind !== 'gallery') return;
+                showPage(false);
+                if (index !== id) inspect(id, false);
+                tools.hide();
+                revealSetting(propertyFor(target));
+            });
             if (!scroll && activeFrame) {
                 for (const question of activeFrame.contentDocument.querySelectorAll('details[open] summary[data-canvas-entry]')) {
                     const block = question.closest('[data-canvas-block]').dataset.canvasBlock;
