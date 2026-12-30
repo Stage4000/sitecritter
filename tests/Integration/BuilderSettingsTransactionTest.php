@@ -56,6 +56,19 @@ if (($argv[1] ?? '') === '--draft-race-worker') {
     exit(0);
 }
 
+if (($argv[1] ?? '') === '--listing-race-worker') {
+    [$database, $author, $page, $version] = array_slice($argv, 2);
+    test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
+    $app = builder_fixture_app($database, $dsn, $user, $password);
+    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
+    $result = (new App\Services\BuilderListingDrafts($app))->listing((int) $author, 1, 10, 20, (int) $page, [
+        'version' => $version, 'seo_title' => 'Studio ' . $author, 'seo_description' => 'Seasonal projects',
+    ]);
+    test_assert_same(false, $app->db()->pdo()->inTransaction());
+    echo $result['outcome'] . "\n";
+    exit(0);
+}
+
 if (($argv[1] ?? '') === '--settings-race-worker') {
     [$database, $version, $name] = array_slice($argv, 2);
     test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
@@ -91,6 +104,7 @@ function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array
     $waitingFor = match ($mode) {
         'draft' => 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE',
         'settings' => 'SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s%FOR UPDATE',
+        'listing' => 'SELECT w.id, w.theme_json FROM websites w%JOIN services s%FOR UPDATE',
         'header', 'footer', 'styles' => 'SELECT w.id, w.service_id, w.name, w.theme_json%FROM websites w JOIN services s%FOR UPDATE',
     };
     $workers = [];
@@ -262,6 +276,43 @@ try {
     test_assert_same($pdo->query('SELECT content_json FROM website_page_revisions WHERE id = ' . $older)->fetchColumn(),
         $pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id = p.current_revision_id WHERE p.id = ' . $page)->fetchColumn());
     echo "[PASS] Two simultaneous draft restores append exactly one new design revision and one audit record\n"; $passed++;
+
+    $pdo->exec("INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
+        VALUES (2, 1, 'Second draft author', 'second@example.invalid', 'fixture', NOW(), NOW());
+        INSERT IGNORE INTO roles (name) VALUES ('customer');
+        INSERT INTO user_roles (user_id,role_id,created_at) SELECT u.id,r.id,NOW() FROM users u JOIN roles r ON r.name='customer' WHERE u.id IN (1,2)");
+    $listings = new App\Services\BuilderListingDrafts($app);
+    $listing = $listings->listing(1, 1, 10, 20, $page, null)['listing'];
+    $before = $draftWrites();
+    $content = static fn () => $pdo->query('SELECT p.slug,p.title,p.published_revision_id,r.content_json
+        FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id WHERE p.id=' . $page)->fetch(PDO::FETCH_ASSOC);
+    $originalContent = $content();
+    test_assert_same(['conflict', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        ['1', (string) $page, $listing['version']], ['2', (string) $page, $listing['version']],
+    ], 'listing'));
+    test_assert_same(array_map(static fn (int $count): int => $count + 1, $before), $draftWrites());
+    test_assert_same($originalContent, $content());
+    $winner = $listings->listing(1, 1, 10, 20, $page, null)['listing'];
+    test_assert_true(in_array($winner['title'], ['Studio 1', 'Studio 2'], true));
+    test_assert_true($winner['revision'] !== $listing['revision']);
+    test_assert_throws(static fn () => $app->builder()->saveDraft(1, 10, $page, [
+        'title' => $winner['name'], 'slug' => $winner['path'], 'access_revision' => $listing['revision'],
+    ], 1), BuilderPageValidationException::class);
+    echo "[PASS] Concurrent listing edits allow one writer, preserve blocks and invalidate stale full editors\n"; $passed++;
+
+    $before = $draftWrites();
+    $pdo->exec("CREATE TRIGGER reject_listing BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic listing failure'");
+    try {
+        test_assert_throws(static fn () => $listings->listing(1, 1, 10, 20, $page, [
+            'version' => $winner['version'], 'seo_title' => 'No partial write', 'seo_description' => '',
+        ]), PDOException::class, 'Synthetic listing failure');
+        test_assert_same(false, $pdo->inTransaction());
+    } finally {
+        $pdo->exec('DROP TRIGGER reject_listing');
+    }
+    test_assert_same($winner, $listings->listing(1, 1, 10, 20, $page, null)['listing']);
+    test_assert_same($before, $draftWrites());
+    echo "[PASS] Listing audit failure rolls back search text, revision and service event together\n"; $passed++;
 
     $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
     $headers = new BuilderSiteDesignEditor($app);

@@ -130,6 +130,7 @@ $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\Buil
 $app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
 $app->router()->post('/services/{id}/builder/homepage', [App\Controllers\BuilderHomepageController::class, 'store']);
 $app->router()->post('/services/{id}/builder/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
+$app->router()->post('/services/{id}/builder/listings/{page}', [App\Controllers\BuilderListingsController::class, 'draft']);
 $app->router()->get('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'editPage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'updatePage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}/revisions/restore', [App\Controllers\BuilderController::class, 'restoreRevision']);
