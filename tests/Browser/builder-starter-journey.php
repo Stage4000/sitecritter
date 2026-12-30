@@ -97,6 +97,8 @@ try {
     // Empty account history for the routed customer dashboard.
     $pdo->exec("ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
         ALTER TABLE backups ADD COLUMN backup_type TEXT;
+        ALTER TABLE backups ADD COLUMN status TEXT;
+        ALTER TABLE backups ADD COLUMN completed_at TEXT;
         ALTER TABLE domains ADD COLUMN delegation_error TEXT;
         ALTER TABLE mailboxes ADD COLUMN service_hold INTEGER DEFAULT 0;
         ALTER TABLE certificates ADD COLUMN common_name TEXT;
