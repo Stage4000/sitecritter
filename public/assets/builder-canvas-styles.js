@@ -1,6 +1,6 @@
 import {paletteFields} from './builder-canvas-palette.js?v=1';
-import {styleHistory} from './builder-style-history.js?v=photo-graph-73';
-import {sameDesign} from './builder-canvas-site-store.js?v=photo-graph-73';
+import {styleHistory} from './builder-style-history.js?v=photo-stack-release-composed-20261230';
+import {sameDesign} from './builder-canvas-site-store.js?v=photo-stack-release-composed-20261230';
 import {iconFields} from './builder-canvas-icon.js?v=1';
 
 // The controls edit a copy owned by the site dialog. No block or form

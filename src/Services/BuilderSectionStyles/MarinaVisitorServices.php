@@ -180,6 +180,41 @@ final class MarinaVisitorServices
  [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:has(>.hero-image) .builder-reading-after{grid-area:3/2;align-self:start}
  [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:not(:has(.builder-reading-after)):has(>.hero-image)>.content-copy{grid-area:2/2}
 }
+/* With two illustrated paths, give each destination a full column.
+   Keep the lead-and-follow-up composition for longer lists. */
+[data-builder-block][data-layout="section-cards-marina-office-visitor-route-cards"] .builder-structured-list:has(>.builder-entry:nth-child(2):last-child):has(.builder-entry-image) {
+    gap:clamp(1.75rem,3.8cqi,3.25rem);
+}
+[data-builder-block][data-layout="section-cards-marina-office-visitor-route-cards"] .builder-structured-list:has(>.builder-entry:nth-child(2):last-child):has(.builder-entry-image)>.builder-entry {
+    border:0;
+    padding:0;
+    background:transparent;
+    grid-column:auto;
+    grid-template-columns:minmax(0,1fr);
+    gap:1.25rem;
+    align-items:start;
+    align-content:start;
+}
+[data-builder-block][data-layout="section-cards-marina-office-visitor-route-cards"] .builder-entry:is(:first-child:nth-last-child(2),:last-child:nth-child(2))>.builder-entry-image {
+    padding:0;
+    border:0;
+    height:auto;
+    max-height:none;
+    width:100%;
+    object-fit:cover;
+    aspect-ratio:3/2;
+    border-radius:50% 50% .25rem .25rem / 21% 21% .25rem .25rem;
+}
+[data-builder-block][data-layout="section-cards-marina-office-visitor-route-cards"] .builder-entry:is(:first-child:nth-last-child(2),:last-child:nth-child(2))>.builder-entry-image + .builder-entry-copy h3 {
+    font-size:clamp(1.35rem,3cqi,2.2rem);
+    line-height:1.18;
+    letter-spacing:-.028em;
+}
+@container marina-visits (min-width:47em) {
+    [data-builder-block][data-layout="section-cards-marina-office-visitor-route-cards"] .builder-structured-list.row:has(>.builder-entry:nth-child(2):last-child):has(.builder-entry-image) {
+        grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+}
 CSS;
     }
 }

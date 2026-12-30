@@ -1,6 +1,6 @@
 import {findMatches, proposeChanges, textFields} from './builder-canvas-find-text.js?v=6';
 import {findScope} from './builder-canvas-find-scope.js?v=1';
-import {findPreview} from './builder-canvas-find-preview.js?v=photo-graph-73';
+import {findPreview} from './builder-canvas-find-preview.js?v=photo-stack-release-composed-20261230';
 
 function node(tag, text = '') {
     const element = document.createElement(tag);

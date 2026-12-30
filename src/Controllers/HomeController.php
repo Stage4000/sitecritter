@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderPageDesigns;
 use App\Services\PublicPlanComparison;
+use App\Services\PublicLearningLibrary;
 
 class HomeController
 {
@@ -28,6 +29,25 @@ class HomeController
 
         return $this->app->render('home', [
             'comparison' => PublicPlanComparison::fromPlans($this->app->catalog()->listPlans()),
+        ]);
+    }
+
+    public function learning(Request $request): Response
+    {
+        $articles = PublicLearningLibrary::articles();
+        $key = $request->route('key');
+        $title = 'Field notes';
+        if ($key !== null) {
+            if (!is_string($key) || !isset($articles[$key])) {
+                return $this->app->render('errors/404', [], 404);
+            }
+            $title = $articles[$key]['title'];
+        }
+
+        return $this->app->render('public/learning', [
+            'articles' => $articles,
+            'articleKey' => $key,
+            'articleTitle' => $title,
         ]);
     }
 

@@ -484,10 +484,14 @@ export function registerCanvasFormatCases({test, fixture, mount, origin, base, p
         assert.equal(await input.evaluate(el => el.selectionStart), marks.at(-1).start);
         await select(input, 'finish');
         await tools.getByRole('button', {name: 'Italic', exact: true}).press('Enter');
+        // Chromium may deliver a queued selection update after the rejected action.
+        await input.dispatchEvent('selectionchange');
         assert.match(await tools.locator('[data-format-note]').innerText(), /Use up to 64/);
         assert.deepEqual(await stack(), initial);
         assert.ok(await tools.getByRole('button', {name: 'Clear formatting and links'}).isDisabled());
         await select(input, lead.trim().split('\n')[0]);
+        await input.dispatchEvent('selectionchange');
+        assert.doesNotMatch(await tools.locator('[data-format-note]').innerText(), /Use up to 64/);
         await input.press('Control+b');
         await ready();
         assert.deepEqual(await stack(), initial);

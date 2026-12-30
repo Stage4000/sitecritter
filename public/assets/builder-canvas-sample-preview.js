@@ -1,5 +1,5 @@
-import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-graph-73';
-import {previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
+import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-stack-release-composed-20261230';
+import {previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
 import {matchRange} from './builder-canvas-match-range.js?v=1';
 
 export function samplePreview({panel, render, signal, shortcuts, update, fields, edits, pick}) {

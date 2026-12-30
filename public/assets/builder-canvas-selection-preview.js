@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
 
 // The same read-only canvas request includes both the unsaved draft and
 // the proposed entries. Never post back markup read from the preview.

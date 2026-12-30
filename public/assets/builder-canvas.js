@@ -1,39 +1,39 @@
 import {canEditPreview, previewControls, protectedSelection} from './builder-canvas-preview-controls.js?v=photos-6';
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
-import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=inquiry-photo-graph-inside-pages-20261230';
-import {createInspector} from './builder-canvas-inspector.js?v=photo-stack-copy-state-20261230';
-import {connectFormTest} from './builder-canvas-form-test.js?v=inquiry-photo-graph-inside-pages-20261230';
-import {connectInquiries} from './builder-canvas-inquiries.js?v=inquiry-form-test-single-module-20261230';
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=inquiry-release-composed-20261230';
+import {createInspector} from './builder-canvas-inspector.js?v=photo-stack-release-composed-20261230';
+import {connectFormTest} from './builder-canvas-form-test.js?v=inquiry-release-composed-20261230';
+import {connectInquiries} from './builder-canvas-inquiries.js?v=inquiry-release-composed-20261230';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=photo-graph-73';
-import {tryBlock} from './builder-canvas-try.js?v=photo-graph-73';
+import {createCanvasTools} from './builder-canvas-tools.js?v=photo-stack-release-composed-20261230';
+import {tryBlock} from './builder-canvas-try.js?v=photo-stack-release-composed-20261230';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=selection-7';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=12';
-import {connectOrganizer} from './builder-canvas-organize.js?v=photo-graph-73';
-import {connectStyleMatch} from './builder-canvas-style-match.js?v=photo-graph-73';
-import {connectItemOrder} from './builder-canvas-item-order.js?v=photo-graph-73';
-import {connectPageFind} from './builder-canvas-find.js?v=photo-graph-73';
+import {connectOrganizer} from './builder-canvas-organize.js?v=photo-stack-release-composed-20261230';
+import {connectStyleMatch} from './builder-canvas-style-match.js?v=photo-stack-release-composed-20261230';
+import {connectItemOrder} from './builder-canvas-item-order.js?v=photo-stack-release-composed-20261230';
+import {connectPageFind} from './builder-canvas-find.js?v=photo-stack-release-composed-20261230';
 import {textFields} from './builder-canvas-find-text.js?v=6';
 import {revealMatch} from './builder-canvas-match.js?v=3';
-import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=photo-graph-73';
-import {connectPagePreview} from './builder-canvas-page-preview.js?v=photo-graph-73';
-import {connectSiteDesign} from './builder-canvas-site.js?v=photo-stack-copy-state-20261230';
+import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {connectPagePreview} from './builder-canvas-page-preview.js?v=photo-stack-release-composed-20261230';
+import {connectSiteDesign} from './builder-canvas-site.js?v=photo-stack-release-composed-20261230';
 import {connectCanvasSave} from './builder-canvas-save.js?v=7';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
-import {connectBlockSelection} from './builder-canvas-selection-list.js?v=photo-graph-73';
-import {connectBlockPlacement} from './builder-canvas-place.js?v=photo-graph-73';
-import {connectPageHistory} from './builder-canvas-history.js?v=photo-graph-73';
+import {connectBlockSelection} from './builder-canvas-selection-list.js?v=photo-stack-release-composed-20261230';
+import {connectBlockPlacement} from './builder-canvas-place.js?v=photo-stack-release-composed-20261230';
+import {connectPageHistory} from './builder-canvas-history.js?v=photo-stack-release-composed-20261230';
 import {sectionLinks} from './builder-canvas-section-links.js?v=3';
-import {connectReleasePanel} from './builder-canvas-release.js?v=photo-graph-73';
-import {connectStarterText} from './builder-canvas-samples.js?v=photo-graph-73';
-import {connectImageReview} from './builder-canvas-image-review.js?v=photo-stack-copy-state-20261230';
-import {connectButtonReview} from './builder-canvas-button-links.js?v=photo-graph-73';
+import {connectReleasePanel} from './builder-canvas-release.js?v=photo-stack-release-composed-20261230';
+import {connectStarterText} from './builder-canvas-samples.js?v=photo-stack-release-composed-20261230';
+import {connectImageReview} from './builder-canvas-image-review.js?v=photo-stack-release-composed-20261230';
+import {connectButtonReview} from './builder-canvas-button-links.js?v=photo-stack-release-composed-20261230';
 import {connectCanvasFinder} from './builder-canvas-finder.js?v=4';
-import {browseLayouts} from './builder-canvas-layouts.js?v=photo-graph-73';
+import {browseLayouts} from './builder-canvas-layouts.js?v=photo-stack-release-composed-20261230';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
@@ -302,9 +302,9 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             inspector.show('content');
             picker.focus();
         },
-        apply(next, focus, panel = 'content') {
+        apply(next, focus, panel = 'content', removed = []) {
             showPage(false);
-            changeStack(() => recovery.apply(next, focus));
+            changeStack(() => recovery.apply(next, focus, removed));
             inspector.show(panel);
             picker.focus();
         },
@@ -313,7 +313,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
     const showInquiries = connectInquiries(draftTools, library.blockLimit);
     connectPageHistory(draftTools);
     const findOnPage = connectPageFind({...draftTools, select: pickMatch});
-    connectOrganizer(draftTools, library.blockLimit);
+    connectOrganizer(draftTools, library.blockLimit, tools.matchingLayers);
     connectItemOrder(draftTools, inspector.focusItem);
     connectStyleMatch(draftTools, spacingSteps);
     const summarizeLinks = connectButtonReview(draftTools, {

@@ -1,7 +1,7 @@
-import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-graph-73';
+import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-stack-release-composed-20261230';
 import {canvasItem, itemTarget} from './builder-canvas-selection.js?v=4';
 import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
-import {editItemList} from './builder-canvas-list.js?v=photo-graph-73';
+import {editItemList} from './builder-canvas-list.js?v=photo-stack-release-composed-20261230';
 import {itemDrag} from './builder-canvas-item-drag.js?v=1';
 
 // Keep the entire typed item intact. Names, image URLs and visible positions
