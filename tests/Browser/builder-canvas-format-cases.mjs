@@ -412,14 +412,163 @@ export function registerCanvasFormatCases({test, fixture, mount, origin, base, p
         assert.equal(await input.evaluate(el => el.selectionStart), marks.at(-1).start);
         await select(input, 'finish');
         await tools.getByRole('button', {name: 'Italic', exact: true}).press('Enter');
+        // A delayed selection notification from the same words must not erase
+        // the rejection before a keyboard or screen-reader user can read it.
+        await input.evaluate(el => el.dispatchEvent(new Event('selectionchange')));
         assert.match(await tools.locator('[data-format-note]').innerText(), /Use up to 64/);
+        assert.match(await tools.locator('[data-format-note]').getAttribute('title'), /Use up to 64/);
         assert.deepEqual(await stack(), initial);
         assert.ok(await tools.getByRole('button', {name: 'Clear formatting and links'}).isDisabled());
         await select(input, lead.trim().split('\n')[0]);
+        await input.evaluate(el => el.dispatchEvent(new Event('selectionchange')));
+        assert.doesNotMatch(await tools.locator('[data-format-note]').innerText(), /Use up to 64/);
         await input.press('Control+b');
         await ready();
         assert.deepEqual(await stack(), initial);
         assert.deepEqual(writes(), []);
+    });
+
+    for (const [width, js] of [[320, false], [390, true], [1440, true]]) {
+        test('Builder overview checks saved links and returns to the reviewed source at ' + width, async t => {
+            const call = fixture(t);
+            const copy = {...hero, button: {label: 'Reach us', url: '/contact'}, body_marks: [
+                {start: 2, text: 'Browse', href: '/contact'},
+                {start: 9, text: 'workshop', bold: true, href: '/retired'},
+                {start: 17, text: ' dates', href: '/retired'},
+            ]};
+            await seed(call, [{...schedule, draft_only: true}, copy]);
+            const {context, requests, unexpected} = await mount(t, call, {width, js, dark: width < 500});
+            const page = await context.newPage();
+            page.setDefaultTimeout(8500);
+            await page.goto(origin + base);
+            await page.getByRole('link', {name: 'Review links', exact: true}).press('Enter');
+            const redirects = page.getByLabel('Proposed redirects (optional)');
+            await redirects.fill('/old-studio -> /contact');
+            const results = page.getByRole('region', {name: 'Review results'});
+            const check = async name => {
+                const [response] = await Promise.all([
+                    page.waitForResponse(res => res.url() === origin + base && res.request().method() === 'POST'),
+                    page.waitForEvent('domcontentloaded'),
+                    page.getByRole('button', {name, exact: true}).press('Enter'),
+                ]);
+                assert.equal(response.status(), 200);
+                assert.match(response.headers()['cache-control'], /private, no-store/);
+                await results.waitFor();
+                assert.equal(new URL(page.url()).hash, '#link-review-results');
+                assert.equal(await redirects.inputValue(), '/old-studio -> /contact');
+                assert.match(await results.innerText(), /\/old-studio/);
+            };
+            await check('Check links');
+            const issue = results.getByRole('listitem').filter({hasText: '/retired'});
+            assert.match(await issue.innerText(), /workshop dates/);
+            const plain = issue.getByRole('link', {name: 'Edit page Works on paper'});
+            assert.equal(await plain.getAttribute('href'), path);
+            const link = issue.getByRole('link', {name: 'Edit block 2 Works on paper'});
+            const url = await link.getAttribute('href');
+            assert.match(url, /\/pages\/1#design-2-link-\d+-words-2$/);
+            assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+            if (width < 500) await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+            for (const control of [plain, link, results.getByRole('button', {name: 'Check again'})]) {
+                const box = await control.boundingBox();
+                assert.ok(box.x >= 0 && box.x + box.width <= width + 1 && box.height >= 44);
+                const layout = await control.evaluate(el => {
+                    const text = el.firstChild;
+                    const range = document.createRange();
+                    const split = Array.from(text.textContent.matchAll(/[A-Za-z]+/g)).some(match => {
+                        range.setStart(text, match.index);
+                        range.setEnd(text, match.index + match[0].length);
+                        return range.getClientRects().length > 1;
+                    });
+                    return {split, lines: (el.clientHeight - parseFloat(getComputedStyle(el).paddingBlockStart)
+                        - parseFloat(getComputedStyle(el).paddingBlockEnd)) / parseFloat(getComputedStyle(el).lineHeight)};
+                });
+                assert.equal(layout.split, false, 'Whole words in review actions at enlarged text');
+                assert.ok(layout.lines <= 2.2, 'Expected at most two lines for the action label');
+            }
+            if (!js) {
+                await check('Check again');
+                await plain.press('Enter');
+                await page.waitForURL(origin + path);
+                assert.ok(await page.locator('#builder-editor-form').isVisible());
+            } else {
+                const opened = context.waitForEvent('page');
+                await link.press('Enter');
+                const edit = await opened;
+                edit.setDefaultTimeout(8500);
+                const editor = edit.locator('dialog.visual-editor[open]');
+                await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+                assert.ok(await edit.evaluate(() => window.opener === null));
+                const field = editor.getByRole('textbox', {name: 'Body text', exact: true});
+                assert.equal(await field.evaluate(el => document.activeElement === el && el.value.slice(el.selectionStart, el.selectionEnd)),
+                    'workshop dates');
+                await field.press('Control+k');
+                const panel = edit.getByRole('dialog', {name: 'Link selected text'});
+                await panel.locator('[data-link-kind=page]').press('Enter');
+                await panel.getByRole('searchbox').fill('/contact');
+                await panel.getByRole('radio').check();
+                await panel.getByRole('button', {name: 'Apply link'}).press('Enter');
+                const saved = JSON.parse(await edit.locator('[data-stack-input]').inputValue())[1];
+                assert.deepEqual(saved.button, copy.button);
+                assert.deepEqual(saved.body_marks, copy.body_marks.map(mark => ({...mark, href: '/contact'})));
+                await editor.locator('[data-canvas-save]').press('Enter');
+                await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+                await edit.close();
+                await page.bringToFront();
+                await check('Check again');
+                assert.equal(await issue.count(), 0);
+                const stale = await context.newPage();
+                await stale.goto(origin + url);
+                await stale.locator('[data-canvas-error]:visible').waitFor();
+                assert.equal(await stale.locator('.visual-editor[open]').count(), 0);
+            }
+            assert.deepEqual(requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas').map(r => r.path),
+                js ? [base, path, base] : [base, base]);
+            assert.deepEqual(unexpected, []);
+        });
+    }
+
+    test('Builder overview checks saved links with long destinations and directs changes to the right button', async t => {
+        const call = fixture(t);
+        const destination = '/events-' + 'w'.repeat(74);
+        const button = {label: 'Workshop calendar', url: destination};
+        await seed(call, [{...schedule, draft_only: true}, {...hero, button}]);
+        const {context, requests, unexpected} = await mount(t, call, {width: 320, js: true, dark: true});
+        const page = await context.newPage();
+        page.setDefaultTimeout(8000);
+        await page.goto(origin + base + '#link-review');
+        await page.getByRole('button', {name: 'Check links', exact: true}).press('Enter');
+        const results = page.getByRole('region', {name: 'Review results'});
+        await results.waitFor();
+        const issue = results.getByRole('listitem').filter({hasText: destination});
+        const link = issue.getByRole('link', {name: 'Edit block 2 Works on paper'});
+        assert.match(await link.getAttribute('href'), /\/pages\/1#design-2-link-\d+$/);
+        const id = (await link.getAttribute('aria-describedby')).split(' ')[0];
+        assert.match(await issue.locator('#' + id).textContent(), /Workshop calendar/);
+        for (const [width, scale] of [[320, 2], [768, 2], [1440, 1]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.evaluate(size => { document.documentElement.style.fontSize = size * 100 + '%'; }, scale);
+            assert.ok(await issue.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            assert.ok(await results.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        }
+        const opened = context.waitForEvent('page');
+        await link.press('Enter');
+        const edit = await opened;
+        edit.setDefaultTimeout(8500);
+        const editor = edit.locator('dialog.visual-editor[open]');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        assert.ok(await editor.locator('[data-edit-link]').evaluate(el => el === document.activeElement));
+        await edit.keyboard.press('Enter');
+        const panel = edit.getByRole('dialog', {name: 'Button destination'});
+        await panel.locator('[data-link-kind=page]').press('Enter');
+        await panel.getByRole('searchbox').fill('/contact');
+        await panel.getByRole('radio').check();
+        await panel.getByRole('button', {name: 'Apply link'}).press('Enter');
+        const stack = JSON.parse(await edit.locator('[data-stack-input]').inputValue());
+        assert.equal(stack[0].draft_only, true);
+        assert.deepEqual(stack[1].button, {...button, url: '/contact'});
+        // Changing the control alone cannot edit the saved draft or publish.
+        assert.deepEqual(requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas').map(r => r.path), [base]);
+        assert.deepEqual(unexpected, []);
     });
 
     test('Body formatting opens the reviewed phrase and repairs it without touching the button in the same block', async t => {

@@ -1,4 +1,4 @@
-import {mountFormatting} from './builder-canvas-format.js?v=1';
+import {mountFormatting} from './builder-canvas-format.js?v=format-feedback-20261230';
 import {storePicker} from './builder-canvas-store.js?v=1';
 import {sectionPicker} from './builder-canvas-section-picker.js?v=2';
 import {emailDestination} from './builder-canvas-email.js?v=1';

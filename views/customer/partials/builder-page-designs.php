@@ -3,6 +3,10 @@ $designs = \App\Services\BuilderPageDesigns::directory(includeSections: true);
 $sectionLabels = \App\Services\BuilderPageDesigns::SECTION_LABELS;
 $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
 ?>
+<?php if ($directSiteVisit && !empty($website['pages'])): ?>
+    <link rel="stylesheet" href="/assets/builder-inside-pages.css?v=1">
+    <?php $insideDrawer = false; require __DIR__ . '/builder-inside-pages.php'; ?>
+<?php endif; ?>
 <details class="page-designs mb-4"<?= !$website['pages'] ? ' open' : '' ?>>
     <summary id="builder-designs">
         <span>One-page designs</span>

@@ -136,7 +136,7 @@ $servicePath = '/services/' . (int) $service['id'];
                         <li>Add article text. <a href="<?= e($draftPath . '#article-body') ?>">Edit the article body</a></li>
                     <?php endif; ?>
                     <?php if ($releaseCheck['reservedSlug']): ?>
-                        <li>The web address <code><?= e((string) $content['slug']) ?></code> is reserved. <a href="<?= e($draftPath . '#article-web-address') ?>">Choose another article web address</a></li>
+                        <li>The web address <code><?= e((string) $content['slug']) ?></code> is reserved. <a href="<?= e($draftPath . ($articleDraftListContext ?? '') . '#article-web-address') ?>">Choose another article web address</a></li>
                     <?php endif; ?>
                     <?php if ($collision !== null): ?>
                         <li>A website page already uses <code class="text-break"><?= e($collision['path']) ?></code>. <a href="<?= e($builderPath . '/pages/' . $collision['id']) ?>">Review the conflicting page</a></li>
@@ -204,9 +204,17 @@ $servicePath = '/services/' . (int) $service['id'];
     </details>
     <details class="mt-4">
         <summary>Search appearance preview</summary>
+        <div class="article-listing-copy">
+            <?php if (!\App\Services\BlogReleaseRenderer::isReservedArticleSlug((string) $content['slug'], checked: true)): ?>
+                <bdi class="article-listing-url" dir="ltr"><?= e('/blog/' . $content['slug'] . '/') ?></bdi>
+            <?php endif; ?>
+            <strong dir="auto"><?= e((string) (($content['seo_title'] ?? '') ?: ($content['title'] ?? ''))) ?></strong>
+            <p dir="auto"><?= e((string) (($content['seo_description'] ?? '') ?: ($content['summary'] ?? ''))) ?></p>
+        </div>
         <p>Search engines may display these details differently.</p>
-        <strong><?= e((string) (($content['seo_title'] ?? '') ?: ($content['title'] ?? ''))) ?></strong>
-        <p><?= e((string) (($content['seo_description'] ?? '') ?: ($content['summary'] ?? ''))) ?></p>
+        <?php if ($canEdit ?? false): ?>
+            <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . ($articleDraftListContext ?? '') . '#article-web-address') ?>">Edit address and search details</a>
+        <?php endif; ?>
     </details>
 </div>
 

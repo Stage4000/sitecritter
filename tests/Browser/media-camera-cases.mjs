@@ -137,6 +137,38 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
         assert.equal(await dialog.locator('.queue-row[data-state=saved]').count(), 0);
     });
 
+    test('A prepared camera copy retains verified dimensions when its optional thumbnail cannot decode', async t => {
+        const {page, origin, control, dialog, rows, apply, choose} = await workspace(t, 1440);
+        const graph = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => {
+            const url = new URL(entry.name);
+            return url.pathname + url.search;
+        }));
+        // The photo-page feature and copy repair must arrive in one cache generation.
+        for (const expected of ['/assets/media-batch-upload.js?v=6', '/assets/media-photo-queue.js?v=5']) {
+            assert.deepEqual([...new Set(graph.filter(url => url.split('?')[0] === expected.split('?')[0]))], [expected]);
+        }
+        const before = await control({op: 'state'});
+        await page.evaluate(() => {
+            const decode = window.createImageBitmap.bind(window);
+            window.createImageBitmap = (file, ...options) => file instanceof File && file.name === 'Workshop-web.jpg'
+                ? Promise.reject(new Error('Synthetic optional thumbnail failure')) : decode(file, ...options);
+        });
+        await cameraPhoto(choose);
+        await dialog.getByLabel('Longest side').selectOption('2400');
+        await dialog.getByRole('button', {name: 'Prepare 1 copy'}).press('Enter');
+        const row = rows.first();
+        await row.locator('.queue-meta').filter({hasText: 'No local preview'}).waitFor();
+        assert.match(await row.locator('.queue-meta').innerText(), /2400 × 1600 px · Copy ·/);
+        assert.equal(await row.locator('.queue-name').innerText(), 'Workshop-web.jpg');
+        assert.equal(await row.locator('.queue-camera').isHidden(), true);
+        assert.deepEqual(await control({op: 'state'}), before);
+        await apply.press('Enter');
+        await dialog.getByRole('button', {name: 'Done'}).waitFor();
+        const after = await control({op: 'state'});
+        assert.equal(after.assets.length, before.assets.length + 1);
+        assert.equal(after.assets.at(-1).original_name, 'Workshop-web.jpg');
+    });
+
     for (const [width, side, pixels] of [[320, '1600', '1600 × 1067'], [1440, '2400', '2400 × 1600']]) {
         test('Camera queue makes a local copy beside the original-size upload at ' + width, async t => {
             const {page, context, origin, control, dialog, rows, apply, choose, receipt, modules} = await workspace(t, width);

@@ -19,7 +19,7 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
     const lifetime = new AbortController();
     const {signal} = lifetime;
     const links = !dialog.classList.contains('visual-no-links');
-    let last, body;
+    let last, body, rejection = null;
 
     function selected() {
         if (input.value !== block.body) return null;
@@ -35,8 +35,13 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
         control('clear').disabled = !words?.marked;
         const label = words?.text.length > 80 ? [...words.text].slice(0, 78).join('') + '…' : words?.text;
         const message = words?.href || (words ? '“' + label + '”' : links ? help : 'Select words to format them.');
-        if (note.textContent !== message) note.textContent = message;
-        note.title = message;
+        if (rejection && (!words || rejection.start !== words.start || rejection.end !== words.end
+            || rejection.body !== block.body || rejection.marks !== block.body_marks)) rejection = null;
+        // Selection events can arrive after an attempted action. Keep a rejection
+        // visible for the same selection until the words, content or action changes.
+        const feedback = rejection ? rejection.message : message;
+        if (note.textContent !== feedback) note.textContent = feedback;
+        note.title = feedback;
     }
 
     function select(start, end) {
@@ -77,6 +82,7 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
     }
 
     function act(key) {
+        rejection = null;
         const words = selected();
         if (!words) {
             input.focus();
@@ -110,7 +116,10 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
             return;
         }
         const issue = apply();
-        if (issue) note.textContent = issue;
+        if (issue) {
+            rejection = {start: words.start, end: words.end, body: block.body, marks: block.body_marks, message: issue};
+            state();
+        }
     }
 
     for (const button of tools.querySelectorAll('[data-format]')) {
