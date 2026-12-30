@@ -24,6 +24,22 @@ $layoutChoices = array_map(static fn (array $item): array => [
     .canvas-starters footer [data-mix-design] { margin-inline-start: auto; }
     [data-mix-design][aria-busy=true] { cursor: progress; }
     .layout-load-error { flex-basis: 100%; color: inherit; font-size: .875rem; }
+
+    /* These starter previews are rendered separately from the shared catalog.
+       Keep explicit IDs so dragging sections does not change their pictures. */
+    dialog.design-layout [data-swatch^="office-hours."] {
+        background-image: url('/assets/builder-demos/start-office-hours-sections.webp?v=1');
+        background-size: 500% 100%;
+    }
+    dialog.design-layout [data-swatch^="residency."] {
+        background-image: url('/assets/builder-demos/start-residency-sections.webp?v=1');
+        background-size: 500% 100%;
+    }
+    dialog.design-layout :is([data-swatch="office-hours.hero"], [data-swatch="residency.hero"]) { background-position: 0% 0; }
+    dialog.design-layout :is([data-swatch="office-hours.cards"], [data-swatch="residency.content"]) { background-position: 25% 0; }
+    dialog.design-layout :is([data-swatch="office-hours.content"], [data-swatch="residency.process"]) { background-position: 50% 0; }
+    dialog.design-layout :is([data-swatch="office-hours.features"], [data-swatch="residency.faq"]) { background-position: 75% 0; }
+    dialog.design-layout :is([data-swatch="office-hours.form"], [data-swatch="residency.form"]) { background-position: 100% 0; }
 </style>
 <template data-layout-tools>
     <dialog class="design-layout" aria-labelledby="layout-name">
@@ -139,6 +155,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
     if (!window.HTMLDialogElement?.prototype.showModal || !window.ResizeObserver) return;
     const titles = <?= json_encode($layoutTitles, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const industries = <?= json_encode($layoutIndustries, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
+    const searchTerms = <?= json_encode(\App\Services\BuilderPageDesigns::SEARCH_TERMS, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const choices = <?= json_encode($layoutChoices, JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     const accents = <?= json_encode(array_map(static fn (array $item): string => $item['accent'], $layoutDirectory), JSON_HEX_TAG | JSON_THROW_ON_ERROR) ?>;
     let style;
@@ -171,9 +188,9 @@ $layoutChoices = array_map(static fn (array $item): array => [
         opener.setAttribute('aria-busy', 'true');
         opener.parentElement.querySelector('.layout-load-error')?.remove();
         try {
-            const [tools] = await Promise.all([import('/assets/design-layout.js?v=6'), stylesheet()]);
+            const [tools] = await Promise.all([import('/assets/design-layout.js?v=7'), stylesheet()]);
             if (opener.isConnected && opener.getClientRects().length && source() === url.href) {
-                tools.openLayout({template, opener, link, url, key, titles, industries, choices, accents, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
+                tools.openLayout({template, opener, link, url, key, titles, industries, searchTerms, choices, accents, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
             }
         } catch {
             const error = document.createElement('span');
