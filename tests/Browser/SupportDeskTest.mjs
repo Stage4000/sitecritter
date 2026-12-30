@@ -98,11 +98,10 @@ async function environment(t, width, remember=false, legacySetup=true, firstBack
 test('Support startup fails closed with actionable read guidance and recovers after reload', {timeout:30000}, async t=>{
     const {context,visitor,agent,origin,fixture,directory}=await environment(t,320);
     await create(visitor);
-    const bootstrap=join(directory,'bootstrap','app.php');
-    const original=readFileSync(bootstrap);
+    const unavailable=join(directory,'.startup-unavailable');
     const before=fixture('counts');
     try {
-        writeFileSync(bootstrap, '<?php throw new RuntimeException("private synthetic startup failure");');
+        writeFileSync(unavailable, 'synthetic fixture only');
         const response=await context.request.get(origin+'/support-api.php?action=workspaces');
         assert.equal(response.status(),503);
         assert.match(response.headers()['content-type'],/application\/json/);
@@ -122,7 +121,7 @@ test('Support startup fails closed with actionable read guidance and recovers af
         await agent.locator('#status').filter({hasText:'Support could not load.'}).waitFor();
         assert.doesNotMatch(await agent.locator('#status').innerText(),/operation ID|private synthetic/i);
     } finally {
-        writeFileSync(bootstrap,original);
+        rmSync(unavailable, {force:true});
     }
     await agent.reload();
     await agent.getByRole('heading',{name:'Select a ticket'}).waitFor();

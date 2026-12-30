@@ -35,7 +35,7 @@
 .starter-import :is(a:hover, .si-link:hover) { color: var(--dash-action-hover); text-decoration: underline; }
 .starter-import :is(.si-link, .si-show) { background: transparent; border: 0; padding: .4rem; }
 .starter-import :focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
-.starter-import :is(a, button, input, [tabindex]) { scroll-margin-block: 7rem; }
+.starter-import :is(a, button, input, textarea, [tabindex]) { scroll-margin-block: 7rem; }
 .starter-import :where(.si-rail, .si-heading, .si-row, .si-actions, .si-caption, .si-choices, .si-steps, .si-rail > span) {
     display: flex;
     align-items: center;
@@ -96,7 +96,9 @@
 .starter-import .si-connect summary { min-height: 46px; padding-block: .7rem; color: var(--dash-action); font-weight: 650; }
 .starter-import .si-connect [data-destination] { margin-block: 1rem; }
 .starter-import .si-connect label { margin-bottom: .35rem; font-weight: 600; }
-.starter-import .si-fields input, .starter-import .si-connect :is(select, input) {
+.starter-import .si-copy { grid-column: 1 / -1; }
+.starter-import .si-copy textarea { resize: vertical; line-height: 1.5; max-width: 100%; display: block; }
+.starter-import .si-fields input, .starter-import .si-copy textarea, .starter-import .si-connect :is(select, input) {
     width: 100%;
     min-height: 46px;
     border: 1px solid var(--dash-muted);
@@ -106,7 +108,7 @@
     padding: .55rem .7rem;
     border-radius: .52rem;
 }
-.starter-import .si-fields input[aria-invalid="true"] { border: 2px solid var(--dash-danger); }
+.starter-import .si-fields :is(input, textarea)[aria-invalid="true"] { border: 2px solid var(--dash-danger); }
 .starter-import .si-errors { margin-block-end: 1.5rem; border-color: var(--dash-danger); background: var(--dash-danger-paper); }
 .starter-import .si-errors ul { padding-left: 1.1rem; }
 .starter-import .si-error { display: block; color: var(--dash-danger); font-weight: 600; font-size: .9rem; margin-top: .35rem; }

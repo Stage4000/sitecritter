@@ -1304,7 +1304,7 @@ class BuilderService
      * Preview a single tab's typed blocks without creating a page or revision.
      * Keep frequent refreshes independent of the dashboard, templates and inbox.
      * A new page (0) cannot inherit private pictures from an existing draft.
-     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu For whole-page previews and editors with a shared design.
+     * @param array{path:string,visibility:'visible'|'hidden'|'members',starter?:BuilderStarterReview}|null $menu For whole-page previews and editors with a shared design.
      */
     public function canvasPreview(
         int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null,
@@ -1364,7 +1364,14 @@ class BuilderService
             // The open page can have unsaved section edits. Resolve its shortcuts
             // against the same blocks as the preview, keeping menu visibility separate.
             $local = array_intersect_key($schema, ['version' => true, 'sections' => true]);
-            $links = $this->canvasMenu((int) $site['id'], $page + ['current_content_json' => $local], $menu['visibility'] === 'visible');
+            // A starter review has several proposed pages. Append the selected
+            // set in insertion order rather than appending the open page twice.
+            $starter = $menu['starter'] ?? null;
+            $links = $this->canvasMenu((int) $site['id'], $page + ['current_content_json' => $local],
+                $starter === null && $menu['visibility'] === 'visible');
+            if ($starter !== null) {
+                $links = [...$links, ...$starter->navigation((int) $site['id'], $page['slug'])];
+            }
         }
 
         return $this->renderPageHtml(
