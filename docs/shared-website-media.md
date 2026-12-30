@@ -31,6 +31,34 @@ image in its Photo select. Builder URL fields can use the readonly **Image addre
 under each available image. The legacy Builder upload POST delegates to the same
 validated service and returns to the Builder Media link.
 
+## Build a photo page
+
+On an active Builder website, open **Media → Create a photo page** or choose
+that option when starting a blank page with photos already in the library.
+After **Upload photos**, you can also start with the confirmed batch in its
+reviewed order. Finish the queue or remove unsent files first. Files already
+in Media are reused and repeated receipts count once.
+
+- Choose up to twelve images. Search and page through Media without losing
+  the selection. Use the arrows to move a photo, or remove it from the page
+  without deleting it from Media. Without JavaScript, choose **Add checked
+  photos** to review and edit your selection.
+- Name the page and optionally add an introduction. Compare an even grid,
+  a wide lead photo, a storyboard or full, uncropped frames. Layout samples
+  use the first few photos. Review actual crops in Builder.
+- Add captions and alt text for this page. Leaving alt text empty keeps the
+  library default. Captions and overrides stay with their photo as it moves.
+- **Button after gallery** links to a page or section from the current website’s
+  Builder link menu. Write a short label or use the destination title.
+- **Open in Builder** prepares an editable heading, gallery and any chosen button. **Create page**
+  saves a draft. Review and publish the saved site separately. Existing pages,
+  visitor releases and descriptions in Media stay unchanged during preparation.
+
+Keep the tab open until you save. The unsaved selection travels in the form,
+never a shared URL. On each request the server checks the direct customer,
+active service, enrollment, photo identities and availability. A missing file
+requires an explicit review before continuing with the remaining selection.
+
 ## Photos from a camera
 
 **Add an image**, **Upload photos** and the Builder gallery’s **Add photos → Upload**

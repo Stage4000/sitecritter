@@ -6,6 +6,7 @@ import {resolve} from 'node:path';
 import {environment, png, webp, browser, fits} from './media-workspace-environment.mjs';
 import './builder-import-cancel-cases.mjs';
 import './media-library-cases.mjs';
+import './media-photo-page-cases.mjs';
 import './media-batch-cases.mjs';
 
 test('a chooser rejects controls replaced by a Builder redraw without changing the draft', {timeout:30000},async t=>{

@@ -13,6 +13,7 @@ function enable(source) {
     const open = batch.querySelector('[data-batch-open]');
     const hint = batch.querySelector('[data-batch-hint]');
     const receipt = batch.querySelector('.media-batch-receipt');
+    const pageForm = batch.querySelector('[data-batch-page]');
     const base = '/services/' + form.dataset.serviceId + '/media';
     const lifetime = new AbortController();
     const message = document.createElement('strong');
@@ -27,6 +28,7 @@ function enable(source) {
 
     function update(next) {
         state = next;
+        if (pageForm) pageForm.hidden = state.running || state.pending > 0 || !confirmed.length;
         open.querySelector('span').textContent = state.pending ? 'Review queue' : 'Upload photos';
         hint.hidden = !state.pending;
         hint.textContent = state.pending ? state.pending + (state.pending === 1 ? ' file' : ' files')
@@ -56,6 +58,19 @@ function enable(source) {
             title.textContent = name;
             link.append(image, title);
             photos.append(link);
+        }
+        if (pageForm) {
+            // Receipts identify confirmed uploads only. The server resolves their
+            // current site, file and descriptions again before showing the page.
+            pageForm.querySelector('[data-confirmed-photos]').replaceChildren(...Array.from(unique.keys(), assetId => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'photos[]';
+                input.value = assetId;
+                return input;
+            }));
+            pageForm.querySelector('button').textContent = unique.size === 1
+                ? 'Create a page with this photo' : 'Create a page with these photos';
         }
         receipt.hidden = false;
         // Results still describe the original search or cursor. Never splice new
@@ -89,11 +104,19 @@ function enable(source) {
                 apply.disabled = false;
                 apply.textContent = 'Done';
                 summary.textContent = 'Ready to use in Builder, articles and products.';
+                if (pageForm && confirmed.length && !state.pending && !state.running) {
+                    if (dialog.open) apply.before(pageForm);
+                    else photos.before(pageForm);
+                    pageForm.hidden = false;
+                }
                 if (dialog.open && restoreFocus) apply.focus();
             },
         });
         dialog.querySelector('[data-batch-close]').addEventListener('click', () => dialog.close());
-        dialog.addEventListener('close', () => queue.pause());
+        dialog.addEventListener('close', () => {
+            queue.pause();
+            if (pageForm && !pageForm.hidden) photos.before(pageForm);
+        });
         apply.addEventListener('click', () => {
             if (state.pending) queue.submit();
             else dialog.close();
