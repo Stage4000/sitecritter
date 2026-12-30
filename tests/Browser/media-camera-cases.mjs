@@ -208,6 +208,8 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             const row = rows.last();
             await row.locator('.queue-meta').filter({hasText: pixels}).waitFor();
             await action.waitFor({state: 'hidden'});
+            // Prepare is hidden while the optional thumbnail is still decoding; wait for the row's completed state.
+            await row.locator('.queue-camera').waitFor({state: 'hidden'});
             assert.equal(await row.locator('.queue-name').innerText(), name);
             assert.ok(await row.locator('.queue-camera').isHidden());
             const caption = row.getByRole('textbox', {name: 'Description for 2, ' + name});
