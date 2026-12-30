@@ -31,6 +31,45 @@ function makeRow(item, index, noun) {
 export function connectItemOrder(tools, focusItem) {
     const {dialog, signal, prepare} = tools;
     const source = dialog.querySelector('[data-item-order]');
+    if (dialog.querySelector('[data-gallery-editor]')) {
+        dialog.dataset.galleryTools = '';
+        let retry = false;
+        dialog.addEventListener('click', async event => {
+            const trigger = event.target.closest('[data-gallery-organize]');
+            if (!trigger || trigger.hasAttribute('aria-busy') || dialog.querySelector('.gallery-edit[open]')) return;
+            prepare();
+            const original = tools.payload.value;
+            const {index} = tools.read();
+            trigger.setAttribute('aria-busy', 'true');
+            const status = trigger.closest('.photo-strip').querySelector('.photo-organize-notice');
+            status.textContent = 'Opening gallery editor…';
+            try {
+                // A failed module request can remain cached for this document.
+                // Give the owner a second local URL without reloading the page.
+                const {editGallery} = retry ? await import('./builder-canvas-gallery.js?v=1&retry=1')
+                    : await import('./builder-canvas-gallery.js?v=1');
+                if (signal.aborted || !trigger.isConnected) return;
+                if (tools.payload.value !== original || tools.read().index !== index) {
+                    status.textContent = 'The page changed. Open the gallery again.';
+                    return;
+                }
+                status.textContent = '';
+                trigger.textContent = 'Arrange & caption';
+                editGallery(tools, trigger);
+            } catch {
+                if (signal.aborted || !trigger.isConnected) return;
+                if (retry) {
+                    status.textContent = 'Edit each photo below. Save your page before reloading to try again.';
+                } else {
+                    status.textContent = 'Could not open the gallery. Try again or edit each photo below.';
+                    trigger.textContent = 'Retry arranging photos';
+                    retry = true;
+                }
+            } finally {
+                trigger.removeAttribute('aria-busy');
+            }
+        }, {signal});
+    }
     dialog.addEventListener('click', event => {
         const trigger = event.target.closest('[data-arrange-open], [data-edit-list]');
         if (!trigger || !source || dialog.querySelector('.item-order[open], .item-list-editor[open]')) return;

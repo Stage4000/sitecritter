@@ -1,4 +1,7 @@
+import {messageFind} from './webmail-find.js?v=1';
+
 const $ = selector => document.querySelector(selector);
+const find = messageFind($('#message'));
 const mail = $('#mail');
 const password = $('#mail-password');
 const list = $('#letters');
@@ -33,11 +36,24 @@ let pending;
 let items = [];
 let selected;
 let reply;
+let originalIdentity = null;
+const readOriginal = $('#read-original');
 let view = 'inbox';
 let validity = 0;
 let pages = [0];
 let older = 0;
 let search = initialSearch;
+const returnButton = $('#return-message');
+const retryMessage = $('#try-message');
+let source;
+
+// One return point, only for Search sender. Never retain a message body,
+// attachment list or reply address. Recheck the view before opening a UID.
+function rememberSource(point) {
+    source = point;
+    returnButton.hidden = !point;
+    returnButton.querySelector('small').textContent = point ? point.label + ' · Page ' + point.pages.length : '';
+}
 
 function notice(node, message = '', error = false) {
     node.textContent = message;
@@ -52,17 +68,25 @@ function cancelRead() {
 }
 
 function clearLetter() {
+    originalIdentity = null;
+    closeOriginal();
+    readOriginal.hidden = true;
+    find.clear();
     $('#message').hidden = true;
     $('#message h2').textContent = $('#copy').textContent = '';
     for (const node of document.querySelectorAll('.author strong, .author bdi, .author time, .author .initial, #attachments summary')) {
         node.textContent = '';
     }
+    $('#message-info').open = false;
+    $('#message-info dl').replaceChildren();
     $('#attachments ul').replaceChildren();
     $('#attachments').open = false;
     notice($('article .notice'));
     $('#reply').onclick = searchSender.onclick = null;
     searchSender.hidden = true;
-    $('#sequence').textContent = $('#reply-note').textContent = '';
+    $('#reader-page').textContent = $('#sequence').textContent = $('#reply-note').textContent = '';
+    retryMessage.hidden = true;
+    retryMessage.onclick = null;
 }
 
 function back(restoreFocus = true) {
@@ -77,6 +101,8 @@ function back(restoreFocus = true) {
 }
 
 function resetDraft() {
+    closeOriginal();
+    readOriginal.hidden = true;
     reply = null;
     draftNumber = 0;
     $('#writing').textContent = 'New draft';
@@ -99,6 +125,7 @@ function lock(message = '', error = false) {
     expires = 0;
     secret = password.value = '';
     search = initialSearch;
+    rememberSource(null);
     resetFilter();
     currentSearch.hidden = searchFields.hidden = searchAll.hidden = true;
     $('#match-field').textContent = '';
@@ -159,7 +186,7 @@ const accessRefusals = new Map([
     [429, problems.limited],
 ]);
 
-async function read(params, output, complete) {
+async function read(params, output, complete, failed) {
     if (!secret || expired()) return;
     cancelRead();
     const controller = new AbortController();
@@ -191,7 +218,10 @@ async function read(params, output, complete) {
         if (!response.ok || data.state !== 'ok') {
             const reason = Object.hasOwn(problems, data.state) ? problems[data.state] : problems.offline;
             if (workspace.hidden) lock(reason, true);
-            else notice(output, reason, true);
+            else {
+                notice(output, reason, true);
+                failed?.(data.state);
+            }
             return;
         }
         notice(output);
@@ -199,7 +229,10 @@ async function read(params, output, complete) {
     } catch {
         if (pending !== controller) return;
         if (workspace.hidden) lock(problems.offline, true);
-        else notice(output, problems.offline, true);
+        else {
+            notice(output, problems.offline, true);
+            failed?.('offline');
+        }
     } finally {
         clearTimeout(limit);
         if (pending === controller) cancelRead();
@@ -218,15 +251,65 @@ function date(value, short) {
         ? {month: 'short', day: 'numeric'} : {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(value));
 }
 
+function readerButton(id, adjacent, page) {
+    const button = $(id);
+    // The page filter applies only to downloaded rows. Crossing its
+    // boundary would silently open a message the customer filtered out.
+    const turn = !adjacent && !!page && !query.value.trim();
+    button.disabled = !adjacent && !turn;
+    button.toggleAttribute('data-turn', turn);
+    const label = button.getAttribute('aria-label');
+    button.title = turn ? label + ' · Page ' + page : label;
+    if (turn) button.setAttribute('aria-description', 'Opens page ' + page);
+    else button.removeAttribute('aria-description');
+}
+
+// Use only the opened letter. Recipient headers are informational and never
+// become reply targets, mailbox search parameters or automatic links.
+function showDetails(message) {
+    const fields = $('#message-info dl');
+    function add(label, values) {
+        const term = document.createElement('dt');
+        term.textContent = label;
+        const group = document.createElement('dd');
+        for (const value of values) {
+            const line = document.createElement('bdi');
+            line.textContent = value;
+            group.append(line);
+        }
+        fields.append(term, group);
+    }
+    add('From', [message.from || 'Sender address unavailable']);
+    for (const [label, entry] of [['To', message.to], ['Cc', message.cc]]) {
+        const addresses = [...(entry?.addresses || [])];
+        if (entry?.incomplete) addresses.push(addresses.length ? 'More addresses not shown' : 'Addresses unavailable');
+        if (addresses.length) add(label, addresses);
+        else if (label === 'To') add(label, ['No visible address']);
+    }
+    if (message.reply && message.reply !== message.from) add('Replies to', [message.reply]);
+    if (message.date) add('Sent', [date(message.date, false)]);
+    if (Number.isSafeInteger(message.size)) add('Size', [message.size.toLocaleString() + ' bytes']);
+}
+
+function offerRecovery(reason, retry) {
+    if (reason === 'large' || reason === 'search_unavailable') return;
+    const refresh = reason === 'changed';
+    retryMessage.textContent = refresh ? 'Refresh list' : 'Try again';
+    retryMessage.onclick = refresh ? () => loadPage(view, [0], {focus: true}) : retry;
+    retryMessage.hidden = false;
+}
+
 function showMessage(item, button) {
     back(false);
     selected = button;
     const row = button.parentElement;
-    $('#prev-letter').disabled = !row.previousElementSibling;
-    $('#next-letter').disabled = !row.nextElementSibling;
+    readerButton('#prev-letter', row.previousElementSibling, pages.length - 1);
+    readerButton('#next-letter', row.nextElementSibling, older ? pages.length + 1 : 0);
+    $('#reader-page').textContent = query.value.trim() ? 'Filtered' : 'Page ' + pages.length;
     $('#sequence').textContent = ([...list.children].indexOf(row) + 1) + ' of ' + list.childElementCount;
     button.setAttribute('aria-current', 'true');
     workspace.classList.add('reading');
+    if (button.getClientRects().length) button.scrollIntoView({block: 'nearest'});
     $('article').hidden = false;
     $('#welcome').hidden = true;
     reading.scrollTop = 0;
@@ -240,6 +323,8 @@ function showMessage(item, button) {
         $('.author bdi').textContent = message.from || 'Sender address unavailable';
         $('.author time').textContent = date(message.date, false);
         $('#copy').textContent = message.text || 'No readable text. Open the original in your email app.';
+        find.enable(Boolean(message.text));
+        showDetails(message);
         $('#shortened').hidden = !message.shortened;
         $('#attachments').hidden = !message.attachmentCount;
         $('#attachments summary').textContent = 'Attachments (' + message.attachmentCount + ')';
@@ -254,22 +339,27 @@ function showMessage(item, button) {
             ? 'Replies go to a different address. Check ' + message.reply + ' before sharing information.'
             : 'Use your email app to check the reply addresses for this message.';
         $('#reply').hidden = !message.reply;
-        $('#reply').onclick = () => write(message);
+        const identity = message.reply ? {
+            uid: message.uid, validity, address: message.reply, parent: message.parent,
+            different: message.reply !== message.from,
+        } : null;
+        originalIdentity = message.text ? identity : null;
+        const subject = message.subject;
+        $('#reply').onclick = () => write(identity, subject);
         const address = message.from;
         if (address && address.length <= query.maxLength && address.includes('@')) {
             searchSender.hidden = false;
             searchSender.onclick = () => {
-                query.value = address;
-                searchFields.querySelector('[value=sender]').checked = true;
-                back(false);
-                render();
-                query.focus();
-                loadPage('inbox', [0], {focus: true, filter: {field: 'sender', term: address}});
+                const origin = {
+                    uid: item.uid, validity, pages, view, filter: search, label: $('#view-label').textContent,
+                    local: {term: query.value, field: searchField()},
+                };
+                loadPage('inbox', [0], {focus: true, origin, filter: {field: 'sender', term: address}});
             };
         }
         $('#message').hidden = false;
         if (document.activeElement === $('#close-letter')) $('#message h2').focus();
-    });
+    }, reason => offerRecovery(reason, () => showMessage(item, button)));
 }
 
 function messageRow(item) {
@@ -302,12 +392,16 @@ function resetFilter() {
     searchFields.querySelector('[value=both]').checked = true;
 }
 
-function render() {
-    const term = query.value.trim().normalize().toLowerCase();
-    const field = searchField();
-    const matches = text => text.normalize().toLowerCase().includes(term);
-    const visible = items.filter(item => (field !== 'subject' && (matches(item.name) || matches(item.from)))
+function matchingRows(rows, text, field) {
+    const term = text.trim().normalize().toLowerCase();
+    const matches = value => value.normalize().toLowerCase().includes(term);
+    return rows.filter(item => (field !== 'subject' && (matches(item.name) || matches(item.from)))
         || (field !== 'sender' && matches(item.subject)));
+}
+
+function render() {
+    const term = query.value.trim();
+    const visible = matchingRows(items, term, searchField());
     list.replaceChildren(...visible.map(messageRow));
     $('.rows').scrollTop = 0;
     $('#empty').hidden = !!visible.length;
@@ -330,16 +424,51 @@ function render() {
         : search.term ? items.length + (items.length === 1 ? ' match' : ' matches') + ' on page ' + pages.length : '');
 }
 
-// Typing only filters downloaded headers. The explicit search action
-// starts a new server query. Keep the last confirmed view on failure.
-function loadPage(nextView, nextPages, {focus = false, paging = false, filter = search} = {}) {
-    back(false);
-    // Check the same mailbox identity in both directions, even back to page 1.
-    const current = paging ? validity : 0;
-    const output = workspace.hidden ? $('#unlock .notice') : status;
+// Never infer the previous message from row position alone. New arrivals
+// can push the page boundary out of view between two reads.
+function destination(rows, turn, restore) {
+    if (restore) {
+        const local = restore.local;
+        return matchingRows(rows, local.term, local.field).findIndex(item => item.uid === restore.uid);
+    }
+    if (turn > 0) return rows.length && rows[0].uid < older ? 0 : -1;
+    if (turn < 0) return rows.at(-1)?.uid === pages.at(-1) ? rows.length - 1 : -1;
+    return null;
+}
+
+// Keep the current message until we know the destination has not moved.
+// Only explicit navigation steps outside the downloaded page.
+function loadPage(nextView, nextPages, {
+    focus = false, paging = false, filter = search, turn = 0, origin = null, restore = null,
+} = {}) {
+    const fromReader = turn !== 0 || origin !== null;
+    if (fromReader) {
+        if (document.activeElement === retryMessage) $('#close-letter').focus();
+        retryMessage.hidden = true;
+        retryMessage.onclick = null;
+    } else back(false);
+    function recover(reason) {
+        if (fromReader) offerRecovery(reason, () => loadPage(nextView, nextPages, {focus, filter, turn, origin}));
+    }
+    const current = paging || fromReader || restore ? validity : 0;
+    const output = workspace.hidden ? $('#unlock .notice') : fromReader ? $('article .notice') : status;
     read({view: nextView, before: nextPages.at(-1), validity: current, search: filter.term, field: filter.field}, output, data => {
         if (!Array.isArray(data.items) || !Number.isSafeInteger(data.validity) || data.validity < 1) throw Error('Missing inbox');
-        if (nextView !== view || filter !== search) resetFilter();
+        const index = destination(data.items, turn, restore);
+        if ((current && data.validity !== current) || index === -1) {
+            notice(output, problems.changed, true);
+            recover('changed');
+            return;
+        }
+        if (fromReader) back(false);
+        if (nextView !== view || filter !== search || validity !== data.validity) {
+            rememberSource(origin);
+            resetFilter();
+        }
+        if (restore) {
+            query.value = restore.local.term;
+            searchFields.querySelector('[value="' + restore.local.field + '"]').checked = true;
+        }
         search = filter;
         view = nextView;
         pages = nextPages;
@@ -353,9 +482,27 @@ function loadPage(nextView, nextPages, {focus = false, paging = false, filter = 
         render();
         $('#unlock').hidden = true;
         workspace.hidden = $('#lock-mail').hidden = false;
-        if (focus) $('#view-label').focus();
-    });
+        if (index !== null) list.children[index].firstElementChild.click();
+        else if (focus) $('#view-label').focus();
+    }, recover);
 }
+
+function step(direction) {
+    const row = selected?.parentElement;
+    if (!row) return;
+    const next = direction > 0 ? row.nextElementSibling : row.previousElementSibling;
+    if (next) next.firstElementChild.click();
+    else if (!query.value.trim() && (direction > 0 ? older : pages.length > 1)) {
+        const target = direction > 0 ? [...pages, older] : pages.slice(0, -1);
+        loadPage(view, target, {turn: direction});
+    }
+}
+
+returnButton.addEventListener('click', () => {
+    if (source && source.validity === validity) {
+        loadPage(source.view, source.pages, {filter: source.filter, restore: source});
+    }
+});
 
 function openMailbox() {
     if (!password.value || pending) {
@@ -374,8 +521,8 @@ $('#open-mail').addEventListener('click', openMailbox);
 password.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.isComposing) openMailbox();
 });
-$('#prev-letter').addEventListener('click', () => selected?.parentElement.previousElementSibling?.firstElementChild.click());
-$('#next-letter').addEventListener('click', () => selected?.parentElement.nextElementSibling?.firstElementChild.click());
+$('#prev-letter').addEventListener('click', () => step(-1));
+$('#next-letter').addEventListener('click', () => step(1));
 $('#close-letter').addEventListener('click', () => back());
 filters.forEach(filter => filter.addEventListener('click', () => loadPage(filter.dataset.view, [0])));
 $('#reload').addEventListener('click', () => loadPage(view, [0]));
@@ -442,8 +589,36 @@ document.addEventListener('keydown', event => {
 
 // Compose on this device only. No draft, recipient or message text is submitted.
 const hasDraft = () => fields.some(field => field.value !== '');
+function sameReply(a, b) {
+    return a && b && a.uid === b.uid && a.validity === b.validity &&
+        a.address === b.address && a.parent === b.parent;
+}
+
+function closeOriginal() {
+    readOriginal.setAttribute('aria-expanded', 'false');
+    $('#original').hidden = true;
+    $('#original-text').textContent = '';
+    $('#original-limit').hidden = true;
+}
+
+// Only the text already on screen, only for this letter. No extra read,
+// quoting, or copy of the source in the minimized draft or exported file.
+readOriginal.addEventListener('click', () => {
+    if (!$('#original').hidden) return closeOriginal();
+    if (!composer.open || !secret || expired() || !sameReply(reply, originalIdentity)
+        || $('#to').value !== reply.address || validity !== reply.validity) return;
+    $('#original-text').textContent = $('#copy').textContent;
+    $('#original-limit').hidden = $('#shortened').hidden;
+    $('#original').hidden = false;
+    $('#original-text').scrollTop = 0;
+    readOriginal.setAttribute('aria-expanded', 'true');
+    readOriginal.scrollIntoView({block: 'nearest'});
+});
+
 function describeDraft() {
     const changed = reply && $('#to').value !== reply.address;
+    readOriginal.hidden = changed || !sameReply(reply, originalIdentity);
+    if (readOriginal.hidden) closeOriginal();
     $('#writing').textContent = reply && !changed ? 'Draft reply' : 'New draft';
     const warning = $('#reply-source');
     warning.hidden = !changed && !reply?.different;
@@ -506,21 +681,18 @@ function chooseDraft(atLimit = false) {
     (atLimit ? $('#draft-limit') : draftRows.querySelector('button')).focus();
 }
 
-function write(message) {
+function write(message, subject) {
     if (!secret || expired() || composer.open || draftPicker.open) return;
     if (message) {
         // Two messages from one sender can have identical subject lines.
-        const earlier = drafts.find(draft => draft.reply && draft.reply.uid === message.uid &&
-            draft.reply.validity === validity && draft.reply.address === message.reply &&
-            draft.reply.parent === message.parent);
+        const earlier = drafts.find(draft => sameReply(draft.reply, message));
         if (earlier) return resumeDraft(earlier);
     }
     if (drafts.length >= draftLimit) return chooseDraft(true);
     if (message) {
-        reply = {uid: message.uid, validity, address: message.reply, parent: message.parent,
-            different: message.reply !== message.from};
+        reply = message;
         $('#to').value = reply.address;
-        $('#subject').value = /^re:/i.test(message.subject) ? message.subject : 'Re: ' + message.subject;
+        $('#subject').value = /^re:/i.test(subject) ? subject : 'Re: ' + subject;
     }
     showComposer(reply && !reply.different ? $('#body') : $('#to'));
 }

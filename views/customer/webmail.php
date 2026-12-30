@@ -11,8 +11,8 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=tab-drafts-3">
-    <script type="module" src="/assets/webmail.js?v=tab-drafts-3"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=reader-journeys-1">
+    <script type="module" src="/assets/webmail.js?v=reader-journeys-1"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -90,6 +90,11 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
                 </button>
             </div>
+            <button id="return-message" type="button" hidden>
+                <svg aria-hidden="true"><use href="#back"/></svg>
+                <span>Return to message</span>
+                <small></small>
+            </button>
             <p class="notice" role="status"></p>
             <div class="rows">
                 <ul id="letters" aria-label="Messages"></ul>
@@ -113,22 +118,50 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
             </div>
             <article hidden>
                 <div class="letter-nav">
-                    <button id="close-letter"><svg aria-hidden="true"><use href="#back"/></svg>Back to messages</button>
-                    <div role="group" aria-label="Messages on this page">
+                    <button id="close-letter" aria-label="Back to messages"><svg aria-hidden="true"><use href="#back"/></svg><span>Back<span> to messages</span></span></button>
+                    <div role="group" aria-label="Read messages" aria-describedby="message-position">
                         <button id="prev-letter" aria-label="Previous message" title="Previous message"><svg aria-hidden="true"><use href="#back"/></svg></button>
-                        <span id="sequence"></span>
+                        <span id="message-position"><span id="reader-page"></span><span id="sequence"></span></span>
                         <button id="next-letter" aria-label="Next message" title="Next message"><svg aria-hidden="true"><use href="#back"/></svg></button>
                     </div>
                 </div>
                 <p class="notice" role="status"></p>
+                <button type="button" id="try-message" hidden>Try again</button>
                 <div id="message" hidden>
                     <h2 tabindex="-1" dir="auto"></h2>
                     <div class="author">
                         <div class="initial" aria-hidden="true"></div>
                         <div><strong dir="auto"></strong><bdi></bdi><time></time></div>
+                    </div>
+                    <details id="message-info">
+                        <summary>Message details</summary>
+                        <dl></dl>
+                        <p>Addresses come from the message. They don’t verify identity or show how it was delivered.</p>
+                    </details>
+                    <div class="message-actions">
                         <button id="search-sender" type="button" hidden>
-                            <svg aria-hidden="true"><use href="#search"/></svg>Search sender
+                            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 20v-2a5 5 0 0 1 5-5h4m8 5 3 3"/><circle cx="16.5" cy="15.5" r="3.5"/></svg>Search sender
                         </button>
+                        <button id="find-message" type="button" aria-expanded="false" aria-controls="message-find" hidden>
+                            <svg aria-hidden="true"><use href="#search"/></svg>Find in message
+                        </button>
+                    </div>
+                    <div id="message-find" role="search" aria-label="Find in this message" hidden>
+                        <input id="find-words" type="search" maxlength="160" dir="auto" autocomplete="off" spellcheck="false"
+                               aria-label="Find in message" aria-describedby="find-help" placeholder="Find in message">
+                        <small class="mail-hint" id="find-help">Search the displayed message only. Enter moves forward, Shift and Enter move back. Escape closes search.</small>
+                        <span id="find-count" role="status" aria-atomic="true"></span>
+                        <div>
+                            <button type="button" id="prev-match" aria-label="Previous match" title="Previous match" disabled>
+                                <svg aria-hidden="true"><use href="#back"/></svg>
+                            </button>
+                            <button type="button" id="next-match" aria-label="Next match" title="Next match" disabled>
+                                <svg aria-hidden="true"><use href="#back"/></svg>
+                            </button>
+                            <button type="button" id="close-find" aria-label="Close message search" title="Close message search">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12m0-12L6 18"/></svg>
+                            </button>
+                        </div>
                     </div>
                     <div id="copy" dir="auto"></div>
                     <p id="shortened" hidden>Only the first 64,000 characters are shown. Open the original in your email app for the full message.</p>
@@ -152,7 +185,20 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <p id="reply-source" hidden></p>
     <label for="to">To</label><input type="email" id="to" required maxlength="254" autocomplete="off">
     <label for="subject">Subject</label><input type="text" id="subject" maxlength="320" spellcheck="false" autocomplete="off">
-    <label for="body">Message</label><textarea id="body" rows="8" maxlength="60000" spellcheck="false" required autocomplete="off"></textarea>
+    <button type="button" id="read-original" aria-expanded="false" aria-controls="original" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
+        Review original
+    </button>
+    <div id="reply-work">
+        <section id="original" hidden aria-labelledby="original-heading">
+            <h3 id="original-heading">Original message</h3>
+            <div id="original-text" tabindex="0" dir="auto" role="region" aria-labelledby="original-heading"></div>
+            <p><span id="original-limit" hidden>Only the first 64,000 characters are shown. </span>For reference only. Your download leaves this text out.</p>
+        </section>
+        <div>
+            <label for="body">Message</label><textarea id="body" rows="8" maxlength="60000" spellcheck="false" required autocomplete="off"></textarea>
+        </div>
+    </div>
     <p role="status" class="notice"></p>
     <div class="actions">
         <button id="save-message" class="primary">Download draft</button>
