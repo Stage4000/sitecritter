@@ -414,3 +414,20 @@
     .admin-activity button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -4px; }
     .admin-activity button:is([data-related], [data-back]) { border-color: ButtonText; }
 }
+
+
+.site-admin-overview .admin-release-readiness {
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+.admin-release-readiness .badge {
+    white-space: normal;
+    text-align: start;
+}
+.admin-release-readiness nav a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    white-space: normal;
+}
