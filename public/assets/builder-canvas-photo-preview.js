@@ -1,5 +1,5 @@
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photos-3';
-import {fitPreview} from './builder-canvas-preview.js?v=6';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-graph-73';
+import {fitPreview} from './builder-canvas-preview.js?v=photo-graph-73';
 import {imageProposal, placementImage, renderedDescriptions} from './builder-canvas-image-placements.js?v=2';
 
 // Compare two snapshots of the open page. Never load the public site or use

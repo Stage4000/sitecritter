@@ -1,5 +1,5 @@
-import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photos-7';
-import {websiteDevices} from './builder-website-devices.js?v=photos-6';
+import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
+import {websiteDevices} from './builder-website-devices.js?v=photo-graph-73';
 import {previewBlocks} from './builder-website-blocks.js?v=2';
 
 export function connectPagePreview(options) {
