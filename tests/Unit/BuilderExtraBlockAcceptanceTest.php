@@ -29,7 +29,9 @@ return [
             $preview = $builder->previewHtml(1, 10, $id);
             $builder->publishWebsite(1, 10, null);
             foreach ([$preview, $fixture->publishedHtml('questions/index.html')] as $html) {
-                test_assert_same(2, substr_count($html, '<details>'));
+                $main = explode('</main>', explode('<main>', $html, 2)[1], 2)[0];
+                test_assert_same(2, substr_count($main, '<details>'));
+                test_assert_same(1, substr_count($html, '<summary aria-controls="sc-site-links">'));
                 test_assert_same(2, substr_count($html, 'class="builder-cta"'));
                 test_assert_true(strpos($html, 'Before your visit') < strpos($html, 'Start here'));
                 test_assert_true(strpos($html, 'Start here') < strpos($html, 'The other questions'));

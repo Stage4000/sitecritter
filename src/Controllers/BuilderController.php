@@ -220,8 +220,9 @@ class BuilderController
                 return new Response('Page design unavailable.', 404, $headers);
             }
             $templatePreview = $design === null && $preview === '1' && $templatePageId !== null;
-            $standalone = is_string($design) && isset(\App\Services\BuilderPageDesigns::directory()[$design])
-                && $source['template_page_id'] === null;
+            $standalone = is_string($design) && $source['template_page_id'] === null
+                && (isset(\App\Services\BuilderPageDesigns::directory()[$design])
+                    || ($sections === null && $style === null && isset(\App\Services\BuilderInsidePages::DESIGNS[$design])));
             if ($service === null || (!$standalone && !$templatePreview) || $source['copy_page_id'] !== null
                 || $source['copy_revision'] !== null
                 || ($preview !== null && $preview !== '1')) {

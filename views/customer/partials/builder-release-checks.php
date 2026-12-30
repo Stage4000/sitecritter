@@ -49,6 +49,11 @@
         <p class="release-check-advice">Saved redirects cover these links. Updating them to point directly to the destination is optional.</p>
     <?php endif; ?>
 
+    <?php if ($showCover && $report !== null && $report['complete'] && !$report['hasErrors']): ?>
+        <?= \App\View\BuilderVisitorPathsView::render(self::map($context['report'] ?? null)['paths'] ?? null,
+            $serviceId, $linkRevisions, $reviewPageBindings) ?>
+    <?php endif; ?>
+
     <?php if ($linkGroups !== []): ?>
         <p class="release-check-guide" id="release-edit-help">Edit opens a new tab. Save your changes there, then recheck here.</p>
         <ol class="release-check-list" role="list">
@@ -86,10 +91,7 @@
                         <?php foreach ($group['sources'] as $issue):
                             $revision = $linkRevisions[$issue['page_id']] ?? 0;
                             $block = $revision > 0 ? $issue['block'] : null;
-                            $fragment = $block === null ? '' : '#design-' . $block . '-link-' . $revision;
-                            if ($fragment !== '' && $issue['text_link'] !== null) {
-                                $fragment .= '-words-' . $issue['text_link'];
-                            }
+                            $fragment = \App\View\BuilderLinkRepair::fragment($revision, $block, $issue['text_link']);
                         ?>
                             <li>
                                 <div>

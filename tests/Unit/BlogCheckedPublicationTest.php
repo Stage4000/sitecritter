@@ -9,6 +9,39 @@ use Tests\Support\BlogCheckedPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BlogCheckedPublicationFixture.php';
 
 return [
+    'An author can correct a reserved article address before review and publish only the selected metadata' => static function (): void {
+        $f = new BlogCheckedPublicationFixture();
+        try {
+            $drafts = $f->app->blog();
+            $story = ['title' => '季節の庭', 'body' => '春の花', 'summary' => 'A guide to spring.'];
+            test_assert_throws(fn () => $drafts->saveDraft(1, 10, null, $story, 0, 1), App\Services\BlogDraftValidation::class);
+            $id = $drafts->saveDraft(1, 10, null, $story + ['slug' => 'media'], 0, 1);
+            $review = $drafts->workspace(1, 10, $id, includeLayout: true);
+            test_assert_same(true, $review['releaseCheck']['reservedSlug']);
+            test_assert_throws(fn () => $f->blog->prepare(1, 10, 1, $id, 1), DomainException::class);
+            test_assert_same(null, $f->blog->selectedDelivery(1, 10));
+
+            $drafts->saveDraft(1, 10, $id, $story + [
+                'slug' => 'seasonal-garden', 'seo_title' => '  Tea & flowers  ', 'seo_description' => '0',
+            ], 1, 1);
+            $corrected = $drafts->workspace(1, 10, $id, includeLayout: true);
+            test_assert_same(false, $corrected['releaseCheck']['reservedSlug']);
+            $checked = $f->blog->prepare(1, 10, 1, $id, 2);
+            test_assert_same(null, $f->blog->selectedDelivery(1, 10));
+            $f->blog->select(1, 10, 1, $id, 2, 0, $checked['id']);
+            $delivery = $f->blog->selectedDelivery(1, 10);
+            $html = $delivery['files']['blog/seasonal-garden/index.html'];
+            test_assert_true(str_contains($html, '<title>Tea &amp; flowers</title>'));
+            test_assert_true(str_contains($html, '<meta name="description" content="A guide to spring.">'));
+            test_assert_true(str_contains($html, 'https://site.customer-1.invalid/blog/seasonal-garden/'));
+            test_assert_true(str_contains($html, '季節の庭'));
+            test_assert_true(!isset($delivery['files']['blog/media/index.html']));
+            $drafts->saveDraft(1, 10, $id, $story + ['slug' => 'a-different-address'], 2, 1);
+            test_assert_same($delivery, $f->blog->selectedDelivery(1, 10));
+        } finally {
+            $f->close();
+        }
+    },
     'Blog checked generations include only confirmed article snapshots and immutable images with reversible selection' => static function (): void {
         $f = new BlogCheckedPublicationFixture();
         try {

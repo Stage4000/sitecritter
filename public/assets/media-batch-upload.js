@@ -114,6 +114,8 @@ function enable(source) {
         });
         dialog.querySelector('[data-batch-close]').addEventListener('click', () => dialog.close());
         dialog.addEventListener('close', () => {
+            // A queued close notification must not pause a newly reopened retry.
+            if (dialog.open) return;
             queue.pause();
             if (pageForm && !pageForm.hidden) photos.before(pageForm);
         });
