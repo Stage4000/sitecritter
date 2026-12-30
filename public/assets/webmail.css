@@ -400,6 +400,104 @@ dialog {
 dialog::backdrop { background: #120e1b85; }
 dialog :is(label, .actions) { margin-top: .9rem; }
 textarea { resize: vertical; }
+#draft-warning {
+    position: fixed;
+    z-index: 2;
+    inset: .75rem 0 auto;
+    margin-inline: auto;
+    width: min(29rem, calc(100% - 2rem));
+    padding: .7rem .9rem;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: .9rem;
+    font-weight: 600;
+    border: 1px solid currentColor;
+    border-radius: .8rem;
+    box-shadow: var(--shadow);
+}
+#draft-warning.at-bottom { top: auto; bottom: .75rem; }
+#composer { width: min(43rem, calc(100% - 16px)); padding-block: clamp(.8rem, 3vw, 1.5rem); }
+.composer-title { display: flex; gap: .6rem; align-items: center; }
+.composer-title svg {
+    width: 2.1rem;
+    height: 2.1rem;
+    padding: .42rem;
+    background: var(--pale);
+    color: var(--accent);
+    border-radius: .7rem .7rem .7rem .2rem;
+}
+#minimize { color: var(--dim); }
+#writing-help { margin: .65rem 0 1rem; }
+#recipients, .subject-line { border-bottom: 1px solid var(--line); }
+#recipients { border-top: 1px solid var(--line); }
+.address-row, .subject-line {
+    display: grid;
+    grid-template-columns: 4.15rem minmax(0, 1fr) auto;
+    gap: .35rem;
+    align-items: center;
+    padding-block: .3rem;
+}
+#composer :is(.address-row, .subject-line) label { margin: 0; color: var(--dim); }
+#composer :is(.address-row, .subject-line) input { padding: .45rem; border-color: transparent; border-radius: .4rem; }
+#composer :is(.address-row, .subject-line) input:hover { background: var(--canvas); }
+.subject-line input, #recipients > .address-row input { grid-column: 2 / -1; }
+#subject { font-weight: 600; }
+#composer input:not(:focus) { text-overflow: ellipsis; }
+#composer #body { line-height: 1.55; min-height: 7rem; margin-top: .3rem; }
+#composer .actions { justify-content: space-between; }
+#discard { color: var(--dim); }
+#discard:hover { color: var(--accent); }
+.address-row button { padding: .4rem; color: var(--dim); }
+#add-cc, #edit-addresses { color: var(--accent); font-size: .87rem; padding-inline: .45rem; }
+#add-cc { margin-left: 4.5rem; gap: .3rem; }
+@container mail (min-width: 24em) {
+    #recipients:has(#copies[hidden]) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .45rem;
+    }
+    #copies[hidden] + #add-cc { margin-left: 0; }
+}
+#add-cc svg { width: 1rem; height: 1rem; }
+#cc-help { padding: .65rem .8rem; font-size: .84rem; background: var(--canvas); border-radius: .55rem; }
+#composer #recipients input[aria-invalid] { border-color: var(--accent); }
+#address-error { grid-column: 1 / -1; color: var(--accent); font-weight: 600; margin-block: .2rem; }
+#address-review { margin-top: 1rem; padding: .6rem 1rem .9rem; border-radius: .75rem; background: var(--canvas); }
+#address-review .tools { justify-content: space-between; gap: .15rem .5rem; }
+#address-review h3 { font-size: .95rem; margin: 0; }
+#address-review dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .25rem .75rem;
+    margin: .35rem 0 0;
+    font-size: .9rem;
+}
+#address-review dt { color: var(--dim); font-weight: 600; }
+#address-review dd { margin: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
+@container mail (max-width: 28em) {
+    .subject-line { grid-template-columns: minmax(0, 1fr); }
+    .subject-line input { grid-column: 1; }
+}
+@container mail (max-width: 24em) {
+    #add-cc { margin-left: 0; }
+    #address-review { padding: .6rem; }
+    .address-row { grid-template-columns: 2.4rem minmax(0, 1fr) auto; }
+}
+@container mail (max-width: 21em) {
+    .composer-title svg, #save-message svg { display: none; }
+    .address-row, .subject-line { grid-template-columns: minmax(0, 1fr) auto; }
+    #composer :is(.address-row, .subject-line) input {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        border-color: var(--line);
+    }
+    .address-row button { grid-column: 2; grid-row: 1; }
+}
+@container mail (max-width: 16em) {
+    #address-review dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    #address-review dt { margin-top: .45rem; }
+}
 #read-original {
     margin-top: .55rem;
     color: var(--accent);
