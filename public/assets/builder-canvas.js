@@ -2,7 +2,7 @@ import {canEditPreview, previewControls, protectedSelection} from './builder-can
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=photo-graph-inside-pages-retry-20261230';
-import {createInspector} from './builder-canvas-inspector.js?v=photo-stack-copy-state-20261230';
+import {createInspector} from './builder-canvas-inspector.js?v=format-rejection-20261230';
 import {connectFormTest} from './builder-canvas-form-test.js?v=photo-graph-inside-pages-retry-20261230';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
