@@ -6,7 +6,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
           data-footer-active="<?= !empty($website['theme']['site_footer']) ? 'true' : 'false' ?>">
     <link rel="stylesheet" href="/assets/builder-canvas-page.css?v=7">
     <link rel="stylesheet" href="/assets/builder-share-card.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-find.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-layers.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
@@ -28,8 +28,8 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-style-match.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=contact-retry-focus-3">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=3">
-    <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-setting-index.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=2">
+    <link rel="stylesheet" href="/assets/builder-canvas-setting-index.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
