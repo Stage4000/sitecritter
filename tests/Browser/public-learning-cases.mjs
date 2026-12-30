@@ -40,6 +40,7 @@ export function registerPublicLearningCases({ environment, origin, noOverflow })
             await page.getByRole('link', {name:'Browse all guides'}).click();
             await page.waitForURL(origin + '/learn');
             assert.equal(await page.getByRole('heading', {level:1}).innerText(), 'Make your next page better.');
+            assert.equal(await page.title(), 'Field notes | SiteCritter');
             for (const title of guideTitles) assert.equal(await page.getByRole('heading', {name:title, exact:true}).count(), 1);
             await noOverflow(page);
             await verifyContrast(page);
@@ -47,6 +48,7 @@ export function registerPublicLearningCases({ environment, origin, noOverflow })
             await page.getByRole('link', {name:'Read guide: Give the first screen one job.'}).click();
             await page.waitForURL(origin + '/learn/first-screen');
             assert.equal(await page.getByRole('heading', {level:1}).innerText(), guideTitles[0]);
+            assert.equal(await page.title(), guideTitles[0] + ' | SiteCritter');
             assert.equal(await page.locator('.learning-reading > section[id^=lesson-]').count(), 3);
             assert.equal(await page.locator('.learning-checklist li').count(), 4);
             assert.equal(await page.locator('.learning-page').evaluate(el => getComputedStyle(el).getPropertyValue('--learning-paper').trim()), theme === 'dark' ? '#202027' : '#fff');

@@ -33,7 +33,13 @@ export function registerSavedPageCases({test, browser, bridge, bootstrap}) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
                     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
-            if (url.pathname === '/assets/builder-demos/stay-hero.webp') {
+            if ([
+                '/assets/builder-demos/stay-hero.webp',
+                '/assets/builder-demos/cover-gardens-detail.webp',
+                '/assets/builder-demos/cover-gardens-hero.webp',
+                '/assets/builder-demos/cover-courtyard-hero.webp',
+                '/assets/builder-demos/cover-courtyard-detail.webp',
+            ].includes(url.pathname)) {
                 return route.fulfill({contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
             const preview = url.pathname.match(/^\/services\/10\/builder\/pages\/([1-9]\d*)\/preview$/);

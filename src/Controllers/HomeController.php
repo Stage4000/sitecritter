@@ -36,13 +36,18 @@ class HomeController
     {
         $articles = PublicLearningLibrary::articles();
         $key = $request->route('key');
-        if ($key !== null && (!is_string($key) || !isset($articles[$key]))) {
-            return $this->app->render('errors/404', [], 404);
+        $title = 'Field notes';
+        if ($key !== null) {
+            if (!is_string($key) || !isset($articles[$key])) {
+                return $this->app->render('errors/404', [], 404);
+            }
+            $title = $articles[$key]['title'];
         }
 
         return $this->app->render('public/learning', [
             'articles' => $articles,
             'articleKey' => $key,
+            'articleTitle' => $title,
         ]);
     }
 

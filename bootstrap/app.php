@@ -29,8 +29,10 @@ $config = require $rootPath . '/config/app.php';
 $app = new App\Application($config);
 
 $app->router()->get('/', [App\Controllers\HomeController::class, 'index']);
-$app->router()->get('/learn', [App\Controllers\HomeController::class, 'learning']);
-$app->router()->get('/learn/{key}', [App\Controllers\HomeController::class, 'learning']);
+$app->router()->get('/learn', static fn (App\Http\Request $request, App\Application $app) =>
+    (new App\Controllers\HomeController($app))->learning($request));
+$app->router()->get('/learn/{key}', static fn (App\Http\Request $request, App\Application $app) =>
+    (new App\Controllers\HomeController($app))->learning($request));
 $app->router()->get('/designs/{key}/preview', static fn (App\Http\Request $request, App\Application $app) =>
     (new App\Controllers\HomeController($app))->designPreview($request));
 $app->router()->get('/designs/{key}/review', static fn (App\Http\Request $request, App\Application $app) =>
