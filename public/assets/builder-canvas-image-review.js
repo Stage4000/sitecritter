@@ -1,7 +1,7 @@
 import {canMakeCopy, openWebPhoto} from './builder-canvas-web-photo.js?v=1';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-graph-73';
-import {photoPicker} from './builder-canvas-photo-picker.js?v=reuse-copy-6';
+import {photoPicker} from './builder-canvas-photo-picker.js?v=photo-stack-copy-state-20261230';
 import {photoReuse} from './builder-canvas-photo-reuse.js?v=1';
 import {previewPhotos} from './builder-canvas-photo-preview.js?v=photo-graph-73';
 import {focusControl} from './builder-canvas-photos.js?v=7';
