@@ -13,7 +13,10 @@ $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
             <button type="button" class="studio-button" data-starter-back aria-label="Back to page designs" hidden>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
             </button>
-            <h2 id="starter-heading">Choose a page design</h2>
+            <div class="starter-identity">
+                <h2 id="starter-heading">Choose a page design</h2>
+                <select class="starter-select" data-starter-related aria-label="Preview another page in this design" hidden></select>
+            </div>
             <button type="button" class="studio-button" data-starter-close aria-label="Close page designs">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
             </button>
@@ -70,6 +73,7 @@ $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
                                     <?php foreach ($starter['page_options'] as $option): ?>
                                         <button type="button" class="studio-button"
                                                 data-starter-page="<?= e($canvasNewPage) ?>?template_page_id=<?= (int) $option['page_id'] ?>"
+                                                data-starter-slug="<?= e($option['page_slug']) ?>"
                                                 aria-label="Preview <?= e($option['page_title']) ?> from <?= e($starter['name']) ?>"><?= e($option['page_title']) ?></button>
                                     <?php endforeach; ?>
                                 </div>
@@ -81,7 +85,7 @@ $canvasNewPage = '/services/' . (int) $service['id'] . '/builder/pages/create';
         </div>
         <div class="starter-inspect" hidden>
             <div class="starter-controls">
-                <div role="group" aria-label="Browse matching pages">
+                <div role="group" data-starter-paging aria-label="Browse matching pages">
                     <button class="studio-button" type="button" aria-label="Previous design" data-starter-step="-1">
                         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg>
                     </button>
