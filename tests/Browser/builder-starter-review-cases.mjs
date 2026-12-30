@@ -54,7 +54,11 @@ export function registerStarterReviewCases({environment, origin, base, open, che
             await details.locator('summary').press('Enter');
             const heading = 'Dinner under the trees';
             const introduction = 'Join us on the patio.\nOur kitchen will confirm by email.';
+            const subtitle = 'Reservations · Friday and Saturday';
+            const label = 'Ask about the patio';
             await details.getByLabel('Opening heading for Reservations').fill(heading);
+            await details.getByLabel('Opening subheading for Reservations').fill(subtitle);
+            await details.getByLabel('Opening button text for Reservations').fill(label);
             await details.getByLabel('Introduction for Reservations').fill(introduction);
             await details.getByLabel('Page title').fill('Supper & conversation');
             await details.getByLabel('Page address').fill('/club');
@@ -71,6 +75,9 @@ export function registerStarterReviewCases({environment, origin, base, open, che
             await form.getByText(/Review updated/).waitFor();
             assert.equal(await form.locator('[data-now]').textContent(), 'Supper & conversation');
             await frame.getByText(heading, {exact: true}).first().waitFor({state: 'attached'});
+            await frame.getByText(subtitle, {exact: true}).waitFor({state: 'attached'});
+            assert.equal(await frame.locator('.hero a').getAttribute('href'), '#contact');
+            assert.equal((await frame.locator('.hero a').textContent()).trim(), label);
             const previous = button('Previous page');
             if (js) await previous.press('Enter');
             else await post(page, previous);
@@ -103,6 +110,8 @@ export function registerStarterReviewCases({environment, origin, base, open, che
             const opening = JSON.parse(booking.current_content_json).sections[0];
             assert.equal(opening.heading, heading);
             assert.equal(opening.body, introduction);
+            assert.equal(opening.subheading, subtitle);
+            assert.deepEqual(opening.button, {label, url: '#contact'});
             assert.equal((await fixture({public: true, path: '/menu'})).status, 404);
 
             await page.goto(origin + base + '/releases');
@@ -148,6 +157,12 @@ export function registerStarterReviewCases({environment, origin, base, open, che
             await page.getByRole('heading', {name: heading, exact: true}).waitFor();
             await page.getByText('Join us on the patio.', {exact: false}).first().waitFor();
             assert.doesNotMatch(body(club), /Start with a day and a time/);
+            await page.getByText(subtitle, {exact: true}).waitFor();
+            const action = page.getByRole('link', {name: label, exact: true});
+            assert.equal(await action.getAttribute('href'), '#contact');
+            await action.press('Enter');
+            await page.waitForURL(visitor + '/club/#contact');
+            await page.locator('#contact form').waitFor();
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         });
     }
@@ -252,6 +267,73 @@ export function registerStarterReviewCases({environment, origin, base, open, che
         assert.equal(await page.evaluate(() => window.history.length), history);
         assert.equal(page.url(), origin + path);
         for (const item of posts) unchanged(before, item);
+    });
+
+    test('Starter review keeps unsaved translated labels through correction and refuses unreviewed copy', async t => {
+        const env = await environment(t, 320, 'dark');
+        const {fixture, page} = env;
+        const {before, form, path, frame, button} = await start(env);
+        const details = form.locator('.sr-details').first();
+        await details.locator('summary').press('Enter');
+        const label = details.getByLabel('Opening button text for Menu');
+        const valid = '春'.repeat(40);
+        await label.fill(valid + '茶');
+        const size = details.locator('small').filter({hasText: /123 of 120 bytes/});
+        await size.waitFor();
+        const subtitle = 'Choix <saison> & thé';
+        await details.getByLabel('Opening subheading for Menu').fill(subtitle);
+        await post(page, button('Update review for Menu'), 422);
+        const retained = page.getByLabel('Opening button text for Menu');
+        assert.equal(await retained.getAttribute('aria-invalid'), 'true');
+        assert.equal(await retained.inputValue(), valid + '茶');
+        assert.equal(await page.getByLabel('Opening subheading for Menu').inputValue(), subtitle);
+        await page.getByRole('alert').getByRole('link').press('Enter');
+        assert.ok(await retained.evaluate(el => document.activeElement === el));
+        await retained.fill(valid);
+        await retained.locator('..').getByText(/120 of 120 bytes/).waitFor();
+        await post(page, page.getByRole('button', {name: /Review pages/}));
+        await frame.getByText(subtitle, {exact: true}).waitFor({state: 'attached'});
+        assert.equal(await frame.locator('saison').count(), 0);
+        assert.equal((await frame.locator('.hero a').textContent()).trim(), valid);
+        assert.equal(await frame.locator('.hero a').getAttribute('href'), '/reservations');
+        const formData = await form.evaluate(node => Object.fromEntries(new FormData(node)));
+        const prior = JSON.parse(formData.review_copy);
+        const key = Object.keys(prior).find(name => prior[name] === valid);
+        assert.ok(key.startsWith('button_'));
+        for (const [patch, status] of [
+            [{review_copy: 'not JSON'}, 422],
+            [{review_copy: '{"slug_1":"/foreign"}'}, 422],
+            [{review_copy: JSON.stringify({[key]: ['wrong shape']})}, 422],
+            [{[key]: valid}, 422],
+            [{review_copy: JSON.stringify({...prior, [key]: 'Later'}), ['revise_' + key]: 'Later'}, 409],
+        ]) {
+            const result = await fixture({method: 'POST', path, form: {...formData, ...patch, action: 'add'}});
+            assert.equal(result.status, status);
+            unchanged(before, result);
+        }
+        await checkFit(page);
+        unchanged(before, await fixture({path: base}));
+    });
+
+    test('Starter review keeps all fields in a hundred-page design within the native submission budget', async t => {
+        const env = await environment(t, 1440);
+        const {page, fixture} = env;
+        const {before, chooser, path} = await open(env);
+        await fixture({control: 'large_design', path});
+        await page.goto(origin + path);
+        await chooser.getByRole('button', {name: 'Select all'}).press('Enter');
+        await post(page, chooser.getByRole('button', {name: /Review pages/}));
+        const form = chooser.locator('[data-review]');
+        assert.equal(await form.locator('[data-page]').count(), 100);
+        const total = await form.evaluate(node => [...new FormData(node)].length);
+        assert.ok(total + 1 <= 1000, total + ' fields plus the submit button');
+        const last = form.locator('.sr-details').last();
+        await last.locator('summary').press('Enter');
+        await last.getByLabel(/Opening button text/).fill('Final workshop');
+        await post(page, last.getByRole('button', {name: /Update review/}));
+        await form.frameLocator('.sr-window iframe').getByText('Final workshop', {exact: true}).waitFor({state: 'attached'});
+        assert.equal(await form.locator('[data-page]').count(), 100);
+        unchanged(before, await fixture({path: base}));
     });
 
     test('Starter review protects proposed content and leaves invalid changes repairable', async t => {

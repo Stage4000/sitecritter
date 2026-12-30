@@ -100,13 +100,14 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         const {page, chooser, use, preview, noWrites, requests} = await open(t);
         const covers = await chooser.locator('.starter-art').evaluateAll(nodes => nodes.map(node =>
             node instanceof HTMLImageElement ? 'image:' + node.getAttribute('src') : 'svg:' + node.innerHTML));
-        assert.equal(covers.length, 21, 'every installed page set renders its own cover');
-        assert.equal(new Set(covers).size, 21, 'every installed page set has its own cover');
+        assert.equal(covers.length, 22, 'every installed page set renders its own cover');
+        assert.equal(new Set(covers).size, 22, 'every installed page set has its own cover');
+        assert.ok(covers.includes('image:/assets/builder-demos/auto-detail.webp'));
         const buttons = chooser.locator('[data-starter-page]');
         const paths = await buttons.evaluateAll(nodes => nodes.map(node => node.dataset.starterPage));
-        assert.equal(paths.length, 82, '63 installed pages plus all 19 standalone designs');
+        assert.equal(paths.length, 85, '66 installed pages plus all 19 standalone designs');
         assert.equal(new Set(paths).size, paths.length, 'each preview destination is unique');
-        assert.equal(paths.filter(path => path.startsWith(create + '?template_page_id=')).length, 63);
+        assert.equal(paths.filter(path => path.startsWith(create + '?template_page_id=')).length, 66);
         assert.equal(requests.filter(r => r.path === create).length, 1, 'no preview until a page is chosen');
         assert.equal(await chooser.locator('form,[name=template_id]').count(), 0);
         for (const [index, path] of paths.entries()) {

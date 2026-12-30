@@ -3,6 +3,7 @@ $starterCategory = strtolower(trim((string) $starter['category']));
 $starterIllustration = match ($starterCategory) {
     'consulting' => 'advisory-hero',
     'automotive repair' => 'auto-hero',
+    'automotive inspection' => 'auto-detail',
     'lodging and tourism' => 'stay-hero',
     'food and catering' => 'table-detail',
     'architectural photography' => 'cover-courtyard-hero',

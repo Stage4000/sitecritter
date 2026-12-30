@@ -126,11 +126,72 @@ function resetDraft() {
     }
 }
 
+const settings = $('#mail-settings');
+const leave = $('#leave-mail');
+
+settings.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!secret || expired() || !drafts.length) return;
+    event.preventDefault();
+    $('#leave-title').textContent = drafts.length === 1 ? 'One draft in this tab' : drafts.length + ' drafts in this tab';
+    $('#review-drafts').textContent = drafts.length === 1 ? 'Review draft' : 'Review drafts';
+    $('#writing-copy').hidden = !writtenDrafts().length;
+    $('#copy-status').textContent = '';
+    leave.showModal();
+});
+$('#stay-mail').addEventListener('click', () => leave.close());
+$('#review-drafts').addEventListener('click', () => {
+    leave.close();
+    chooseDraft();
+});
+$('#leave-confirm').addEventListener('click', () => {
+    if (!leave.open || !secret || expired()) return;
+    lock();
+    location.assign(settings.href);
+});
+
+const downloads = new Set();
+
+function releaseCopy(url) {
+    if (downloads.delete(url)) URL.revokeObjectURL(url);
+}
+
+function downloadCopy(name, file) {
+    const url = URL.createObjectURL(file);
+    downloads.add(url);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => releaseCopy(url), 30000);
+}
+
+function writtenDrafts() {
+    return drafts.filter(({values: [, subject, message]}) => subject || message);
+}
+
+// A draft can be worth keeping before it has a valid recipient. Only copy
+// the two writing fields. A text file is never an email or a message thread.
+$('#keep-text').addEventListener('click', () => {
+    if (!leave.open || !secret || expired()) return;
+    const notes = writtenDrafts().map(({values: [, subject, message]}, index) =>
+        ['Draft ' + (index + 1), subject, '', message].join('\n'));
+    if (!notes.length) return;
+    downloadCopy('draft-writing.txt', new Blob([notes.join('\n\n────────\n\n')], {type: 'text/plain;charset=utf-8'}));
+    $('#copy-status').textContent = 'Text prepared for download. Check your file before leaving.';
+});
+
 function lock(message = '', error = false) {
     clearTimeout(timeout);
     clearDraftWarning();
     expires = 0;
     secret = password.value = '';
+    for (const url of downloads) releaseCopy(url);
+    leave.close();
+    $('#writing-copy').hidden = true;
+    $('#copy-status').textContent = '';
+    $('#leave-title').textContent = 'Leave webmail?';
+    $('#review-drafts').textContent = 'Review drafts';
     search = initialSearch;
     rememberSource(null);
     resetFilter();
@@ -176,7 +237,7 @@ function checkDeadline() {
     if (document.activeElement?.getBoundingClientRect().top < window.innerHeight / 2) {
         warning.className = 'at-bottom';
     }
-    const surface = composer.open ? composer : draftPicker.open ? draftPicker : workspace;
+    const surface = leave.open ? leave : composer.open ? composer : draftPicker.open ? draftPicker : workspace;
     surface.append(warning);
     warning.textContent = 'Mail locks and clears drafts within a minute. Tap here or press Shift to keep working.';
 }
@@ -798,11 +859,6 @@ $('#save-message').addEventListener('click', () => {
         'Subject: ' + encoded, ...thread, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
         'Content-Transfer-Encoding: base64', '', ...base64(body.value.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g), '',
     ];
-    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], {type: 'message/rfc822'}));
-    const link = document.createElement('a');
-    link.download = 'draft.eml';
-    link.href = url;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    downloadCopy('draft.eml', new Blob([lines.join('\r\n')], {type: 'message/rfc822'}));
     notice($('dialog .notice'), 'Draft prepared for download. It has not been sent.');
 });

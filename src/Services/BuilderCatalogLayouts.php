@@ -60,6 +60,65 @@ final class BuilderCatalogLayouts
             .builder-process[data-layout="training-circuit"] .builder-structured-list { grid-template-columns:repeat(3,minmax(0,1fr)); }
             .builder-process[data-layout="training-circuit"] .builder-entry { grid-template-columns:minmax(0,1fr); justify-items:start; }
         }
+        /* A roomy process reads as one numbered route. Collapse on the
+           section width so the editor and a narrow visitor page agree. */
+        .builder-process[data-layout="training-circuit"][data-spacing="roomy"] {
+            container:process-route / inline-size;
+        }
+        .builder-process[data-layout="training-circuit"][data-spacing="roomy"] h2 {
+            font-size:var(--sc-text-heading-size,clamp(1.8rem,4cqi,3.25rem));
+            letter-spacing:-.035em;
+            line-height:1.1;
+        }
+        .builder-process[data-layout="training-circuit"][data-spacing="roomy"] .builder-structured-list {
+            grid-template-columns:minmax(0,1fr);
+            gap:0;
+            margin-block-start:clamp(1.5rem,3cqi,2.5rem);
+        }
+        .builder-process[data-layout="training-circuit"][data-spacing="roomy"] .builder-entry {
+            border:0;
+            border-radius:0;
+            border-block-start:2px solid;
+            min-width:0;
+            padding:1.2rem 0;
+            grid-template-columns:auto minmax(0,1fr);
+            gap:1.2rem;
+            align-content:start;
+        }
+        .builder-process[data-layout="training-circuit"][data-spacing="roomy"] .builder-entry::before {
+            border:0;
+            border-radius:0;
+            background:var(--accent);
+            color:var(--accent-text);
+            clip-path:polygon(0 0,100% 0,calc(100% - .65rem) 100%,0 100%);
+            font-size:1.125rem;
+            font-weight:800;
+            font-variant-numeric:tabular-nums;
+            padding:.125rem 1.125rem .125rem .5rem;
+            min-width:2ch;
+        }
+        .builder-process[data-layout="training-circuit"][data-spacing="roomy"] h3 {
+            font-size:clamp(1.25rem,2.25cqi,1.5rem);
+            letter-spacing:-.02em;
+        }
+        @container process-route (max-width:19.99em) {
+            .builder-process[data-layout="training-circuit"][data-spacing="roomy"] .builder-entry {
+                grid-template-columns:minmax(0,1fr);
+                justify-items:start;
+                gap:.75rem;
+            }
+        }
+        @container process-route (min-width:56em) {
+            .builder-process[data-layout="training-circuit"][data-spacing="roomy"] .builder-structured-list {
+                grid-template-columns:repeat(3,minmax(0,1fr));
+            }
+            .builder-process[data-layout="training-circuit"][data-spacing="roomy"] .builder-entry {
+                grid-template-columns:minmax(0,1fr);
+                justify-items:start;
+                padding-block:0;
+                padding-inline-end:clamp(1.5rem,4cqi,3.5rem);
+            }
+        }
 CSS;
     }
 }

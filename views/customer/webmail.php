@@ -1,7 +1,7 @@
 <?php
 [$address, $service, $mailbox] = $scope('address', 'service', 'mailbox');
 if (!is_string($address) || !is_int($service) || !is_int($mailbox)) throw new LogicException('Mailbox identity required.');
-$back = '/services/' . $service . '#mailbox-address-' . $mailbox;
+$back = '/services/' . $service . '?mailbox_reference=' . $mailbox . '#mailbox-address-' . $mailbox;
 ?>
 <!doctype html>
 <html lang="en">
@@ -11,8 +11,8 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=draft-recipients-1">
-    <script type="module" src="/assets/webmail.js?v=draft-recipients-1"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=draft-exit-1">
+    <script type="module" src="/assets/webmail.js?v=draft-exit-1"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -27,7 +27,7 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
 </svg>
 <header class="bar">
     <div class="brand"><i><svg aria-hidden="true"><use href="#letter"/></svg></i><strong>SiteCritter</strong> <span>Mail</span></div>
-    <a href="<?= e($back) ?>" title="Mailbox settings" aria-label="Mailbox settings">
+    <a id="mail-settings" href="<?= e($back) ?>" title="Mailbox settings" aria-label="Mailbox settings">
         <svg aria-hidden="true"><use href="#back"/></svg><span>Mailbox settings</span>
     </a>
     <button id="lock-mail" hidden aria-label="Lock mailbox" title="Lock mailbox"><svg aria-hidden="true"><use href="#lock"/></svg><span>Lock</span></button>
@@ -253,6 +253,20 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <p id="draft-help">Only in this tab. Leaving or locking the mailbox clears all drafts.</p>
     <p id="draft-limit" tabindex="-1" hidden>You have five drafts. Open one, download a copy if needed, then discard it to make room.</p>
     <ul id="draft-rows"></ul>
+</dialog>
+<dialog id="leave-mail" aria-labelledby="leave-title" aria-describedby="leave-help">
+    <h2 id="leave-title">Leave webmail?</h2>
+    <p id="leave-help">Leaving for mailbox settings clears your drafts. Review them to keep a copy for your email app.</p>
+    <button type="button" id="review-drafts" class="primary" autofocus>Review drafts</button>
+    <div id="writing-copy" hidden>
+        <button type="button" id="keep-text" aria-describedby="copy-details">Download draft text</button>
+        <p id="copy-details">Saves subjects and messages in one text file on this device. Recipient fields are left out.</p>
+        <p id="copy-status" role="status"></p>
+    </div>
+    <div class="actions">
+        <button type="button" id="stay-mail">Stay in webmail</button>
+        <button type="button" id="leave-confirm">Clear drafts and leave</button>
+    </div>
 </dialog>
 </body>
 </html>

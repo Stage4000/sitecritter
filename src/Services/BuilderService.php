@@ -2416,6 +2416,7 @@ CSS;
             section[data-builder-block][id^="section-"]:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
 CSS;
         }
+        $heroLayouts = [];
         foreach ($orderedSections as $index => $section) {
             if (!is_array($section) || ($v2 && ($section['draft_only'] ?? null) === true)) {
                 continue;
@@ -2444,6 +2445,9 @@ CSS;
             $html = $this->renderContentSectionHtml($section, $page, $website, $preview, $v2 ? $heading : null, $demo, $canvas, (int) $index);
             if ($v2 && $html !== '' && ($at = strpos($html, '<section')) !== false) {
                 $style = BuilderBlockStack::options((array) ($section['style'] ?? []));
+                if ($isHero && str_contains($html, 'data-builder-hero-design=""')) {
+                    $heroLayouts[] = $style['layout'];
+                }
                 $attrs = ' data-builder-block data-layout="' . $style['layout']
                     . '" data-tone="' . $style['tone'] . '" data-spacing="' . $style['spacing'] . '"';
                 if (is_int($index) && isset($anchors[$index])) {
@@ -2489,7 +2493,7 @@ CSS;
             $blocksCss .= BuilderAuthoredCatalog::css($sectionsHtml);
         }
         if (str_contains($sectionsHtml, 'data-builder-hero-design=""')) {
-            $blocksCss .= BuilderHeroCatalog::css();
+            $blocksCss .= BuilderHeroCatalog::css($canvas || $canvasPage ? [] : $heroLayouts);
         }
         if ($v2 && str_contains($sectionsHtml, 'data-price-rows=""')) {
             $blocksCss .= BuilderPricingBlock::rowStyles();

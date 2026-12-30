@@ -47,8 +47,8 @@ function request(changes = {}) {
     };
 }
 
-async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled = true) {
-    const call = fixture(t);
+async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled = true, paged = false) {
+    const call = fixture(t, paged ? 'paged' : 'bound');
     const page = await browser.newPage({viewport: {width, height: 900}, colorScheme, javaScriptEnabled});
     const errors = [], requests = [];
     t.after(async () => {
@@ -66,13 +66,15 @@ async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled
         const asset = localUiResponse(assets, origin, url, req.resourceType());
         if (asset) return intercepted.fulfill(asset);
         if (url.origin === origin && url.pathname === '/favicon.ico') return intercepted.fulfill({status: 204});
-        if (url.origin !== origin || !['/services/11', route].includes(url.pathname) || url.search) {
+        const directoryLink = req.method() === 'GET' && url.pathname === '/services/11'
+            && ((paged && url.search === '?mailbox_page=2') || url.search === '?mailbox_reference=31');
+        if (url.origin !== origin || !['/services/11', route].includes(url.pathname) || (url.search && !directoryLink)) {
             errors.push('Unexpected network destination');
             return intercepted.abort();
         }
         const headers = await req.allHeaders();
         const form = Object.fromEntries(new URLSearchParams(req.postData() || ''));
-        const result = await call({method: req.method(), path: url.pathname, form, headers: {
+        const result = await call({method: req.method(), path: url.pathname, form, query: Object.fromEntries(url.searchParams), headers: {
             HTTP_ORIGIN: headers.origin, HTTP_X_SITECRITTER_WEBMAIL: headers['x-sitecritter-webmail'],
         }});
         requests.push({path: url.pathname, status: result.status});
@@ -80,6 +82,12 @@ async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled
         await intercepted.fulfill(result);
     });
     await page.goto(origin + '/services/11');
+    if (paged) {
+        assert.equal(await page.locator('#mailbox-address-31').count(), 0);
+        await page.getByRole('link', {name: 'Next mailboxes', exact: true}).press('Enter');
+        await page.waitForURL(origin + '/services/11?mailbox_page=2#saved-mailboxes');
+        await page.locator('#mailbox-address-31').waitFor();
+    }
     const link = page.getByRole('link', {name: 'Open webmail for ' + address});
     assert.equal(await link.getAttribute('href'), route);
     assert.equal(await page.locator('a[href$="/webmail"]').count(), 1);
@@ -111,6 +119,197 @@ async function downloadDraft(page) {
 }
 
 export function registerWebmailCases(browser) {
+    for (const script of [false, true]) {
+        test('Webmail returns to the right mailbox beyond the first directory page, script=' + script, async t => {
+            const {page, call} = await visit(t, browser(), script ? 1440 : 320, 'light', script, true);
+            if (script) await unlock(page);
+            const settings = page.getByRole('link', {name: 'Mailbox settings'});
+            const back = '/services/11?mailbox_reference=31#mailbox-address-31';
+            assert.equal(await settings.getAttribute('href'), back);
+            await settings.press('Enter');
+            await page.waitForURL(origin + back);
+            const current = page.locator('#mailbox-address-31');
+            await current.waitFor();
+            assert.equal((await current.innerText()).trim(), address);
+            assert.equal(await page.locator('section.site-mailbox').count(), 1);
+            assert.equal(await page.getByRole('link', {name: 'Open webmail for ' + address}).getAttribute('href'), route);
+            assert.doesNotMatch(await page.locator('body').innerText(), /PRIVATE_FOREIGN_MAILBOX/);
+            await page.getByRole('link', {name: 'Show all mailboxes', exact: true}).press('Enter');
+            await page.waitForURL(origin + '/services/11#business-email');
+            await page.getByRole('link', {name: 'Next mailboxes', exact: true}).waitFor();
+            assert.equal(await current.count(), 0);
+            const other = await call({method: 'GET', path: '/services/11', query: {mailbox_reference: '35'}});
+            assert.equal(other.status, 200);
+            assert.match(other.body, /No saved mailbox matches that reference/);
+            assert.doesNotMatch(other.body, /PRIVATE_FOREIGN_MAILBOX|mailbox-address-35|private@foreign/);
+        });
+    }
+
+    test('Webmail protects minimized writing on the way back to settings and leaves only on confirmation', async t => {
+        const {page, requests} = await visit(t, browser(), 390, 'dark');
+        await unlock(page);
+        const before = requests.length;
+        const link = page.getByRole('link', {name: 'Mailbox settings'});
+        const destination = new URL(await link.getAttribute('href'), page.url()).href;
+        const leave = page.locator('#leave-mail');
+        const draft = page.locator('#body');
+        const start = async text => {
+            await page.getByRole('button', {name: 'Write draft'}).press('Enter');
+            await draft.fill(text);
+            await page.locator('#minimize').press('Enter');
+        };
+        await start('First private note');
+        await link.press('Enter');
+        await page.getByRole('dialog', {name: 'One draft in this tab'}).waitFor();
+        const review = leave.getByRole('button', {name: 'Review draft'});
+        assert.ok(await review.evaluate(el => el === document.activeElement));
+        assert.doesNotMatch(await leave.innerText(), /private note/);
+        await page.keyboard.press('Escape');
+        await leave.waitFor({state: 'hidden'});
+        assert.ok(await link.evaluate(el => el === document.activeElement));
+        await link.press('Enter');
+        await review.press('Enter');
+        assert.equal(await draft.inputValue(), 'First private note');
+        await page.keyboard.press('Escape');
+        await start('Second private note');
+        await link.press('Enter');
+        await page.getByRole('dialog', {name: '2 drafts in this tab'}).waitFor();
+        for (const [width, scale] of [[1440, 100], [768, 200], [390, 100], [320, 200]]) {
+            await page.setViewportSize({width, height: 740});
+            await page.evaluate(n => document.documentElement.style.fontSize = n + '%', scale);
+            assert.ok(await leave.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+                [...el.querySelectorAll('button')].every(button => button.getBoundingClientRect().height >= 44 &&
+                    button.scrollWidth <= button.clientWidth + 1)));
+        }
+        await leave.getByRole('button', {name: 'Stay in webmail'}).press('Enter');
+        assert.equal(page.url(), origin + route);
+        await link.press('Enter');
+        await leave.getByRole('button', {name: 'Review drafts'}).press('Enter');
+        const rows = page.locator('#draft-rows button');
+        assert.equal(await rows.count(), 2);
+        await rows.last().press('Enter');
+        assert.equal(await draft.inputValue(), 'First private note');
+        await page.locator('#minimize').press('Enter');
+        assert.equal(requests.length, before);
+        await link.press('Enter');
+        await leave.getByRole('button', {name: 'Clear drafts and leave'}).press('Enter');
+        await page.waitForURL(destination);
+        assert.equal(requests.length, before + 1);
+        await page.getByRole('link', {name: 'Open webmail for ' + address}).press('Enter');
+        await page.waitForURL(origin + route);
+        await unlock(page);
+        assert.ok(await page.locator('#drafts').isHidden());
+        assert.equal(await draft.inputValue(), '');
+    });
+
+    test('Webmail warns in the active writing surface and still clears all drafts on the original deadline', async t => {
+        const {page, requests} = await visit(t, browser(), 320);
+        await page.clock.install();
+        await unlock(page);
+        const before = requests.length;
+        const reminder = page.locator('#draft-warning');
+        await page.clock.fastForward(545000);
+        assert.equal(await reminder.count(), 0);
+        await page.locator('#compose').press('Enter');
+        const text = page.locator('#body');
+        await text.fill('Private writing');
+        await text.press('End');
+        await page.clock.fastForward(530000);
+        assert.equal(await reminder.count(), 0);
+        await page.clock.fastForward(15000);
+        await page.locator('#composer #draft-warning[role=alert]').waitFor();
+        assert.ok(await text.evaluate(el => el === document.activeElement));
+        assert.doesNotMatch(await reminder.innerText(), /Private writing/);
+        await text.press('Space');
+        assert.equal(await reminder.count(), 0);
+        await page.clock.fastForward(75000);
+        assert.equal(await text.inputValue(), 'Private writing ');
+        await page.locator('#minimize').press('Enter');
+        await page.clock.fastForward(545000);
+        await page.locator('#workspace #draft-warning').waitFor();
+        await page.getByRole('link', {name: 'Mailbox settings'}).press('Enter');
+        assert.equal(await reminder.count(), 0);
+        await page.clock.fastForward(545000);
+        await page.locator('#leave-mail #draft-warning[role=alert]').waitFor();
+        await page.clock.fastForward(56000);
+        await page.getByText(/Locked after 10 minutes/).waitFor();
+        assert.equal(await page.locator('dialog[open], #draft-warning, #draft-rows li').count(), 0);
+        assert.equal(await text.inputValue(), '');
+        assert.equal(requests.length, before);
+        await unlock(page);
+        assert.ok(await page.locator('#drafts').isHidden());
+    });
+
+    test('Webmail keeps direct settings navigation for an empty composer and lock remains immediate', async t => {
+        const {page} = await visit(t, browser(), 768);
+        await unlock(page);
+        await page.locator('#compose').press('Enter');
+        await page.locator('#body').fill('Private writing');
+        await page.locator('#minimize').press('Enter');
+        await page.getByRole('button', {name: 'Lock mailbox'}).press('Enter');
+        await page.getByLabel('Mailbox password').waitFor();
+        assert.equal(await page.locator('dialog[open]').count(), 0);
+        await unlock(page);
+        await page.locator('#compose').press('Enter');
+        await page.locator('#minimize').press('Enter');
+        const link = page.getByRole('link', {name: 'Mailbox settings'});
+        const destination = new URL(await link.getAttribute('href'), page.url()).href;
+        await link.press('Enter');
+        await page.waitForURL(destination);
+    });
+
+    test('Webmail downloads just the current draft writing before leaving, including unfinished messages', async t => {
+        const {page, requests} = await visit(t, browser(), 390);
+        await unlock(page);
+        const to = page.locator('#to');
+        const minimize = page.locator('#minimize');
+        const settings = page.getByRole('link', {name: 'Mailbox settings'});
+        const button = page.getByRole('button', {name: 'Download draft text'});
+        await page.locator('#compose').press('Enter');
+        await to.fill('someone@example.invalid');
+        await minimize.press('Enter');
+        await settings.press('Enter');
+        assert.ok(await page.locator('#writing-copy').isHidden());
+        await page.keyboard.press('Escape');
+
+        await page.locator('#letters button').first().press('Enter');
+        await page.getByRole('button', {name: 'Draft reply'}).press('Enter');
+        const subject = await page.locator('#subject').inputValue();
+        await page.locator('#body').fill('A reply with an inflection — tomorrow?');
+        await minimize.press('Enter');
+        await page.locator('#compose').press('Enter');
+        await page.getByRole('button', {name: 'Add Cc'}).press('Enter');
+        await page.getByLabel('Cc 1', {exact: true}).fill('hidden-copy@example.invalid');
+        await page.locator('#body').fill('まだ編集中\nSecond line');
+        await minimize.press('Enter');
+        const before = requests.length;
+        await settings.press('Enter');
+        await button.waitFor();
+        assert.equal(await page.locator('#copy-status').textContent(), '');
+        const [file] = await Promise.all([page.waitForEvent('download'), button.press('Enter')]);
+        try {
+            assert.equal(file.suggestedFilename(), 'draft-writing.txt');
+            const bytes = [];
+            for await (const chunk of await file.createReadStream()) bytes.push(chunk);
+            assert.equal(Buffer.concat(bytes).toString(),
+                'Draft 1\n\n\nまだ編集中\nSecond line\n\n────────\n\nDraft 2\n' + subject + '\n\nA reply with an inflection — tomorrow?');
+        } finally {
+            await file.delete();
+        }
+        assert.match(await page.locator('#copy-status').textContent(), /Check your file/);
+        assert.equal(requests.length, before);
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', {name: 'Drafts (3)'}).press('Enter');
+        await page.locator('#draft-rows button').first().press('Enter');
+        assert.equal(await page.getByLabel('Cc 1', {exact: true}).inputValue(), 'hidden-copy@example.invalid');
+        assert.equal(await page.locator('#body').inputValue(), 'まだ編集中\nSecond line');
+        await minimize.press('Enter');
+        await page.locator('#lock-mail').press('Enter');
+        assert.equal(await page.locator('#copy-status').textContent(), '');
+        assert.equal(await page.locator('#body').inputValue(), '');
+        assert.equal(requests.length, before);
+    });
+
     test('Webmail directory never offers an inbox that its owner cannot open', async t => {
         const denied = [];
         for (const control of ['active', 'parent', 'domain', 'detached', 'generation', 'owner', 'mismatch', 'inactive', 'hold', 'mixed', 'switch', 'preview']) {
@@ -1296,7 +1495,7 @@ export function registerWebmailCases(browser) {
     test('Webmail keeps the mailbox settings exit without asking for a password when scripts are unavailable', async t => {
         const {page, requests} = await visit(t, browser(), 320, 'dark', false);
         assert.ok(await page.getByText(/JavaScript is required/).isVisible());
-        assert.equal(await page.getByRole('link', {name: 'Mailbox settings'}).getAttribute('href'), '/services/11#mailbox-address-31');
+        assert.equal(await page.getByRole('link', {name: 'Mailbox settings'}).getAttribute('href'), '/services/11?mailbox_reference=31#mailbox-address-31');
         assert.ok(await page.locator('#mail-password').isHidden());
         assert.equal(requests.length, 2);
     });

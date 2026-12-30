@@ -397,6 +397,16 @@ dialog {
     #draft-limit { padding: .5rem; }
     dialog textarea { max-height: 32dvh; }
 }
+#leave-mail { width: min(30rem, calc(100% - 16px)); }
+#leave-help { margin-block: .75rem 1.25rem; }
+#leave-mail .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+#review-drafts { width: 100%; }
+#writing-copy { margin-top: .9rem; padding: .75rem; background: var(--canvas); border: 1px solid var(--line); border-radius: .8rem; }
+#keep-text { padding: .25rem .45rem; background: var(--paper); color: var(--accent); border-color: currentColor; width: 100%; }
+#keep-text:hover { background: var(--pale); }
+#copy-details, #copy-status:not(:empty) { margin-top: .5rem; }
+#copy-status { font-weight: 650; color: var(--ink); }
+#leave-confirm { color: var(--accent); border-top: 1px solid var(--line); border-radius: 0; }
 dialog::backdrop { background: #120e1b85; }
 dialog :is(label, .actions) { margin-top: .9rem; }
 textarea { resize: vertical; }

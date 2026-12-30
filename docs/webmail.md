@@ -10,6 +10,8 @@ The customer mailbox directory only offers **Open webmail** for the explicitly b
 
 ## Mailbox settings
 
+**Mailbox settings** opens the exact address on its own email service even if you started on a later directory page. **Show all mailboxes** returns to the full directory. The link carries the service and mailbox numbers only.
+
 Only direct customers can get a webmail shortcut. For an explicitly bound service the directory checks the visible page in a single read. The directory uses the same tenant, parent website, domain, provisioning and address checks as recipient lookup, plus the mailbox session generation. A missing or failed lookup leaves settings available and withholds the shortcut. Opening or reading mail always checks current authority separately. The directory never retrieves a password hash or a stored mailbox path.
 
 ## Customer boundaries
@@ -29,6 +31,8 @@ Recipients are never copied from the original To or Cc list. Adding Cc closes th
 If you have a draft open or minimized, the tab warns you in the last minute before the ten-minute idle lock. Use the keyboard or tap the reminder to continue. The reminder does not extend the deadline. A sleeping or background tab may go straight to the lock screen when you return.
 
 Download prepares an unsent message on your device. It does not send it or save it to a mail server. Locking, leaving the page or losing mailbox access clears every in-tab draft. A temporary service interruption leaves drafts in the unlocked tab. Access refusals and rate limits lock the tab even if the server returns an error page. A downloaded file remains on your device.
+
+Following **Mailbox settings** in this tab with minimized drafts offers a chance to review them first. If you have writing to keep, **Download draft text** saves just the subjects and message bodies of your drafts in one local text file. This works before you have entered a recipient. It omits recipient fields, reply metadata and the original message. The file may contain private text you typed. Only keep it on a trusted device. Escape stays in webmail. **Clear drafts and leave** locks the mailbox and returns to settings. Closing or reloading the tab, using the browser’s Back button or selecting **Lock** still clears drafts immediately.
 
 ## Continue reading
 
