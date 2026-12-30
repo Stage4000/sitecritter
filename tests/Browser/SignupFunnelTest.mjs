@@ -39,6 +39,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot='',o
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin,'No external traffic');
   if (/^\/assets\/scenes\/sitecritter-(?:(?:builder|guide|workshop)-red-v2|account-doorway-v1|breakthrough-red-v1)-(?:512|1024|1536)\.webp$/.test(url.pathname)) return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+  if(request.method()==='GET'&&url.pathname==='/assets/builder-canvas-local-photos.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/website-directory.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
   if(url.pathname==='/assets/registration.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/registration.js',import.meta.url))});
