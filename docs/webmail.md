@@ -16,6 +16,14 @@ Only direct customers can get a webmail shortcut. For an explicitly bound servic
 
 The inbox fetches up to 25 headers per page. Typing filters downloaded senders and subjects on the current page without a network request. Text previews show up to 64,000 characters from messages at most 1 MiB. Remote images, executable markup and attachment content are never rendered. Drafts stay in the tab until discarded, locked or left. An explicitly downloaded unsent draft remains on the device. Use an email app for sending, attachments, other folders and larger messages.
 
+## Working with drafts
+
+**Write draft** starts a separate message. **Minimize** or Escape keeps your work in the unlocked tab. **Resume draft** opens a single draft. With several drafts, **Drafts** lets you choose by subject and recipient. Drafts with matching subjects and recipients have a number that stays with each draft in the tab. You can keep up to five at once. At the limit, open an existing draft, download a copy if you need it, and explicitly discard it to make room.
+
+**Draft reply** returns to the reply for that message. Two messages with the same sender and subject keep separate replies. Changing the recipient removes the conversation headers from the download. Minimizing with a changed recipient keeps the text as a separate message.
+
+Download prepares an unsent message on your device. It does not send it or save it to a mail server. Locking, leaving the page or losing mailbox access clears every in-tab draft. A temporary service interruption leaves drafts in the unlocked tab. Access refusals and rate limits lock the tab even if the server returns an error page. A downloaded file remains on your device.
+
 ## Search older mail
 
 Press **/** to focus search. Type a name, sender address or part of a subject. Choose **Sender**, **Subject** or **Both**. Typing and switching fields filter the downloaded page locally. Down Arrow moves to results. Arrow keys, Home and End move focus without opening mail. Enter opens the focused message.

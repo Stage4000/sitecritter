@@ -139,7 +139,7 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
 
     for (const [width, side, pixels] of [[320, '1600', '1600 × 1067'], [1440, '2400', '2400 × 1600']]) {
         test('Camera queue makes a local copy beside the original-size upload at ' + width, async t => {
-            const {page, context, origin, control, dialog, rows, apply, choose, receipt} = await workspace(t, width);
+            const {page, context, origin, control, dialog, rows, apply, choose, receipt, modules} = await workspace(t, width);
             const before = await control({op: 'state'});
             const sent = [];
             await page.evaluate(() => {
@@ -234,8 +234,16 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
                 return image.naturalWidth + ' × ' + image.naturalHeight;
             });
             assert.equal(dimensions, pixels);
+            modules.openingReceipt();
             await link.press('Enter');
             await page.locator('#media-image-' + after.assets[0].id).waitFor();
+            // The receipt target is server-rendered before its module graph is ready.
+            // Exercise the newly loaded queue before the fixture server is stopped.
+            await page.getByRole('button', {name: 'Upload photos', exact: true}).press('Enter');
+            await choose.waitFor();
+            assert.equal(await choose.evaluate(el => el === document.activeElement), true);
+            assert.equal(await rows.count(), 0);
+            assert.deepEqual(await control({op: 'state'}), after);
         });
     }
 
