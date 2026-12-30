@@ -20,7 +20,7 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
 };
 ?>
 <div class="container site-workspace site-directory directory-library py-3">
-    <link rel="stylesheet" href="/assets/website-directory.css?v=20261221">
+    <link rel="stylesheet" href="/assets/website-directory.css?v=review-photos-1">
     <div class="library-intro">
         <a class="directory-back" href="/websites">
             <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10H3m6 6-6-6 6-6"/></svg>
@@ -91,9 +91,15 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
                 <?php if ($directory['notice'] !== ''): ?>
                     <p role="alert"><?= e($directory['notice']) ?></p>
                     <a class="btn btn-outline-secondary" href="<?= e($directoryUrl()) ?>">Reload first page</a>
-                <?php elseif ($filtered || $site !== null): ?>
+                <?php elseif ($filtered): ?>
                     <p>No saved pages match. Try a different title or change the page version.</p>
+                    <?php if ($site !== null): ?>
+                        <a class="btn btn-primary" href="<?= e($directoryUrl(['q' => '', 'version' => 'all'])) ?>">Show all pages for website #<?= $site ?></a>
+                    <?php endif; ?>
                     <a class="btn btn-outline-secondary" href="#directory-search">Try another search</a>
+                <?php elseif ($site !== null): ?>
+                    <p>There are no saved pages to show for this website.</p>
+                    <a class="btn btn-primary" href="/websites">Choose a website</a>
                 <?php else: ?>
                     <p>Pages you save on active Builder sites will appear here.</p>
                     <a class="btn btn-primary" href="/websites">Choose a website</a>
@@ -165,6 +171,6 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
     </section>
     <?php if ($library['pages']): ?>
         <?php $previewHomepage = false; require __DIR__ . '/saved-page-dialog.php'; ?>
-        <script type="module" src="/assets/website-directory.js?v=review-section-1"></script>
+        <script type="module" src="/assets/website-directory.js?v=review-photos-1"></script>
     <?php endif; ?>
 </div>

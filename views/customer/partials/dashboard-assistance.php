@@ -2,6 +2,10 @@
 // The dashboard query for assistance contains service statuses, not domain or mailbox counts.
 $reviewSites = array_filter($websiteServices, static fn (array $site): bool =>
     \App\Services\DashboardWebsiteFilter::bucket($siteHealth->displayStatus($site)) === 'attention');
+// Other service cards already expose their lifecycle status; surface only that
+// same read-only evidence here, never mailbox addresses or private hold reasons.
+$reviewOtherServices = array_filter($emailServices + $otherServices, static fn (array $service): bool =>
+    in_array($siteHealth->displayStatus($service), ['failed', 'provisioning_failed', 'activation_failed', 'on_hold', 'suspended'], true));
 $openInvoices = $canOrder ? $invoicesNeedingPayment : 0;
 $editableSites = $canOrder ? array_filter($visibleWebsites, static fn (array $site): bool =>
     ($site['status'] ?? '') === 'active' && \App\Services\BuilderEnrollmentPolicy::allows($site)) : [];
@@ -93,6 +97,7 @@ $allServicesUrl = '/dashboard' . ($invoiceParams === [] ? '' : '?' . http_build_
     }
     .assist-jobs h3 { display: flex; align-items: center; gap: .5rem; font-size: 1rem; margin: 0 0 .35rem; }
     .assist-jobs h3 svg { color: var(--dash-action); flex-shrink: 0; }
+    .assist-jobs h3 .assist-count { margin-inline-start: auto; font-size: .8rem; color: var(--dash-muted); font-weight: 650; }
     .assist-jobs ul { list-style: none; padding: 0; margin: 0; }
     .assist-jobs li + li, .assist-jobs details { border-block-start: 1px solid var(--dash-edge); }
     .assist-jobs a { width: 100%; flex-wrap: wrap; gap: .15rem .75rem; justify-content: space-between; }
@@ -126,7 +131,7 @@ $allServicesUrl = '/dashboard' . ($invoiceParams === [] ? '' : '?' . http_build_
             <a href="#invoices">Invoices (<?= count($invoices) ?>)</a>
         <?php endif; ?>
     </nav>
-    <?php if ($reviewSites || $openInvoices || $editableSites): ?>
+    <?php if ($reviewSites || $openInvoices || $reviewOtherServices || $editableSites): ?>
         <div class="assistance-grid">
             <?php if ($reviewSites || $openInvoices): ?>
                 <section class="assist-jobs" aria-labelledby="assistance-attention">
@@ -154,6 +159,37 @@ $allServicesUrl = '/dashboard' . ($invoiceParams === [] ? '' : '?' . http_build_
                     <?php if ($canOrder && count($reviewSites) > 2): ?>
                         <a href="<?= e($websiteFilterUrl('attention', false)) ?>">Review all <?= count($reviewSites) ?> flagged websites</a>
                     <?php endif; ?>
+                </section>
+            <?php endif; ?>
+            <?php if ($reviewOtherServices): ?>
+                <section class="assist-jobs" aria-labelledby="assistance-other-attention">
+                    <h3 id="assistance-other-attention">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8m-8 5h5"/></svg>
+                        Other services needing review
+                        <span class="assist-count" aria-label="<?= count($reviewOtherServices) ?> services"><?= count($reviewOtherServices) ?></span>
+                    </h3>
+                    <?php foreach ([array_slice($reviewOtherServices, 0, 3), array_slice($reviewOtherServices, 3)] as $groupNumber => $reviewGroup): ?>
+                        <?php if (!$reviewGroup) { continue; } ?>
+                        <?php if ($groupNumber === 1): ?>
+                            <details>
+                                <summary>View <?= count($reviewGroup) ?> more <?= count($reviewGroup) === 1 ? 'service' : 'services' ?></summary>
+                        <?php endif; ?>
+                        <ul role="list">
+                            <?php foreach ($reviewGroup as $reviewService): ?>
+                                <li>
+                                    <a href="<?= $matchesService($reviewService) ? '' : e($allServicesUrl) ?>#dashboard-service-<?= (int) $reviewService['id'] ?>">
+                                        <bdi><?= e($reviewService['name'] ?? $reviewService['product_name']) ?></bdi>
+                                        <span><?= e(match ($siteHealth->displayStatus($reviewService)) {
+                                            'on_hold' => 'On hold',
+                                            'suspended' => 'Access paused',
+                                            default => 'Needs attention',
+                                        }) ?></span>
+                                    </a>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                        <?php if ($groupNumber === 1): ?></details><?php endif; ?>
+                    <?php endforeach; ?>
                 </section>
             <?php endif; ?>
             <?php if ($editableSites): ?>

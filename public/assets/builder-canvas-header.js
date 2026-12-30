@@ -1,5 +1,5 @@
 import {headerMenu} from './builder-canvas-menu.js?v=3';
-import {openImageLibrary} from './builder-canvas-media.js?v=photo-copy-state-20261230';
+import {openImageLibrary} from './builder-canvas-media.js?v=camera-main-20261230';
 
 export function headerFields({dialog, form, panel, signal, rememberUpload, find, all, choose, edit, message, active, store}) {
     let draft;

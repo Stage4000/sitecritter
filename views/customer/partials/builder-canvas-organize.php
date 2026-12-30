@@ -42,6 +42,10 @@
                             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path data-organize-slash d="M3 3l18 18"/></svg>
                             <span>Draft only</span>
                         </button>
+                        <button type="button" class="studio-button" data-organize-remove aria-haspopup="dialog" disabled>
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14m-8 4v6m4-6v6"/></svg>
+                            Remove…
+                        </button>
                     </div>
                     <p data-organize-guidance id="organize-guidance" aria-live="polite"></p>
                 </div>
@@ -61,5 +65,19 @@
             </button>
             <button type="button" data-organize-apply class="studio-button studio-primary" disabled>Apply changes</button>
         </footer>
+        <dialog class="organize-removal" data-organize-review aria-labelledby="organize-review-title" aria-describedby="organize-review-intro">
+            <h2 id="organize-review-title" tabindex="-1" autofocus>Review removal</h2>
+            <p id="organize-review-intro">Uncheck anything you want to keep. Forms and sections with their own links stay on the page.</p>
+            <div data-organize-choices role="group" aria-label="Blocks to remove"></div>
+            <div class="organize-removal-result" role="status" aria-atomic="true">
+                <strong data-organize-tally></strong>
+                <p data-organize-warning></p>
+            </div>
+            <p class="organize-removal-help">You can undo this change. Photos stay in Media. Visitors won’t see changes until you publish.</p>
+            <div class="organize-removal-buttons">
+                <button type="button" class="studio-button" data-organize-back>Cancel</button>
+                <button type="button" class="studio-button studio-primary" data-organize-confirm disabled>Remove</button>
+            </div>
+        </dialog>
     </dialog>
 </template>

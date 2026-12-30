@@ -36,6 +36,9 @@ function openGallery({dialog, form, signal, panel, opener}) {
     const find = selector => panel.querySelector(selector);
     const all = selector => Array.from(panel.querySelectorAll(selector));
     const title = find('h2');
+    const related = find('[data-starter-related]');
+    const position = find('[data-starter-position]');
+    const paging = find('[data-starter-paging]');
     const initialTitle = title.textContent;
     const browse = find('.starter-browse');
     const inspect = find('.starter-inspect');
@@ -64,11 +67,13 @@ function openGallery({dialog, form, signal, panel, opener}) {
             : card.textContent + ' ' + new URL(button.dataset.starterPage, location.origin).searchParams.get('design');
         const sections = button.dataset.starterSections?.split(' ') || [];
         const includes = sections.map(type => labels.get(type)).join(' ');
-        return {button, name, kind: card.dataset.kind, sections, terms: (terms + ' ' + includes).toLowerCase()};
+        return {button, name, card, group, kind: card.dataset.kind, sections, terms: (terms + ' ' + includes).toLowerCase()};
     });
     let matches = [];
     let filter = '';
     let selected;
+    let returnTo;
+    let siblings = [];
     let linkReminder = '';
     let size = 'fit';
     let timer;
@@ -86,6 +91,13 @@ function openGallery({dialog, form, signal, panel, opener}) {
         }
         const action = preserve ? 'Opens in a new tab to keep your edits here.'
             : selected ? 'You can edit every block before saving.' : 'Preview a design to start one new page.';
+        if (selected?.kind === 'set') {
+            use.setAttribute('aria-describedby', note.id);
+            if (!linkReminder) {
+                note.textContent = 'Only this page will be added. ' + action;
+                return;
+            }
+        }
         note.textContent = linkReminder ? linkReminder + (preserve ? ' ' + action : '') : action;
     }
 
@@ -139,8 +151,11 @@ function openGallery({dialog, form, signal, panel, opener}) {
         title.removeAttribute('title');
         inspect.hidden = back.hidden = true;
         browse.hidden = blank.hidden = false;
-        const button = selected.button;
+        const button = returnTo || search;
         selected = null;
+        siblings = [];
+        related.hidden = true;
+        related.replaceChildren();
         refreshActions();
         button.focus({preventScroll: true});
         button.scrollIntoView({block: 'nearest'});
@@ -158,15 +173,36 @@ function openGallery({dialog, form, signal, panel, opener}) {
         }
     }
 
+    // A filtered search can leave just one page and hide every other page
+    // it refers to. Keep the result list intact and only offer the siblings
+    // already offered in the same card. Never follow a link from the frame.
+    function showPages(item) {
+        const pages = item.kind === 'set' ? entries.filter(entry => entry.card === item.card) : [];
+        if (pages[0] !== siblings[0]) {
+            siblings = pages;
+            related.replaceChildren(...pages.map((entry, index) => {
+                const option = document.createElement('option');
+                option.textContent = (index + 1) + '. ' + entry.button.textContent.trim() + ' · ' + entry.button.dataset.starterSlug;
+                return option;
+            }));
+        }
+        related.hidden = pages.length < 2;
+        related.selectedIndex = pages.indexOf(item);
+        title.textContent = related.hidden ? item.name : item.group;
+        title.title = item.name;
+        use.textContent = item.kind === 'set' ? 'Use this page' : 'Use this design';
+    }
+
     function preview(item) {
         const first = !selected;
         selected = item;
         discard();
         const index = matches.indexOf(item);
-        title.textContent = item.name;
-        title.title = item.name;
-        find('[data-starter-position]').textContent = (index + 1) + ' / ' + matches.length;
-        for (const step of steps) step.disabled = !matches[index + Number(step.dataset.starterStep)];
+        if (index >= 0) returnTo = item.button;
+        showPages(item);
+        paging.hidden = index < 0 || matches.length < 2;
+        position.textContent = index < 0 ? '' : (index + 1) + ' / ' + matches.length;
+        for (const step of steps) step.disabled = index < 0 || !matches[index + Number(step.dataset.starterStep)];
         browse.hidden = blank.hidden = true;
         inspect.hidden = back.hidden = false;
         refreshActions();
@@ -214,7 +250,9 @@ function openGallery({dialog, form, signal, panel, opener}) {
         viewport.append(frame);
     }
 
-    for (const item of entries) item.button.addEventListener('click', () => preview(item));
+    for (const item of entries) item.button.addEventListener('click', () => {
+        if (!item.button.hidden) preview(item);
+    });
     for (const button of filters) {
         button.addEventListener('click', () => {
             filter = button.dataset.filter;
@@ -253,6 +291,10 @@ function openGallery({dialog, form, signal, panel, opener}) {
         filter = search.value = feature.value = '';
         filterPages();
         search.focus();
+    });
+    related.addEventListener('change', () => {
+        const item = siblings[related.selectedIndex];
+        if (item && item !== selected) preview(item);
     });
     retry.addEventListener('click', () => preview(selected));
     back.addEventListener('click', showResults);

@@ -1,5 +1,5 @@
 import {mediaSource} from './builder-canvas-media-source.js?v=1';
-import {photoQueue} from './media-photo-queue.js?v=photo-copy-state-20261230';
+import {photoQueue} from './media-photo-queue.js?v=camera-main-20261230';
 
 const workspace = document.querySelector('[data-media-library]');
 const batch = workspace?.querySelector('.media-batch');

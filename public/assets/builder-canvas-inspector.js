@@ -1,4 +1,4 @@
-import {connectImageChoices} from './builder-canvas-images.js?v=photo-copy-state-20261230';
+import {connectImageChoices} from './builder-canvas-images.js?v=camera-main-20261230';
 import {connectPhotoTools} from './builder-canvas-photos.js?v=7';
 import {connectItemPicker} from './builder-canvas-items.js?v=3';
 import {connectLinkSettings} from './builder-canvas-links.js?v=5';

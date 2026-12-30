@@ -2,17 +2,17 @@ import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=inside-pages-writing-20261230';
-import {createInspector} from './builder-canvas-inspector.js?v=photo-copy-state-20261230';
+import {createInspector} from './builder-canvas-inspector.js?v=camera-main-20261230';
 import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=10';
+import {createCanvasTools} from './builder-canvas-tools.js?v=12';
 import {tryBlock} from './builder-canvas-try.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=6';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=12';
-import {connectOrganizer} from './builder-canvas-organize.js?v=4';
+import {connectOrganizer} from './builder-canvas-organize.js?v=5';
 import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=3';
 import {connectPageFind} from './builder-canvas-find.js?v=8';
@@ -20,7 +20,7 @@ import {textFields} from './builder-canvas-find-text.js?v=6';
 import {revealMatch} from './builder-canvas-match.js?v=3';
 import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=device-focus-5';
-import {connectSiteDesign} from './builder-canvas-site.js?v=photo-copy-state-20261230';
+import {connectSiteDesign} from './builder-canvas-site.js?v=camera-main-20261230';
 import {connectCanvasSave} from './builder-canvas-save.js?v=7';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
 import {connectBlockSelection} from './builder-canvas-selection-list.js?v=2';
@@ -29,7 +29,7 @@ import {connectPageHistory} from './builder-canvas-history.js?v=6';
 import {sectionLinks} from './builder-canvas-section-links.js?v=3';
 import {connectReleasePanel} from './builder-canvas-release.js?v=gallery-body-links-address-3';
 import {connectStarterText} from './builder-canvas-samples.js?v=5';
-import {connectImageReview} from './builder-canvas-image-review.js?v=photo-copy-state-20261230';
+import {connectImageReview} from './builder-canvas-image-review.js?v=camera-main-20261230';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=2';
 import {connectCanvasFinder} from './builder-canvas-finder.js?v=4';
 import {browseLayouts} from './builder-canvas-layouts.js?v=4';
@@ -276,9 +276,9 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             inspector.show('content');
             picker.focus();
         },
-        apply(next, focus, panel = 'content') {
+        apply(next, focus, panel = 'content', removed = []) {
             showPage(false);
-            changeStack(() => recovery.apply(next, focus));
+            changeStack(() => recovery.apply(next, focus, removed));
             inspector.show(panel);
             picker.focus();
         },
@@ -286,7 +286,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
     connectFormTest(draftTools);
     connectPageHistory(draftTools);
     const findOnPage = connectPageFind({...draftTools, select: pickMatch});
-    connectOrganizer(draftTools, library.blockLimit);
+    connectOrganizer(draftTools, library.blockLimit, tools.matchingLayers);
     connectItemOrder(draftTools, inspector.focusItem);
     connectStyleMatch(draftTools, spacingSteps);
     const summarizeLinks = connectButtonReview(draftTools, {

@@ -449,5 +449,5 @@ if ($builderImageUsage !== null) {
 <script src="/assets/media-picker.js?v=camera-1" defer></script>
 <?php if (!$picker && $nativeProduct === null): ?>
     <link rel="stylesheet" href="/assets/media-photo-queue.css?v=4">
-    <script type="module" src="/assets/media-batch-upload.js?v=photo-copy-state-20261230"></script>
+    <script type="module" src="/assets/media-batch-upload.js?v=camera-main-20261230"></script>
 <?php endif; ?>
