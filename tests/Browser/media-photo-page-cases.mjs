@@ -323,6 +323,15 @@ test('Photo page uses the confirmed upload order after retry, excluding duplicat
     let attempts = 0;
     await page.route(picker, async route => {
         if (++attempts === 2) await control({op: 'commit-fault', enabled: true});
+        if (attempts === 3) {
+            // A previous native close notification may arrive after the dialog reopens
+            // and a retry is already in flight. Deliver that observed ordering explicitly.
+            await page.locator('.media-batch-dialog[open]').evaluate(el => {
+                if (el.dataset.delayedClose !== 'true') throw new Error('Previous close was not captured');
+                delete el.dataset.delayedClose;
+                el.dispatchEvent(new Event('close'));
+            });
+        }
         await route.continue();
     });
     await page.goto(origin + library);
@@ -338,7 +347,14 @@ test('Photo page uses the confirmed upload order after retry, excluding duplicat
     assert.deepEqual((await control({op: 'state'})).assets.map(asset => asset.original_name), [files[1].name, files[0].name]);
     const create = button(page, 'Create a page with these photos');
     assert.equal(await create.isVisible(), false);
+    await dialog.evaluate(el => {
+        el.addEventListener('close', event => {
+            event.stopImmediatePropagation();
+            el.dataset.delayedClose = 'true';
+        }, {capture: true, once: true});
+    });
     await button(dialog, 'Close').press('Enter');
+    await page.locator('.media-batch-dialog[data-delayed-close="true"]').waitFor({state: 'attached'});
     assert.equal(await create.isVisible(), false);
     await button(page, 'Review queue').press('Enter');
     await submit.press('Enter');
