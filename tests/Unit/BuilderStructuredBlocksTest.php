@@ -89,7 +89,8 @@ return [
             $base = ['title' => 'Private home', 'slug' => '/', 'is_homepage' => '1', 'content_mode' => 'blocks',
                 'access_visibility' => 'members', 'access_offer' => '1', 'access_visitor_copy' => 'Ask to join.', 'access_revision' => $revision[1]] + $csrf;
             $before = $db->query('SELECT * FROM website_page_revisions ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
-            foreach ([['type' => 'cards', 'items' => [['heading' => 'Private service', 'body' => 'Private copy', 'button' => ['label' => 'Go', 'url' => '/contact']]]],
+            foreach ([['type'=>'content', 'body'=>'Private text', 'body_marks'=>[['start'=>0, 'text'=>'Private', 'href'=>'/contact']]],
+                ['type' => 'cards', 'items' => [['heading' => 'Private service', 'body' => 'Private copy', 'button' => ['label' => 'Go', 'url' => '/contact']]]],
                 ['type' => 'cards', 'items' => [['image_url' => 'https://images.example.test/portrait.png']]],
                 ['type'=>'pricing','plans'=>[['heading'=>'Private package','price'=>'$49','button'=>['label'=>'Go','url'=>'/contact']]]],
                 ['type' => 'testimonials', 'quotes' => [['quote' => 'Private quote', 'name' => 'Private name', 'image_url' => 'https://images.example.test/portrait.png']]]] as $block) {

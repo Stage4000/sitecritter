@@ -20,7 +20,7 @@ function descriptionProblem(field) {
 
 // Decode one local file at a time. Keep a small bitmap for each row and release
 // the original as soon as we have drawn it. Neither filenames nor bytes go to storage here.
-async function thumbnail(row) {
+async function thumbnail(row, dimensionsKnown = false) {
     if (!row.file || !row.element.isConnected || !window.createImageBitmap) return;
     const file = row.file;
     let image;
@@ -32,7 +32,7 @@ async function thumbnail(row) {
         const width = image.width * scale;
         const height = image.height * scale;
         canvas.getContext('2d').drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-        row.meta.textContent = image.width + ' × ' + image.height + ' px · ' + row.meta.textContent;
+        if (!dimensionsKnown) row.meta.textContent = image.width + ' × ' + image.height + ' px · ' + row.meta.textContent;
     } catch {
         // The native upload service checks the actual bytes even when this browser cannot decode them.
         if (row.file === file) row.meta.textContent += ' · No local preview';
@@ -161,10 +161,11 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
                     row.problem = '';
                     row.large = false;
                     row.element.querySelector('.queue-name').textContent = row.name;
-                    row.meta.textContent = 'Copy · ' + (original.size / 1048576).toFixed(1) + ' MB → '
+                    // The encoder already measured the finished image. A failed optional preview must not hide this information.
+                    row.meta.textContent = result.width + ' × ' + result.height + ' px · Copy · ' + (original.size / 1048576).toFixed(1) + ' MB → '
                         + Math.ceil(row.file.size / 1024) + ' KB';
                     ++prepared;
-                    await thumbnail(row);
+                    await thumbnail(row, true);
                 } catch {
                     if (!job.signal.aborted && row.file === original) {
                         row.copyFailed = true;

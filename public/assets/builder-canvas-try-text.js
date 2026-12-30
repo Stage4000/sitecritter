@@ -1,5 +1,5 @@
-import {textFields} from './builder-canvas-find-text.js?v=4';
-import {sampleError} from './builder-canvas-sample-text.js?v=2';
+import {textFields} from './builder-canvas-find-text.js?v=6';
+import {sampleError} from './builder-canvas-sample-text.js?v=4';
 
 const types = {
     hero: 'Hero', content: 'Content', cta: 'Call to action', features: 'Features',

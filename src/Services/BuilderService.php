@@ -565,7 +565,7 @@ class BuilderService
                 $blocks = BuilderBlockStack::stored($schema);
                 if ($blocks !== null ? BuilderBlockStack::hasPublicOnlyContent($blocks)
                     : (!empty($input['hero_image_url']) || !empty($input['gallery_images']) || !empty($input['form_enabled']) || !empty($input['button_url']))) {
-                    throw new BuilderPageValidationException(['access_visibility' => 'Remove images, linked buttons and forms before saving a members-only draft.']);
+                    throw new BuilderPageValidationException(['access_visibility' => 'Remove images, linked buttons and forms before saving a members-only draft. Remove any links in body text too.']);
                 }
                 $schema['page_access'] = $gate;
             }
@@ -1321,7 +1321,7 @@ class BuilderService
      * Preview a single tab's typed blocks without creating a page or revision.
      * Keep frequent refreshes independent of the dashboard, templates and inbox.
      * A new page (0) cannot inherit private pictures from an existing draft.
-     * @param array{path:string,visibility:'visible'|'hidden'|'members'}|null $menu For whole-page previews and editors with a shared design.
+     * @param array{path:string,visibility:'visible'|'hidden'|'members',starter?:BuilderStarterReview}|null $menu For whole-page previews and editors with a shared design.
      */
     public function canvasPreview(
         int $customer, int $service, int $pageId, string $stack, string $title, string $accent, ?array $menu = null,
@@ -1381,7 +1381,14 @@ class BuilderService
             // The open page can have unsaved section edits. Resolve its shortcuts
             // against the same blocks as the preview, keeping menu visibility separate.
             $local = array_intersect_key($schema, ['version' => true, 'sections' => true]);
-            $links = $this->canvasMenu((int) $site['id'], $page + ['current_content_json' => $local], $menu['visibility'] === 'visible');
+            // A starter review has several proposed pages. Append the selected
+            // set in insertion order rather than appending the open page twice.
+            $starter = $menu['starter'] ?? null;
+            $links = $this->canvasMenu((int) $site['id'], $page + ['current_content_json' => $local],
+                $starter === null && $menu['visibility'] === 'visible');
+            if ($starter !== null) {
+                $links = [...$links, ...$starter->navigation((int) $site['id'], $page['slug'])];
+            }
         }
 
         return $this->renderPageHtml(
@@ -2382,6 +2389,7 @@ HTML;
         );
         $sectionsHtml = '';
         $pricingStylesAdded = false;
+        $inlineStylesAdded = false;
         $v2 = $orderedBlocks !== null;
         $primaryHeading = false;
         // Apply the palette before layout CSS so a composition with its own
@@ -2411,6 +2419,15 @@ CSS;
         foreach ($orderedSections as $index => $section) {
             if (!is_array($section) || ($v2 && ($section['draft_only'] ?? null) === true)) {
                 continue;
+            }
+
+            if ($v2 && !$inlineStylesAdded && !empty($section['body_marks'])) {
+                $blocksCss .= <<<'CSS'
+            [data-builder-block] .content-copy a { color:inherit; text-decoration:underline; text-underline-offset:.16em; overflow-wrap:anywhere; }
+            [data-builder-block] .content-copy a:hover { text-decoration-thickness:.14em; }
+            [data-builder-block] .content-copy a:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+CSS;
+                $inlineStylesAdded = true;
             }
 
             if ($v2 && !$pricingStylesAdded && ($section['type'] ?? null) === 'pricing') {
@@ -2658,7 +2675,7 @@ HTML;
     {
         $heading = htmlspecialchars((string) ($section['heading'] ?? $page['title']), ENT_QUOTES, 'UTF-8');
         $subheading = htmlspecialchars(trim((string) ($section['subheading'] ?? '')), ENT_QUOTES, 'UTF-8');
-        $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
+        $body = BuilderInlineText::render(trim((string) ($section['body'] ?? '')), $blockHeading === null ? null : ($section['body_marks'] ?? null));
         $subheadingHtml = $subheading !== '' ? '<p class="lead"' . BuilderTextTypography::attribute($section, 'subheading', $blockHeading !== null) . '>' . $subheading . '</p>' : '';
         $bodyHtml = $body !== '' ? '<div class="content-copy"' . BuilderTextTypography::attribute($section, 'body', $blockHeading !== null) . '>' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
@@ -2706,7 +2723,7 @@ HTML;
     private function renderTextSectionHtml(array $section, ?array $website = null): string
     {
         $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
-        $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
+        $body = BuilderInlineText::render(trim((string) ($section['body'] ?? '')), $website === null ? null : ($section['body_marks'] ?? null));
         $image = $website === null ? '' : $this->blockImageHtml((string) ($section['image_url'] ?? ''), $website, $section['image_alt'] ?? null, $section['image_focus'] ?? null);
         if ($heading === '' && $body === '' && $image === '') {
             return '';
@@ -2953,7 +2970,7 @@ HTML;
     private function renderCallToActionBlock(array $section): string
     {
         $heading = HtmlText::escape(trim((string) ($section['heading'] ?? '')));
-        $body = nl2br(HtmlText::escape(trim((string) ($section['body'] ?? ''))));
+        $body = BuilderInlineText::render(trim((string) ($section['body'] ?? '')), $section['body_marks'] ?? null);
         $label = HtmlText::escape(trim((string) ($section['button']['label'] ?? '')));
         $url = e($this->safePublicUrl((string) ($section['button']['url'] ?? '')));
         $headingHtml = $heading === '' ? '' : '<h2' . BuilderTextTypography::attribute($section, 'heading') . '>' . $heading . '</h2>';

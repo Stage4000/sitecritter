@@ -1,6 +1,6 @@
 import {draftPreview} from './builder-canvas-draft-preview.js?v=3';
 import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
-import {organizeStack} from './builder-canvas-organize-stack.js?v=2';
+import {organizeStack} from './builder-canvas-organize-stack.js?v=3';
 import {connectOrganizerMoves} from './builder-canvas-organize-drag.js?v=1';
 
 export function connectOrganizer(options, limit) {

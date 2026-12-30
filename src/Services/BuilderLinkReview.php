@@ -10,7 +10,7 @@ use RuntimeException;
 
 /**
  * @phpstan-type Preview array{from:string,to:string,final:string,hops:int}
- * @phpstan-type Issue array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,block:?int}
+ * @phpstan-type Issue array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,block:?int,text_link?:int}
  * @phpstan-type Report array{redirects:list<Preview>,errors:list<string>,issues:list<Issue>,positions:array<int,list<int>>,scanned_pages:int,complete:bool,paths:?BuilderVisitorPaths}
  */
 final class BuilderLinkReview
@@ -101,16 +101,26 @@ final class BuilderLinkReview
                 $positions[(int) $page['id']] = $numbers;
             }
             $links = [];
+            $phrases = [];
             foreach ($document->getElementsByTagName('a') as $link) {
                 if ($link->hasAttribute('href')) {
                     $href = $link->getAttribute('href');
                     $label = trim($link->textContent);
                     $block = self::blockNumber($link, $indices);
-                    $links[$href] ??= [$href, $label, $block, []];
+                    // Count rendered links before address deduplication. One
+                    // mixed-weight phrase is a single anchor. Only its ordinal
+                    // travels with the block and revision in the editor URL.
+                    $ordinal = null;
+                    $parent = $link->parentNode;
+                    if ($block !== null && $parent instanceof DOMElement && $parent->getAttribute('class') === 'content-copy') {
+                        $phrases[$block] = ($phrases[$block] ?? 0) + 1;
+                        $ordinal = $phrases[$block];
+                    }
+                    $links[$href] ??= [$href, $label, $block, [], $ordinal];
                     // Record each repairable Store source once per editor block.
                     // Ordinary link review still reports each address once per page.
                     if ($storeReview !== null) {
-                        $links[$href][3][$block ?? 0] ??= [$label, $block];
+                        $links[$href][3][$block ?? 0] ??= [$label, $block, $ordinal];
                     }
                 }
             }
@@ -135,8 +145,8 @@ final class BuilderLinkReview
 
         $issues = [];
         foreach ($documents as $path => $page) {
-            foreach ($page['links'] as [$href, $label, $block, $sources]) {
-                $locations = [[$label, $block]];
+            foreach ($page['links'] as [$href, $label, $block, $sources, $ordinal]) {
+                $locations = [[$label, $block, $ordinal]];
                 $storeResult = $storeReview !== null ? $storeReview($href) : null;
                 if ($storeResult === true) {
                     continue;
@@ -173,7 +183,7 @@ final class BuilderLinkReview
                         continue;
                     }
                 }
-                foreach ($locations as [$label, $block]) {
+                foreach ($locations as [$label, $block, $ordinal]) {
                     if (count($issues) === self::MAX_ISSUES) {
                         $errors[] = 'Only the first 100 link issues are shown.';
                         $complete = false;
@@ -181,7 +191,8 @@ final class BuilderLinkReview
                     }
                     $issues[] = ['page_id' => $page['id'], 'page_title' => $page['title'], 'path' => $path,
                         'label' => $label === '' ? 'Link' : mb_strimwidth($label, 0, 120, '…', 'UTF-8'),
-                        'destination' => $address, 'reason' => $reason, 'repair' => $repair, 'block' => $block];
+                        'destination' => $address, 'reason' => $reason, 'repair' => $repair, 'block' => $block]
+                        + ($ordinal === null ? [] : ['text_link' => $ordinal]);
                 }
             }
         }

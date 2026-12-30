@@ -137,9 +137,33 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
         assert.equal(await dialog.locator('.queue-row[data-state=saved]').count(), 0);
     });
 
+    test('A prepared camera copy retains verified dimensions when its optional thumbnail cannot decode', async t => {
+        const {page, origin, control, dialog, rows, apply, choose} = await workspace(t, 1440);
+        const before = await control({op: 'state'});
+        await page.evaluate(() => {
+            const decode = window.createImageBitmap.bind(window);
+            window.createImageBitmap = (file, ...options) => file instanceof File && file.name === 'Workshop-web.jpg'
+                ? Promise.reject(new Error('Synthetic optional thumbnail failure')) : decode(file, ...options);
+        });
+        await cameraPhoto(choose);
+        await dialog.getByLabel('Longest side').selectOption('2400');
+        await dialog.getByRole('button', {name: 'Prepare 1 copy'}).press('Enter');
+        const row = rows.first();
+        await row.locator('.queue-meta').filter({hasText: 'No local preview'}).waitFor();
+        assert.match(await row.locator('.queue-meta').innerText(), /2400 × 1600 px · Copy ·/);
+        assert.equal(await row.locator('.queue-name').innerText(), 'Workshop-web.jpg');
+        assert.equal(await row.locator('.queue-camera').isHidden(), true);
+        assert.deepEqual(await control({op: 'state'}), before);
+        await apply.press('Enter');
+        await dialog.getByRole('button', {name: 'Done'}).waitFor();
+        const after = await control({op: 'state'});
+        assert.equal(after.assets.length, before.assets.length + 1);
+        assert.equal(after.assets.at(-1).original_name, 'Workshop-web.jpg');
+    });
+
     for (const [width, side, pixels] of [[320, '1600', '1600 × 1067'], [1440, '2400', '2400 × 1600']]) {
         test('Camera queue makes a local copy beside the original-size upload at ' + width, async t => {
-            const {page, context, origin, control, dialog, rows, apply, choose, receipt} = await workspace(t, width);
+            const {page, context, origin, control, dialog, rows, apply, choose, receipt, modules} = await workspace(t, width);
             const before = await control({op: 'state'});
             const sent = [];
             await page.evaluate(() => {
@@ -234,8 +258,16 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
                 return image.naturalWidth + ' × ' + image.naturalHeight;
             });
             assert.equal(dimensions, pixels);
+            modules.openingReceipt();
             await link.press('Enter');
             await page.locator('#media-image-' + after.assets[0].id).waitFor();
+            // The receipt target is server-rendered before its module graph is ready.
+            // Exercise the newly loaded queue before the fixture server is stopped.
+            await page.getByRole('button', {name: 'Upload photos', exact: true}).press('Enter');
+            await choose.waitFor();
+            assert.equal(await choose.evaluate(el => el === document.activeElement), true);
+            assert.equal(await rows.count(), 0);
+            assert.deepEqual(await control({op: 'state'}), after);
         });
     }
 
