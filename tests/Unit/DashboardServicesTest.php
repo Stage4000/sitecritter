@@ -34,6 +34,13 @@ $dashboardDb = static function (): PDO {
         INSERT INTO website_pages VALUES (1,110,'Details','/details',0,'2026-12-12 10:00:00'),
             (2,110,'Welcome','/',1,'2026-12-12 10:00:00'), (3,120,'Private title','/',1,'2026-12-15 10:00:00');
         INSERT INTO import_jobs VALUES (1,113),(2,113);
+        INSERT INTO backups VALUES (1,10,'completed','2026-12-20 08:00:00','Private old path'),
+            (2,10,'completed','2026-12-28 11:30:00','Private latest path'),
+            (3,10,'failed','2026-12-30 13:00:00','Private failed path'),
+            (4,20,'completed','2026-12-29 12:00:00','Private foreign path'),
+            (5,11,'completed','2026-12-30 12:00:00','Private child path'),
+            (6,12,'queued',NULL,'Private queued path'),
+            (7,13,'completed',NULL,'Private completed path with no date');
         INSERT INTO domains VALUES (1,10,1,'garden.invalid',1,'active',NULL),
             (2,10,1,'alias.invalid',0,'active',NULL), (3,10,2,'private.invalid',1,'active',NULL);
         INSERT INTO certificates VALUES (1,10,1,'pending','garden.invalid','internal-simulated',NULL,NULL,NULL),
@@ -53,6 +60,15 @@ return [
         test_assert_true(!isset($cards[14]['onboarding']));
         test_assert_same(['alias.invalid', 'garden.invalid'], $cards[10]['dashboard_domains']);
         test_assert_same([2,1], array_column($cards[10]['website']['pages'], 'id'));
+        test_assert_same('2026-12-28 11:30:00', $cards[10]['dashboard_backup_completed_at']);
+        test_assert_true(array_key_exists('dashboard_backup_completed_at', $cards[12]));
+        test_assert_same(null, $cards[12]['dashboard_backup_completed_at']);
+        test_assert_same(false, $cards[12]['dashboard_backup_recorded']);
+        test_assert_same(null, $cards[13]['dashboard_backup_completed_at']);
+        test_assert_same(true, $cards[13]['dashboard_backup_recorded']);
+        test_assert_same(true, $cards[10]['dashboard_backup_recorded']);
+        test_assert_true(!array_key_exists('dashboard_backup_completed_at', $cards[11]));
+        test_assert_true(!str_contains(serialize($cards), '2026-12-29 12:00:00'));
         test_assert_same([['id'=>2]], $cards[13]['website']['import_jobs']);
         test_assert_same(12, $cards[12]['onboarding']['next_step']['homepage_service_id']);
         test_assert_true(!isset($cards[13]['onboarding']['next_step']['homepage_service_id']));
@@ -61,7 +77,7 @@ return [
         test_assert_same(2, $cards[11]['email_accounts']);
         test_assert_true(!str_contains(strtolower(serialize($cards)), 'private'));
         $before = $db->reads;
-        test_assert_same(6, $before);
+        test_assert_same(7, $before);
         for ($id = 21; $id <= 120; ++$id) {
             $db->exec("INSERT INTO services(id,customer_id,plan_id,name,service_type) VALUES ($id,1,1,'Site $id','website_hosting');
                 INSERT INTO websites(service_id,name,builder_enrolled) VALUES ($id,'Site $id',1)");

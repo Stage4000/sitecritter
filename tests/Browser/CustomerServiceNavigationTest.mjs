@@ -412,6 +412,34 @@ for(const [width,javascript] of [[390,false],[1440,true]])test(`custom hosting h
     await follow(page,linked.getByRole('link',{name:'Manage mailboxes',exact:true}),origin+'/services/11#business-email');
     assert.equal(await page.getByRole('navigation',{name:'Website navigation'}).count(),0,'Email service has its own mailbox navigation');
 });
+for (const [width, theme, javascript] of [[320,'dark',false],[1440,'light',true]]) test(`dashboard shows saved backup record dates without claiming restore readiness at ${width}px`, async t => {
+    const {page}=await environment(t,{width,theme,javascript});
+    await page.goto(origin+'/dashboard?backup_dashboard_fixture=owner');
+    const first=page.getByRole('group',{name:'Backup record for First website'});
+    const second=page.getByRole('group',{name:'Backup record for Second website'});
+    const third=page.getByRole('group',{name:'Backup record for Third website'});
+    assert.match(await first.innerText(),/Latest completed record: Dec 28, 2026/);
+    assert.equal(await first.locator('time').getAttribute('datetime'),'2026-12-28T11:30:00');
+    assert.match(await second.innerText(),/No completed backup recorded/);
+    assert.match(await first.innerText(),/Restore readiness is not verified here/);
+    assert.match(await second.innerText(),/Restore readiness is not verified here/);
+    assert.match(await third.innerText(),/Completed backup recorded; date unavailable/);
+    assert.equal(await third.locator('time').count(),0);
+    assert.equal(await page.getByRole('group',{name:/Backup record for/}).count(),3);
+    const link=first.getByRole('link',{name:'Review backups'});
+    assert.equal(await link.getAttribute('href'),'/services/10#backups');
+    assert.equal(await second.getByRole('link',{name:'Review backups'}).getAttribute('href'),'/services/17#backups');
+    assert.equal(await third.getByRole('link',{name:'Review backups'}).getAttribute('href'),'/services/18#backups');
+    assert.ok((await link.boundingBox()).height>=44);
+    await fits(page);
+    await page.evaluate(()=>document.documentElement.style.setProperty('font-size','200%','important'));
+    await fits(page);
+    await page.goto(origin+'/dashboard?backup_dashboard_fixture=support');
+    assert.equal(await page.getByRole('group',{name:/Backup record for/}).count(),0);
+    await page.goto(origin+'/dashboard?backup_dashboard_fixture=owner');
+    await follow(page,first.getByRole('link',{name:'Review backups'}),origin+'/services/10#backups');
+    assert.ok(await page.locator('#backups').getByRole('heading',{name:'Backups',exact:true}).isVisible());
+});
 test('saved DNS values and priority fit a 320px screen without changing the copyable value',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#dns-records');

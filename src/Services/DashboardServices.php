@@ -58,6 +58,13 @@ final class DashboardServices
              FROM website_pages p JOIN websites w ON w.id = p.website_id JOIN services s ON s.id = w.service_id
              WHERE s.customer_id = :customer AND s.parent_service_id IS NULL ORDER BY p.is_homepage DESC, p.id'
         ) : [];
+        $backupRecords = $hosting ? $this->byService(
+            "SELECT b.service_id, MAX(b.completed_at) AS completed_at
+             FROM backups b JOIN services s ON s.id = b.service_id
+             WHERE s.customer_id = :customer AND s.parent_service_id IS NULL
+                AND s.service_type = 'website_hosting' AND b.status = 'completed'
+             GROUP BY b.service_id"
+        ) : [];
         $mailboxes = $email ? $this->byService(
             'SELECT m.service_id, m.status, m.service_hold, COUNT(*) AS amount
              FROM mailboxes m JOIN services s ON s.id = m.service_id
@@ -117,6 +124,11 @@ final class DashboardServices
             $addresses = $domains[$authority] ?? [];
             if ($service['service_type'] === 'website_hosting') {
                 $card['dashboard_domains'] = array_column($addresses, 'domain_name');
+                if ($parent === null) {
+                    // This is saved metadata, not a check of the stored file or restore capability.
+                    $card['dashboard_backup_recorded'] = isset($backupRecords[$id]);
+                    $card['dashboard_backup_completed_at'] = $backupRecords[$id][0]['completed_at'] ?? null;
+                }
             }
             $card['onboarding'] = $onboarding->serviceChecklist($card + [
                 'connection_workspace_available' => $canCheckConnection,
