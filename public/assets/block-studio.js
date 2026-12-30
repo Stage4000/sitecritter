@@ -2128,7 +2128,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=gallery-body-format-organize-review-palette-site-title-photo-copy-71'), loadBodyText(), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=inside-pages-1879-composed-20261230'), loadBodyText(), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

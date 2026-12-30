@@ -62,11 +62,13 @@ try {
     $router->post('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
     $router->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
     $router->get('/services/{id}/builder/sections/examples/{layout}', [App\Controllers\BuilderSectionsController::class, 'example']);
+    $router->post('/services/{id}/builder', [App\Controllers\BuilderController::class, 'reviewLinks']);
     $router->post('/services/{id}/builder/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
     $router->get('/services/{id}/builder/releases/preview', [App\Controllers\BuilderSectionsController::class, 'releasePreview']);
     $router->post('/services/{id}/builder/header', [App\Controllers\BuilderSectionsController::class, 'header']);
     $router->post('/services/{id}/builder/footer', [App\Controllers\BuilderSectionsController::class, 'footer']);
     $router->post('/services/{id}/builder/styles', [App\Controllers\BuilderSectionsController::class, 'styles']);
+    $router->post('/services/{id}/builder', [App\Controllers\BuilderController::class, 'reviewLinks']);
     $router->post('/services/{id}/builder/settings', [App\Controllers\BuilderController::class, 'updateSettings']);
     $router->post('/services/{id}/builder/find', [App\Controllers\BuilderSectionsController::class, 'findText']);
     $router->post('/services/{id}/builder/pages/{pageId}/history', [App\Controllers\BuilderSectionsController::class, 'history']);
