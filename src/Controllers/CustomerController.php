@@ -699,7 +699,11 @@ class CustomerController
         if (is_array($onboarding['next_step'] ?? null)) {
             $onboarding['next_step'] = $this->withHomepageChoices($onboarding['next_step']);
         }
+        $directSetupRecovery = !$this->app->auth()->inCustomerSupport() && \App\Services\PlatformSuperAdmin::isDirectSession();
         $response = $this->app->render('customer/service-detail', [
+            'directSetupRecovery' => $directSetupRecovery,
+            'publicSupportContact' => $directSetupRecovery
+                ? \App\Services\PublicSupportContact::fromConfiguration($this->app->config('public_support_email')) : null,
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
             'rawPaidPosition' => $rawPaidPosition,

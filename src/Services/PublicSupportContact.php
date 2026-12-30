@@ -15,7 +15,10 @@ final class PublicSupportContact
             || filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
             return null;
         }
-        [$local, $domain] = explode('@', $value, 2);
+        $separator = strpos($value, '@');
+        if ($separator === false) return null;
+        $local = substr($value, 0, $separator);
+        $domain = substr($value, $separator + 1);
 
         return ['address' => $value, 'href' => 'mailto:' . rawurlencode($local) . '@' . $domain];
     }

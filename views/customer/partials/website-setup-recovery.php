@@ -13,11 +13,19 @@
 <div class="site-setup-recovery">
     <div>
         <h2><?= e($setupTitle) ?></h2>
-        <p>Contact SiteCritter support about website service <strong>#<?= $setupServiceId ?></strong>. You don’t need to place another order.</p>
+        <p>Website service <strong>#<?= $setupServiceId ?></strong> needs support. You don’t need to place another order.</p>
         <div class="site-launch-links">
             <a class="btn btn-primary" href="#service-activity">View service activity</a>
             <a href="/services/<?= $setupServiceId ?>">Check status</a>
+            <?php if (isset($publicSupportContact)): ?>
+                <a href="<?= e($publicSupportContact['href']) ?>">Email SiteCritter support</a>
+            <?php endif; ?>
         </div>
+        <?php if (isset($publicSupportContact)): ?>
+            <p class="small mt-2 text-break">Support email: <?= e($publicSupportContact['address']) ?>. Share the message below only if you choose to contact support.</p>
+        <?php else: ?>
+            <p class="small mt-2">No public support email is listed here. Use your existing SiteCritter contact if you have one.</p>
+        <?php endif; ?>
     </div>
     <details class="site-setup-note" id="website-setup-note">
         <summary>Support message</summary>
