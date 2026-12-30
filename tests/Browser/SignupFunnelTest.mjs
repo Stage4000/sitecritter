@@ -82,6 +82,34 @@ const noOverflow=async page=>{
  const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,widths:[document.documentElement.scrollWidth,innerWidth],offenders:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width&&r.right>innerWidth+.01 || el.scrollWidth>el.clientWidth+1; }).map(el=>({tag:el.tagName,class:el.className,right:el.getBoundingClientRect().right})).slice(0,12)}));
  assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result));
 };
+test('registration limits valid submissions across signed-out sessions without blocking a different fixture network', async t => {
+ const {page,fixture,responses}=await environment(t,{width:320,javascript:false,pilot:'registration-admission'});
+ const form={_csrf:'synthetic-signup-csrf',company_name:'Synthetic Business',full_name:'Synthetic Owner',
+  email:'invalid-name@example.invalid',password:'SYNTHETIC-FUNNEL-PASSWORD'};
+ // Invalid input cannot consume the admission budget or create accounts.
+ const invalid=await fixture({method:'POST',path:'/register',form:{...form,full_name:'Owner <script>bad</script>'}});
+ assert.equal(invalid.state.users,1);assert.equal(invalid.state.customers,1);
+ for(const [index,email] of ['first@example.invalid','second@example.invalid'].entries()){
+  await fixture({control:'reset-registration-session'});
+  await page.goto(origin+'/register');await register(page,email);
+  await page.waitForURL(origin+'/catalog');
+  assert.equal(responses.at(-1).state.users,index+2);
+  assert.equal(responses.at(-1).state.customers,index+2);
+ }
+ await fixture({control:'reset-registration-session'});
+ await page.goto(origin+'/register');await register(page,'third@example.invalid');
+ await page.getByText(/Too many registration attempts/).waitFor();
+ assert.equal(responses.at(-1).state.users,3);
+ assert.equal(responses.at(-1).state.customers,3);
+ assert.equal(responses.at(-1).state.jobs,0);
+ assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'third@example.invalid');
+ assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');
+ await noOverflow(page);
+ await fixture({control:'reset-registration-session'});
+ const allowed=await fixture({method:'POST',path:'/register',peer:'second',form:{...form,email:'another@example.invalid'}});
+ assert.match(allowed.headers.Location,/^\/catalog/);
+ assert.equal(allowed.state.users,4);assert.equal(allowed.state.customers,4);assert.equal(allowed.session_retains_password,false);
+});
 registerPublicDesignCases({ environment, origin, register, noOverflow });
 registerDesignReviewCases({ test, environment, origin, register, noOverflow });
 registerPlanGuideCases({ environment, origin, register });

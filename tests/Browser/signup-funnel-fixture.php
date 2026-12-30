@@ -19,7 +19,8 @@ $pilotRuntime = new class implements App\Hosting\HostingRuntimeAdapter {
 $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
     'paths'=>['views'=>dirname(__DIR__,2).'/views','storage'=>$root],
     'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
-    'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20]],
+    'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20,
+        'register_admission_attempts'=>($argv[1] ?? '') === 'registration-admission' ? 2 : 12]],
     'stripe'=>['secret_key'=>'sk_live_123','webhook_secret'=>($argv[1] ?? '') === 'missing-webhook' ? '' : 'whsec_fixture_123'],
     'billing'=>['raw_hosting_pilot_sales_enabled'=>true,'raw_hosting_pilot_plan_id'=>28]], match ($argv[1] ?? '') {
         'no-runtime' => null,
@@ -108,6 +109,10 @@ try {
     while(($line=fgets(STDIN))!==false) {
         $input=json_decode($line,true,16,JSON_THROW_ON_ERROR);
         if(isset($input['control'])) {
+            if (($argv[1] ?? '') === 'registration-admission' && $input['control'] === 'reset-registration-session') {
+                $_SESSION=['_csrf_token'=>'synthetic-signup-csrf'];
+                echo json_encode(['controlled'=>true])."\n";continue;
+            }
             if($input['control']==='last-reset-token') {
                 foreach($resetJobs as $id)$resetService->deliver(['payload'=>['reset_id'=>$id]]);
                 $resetJobs=[];
@@ -143,7 +148,9 @@ try {
             echo json_encode(['controlled'=>true])."\n";continue;
         }
         $url=parse_url($input['path']);parse_str($url['query']??'',$query);$_SERVER['REQUEST_URI']=$input['path'];
-        $request=new App\Http\Request($input['method']??'GET',$url['path'],$query,$input['form']??[],'',['REMOTE_ADDR'=>'192.0.2.75']);
+        $peer = ($argv[1] ?? '') === 'registration-admission' && ($input['peer'] ?? '') === 'second'
+            ? '198.51.100.75' : '192.0.2.75';
+        $request=new App\Http\Request($input['method']??'GET',$url['path'],$query,$input['form']??[],'',['REMOTE_ADDR'=>$peer]);
         $response=$app->router()->dispatch($request,$app);
         $field=static fn($key)=>(new ReflectionProperty(App\Http\Response::class,$key))->getValue($response);
         $counts=[];foreach(['users','customers','services','invoices','jobs'] as $table)$counts[$table]=(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
