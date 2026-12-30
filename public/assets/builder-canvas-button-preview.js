@@ -1,5 +1,5 @@
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
-import {fitPreview} from './builder-canvas-preview.js?v=6';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-graph-73';
+import {fitPreview} from './builder-canvas-preview.js?v=photo-graph-73';
 import {verifyButtons} from './builder-canvas-button-targets.js?v=2';
 
 export function buttonPreview({panel, render, rows, changes, choose, shortcuts, ready, failed}) {

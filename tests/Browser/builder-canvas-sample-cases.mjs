@@ -802,8 +802,8 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
         const {page, writes} = await start(t);
         const report = await page.evaluate(async () => {
             const {sampleIndex, sampleChanges} = await import('/assets/builder-canvas-sample-text.js?v=1');
-            const {samplePreview} = await import('/assets/builder-canvas-sample-preview.js?v=1');
-            const {createRenderer} = await import('/assets/builder-canvas-preview.js?v=6');
+            const {samplePreview} = await import('/assets/builder-canvas-sample-preview.js?v=photo-graph-73');
+            const {createRenderer} = await import('/assets/builder-canvas-preview.js?v=photo-graph-73');
             const json = name => JSON.parse(document.querySelector(name).textContent);
             const designs = json('[data-starter-samples]');
             const catalog = json('[data-builder-authored-catalog]').map(({name, content}) =>

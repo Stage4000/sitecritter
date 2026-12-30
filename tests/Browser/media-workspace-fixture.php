@@ -25,6 +25,7 @@ if (PHP_SAPI === 'cli-server') {
     $app = WebsiteMediaFixture::open($root, $origin);
     $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
     array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'builder-photo-copy.js', 'media-batch-upload.js', 'builder-canvas-media-source.js', 'media-descriptions.css', 'media-descriptions-edit.js');
+    array_push($assets, 'media-page-start.css', 'media-photo-page.css', 'media-photo-page.js');
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
         header('Content-Type: image/webp');
         readfile(dirname(__DIR__, 2) . '/public' . $path);
@@ -422,6 +423,14 @@ try {
                 } finally {
                     file_put_contents($bindingMarker,'isolated-checked-project');
                 }
+                break;
+            case 'gallery-service-state':
+                $pdo->exec(match ($command['state'] ?? null) {
+                    'pending' => "UPDATE services SET status='pending' WHERE id=10",
+                    'held' => "UPDATE services SET status='active', parent_hold_service_id=11 WHERE id=10",
+                    'active' => "UPDATE services SET status='active', parent_hold_service_id=NULL WHERE id=10",
+                    default => throw new RuntimeException('Unknown fixture website state.'),
+                });
                 break;
             case 'gallery-checked':
                 if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {

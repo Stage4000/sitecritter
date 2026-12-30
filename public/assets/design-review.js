@@ -1,5 +1,5 @@
-import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=3';
-import {readLayout} from './design-layout-preview.js?v=4';
+import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
+import {readLayout} from './design-layout-preview.js?v=photo-graph-73';
 
 const find = selector => document.querySelector(selector);
 const review = find('[data-review]');

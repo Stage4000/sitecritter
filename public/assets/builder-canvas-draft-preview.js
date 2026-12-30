@@ -1,5 +1,5 @@
-import {fitPreview} from './builder-canvas-preview.js?v=6';
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
+import {fitPreview} from './builder-canvas-preview.js?v=photo-graph-73';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-graph-73';
 
 // Scope validation to the exact serialized stack. Selection, scrolling and
 // changing device widths are local and never start a second request.
