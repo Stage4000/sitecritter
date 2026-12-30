@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Services\BuilderBlockText;
 use App\Services\BuilderPageValidationException;
+use App\Services\BuilderSavedPrices;
 use App\Services\BuilderSavedText;
 use App\View\BuilderTextSearch;
 use Tests\Support\BuilderPublicationFixture;
@@ -11,6 +12,87 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 
 return [
+    'Price review returns only named fields from eligible blocks and resumes on its own saved revision' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $fixture->publish();
+            $selected = $fixture->publication->selectedDelivery(1, 10);
+            $db = $fixture->app->db()->pdo();
+            $cards = array_fill(0, 6, [
+                'heading' => 'Shared table', 'price' => 'Dinner €34', 'unit' => 'per guest',
+                'button' => ['label' => 'Private CTA', 'url' => '/private-path'],
+            ]);
+            $blocks = array_fill(0, 5, ['type' => 'pricing', 'plans' => $cards]);
+            $blocks[0]['plans'][0] = ['price' => '0', 'unit' => 'Free'];
+            $blocks[0]['plans'][1] = ['heading' => '🔆 Brunch'];
+            $blocks[0]['plans'][2] = ['heading' => 'Garden', 'price' => '🌷 50'];
+            array_unshift($blocks, ['type' => 'pricing', 'draft_only' => true, 'plans' => [['heading' => 'Hidden', 'price' => '9999']]]);
+            $fixture->app->builder()->saveDraft(1, 10, 1, [
+                'title' => 'Seasonal menu', 'slug' => '/', 'is_homepage' => 1, 'content_mode' => 'blocks',
+                'block_stack_json' => json_encode($blocks, JSON_THROW_ON_ERROR),
+            ], 1);
+            $pages = $db->query('SELECT * FROM website_pages ORDER BY id')->fetchAll();
+            $revision = $pages[0]['current_revision_id'];
+            $search = new BuilderSavedPrices($fixture->app);
+            $run = static fn (string $cursor): array => $search->prices(1, 1, 10, '1:1:10:20', $cursor);
+            $first = $run('');
+            test_assert_same([], $first['settings']);
+            $hits = $first['pages'][0]['hits'];
+            test_assert_same(24, count($hits));
+            test_assert_same(['name' => '', 'price' => '0', 'note' => 'Free'], $hits[0]['card']);
+            test_assert_same("#design-2-find-$revision-plans.1.heading-0-9", $hits[1]['target']);
+            test_assert_same("#design-2-find-$revision-plans.2.price-0-5", $hits[2]['target']);
+            test_assert_same(['name' => 'Shared table', 'price' => 'Dinner €34', 'note' => 'per guest'], $hits[3]['card']);
+            test_assert_same("prices:1:$revision:24", $first['next']);
+            $next = $run($first['next']);
+            test_assert_same('', $next['next']);
+            test_assert_same(6, count($next['pages'][0]['hits']));
+            test_assert_same("#design-6-find-$revision-plans.0.price-0-10", $next['pages'][0]['hits'][0]['target']);
+            test_assert_same(0, preg_match('/Private CTA|private-path|Hidden|9999/', json_encode([$first, $next], JSON_THROW_ON_ERROR)));
+            test_assert_same($pages, $db->query('SELECT * FROM website_pages ORDER BY id')->fetchAll());
+            test_assert_same($selected, $fixture->publication->selectedDelivery(1, 10));
+            foreach (['prices:', 'prices:1:0:3', "1:$revision:24"] as $invalid) {
+                test_assert_throws(static fn () => $run($invalid), BuilderPageValidationException::class);
+            }
+            test_assert_throws(static fn () => (new BuilderSavedText($fixture->app))->search(1, 1, 10, '1:1:10:20', 'table', cursor: $first['next']), BuilderPageValidationException::class);
+            $fixture->app->builder()->saveDraft(1, 10, 1, [
+                'title' => 'New menu', 'slug' => '/', 'is_homepage' => 1, 'hero_heading' => 'New menu',
+            ], 1);
+            test_assert_throws(static fn () => $run($first['next']), BuilderPageValidationException::class, 'changed');
+        } finally {
+            $fixture->cleanup();
+        }
+    },
+    'Price review never borrows a card across membership, tenant, revision or service boundaries' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $db = $fixture->app->db()->pdo();
+            $page = $db->prepare('INSERT INTO website_pages(id,website_id,title,slug,current_revision_id) VALUES(?,?,?,?,?)');
+            $write = $db->prepare('INSERT INTO website_page_revisions(id,page_id,content_json) VALUES(?,?,?)');
+            foreach (range(3, 24) as $id) {
+                $page->execute([$id, $id === 4 ? 21 : 20, 'Menu ' . $id, '/menu-' . $id, 100 + $id]);
+                $content = ['version' => 2, 'theme' => [], 'sections' => [['type' => 'pricing', 'plans' => [
+                    ['heading' => 'Menu ' . $id, 'price' => '$' . $id],
+                ]]]];
+                if ($id === 3) $content['page_access'] = ['mode' => 'members'];
+                if ($id === 6) $content['sections'][0]['plans'][0]['price'] = ['unsafe'];
+                if ($id >= 7 && $id < 24) $content['sections'][0]['draft_only'] = true;
+                $write->execute([100 + $id, $id === 5 ? 4 : $id, json_encode($content, JSON_THROW_ON_ERROR)]);
+            }
+            $search = new BuilderSavedPrices($fixture->app);
+            $run = static fn (string $cursor): array => $search->prices(1, 1, 10, '1:1:10:20', $cursor);
+            $first = $run('');
+            test_assert_same([], $first['pages']);
+            test_assert_same(3, $first['skipped']);
+            test_assert_same('prices:22:0:0', $first['next']);
+            test_assert_same([24], array_column($run($first['next'])['pages'], 'id'));
+            test_assert_throws(static fn () => $search->prices(1, 1, 10, '1:1:10:21'), DomainException::class);
+            $db->exec("UPDATE services SET status='suspended' WHERE id=10");
+            test_assert_throws(static fn () => $run($first['next']), DomainException::class);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'Website text returns first literal matches in typed copy with exact DOM offsets and no writes' => static function (): void {
         $fixture = new BuilderPublicationFixture();
         try {

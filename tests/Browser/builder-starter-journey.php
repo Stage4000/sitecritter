@@ -122,6 +122,7 @@ try {
     $base = '/services/{id}/builder';
     $router->get($base, [BuilderController::class, 'index']);
     $router->get($base . '/pages/create', [BuilderController::class, 'createPage']);
+    $router->post($base . '/find', [App\Controllers\BuilderSectionsController::class, 'findText']);
     $router->post($base . '/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
     $router->post($base . '/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
     $router->post($base . '/pages', [BuilderController::class, 'storePage']);

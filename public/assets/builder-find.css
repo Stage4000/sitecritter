@@ -302,3 +302,66 @@
     .builder-words > header { padding: .65rem; }
     .builder-words h1 { font-size: 1.15rem; }
 }
+
+/* Compare authored prices without relying on the amount or currency as a search term. */
+.builder-price-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem 1.25rem; margin-top: 1rem; }
+.builder-price-tools :is(a, button.btn) { display: inline-flex; align-items: center; min-height: 44px; white-space: normal; }
+.builder-words > .builder-price-head {
+    background-image: linear-gradient(115deg, var(--dash-next), transparent 65%);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+.builder-price-head .builder-words-help { max-width: 62ch; }
+.builder-price-head h1 { margin-bottom: .55rem; }
+.builder-price-tools button { gap: .5rem; justify-content: center; }
+.builder-price-jump {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .94rem;
+    font-weight: 650;
+    margin-bottom: .5rem;
+    min-height: 44px;
+    color: var(--dash-action);
+    text-underline-offset: .2em;
+}
+#first-incomplete-price { scroll-margin-block-start: 7rem; }
+#first-incomplete-price:target { background: var(--dash-next); }
+.builder-price-pair {
+    display: grid;
+    align-items: baseline;
+    gap: .35rem 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    font-size: 1.04rem;
+}
+.builder-price-pair > span {
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+}
+.builder-price-pair small { font-weight: 440; }
+.builder-price-pair .builder-price-incomplete {
+    grid-column: 1/-1;
+    color: var(--dash-ink);
+    padding-inline-start: .6rem;
+    border-inline-start: .2rem solid var(--dash-action);
+}
+@container (min-width: 38rem) {
+    .builder-price-head { grid-template-columns: minmax(0, 1fr) auto; gap: 0 1.75rem; }
+    .builder-price-head > :is(h1, p) { grid-column: 1; }
+    .builder-price-head .builder-price-tools {
+        grid-row: 1/4;
+        grid-column: 2;
+        align-self: center;
+        flex-direction: column;
+    }
+    .builder-price-pair { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .builder-price-pair > span { text-align: end; }
+}
+@container (max-width: 37.99rem) {
+    .builder-price-position { display: flex; gap: .5em; flex-wrap: wrap; align-items: center; }
+    .builder-price-position > span { border-inline-start: 1px solid var(--dash-edge); padding-inline-start: .5em; }
+}
+@container (max-width: 17rem) {
+    .builder-words article li a:has(.builder-price-pair) { grid-template-columns: minmax(0, 1fr); }
+    .builder-words article li a:has(.builder-price-pair) .builder-word-edit { grid-column: 1; grid-row: auto; }
+}
