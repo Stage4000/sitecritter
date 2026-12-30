@@ -127,7 +127,9 @@ final class DashboardServices
                 if ($parent === null) {
                     // This is saved metadata, not a check of the stored file or restore capability.
                     $card['dashboard_backup_recorded'] = isset($backupRecords[$id]);
-                    $card['dashboard_backup_completed_at'] = $backupRecords[$id][0]['completed_at'] ?? null;
+                    $card['dashboard_backup_completed_at'] = is_string($backupRecords[$id][0]['completed_at'] ?? null)
+                        ? $backupRecords[$id][0]['completed_at']
+                        : null;
                 }
             }
             $card['onboarding'] = $onboarding->serviceChecklist($card + [
