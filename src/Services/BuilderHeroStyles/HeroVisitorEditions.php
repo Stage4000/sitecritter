@@ -105,6 +105,9 @@ final class HeroVisitorEditions
 .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) .button{min-block-size:3rem;border-radius:.25rem;white-space:normal;overflow-wrap:anywhere}
 .hero[data-layout="hero-table-medallion-masthead"]>.shell.row>.hero-image{position:relative;width:100%;max-width:35rem;justify-self:center;padding:clamp(.45rem,1.1cqi,.9rem);border:1px solid var(--edition-rule);background:none;border-radius:50% 50% .25rem .25rem / 36% 36% .25rem .25rem}
 .hero[data-layout="hero-table-medallion-masthead"] .hero-image>img{border-radius:50% 50% .125rem .125rem / 35% 35% .125rem .125rem;aspect-ratio:5/4;object-fit:cover}
+@container visitor-edition (max-width:22em){
+ .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) :is(h1,h2){font-size:clamp(1.15rem,10cqi,2.5rem);max-width:none;line-height:1.08;letter-spacing:-.04em;overflow-wrap:normal;word-break:normal;hyphens:manual}
+}
 @container visitor-edition (min-width:58em){
  .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image)>.shell.row{border:0;padding-block:0;column-gap:clamp(.75rem,2cqi,1.5rem);grid-template-rows:1fr auto auto 1fr}
  .hero[data-layout="hero-table-medallion-masthead"]>.shell.row>.hero-image{grid-column:7/-1;grid-row:1/5;justify-self:end}
