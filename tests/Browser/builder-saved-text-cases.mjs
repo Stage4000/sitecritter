@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerSavedPhotoCases} from './builder-saved-photo-cases.mjs';
 
 export function registerSavedTextCases({test, fixture, mount, origin, base, publicOrigin}) {
     const home = base + '/pages/1';
@@ -69,6 +70,8 @@ export function registerSavedTextCases({test, fixture, mount, origin, base, publ
         assert.ok(await tab.evaluate(() => window.opener === null));
         return tab;
     }
+
+    registerSavedPhotoCases({test, start, newTab, seed, ready, stack, origin, publicOrigin, route, home, base});
 
     test('Saved website text and design shortcuts reopen real site editors without saving a page', async t => {
         const {page, call, saved} = await start(t, {width: 390});

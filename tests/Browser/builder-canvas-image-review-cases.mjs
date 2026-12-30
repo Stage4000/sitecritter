@@ -624,6 +624,16 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
                 )].filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
                     .map(el => [el.className || el.tagName, el.clientWidth, el.scrollWidth]));
                 assert.deepEqual(overflow, [], width + 'px at ' + size + '%');
+                if (dialog === match) {
+                    const slots = match.locator('select[data-match-slot]');
+                    assert.equal(await slots.count(), 2);
+                    assert.ok(await slots.evaluateAll(controls => controls.every(select => {
+                        const field = select.getBoundingClientRect();
+                        const row = select.closest('.photo-pair').getBoundingClientRect();
+                        return field.width >= 44 && field.height >= 44
+                            && field.left >= row.left && field.right <= row.right;
+                    })), 'Both destinations must fit their own rows at ' + width + 'px and ' + size + '%');
+                }
             }
         };
         await items.first().tap();
