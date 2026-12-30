@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
 
 export function registerCanvasContactCases({test, fixture, mount, origin, publicOrigin, base}) {
-    async function setup(t, width = 1440, blank = false) {
+    async function setup(t, width = 1440, blank = false, viaPicker = false) {
         const call = fixture(t);
         const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 600});
         const page = await context.newPage();
@@ -23,7 +25,12 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
         const writes = () => requests.filter(r => r.method === 'POST' && r.path !== base + '/canvas');
         if (!blank) {
             await ready();
-            await section.locator('.contact-emblem').click();
+            if (viaPicker) {
+                const value = await section.getAttribute('data-canvas-block');
+                await dialog.getByRole('combobox', {name:'Selected block'}).selectOption(value);
+            } else {
+                await section.locator('.contact-emblem').click();
+            }
         }
         return {page, call, dialog, panel, section, ready, field, stack, writes};
     }
@@ -54,6 +61,131 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
             assert.equal(await section.locator('form').count(), 0);
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             assert.deepEqual(writes(), []);
+        });
+    }
+
+
+    for (const width of [320, 1440]) {
+        test('Contact tools open the correct alert preferences without losing a draft at ' + width, async t => {
+            const {page, panel, field, stack, writes} = await setup(t, width, false, true);
+            const label = field('submit');
+            await label.fill('Ask about availability');
+            const before = await stack();
+            const link = panel.getByRole('link', {name:'Review email alerts in a new tab', exact:true});
+            await link.focus();
+            assert.ok(await link.evaluate(el => document.activeElement === el && el.getBoundingClientRect().height >= 44));
+            assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            const dir = process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS;
+            if (dir) {
+                mkdirSync(dir, {recursive:true});
+                await page.screenshot({path:resolve(dir, 'contact-tools-' + width + '.png')});
+            }
+            const [settings] = await Promise.all([page.context().waitForEvent('page'), link.press('Enter')]);
+            await settings.waitForURL(origin + '/services/10/forms/email-settings');
+            await settings.getByRole('heading', {name:'Email alerts', exact:true}).waitFor();
+            assert.ok(await settings.locator('[data-sending-inactive]').isVisible());
+            assert.ok(await settings.evaluate(() => !window.opener && !document.referrer));
+            await settings.close();
+            assert.equal(await label.inputValue(), 'Ask about availability');
+            assert.deepEqual(await stack(), before);
+            assert.deepEqual(writes(), []);
+        });
+    }
+
+    test('Contact rehearsal holds incomplete addresses before previewing a single inbox message', async t => {
+        const {page, dialog, panel, stack, writes} = await setup(t, 390, false, true);
+        const before = await stack();
+        await panel.locator('[data-contact-try]').press('Enter');
+        const trial = dialog.locator('.contact-test[open]');
+        await trial.getByRole('button', {name:'Use sample', exact:true}).press('Enter');
+        const frame = trial.frameLocator('iframe[title="Try the visitor form"]');
+        const email = frame.getByRole('textbox', {name:'Email', exact:true});
+        const outside = trial.getByRole('button', {name:'Preview result', exact:true});
+        const action = await outside.isVisible() ? outside : frame.locator('button:enabled');
+        const send = () => action.press('Enter');
+        const requests = [];
+        page.on('request', request => requests.push(request.method()));
+        for (const address of ['visitor@singlelabel', 'visitor..team@example.test', 'x'.repeat(65) + '@example.test']) {
+            await email.fill(address);
+            await send();
+            assert.ok(await email.evaluate(el => el.matches(':focus') && el.validity.patternMismatch));
+            assert.equal(await trial.locator('[data-test-results]').isVisible(), false);
+            assert.match(await trial.getByRole('status').innerText(), /valid sample email address/);
+        }
+        const allowed = "o'connor+team@mail.example.test";
+        await email.fill(allowed);
+        await send();
+        await trial.getByRole('button', {name:'Inbox preview'}).press('Enter');
+        assert.ok((await trial.locator('[data-contact-details]').innerText()).includes(allowed));
+        await page.keyboard.press('Escape');
+        await trial.waitFor({state:'detached'});
+        assert.deepEqual(requests, []);
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+    });
+
+    for (const width of [320, 1440]) {
+        test('Contact rehearsal works from Block settings without preview clicks at ' + width, async t => {
+            const {page, dialog, panel, stack, writes} = await setup(t, width, false, true);
+            // Keep the real sandbox. Exercise the outside action even in engines
+            // that normally deliver events to the parent listener.
+            await page.evaluate(() => {
+                document.addEventListener('load', ({target}) => {
+                    if (target.matches?.('iframe[title="Try the visitor form"]')) {
+                        target.contentDocument.addEventListener('canvas-probe', e => e.stopImmediatePropagation(), true);
+                    }
+                }, true);
+            });
+            const before = await stack();
+            const open = panel.locator('[data-contact-try]');
+            await open.press('Enter');
+            const trial = dialog.locator('.contact-test[open]');
+            const button = name => trial.getByRole('button', {name, exact:true});
+            const run = button('Preview result');
+            await run.waitFor();
+            const frame = trial.frameLocator('iframe[title="Try the visitor form"]');
+            assert.equal(await trial.locator('iframe').first().getAttribute('sandbox'), 'allow-same-origin');
+            assert.equal(await frame.locator('script,form,[type=hidden],a[href],button:enabled').count(), 0);
+            const requests = [];
+            page.on('request', req => requests.push(req.method()));
+            await button('Start blank').press('Enter');
+            await run.press('Enter');
+            assert.match(await trial.getByRole('status').innerText(), /sample name/);
+            assert.ok(await frame.locator('[name=name]').evaluate(el => el.matches(':focus')));
+            await button('Use sample').press('Enter');
+            const text = 'A private question about <b>the room</b>.';
+            await frame.locator('textarea').fill(text);
+            for (const size of ['200%', '100%']) {
+                await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+                assert.ok(await trial.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+                assert.ok(await run.evaluate(el => el.getBoundingClientRect().height >= 44 && el.scrollWidth <= el.clientWidth + 1));
+            }
+            const dir = process.env.BUILDER_AUTHORING_RELEASE_SCREENSHOTS;
+            if (dir) {
+                mkdirSync(dir, {recursive:true});
+                await run.scrollIntoViewIfNeeded();
+                await page.screenshot({path:resolve(dir, 'rehearsal-' + width + '.png')});
+            }
+            await run.press('Enter');
+            await button('Inbox preview').press('Enter');
+            assert.ok(await run.isHidden());
+            assert.equal(await trial.locator('[data-message-copy]').innerText(), text);
+            assert.equal(await trial.locator('[data-message-copy] b').count(), 0);
+            await button('Back to form').press('Enter');
+            assert.ok(await run.evaluate(el => el.matches(':focus')));
+            assert.equal(await frame.locator('textarea').inputValue(), text);
+            assert.equal(await trial.locator('[data-message-copy]').textContent(), '');
+            await run.click();
+            await button('Confirmation').press('Enter');
+            const receipt = trial.frameLocator('iframe[title="Sample visitor confirmation"]');
+            await receipt.locator('.site-note').waitFor();
+            assert.equal(await receipt.locator('script,form,#return-button:enabled').count(), 0);
+            await page.keyboard.press('Escape');
+            await trial.waitFor({state:'detached'});
+            assert.ok(await open.evaluate(el => el.matches(':focus')));
+            assert.deepEqual(await stack(), before);
+            assert.deepEqual(writes(), []);
+            assert.deepEqual(requests, []);
         });
     }
 
@@ -501,7 +633,7 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
         await preview.waitFor({state: 'detached'});
         assert.ok(await open.evaluate(el => el === document.activeElement));
         assert.deepEqual(writes(), []);
-        assert.equal(await panel.locator('.contact-delivery a').getAttribute('href'), '/services/10/forms');
+        assert.equal(await panel.getByRole('link', {name:'Open inbox in a new tab', exact:true}).getAttribute('href'), '/services/10/forms');
         await dialog.locator('[data-canvas-save]').click();
         await page.waitForURL(/pages\/\d+#design/);
         await ready();

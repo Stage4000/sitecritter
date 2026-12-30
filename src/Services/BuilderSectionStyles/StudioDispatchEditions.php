@@ -110,6 +110,32 @@ final class StudioDispatchEditions
  [data-builder-block][data-layout="section-content-direction-brief-corner-plate"]>.shell:has(>.hero-image){display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(1rem,3cqi,2.5rem);align-items:end}
  [data-builder-block][data-layout="section-content-direction-brief-corner-plate"]>.shell:has(>.hero-image)>.hero-image{grid-column:2;align-self:end;border-inline-start:1px solid var(--sd-line);padding-inline-start:1rem}
 }
+/* Brief with the supporting image on the closing baseline. */
+[data-builder-block][data-layout="section-content-direction-brief-corner-plate"]:not([data-tone="dark"]):not([data-tone="tint"]){--sd-bg:#fff;--sd-panel:#fff;--sd-line:#c6cede;--sd-ink:#19273e}
+[data-builder-block][data-layout="section-content-direction-brief-corner-plate"] .builder-block-copy{border:0;gap:1.25rem;padding:min(3cqi,1.25rem) 0}
+[data-builder-block][data-layout="section-content-direction-brief-corner-plate"] .builder-block-copy::before{content:"";display:block;width:3rem;height:.4rem;background:var(--accent)}
+[data-builder-block][data-layout="section-content-direction-brief-corner-plate"] h2{font-size:var(--sc-text-heading-size,clamp(1.6rem,4.8cqi,3.5rem));line-height:1.09;letter-spacing:-.04em;max-width:16ch;text-wrap:balance}
+[data-builder-block][data-layout="section-content-direction-brief-corner-plate"] .builder-block-copy>.content-copy{line-height:1.72;max-width:52ch}
+[data-builder-block][data-layout="section-content-direction-brief-corner-plate"] .hero-image img{max-width:100%;max-height:none;height:auto;border-radius:0;box-shadow:none}
+@container studio-dispatch (min-width:46em){
+ [data-builder-block][data-layout="section-content-direction-brief-corner-plate"]>.shell:has(>.hero-image){grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}
+ [data-builder-block][data-layout="section-content-direction-brief-corner-plate"]>.shell:has(>.hero-image)>.hero-image{padding-inline-start:clamp(1.2rem,3cqi,2.4rem);margin:0}
+ [data-builder-block][data-layout="section-content-direction-brief-corner-plate"] .builder-block-copy:has(>.hero-image)::before{grid-column:1/-1}
+ [data-builder-block][data-layout="section-content-direction-brief-corner-plate"] .builder-block-copy:has(>.hero-image)>h2{grid-row:2}
+ [data-builder-block][data-layout="section-content-direction-brief-corner-plate"] .builder-block-copy:has(>.hero-image)>:is(.hero-image,.content-copy){grid-row:3}
+}
+/* Four editable prompts share the same margin, from scope to outcome. */
+[data-builder-block][data-layout="section-features-first-meeting-margin-notes"][data-tone="tint"]{--sd-bg:#edf2fa;--sd-panel:#fff;--sd-line:#a6b5cf;--sd-ink:#15273f;--sd-tint:#f8faff}
+[data-builder-block][data-layout="section-features-first-meeting-margin-notes"] h2{font-size:var(--sc-text-heading-size,clamp(1.52rem,4.5cqi,3.3rem));line-height:1.12;letter-spacing:-.04em;text-wrap:balance}
+[data-builder-block][data-layout="section-features-first-meeting-margin-notes"] .feature-list.row{border:0;border-inline-start:.28rem solid var(--accent);counter-reset:question}
+[data-builder-block][data-layout="section-features-first-meeting-margin-notes"] .feature-list>li{position:relative;line-height:1.6;counter-increment:question}
+[data-builder-block][data-layout="section-features-first-meeting-margin-notes"] .feature-list>li:last-child{border-block-end:0}
+[data-builder-block][data-layout="section-features-first-meeting-margin-notes"] .feature-list>li::before{content:counter(question,decimal-leading-zero);content:counter(question,decimal-leading-zero) / "";display:block;font-size:.91em;font-weight:750;letter-spacing:.08em;line-height:1.5;margin-bottom:.65rem}
+@container studio-dispatch (min-width:55em){
+ [data-builder-block][data-layout="section-features-first-meeting-margin-notes"]>.shell:has(>h2){display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start;gap:3rem}
+ [data-builder-block][data-layout="section-features-first-meeting-margin-notes"] .feature-list>li:first-child,[data-builder-block][data-layout="section-features-first-meeting-margin-notes"] .feature-list>li:last-child{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1.2rem;align-items:baseline;font-size:1.08rem}
+ [data-builder-block][data-layout="section-features-first-meeting-margin-notes"] .feature-list>li::before{font-size:.8rem;margin-bottom:.55rem}
+}
 CSS;
     }
 }

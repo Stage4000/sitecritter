@@ -7,6 +7,58 @@ use App\Services\FormsDeliveryService;
 use App\Services\FormsDeliveryTransport;
 
 return [
+    'Owner settings distinguish a configured sender, a hosting hold and local recording without changing job eligibility' => static function (): void {
+        foreach (['configured', 'hold', 'log'] as $mode) {
+            [$fixture, $app, $pdo, $request] = forms_delivery_fixture(recordOnly: $mode === 'log');
+            try {
+                $delivery = $app->formDelivery();
+                test_assert_same(true, $delivery->platformEnabled());
+                test_assert_same('off', FormsDeliveryService::inboxAlertStatus($delivery->settingsForCustomer(1, 10)));
+                if ($mode === 'hold') {
+                    $pdo->exec("UPDATE services SET parent_hold_service_id=7 WHERE id=10");
+                }
+                $canSend = $mode === 'configured';
+                $receipt = $delivery->saveSettings(1, 10, 'sample@example.test', true, 0);
+                test_assert_same($canSend, $receipt['sending_active']);
+                $settings = $delivery->settingsForCustomer(1, 10);
+                test_assert_same($canSend, App\Services\FormsSettingsSnapshot::forSettings($settings, 1)['sending_active']);
+                test_assert_same($canSend ? 'requested' : 'paused', FormsDeliveryService::inboxAlertStatus($settings));
+                $app->forms()->submit(20, $fixture->contactPageId, $request);
+                test_assert_same($mode === 'hold' ? 'held' : 'queued', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+                test_assert_same($mode === 'hold' ? 0 : 1, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+                if ($mode === 'hold') {
+                    $pdo->exec('UPDATE services SET parent_hold_service_id=NULL WHERE id=10');
+                    test_assert_same('requested', FormsDeliveryService::inboxAlertStatus($delivery->settingsForCustomer(1, 10)));
+                    test_assert_same('held', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+                }
+                $pdo->exec("UPDATE form_delivery_settings SET recipient='incomplete' WHERE website_id=20");
+                test_assert_same('address', FormsDeliveryService::inboxAlertStatus($delivery->settingsForCustomer(1, 10)));
+                test_assert_throws(static fn() => $delivery->settingsForCustomer(2, 10), DomainException::class);
+            } finally {
+                $fixture->cleanup();
+            }
+        }
+    },
+
+    'A local recorder cannot consume an owner retry after a hold clears' => static function (): void {
+        [$fixture, $app, $pdo, $request] = forms_delivery_fixture(recordOnly: true);
+        try {
+            $delivery = $app->formDelivery();
+            $delivery->saveSettings(1, 10, 'sample@example.test', true, 0);
+            $pdo->exec("UPDATE services SET suspension_reason='fixture hold' WHERE id=10");
+            $app->forms()->submit(20, $fixture->contactPageId, $request);
+            $pdo->exec('UPDATE services SET suspension_reason=NULL WHERE id=10');
+            $message = $app->forms()->workspace(1, 10, submissionId: 1)['message'];
+            test_assert_same(false, $message['email_can_retry']);
+            test_assert_throws(static fn() => $delivery->retryForCustomer(1, 10, 1, 1), DomainException::class);
+            test_assert_same('held', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='form.email_retry_requested'")->fetchColumn());
+        } finally {
+            $fixture->cleanup();
+        }
+    },
+
     'An exact queued or newly saved Forms alert stays unsent during a hosting hold and only retries deliberately after resume' => static function (): void {
         [$fixture,$app,$pdo,$request]=forms_delivery_fixture();
         try {

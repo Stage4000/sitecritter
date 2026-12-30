@@ -102,7 +102,7 @@ final class BuilderPageDesigns
                 'art' => 'illustration',
                 'label' => 'Creative classes',
                 'title' => 'The colour lab',
-                'description' => 'A hands-on design class with a schedule, materials and registration.',
+                'description' => 'A hands-on design class with a schedule, materials and a place request.',
                 'accent' => '#753891',
             ],
             'office-hours' => [
@@ -746,7 +746,7 @@ final class BuilderPageDesigns
                 'style' => ['layout' => 'hero-setting-title-plaque'],
                 'heading' => 'The room is yours.',
                 'subheading' => 'Private dinners in the garden room',
-                'body' => 'Bring the people you never see enough of. We’ll set one long table by the windows and bring the kitchen to you, dish by dish.',
+                'body' => 'Bring the people you never see enough of. Pass warm plates down the table as the last light comes through the windows.',
                 'image_url' => '/assets/builder-demos/table-hero.webp',
                 'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/table-hero.webp'),
                 'button' => ['label' => 'Ask about a date', 'url' => '#contact'],
@@ -765,7 +765,7 @@ final class BuilderPageDesigns
                 'type' => 'content',
                 'style' => ['layout' => 'section-content-menu-field-notes'],
                 'heading' => 'A late summer menu',
-                'body' => "Start with grilled peaches, torn basil and fresh curd. Pass around platters of roast carrots with tahini, blistered tomatoes and warm flatbread.\n\nStay for a slice of plum tart with a spoonful of brown sugar cream. The menu changes with the market.",
+                'body' => "Grilled peaches, torn basil and fresh curd to start.\n\nRoast carrots with tahini, blistered tomatoes and warm flatbread to share.\n\nPlum tart with brown sugar cream to finish. Dishes change with the market.",
                 'image_url' => '/assets/builder-demos/table-detail.webp',
                 'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/table-detail.webp'),
             ],
@@ -779,9 +779,9 @@ final class BuilderPageDesigns
                     ['question' => 'Can we change the menu?', 'answer' => 'Tell us what the group needs before booking. The chef will get in touch to discuss the options.'],
                 ],
             ],
-            self::contact('section-form-contact-ticket', 'Save a seat for everyone',
+            self::contact('section-form-contact-ticket', 'Ask about an evening',
                 'Share the occasion, your preferred evening and a rough head count.',
-                'Ask about the room', 'Thank you. We’ll check the diary and send the available times.',
+                'Ask about the room', 'We received your request. Please wait for written confirmation before sending invitations.',
                 'What are you planning?', 'Include a date and a rough head count.'),
         ];
     }
@@ -857,11 +857,11 @@ final class BuilderPageDesigns
                 'body' => 'Choose a thread, a tile or the edge of a favourite print. Build a palette around it and leave with a sample board for one room.',
                 'image_url' => '/assets/builder-demos/studio-detail.webp',
                 'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/studio-detail.webp'),
-                'button' => ['label' => 'Join the next class', 'url' => '#contact'],
+                'button' => ['label' => 'Ask about a class date', 'url' => '#contact'],
             ],
             [
                 'type' => 'facts',
-                'style' => ['layout' => 'section-facts-workshop-evening-clockboard', 'tone' => 'tint'],
+                'style' => ['layout' => 'section-facts-bookshop-event-seat-info-gutter', 'tone' => 'tint'],
                 'heading' => 'One morning in the studio',
                 'facts' => [
                     ['value' => '10 am – 1 pm', 'label' => 'First Saturday of the month'],
@@ -871,7 +871,7 @@ final class BuilderPageDesigns
             ],
             [
                 'type' => 'process',
-                'style' => ['layout' => 'section-process-lighting-showroom-compare-at-equal-steps'],
+                'style' => ['layout' => 'section-process-course-first-day-readiness-line'],
                 'heading' => 'How the morning unfolds',
                 'steps' => [
                     ['heading' => 'Start with one object', 'body' => 'Pick two colours from something you already love. Give one the biggest surface and keep the other for small touches.'],
@@ -888,8 +888,15 @@ final class BuilderPageDesigns
                 'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/studio-hero.webp'),
             ],
             self::contact('section-form-workshop-access-request-mat', 'Pull up a chair',
-                'Which Saturday works for you? Tell us how many places you need and what you’d like to try.',
-                'Ask for a place', 'Thank you. We’ll send available dates and a short materials list.'),
+                'Tell us which Saturday you have in mind and how many places you need.',
+                'Request a place', 'We received your request. Please wait for confirmation before making travel plans.',
+                'Your preferred Saturday and group size', 'For example, the first Saturday in April for two people.') + [
+                    'choice' => [
+                        'label' => 'What would you like to work with?',
+                        'options' => ['A photo of my room', 'A fabric or paint sample', 'Materials from the studio'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 

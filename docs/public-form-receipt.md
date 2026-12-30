@@ -123,3 +123,48 @@ fixture with email delivery disabled.
   live page still shows the previous published form.
 
 Human usability testing, live hosting and email delivery remain open.
+
+## When a visitor reaches the message limit
+
+On published forms with the message counter and retry script, the final 250
+characters count down as the visitor types. The message limit stays native to
+the browser. It measures text in UTF-16 units, so some symbols use two spaces.
+
+A paste that would not fit leaves the message and its current selection intact.
+Paste a shorter passage or select more text to replace. Only the plain text
+from the paste event is measured, with line endings counted as the textarea
+will store them. Nothing is copied to storage or sent for this check.
+
+When the browser does not supply paste data, reaching the limit still shows
+a reminder to check the end. With scripting off, the original length label
+and native control remain. The website still validates every submission.
+
+## Correcting a message
+
+The published email field catches common mistakes such as a missing domain
+suffix, consecutive dots or a local part longer than 64 characters. It works
+with native browser validation even when JavaScript is unavailable. The
+server still decides whether to accept an address.
+
+When required details are missing, the correction page names the missing
+fields without repeating the visitor's input. Back may restore the form.
+With the visitor script, if the browser restores this attempt and leaves a
+required name or message filled with spaces, the field gets focus and a
+short explanation. The visitor chooses when to submit the correction.
+
+In Builder, **Try form** uses the same address rules with sample data.
+If the preview cannot receive edits, choose **Preview result** in the
+dialog to follow the sample through to the confirmation. This rehearsal
+does not save a message, change the draft or test email delivery.
+
+## Checking email alerts
+
+While editing a form, a direct owner can open email alerts in a separate
+tab without leaving the draft. The inbox shows that website's saved alert
+preference and whether sending is paused. A request for email is never proof
+of delivery. Check the message details for the outcome of a specific alert.
+
+A hosting hold or a missing sender can pause email even after the preference
+is saved. A local recorder cannot send email either. It can still record new
+fixture alerts, but it cannot consume the customer's retry of a held message.
+Changing alert preferences never sends an automatic reply to the visitor.
