@@ -19,14 +19,14 @@ export function orderGuard({form, payload, saving}, name) {
     };
 }
 
-export function orderPhoto(viewport, label, photo) {
+export function orderPhoto(viewport, label, photo, scaleFactor = 1) {
     // Draw only an image already rendered in this sandbox. Never
     // resolve a URL from block data or make another image request.
     const thumbnail = () => {
         if (photo.ownerDocument !== viewport.querySelector('iframe')?.contentDocument || !photo.naturalWidth) return;
         const canvas = document.createElement('canvas');
-        canvas.width = 112;
-        canvas.height = 80;
+        canvas.width = 112 * scaleFactor;
+        canvas.height = 80 * scaleFactor;
         canvas.setAttribute('aria-hidden', 'true');
         const scale = Math.max(canvas.width / photo.naturalWidth, canvas.height / photo.naturalHeight);
         const w = photo.naturalWidth * scale, h = photo.naturalHeight * scale;

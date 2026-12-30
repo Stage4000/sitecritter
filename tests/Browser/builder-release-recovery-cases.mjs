@@ -2,6 +2,177 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 export function registerReleaseRecoveryCases({test, fixture, mount, save, origin, base, publicOrigin, root}) {
+    test('Release page choices repair a saved button in the visual editor before a different page is published', async t => {
+        const call = fixture(t);
+        const {context, unexpected} = await mount(t, call, {width: 1440, js: true, dark: false});
+        const errors = [];
+        context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+        const state = await call({path: base});
+        const home = state.pages.find(row => row.slug === '/');
+        const create = async (path, title, slug, blocks, extra = {}) => {
+            const result = await call({method: 'POST', path, form: {
+                _csrf: 'authoring-release-token', title, slug, content_mode: 'blocks',
+                block_stack_json: JSON.stringify(blocks), ...extra,
+            }});
+            assert.equal(result.status, 302);
+        };
+        await create(base + '/pages', 'Visit the studio', '/visit', [
+            {type: 'content', heading: 'Getting here', body: 'The entrance faces the courtyard.'},
+        ]);
+        await create(base + '/pages/' + home.id, 'Portrait studio', '/', [
+            {type: 'content', heading: 'Notes', body: 'Private draft notes.', draft_only: true},
+            {type: 'cta', heading: 'The studio', body: 'Meet us at the studio.',
+                button: {label: 'Plan a visit', url: '/contact'}},
+        ], {is_homepage: '1', access_revision: String(home.current_revision_id)});
+
+        const review = await context.newPage();
+        review.setDefaultTimeout(10000);
+        await review.goto(origin + base);
+        await review.getByRole('link', {name: 'Choose pages', exact: true}).press('Enter');
+        const omit = review.getByLabel('Leave out Contact (/contact)', {exact: true});
+        await omit.waitFor();
+        await omit.press('Space');
+        assert.ok(await omit.isChecked());
+        // A deferred script may clear the entry fragment while the owner
+        // checks Contact. That history change has no HTTP response.
+        await review.waitForLoadState('load');
+        assert.ok(await omit.isChecked());
+        const submit = async (name, action) => {
+            const [response] = await Promise.all([
+                review.waitForResponse(r => r.request().method() === 'POST' && r.request().isNavigationRequest()
+                    && r.frame() === review.mainFrame() && r.url() === origin + base + '/releases'),
+                review.waitForEvent('load'),
+                review.getByRole('button', {name, exact: true}).press('Enter'),
+            ]);
+            assert.equal(response.status(), 200);
+            assert.equal(new URLSearchParams(response.request().postData()).get('action'), action);
+        };
+        await submit('Check page choices', 'check_pages');
+        const report = review.locator('#release-page-review');
+        const [editor] = await Promise.all([
+            review.waitForEvent('popup'),
+            report.getByRole('link', {name: 'Edit Portrait studio in a new tab'}).press('Enter'),
+        ]);
+        editor.setDefaultTimeout(10000);
+        const canvas = editor.locator('dialog.visual-editor[open]');
+        await canvas.locator('[data-canvas-preview][aria-busy=false] iframe').waitFor();
+        assert.equal(await canvas.locator('#visual-section').inputValue(), '1');
+        assert.ok(await canvas.locator('[data-edit-link]').evaluate(el => el === document.activeElement));
+        await editor.keyboard.press('Enter');
+        const picker = editor.getByRole('dialog', {name: 'Button destination'});
+        await picker.locator('[data-link-kind=page]').press('Enter');
+        await picker.getByRole('searchbox').fill('/visit');
+        await picker.getByRole('radio').check();
+        await picker.getByRole('button', {name: 'Apply link'}).press('Enter');
+        const readLink = async () => JSON.parse(await editor.locator('[data-stack-input]').inputValue())[1].button.url;
+        assert.equal(await readLink(), '/visit');
+        await canvas.locator('[data-canvas-undo]').press('Enter');
+        assert.equal(await readLink(), '/contact');
+        await canvas.locator('[data-canvas-redo]').press('Enter');
+        assert.equal(await readLink(), '/visit');
+        await canvas.locator('[data-canvas-publish]').press('Enter');
+        await canvas.locator('[data-release-action]').press('Enter');
+        await canvas.locator('[data-release-state][data-confirmed]').waitFor();
+        await editor.close();
+
+        assert.ok(await omit.isChecked());
+        await submit('Check page choices', 'check_pages');
+        assert.match(await report.innerText(), /No broken internal links found/);
+        await submit('Save redirect draft', 'save');
+        const saved = await call({path: base + '/releases'});
+        assert.equal(saved.selectedId, null);
+        assert.equal(saved.releaseCount, 0);
+        await review.getByLabel('I approve selecting this reviewed release.').press('Space');
+        await submit('Publish checked release', 'publish');
+        assert.equal((await call({path: base + '/releases'})).releaseCount, 1);
+        await review.goto(publicOrigin + '/');
+        assert.doesNotMatch(await review.locator('body').innerText(), /Private draft notes/);
+        const action = review.getByRole('link', {name: 'Plan a visit', exact: true});
+        assert.equal(await action.getAttribute('href'), '/visit');
+        // Playwright bypasses route interception on the second hop of an HTTP
+        // redirect. Verify the real canonical response, then keep its exact
+        // target inside this offline browser fixture with a fresh navigation.
+        const canonical = await call({public: true, path: '/visit', method: 'GET'});
+        assert.equal(canonical.status, 308);
+        assert.equal(canonical.headers.Location, publicOrigin + '/visit/');
+        await review.route(publicOrigin + '/visit', route => route.fulfill({
+            status: 200, headers: {refresh: '0; url=' + canonical.headers.Location}, body: '',
+        }), {times: 1});
+        await action.press('Enter');
+        await review.getByRole('heading', {name: 'Getting here', exact: true}).waitFor();
+        assert.equal(review.url(), canonical.headers.Location);
+        // The visitor adapter deliberately sends an empty 404 for an excluded address.
+        const excluded = await call({public: true, method: 'GET', path: '/contact/'});
+        assert.equal(excluded.status, 404);
+        assert.equal(excluded.bytes.length, 0);
+        assert.deepEqual(unexpected, []);
+        assert.deepEqual(errors, []);
+    });
+
+    test('Release page choices repair an excluded page promoted to homepage without a script', async t => {
+        const call = fixture(t);
+        const switches = [];
+        const {context, unexpected} = await mount(t, async input => {
+            const result = await call(input);
+            if (input.method !== 'POST' || input.path !== base + '/homepage') return result;
+            // WebKit cannot fulfill a routed 302. Capture the unmodified response,
+            // finish this browser request locally, then open the exact Location below.
+            switches.push(result);
+            return {status: 200, headers: {'Content-Type': 'text/plain'}, bytes: Buffer.alloc(0)};
+        }, {width: 320, js: false, dark: true});
+        let page = await context.newPage();
+        page.setDefaultTimeout(8000);
+        const submit = async name => {
+            const [response] = await Promise.all([
+                page.waitForNavigation(),
+                page.getByRole('button', {name, exact: true}).press('Enter'),
+            ]);
+            assert.equal(response.status(), 200);
+        };
+        await page.goto(origin + base);
+        await page.getByRole('link', {name: 'Choose pages', exact: true}).press('Enter');
+        await page.getByLabel('Leave out Contact (/contact)').press('Space');
+        await submit('Save redirect draft');
+        const prior = await call({path: base + '/releases'});
+        assert.equal(prior.releaseCount, 0);
+        await page.goto(origin + base);
+        await page.getByText('Change the saved homepage', {exact: true}).press('Enter');
+        await page.getByLabel('New homepage', {exact: true}).selectOption({label: 'Contact (/contact)'});
+        await page.getByLabel('New address for the current homepage').fill('/welcome');
+        const confirm = page.getByLabel('Change both saved page addresses');
+        await confirm.press('Space');
+        assert.ok(await confirm.isChecked());
+        await submit('Save homepage switch');
+        assert.equal(switches.length, 1);
+        const moved = switches[0];
+        assert.equal(moved.status, 302);
+        assert.equal(moved.headers.Location, base + '#link-review');
+        page = await context.newPage();
+        page.setDefaultTimeout(8000);
+        await page.goto(new URL(moved.headers.Location, origin).href);
+        assert.equal(page.url(), origin + base + '#link-review');
+        const summary = page.locator('[data-page-plan]');
+        assert.match(await summary.innerText(), /The saved homepage is left out/);
+        await summary.getByRole('link', {name: 'Review the homepage before publishing'}).press('Enter');
+        const home = page.getByLabel('Leave out Contact (/)', {exact: true});
+        await home.waitFor();
+        assert.ok(await home.isChecked());
+        assert.match(await home.locator('..').innerText(), /Clear this checkbox/);
+        await home.press('Space');
+        await submit('Check page choices');
+        assert.match(await page.locator('#release-page-review').innerText(), /2 of 2 remaining pages scanned/);
+        assert.equal((await call({path: base + '/releases'})).revision, prior.revision);
+        await submit('Save redirect draft');
+        assert.ok(await home.isDisabled());
+        assert.equal(await home.isChecked(), false);
+        const saved = await call({path: base + '/releases'});
+        assert.equal(saved.revision, prior.revision + 1);
+        assert.equal(saved.releaseCount, 0);
+        await page.goto(origin + base);
+        assert.match(await summary.innerText(), /No pages left out/);
+        assert.deepEqual(unexpected, []);
+    });
+
     test('Large photos point to saved blocks and shared originals stay counted until the last replacement', async t => {
         const call = fixture(t);
         const {context, unexpected} = await mount(t, call, {width: 390, js: true, dark: false});
