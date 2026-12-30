@@ -11,8 +11,8 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=inbox-search-2">
-    <script type="module" src="/assets/webmail.js?v=inbox-search-2"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=tab-drafts-3">
+    <script type="module" src="/assets/webmail.js?v=tab-drafts-3"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -51,6 +51,7 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         <nav aria-label="Mailbox">
             <p class="account"><bdi><?= e(strstr($address, '@', true) ?: '') ?><wbr><?= e(strstr($address, '@') ?: '') ?></bdi></p>
             <button class="primary" id="compose" title="Write draft"><svg aria-hidden="true"><use href="#pen"/></svg><span>Write draft</span></button>
+            <button id="drafts" type="button" aria-haspopup="dialog" hidden></button>
             <div class="filters">
                 <button data-view="inbox" aria-pressed="true"><svg aria-hidden="true"><use href="#box"/></svg>Inbox</button>
                 <button data-view="unread" aria-pressed="false"><svg aria-hidden="true"><use href="#letter"/></svg>Unread</button>
@@ -142,12 +143,12 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         </section>
     </div>
 </main>
-<dialog aria-labelledby="writing">
+<dialog id="composer" aria-labelledby="writing" aria-describedby="writing-help">
     <div class="tools">
         <h2 id="writing">New draft</h2>
         <button id="minimize">Minimize</button>
     </div>
-    <p>Only in this tab. Download your draft to continue in an email app. Locking or leaving clears it.</p>
+    <p id="writing-help">Minimize to keep this draft in the tab. Download to continue in an email app. Locking or leaving clears all drafts.</p>
     <p id="reply-source" hidden></p>
     <label for="to">To</label><input type="email" id="to" required maxlength="254" autocomplete="off">
     <label for="subject">Subject</label><input type="text" id="subject" maxlength="320" spellcheck="false" autocomplete="off">
@@ -157,6 +158,15 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         <button id="save-message" class="primary">Download draft</button>
         <button id="discard">Discard</button>
     </div>
+</dialog>
+<dialog id="draft-picker" aria-labelledby="draft-heading" aria-describedby="draft-help">
+    <div class="tools">
+        <h2 id="draft-heading">Drafts</h2>
+        <button id="close-drafts" type="button">Close</button>
+    </div>
+    <p id="draft-help">Only in this tab. Leaving or locking the mailbox clears all drafts.</p>
+    <p id="draft-limit" tabindex="-1" hidden>You have five drafts. Open one, download a copy if needed, then discard it to make room.</p>
+    <ul id="draft-rows"></ul>
 </dialog>
 </body>
 </html>
