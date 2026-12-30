@@ -1,4 +1,4 @@
-import {openImageLibrary} from './builder-canvas-media.js?v=8';
+import {openImageLibrary} from './builder-canvas-media.js?v=photo-copy-state-20261230';
 
 // Use the same Site images, bundled illustrations and upload queue as Content.
 // Selecting a file only proposes a change. The page editor owns the single undo.
