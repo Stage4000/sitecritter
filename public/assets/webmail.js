@@ -1,4 +1,5 @@
 import {messageFind} from './webmail-find.js?v=1';
+import {draftRecipients} from './webmail-recipients.js?v=1';
 
 const $ = selector => document.querySelector(selector);
 const find = messageFind($('#message'));
@@ -29,9 +30,13 @@ const status = $('#messages .notice');
 const reading = $('#reading');
 const filters = [...document.querySelectorAll('[data-view]')];
 const fields = [$('#to'), $('#subject'), $('#body')];
+const recipients = draftRecipients($('#recipients'));
 let secret = '';
 let timeout;
+let draftWarningTimer;
 let expires = 0;
+const idleLimit = 10 * 60 * 1000;
+const lastMinute = 60 * 1000;
 let pending;
 let items = [];
 let selected;
@@ -109,6 +114,7 @@ function resetDraft() {
     $('#reply-source').hidden = true;
     $('#reply-source').textContent = '';
     fields.forEach(input => { input.value = ''; });
+    recipients.restore([]);
     composer.close();
     notice($('dialog .notice'));
     $('#discard').textContent = 'Discard';
@@ -122,6 +128,7 @@ function resetDraft() {
 
 function lock(message = '', error = false) {
     clearTimeout(timeout);
+    clearDraftWarning();
     expires = 0;
     secret = password.value = '';
     search = initialSearch;
@@ -153,15 +160,37 @@ function expired() {
     lock('Locked after 10 minutes of inactivity.');
     return true;
 }
+function clearDraftWarning() {
+    clearTimeout(draftWarningTimer);
+    $('#draft-warning')?.remove();
+}
+
+// A reminder never extends the session. Keep the alert inside the active
+// modal's accessibility tree and away from the writer's focused field.
+function checkDeadline() {
+    if (!secret || expired() || expires - Date.now() > lastMinute || document.hidden) return;
+    if ($('#draft-warning') || (!drafts.length && !(composer.open && hasDraft()))) return;
+    const warning = document.createElement('p');
+    warning.id = 'draft-warning';
+    warning.setAttribute('role', 'alert');
+    if (document.activeElement?.getBoundingClientRect().top < window.innerHeight / 2) {
+        warning.className = 'at-bottom';
+    }
+    const surface = composer.open ? composer : draftPicker.open ? draftPicker : workspace;
+    surface.append(warning);
+    warning.textContent = 'Mail locks and clears drafts within a minute. Tap here or press Shift to keep working.';
+}
 function renew() {
     if (!secret || expired()) return;
     clearTimeout(timeout);
-    expires = Date.now() + 600000;
-    timeout = setTimeout(expired, 600000);
+    clearDraftWarning();
+    expires = Date.now() + idleLimit;
+    timeout = setTimeout(expired, idleLimit);
+    draftWarningTimer = setTimeout(checkDeadline, idleLimit - lastMinute);
 }
-// A suspended tab may not run its timer until after the user returns.
-document.addEventListener('visibilitychange', expired);
-window.addEventListener('focus', expired);
+// A suspended tab may not run its timers until after the user returns.
+document.addEventListener('visibilitychange', checkDeadline);
+window.addEventListener('focus', checkDeadline);
 for (const type of ['keydown', 'pointerdown', 'wheel']) {
     document.addEventListener(type, event => { if (event.isTrusted) renew(); }, {passive: true});
 }
@@ -588,7 +617,9 @@ document.addEventListener('keydown', event => {
 });
 
 // Compose on this device only. No draft, recipient or message text is submitted.
-const hasDraft = () => fields.some(field => field.value !== '');
+const hasDraft = () => fields.some(field => field.value !== '') || recipients.values().some(Boolean);
+// Only a one-to-one reply can refer back to the original conversation.
+const sameAudience = () => reply?.address === $('#to').value && !recipients.hasCopies();
 function sameReply(a, b) {
     return a && b && a.uid === b.uid && a.validity === b.validity &&
         a.address === b.address && a.parent === b.parent;
@@ -606,7 +637,7 @@ function closeOriginal() {
 readOriginal.addEventListener('click', () => {
     if (!$('#original').hidden) return closeOriginal();
     if (!composer.open || !secret || expired() || !sameReply(reply, originalIdentity)
-        || $('#to').value !== reply.address || validity !== reply.validity) return;
+        || !sameAudience() || validity !== reply.validity) return;
     $('#original-text').textContent = $('#copy').textContent;
     $('#original-limit').hidden = $('#shortened').hidden;
     $('#original').hidden = false;
@@ -616,15 +647,18 @@ readOriginal.addEventListener('click', () => {
 });
 
 function describeDraft() {
-    const changed = reply && $('#to').value !== reply.address;
+    const changed = reply && !sameAudience();
     readOriginal.hidden = changed || !sameReply(reply, originalIdentity);
     if (readOriginal.hidden) closeOriginal();
     $('#writing').textContent = reply && !changed ? 'Draft reply' : 'New draft';
     const warning = $('#reply-source');
-    warning.hidden = !changed && !reply?.different;
-    warning.textContent = changed
-        ? 'The recipient changed. This download will leave out the original conversation headers.'
-        : reply?.different ? 'This reply uses a different address from the sender. Check the recipient carefully.' : '';
+    const notes = [];
+    if (reply?.different && reply.address === $('#to').value) {
+        notes.push('This reply uses a different address from the sender. Check the recipient carefully.');
+    }
+    if (changed) notes.push('The recipient list changed. This download will leave out the original conversation headers.');
+    warning.hidden = !notes.length;
+    warning.textContent = notes.join(' ');
 }
 
 function showComposer(focus) {
@@ -648,7 +682,8 @@ function resumeDraft(draft) {
     reply = draft.reply;
     draftNumber = draft.number;
     fields.forEach((field, i) => { field.value = draft.values[i]; });
-    showComposer($('#to').value && !reply?.different ? $('#body') : $('#to'));
+    recipients.restore(draft.copies);
+    showComposer($('#to').value && !reply?.different && !draft.copies.length ? $('#body') : $('#to'));
 }
 
 function chooseDraft(atLimit = false) {
@@ -671,6 +706,7 @@ function chooseDraft(atLimit = false) {
             other.values[1].trim() === subject.trim());
         if (duplicate) details.append('Draft ' + draft.number + ' · ');
         details.append(draft.reply ? 'Reply · ' : 'To · ', address);
+        if (draft.copies.length) details.append(' · Cc (' + draft.copies.length + ')');
         action.append(heading, details);
         action.addEventListener('click', () => resumeDraft(draft));
         row.append(action);
@@ -702,7 +738,7 @@ function minimize() {
     // Keep only the editable fields and the reply identity. Never retain
     // the source message body, attachment names or mailbox credentials.
     if (hasDraft()) drafts.unshift({number: draftNumber || ++sequence, values: fields.map(field => field.value),
-        reply: reply?.address === $('#to').value ? reply : null});
+        copies: recipients.values(), reply: sameAudience() ? reply : null});
     resetDraft();
 }
 $('#compose').addEventListener('click', () => write(null));
@@ -741,7 +777,7 @@ function base64(text) {
 $('#save-message').addEventListener('click', () => {
     if (!secret || expired()) return;
     const [recipient, subject, body] = fields;
-    if (!recipient.reportValidity() || !body.reportValidity()) return;
+    if (!recipients.valid() || !body.reportValidity()) return;
     const parts = [];
     let part = '';
     for (const character of subject.value) {
@@ -753,10 +789,12 @@ $('#save-message').addEventListener('click', () => {
     }
     parts.push(part);
     const encoded = subject.value === '' ? '' : parts.map(chunk => '=?UTF-8?B?' + base64(chunk) + '?=').join('\r\n ');
-    const thread = reply?.address === recipient.value && reply.parent
+    const copies = recipients.values();
+    const thread = sameAudience() && reply.parent
         ? ['In-Reply-To: ' + reply.parent, 'References: ' + reply.parent] : [];
     const lines = [
         'X-Unsent: 1', 'From: ' + mail.dataset.address, 'To: ' + recipient.value,
+        ...(copies.length ? ['Cc: ' + copies.join(',\r\n ')] : []),
         'Subject: ' + encoded, ...thread, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
         'Content-Transfer-Encoding: base64', '', ...base64(body.value.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g), '',
     ];

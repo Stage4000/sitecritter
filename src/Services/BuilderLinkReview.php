@@ -11,7 +11,7 @@ use RuntimeException;
 /**
  * @phpstan-type Preview array{from:string,to:string,final:string,hops:int}
  * @phpstan-type Issue array{page_id:int,page_title:string,path:string,label:string,destination:string,reason:string,repair:string,block:?int,text_link?:int}
- * @phpstan-type Report array{redirects:list<Preview>,errors:list<string>,issues:list<Issue>,positions:array<int,list<int>>,scanned_pages:int,complete:bool}
+ * @phpstan-type Report array{redirects:list<Preview>,errors:list<string>,issues:list<Issue>,positions:array<int,list<int>>,scanned_pages:int,complete:bool,paths:?BuilderVisitorPaths}
  */
 final class BuilderLinkReview
 {
@@ -34,6 +34,7 @@ final class BuilderLinkReview
     {
         $documents = [];
         $positions = [];
+        $destinations = [];
         $occupiedPaths = [];
         $eligiblePaths = [];
         $scannable = [];
@@ -123,7 +124,11 @@ final class BuilderLinkReview
                     }
                 }
             }
-            $documents[$path] = ['id' => (int) $page['id'], 'title' => (string) $page['title'], 'anchors' => $anchors, 'links' => $links];
+            $documents[$path] = [
+                'id' => (int) $page['id'], 'title' => (string) $page['title'],
+                'revision' => PlatformSuperAdmin::id($page['current_revision_id'] ?? null),
+                'anchors' => $anchors, 'links' => $links,
+            ];
         }
         if (!$complete || count($documents) < min(count($eligiblePaths), self::MAX_PAGES)) {
             $errors[] = 'Some saved page addresses or contents could not be checked.';
@@ -164,6 +169,7 @@ final class BuilderLinkReview
                             $reason = 'The proposed destination has no matching section.';
                             $repair = 'Choose an existing section at ' . $final . ' or link to the whole page.';
                         } else {
+                            $destinations[$path][$final] = true;
                             $reason = self::REDIRECT_ADVICE;
                             $repair = 'Link directly to ' . $final . ($fragment === '' ? '' : '#' . rawurlencode($fragment)) . '.';
                         }
@@ -173,6 +179,7 @@ final class BuilderLinkReview
                         $reason = 'The saved page has no matching section.';
                         $repair = 'Choose an existing section or link to the whole page.';
                     } else {
+                        $destinations[$path][$destination] = true;
                         continue;
                     }
                 }
@@ -190,7 +197,13 @@ final class BuilderLinkReview
             }
         }
 
-        return ['redirects' => array_values($validRules), 'errors' => $errors, 'issues' => $issues,
+        // A valid link doesn't imply there's a way to reach the page containing it.
+        // Reuse the resolved, public links. Never infer missing paths from a partial scan.
+        $paths = $complete && $errors === []
+            && !array_filter($issues, static fn (array $issue): bool => $issue['reason'] !== self::REDIRECT_ADVICE)
+            ? BuilderVisitorPaths::trace($serviceId, $documents, $destinations) : null;
+
+        return ['redirects' => array_values($validRules), 'errors' => $errors, 'issues' => $issues, 'paths' => $paths,
             'positions' => $positions, 'scanned_pages' => count($documents), 'complete' => $complete];
     }
 

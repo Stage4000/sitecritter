@@ -3,6 +3,21 @@ declare(strict_types=1);
 /** @return array<mixed> */
 function blog_release_snapshot():array{return ['website'=>['id'=>20,'service_id'=>10,'name'=>'Example site'],'publication'=>['theme_revision'=>2,'navigation_revision'=>3,'theme'=>['accent'=>'#124A83','footer_text'=>'Saved footer'],'navigation'=>[['label'=>'Home','path'=>'/']]],'selected'=>['id'=>1,'revision'=>4,'website_id'=>20,'content'=>['title'=>'Selected new title','slug'=>'first','body'=>'Selected new body','summary'=>'Introduction']],'published'=>[['id'=>1,'revision'=>2,'website_id'=>20,'content'=>['title'=>'Old selected title','slug'=>'first','body'=>'Old selected body']],['id'=>2,'revision'=>3,'website_id'=>20,'content'=>['title'=>'Previously published','slug'=>'second','body'=>'Previously published body']]]];}
 return [
+'Blog address checks preserve existing legacy releases and reserve media only on checked routes' => static function (): void {
+    $snapshot = blog_release_snapshot();
+    $snapshot['selected']['content']['slug'] = 'media';
+    $renderer = new App\Services\BlogReleaseRenderer();
+    $legacyFiles = $renderer->render($snapshot)['files'];
+    test_assert_same(['index.html', 'media/index.html', 'second/index.html'], array_keys($legacyFiles));
+    test_assert_true(str_contains($legacyFiles['media/index.html'], 'Selected new body'));
+    $delivery = ['customerId'=>1,'origin'=>'https://site.example.invalid','builderReleaseId'=>str_repeat('a',64)];
+    test_assert_throws(fn () => $renderer->render($snapshot, $delivery), DomainException::class);
+    foreach (['manifest', 'index'] as $slug) {
+        $snapshot['selected']['content']['slug'] = $slug;
+        test_assert_throws(fn () => $renderer->render($snapshot), DomainException::class);
+        test_assert_throws(fn () => $renderer->render($snapshot, $delivery), DomainException::class);
+    }
+},
 'Blog release is deterministic and binds selected plus prior published snapshots with hashes'=>static function():void{
 $r=new App\Services\BlogReleaseRenderer();$input=blog_release_snapshot();$a=$r->render($input);$input['published']=array_reverse($input['published']);test_assert_same($a,$r->render($input));test_assert_same(['first/index.html','index.html','second/index.html'],array_keys($a['files']));test_assert_true(str_contains($a['files']['first/index.html'],'Selected new body')&&!str_contains($a['files']['first/index.html'],'Old selected body'));test_assert_true(str_contains($a['files']['second/index.html'],'Previously published body'));test_assert_same(hash('sha256',$a['manifestJson']),$a['releaseId']);foreach($a['files'] as $path=>$bytes){test_assert_same(hash('sha256',$bytes),$a['manifest'][$path]['sha256']);test_assert_same(strlen($bytes),$a['manifest'][$path]['size']);}$m=json_decode($a['manifestJson'],true);test_assert_same(4,$m['selected_revision']);test_assert_same(2,$m['theme_revision']);test_assert_same(3,$m['navigation_revision']);},
  'Checked Blog related reading links only other articles in the approved exact topic, at most three' => static function():void {

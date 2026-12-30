@@ -47,11 +47,35 @@ return [
                 test_assert_same(422,$response['status']);
                 $body = json_decode($response['body'],true,32,JSON_THROW_ON_ERROR);
                 test_assert_same(['draft'=>$notice],$body['errors']);
+                test_assert_same(isset($change['slug']) ? 'slug' : null, $body['field'] ?? null);
                 test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
             }
             $unexpected = new App\Services\BlogDraftValidation('Synthetic internal storage diagnostic.');
             test_assert_same('The draft was not saved. Check the title, web address, body and photo. Your edits are still available.',
                 App\Services\BlogDraftSaveNotice::forValidation($unexpected));
+        } finally { $fixture->cleanup(); }
+    },
+    'Article field limits use submitted bytes without exposing private copy or changing the draft' => static function():void {
+        [$fixture, $app, $pdo] = blog_inline_fixture();
+        try {
+            $limits = ['title'=>200, 'slug'=>150, 'summary'=>500, 'seo_title'=>200, 'seo_description'=>500, 'author_name'=>120, 'category'=>80, 'alt_text'=>255];
+            foreach ($limits as $field => $limit) {
+                $exact = 'private-' . str_repeat('x', $limit - 8);
+                test_assert_same([], App\Services\BlogDraftValidation::overLimit([$field => $exact]));
+                $fields = array_replace(blog_inline_values(), [$field => $exact . '庭']);
+                $response = blog_inline_request($app, $fields);
+                test_assert_same(422, $response['status']);
+                $reply = json_decode($response['body'], true, 32, JSON_THROW_ON_ERROR);
+                test_assert_same($field, $reply['field']);
+                test_assert_true(str_contains($reply['errors']['draft'], ($limit + 3) . ' of ' . $limit . ' bytes'));
+                test_assert_true(!str_contains($response['body'], 'private-'));
+                $native = blog_inline_request($app, $fields, json: false);
+                test_assert_same(422, $native['status']);
+                test_assert_true(str_contains($native['body'], 'href="#article-correct-' . $field . '"'));
+                test_assert_true(str_contains($native['body'], 'id="article-correct-' . $field . '"'));
+                test_assert_true(str_contains($native['body'], 'aria-errormessage="article-limit-' . $field . '"'));
+            }
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
         } finally { $fixture->cleanup(); }
     },
     'Article inline transaction failures never acknowledge partial or uncommitted drafts' => static function():void {
