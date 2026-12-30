@@ -93,6 +93,21 @@ class BuilderController
         }
 
         $context['checkedPublicationHeld'] = $this->publishingHeld($context);
+        // Read only the saved page choices. Do not build a candidate or read
+        // private release payloads just to show the owner's Pages directory.
+        $site = is_array($context['website'] ?? null) ? $context['website'] : [];
+        $service = is_array($context['service'] ?? null) ? $context['service'] : [];
+        $websiteId = CustomerSupportGrants::id($site['id'] ?? null);
+        if ($websiteId !== null && !empty($site['pages'])
+            && (!empty($site['checked_release_binding']) || $context['checkedPublicationHeld'])
+            && \App\Services\BuilderRedirectPublication::mayPlanPages($user, $service, $this->app->auth()->inCustomerSupport())) {
+            $context['builderReleaseChoices'] = \App\View\BuilderReleaseChoices::directory(
+                $site['pages'],
+                (new \App\Services\BuilderRedirectPublication($this->app))->linkExclusions(
+                    (int) ($user['customer_id'] ?? 0), (int) $request->route('id'), $websiteId
+                )
+            );
+        }
         $context['builderPageSearch'] = \App\Services\DashboardServiceSearch::query($request->input('page_search'));
         $context['builderChangesOnly'] = $request->input('page_changes') === '1';
         /** @var mixed $pageQuality */

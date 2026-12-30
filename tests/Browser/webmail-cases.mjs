@@ -599,6 +599,62 @@ export function registerWebmailCases(browser) {
         assert.ok(await page.locator('#drafts').isHidden());
     });
 
+    test('Webmail lets a writer consult the open original without copying it into the reply or another draft', async t => {
+        const {page, requests} = await visit(t, browser(), 320, 'dark');
+        await unlock(page);
+        const letter = uid => page.getByRole('button', {name: new RegExp('Edition ' + uid + ',')});
+        const reply = page.getByRole('button', {name: 'Draft reply', exact: true});
+        await letter(20).press('Enter');
+        await reply.press('Enter');
+        const open = page.getByRole('button', {name: 'Review original'});
+        const original = page.locator('#original-text');
+        const body = page.locator('#body');
+        const count = requests.length;
+        await body.fill('Yes, please send both proofs.');
+        await open.press('Enter');
+        assert.equal(await open.getAttribute('aria-expanded'), 'true');
+        assert.equal(await original.textContent(), await page.locator('#copy').textContent());
+        assert.match(await original.textContent(), /revised <img src=outside>/);
+        assert.doesNotMatch(await original.textContent(), /Omitted final sentence/);
+        assert.ok(await page.locator('#original-limit').isVisible());
+        assert.equal(await original.locator('img').count(), 0);
+        await page.keyboard.press('Tab');
+        assert.ok(await original.evaluate(el => document.activeElement === el && el.scrollHeight > el.clientHeight));
+        await page.keyboard.press('Tab');
+        assert.ok(await body.evaluate(el => document.activeElement === el));
+        assert.ok(await page.locator('#composer').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        const file = await downloadDraft(page);
+        assert.match(file, /\r\nIn-Reply-To: <note\.20@example\.invalid>\r\n/);
+        assert.equal(Buffer.from(file.split('\r\n\r\n')[1], 'base64').toString(), 'Yes, please send both proofs.');
+        const to = page.locator('#to');
+        await to.fill('someone@example.invalid');
+        assert.equal(await original.textContent(), '');
+        assert.ok(await open.isHidden());
+        await to.fill('studio@example.invalid');
+        assert.equal(await open.getAttribute('aria-expanded'), 'false');
+        await open.press('Enter');
+        await page.locator('#minimize').press('Enter');
+        assert.equal(await original.textContent(), '');
+        assert.equal(requests.length, count);
+        await page.locator('#close-letter').press('Enter');
+        await letter(21).press('Enter');
+        await reply.waitFor();
+        await page.getByRole('button', {name: 'Resume draft'}).press('Enter');
+        assert.equal(await body.inputValue(), 'Yes, please send both proofs.');
+        assert.ok(await open.isHidden(), 'a different message from the same sender must stay out');
+        await page.locator('#minimize').press('Enter');
+        await page.locator('#close-letter').press('Enter');
+        await letter(20).press('Enter');
+        await reply.press('Enter');
+        await open.press('Enter');
+        assert.match(await original.textContent(), /first proof/);
+        await page.keyboard.press('Escape');
+        assert.equal(await original.textContent(), '');
+        await page.locator('#lock-mail').press('Enter');
+        assert.equal(await page.locator('#copy').textContent(), '');
+        assert.equal(await body.inputValue(), '');
+    });
+
     test('Webmail bounds drafts without evicting older work and clears the picker on inactivity', async t => {
         const {page, requests} = await visit(t, browser(), 1440);
         await page.clock.install();
@@ -683,6 +739,352 @@ export function registerWebmailCases(browser) {
         await page.getByRole('heading', {name: /Courtyard photos/}).waitFor();
         await page.keyboard.press('Escape');
         assert.ok(await page.locator('#letters button').first().evaluate(el => el === document.activeElement));
+    });
+
+    test('Webmail continues reading past 25 in either direction and keeps a page filter local', async t => {
+        const {page, requests} = await visit(t, browser(), 320, 'dark');
+        const reads = [];
+        page.on('request', req => {
+            if (req.method() !== 'POST') return;
+            const params = new URLSearchParams(req.postData());
+            reads.push(['before', 'uid', 'validity'].map(key => params.get(key)));
+        });
+        await unlock(page);
+        const letters = page.locator('#letters button');
+        const last = letters.last();
+        await last.press('Enter');
+        const here = subject => page.getByRole('heading', {name: subject, exact: true}).waitFor();
+        await here('Edition 4');
+        const next = page.getByRole('button', {name: 'Next message'});
+        const previous = page.getByRole('button', {name: 'Previous message'});
+        assert.equal(await next.getAttribute('aria-description'), 'Opens page 2');
+        assert.equal(await page.locator('#sequence').innerText(), '25 of 25');
+        const count = reads.length;
+        await next.press('Enter');
+        await here('Edition 3');
+        assert.equal(await page.locator('#reader-page').innerText(), 'Page 2');
+        assert.equal(await page.locator('#sequence').innerText(), '1 of 3');
+        assert.equal(await previous.getAttribute('aria-description'), 'Opens page 1');
+        await previous.press('Enter');
+        await here('Edition 4');
+        assert.deepEqual(reads.slice(count), [
+            ['4', null, '1903'], [null, '3', '1903'], ['0', null, '1903'], [null, '4', '1903'],
+        ]);
+        await page.keyboard.press('Escape');
+        assert.equal(await letters.count(), 25);
+        assert.ok(await last.evaluate(el => el.matches(':focus')));
+        const local = requests.length;
+        await page.getByRole('searchbox').fill('Edition 4');
+        assert.equal(await letters.count(), 1);
+        assert.equal(requests.length, local);
+        await last.press('Enter');
+        await here('Edition 4');
+        assert.ok(await next.isDisabled());
+        assert.ok(await previous.isDisabled());
+        assert.equal(await next.getAttribute('aria-description'), null);
+        assert.equal(await page.locator('#reader-page').innerText(), 'Filtered');
+        assert.equal(requests.length, local + 1);
+    });
+
+    test('Webmail returns from a sender to an exact message with both filters and the draft intact', async t => {
+        const {page} = await visit(t, browser(), 390);
+        const terms = [];
+        page.on('request', req => {
+            if (req.method() === 'POST') terms.push(new URLSearchParams(req.postData()).get('search'));
+        });
+        await unlock(page);
+        const search = page.getByRole('searchbox');
+        await search.fill('Studio');
+        await page.getByRole('radio', {name: 'Sender'}).check();
+        await search.press('Enter');
+        await page.locator('#active-search bdi').filter({hasText: 'Studio'}).waitFor();
+        await page.locator('#older').press('Enter');
+        await page.getByText('Page 2', {exact: true}).waitFor();
+        await search.fill('Edition 1');
+        await page.getByRole('radio', {name: 'Subject'}).check();
+        const first = page.locator('#letters button').first();
+        await first.press('Enter');
+        const subject = page.getByRole('heading', {name: 'Edition 1', exact: true});
+        await subject.waitFor();
+        await page.locator('#reply').press('Enter');
+        await page.locator('#body').fill('New studio proofs');
+        await page.keyboard.press('Escape');
+        await page.locator('#search-sender').press('Enter');
+        const restore = page.getByRole('button', {name: /Return to message.*Inbox.*Page 2/});
+        await restore.waitFor();
+        assert.equal(await page.locator('#active-search bdi').textContent(), 'studio@example.invalid');
+        await first.press('Enter');
+        await page.getByRole('heading', {name: 'Your winter catalog'}).waitFor();
+        await page.keyboard.press('Escape');
+        await restore.press('Enter');
+        await subject.waitFor();
+        assert.ok(await restore.isHidden());
+        assert.equal(await page.locator('#sequence').innerText(), '1 of 1');
+        assert.equal(terms.at(-2), 'Studio');
+        assert.ok(!terms.includes('Edition 1'), 'The local page filter must stay in the tab');
+        await page.locator('#reply').press('Enter');
+        assert.equal(await page.locator('#body').inputValue(), 'New studio proofs');
+        await page.keyboard.press('Escape');
+        await page.locator('#close-letter').press('Enter');
+        assert.equal(await search.inputValue(), 'Edition 1');
+        assert.ok(await page.getByRole('radio', {name: 'Subject'}).isChecked());
+        assert.equal(await page.locator('#active-search bdi').textContent(), 'Studio');
+        assert.equal(await page.locator('#match-field').innerText(), 'Sender');
+        assert.equal(await page.locator('.pager span').innerText(), 'Page 2');
+        assert.equal(page.url(), origin + route);
+    });
+
+    test('Webmail checks the prior boundary and refuses to substitute a different message on return', async t => {
+        const {page, requests} = await visit(t, browser(), 1440);
+        await unlock(page);
+        await page.locator('#older').press('Enter');
+        await page.getByText('Page 2', {exact: true}).waitFor();
+        await page.locator('#letters button').first().press('Enter');
+        const heading = page.getByRole('heading', {name: 'Edition 3', exact: true});
+        await heading.waitFor();
+        const changed = page.getByText(/inbox changed/i);
+        const shifted = async (validity, uid) => {
+            await page.route(origin + route, intercepted => intercepted.fulfill({json: {
+                state: 'ok', validity, older: 0,
+                items: [{uid, name: 'Studio', subject: 'Edition 3', from: 'studio@example.invalid'}],
+            }}), {times: 1});
+        };
+        const count = requests.length;
+        await shifted(1903, 5);
+        await page.locator('#prev-letter').press('Enter');
+        await changed.waitFor();
+        assert.ok(await heading.isVisible());
+        assert.equal(await page.locator('#reader-page').innerText(), 'Page 2');
+        assert.equal(requests.length, count);
+        await page.locator('#search-sender').press('Enter');
+        const restore = page.locator('#return-message');
+        await restore.waitFor();
+        const found = requests.length;
+        for (const [validity, uid] of [[1903, 7], [1904, 3]]) {
+            await shifted(validity, uid);
+            const response = page.waitForResponse(origin + route);
+            await restore.press('Enter');
+            await response;
+            await page.locator('#mail:not([aria-busy])').waitFor();
+            assert.ok(await changed.isVisible());
+            assert.ok(await restore.isVisible());
+            assert.equal(await page.locator('#active-search bdi').textContent(), 'studio@example.invalid');
+            assert.equal(await page.locator('#letters button').count(), 25);
+            assert.equal(await page.locator('#copy').textContent(), '');
+            assert.equal(requests.length, found, 'No body request for a different UID or mailbox');
+        }
+        await page.locator('#end-search').press('Enter');
+        await restore.waitFor({state: 'hidden'});
+        assert.equal(await restore.locator('small').textContent(), '');
+    });
+
+    test('Webmail recovers a failed read and distinguishes a vanished message in mailbox results', async t => {
+        const {page} = await visit(t, browser(), 768);
+        await unlock(page);
+        const search = page.getByRole('searchbox');
+        await search.fill('studio');
+        await search.press('Enter');
+        await page.locator('#active-search').waitFor();
+        const last = page.locator('#letters button').last();
+        await page.route(origin + route, intercepted => intercepted.fulfill({
+            status: 503, contentType: 'text/html', body: 'Service unavailable',
+        }), {times: 1});
+        await last.press('Enter');
+        await page.getByText(/temporarily unavailable/i).waitFor();
+        await page.getByRole('button', {name: 'Try again'}).press('Enter');
+        await page.getByRole('heading', {name: 'Edition 3', exact: true}).waitFor();
+        assert.ok(await page.locator('#try-message').isHidden());
+        await page.locator('#next-letter').press('Enter');
+        await page.getByText(/inbox changed/i).waitFor();
+        assert.equal(await page.locator('#sequence').innerText(), '1 of 2');
+        assert.equal(await page.locator('#copy').textContent(), '');
+        await page.getByRole('button', {name: 'Refresh list'}).press('Enter');
+        await page.getByText('Page 1', {exact: true}).waitFor();
+        assert.ok(await page.locator('#view-label').evaluate(el => el.matches(':focus')));
+        assert.equal(await page.locator('#active-search bdi').textContent(), 'studio');
+        assert.equal(await page.locator('#letters button').count(), 25);
+    });
+
+    test('Webmail cancels a pending turn on Back and clears a return point on lost access', async t => {
+        const {page, call} = await visit(t, browser(), 390, 'dark');
+        await unlock(page);
+        const last = page.locator('#letters button').last();
+        await last.press('Enter');
+        const here = page.getByRole('heading', {name: 'Edition 4', exact: true});
+        await here.waitFor();
+        let release;
+        const gate = new Promise(resolve => { release = resolve; });
+        await page.route(origin + route, async intercepted => {
+            const params = Object.fromEntries(new URLSearchParams(intercepted.request().postData()));
+            const reply = await call(request({form: params}));
+            await gate;
+            await intercepted.fulfill(reply);
+        }, {times: 1});
+        try {
+            const [turn] = await Promise.all([
+                page.waitForRequest(origin + route),
+                page.locator('#next-letter').press('Enter'),
+            ]);
+            assert.equal(new URLSearchParams(turn.postData()).get('before'), '4');
+            await page.keyboard.press('Escape');
+            assert.ok(await last.evaluate(el => el.matches(':focus')));
+        } finally {
+            release();
+        }
+        await last.press('Enter');
+        await here.waitFor();
+        assert.equal(await page.locator('#reader-page').innerText(), 'Page 1');
+        await page.locator('#search-sender').press('Enter');
+        const restore = page.locator('#return-message');
+        await restore.waitFor();
+        await call({path: route, method: 'GET', control: 'hold'});
+        await restore.press('Enter');
+        await page.getByText(/Mailbox access changed/).waitFor();
+        assert.equal(await page.locator('#letters li').count(), 0);
+        assert.equal(await page.locator('#copy').textContent(), '');
+        assert.equal(await page.locator('#active-search bdi').textContent(), '');
+        assert.equal(await restore.locator('small').textContent(), '');
+        assert.ok(await restore.evaluate(el => el.hidden));
+    });
+
+    test('Webmail finds literal text in a long message locally and forgets it on close, Next and Lock', async t => {
+        const {page, requests} = await visit(t, browser(), 390, 'dark');
+        await unlock(page);
+        await page.getByRole('button', {name: /Edition 20,/}).press('Enter');
+        const body = page.locator('#copy');
+        await body.waitFor();
+        const plain = await body.textContent();
+        assert.equal([...plain].length, 64000);
+        assert.ok(await page.locator('#shortened').isVisible());
+        const initialCount = requests.length;
+        const open = page.getByRole('button', {name: 'Find in message', exact: true});
+        const field = page.getByRole('searchbox', {name: 'Find in message'});
+        const counter = page.locator('#find-count');
+        const mark = body.locator('mark');
+        await open.press('Enter');
+        assert.ok(await field.evaluate(el => el.matches(':focus')));
+        await field.fill('Crème [5');
+        await page.keyboard.press('/');
+        await page.keyboard.type('7]');
+        assert.equal(await field.inputValue(), 'Crème [5/7]');
+        assert.equal(await counter.innerText(), '1 of 2');
+        assert.equal(await mark.innerText(), 'Crème [5/7]');
+        await field.press('Enter');
+        assert.equal(await counter.innerText(), '2 of 2');
+        assert.equal(await mark.innerText(), 'CRÈME [5/7]');
+        await page.waitForFunction(() => {
+            const target = document.querySelector('#copy mark').getBoundingClientRect();
+            return target.top >= document.querySelector('#message-find').getBoundingClientRect().bottom
+                && target.bottom <= innerHeight;
+        });
+        await field.press('Shift+Enter');
+        assert.equal(await counter.innerText(), '1 of 2');
+        await field.fill('<img src=outside>');
+        assert.equal(await mark.textContent(), '<img src=outside>');
+        assert.equal(await body.locator('img').count(), 0);
+        await field.fill('Omitted final sentence');
+        assert.equal(await counter.innerText(), 'No matches');
+        assert.ok(await page.locator('#next-match').isDisabled());
+        await field.fill('x');
+        assert.equal(await mark.count(), 1);
+        assert.equal(await body.textContent(), plain);
+        await field.press('Escape');
+        assert.ok(await open.evaluate(el => el.matches(':focus')));
+        assert.equal(await mark.count(), 0);
+        assert.equal(await body.textContent(), plain);
+        assert.equal(await page.locator('#find-words').inputValue(), '');
+        assert.equal(requests.length, initialCount);
+        await open.press('Enter');
+        await field.fill('Crème');
+        await page.locator('#next-letter').press('Enter');
+        await page.getByRole('heading', {name: 'Edition 19', exact: true}).waitFor();
+        assert.equal(await page.locator('#find-words').inputValue(), '');
+        assert.equal(await counter.textContent(), '');
+        await open.press('Enter');
+        await field.fill('photographs');
+        await page.locator('#lock-mail').press('Enter');
+        assert.equal(await page.locator('#find-words').inputValue(), '');
+        assert.equal(await body.textContent(), '');
+        assert.equal(await counter.textContent(), '');
+        assert.equal(page.url(), origin + route);
+    });
+
+    test('Webmail shows bounded To and Cc details for a single message without changing reply targets', async t => {
+        const {page, call, requests} = await visit(t, browser(), 320);
+        const headers = await call(request());
+        assert.equal(headers.status, 200);
+        assert.doesNotMatch(headers.body, /team@example|partners@example|hidden-recipient|private-envelope/);
+        const read = uid => call(request({form: {...request().form, uid, validity: 1903}}));
+        const detail = await read(28);
+        assert.equal(detail.status, 200);
+        assert.doesNotMatch(detail.body, /hidden-recipient|private-envelope|NEVER-RETURN-ATTACHMENT/);
+        const message = JSON.parse(detail.body).message;
+        assert.deepEqual(message.to, {addresses: [address, 'team@example.invalid'], incomplete: false});
+        assert.deepEqual(message.cc, {addresses: ['partners@example.invalid'], incomplete: false});
+        const hidden = JSON.parse((await read(18)).body).message;
+        assert.deepEqual(hidden.to, {addresses: [], incomplete: false});
+        assert.deepEqual(hidden.cc, {addresses: [], incomplete: true});
+
+        await unlock(page);
+        await page.locator('#letters button').first().press('Enter');
+        const details = page.locator('#message-info');
+        const open = details.locator('summary');
+        await open.waitFor();
+        const count = requests.length;
+        await open.press('Enter');
+        const rows = details.locator('dl');
+        assert.match(await rows.innerText(), /team@example\.invalid/);
+        assert.match(await rows.innerText(), /partners@example\.invalid/);
+        assert.equal(await rows.locator('a, img, button').count(), 0);
+        assert.equal(requests.length, count);
+        await page.locator('#reply').press('Enter');
+        assert.equal(await page.locator('#to').inputValue(), 'nora@example.invalid');
+        await page.keyboard.press('Escape');
+        await page.locator('#next-letter').press('Enter');
+        await page.getByRole('heading', {name: 'Your winter catalog'}).waitFor();
+        assert.ok(!await details.evaluate(el => el.open));
+        assert.doesNotMatch(await rows.textContent(), /team@example|partners@example/);
+        await open.press('Enter');
+        assert.match(await rows.innerText(), /visits@example\.invalid/);
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', {name: /Edition 19,/}).press('Enter');
+        await page.getByRole('heading', {name: 'Edition 19', exact: true}).waitFor();
+        assert.ok(!await details.evaluate(el => el.open));
+        await open.press('Enter');
+        await rows.waitFor();
+        assert.match(await rows.innerText(), /review7@example\.invalid/);
+        assert.doesNotMatch(await rows.innerText(), /review8@example/);
+        assert.match(await rows.innerText(), /More addresses not shown/);
+        await page.locator('#lock-mail').press('Enter');
+        assert.equal(await rows.textContent(), '');
+        assert.ok(!await details.evaluate(el => el.open));
+    });
+
+    test('Webmail offers recovery inside the phone reader when the next page is unavailable', async t => {
+        const {page} = await visit(t, browser(), 320);
+        await unlock(page);
+        await page.locator('#letters button').last().press('Enter');
+        const at = subject => page.getByRole('heading', {name: subject, exact: true}).waitFor();
+        await at('Edition 4');
+        await page.route(origin + route, r => r.fulfill({status: 503, json: {state: 'offline'}}), {times: 1});
+        await page.locator('#next-letter').press('Enter');
+        await page.getByText(/temporarily unavailable/).waitFor();
+        assert.ok(await page.locator('#messages').isHidden());
+        await at('Edition 4');
+        await page.getByRole('button', {name: 'Try again'}).press('Enter');
+        await at('Edition 3');
+        assert.equal(await page.locator('#sequence').innerText(), '1 of 3');
+        assert.ok(await page.locator('#try-message').isHidden());
+        await page.route(origin + route, r => r.fulfill({status: 409, json: {state: 'changed'}}), {times: 1});
+        await page.locator('#prev-letter').press('Enter');
+        await page.getByText(/inbox changed/i).waitFor();
+        await at('Edition 3');
+        assert.ok(await page.locator('#messages').isHidden());
+        await page.getByRole('button', {name: 'Refresh list'}).press('Enter');
+        await page.getByText('Page 1', {exact: true}).waitFor();
+        assert.equal(await page.locator('#letters button').count(), 25);
+        assert.ok(await page.locator('#view-label').evaluate(el => el.matches(':focus')));
+        assert.equal(await page.locator('#copy').textContent(), '');
     });
 
     test('Webmail keeps the mailbox settings exit without asking for a password when scripts are unavailable', async t => {
