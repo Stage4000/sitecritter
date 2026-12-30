@@ -102,6 +102,17 @@ final class BuilderBlockStack
             if ($type === 'hero' || $type === 'content' || $type === 'cta' || $type === 'pricing') {
                 $block['body'] = self::text($row->body ?? '', 16000, $position);
             }
+            if (property_exists($row, 'body_marks')) {
+                $marks = isset($block['body']) && in_array($type, ['hero', 'content', 'cta'], true)
+                    ? BuilderInlineText::runs($block['body'], $row->body_marks) : null;
+                if ($marks === null) {
+                    self::invalid('Check the highlighted words and links in block ' . $position . '. Use up to '
+                        . BuilderInlineText::MAX_RUNS . ' formatted phrases.');
+                }
+                if ($marks !== []) {
+                    $block['body_marks'] = $marks;
+                }
+            }
             if ($type === 'hero' || $type === 'content') {
                 $block['image_url'] = self::image($row->image_url ?? '', $owned, $platformUrl, $position);
                 if (property_exists($row, 'image_focus')) {
@@ -383,6 +394,9 @@ final class BuilderBlockStack
     public static function hasPublicOnlyContent(array $blocks): bool
     {
         foreach ($blocks as $block) {
+            if (is_array($block['body_marks'] ?? null) && array_column($block['body_marks'], 'href')) {
+                return true;
+            }
             if (!empty($block['image_url']) || ($block['type'] === 'gallery' && !empty($block['items']))
                 || ($block['type'] === 'form' && !empty($block['enabled'])) || !empty($block['button']['url'])) {
                 return true;
@@ -446,6 +460,12 @@ final class BuilderBlockStack
             foreach (['heading', 'body', 'subheading', 'image_url', 'image_alt', 'intro', 'submit_label', 'success_message'] as $key) {
                 if (is_string($row->{$key} ?? null)) {
                     $block[$key] = $row->{$key};
+                }
+            }
+            if (in_array($type, ['hero', 'content', 'cta'], true) && isset($row->body_marks) && is_string($row->body ?? null)) {
+                $marks = BuilderInlineText::runs(trim($row->body), $row->body_marks);
+                if ($marks !== null && $marks !== []) {
+                    $block['body_marks'] = $marks;
                 }
             }
             foreach (['enabled', 'collect_phone'] as $key) {

@@ -1,7 +1,7 @@
 import {connectImageChoices} from './builder-canvas-images.js?v=8';
 import {connectPhotoTools} from './builder-canvas-photos.js?v=7';
 import {connectItemPicker} from './builder-canvas-items.js?v=3';
-import {connectLinkSettings} from './builder-canvas-links.js?v=4';
+import {connectLinkSettings} from './builder-canvas-links.js?v=5';
 import {connectDesign} from './builder-canvas-design.js?v=3';
 import {mountContact} from './builder-canvas-contact.js?v=2';
 import {connectSettingIndex} from './builder-canvas-setting-index.js?v=1';
@@ -105,7 +105,7 @@ function connectPanelWidth(dialog, signal) {
     });
 }
 
-export function createInspector(dialog, signal, form, mediaBindings, sections, designOptions) {
+export function createInspector(dialog, signal, form, mediaBindings, sections, designOptions, formatting) {
     const appearance = connectDesign(dialog, designOptions);
     const images = connectImageChoices(dialog, signal, form, mediaBindings);
     const photos = connectPhotoTools(dialog, mediaBindings);
@@ -114,7 +114,7 @@ export function createInspector(dialog, signal, form, mediaBindings, sections, d
     const items = connectItemPicker(fields);
     const tabs = dialog.querySelectorAll('[data-panel]');
     const content = fields.querySelector('[data-panel-body="content"]');
-    const links = connectLinkSettings(dialog, content, signal, sections);
+    const links = connectLinkSettings(dialog, content, signal, sections, formatting);
     const design = fields.querySelector('[data-panel-body="design"]');
     const browse = fields.querySelector('[data-browse-layouts]');
     const empty = fields.querySelector('.visual-empty-settings');

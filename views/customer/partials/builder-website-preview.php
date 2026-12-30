@@ -115,6 +115,25 @@
                     </div>
                 </div>
                 <div class="wpv-foot">
+                    <button type="button" data-website-links aria-haspopup="dialog" aria-label="Page links" title="Page links" hidden>
+                        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 3-3a5 5 0 0 1 7 7l-3 3M7 10l-3 3a5 5 0 0 0 7 7l3-3M8 16l8-8"/></svg>
+                        <span>Page links</span>
+                    </button>
+                    <template data-website-links-template>
+                        <dialog class="wpv-links" aria-labelledby="wpv-links-title" aria-describedby="wpv-links-guide">
+                            <header>
+                                <h3 id="wpv-links-title">Links on this page</h3>
+                                <button type="button" data-links-close aria-label="Close page links">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                                </button>
+                            </header>
+                            <p id="wpv-links-guide">Follow a link inside this saved website. External links stay off.</p>
+                            <input type="search" aria-label="Find a link" placeholder="Find link" maxlength="255" autocomplete="off" autofocus>
+                            <p role="status"></p>
+                            <ul role="list"></ul>
+                            <button type="button" data-links-more>Show more links</button>
+                        </dialog>
+                    </template>
                     <p id="website-preview-help">Preview only. Forms and external links are off.</p>
                     <p data-website-note role="status" aria-live="polite" aria-atomic="true"></p>
                     <span data-website-width></span>

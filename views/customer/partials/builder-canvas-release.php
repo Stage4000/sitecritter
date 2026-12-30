@@ -25,6 +25,11 @@
         </div>
         <button type="button" data-release-setup>Page settings</button>
     </div>
+    <button type="button" class="visual-site-tour" data-release-long-text="<?= \App\Services\BuilderQualityPolicy::MAX_BLOCK_TOKEN_BYTES ?>" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h14a3 3 0 1 1 0 6h-6m3-3-3 3 3 3M3 18h3"/></svg>
+        <span><strong></strong><small>Very long words can block publishing. Split or shorten the highlighted text.</small></span>
+        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg>
+    </button>
     <details data-release-omitted hidden>
         <summary></summary>
         <div></div>
