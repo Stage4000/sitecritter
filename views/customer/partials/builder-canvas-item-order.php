@@ -48,3 +48,4 @@
     </dialog>
 </template>
 <?php require __DIR__ . '/builder-canvas-list.php'; ?>
+<?php require __DIR__ . '/builder-canvas-gallery.php'; ?>
