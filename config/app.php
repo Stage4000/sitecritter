@@ -69,6 +69,7 @@ return [
             'login_window_seconds' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS', '900')),
             'login_lockout_seconds' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_LOCKOUT_SECONDS', '900')),
             'register_attempts' => max(1, (int) env('AUTH_REGISTER_RATE_LIMIT_ATTEMPTS', '5')),
+            'register_admission_attempts' => max(1, (int) env('AUTH_REGISTER_ADMISSION_ATTEMPTS', '12')),
             'register_window_seconds' => max(1, (int) env('AUTH_REGISTER_RATE_LIMIT_WINDOW_SECONDS', '3600')),
             'register_lockout_seconds' => max(1, (int) env('AUTH_REGISTER_RATE_LIMIT_LOCKOUT_SECONDS', '3600')),
         ],
