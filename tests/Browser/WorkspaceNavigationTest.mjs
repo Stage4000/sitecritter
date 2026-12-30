@@ -69,6 +69,10 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
             return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }
+        if (['/assets/builder-find.css', '/assets/builder-find.js'].includes(url.pathname)) {
+            return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
         if (req.method() === 'GET' && ['/assets/builder-inside-pages.css', '/assets/builder-visitor-paths.css'].includes(url.pathname)) {
             return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }

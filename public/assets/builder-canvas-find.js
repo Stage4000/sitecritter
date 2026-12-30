@@ -16,23 +16,53 @@ export function connectPageFind(options) {
     if (!settings || !source || !search) return;
     const layers = settings.cloneNode(true);
     search.closest('label').after(layers);
+    function open(term, scope) {
+        const panel = source.content.querySelector('dialog').cloneNode(true);
+        dialog.append(panel);
+        openFind(options, panel, term, scope);
+    }
     for (const opener of [layers, settings]) {
         opener.hidden = false;
         opener.addEventListener('click', () => {
             // Both drawers commit inline typing on entry. Keep the drawer
             // and its current filter in place if the author cancels.
-            const panel = source.content.querySelector('dialog').cloneNode(true);
-            dialog.append(panel);
-            openFind(options, panel, opener === layers ? search.value : '');
+            open(opener === layers ? search.value : '');
         }, {signal});
     }
+    return open;
 }
 
-function openFind({form, payload, signal, render, recovery, read, saving, apply, select}, panel, term) {
+function openFind({form, payload, signal, render, recovery, read, saving, apply, select}, panel, term, initial) {
     const find = name => panel.querySelector('[data-find-' + name + ']');
     const field = name => form.elements.namedItem(name)?.value;
     const query = find('query');
     const replacement = find('replacement');
+    const site = find('site');
+    site?.addEventListener('click', () => {
+        // Open results separately. Never submit the page form, the proposed
+        // replacement or unsaved block content to the site search.
+        const phrase = query.value.trim();
+        if (!phrase || [...phrase].length > 120) return;
+        const request = node('form');
+        request.method = 'post';
+        request.action = site.dataset.action;
+        request.target = '_blank';
+        request.rel = 'noopener noreferrer';
+        const data = {
+            _csrf: field('_csrf'), identity: site.dataset.identity, phrase,
+            whole: Number(find('whole').checked), sensitive: Number(find('sensitive').checked),
+        };
+        for (const [name, value] of Object.entries(data)) {
+            const input = node('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            request.append(input);
+        }
+        document.body.append(request);
+        try { request.submit(); }
+        finally { request.remove(); }
+    });
     const results = find('results');
     const all = find('all');
     const note = find('note');
@@ -251,6 +281,11 @@ function openFind({form, payload, signal, render, recovery, read, saving, apply,
     }
 
     function search(keepSelection = false) {
+        if (site) {
+            const length = [...query.value.trim()].length;
+            site.disabled = length === 0 || length > 120;
+            find('length').hidden = length <= 120;
+        }
         // Narrowing or expanding the search options must not silently
         // recheck matches after the author picked specific occurrences.
         if (!keepSelection) selection = null;
@@ -350,6 +385,10 @@ function openFind({form, payload, signal, render, recovery, read, saving, apply,
     signal.addEventListener('abort', close, {once: true});
     find('page').textContent = field('title') || 'Untitled page';
     query.value = term;
+    if (initial) {
+        find('sensitive').checked = initial.sensitive;
+        find('whole').checked = initial.whole;
+    }
     panel.showModal();
     query.select();
     search();

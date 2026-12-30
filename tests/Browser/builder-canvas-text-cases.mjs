@@ -37,6 +37,46 @@ export function registerCanvasTextCases({test, fixture, mount, origin, base}) {
         };
     }
 
+    test('Canvas preview keeps the page visible beside the inspector with enlarged text and restricted events', async t => {
+        const {page, dialog, stack, saves, ready} = await start(t, 1440, true);
+        const controls = dialog.getByRole('group', {name: 'Block preview controls'});
+        const edit = controls.getByRole('button', {name: /^Edit Hero in settings, block 1 of /});
+        const original = await stack();
+        await controls.waitFor();
+        await page.setViewportSize({width: 640, height: 360});
+        await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+        await edit.locator('svg').waitFor();
+        await ready();
+        const preview = dialog.locator('[data-canvas-preview]');
+        assert.ok((await preview.boundingBox()).height >= 100);
+        assert.equal(await preview.locator('iframe:visible').getAttribute('sandbox'), 'allow-same-origin');
+        assert.ok(await controls.evaluate(bar => {
+            const buttons = [...bar.querySelectorAll('button')].filter(button => button.getClientRects().length);
+            return buttons.length === 4 && bar.scrollWidth <= bar.clientWidth + 1
+                && buttons.every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44);
+        }));
+        for (const scale of [150, 200]) {
+            await page.evaluate(value => { document.documentElement.style.fontSize = value + '%'; }, scale);
+            const tabs = dialog.getByRole('group', {name: 'Settings view'});
+            assert.ok(await tabs.evaluate(row => {
+                const panels = [...row.querySelectorAll('[data-panel]')];
+                return panels.length === 2 && row.scrollWidth <= row.clientWidth + 1 && panels.every(button => {
+                    const range = document.createRange();
+                    range.selectNodeContents(button.lastChild);
+                    return range.getClientRects().length === 1 && button.scrollWidth <= button.clientWidth + 1;
+                });
+            }), 'Settings names should fit at ' + scale + '%');
+        }
+        await controls.getByRole('button', {name: 'Next block'}).press('Enter');
+        await controls.getByRole('button', {name: 'Previous block'}).press('Enter');
+        assert.ok(await edit.evaluate(button => button.matches(':focus')));
+        await page.setViewportSize({width: 1440, height: 900});
+        await edit.locator('strong').waitFor();
+        assert.equal(await edit.locator('strong').innerText(), 'Edit Hero');
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(saves(), []);
+    });
+
     for (const width of [320, 1440]) test('Canvas preview keeps block editing outside an event-restricted frame at ' + width, async t => {
         const {page, dialog, stack, saves, ready} = await start(t, width, true);
         const original = await stack();
