@@ -5,12 +5,27 @@ namespace App\Services;
 
 final class BlogDraftSaveNotice
 {
+    public static function label(string $field): string
+    {
+        return match ($field) {
+            'title' => 'Article title',
+            'slug' => 'Article web address',
+            'summary' => 'Short introduction',
+            'seo_title' => 'Search title',
+            'seo_description' => 'Search description',
+            'author_name' => 'Author name',
+            'category' => 'Topic',
+            'alt_text' => 'Photo description',
+            default => 'Article text',
+        };
+    }
+
     public static function forValidation(BlogDraftValidation $error): string
     {
         return match ($error->getMessage()) {
-            'Invalid article text.' => 'Invalid article text.',
+            BlogDraftValidation::INVALID_TEXT => BlogDraftValidation::INVALID_TEXT,
             'Enter an article title.' => 'Enter an article title.',
-            'Enter a short web address using letters and numbers.' => 'Enter a short web address using letters and numbers.',
+            BlogDraftValidation::ADDRESS => BlogDraftValidation::ADDRESS,
             'Choose a valid photo.' => 'Choose a valid photo.',
             'Keep every section by reopening this article in its structured editor. An older plain-text form cannot replace it.' => 'Keep every section by reopening this article in its structured editor. An older plain-text form cannot replace it.',
             'Choose a photo from this website. A saved article photo may no longer be available.' => 'Choose a photo from this website. A saved article photo may no longer be available.',

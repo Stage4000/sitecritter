@@ -9,6 +9,21 @@ use App\Support\HtmlText;
 /** Render the same script-free site menu in the canvas, saved preview and checked release. */
 final class BuilderHeaderRenderer
 {
+    public static function menuLabel(string $language): string
+    {
+        return match (explode('-', $language)[0]) {
+            'es' => 'Menú', 'de' => 'Menü', 'pt' => 'Menu', 'ja' => 'メニュー', 'ko' => '메뉴',
+            'zh' => $language === 'zh-Hant' ? '選單' : '菜单', 'sv' => 'Meny', 'tr' => 'Menü',
+            'vi' => 'Trình đơn', default => 'Menu',
+        };
+    }
+
+    public static function disclosure(string $label, string $links): string
+    {
+        return '<details><summary aria-controls="sc-site-links">' . HtmlText::escape($label) . '</summary></details>'
+            . '<div class="links" id="sc-site-links">' . $links . '</div>';
+    }
+
     /** @param array<mixed> $pages
      *  @param list<array{id:string,title:string,path:string,...}> $sections */
     public static function html(BuilderSiteHeader $design, string $site, array $pages, string $path, string $language, string $logoUrl, array $sections = []): string
@@ -26,23 +41,24 @@ final class BuilderHeaderRenderer
         }
         $links = [...BuilderSiteHeader::links($pages), ...$sections];
         $byId = array_column($links, null, 'id');
-        $label = match (explode('-', $language)[0]) {
-            'es' => 'Menú', 'de' => 'Menü', 'pt' => 'Menu', 'ja' => 'メニュー', 'ko' => '메뉴',
-            'zh' => $language === 'zh-Hant' ? '選單' : '菜单', 'sv' => 'Meny', 'tr' => 'Menü',
-            'vi' => 'Trình đơn', default => 'Menu',
-        };
+        $label = self::menuLabel($language);
         $roots = [];
         $children = [];
         $action = '';
+        $length = 0;
         foreach ($design->reconcile($links) as $item) {
             $link = $byId[$item['id']];
-            $title = HtmlText::escape($item['label'] !== '' ? $item['label'] : $link['title']);
+            $text = $item['label'] !== '' ? $item['label'] : $link['title'];
+            $title = HtmlText::escape($text);
             $url = self::escapedMenuHref($link['path'], $path);
             if ($url === null) {
                 continue;
             }
             $current = rtrim($link['path'], '/') === rtrim($path, '/') && $path !== '' ? ' aria-current="page"' : '';
             $anchor = '<a href="' . $url . '"' . $current . '>' . $title . '</a>';
+            if (!isset($item['parent'], $roots[$item['parent']])) {
+                $length += mb_strlen($text, 'UTF-8');
+            }
             if ($link['id'] === $design->action) {
                 $action = '<a class="sc-action" href="' . $url . '"' . $current . '>' . $title . '</a>';
             } elseif (isset($item['parent'], $roots[$item['parent']])) {
@@ -87,9 +103,8 @@ final class BuilderHeaderRenderer
             // A native disclosure controls the adjacent list at phone widths.
             // The same list stays reachable on desktop, even after closing it
             // on a phone, without JavaScript or a second copy of the links.
-            $classes .= count($roots) + (int) ($action !== '') > 6 ? ' sc-many' : '';
-            $navigation = '<details><summary aria-controls="sc-site-links">' . $label . '</summary></details>'
-                . '<div class="links" id="sc-site-links">' . $menu . $action . '</div>';
+            $classes .= count($roots) + (int) ($action !== '') > 6 || $length > 64 ? ' sc-many' : '';
+            $navigation = self::disclosure($label, $menu . $action);
         }
         return <<<HTML
     <header class="{$classes}">
@@ -212,10 +227,6 @@ HTML;
             content:""; display:block; flex:none; width:1.05em; height:.5em; border-block:2px solid;
         }
         .sc-header details[open] summary::after { height:0; border-bottom:0; }
-        .sc-header.sc-many nav { justify-content:space-between; }
-        .sc-header.sc-many details { display:block; margin-inline-start:auto; }
-        .sc-header.sc-many details:not([open]) + .links { display:none; }
-        .sc-header.sc-many nav .links { width:100%; }
         @media (max-width:48rem) {
             .sc-header .shell { padding-inline:1rem; }
             .sc-header nav,.sc-header.sc-journal nav { justify-content:space-between; gap:.5rem; padding:.8rem 0; }
@@ -229,6 +240,29 @@ HTML;
             .sc-header nav .links { width:100%; flex-direction:column; align-items:stretch; gap:.25rem; }
             .sc-header nav .links a { padding:.65rem 0; }
             .sc-header nav .links .sc-action { justify-content:space-between; }
+        }
+        /* Keep the main action one press away on sites with a directory.
+           It stays last in the same focus order when the directory expands. */
+        .sc-header.sc-many nav { justify-content:space-between; gap:.7rem 1rem; }
+        .sc-header.sc-many nav > details { display:block; margin-inline-start:auto; max-width:100%; }
+        .sc-header.sc-many nav > details:not([open]) + .links { display:contents; }
+        .sc-header.sc-many nav > details:not([open]) + .links > :not(.sc-action) { display:none; }
+        .sc-header.sc-many nav > details[open] + .links {
+            width:100%; display:grid; align-items:start; justify-items:stretch; gap:.35rem .9rem;
+            grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));
+            border-top:1px solid color-mix(in srgb,var(--sc-ink) 22%,transparent); padding-top:.7rem;
+        }
+        .sc-header.sc-many nav .links > a { justify-content:space-between; }
+        .sc-header.sc-many nav .links > a:not(.sc-action),.sc-header.sc-many nav .sc-parent {
+            padding:.4rem .55rem; border-radius:.5rem;
+        }
+        .sc-header.sc-many nav .links > a:not(.sc-action):is(:hover,:focus-visible,[aria-current]),
+        .sc-header.sc-many nav .sc-parent:focus-within {
+            background:color-mix(in srgb,var(--sc-ink) 7%,transparent);
+        }
+        @media (max-width:40rem) {
+            .sc-header.sc-many nav > details[open] + .links { grid-template-columns:minmax(0,1fr); }
+            .sc-header.sc-many nav .links > .sc-action { width:100%; }
         }
         CSS;
         return array_column($design->items, 'parent') === [] ? $base : $base . "\n" . self::submenus();
@@ -280,6 +314,11 @@ HTML;
             .sc-header nav .sc-submenu a::after {
                 content:""; flex:none; width:.48em; height:.48em;
                 border:solid currentColor; border-width:2px 2px 0 0; transform:rotate(45deg);
+            }
+            .sc-header.sc-many nav .sc-branch { display:block; min-width:0; }
+            .sc-header.sc-many nav .sc-parent { padding-block:0; }
+            .sc-header.sc-many nav .sc-submenu {
+                contain:none; grid-template-columns:minmax(0,1fr); padding:.35rem; margin:0;
             }
             .sc-header.sc-journal nav .links { justify-content:center; }
             .sc-header.sc-journal nav :is(.sc-submenu,.sc-submenu a) { border-radius:0; }

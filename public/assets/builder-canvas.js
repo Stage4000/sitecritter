@@ -1,9 +1,9 @@
 import {canEditPreview, previewControls, protectedSelection} from './builder-canvas-preview-controls.js?v=photos-6';
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
-import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=writing-5';
-import {createInspector} from './builder-canvas-inspector.js?v=photo-graph-73';
-import {connectFormTest} from './builder-canvas-form-test.js?v=photo-graph-73';
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=photo-graph-inside-pages-retry-20261230';
+import {createInspector} from './builder-canvas-inspector.js?v=photo-graph-inside-pages-retry-20261230';
+import {connectFormTest} from './builder-canvas-form-test.js?v=photo-graph-inside-pages-retry-20261230';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
 import {createCanvasTools} from './builder-canvas-tools.js?v=photo-graph-73';

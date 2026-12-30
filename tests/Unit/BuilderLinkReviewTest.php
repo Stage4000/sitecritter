@@ -9,11 +9,23 @@ use App\Http\Response;
 use App\Services\AuthService;
 use App\Services\BuilderLinkReview;
 use App\Services\ManagedPathRegistry;
+use App\View\BuilderLinkRepair;
 use Tests\Support\BuilderSocialLinksFixture;
 
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 
 return [
+    'Link repair opens only a known saved source within the visual editor bounds' => static function (): void {
+        test_assert_same('#design-1-link-7', BuilderLinkRepair::fragment(7, 1, null));
+        test_assert_same('#design-2-link-18-words-2', BuilderLinkRepair::fragment(18, 2, 2));
+        test_assert_same('', BuilderLinkRepair::fragment(1, null, 1));
+        test_assert_same('', BuilderLinkRepair::fragment(0, 1, 1));
+        test_assert_same('', BuilderLinkRepair::fragment(9, 0, 1));
+        test_assert_same('', BuilderLinkRepair::fragment(9, \App\Services\BuilderBlockStack::MAX_BLOCKS + 1, null));
+        test_assert_same('', BuilderLinkRepair::fragment(7, 2, 0));
+        test_assert_same('', BuilderLinkRepair::fragment(7, 2, \App\Services\BuilderInlineText::MAX_RUNS + 1));
+    },
+
     'Builder link review refuses incomplete saved rendering records' => static function (): void {
         $fixture = new BuilderSocialLinksFixture();
         try {
@@ -174,6 +186,8 @@ return [
             test_assert_same(200, $status);
             test_assert_same('private, no-store', $headers['Cache-Control']);
             test_assert_true(str_contains($body, 'Checked 2 saved pages.'));
+            test_assert_true(str_contains($body, 'action="' . $path . '#link-review-results"'));
+            test_assert_true(str_contains($body, 'form="link-review-form"'));
             test_assert_true(str_contains($body, 'Final destination <code>/contact</code> after 2 redirects.'));
             test_assert_true(str_contains($body, 'Link directly to /contact.'));
             test_assert_true(str_contains($body, 'Saved draft title'));

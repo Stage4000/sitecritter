@@ -144,7 +144,7 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             return url.pathname + url.search;
         }));
         // The photo-page feature and copy repair must arrive in one cache generation.
-        for (const expected of ['/assets/media-batch-upload.js?v=6', '/assets/media-photo-queue.js?v=5']) {
+        for (const expected of ['/assets/media-batch-upload.js?v=pause-before-close-20261230', '/assets/media-photo-queue.js?v=5']) {
             assert.deepEqual([...new Set(graph.filter(url => url.split('?')[0] === expected.split('?')[0]))], [expected]);
         }
         const before = await control({op: 'state'});
@@ -311,10 +311,27 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
         assert.deepEqual(await rows.locator('.queue-name').allTextContents(), ['One-web.jpg', 'Two.jpg']);
         assert.ok(await prepare.evaluate(el => el.matches(':focus')));
         await begin();
+        // A real close must stop the unfinished copy immediately; the browser's
+        // close event may not run until after the user has reopened the queue.
+        await page.evaluate(() => {
+            document.querySelector('.media-batch-dialog[open] [data-batch-close]').click();
+            document.querySelector('[data-batch-open]').click();
+        });
+        await finish();
+        await prepare.waitFor();
+        assert.deepEqual(await rows.locator('.queue-name').allTextContents(), ['One-web.jpg', 'Two.jpg']);
+        await begin();
         await dialog.getByRole('button', {name: 'Close', exact: true}).press('Enter');
         await dialog.waitFor({state: 'hidden'});
-        await finish();
         await open.press('Enter');
+        await finish();
+        await prepare.waitFor();
+        assert.deepEqual(await rows.locator('.queue-name').allTextContents(), ['One-web.jpg', 'Two.jpg']);
+        await begin();
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({state: 'hidden'});
+        await open.press('Enter');
+        await finish();
         await prepare.waitFor();
         assert.deepEqual(await rows.locator('.queue-name').allTextContents(), ['One-web.jpg', 'Two.jpg']);
         await begin();
