@@ -144,7 +144,7 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             return url.pathname + url.search;
         }));
         // The photo-page feature and copy repair must arrive in one cache generation.
-        for (const expected of ['/assets/media-batch-upload.js?v=pause-before-close-20261230', '/assets/media-photo-queue.js?v=5']) {
+        for (const expected of ['/assets/media-batch-upload.js?v=camera-main-20261230', '/assets/media-photo-queue.js?v=camera-main-20261230']) {
             assert.deepEqual([...new Set(graph.filter(url => url.split('?')[0] === expected.split('?')[0]))], [expected]);
         }
         const before = await control({op: 'state'});
@@ -177,6 +177,10 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             await page.evaluate(() => {
                 const append = FormData.prototype.append;
                 window.reviewedPhotos = [];
+                const decode = window.createImageBitmap.bind(window);
+                window.createImageBitmap = (file, ...options) => file instanceof File && file.name === 'Workshop-web.jpg'
+                    ? new Promise((resolve, reject) => { window.releasePreparedThumbnail = () => decode(file, ...options).then(resolve, reject); })
+                    : decode(file, ...options);
                 FormData.prototype.append = function (...args) {
                     if (args[0] === 'asset' && args[1] instanceof File) window.reviewedPhotos.push(args[1]);
                     return append.apply(this, args);
@@ -207,6 +211,16 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             const name = 'Workshop-web.jpg';
             const row = rows.last();
             await row.locator('.queue-meta').filter({hasText: pixels}).waitFor();
+            await page.waitForFunction(() => typeof window.releasePreparedThumbnail === 'function');
+            // The verified copy is already selected while its optional thumbnail
+            // is decoding. Its row must not still claim that it needs resizing.
+            try {
+                assert.ok(await row.locator('.queue-camera').isHidden());
+                assert.ok(await apply.isDisabled());
+            } finally {
+                await page.evaluate(() => window.releasePreparedThumbnail());
+            }
+            await dialog.getByRole('button', {name: 'Stop preparing'}).waitFor({state: 'hidden'});
             await action.waitFor({state: 'hidden'});
             assert.equal(await row.locator('.queue-name').innerText(), name);
             assert.ok(await row.locator('.queue-camera').isHidden());
