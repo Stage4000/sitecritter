@@ -76,7 +76,7 @@ final class BuilderBlockStack
             $style = self::options(isset($row->style) && $row->style instanceof \stdClass ? (array) $row->style : [], $type);
             $block = [
                 'type' => $type,
-                'heading' => self::text($row->heading ?? '', 300, $position),
+                'heading' => self::text($row->heading ?? '', 300, $position, 'Heading'),
                 'style' => $style,
             ];
             if (property_exists($row, 'anchor')) {
@@ -100,7 +100,7 @@ final class BuilderBlockStack
             $fonts = BuilderTextTypography::normalize($type, $row->text_styles ?? null);
             if ($fonts !== []) $block['text_styles'] = $fonts;
             if ($type === 'hero' || $type === 'content' || $type === 'cta' || $type === 'pricing') {
-                $block['body'] = self::text($row->body ?? '', 16000, $position);
+                $block['body'] = self::text($row->body ?? '', 16000, $position, 'Body text');
             }
             if (property_exists($row, 'body_marks')) {
                 $marks = isset($block['body']) && in_array($type, ['hero', 'content', 'cta'], true)
@@ -119,11 +119,11 @@ final class BuilderBlockStack
                     $block['image_focus'] = self::imageFocus($row->image_focus, $block['image_url'], $position);
                 }
                 if (property_exists($row, 'image_alt')) {
-                    $block['image_alt'] = self::text($row->image_alt, 400, $position);
+                    $block['image_alt'] = self::text($row->image_alt, 400, $position, 'Image description');
                 }
             }
             if ($type === 'hero') {
-                $block['subheading'] = self::text($row->subheading ?? '', 800, $position);
+                $block['subheading'] = self::text($row->subheading ?? '', 800, $position, 'Subheading');
             }
             if ($type === 'hero' || $type === 'cta') {
                 $button = $row->button ?? new \stdClass();
@@ -134,7 +134,7 @@ final class BuilderBlockStack
                 if ($buttonUrl !== '' && !self::safeLink($buttonUrl)) {
                     self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
                 }
-                $block['button'] = ['label' => self::text($button->label ?? '', 120, $position), 'url' => $buttonUrl];
+                $block['button'] = ['label' => self::text($button->label ?? '', 120, $position, 'Button text'), 'url' => $buttonUrl];
             }
             if ($type === 'features' || $type === 'gallery') {
                 $items = $row->items ?? [];
@@ -152,7 +152,7 @@ final class BuilderBlockStack
                 $block['items'] = [];
                 $photos = [];
                 foreach (array_keys($items) as $key) {
-                    $value = $type === 'features' ? self::text($items[$key], 500, $position)
+                    $value = $type === 'features' ? self::text($items[$key], 500, $position, 'Bullet point ' . ($key + 1))
                         : self::image($items[$key], $owned, $platformUrl, $position);
                     if ($value !== '') {
                         $block['items'][] = $value;
@@ -171,13 +171,13 @@ final class BuilderBlockStack
                     self::invalid('Use up to ' . self::MAX_FAQ_ENTRIES . ' questions in block ' . $position . '.');
                 }
                 $block['entries'] = [];
-                foreach ($entries as $entry) {
+                foreach (array_values($entries) as $index => $entry) {
                     if (!$entry instanceof \stdClass) {
                         self::invalid('Enter a question and answer for each FAQ entry in block ' . $position . '.');
                     }
                     $block['entries'][] = [
-                        'question' => self::text($entry->question ?? '', 240, $position),
-                        'answer' => self::text($entry->answer ?? '', 6000, $position),
+                        'question' => self::text($entry->question ?? '', 240, $position, 'Question ' . ($index + 1)),
+                        'answer' => self::text($entry->answer ?? '', 6000, $position, 'Answer ' . ($index + 1)),
                     ];
                 }
             }
@@ -187,13 +187,13 @@ final class BuilderBlockStack
                     self::invalid('Use up to ' . self::MAX_FACTS . ' quick facts in block ' . $position . '.');
                 }
                 $block['facts'] = [];
-                foreach ($facts as $fact) {
+                foreach (array_values($facts) as $index => $fact) {
                     if (!$fact instanceof \stdClass) {
                         self::invalid('Enter a value and label for each quick fact in block ' . $position . '.');
                     }
                     $block['facts'][] = [
-                        'value' => self::text($fact->value ?? '', 120, $position),
-                        'label' => self::text($fact->label ?? '', 240, $position),
+                        'value' => self::text($fact->value ?? '', 120, $position, 'Value ' . ($index + 1)),
+                        'label' => self::text($fact->label ?? '', 240, $position, 'Label ' . ($index + 1)),
                     ];
                 }
             }
@@ -204,20 +204,21 @@ final class BuilderBlockStack
                     self::invalid('Use up to 6 entries in block ' . $position . '.');
                 }
                 $block[$field] = [];
-                foreach ($entries as $entry) {
+                foreach (array_values($entries) as $index => $entry) {
                     if (!$entry instanceof \stdClass) {
                         self::invalid('Enter structured entries in block ' . $position . '.');
                     }
+                    $label = match ($type) { 'cards' => 'Card', 'process' => 'Step', default => 'Quote' } . ' ' . ($index + 1);
                     $values = $type === 'testimonials'
                         ? ['quote' => 4000, 'name' => 160, 'role' => 240]
                         : ['heading' => 240, 'body' => 4000];
                     $item = [];
                     foreach ($values as $key => $limit) {
-                        $item[$key] = self::text($entry->{$key} ?? '', $limit, $position);
+                        $item[$key] = self::text($entry->{$key} ?? '', $limit, $position, $label . ' ' . $key);
                     }
                     if ($type !== 'process') {
                         $item['image_url'] = self::image($entry->image_url ?? '', $owned, $platformUrl, $position);
-                        $item['image_alt'] = self::text($entry->image_alt ?? '', 400, $position);
+                        $item['image_alt'] = self::text($entry->image_alt ?? '', 400, $position, $label . ' image description');
                         if (property_exists($entry, 'image_focus')) {
                             $item['image_focus'] = self::imageFocus($entry->image_focus, $item['image_url'], $position);
                         }
@@ -231,7 +232,7 @@ final class BuilderBlockStack
                         if ($url !== '' && !self::safeLink($url)) {
                             self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
                         }
-                        $item['button'] = ['label' => self::text($button->label ?? '', 120, $position), 'url' => $url];
+                        $item['button'] = ['label' => self::text($button->label ?? '', 120, $position, $label . ' button text'), 'url' => $url];
                     }
                     $block[$field][] = $item;
                 }
@@ -242,15 +243,20 @@ final class BuilderBlockStack
                     self::invalid('Use up to 6 packages in pricing block ' . $position . '.');
                 }
                 $block['plans'] = [];
-                foreach ($plans as $plan) {
+                foreach (array_values($plans) as $index => $plan) {
                     if (!$plan instanceof \stdClass) self::invalid('Enter structured packages in block ' . $position . '.');
                     $item = [];
+                    $label = 'Package ' . ($index + 1);
                     foreach (['heading'=>240, 'body'=>4000, 'price'=>120, 'unit'=>120, 'badge'=>120] as $field=>$limit) {
-                        $item[$field] = self::text($plan->{$field} ?? '', $limit, $position);
+                        $item[$field] = self::text($plan->{$field} ?? '', $limit, $position, $label . ' ' . $field);
                     }
                     $features = $plan->features ?? [];
                     if (!is_array($features) || count($features) > 12) self::invalid('Use up to 12 features per package in block ' . $position . '.');
-                    $item['features'] = array_values(array_map(static fn(mixed $feature): string => self::text($feature, 400, $position), $features));
+                    $item['features'] = [];
+                    $features = array_values($features);
+                    foreach (array_keys($features) as $line) {
+                        $item['features'][] = self::text($features[$line], 400, $position, $label . ' feature ' . ($line + 1));
+                    }
                     $featured = $plan->featured ?? false;
                     if (!is_bool($featured)) self::invalid('Choose whether to highlight the package in block ' . $position . '.');
                     $item['featured'] = $featured;
@@ -258,7 +264,7 @@ final class BuilderBlockStack
                     if (!$button instanceof \stdClass) self::invalid('Enter a package button in block ' . $position . '.');
                     $url = self::text($button->url ?? '', 2048, $position);
                     if ($url !== '' && !self::safeLink($url)) self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
-                    $item['button'] = ['label'=>self::text($button->label ?? '',120,$position), 'url'=>$url];
+                    $item['button'] = ['label'=>self::text($button->label ?? '', 120, $position, $label . ' button text'), 'url'=>$url];
                     $planStyles = BuilderTextTypography::normalize('pricing-plan', $plan->text_styles ?? null);
                     if ($planStyles !== []) $item['text_styles'] = $planStyles;
                     $block['plans'][] = $item;
@@ -282,17 +288,17 @@ final class BuilderBlockStack
                     $block['choice'] = $question->schema();
                 }
                 $block['layout'] = self::formLayout($row->layout ?? null) ?? $style['layout'];
-                $block['intro'] = self::text($row->intro ?? '', 4000, $position);
+                $block['intro'] = self::text($row->intro ?? '', 4000, $position, 'Introduction');
                 foreach (['message_label' => 80, 'message_hint' => 180] as $key => $limit) {
                     if (!property_exists($row, $key)) continue;
-                    $value = self::text($row->$key, 4 * $limit, $position);
+                    $value = self::text($row->$key, 4 * $limit, $position, $key === 'message_label' ? 'Message label' : 'Help text');
                     if (mb_strlen($value, 'UTF-8') > $limit || preg_match('/[\r\n\t]/', $value)) {
                         self::invalid('Use a shorter, single-line message prompt in block ' . $position . '.');
                     }
                     if ($value !== '') $block[$key] = $value;
                 }
-                $block['submit_label'] = self::text($row->submit_label ?? '', 120, $position) ?: 'Send message';
-                $block['success_message'] = self::text($row->success_message ?? '', 1200, $position) ?: 'Thanks. Your submission was received.';
+                $block['submit_label'] = self::text($row->submit_label ?? '', 120, $position, 'Submit button') ?: 'Send message';
+                $block['success_message'] = self::text($row->success_message ?? '', 1200, $position, 'After-submit message') ?: 'Thanks. Your submission was received.';
             }
             $blocks[] = $block;
         }
@@ -619,9 +625,13 @@ final class BuilderBlockStack
         }
     }
 
-    private static function text(mixed $value, int $max, int $position): string
+    private static function text(mixed $value, int $max, int $position, string $label = 'Link or image address'): string
     {
-        if (!is_string($value) || strlen($value) > $max || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value) === 1) {
+        if (is_string($value) && strlen($value) > $max) {
+            $size = strlen($value);
+            self::invalid("Shorten {$label} in block {$position}. It uses {$size} of {$max} bytes. Some characters use more than one byte.");
+        }
+        if (!is_string($value) || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value) === 1) {
             self::invalid('Shorten or correct the text in block ' . $position . '.');
         }
         return trim($value);

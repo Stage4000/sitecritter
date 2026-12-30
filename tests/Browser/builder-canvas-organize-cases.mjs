@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerRemovalCases} from './builder-canvas-organize-removal-cases.mjs';
 import {registerOrganizerMoves} from './builder-canvas-organize-move-cases.mjs';
 
 export function registerOrganizeCases({test, fixture, mount, origin, publicOrigin, base}) {
@@ -62,6 +63,7 @@ export function registerOrganizeCases({test, fixture, mount, origin, publicOrigi
     }
 
     registerOrganizerMoves({test, start});
+    registerRemovalCases({test, start, path, base, origin, publicOrigin, hero, paddle, draft, lodging, form});
 
     test('Organize blocks moves a nonadjacent selection as one undoable edit and keeps nested fields intact', async t => {
         const {editor, panel, item, list, input, frame, stack, ready, verified, move, original} = await start(t);
