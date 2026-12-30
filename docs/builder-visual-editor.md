@@ -149,6 +149,10 @@ view while editing.
    the list or on the preview. Use **Space** to select a focused checkbox.
    Hold **Shift** when choosing a second block to select a range. The list
    includes draft-only and incomplete blocks, even when Layers was filtered.
+   To start with search results checked, type in Layers and choose
+   **Organize matches** or press **Ctrl + Enter** (**⌘ + Enter** on Mac).
+   A block with several matches is checked once. You can still change the
+   selection before doing anything to the page.
 2. Choose a position and press **Move** to put the selection together
    in page order. **Duplicate** inserts copies after the last selected
    block and selects the copies. Existing links still point to the originals.
@@ -156,10 +160,14 @@ view while editing.
    Select just draft-only blocks and choose **Include** to bring them back.
    Move the contact form with any group, then deselect it before duplicating
    or changing visibility. Use the form’s settings to pause it.
-4. Check the result on the preview. On a narrow screen, switch between
+4. To take blocks off the page, choose **Remove…** and uncheck anything
+   you want to keep. The contact form and blocks with section links stay
+   on the page. Keep at least one complete, visible block. Confirm the
+   count to see the proposed page. Photos stay in Media.
+5. Check the result on the preview. On a narrow screen, switch between
    **Blocks** and **Preview**. **Undo** reverses the last step here.
    **Escape** cancels the entire proposal.
-5. Choose **Apply changes** to return to the editor. One **Undo** there
+6. Choose **Apply changes** to return to the editor. One **Undo** there
    restores the page as it was before organizing. Save the draft and review
    the checked release when ready to publish.
 
@@ -288,9 +296,15 @@ Search by business or page name. When page sets are available, filter by
 the first match or Enter to preview it.
 
 Select an individual page to see it in **Fit**, **Desktop** or **Phone** view.
-The preview is read-only. Press Escape to return to the results. **Use this
-design** opens one editable page. If you have unsaved changes, the new page
-opens in a separate tab so you can return to the original draft.
+The preview is read-only. If a page set contains several pages, use the
+menu next to the design name to preview the others, even if only one page
+matched your search. Check the addresses in the menu against the links
+mentioned below the preview. Press Escape to return to your search.
+
+Choose **Use this page** for a page from a set or **Use this design** for
+a one-page design. Only the page you’re looking at opens for editing. If
+you have unsaved changes, the new page opens in a separate tab so you can
+return to the original draft.
 
 In **Page setup**, name the page and check its address. For a new page that
 isn't the homepage, you can accept a suggested address based on its title or

@@ -96,6 +96,117 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
 
     registerStarterOutlineCases({test, open, origin, create});
 
+    test('Page set switcher follows a companion outside the filter and returns to the same result', async t => {
+        const {page, chooser, use, preview, search, noWrites, requests} = await open(t, {width: 320});
+        const term = 'walking holiday guide walks';
+        await search.fill(term);
+        assert.equal(await chooser.locator('[data-starter-count]').innerText(), '1 page');
+        const match = chooser.locator('button[data-starter-page]:visible');
+        const card = chooser.locator('[data-kind=set]:visible');
+        const destination = await card.locator('[data-starter-slug="/stay"]').getAttribute('data-starter-page');
+        assert.equal(await card.locator('img.starter-art').getAttribute('src'), '/assets/builder-demos/cover-walk-river.webp');
+        const initial = requests.filter(r => r.path === create).length;
+        await search.press('Enter');
+        await use.waitFor();
+        await preview.getByRole('heading', {name: 'River path or ridge?'}).waitFor();
+        assert.match(await chooser.locator('#starter-action-note').textContent(), /\/stay/);
+        const related = chooser.getByRole('combobox', {name: 'Preview another page in this design'});
+        assert.deepEqual(await related.locator('option').allTextContents(),
+            ['1. Welcome · /', '2. Walks · /walks', '3. Plan a stay · /stay']);
+        assert.equal(await related.evaluate(el => el.selectedIndex), 1);
+        assert.equal(await chooser.locator('[data-starter-step]:visible').count(), 0);
+        await chooser.getByRole('button', {name: 'Back to page designs'}).press('Tab');
+        assert.ok(await related.evaluate(el => el.matches(':focus')));
+        await related.press('End');
+        await preview.getByRole('heading', {name: 'A little planning before you arrive'}).waitFor();
+        await use.waitFor();
+        assert.equal(await use.getAttribute('href'), origin + destination + '#design');
+        assert.equal(await use.innerText(), 'Use this page');
+        assert.equal(await use.getAttribute('target'), null);
+        assert.match(await chooser.locator('#starter-action-note').textContent(), /Only this page/);
+        assert.doesNotMatch(await chooser.locator('#starter-action-note').textContent(), /\/stay/);
+        assert.equal(await preview.locator('script,form,a[href]').count(), 0);
+        assert.equal(requests.filter(r => r.path === create).length, initial + 2);
+        for (const width of [320, 390, 768, 1440]) {
+            await page.setViewportSize({width, height: width < 768 ? 640 : 900});
+            for (const size of ['100%', '200%']) {
+                await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+                assert.ok(await chooser.evaluate(el => el.scrollWidth <= el.clientWidth + 1), width + ' at ' + size);
+                assert.ok(await related.evaluate(el => el.clientWidth >= 44 && el.offsetHeight >= 44));
+            }
+        }
+        await related.press('Escape');
+        assert.equal(await search.inputValue(), term);
+        assert.ok(await match.evaluate(el => el.matches(':focus')));
+        await search.fill('artist residency');
+        await search.press('Enter');
+        await use.waitFor();
+        assert.equal(await related.count(), 0);
+        assert.equal(await use.getAttribute('href'), origin + create + '?design=residency#design');
+        assert.equal(await use.innerText(), 'Use this design');
+        await noWrites();
+    });
+
+    test('Page set switcher withholds a stale destination and recovers after an unavailable page', async t => {
+        const {page, chooser, search, use, preview, noWrites} = await open(t);
+        await search.fill('textile design studio collection');
+        const card = chooser.locator('[data-kind=set]:visible');
+        assert.equal(await card.locator('img.starter-art').getAttribute('src'), '/assets/builder-demos/cover-cloth-check.webp');
+        const contact = await card.locator('[data-starter-slug="/commissions"]').getAttribute('data-starter-page');
+        await search.press('Enter');
+        await use.waitFor();
+        const related = chooser.locator('[data-starter-related]');
+        assert.equal(await preview.locator('main img').count(), 3);
+        await page.route('**/pages/create?*design_preview=1', route => route.fulfill({
+            contentType: 'text/html', body: '<main><div data-builder-block>Not a sample</div><form></form></main>',
+        }), {times: 1});
+        await related.selectOption({index: 2});
+        const retry = chooser.getByRole('button', {name: 'Try again'});
+        await retry.waitFor();
+        assert.equal(await use.getAttribute('href'), null);
+        assert.ok(await use.isHidden());
+        assert.equal(await chooser.locator('iframe, [data-outline-jump] option').count(), 0);
+        await retry.press('Enter');
+        await preview.getByRole('heading', {name: 'Begin with the room'}).waitFor();
+        await use.waitFor();
+        assert.equal(await use.getAttribute('href'), origin + contact + '#design');
+        assert.equal(await chooser.locator('iframe').getAttribute('sandbox'), 'allow-same-origin');
+        await noWrites();
+    });
+
+    test('Page set switcher keeps unsaved work while opening only the chosen page for editing', async t => {
+        const {page, editor, context, chooser, opener, search, use, command, noWrites} = await open(t, {path: '2', width: 390});
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await command('setup');
+        const field = editor.locator('[data-page-field=title]');
+        await field.fill('Notes from the loom');
+        await command('pages');
+        await opener.press('Enter');
+        await search.fill('textile design studio commissions');
+        await search.press('Enter');
+        await use.waitFor();
+        const card = chooser.locator('[data-kind=set]:not([hidden])');
+        const destination = await card.locator('[data-starter-slug="/collection"]').getAttribute('data-starter-page');
+        await chooser.locator('[data-starter-related]').selectOption({index: 1});
+        await use.waitFor();
+        assert.equal(await use.getAttribute('href'), origin + destination + '#design');
+        assert.equal(await use.getAttribute('target'), '_blank');
+        assert.equal(await use.getAttribute('rel'), 'noopener');
+        assert.match(await chooser.locator('#starter-action-note').textContent(), /new tab/);
+        const opened = context.waitForEvent('page', {timeout: 9000});
+        await use.press('Enter');
+        const next = await opened;
+        await next.waitForURL(origin + destination + '#design');
+        assert.equal(await next.evaluate(() => window.opener), null);
+        await next.locator('dialog.visual-editor[open]').frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible')
+            .getByRole('heading', {name: 'Studies in repetition'}).waitFor();
+        assert.equal(await next.locator('#builder-page-slug').inputValue(), '/collection');
+        await next.close();
+        assert.equal(await field.inputValue(), 'Notes from the loom');
+        await noWrites();
+    });
+
     test('Canvas page designs preview every active single page without writing or following links', {timeout: 90000}, async t => {
         const {page, chooser, use, preview, noWrites, requests} = await open(t);
         const covers = await chooser.locator('.starter-art').evaluateAll(nodes => nodes.map(node =>

@@ -7,6 +7,14 @@
     font-size: .83rem;
 }
 .visual-editor .visual-layer-head { flex-wrap: wrap; }
+.visual-editor .visual-layers [data-organize-matches]:not([hidden]) {
+    min-height: 44px;
+    margin-bottom: .65rem;
+    background: var(--canvas-glow);
+    color: var(--studio-accent);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .visual-organize {
     --org-pad: clamp(.75rem, 1.4vw, 1.25rem);
     --org-rail: clamp(21.5rem, 32%, 27rem);
@@ -181,7 +189,9 @@
     padding-inline: .65rem;
     text-overflow: ellipsis;
 }
-.visual-organize .organize-tools { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.visual-organize .organize-tools { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.visual-organize .organize-tools button { flex-direction: column; gap: .25rem; padding-inline: .25rem; }
+.visual-organize [data-organize-remove]:enabled { color: var(--studio-accent); }
 .visual-organize [data-organize-guidance] { color: var(--studio-muted); font-size: .8rem; min-height: 2.9em; }
 .visual-organize .organize-stage {
     grid-area: 1 / 1;
@@ -361,4 +371,79 @@
 }
 @media (forced-colors: active) {
     .visual-organize [data-organize-list] [data-drop]::before { background: Highlight; forced-color-adjust: none; }
+}
+
+/* The review has a single scroll surface, including its actions at high zoom. */
+.visual-organize .organize-removal {
+    color: var(--studio-ink);
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    border-radius: 1rem;
+    width: min(31rem, 96vw);
+    max-width: none;
+    max-height: 92dvh;
+    padding: clamp(.75rem, 4vw, 1.5rem);
+    margin: auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    box-shadow: 0 1rem 4rem rgb(0 0 0 / .22);
+}
+.visual-organize .organize-removal::backdrop { background: rgb(18 14 22 / .62); }
+.visual-organize .organize-removal h2 {
+    font-size: 1.25rem;
+    line-height: 1.25;
+    width: fit-content;
+    border-radius: .25rem;
+}
+.visual-organize .organize-removal h2:focus-visible {
+    outline: 2px solid var(--studio-accent);
+    outline-offset: .2rem;
+}
+.visual-organize .organize-removal h2 + p { margin-top: .75rem; }
+.organize-removal [data-organize-choices] {
+    margin-block: 1rem;
+    border: var(--canvas-rule);
+    border-radius: .75rem;
+}
+.organize-removal [data-organize-choices] > * {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .8rem;
+    font-size: .9rem;
+    font-weight: 650;
+}
+.organize-removal [data-organize-choices] > * + * { border-top: var(--canvas-rule); }
+.organize-removal [data-organize-choices] :is(div > span:first-child, span > span, small) {
+    font-size: .8rem;
+    color: var(--studio-muted);
+    font-weight: 520;
+    font-variant-numeric: tabular-nums;
+}
+.organize-removal [data-organize-choices] :is(span, bdi) { min-width: 0; }
+.organize-removal [data-organize-choices] div > span:first-child { flex: none; }
+.organize-removal [data-organize-choices] label:has(:checked) { background: var(--canvas-glow); }
+.organize-removal [data-organize-choices] input { flex-shrink: 0; }
+.organize-removal [data-organize-choices] label:focus-within {
+    outline: 2px solid var(--studio-accent);
+    outline-offset: -2px;
+}
+.organize-removal [data-organize-choices] > :first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+.organize-removal [data-organize-choices] > :last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
+.organize-removal :is(small, bdi) { white-space: normal; }
+.organize-removal small { display: block; }
+.organize-removal canvas { flex: none; margin-left: auto; width: 3.5rem; height: 2.5rem; border-radius: .4rem; }
+.organize-removal [data-organize-warning] { color: var(--studio-accent); }
+.visual-organize .organize-removal-help { margin-block: .45rem 1rem; font-size: .85rem; color: var(--studio-muted); }
+.organize-removal-buttons { display: flex; flex-wrap: wrap; gap: .65rem; justify-content: flex-end; }
+.organize-removal-buttons button { flex: 1 1 8rem; }
+@container organizer (max-width: 24rem) {
+    .organize-removal canvas { display: none; }
+    .organize-removal [data-organize-choices] > * { padding: .5rem; gap: .5rem; }
+    .organize-removal [data-organize-choices] div { align-items: flex-start; flex-direction: column; }
+}
+@media (forced-colors: active) {
+    .visual-organize .organize-removal h2:focus-visible,
+    .organize-removal [data-organize-choices] label:focus-within { outline-color: Highlight; }
 }

@@ -6,13 +6,13 @@ import {createInspector} from './builder-canvas-inspector.js?v=22';
 import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=10';
+import {createCanvasTools} from './builder-canvas-tools.js?v=12';
 import {tryBlock} from './builder-canvas-try.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
 import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=5';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=12';
-import {connectOrganizer} from './builder-canvas-organize.js?v=4';
+import {connectOrganizer} from './builder-canvas-organize.js?v=5';
 import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
 import {connectItemOrder} from './builder-canvas-item-order.js?v=3';
 import {connectPageFind} from './builder-canvas-find.js?v=8';
@@ -265,9 +265,9 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             inspector.show('content');
             picker.focus();
         },
-        apply(next, focus, panel = 'content') {
+        apply(next, focus, panel = 'content', removed = []) {
             showPage(false);
-            changeStack(() => recovery.apply(next, focus));
+            changeStack(() => recovery.apply(next, focus, removed));
             inspector.show(panel);
             picker.focus();
         },
@@ -275,7 +275,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
     connectFormTest(draftTools);
     connectPageHistory(draftTools);
     const findOnPage = connectPageFind({...draftTools, select: pickMatch});
-    connectOrganizer(draftTools, library.blockLimit);
+    connectOrganizer(draftTools, library.blockLimit, tools.matchingLayers);
     connectItemOrder(draftTools, inspector.focusItem);
     connectStyleMatch(draftTools, spacingSteps);
     const summarizeLinks = connectButtonReview(draftTools, {
