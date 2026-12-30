@@ -983,12 +983,12 @@ for (const javascript of [false, true]) {
         const control = page.getByRole('textbox', {name:'Message', exact:true});
         const limit = Number(await control.getAttribute('maxlength'));
         assert.equal(limit, 5000);
-        const message = 'é'.repeat(2499) + '\n' + '文'.repeat(2500);
+        const message = 'é'.repeat(2498) + '\n' + '文'.repeat(1250) + '\n' + '文'.repeat(1250);
         assert.equal(message.length, limit);
         const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().startsWith(platformOrigin + '/forms/submit/'));
         const result = await submit(page, 'Weekend visitor', message);
         const fields = new URLSearchParams((await sent).postData());
-        assert.equal(fields.get('message'), message.replace('\n', '\r\n'));
+        assert.equal(fields.get('message'), message.replaceAll('\n', '\r\n'));
         assert.equal(result, 200);
         assert.equal(submissions.length, 1);
         assert.deepEqual(submissions[0].state, {messages:1, events:1, audits:1, alerts:['disabled'], jobs:0});

@@ -43,7 +43,10 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
             await filter.selectOption('photo');
             assert.equal(await page.locator('[data-start-design][data-art=illustration]:visible').count(), 0);
             const search = page.getByRole('searchbox', {name: 'Search designs'});
-            for (const [query, key] of [['bakery', 'bakery'], ['Pilates', 'pilates'], ['landscaping', 'gardens']]) {
+            for (const [query, key] of [
+                ['bakery', 'bakery'], ['Pilates', 'pilates'], ['landscaping', 'gardens'],
+                ['book édITOR', 'office-hours'], ['writer chapter', 'office-hours'], ['printmaking studio', 'residency'],
+            ]) {
                 await search.fill(query);
                 const visible = page.locator('[data-start-design]:visible');
                 assert.deepEqual(await visible.evaluateAll(items => items.map(item => item.dataset.startDesign)), [key]);
