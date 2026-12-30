@@ -306,7 +306,13 @@ function gallery(media, binding) {
     const status = node('span', 'visually-hidden');
     status.setAttribute('role', 'status');
     native.hidden = true;
-    strip.append(head, grid);
+    const organize = node('button', 'studio-button', 'Arrange & caption');
+    organize.type = 'button';
+    organize.dataset.galleryOrganize = '';
+    organize.setAttribute('aria-haspopup', 'dialog');
+    const notice = node('p', 'photo-organize-notice');
+    notice.setAttribute('role', 'status');
+    strip.append(head, organize, notice, grid);
     panel.append(strip, settings, status);
     native.after(panel);
     const replaceBox = node('div', 'photo-replace');
@@ -456,6 +462,8 @@ function gallery(media, binding) {
         previous = block.items;
         count.textContent = 'Photos · ' + block.items.length + ' / 12';
         add.disabled = block.items.length >= 12;
+        organize.hidden = !block.items.length || !panel.closest('[data-gallery-tools]');
+        notice.hidden = organize.hidden;
         grid.replaceChildren();
         buttons = block.items.map((path, position) => {
             const src = sameOriginImage(path);

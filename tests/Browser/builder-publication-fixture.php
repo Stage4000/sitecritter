@@ -77,6 +77,16 @@ try {
                 'title'=>'Terrace dining', 'slug'=>'/terrace', 'hero_heading'=>'Breakfast outside', 'hero_body'=>'Our morning menu.',
             ], null);
         }
+        if ($service === 10 && ($input['fixtureAppointmentLink'] ?? false) === true) {
+            $app->builder()->saveDraft(1, 10, $fixture->source->homePageId, [
+                'title' => 'Studio', 'slug' => '/', 'is_homepage' => 1, 'content_mode' => 'blocks',
+                'block_stack_json' => json_encode([
+                    ['type' => 'content', 'heading' => 'Portrait sessions', 'body' => 'Visit the studio on the north side.'],
+                    ['type' => 'cta', 'heading' => 'Plan your visit', 'body' => 'Tell us what you have in mind.',
+                        'button' => ['label' => 'Request a sitting', 'url' => '/contact']],
+                ], JSON_THROW_ON_ERROR),
+            ], null);
+        }
         if ($service === 10 && ($input['fixtureVisualPages'] ?? false) === true) {
             foreach (['Study 10', 'Study 2', 'Visit', 'Prices', 'Bookings'] as $i => $name) {
                 $app->builder()->createPage(1, 10, [

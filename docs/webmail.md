@@ -24,6 +24,20 @@ The inbox fetches up to 25 headers per page. Typing filters downloaded senders a
 
 Download prepares an unsent message on your device. It does not send it or save it to a mail server. Locking, leaving the page or losing mailbox access clears every in-tab draft. A temporary service interruption leaves drafts in the unlocked tab. Access refusals and rate limits lock the tab even if the server returns an error page. A downloaded file remains on your device.
 
+## Continue reading
+
+**Message details** shows header addresses for the open message. Webmail displays up to eight addresses each for To and Cc. An incomplete or invalid list is labeled. These headers do not verify the sender or identify the delivery account. The reader omits Bcc and delivery headers. Opening details does not contact a server, change reply recipients or create a group reply.
+
+**Find in message** searches only the text you can read in the open message. Type a word or phrase and use Enter or Shift and Enter to move between matches. Escape closes the search. Your phrase stays in this tab and clears when you close search, leave the message or lock the mailbox. It does not search attachments or omitted text.
+
+Use **Next message** or **Previous message** in the reader. The counter shows the position on this page. At an edge, the highlighted arrow requests the adjacent page and opens its nearest message. A typed page filter stays local and stops at the last matching row. Use **Search all pages** to move through mailbox results. Nothing is prefetched.
+
+If a read fails temporarily, **Try again** requests that message again. When the inbox has changed, refresh the list to review the available messages. If the last message on a previous page has moved, webmail keeps your current place to avoid skipping messages.
+
+**Search sender** keeps one return point in this unlocked tab. Choose **Return to message** in the results to recheck the previous page, restore its filters and open that exact message. If the message has moved off the page or the mailbox identity has changed, webmail does not substitute a different message. A new sender search replaces that return point. Clearing or replacing the search, changing views, locking or leaving clears it.
+
+When drafting a reply, choose **Review original** to read the open message alongside your words. The reference is available only while that same message is open and the recipient matches. Minimize or change the recipient to close it. Your download includes only the text you write.
+
 ## Search older mail
 
 Press **/** to focus search. Type a name, sender address or part of a subject. Choose **Sender**, **Subject** or **Both**. Typing and switching fields filter the downloaded page locally. Down Arrow moves to results. Arrow keys, Home and End move focus without opening mail. Enter opens the focused message.
