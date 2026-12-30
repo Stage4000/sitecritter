@@ -53,6 +53,8 @@ $app->router()->post('/services/{id}/media/descriptions/apply', [App\Controllers
 $app->router()->get('/services/{id}/media/descriptions/receipts/{operationKey}', [App\Controllers\MediaDescriptionsController::class, 'receipt']);
 $app->router()->get('/services/{id}/media', [App\Controllers\MediaController::class, 'index']);
 $app->router()->post('/services/{id}/media', [App\Controllers\MediaController::class, 'upload']);
+$app->router()->get('/services/{id}/media/photo-page', [App\Controllers\MediaController::class, 'photoPage']);
+$app->router()->post('/services/{id}/media/photo-page', [App\Controllers\MediaController::class, 'photoPage']);
 $app->router()->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
 $app->router()->post('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
 $app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);
