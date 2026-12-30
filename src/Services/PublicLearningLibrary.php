@@ -50,6 +50,19 @@ final class PublicLearningLibrary
                 ],
                 'checklist' => ['A visitor can complete the main task.', 'Links and contact details are current.', 'Buttons describe what will happen.', 'Text and keyboard navigation work at enlarged sizes.'],
             ],
+            'moving-an-existing-website' => [
+                'category' => 'Changing providers',
+                'title' => 'Keep your existing site safe before moving.',
+                'description' => 'Make a practical inventory of your domain, website and business email before planning a move.',
+                'minutes' => 6,
+                'intro' => 'Moving an existing website is different from starting a new one. A careful inventory helps you preserve the things your visitors and colleagues already depend on while you work on a new version.',
+                'sections' => [
+                    ['title' => 'Know what you control.', 'body' => 'Record where the domain is registered, who manages the website and which service handles your business email. Save your current DNS records privately, including the entries used for mail. Keep account access and recovery details secure; do not share passwords in an inventory or public article.', 'example' => 'A local shop may have a domain registered with one company, website hosting with another and email with a third. Write down all three before asking anyone to plan a move.'],
+                    ['title' => 'Keep an independent copy and a list of important pages.', 'body' => 'Preserve an authorized backup of your current website and, where applicable, its content and data. Check that you can retrieve the backup. List important page addresses, business details and forms, along with the destination each visitor relies on. A future design should not strand someone who follows an existing bookmark.', 'example' => 'A workshop company might inventory its service pages, booking inquiry, privacy information and opening hours. Its contact destination and important old page addresses are part of the move, not just the homepage.'],
+                    ['title' => 'Review the replacement before changing the live site.', 'body' => 'Ask what preview or migration options are actually available for your website before you commit. Check the replacement on a phone and desktop, review links and contact destinations, and plan a way to recover if something goes wrong. Keep the existing site and email working until a separately reviewed change is ready; a website move does not automatically require moving email.', 'example' => 'If your new site is missing a useful service page, finish and review the page first. Agree on who handles the change and how you will verify the site and email afterwards.'],
+                ],
+                'checklist' => ['I know who manages the domain, website and email.', 'A retrievable backup and important page addresses are recorded.', 'The replacement and main visitor actions are reviewed.', 'A separate change and recovery plan protects the live website and email.'],
+            ],
             'plan-your-first-website' => [
                 'category' => 'Getting started',
                 'title' => 'Plan a small website that can grow.',

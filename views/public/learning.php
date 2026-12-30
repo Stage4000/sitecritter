@@ -20,7 +20,7 @@ $article = $articleKey !== null ? $articles[$articleKey] : null;
                 <div>
                     <p class="learning-kicker">The SiteCritter blog · Field notes</p>
                     <h1>Make your next page better.</h1>
-                    <p>Short, practical guides for people building real websites. Start with writing, photos, planning or checking your site before you share it.</p>
+                    <p>Short, practical guides for people building real websites. Start with writing, photos, planning, preparing a website move or checking your site before you share it.</p>
                 </div>
                 <aside class="learning-index-mark">
                     <svg viewBox="0 0 160 124" fill="none" aria-hidden="true">

@@ -107,6 +107,11 @@
             </details>
         <?php endif; ?>
         <details>
+            <summary>What if I already have a website?</summary>
+            <p>Keep your current website and email working while you plan a move. Record who manages your domain, where your website and email are hosted, and what you need to preserve before changing anything.</p>
+            <a href="/learn/moving-an-existing-website">Read the existing website checklist</a>
+        </details>
+        <details>
             <summary>What if I already have an account?</summary>
             <p>Use the same email you signed up with. If you’ve forgotten your password, start with account recovery so you can get back to your existing services.</p>
             <a href="/forgot-password">Recover account access</a>
