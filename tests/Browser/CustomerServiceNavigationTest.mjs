@@ -17,7 +17,7 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-registerDirectoryCases(() => browser);
+registerDirectoryCases(() => browser, assertContrast);
 registerMailboxActionCases(() => browser);
 registerWebmailCases(() => browser);
 registerSavedDnsReviewCases(() => browser);

@@ -1,16 +1,28 @@
-<link rel="stylesheet" href="/assets/saved-page-preview.css?v=review-section-1">
+<link rel="stylesheet" href="/assets/saved-page-preview.css?v=review-photos-1">
 <dialog class="directory-dialog" aria-labelledby="directory-preview-title" aria-describedby="directory-preview-note">
     <div class="directory-preview-bar">
         <div>
             <h2 id="directory-preview-title"></h2>
-            <p id="directory-preview-note">Saved <?= $previewHomepage ? 'homepage' : 'page' ?> · Read-only preview<span data-section-hint hidden> · Select a section to edit it in Builder</span></p>
+            <p id="directory-preview-note"><span class="saved-kind">Saved <?= $previewHomepage ? 'homepage' : 'page' ?> · </span>Read-only preview<span data-section-hint hidden></span></p>
         </div>
         <div class="directory-device" role="group" aria-label="Preview width">
-            <button type="button" data-width="1200" aria-pressed="true">Desktop</button>
-            <button type="button" data-width="768" aria-pressed="false">Tablet</button>
-            <button type="button" data-width="390" aria-pressed="false">Phone</button>
+            <button type="button" data-width="1200" aria-pressed="true" title="Desktop">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+                <span>Desktop</span>
+            </button>
+            <button type="button" data-width="768" aria-pressed="false" title="Tablet">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg>
+                <span>Tablet</span>
+            </button>
+            <button type="button" data-width="390" aria-pressed="false" title="Phone">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>
+                <span>Phone</span>
+            </button>
         </div>
-        <button type="button" class="btn btn-outline-secondary" data-close autofocus>Close</button>
+        <button type="button" class="btn btn-outline-secondary" data-close autofocus title="Close">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+            <span>Close</span>
+        </button>
     </div>
     <p role="status"></p>
     <div class="directory-lens" hidden>
@@ -20,11 +32,17 @@
             </svg>
             <select aria-label="Jump to a section in the saved preview"></select>
         </label>
+        <label data-review-photos hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-4 3 2 4-5 5 6"/>
+            </svg>
+            <select aria-label="Choose a photo in this section"></select>
+        </label>
         <a data-section-edit hidden>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
                 <path d="m15 5 4 4M4 16 17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1z"/>
             </svg>
-            Edit section
+            <span>Edit section</span>
         </a>
         <span data-preview-width></span>
         <div role="group" aria-label="Preview zoom">
@@ -35,7 +53,10 @@
             <button type="button" data-zoom="in" aria-label="Zoom in">
                 <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg>
             </button>
-            <button type="button" data-zoom="fit" aria-label="Fit to width">Fit</button>
+            <button type="button" data-zoom="fit" aria-label="Fit to width" title="Fit to width">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16M21 4v16M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3"/></svg>
+                <span>Fit</span>
+            </button>
         </div>
         <button type="button" class="section-find-toggle" aria-label="Find on saved page" title="Find on saved page" aria-expanded="false" aria-controls="section-find" hidden>
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
