@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {registerGalleryEditorCases} from './builder-gallery-organize-cases.mjs';
+import {registerGalleryDetailCases} from './builder-gallery-detail-cases.mjs';
 
 export function registerGalleryViewCases({test, open, gallery, mount, first, second, base, origin, publicOrigin}) {
     const expand = 'Let visitors enlarge photos';
@@ -11,6 +13,9 @@ export function registerGalleryViewCases({test, open, gallery, mount, first, sec
         await page.getByRole('status').waitFor();
     };
     const focused = target => target.evaluate(el => el === document.activeElement);
+
+    registerGalleryEditorCases({test, open, gallery, first, second, base, origin, publicOrigin, publish, focused});
+    registerGalleryDetailCases({test, open, gallery, mount, publicOrigin, publish, focused});
 
     test('Gallery viewer stays local in site review and supports keys and touch on the checked site', async t => {
         const caption = 'Ceramics & glaze <b>detail</b>';

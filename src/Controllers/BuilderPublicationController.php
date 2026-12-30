@@ -32,10 +32,13 @@ final class BuilderPublicationController
         if (!in_array('customer', $roles, true) || in_array('admin', $roles, true)) { return new Response('Website unavailable.', 403); }
         $customer = (int) $user['customer_id']; $service = (int) $request->route('id');
         $publication = new BuilderRedirectPublication($this->app);
-        try { $context = $publication->context($customer, $service); }
+        try {
+            $context = $publication->context($customer, $service, includeRestore: $write && $request->bodyInput('action') === 'check_pages');
+        }
         catch (RuntimeException) { return new Response('Website release workspace unavailable. Return to Builder or ask the operator to check the code-only migration.', 404, ['Cache-Control' => 'private, no-store']); }
         $error = null; $notice = null; $status = 200; $submitted = null;
         $recheck = false;
+        $checkPages = false;
         $restoreAttempt = false;
         $missingRestoreConfirmation = false;
         $confirmedCandidate = null;
@@ -47,14 +50,18 @@ final class BuilderPublicationController
                 if ($revision === false) { throw new RuntimeException('Reopen the release workspace before saving.'); }
                 // The moved-page submitter carries the owner's current unsaved text and page choices.
                 $action = self::releaseAction($request->bodyInput('action'), $request->bodyInput('stage_move') !== null);
-                if (in_array($action, ['save', 'stage_suggestion', 'recheck', 'revert'], true)) {
+                if (in_array($action, ['save', 'stage_suggestion', 'recheck', 'revert', 'check_pages'], true)) {
                     $submitted = self::redirectInput($request, $revision);
                     $rules = $submitted['rules'];
                     $ids = $submitted['omitted'];
                     if (in_array($action, ['save', 'stage_suggestion'], true) && strlen($rules) > 8192) {
                         throw new RuntimeException('Your edits are still below. Shorten the redirect text to 8 KiB before saving.');
                     }
-                    if ($action === 'recheck') {
+                    if ($action === 'check_pages') {
+                        // Keep the original submission for comparison. Even an
+                        // identical trial is never an approval of the saved site.
+                        $checkPages = true;
+                    } elseif ($action === 'recheck') {
                         // Rechecking uses only saved state, but the form may contain unsaved work.
                         $recheck = true;
                     } elseif ($action === 'stage_suggestion') {
@@ -95,7 +102,7 @@ final class BuilderPublicationController
                     $publication->withdraw($customer, $service, (int) $user['id'], $revision);
                     $notice = 'Selected release withdrawn. Editor drafts and immutable history are retained.';
                 } else { throw new RuntimeException('Choose an explicit action and confirm publication or rollback.'); }
-                if (!$recheck && $action !== 'stage_suggestion') {
+                if (!$checkPages && !$recheck && $action !== 'stage_suggestion') {
                     $context = $publication->context($customer, $service);
                     $submitted = null;
                 }
@@ -106,18 +113,34 @@ final class BuilderPublicationController
             }
             catch (RuntimeException|DomainException $exception) { $error = $exception->getMessage(); $status = 409; }
         }
-        try { $review = $publication->review($customer, $service, includeRestore: true); $context = array_merge($context, $review); }
-        catch (RuntimeException) {
-            // A saved rule may no longer be valid after editing pages. Keep recovery available.
-            try { $context = $publication->context($customer, $service, includeRestore: true); }
-            catch (RuntimeException) { return new Response('The saved release workspace could not be displayed. Reopen it to check the saved state.', 503, ['Cache-Control' => 'private, no-store']); }
-            $context['candidate'] = null;
-            $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
+        if ($checkPages && $submitted !== null) {
+            // Reuse the authorized snapshot without building a full candidate for an unsaved proposal.
+            try {
+                $context['page_choice_report'] = $publication->checkPageChoices($user, $context, $submitted);
+            } catch (\PDOException) {
+                $context['page_choice_error'] = 'The page choices could not be checked. Try again when your saved pages are available.';
+                $status = 503;
+            } catch (DomainException) {
+                return new Response('Your website permissions changed. Reopen the website as its owner.', 403, ['Cache-Control' => 'private, no-store']);
+            } catch (RuntimeException $exception) {
+                $context['page_choice_error'] = $exception->getMessage();
+                $status = 409;
+            }
+        } else {
+            try { $review = $publication->review($customer, $service, includeRestore: true); $context = array_merge($context, $review); }
+            catch (RuntimeException) {
+                // A saved rule may no longer be valid after editing pages. Keep recovery available.
+                try { $context = $publication->context($customer, $service, includeRestore: true); }
+                catch (RuntimeException) { return new Response('The saved release workspace could not be displayed. Reopen it to check the saved state.', 503, ['Cache-Control' => 'private, no-store']); }
+                $context['candidate'] = null;
+                $context['release_error'] = 'The release review could not be checked. Reopen the workspace and try again.';
+            }
         }
         $context['confirmed_candidate'] = $confirmedCandidate;
         $context['restore_attempt'] = $restoreAttempt;
         $context['missing_restore_confirmation'] = $missingRestoreConfirmation;
         $context['in_customer_support'] = $this->app->auth()->inCustomerSupport();
+        $context['open_page_choices'] = !$write && $request->input('choose_pages') === '1';
         $blog = new BlogCheckedPublication($this->app);
         if ($blog->canGuideOwner($user)) {
             $context['blog_selection'] = $blog->hasSelection($customer, $service);

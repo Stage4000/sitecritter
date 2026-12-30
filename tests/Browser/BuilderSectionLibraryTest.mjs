@@ -19,7 +19,8 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
  if(request.method()==='GET' && url.pathname==='/assets/builder-canvas-local-photos.js'){
   return route.fulfill({contentType:'text/javascript',body:readFileSync(resolve(root,'public/assets/builder-canvas-local-photos.js'))});
  }
- if(['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-site-icon.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-website-links.js','/assets/builder-canvas-preview-controls.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
+ if(['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-release-choices.js',
+  '/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-site-icon.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-website-links.js','/assets/builder-canvas-preview-controls.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
   return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  }
  if (['/assets/builder-page-copy.css', '/assets/builder-page-copy.js', '/assets/builder-page-address.js'].includes(url.pathname)) {
@@ -37,6 +38,9 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
    body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
  }
  if(libraryPaths.includes(url.pathname)||/^\/assets\/builder-demos\/block-layouts-[1-9]\d*\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
+ if (request.method() === 'GET' && url.pathname === '/assets/builder-visitor-paths.css') {
+     return route.fulfill({contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/builder-visitor-paths.css'))});
+ }
  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
  if(url.pathname!==ready.photo&&!/^\/services\/(?:10|11)\/builder(?:\/sections(?:\/download|\/capture|\/receipts\/[a-f0-9]{64}|\/[1-9][0-9]*(?:\/preview)?)?|\/pages\/(?:create|[1-9][0-9]*(?:\/preview)?)|\/releases)?$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
  if(controls.previewGate && url.pathname.endsWith('/preview') && url.searchParams.has('revision')){
