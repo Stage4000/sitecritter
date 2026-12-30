@@ -1,4 +1,3 @@
-<link rel="stylesheet" href="/assets/builder-canvas-gallery.css?v=1">
 <template data-gallery-editor>
     <dialog class="visual-organize gallery-edit" aria-labelledby="gallery-edit-title" data-view="blocks">
         <header class="organize-head">

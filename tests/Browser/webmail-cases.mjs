@@ -96,6 +96,20 @@ async function unlock(page) {
     assert.equal(await field.inputValue(), '');
 }
 
+async function downloadDraft(page) {
+    const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button', {name: 'Download draft', exact: true}).press('Enter'),
+    ]);
+    const bytes = [];
+    try {
+        for await (const chunk of await download.createReadStream()) bytes.push(chunk);
+        return Buffer.concat(bytes).toString();
+    } finally {
+        await download.delete();
+    }
+}
+
 export function registerWebmailCases(browser) {
     test('Webmail directory never offers an inbox that its owner cannot open', async t => {
         const denied = [];
@@ -454,6 +468,186 @@ export function registerWebmailCases(browser) {
         assert.equal(await page.locator('#copy').textContent(), '');
         assert.equal(await page.locator('#mail-password').inputValue(), '');
     });
+    test('Webmail starts a clean unsent message after an emptied reply to the same recipient', async t => {
+        const {page, requests} = await visit(t, browser(), 390);
+        await unlock(page);
+        await page.locator('#letters button').first().press('Enter');
+        await page.getByRole('button', {name: 'Draft reply'}).press('Enter');
+        const to = page.getByLabel('To', {exact: true});
+        const subject = page.getByRole('dialog').getByLabel('Subject', {exact: true});
+        const count = requests.length;
+        const original = await to.inputValue();
+        await to.fill('');
+        await subject.fill('');
+        await page.locator('#minimize').press('Enter');
+        await page.getByRole('button', {name: 'Write draft', exact: true}).press('Enter');
+        await to.fill(original);
+        await subject.fill('Separate conversation');
+        await page.locator('#body').fill('A different message.');
+        const eml = await downloadDraft(page);
+        assert.doesNotMatch(eml, /^(In-Reply-To|References):/mi);
+        assert.match(eml, /^X-Unsent: 1\r\n/);
+        assert.equal(requests.length, count);
+    });
+    test('Webmail keeps two conversations and a new message separate through minimize, escape and export', async t => {
+        const {page, requests} = await visit(t, browser(), 390, 'dark');
+        await unlock(page);
+        const open = page.getByRole('button', {name: 'Draft reply', exact: true});
+        const to = page.getByLabel('To', {exact: true});
+        const subject = page.getByRole('dialog').getByLabel('Subject', {exact: true});
+        const body = page.getByLabel('Message', {exact: true});
+        const draft = page.locator('#composer');
+        const tray = page.locator('#draft-picker');
+        await page.locator('#letters button').first().press('Enter');
+        await open.press('Enter');
+        await body.fill('Private note for the courtyard');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', {name: 'Resume draft'}).waitFor();
+        await page.getByRole('button', {name: 'Next message'}).press('Enter');
+        await page.getByText(/Replies go to a different address/).waitFor();
+        const count = requests.length;
+        await open.press('Enter');
+        assert.equal(await to.inputValue(), 'visits@example.invalid');
+        assert.equal(await body.inputValue(), '');
+        await body.fill('Ask for the schedule');
+        await page.locator('#minimize').press('Enter');
+        await page.getByRole('button', {name: 'Write draft'}).press('Enter');
+        assert.equal(await to.inputValue(), '');
+        assert.equal(await subject.inputValue(), '');
+        await to.fill('visits@example.invalid');
+        await subject.fill('A separate <conversation>');
+        await body.fill('Separate text 日本語');
+        await page.keyboard.press('Escape');
+        await open.press('Enter');
+        assert.equal(await body.inputValue(), 'Ask for the schedule');
+        assert.ok(await page.locator('#reply-source').isVisible());
+        assert.ok(await to.evaluate(el => el === document.activeElement));
+        const replyFile = await downloadDraft(page);
+        assert.match(replyFile, /\r\nIn-Reply-To: <note\.27@example\.invalid>\r\n/);
+        assert.equal(Buffer.from(replyFile.split('\r\n\r\n')[1], 'base64').toString(), 'Ask for the schedule');
+        await page.locator('#minimize').press('Enter');
+        await page.getByRole('button', {name: 'Drafts (3)'}).press('Enter');
+        assert.ok(await tray.isVisible());
+        assert.equal(await tray.getByRole('listitem').count(), 3);
+        assert.doesNotMatch(await tray.innerText(), /Separate text|Private note|Ask for the schedule/);
+        assert.equal(await tray.locator('conversation').count(), 0);
+        await tray.getByRole('button', {name: /A separate <conversation>/}).press('Enter');
+        assert.ok(await draft.isVisible());
+        assert.equal(await body.inputValue(), 'Separate text 日本語');
+        const standalone = await downloadDraft(page);
+        assert.doesNotMatch(standalone, /^(In-Reply-To|References):/mi);
+        assert.equal(await page.locator('#draft-rows').textContent(), '');
+        await page.locator('#discard').press('Enter');
+        await page.getByRole('button', {name: 'Confirm discard'}).press('Enter');
+        await page.getByRole('button', {name: 'Drafts (2)'}).press('Enter');
+        await tray.getByRole('button', {name: /nora@example.invalid/}).press('Enter');
+        assert.equal(await body.inputValue(), 'Private note for the courtyard');
+        await to.fill('other@example.invalid');
+        await draft.getByText(/leave out the original conversation headers/).waitFor();
+        assert.doesNotMatch(await downloadDraft(page), /^(In-Reply-To|References):/mi);
+        await page.locator('#minimize').press('Enter');
+        assert.equal(requests.length, count);
+        await page.locator('#lock-mail').press('Enter');
+        await unlock(page);
+        assert.ok(await page.locator('#drafts').isHidden());
+        await page.locator('#compose').press('Enter');
+        assert.equal(await body.inputValue(), '');
+        assert.equal(await to.inputValue(), '');
+    });
+
+    test('Webmail distinguishes two replies with identical visible subjects and recipients after reordering', async t => {
+        const {page} = await visit(t, browser(), 320);
+        await unlock(page);
+        const picker = page.getByRole('button', {name: 'Drafts (2)'});
+        const rows = page.locator('#draft-rows');
+        const openReply = async uid => {
+            await page.getByRole('button', {name: new RegExp('Edition ' + uid + ',')}).press('Enter');
+            await page.getByRole('button', {name: 'Draft reply', exact: true}).press('Enter');
+        };
+        const body = page.locator('#body');
+        for (const uid of [22, 21]) {
+            await openReply(uid);
+            assert.equal(await page.locator('#to').inputValue(), 'studio@example.invalid');
+            await page.locator('#subject').fill('Shared subject');
+            await body.fill('Private response ' + uid);
+            await page.locator('#minimize').press('Enter');
+            await page.locator('#close-letter').press('Enter');
+        }
+        await picker.press('Enter');
+        assert.match(await rows.locator('li').first().innerText(), /Draft 2/);
+        await page.keyboard.press('Escape');
+        await page.locator('#draft-picker').waitFor({state: 'hidden'});
+        assert.ok(await picker.evaluate(el => el === document.activeElement));
+        await openReply(22);
+        assert.equal(await body.inputValue(), 'Private response 22');
+        await page.locator('#minimize').press('Enter');
+        await picker.press('Enter');
+        assert.match(await rows.locator('li').first().innerText(), /Draft 1/);
+        await rows.getByRole('button', {name: /Draft 2/}).press('Enter');
+        assert.equal(await body.inputValue(), 'Private response 21');
+        assert.match(await downloadDraft(page), /\r\nIn-Reply-To: <note\.21@example\.invalid>\r\n/);
+        const discard = async () => {
+            await page.locator('#discard').press('Enter');
+            await page.getByRole('button', {name: 'Confirm discard'}).press('Enter');
+        };
+        await discard();
+        await page.getByRole('button', {name: 'Resume draft'}).press('Enter');
+        assert.equal(await body.inputValue(), 'Private response 22');
+        assert.match(await downloadDraft(page), /\r\nIn-Reply-To: <note\.22@example\.invalid>\r\n/);
+        await discard();
+        assert.ok(await page.locator('#compose').evaluate(el => el === document.activeElement));
+        assert.ok(await page.locator('#drafts').isHidden());
+    });
+
+    test('Webmail bounds drafts without evicting older work and clears the picker on inactivity', async t => {
+        const {page, requests} = await visit(t, browser(), 1440);
+        await page.clock.install();
+        await unlock(page);
+        const count = requests.length;
+        const tray = page.locator('#draft-picker');
+        for (let i = 0; i < 5; i++) {
+            await page.locator('#compose').press('Enter');
+            await page.locator('#subject').fill('Separate subject ' + i + ' ' + 'W'.repeat(180));
+            await page.locator('#body').fill('Message number ' + i);
+            await page.locator('#minimize').press('Enter');
+        }
+        await page.locator('#compose').press('Enter');
+        assert.ok(await page.locator('#draft-limit').isVisible());
+        assert.equal(await tray.getByRole('listitem').count(), 5);
+        assert.equal(await tray.getAttribute('aria-describedby'), 'draft-limit draft-help');
+        assert.ok(await page.locator('#draft-limit').evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Tab');
+        assert.ok(await tray.getByRole('listitem').first().getByRole('button').evaluate(el => el === document.activeElement));
+        for (const [width, scale] of [[1440, 1], [768, 2], [390, 1], [320, 2]]) {
+            await page.setViewportSize({width, height: 800});
+            await page.evaluate(scale => document.documentElement.style.fontSize = scale * 100 + '%', scale);
+            assert.ok(await tray.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+                [...el.querySelectorAll('button')].every(button => button.getBoundingClientRect().height >= 44 &&
+                    button.scrollWidth <= button.clientWidth + 1)));
+        }
+        await tray.getByRole('button', {name: /Separate subject 0/}).press('Enter');
+        assert.equal(await page.locator('#body').inputValue(), 'Message number 0');
+        await page.locator('#minimize').press('Enter');
+        await page.getByRole('button', {name: 'Drafts (5)'}).press('Enter');
+        assert.equal(await tray.getAttribute('aria-describedby'), 'draft-help');
+        assert.ok(await tray.getByRole('listitem').first().getByRole('button').evaluate(el => {
+            const row = el.getBoundingClientRect();
+            const bounds = el.closest('dialog').getBoundingClientRect();
+            return el === document.activeElement && row.top >= bounds.top && row.bottom <= bounds.bottom &&
+                bounds.width >= innerWidth - 24;
+        }));
+        await page.keyboard.press('Escape');
+        await tray.waitFor({state: 'hidden'});
+        assert.equal(await page.locator('#draft-rows').textContent(), '');
+        await page.locator('#drafts').press('Enter');
+        await page.clock.fastForward(600001);
+        await page.getByText(/Locked after 10 minutes/).waitFor();
+        assert.equal(await page.locator('dialog[open], #draft-rows li').count(), 0);
+        assert.equal(await page.locator('#body').inputValue(), '');
+        assert.doesNotMatch(await page.locator('body').textContent(), /Separate subject|Message number/);
+        assert.equal(requests.length, count);
+    });
+
     test('Webmail steps through filtered rows and calls out different or ambiguous reply recipients', async t => {
         const {page} = await visit(t, browser(), 320);
         await unlock(page);
@@ -580,13 +774,62 @@ export function registerWebmailCases(browser) {
         await page.getByText(/Mail is temporarily unavailable/).waitFor();
         await rows.nth(1).press('Enter');
         await page.locator('#copy').waitFor();
+        await page.locator('#reply').press('Enter');
+        await page.locator('#body').fill('Reply while access was active');
+        await page.locator('#minimize').press('Enter');
+        await page.locator('#compose').press('Enter');
+        await page.locator('#subject').fill('Other private draft');
+        await page.locator('#minimize').press('Enter');
+        await page.getByRole('button', {name: 'Drafts (2)'}).waitFor();
         await call({path: route, method: 'GET', control: 'hold'});
         await page.locator('#reload').press('Enter');
         await page.getByText(/Mailbox access changed/).waitFor();
         assert.equal(await rows.count(), 0);
+        assert.ok(await page.locator('#drafts').isHidden());
+        assert.equal(await page.locator('#draft-rows').textContent(), '');
+        for (const field of ['#to', '#subject', '#body']) assert.equal(await page.locator(field).inputValue(), '');
         assert.equal(await page.locator('#copy').innerText(), '');
         assert.equal(await page.locator('#mail-password').inputValue(), '');
     });
+    test('Webmail locks on an access refusal without JSON and keeps drafts on a temporary outage', async t => {
+        const {page} = await visit(t, browser(), 390, 'dark');
+        const refresh = page.getByRole('button', {name: 'Refresh messages'});
+        const respond = async (status, contentType, body) => {
+            await page.route(origin + route, intercepted => intercepted.fulfill({status, contentType, body}), {times: 1});
+            await refresh.press('Enter');
+            await page.locator('#mail:not([aria-busy])').waitFor();
+        };
+        await unlock(page);
+        await page.locator('#compose').press('Enter');
+        await page.locator('#body').fill('Keep this message during an outage');
+        await page.locator('#minimize').press('Enter');
+        await respond(503, 'text/html', '<h1>Offline upstream</h1>');
+        await page.getByText(/Mail is temporarily unavailable/).waitFor();
+        await page.getByRole('button', {name: 'Resume draft'}).press('Enter');
+        assert.equal(await page.locator('#body').inputValue(), 'Keep this message during an outage');
+        await page.keyboard.press('Escape');
+
+        for (const [status, reason] of [[403, /Your session changed/], [401, /Check the password/],
+            [404, /Mailbox access changed/], [429, /Too many requests/]]) {
+            await page.getByRole('button', {name: 'Write draft'}).press('Enter');
+            await page.locator('#subject').fill('A private subject');
+            await page.locator('#body').fill('Unsaved private text');
+            await page.locator('#minimize').press('Enter');
+            await respond(status, 'text/html', '<h1>Upstream response</h1>');
+            assert.ok(await page.locator('#workspace').isHidden(), 'Expected a locked mailbox on HTTP ' + status);
+            assert.match(await page.locator('#unlock .notice').textContent(), reason);
+            assert.equal(await page.locator('dialog[open], #draft-rows li, #letters li').count(), 0);
+            assert.ok(await page.locator('#mail-password').evaluate(el => el === document.activeElement && !el.value));
+            assert.doesNotMatch(await page.locator('body').textContent(), /Nora Álvarez|Upstream response|A private subject/);
+            await unlock(page);
+            assert.ok(await page.locator('#drafts').isHidden());
+            await page.locator('#compose').press('Enter');
+            assert.equal(await page.locator('#subject').inputValue(), '');
+            assert.equal(await page.locator('#body').inputValue(), '');
+            await page.locator('#minimize').press('Enter');
+        }
+    });
+
     test('Webmail clears private text on idle expiry and rejects an old inbox after a simulated page restore', async t => {
         const {page} = await visit(t, browser(), 768);
         await page.clock.install();

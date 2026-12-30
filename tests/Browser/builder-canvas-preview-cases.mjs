@@ -500,7 +500,7 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         await noWrites();
     });
 
-    for (const sheet of ['page', 'setting-index']) test('Canvas styles load on demand and recover from a missing stylesheet without losing the native form · ' + sheet, async t => {
+    for (const sheet of ['page', 'setting-index', 'gallery']) test('Canvas styles load on demand and recover from a missing stylesheet without losing the native form · ' + sheet, async t => {
         const call = fixture(t);
         const {context, requests} = await mount(t, call, {width: 1200, js: true, dark: false});
         const page = await context.newPage();
@@ -526,7 +526,7 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
         const editor = page.locator('dialog.visual-editor');
         await editor.frameLocator('[data-canvas-preview] iframe:visible').getByText('Before opening the editor').waitFor();
         const count = loads.length;
-        assert.deepEqual([...loads].sort(), ['button-links', 'contact', 'design', 'dock', 'find', 'finder', 'image-review', 'items', 'layers', 'layouts', 'library', 'links', 'locate', 'media', 'organize', 'page', 'photos', 'place', 'release', 'samples', 'selection-list', 'setting-index', 'site', 'starters', 'style-match', 'styles', 'try', 'workflow', sheet]
+        assert.deepEqual([...loads].sort(), ['button-links', 'contact', 'design', 'dock', 'find', 'finder', 'gallery', 'image-review', 'items', 'layers', 'layouts', 'library', 'links', 'locate', 'media', 'organize', 'page', 'photos', 'place', 'release', 'samples', 'selection-list', 'setting-index', 'site', 'starters', 'style-match', 'styles', 'try', 'workflow', sheet]
             .map(name => '/assets/builder-canvas-' + name + '.css').sort(), 'only the failed stylesheet is retried');
         await editor.locator('[data-canvas-done]').click();
         await open.press('Enter');
