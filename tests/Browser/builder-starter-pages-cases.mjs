@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {registerStarterReviewCases} from './builder-starter-review-cases.mjs';
 
 async function checkFit(page) {
     for (const percent of [100, 200]) {
@@ -36,6 +37,8 @@ export function registerStarterPagesCases({environment, origin, base}) {
         await chooser.getByRole('heading', {name: 'Choose pages to add'}).waitFor();
         return {before, chooser, path: new URL(page.url()).pathname};
     };
+
+    registerStarterReviewCases({environment, origin, base, open, checkFit});
 
     for (const [width, js] of [[320, false], [1440, true]]) {
         test('Starter pages add related drafts with keyboard review and no replacement at ' + width + 'px', async t => {
