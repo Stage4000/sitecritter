@@ -39,7 +39,10 @@ function with_store_products_fixture(callable $test): void
         }
         store_product_media_sqlite_schema($database);
         website_media_sqlite_columns($database);
-        $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT');
+        $database->exec("PRAGMA foreign_keys = ON;
+            ALTER TABLE backups ADD COLUMN backup_type TEXT;
+            ALTER TABLE backups ADD COLUMN status TEXT NOT NULL DEFAULT 'queued';
+            ALTER TABLE backups ADD COLUMN completed_at TEXT");
         $database->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
             ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
             ALTER TABLE products ADD COLUMN description TEXT NOT NULL DEFAULT '';

@@ -82,6 +82,36 @@ export function registerSavedPageCases({browser, directory, origin, fits}) {
     }
 
     for (const script of [false, true]) {
+        test('Saved pages recover from an empty search without switching websites, script=' + script, async t => {
+            const {page, fixture, cards, previews} = await directory(t, browser(), {width: 320, theme: 'dark', script, saveData: true});
+            await fixture({control: 'versions'});
+            await page.goto(origin + library + '&layout=list&site=10');
+            const search = page.getByRole('searchbox');
+            await page.getByLabel('Page version').selectOption('changed');
+            await search.fill('Missing page');
+            await search.press('Enter');
+            await page.getByText(/No saved pages match/).waitFor();
+            assert.equal(await page.getByRole('link', {name: /Create page/}).count(), 0);
+            await fits(page);
+            const reset = page.getByRole('link', {name: 'Show all pages for website #10'});
+            assert.equal(await reset.getAttribute('href'), library + '&layout=list&site=10#website-results');
+            await reset.press('Enter');
+            await page.waitForURL(origin + library + '&layout=list&site=10#website-results');
+            assert.equal(await search.inputValue(), '');
+            assert.equal(await page.getByLabel('Page version').inputValue(), 'all');
+            assert.equal(await cards.getByRole('article').count(), 2);
+            assert.doesNotMatch(await cards.innerText(), /Surf|Hidden studio/);
+            assert.equal(await page.getByRole('link', {name: 'Create page · Fern & Field #10'}).getAttribute('href'),
+                '/services/10/builder/pages/create#design');
+            await page.goto(origin + library + '&site=11');
+            await page.getByText('There are no saved pages to show for this website.').waitFor();
+            assert.equal(await page.locator('.directory-library a[href*="/services/"]').count(), 0);
+            assert.doesNotMatch(await page.locator('.directory-library').innerText(), /Hidden studio/);
+            await page.locator('.directory-empty').getByRole('link', {name: 'Choose a website'}).press('Enter');
+            await page.waitForURL(origin + '/websites');
+            assert.deepEqual(previews, []);
+        });
+
         test('Saved pages preserve scoped native search without automatic previews with script=' + script, async t => {
             const {page, fixture, cards, previews} = await directory(t, browser(), {width: 390, script, saveData: true});
             await fixture({control: 'versions'});
@@ -170,6 +200,18 @@ export function registerSavedPageCases({browser, directory, origin, fits}) {
             await open.press('Enter');
             await dialog.getByText(/Preview unavailable/).waitFor();
             assert.equal(previews.at(-1).status, status);
+            if (status === 404) {
+                const denied = await fixture({path: home});
+                assert.equal(denied.status, 404);
+                assert.equal(denied.writes, 0);
+                assert.equal(denied.headers['Cache-Control'], 'private, no-store');
+                assert.match(denied.headers['Content-Security-Policy'], /default-src 'none'.*frame-ancestors 'self'/);
+                assert.equal(denied.body, 'The saved page preview is unavailable. Return to Builder and choose a saved page.');
+                const font = await fixture({path: home + '&preview_font=' + 'a'.repeat(64) + '.woff2'});
+                assert.equal(font.status, 404);
+                assert.equal(font.body, '');
+                assert.equal(font.writes, 0);
+            }
             assert.equal(await page.locator('iframe').count(), 0);
             assert.equal(await dialog.getByRole('link').count(), 0);
             await page.keyboard.press('Escape');

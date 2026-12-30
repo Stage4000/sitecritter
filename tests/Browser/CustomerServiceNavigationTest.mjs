@@ -17,7 +17,7 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-registerDirectoryCases(() => browser);
+registerDirectoryCases(() => browser, assertContrast);
 registerMailboxActionCases(() => browser);
 registerWebmailCases(() => browser);
 registerSavedDnsReviewCases(() => browser);
@@ -896,6 +896,65 @@ test('only a directly owned empty Websites section links to website plans', asyn
     assert.equal(await section.isVisible(),true);
     assert.equal(await link.count(),0);
 });
+
+for (const [width, theme, javascript] of [[320,'dark',false],[1440,'light',true]]) {
+    test('Assistance review finds flagged email and other services without widening access at '+width+'px', async t => {
+        const {page}=await environment(t,{width,theme,javascript});
+        const region=page.getByRole('region',{name:/Other services needing review/});
+        await page.goto(origin+'/dashboard?assistance_review_fixture=read-only');
+        assert.equal(await region.isVisible(),true);
+        assert.equal(await region.getByRole('link').count(),3);
+        for(const [id,name,status] of [[31,'Business email needs review','Needs attention'],[32,'Paused email','Access paused'],[35,'Domain <script>','On hold']]){
+            const link=region.getByRole('link',{name:new RegExp(name.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&'))});
+            assert.equal(await link.getAttribute('href'),'#dashboard-service-'+id);
+            assert.match(await link.innerText(),new RegExp(status));
+            assert.ok((await link.boundingBox()).height>=44,'Each review destination remains a full-size target');
+            assert.equal(await page.locator('#dashboard-service-'+id).count(),1);
+            assert.equal(await page.locator('a[href="/services/'+id+'"]').count(),0);
+            assert.ok(await page.locator('a[href="/support/services/'+id+'"]').count()>0);
+        }
+        assert.doesNotMatch(await region.innerText(),/Ready email|Queued email|Private operations note/);
+        assert.equal(await region.locator('script').count(),0);
+        assert.equal(await page.locator('body').getByText('Private operations note is not part of the review').count(),0);
+        await fits(page);
+        if(process.env.ASSISTANCE_REVIEW_SCREENSHOT_DIR){
+            mkdirSync(process.env.ASSISTANCE_REVIEW_SCREENSHOT_DIR,{recursive:true});
+            await page.screenshot({path:resolve(process.env.ASSISTANCE_REVIEW_SCREENSHOT_DIR,'read-only-'+width+'.jpg'),type:'jpeg',quality:80});
+        }
+        await page.evaluate(()=>document.documentElement.style.setProperty('font-size','200%','important'));
+        await fits(page);
+        await page.goto(origin+'/dashboard?assistance_review_fixture=full&service_search=Website');
+        assert.equal(await region.getByRole('link',{name:/Business email needs review/}).getAttribute('href'),'/dashboard#dashboard-service-31');
+        assert.equal(await page.locator('#dashboard-service-31').count(),0);
+        assert.equal(await region.getByRole('link').count(),3);
+        await fits(page);
+        await page.goto(origin+'/dashboard?assistance_review_fixture=full');
+        if(process.env.ASSISTANCE_REVIEW_SCREENSHOT_DIR){
+            await page.screenshot({path:resolve(process.env.ASSISTANCE_REVIEW_SCREENSHOT_DIR,'full-'+width+'.jpg'),type:'jpeg',quality:80});
+        }
+        const first=region.getByRole('link',{name:/Business email needs review/});
+        await first.focus(); await page.keyboard.press('Enter');
+        await page.waitForURL(url=>url.hash==='#dashboard-service-31');
+        assert.ok(await page.locator('#dashboard-service-31').isVisible());
+        await fits(page);
+        await page.goto(origin+'/dashboard?assistance_review_fixture=read-only&assistance_review_more=1');
+        assert.equal(await region.getByRole('link').count(),3);
+        const more=region.locator('summary');
+        assert.equal(await more.innerText(),'View 3 more services');
+        assert.equal(await region.locator('details').evaluate(el=>el.open),false);
+        assert.equal(await region.locator('details a').count(),3);
+        assert.equal(await region.locator('details a').first().isVisible(),false);
+        assert.ok((await more.boundingBox()).height>=44);
+        await more.focus(); await page.keyboard.press('Enter');
+        assert.equal(await region.getByRole('link').count(),6);
+        const last=region.getByRole('link',{name:/More paused service 38/});
+        assert.equal(await last.getAttribute('href'),'#dashboard-service-38');
+        await last.focus(); await page.keyboard.press('Enter');
+        await page.waitForURL(url=>url.hash==='#dashboard-service-38');
+        assert.ok(await page.locator('#dashboard-service-38').isVisible());
+        await fits(page);
+    });
+}
 
 test('customer dashboard searches saved names and domains and can clear the search without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
