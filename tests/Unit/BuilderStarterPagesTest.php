@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Services\BuilderBlockStack;
 use App\Services\BuilderPageValidationException;
 use App\Services\BuilderStarterPages;
+use App\Services\BuilderStarterReview;
 use Tests\Support\BuilderPublicationFixture;
 use Tests\Support\BuilderStarterSchema;
 
@@ -42,6 +43,75 @@ $snapshot = static function (PDO $pdo): array {
 };
 
 return [
+    'Starter review projects only selected drafts into the correct site navigation' =>
+        static function () use ($withSite, $snapshot): void {
+            $withSite(static function ($site, $pdo, $model, $fields, $template, $menu, $booking) use ($snapshot): void {
+                $before = $snapshot($pdo);
+                $plan = $model->plan(1, 10, 1, $template, $fields);
+                $review = new BuilderStarterReview($plan);
+                $links = $review->navigation($plan['websiteId'], '/supper');
+                test_assert_same(['starter-' . $menu, 'starter-' . $booking], array_column($links, 'id'));
+                test_assert_same(['/supper', '/visit/book'], array_column($links, 'slug'));
+                test_assert_same(0, $review->missingCount());
+                test_assert_same([], $review->connections);
+                test_assert_throws(static fn () => $review->navigation($plan['websiteId'] + 1, '/supper'), DomainException::class);
+                test_assert_throws(static fn () => $review->navigation($plan['websiteId'], '/contact'), DomainException::class);
+                $hidden = new BuilderStarterReview($model->plan(1, 10, 1, $template, $fields + ['hide' => '1']));
+                test_assert_same([], $hidden->navigation($plan['websiteId'], '/supper'));
+                $html = $hidden->preview($site->app, 1, 10, $menu);
+                test_assert_true(str_contains($html, 'src="data:image/webp;base64,'));
+                test_assert_true(str_contains($html, 'href="/visit/book"'));
+                test_assert_true(!str_contains($html, '>Ask about a table</a>'));
+
+                unset($fields["take_$booking"]);
+                $partial = new BuilderStarterReview($model->plan(1, 10, 1, $template, $fields));
+                test_assert_same(2, $partial->missingCount());
+                test_assert_same([$booking => ['count' => 2, 'missing' => true]], $partial->connections);
+                test_assert_throws(static fn () => $partial->preview($site->app, 1, 10, $booking), DomainException::class);
+                test_assert_same(null, $partial->revise($fields, [], $menu, true));
+                $mapped = $partial->revise($fields, ["link_$booking" => '/contact'], $booking, false);
+                $connected = new BuilderStarterReview($model->plan(1, 10, 1, $template, $mapped));
+                test_assert_same(0, $connected->missingCount());
+                test_assert_same([$booking => ['count' => 2, 'missing' => false]], $connected->connections);
+                $included = $connected->revise($mapped, [], $booking, true);
+                test_assert_true(!isset($included["link_$booking"]));
+                test_assert_same($plan['version'], $model->plan(1, 10, 1, $template, $included)['version']);
+                test_assert_same($before, $snapshot($pdo));
+            });
+        },
+    'Starter openings are typed, bounded and covered by the checked draft version' =>
+        static function () use ($withSite, $snapshot): void {
+            $withSite(static function ($site, $pdo, $model, $fields, $template, $menu) use ($snapshot): void {
+                $before = $snapshot($pdo);
+                $original = $model->plan(1, 10, 1, $template, $fields);
+                $first = $original['drafts'][0]['schema']['sections'][0];
+                $title = "headline_$menu";
+                $intro = "intro_$menu";
+                $headline = 'À table • 春の料理';
+                $copy = "This week’s menu <spring> & tea.\nPlease ask about ingredients.";
+                $changed = $fields + [$title => $headline, $intro => str_replace("\n", "\r\n", $copy)];
+                $edited = $model->plan(1, 10, 1, $template, $changed);
+                test_assert_same([], $edited['errors']);
+                test_assert_same(array_replace($first, ['heading' => $headline, 'body' => $copy]),
+                    $edited['drafts'][0]['schema']['sections'][0]);
+                test_assert_same($original['drafts'][1], $edited['drafts'][1]);
+                test_assert_true($original['version'] !== $edited['version']);
+                $html = (new BuilderStarterReview($edited))->preview($site->app, 1, 10, $menu);
+                test_assert_true(str_contains($html, $headline));
+                test_assert_true(str_contains($html, '&lt;spring&gt; &amp; tea.'));
+                test_assert_true(!str_contains($html, '<spring>'));
+                foreach ([[$title, '  '], [$title, str_repeat('春', 101)], [$intro, str_repeat('e', 801)], [$intro, "ab\x07c"]] as [$key, $bad]) {
+                    $invalid = $model->plan(1, 10, 1, $template, $fields + [$key => $bad]);
+                    test_assert_true(isset($invalid['errors'][$key]));
+                    test_assert_same([], $invalid['drafts']);
+                }
+                test_assert_throws(
+                    static fn () => $site->app->builder()->addStarterPages(1, 10, 1, $template, $changed, $original['version']),
+                    BuilderPageValidationException::class
+                );
+                test_assert_same($before, $snapshot($pdo));
+            });
+        },
     'Every installed design can add editable drafts without assigning the homepage or changing the original site' =>
         static function () use ($withSite, $snapshot): void {
             $withSite(static function ($site, $pdo, $model) use ($snapshot): void {
@@ -58,6 +128,23 @@ return [
                     $plan = $model->plan(1, 10, 1, $template, $fields);
                     test_assert_same([], $plan['errors'], $summary['name']);
                     test_assert_same(count($choices['options']), count($plan['drafts']));
+                    $review = new BuilderStarterReview($plan);
+                    test_assert_same(array_keys($choices['options']), array_values($review->pages));
+                    foreach ($review->pages as $slug => $id) {
+                        $html = $review->preview($site->app, 1, 10, $id);
+                        test_assert_true(str_contains($html, '<body inert'), $summary['name'] . $slug);
+                        test_assert_true(str_contains($html, "form-action 'none'"));
+                        test_assert_true(!str_contains($html, '/assets/builder-demos/'), $summary['name'] . $slug);
+                    }
+                    $roundTrip = $fields;
+                    foreach ($plan['options'] as $id => $option) {
+                        foreach ($option['opening'] as $key => $value) {
+                            $roundTrip[$key . '_' . $id] = $value;
+                        }
+                    }
+                    $unchanged = $model->plan(1, 10, 1, $template, $roundTrip);
+                    test_assert_same([], $unchanged['errors'], $summary['name']);
+                    test_assert_same($plan['version'], $unchanged['version'], $summary['name']);
                     foreach ($plan['drafts'] as $draft) {
                         test_assert_same(0, $draft['isHomepage']);
                         test_assert_true(!empty(BuilderBlockStack::stored($draft['schema'])));
