@@ -60,7 +60,7 @@ export function registerCanvasPreviewCases({test, fixture, mount, origin, base})
             assert.match(state.headers['Cache-Control'], /private.*no-store/);
             const data = JSON.parse(state.body);
             if (status === 200) {
-                assert.match(data.html, /<a href="\/visit">Visits<\/a>/);
+                assert.match(data.html, /<a href="\/visit" aria-current="page">Visits<\/a>/);
                 assert.match(data.html, /Visit our studio/);
                 assert.doesNotMatch(data.html, /data-canvas-|<script/);
             } else assert.equal('html' in data, false);

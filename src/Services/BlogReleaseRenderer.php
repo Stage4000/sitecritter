@@ -25,9 +25,12 @@ final class BlogReleaseRenderer
         return BlogArticleBody::hasText($body);
     }
 
-    public static function isReservedArticleSlug(string $slug): bool
+    /** Checked releases also own the media directory. Keep historical format 1 reproducible. */
+    public const CHECKED_RESERVED_SLUGS = ['index', 'manifest', 'media'];
+
+    public static function isReservedArticleSlug(string $slug, bool $checked = false): bool
     {
-        return in_array($slug, ['index', 'manifest'], true);
+        return in_array($slug, $checked ? self::CHECKED_RESERVED_SLUGS : ['index', 'manifest'], true);
     }
 
     /**
@@ -142,7 +145,7 @@ final class BlogReleaseRenderer
         foreach ($articles as $article) {
             $content = $article['content'];
             $slug = $content['slug'];
-            if (isset($slugs[$slug]) || self::isReservedArticleSlug($slug) || ($prepared && $slug === 'media')) {
+            if (isset($slugs[$slug]) || self::isReservedArticleSlug($slug, $prepared)) {
                 throw new DomainException('Article paths collide.');
             }
             $slugs[$slug] = true;

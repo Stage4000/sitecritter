@@ -1,5 +1,5 @@
 import {mediaSource} from './builder-canvas-media-source.js?v=1';
-import {photoQueue} from './media-photo-queue.js?v=4';
+import {photoQueue} from './media-photo-queue.js?v=5';
 
 const workspace = document.querySelector('[data-media-library]');
 const batch = workspace?.querySelector('.media-batch');
@@ -114,6 +114,8 @@ function enable(source) {
         });
         dialog.querySelector('[data-batch-close]').addEventListener('click', () => dialog.close());
         dialog.addEventListener('close', () => {
+            // A queued close notification must not pause a newly reopened retry.
+            if (dialog.open) return;
             queue.pause();
             if (pageForm && !pageForm.hidden) photos.before(pageForm);
         });

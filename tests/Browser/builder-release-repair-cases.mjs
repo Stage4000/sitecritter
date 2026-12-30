@@ -28,11 +28,22 @@ async function ready(t, dependencies, width, scripts, fixture = {}, start = rele
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
             return route.fulfill({contentType: 'text/css', body: dependencies.bootstrap});
         }
+        if (url.origin === origin && request.method() === 'GET' && url.pathname === '/assets/builder-visitor-paths.css') {
+            return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/builder-visitor-paths.css', import.meta.url))});
+        }
         if (url.origin === origin) {
             if (request.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-gallery-comparison.css'].includes(url.pathname)) {
                 return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+            if (start !== release && request.method() === 'GET' && request.resourceType() === 'image' && !url.search && [
+                '/assets/builder-demos/cover-gardens-detail.webp',
+                '/assets/builder-demos/cover-gardens-hero.webp',
+                '/assets/builder-demos/cover-courtyard-hero.webp',
+                '/assets/builder-demos/cover-courtyard-detail.webp',
+            ].includes(url.pathname)) {
+                return route.fulfill({contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+            }
             if (/^\/assets\/(?:builder-(?:website-preview|release-pages)\.(?:css|js)|builder-release-choices\.js|builder-website-(?:document|devices|blocks|links)\.js|builder-(?:canvas-preview|canvas-preview-controls|site-icon)\.js)$/.test(url.pathname)) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript',
                     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});

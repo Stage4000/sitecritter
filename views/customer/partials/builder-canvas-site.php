@@ -10,9 +10,22 @@ foreach (['header' => 'Header & menu', 'footer' => 'Site footer', 'styles' => 'S
             </button>
             <h2 id="site-design-title"><?= e($partTitle) ?></h2>
             <div role="group" aria-label="<?= ucfirst($sitePart) ?> preview size" class="site-design-sizes">
-                <button type="button" data-design-size="fit" aria-pressed="true">Fit</button>
-                <button type="button" data-design-size="1200" aria-pressed="false">Desktop</button>
-                <button type="button" data-design-size="390" aria-pressed="false">Phone</button>
+                <?php foreach ([
+                    'fit' => ['Fit', 'M4 8V4h4m8 0h4v4M4 16v4h4m8 0h4v-4M4 12h16m-3-3 3 3-3 3M7 9l-3 3 3 3'],
+                    '1200' => ['Desktop', 'M3 4h18v13H3zM12 17v3m-4 0h8'],
+                    '768' => ['Tablet', 'M5 3h14v18H5zM11 18h2'],
+                    '390' => ['Phone', 'M7 2h10v20H7zM11 19h2'],
+                    '320' => ['Small phone', 'M8 4h8v16H8zM11 17h2'],
+                ] as $size => [$device, $shape]): ?>
+                    <button type="button" data-design-size="<?= $size ?>" aria-pressed="<?= $size === 'fit' ? 'true' : 'false' ?>"
+                            aria-label="<?= $device ?>" title="<?= $device ?><?= $size === 'fit' ? '' : ' · ' . $size . ' px' ?>">
+                        <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="<?= $shape ?>"/>
+                        </svg>
+                        <span><?= $device ?></span>
+                        <small aria-hidden="true"><?= $size === 'fit' ? 'Fit' : $size ?></small>
+                    </button>
+                <?php endforeach; ?>
             </div>
             <?php if ($sitePart === 'styles'): ?>
                 <div class="site-style-history" role="group" aria-label="Unsaved style changes">
