@@ -935,6 +935,60 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
         padding-inline: min(.75rem, 3vw);
         text-wrap: balance;
     }
+    .draft-change-review::backdrop {
+        background: rgb(12 12 20 / .68);
+    }
+    .draft-change-review {
+        overscroll-behavior: contain;
+        overflow-wrap: anywhere;
+    }
+    .draft-change-review #draft-review-title {
+        flex: 1 1 8rem;
+        font-size: clamp(1rem, 4.75vw, 1.2rem);
+        line-height: 1.25;
+    }
+    .draft-change-review .draft-keep {
+        display: inline-flex;
+        align-items: center;
+        gap: .7rem;
+    }
+    .draft-change-review .draft-keep::after {
+        content: "";
+        inline-size: .55rem;
+        block-size: .55rem;
+        flex-shrink: 0;
+        border: solid currentColor;
+        border-width: 0 2px 2px 0;
+        transform: translateY(-.12rem) rotate(45deg);
+    }
+    .draft-change-review .draft-keep[aria-expanded=true]::after {
+        transform: translateY(.12rem) rotate(225deg);
+    }
+    .draft-writing-panel {
+        background: var(--bs-tertiary-bg);
+        border: 1px solid var(--bs-border-color);
+        padding: min(1rem, 3vw);
+    }
+    .draft-change-review .btn {
+        max-inline-size: 100%;
+        min-inline-size: 0;
+        white-space: normal;
+    }
+    .draft-change-review textarea {
+        white-space: pre-wrap;
+        max-block-size: 37dvh;
+        line-height: 1.55;
+    }
+    .draft-change-review :is(a,button,summary,textarea):focus-visible {
+        outline: 2px solid var(--dash-action, currentColor);
+        box-shadow: none;
+        outline-offset: 2px;
+    }
+    @media (forced-colors: active) {
+        .draft-change-review :is(a,button,summary,textarea):focus-visible {
+            outline-color: Highlight;
+        }
+    }
     #builder-editor-form .builder-page-access .card-body {
         padding-inline: min(1rem, 4vw);
         overflow-wrap: anywhere;
@@ -1501,4 +1555,4 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-8" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-writing-9" defer></script><?php endif; ?>

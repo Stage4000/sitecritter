@@ -64,7 +64,9 @@
         if (restoreExplanation) restoreExplanation.hidden = stale;
         if (restorePaused) restorePaused.hidden = !stale;
     };
+    let writingHelp;
     const clearErrors = () => {
+        writingHelp?.abort();
         errors.replaceChildren(); errors.hidden = true;
         const nativeErrors = document.getElementById('builder-draft-errors');
         if (nativeErrors) nativeErrors.hidden = true;
@@ -225,12 +227,106 @@
             return text;
         }
 
+        function copyTools(name, copy, available, all = false) {
+            const box = element('textarea', 'form-control mt-1');
+            box.readOnly = true;
+            box.spellcheck = false;
+            box.autocomplete = 'off';
+            box.dir = 'auto';
+            box.rows = Math.min(all ? 9 : 6, Math.max(2, copy.split('\n', 9).length, Math.ceil(copy.length / 46)));
+            box.setAttribute('aria-label', name);
+            box.value = copy;
+            const actions = element('div', 'd-flex flex-wrap align-items-center gap-2 mt-1');
+            const canCopy = typeof navigator.clipboard?.writeText === 'function';
+            const verb = canCopy ? 'Copy' : 'Select';
+            const control = button(all ? 'btn-primary' : 'btn-outline-secondary', verb + (all ? ' all' : ' text'));
+            if (!all) control.setAttribute('aria-label', verb + ' text · ' + name);
+            const result = element('span', 'small text-body-secondary');
+            result.setAttribute('role', 'status');
+            control.addEventListener('click', async () => {
+                if (control.hasAttribute('aria-disabled')) return;
+                const startedOn = document.activeElement;
+                result.textContent = '';
+                if (canCopy) {
+                    control.setAttribute('aria-disabled', 'true');
+                    try {
+                        await navigator.clipboard.writeText(copy);
+                        if (box.isConnected && available()) result.textContent = 'Copied';
+                        return;
+                    } catch { /* Manual selection still works. */ }
+                    finally { control.removeAttribute('aria-disabled'); }
+                }
+                if (!box.isConnected || !available()) return;
+                if (document.activeElement !== startedOn) {
+                    result.textContent = 'Select the text above and use Copy on your device.';
+                    return;
+                }
+                box.focus();
+                box.select();
+                result.textContent = 'Text selected. Use Copy on your device.';
+            });
+            actions.append(control, result);
+            return {box, actions};
+        }
+
+        // A recovery note is plain text for the author. Never serialize the form,
+        // the old version, destinations or block data into a file or clipboard.
+        function keepWriting(panel, header, passages) {
+            if (!passages.length || (!paused && passages.length < 2)) return;
+            const toggle = button('btn-outline-primary draft-keep', 'Keep my writing');
+            const sheet = element('div', 'draft-writing-panel rounded-3 mt-3');
+            sheet.hidden = true;
+            sheet.id = 'draft-writing';
+            toggle.setAttribute('aria-controls', sheet.id);
+            toggle.setAttribute('aria-expanded', 'false');
+            const tools = element('div', 'd-flex flex-wrap align-items-center gap-2 mt-3');
+            const count = passages.length === 1 ? '1 changed passage' : passages.length + ' changed passages';
+            tools.append(toggle, element('span', 'small text-body-secondary', count));
+            header.append(tools, sheet);
+            let url;
+            const clear = () => {
+                if (url) URL.revokeObjectURL(url);
+                url = null;
+                sheet.replaceChildren();
+                sheet.hidden = true;
+                toggle.setAttribute('aria-expanded', 'false');
+            };
+            panel.addEventListener('close', clear, {once:true});
+            toggle.addEventListener('click', () => {
+                if (!sheet.hidden) return clear();
+                const intro = element('p', 'small mb-2',
+                    'Check for private text first. This copy leaves out link destinations, photos, settings and removed words.');
+                const words = passages.map(([label, value]) => label + '\n' + value).join('\n\n');
+                const {box, actions} = copyTools('Changed writing', words, () => panel.open && !sheet.hidden, true);
+                if ('download' in HTMLAnchorElement.prototype && window.Blob && window.URL?.createObjectURL) {
+                    try {
+                        url = URL.createObjectURL(new Blob([words], {type:'text/plain;charset=utf-8'}));
+                        const link = element('a', 'btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-wrap', 'Download .txt');
+                        link.style.minHeight = '44px';
+                        link.download = 'page-writing.txt';
+                        link.href = url;
+                        actions.firstElementChild.after(link);
+                    } catch { /* The text can still be copied. */ }
+                }
+                actions.classList.replace('mt-1', 'mt-3');
+                sheet.append(intro, box, actions);
+                sheet.hidden = false;
+                toggle.setAttribute('aria-expanded', 'true');
+            });
+        }
+
         // Only materialize full text when the owner asks. Leave a manual copy
         // path if clipboard permission is unavailable, including on a phone.
-        function textReview(previous, current) {
+        function textReview(previous, current, collect) {
             const changed = [...new Set([...previous.keys(), ...current.keys()])]
                 .filter(key => previous.get(key) !== current.get(key));
             if (!changed.length) return null;
+            if (collect) {
+                for (const key of changed) {
+                    const value = current.get(key);
+                    if (value?.trim()) collect(key, value);
+                }
+            }
             const details = element('details', 'w-100');
             const action = element('summary', 'fw-semibold py-2', 'Review text (' + changed.length + ')');
             action.style.minHeight = '44px';
@@ -250,43 +346,9 @@
                         }
                         const name = field + ' · ' + caption;
                         const title = element('label', 'd-block small fw-semibold mt-2', caption);
-                        const box = element('textarea', 'form-control mt-1');
-                        box.readOnly = true;
-                        box.spellcheck = false;
-                        box.autocomplete = 'off';
-                        box.dir = 'auto';
-                        box.rows = Math.min(6, Math.max(2, copy.split('\n', 6).length, Math.ceil(copy.length / 46)));
-                        box.setAttribute('aria-label', name);
-                        box.value = copy;
+                        const {box, actions} = copyTools(name, copy, () => details.open);
                         title.append(box);
-                        const row = element('div', 'd-flex flex-wrap align-items-center gap-2 mt-1');
-                        const canCopy = typeof navigator.clipboard?.writeText === 'function';
-                        const verb = canCopy ? 'Copy' : 'Select';
-                        const copyButton = button('btn-outline-secondary', verb + ' text');
-                        copyButton.setAttribute('aria-label', verb + ' text · ' + name);
-                        const result = element('span', 'small text-body-secondary');
-                        result.setAttribute('role', 'status');
-                        copyButton.addEventListener('click', async () => {
-                            const startedOn = document.activeElement;
-                            result.textContent = '';
-                            if (canCopy) {
-                                try {
-                                    await navigator.clipboard.writeText(copy);
-                                    result.textContent = 'Copied';
-                                    return;
-                                } catch { /* Manual selection still works. */ }
-                            }
-                            if (!box.isConnected || !details.open) return;
-                            if (document.activeElement !== startedOn) {
-                                result.textContent = 'Select the text above and use Copy on your device.';
-                                return;
-                            }
-                            box.focus();
-                            box.select();
-                            result.textContent = 'Text selected. Use Copy on your device.';
-                        });
-                        row.append(copyButton, result);
-                        pair.append(title, row);
+                        pair.append(title, actions);
                     }
                     contents.append(pair);
                 }
@@ -325,26 +387,27 @@
             const before = fields(saved);
             const current = fields(serialize());
             const differs = key => JSON.stringify(before.get(key)) !== JSON.stringify(current.get(key));
-            const panel = element('dialog', 'border rounded-4 bg-body text-body shadow-lg p-0 text-break');
+            const panel = element('dialog', 'draft-change-review border rounded-4 bg-body text-body shadow-lg p-0 text-break');
             panel.style.width = 'min(40rem, calc(100% - 1rem))';
             panel.style.maxHeight = '90dvh';
             panel.setAttribute('aria-labelledby', 'draft-review-title');
             const header = element('div', 'p-3 border-bottom');
             header.style.borderTop = '4px solid var(--dash-action)';
             const top = element('div', 'd-flex align-items-center flex-wrap justify-content-between gap-2 mb-2');
-            const heading = element('h2', 'h6 fw-bold mb-0', 'Changes in this tab');
+            const heading = element('h2', 'h5 fw-bold mb-0', 'Changes in this tab');
             heading.id = 'draft-review-title';
             const close = button('btn-outline-secondary', 'Close');
             close.addEventListener('click', dismiss);
             top.append(heading, close);
             header.append(top, element('p', 'small text-body-secondary mb-0', acknowledged
                 ? 'Compared with the last save confirmed in this tab.'
-                : 'Since this editor finished loading.'));
+                : 'Compared with the page you opened.'));
             if (retained) header.append(element('p', 'small mt-2 mb-0', 'Earlier edits already on the page may also need saving.'));
             if (paused) header.append(element('p', 'alert alert-warning small mt-2 mb-0',
                 signIn && !signIn.hidden ? message.textContent
-                    : 'Saving is paused. Keep this tab open and compare the saved page before reapplying edits.'));
+                    : 'Saving is paused. Keep this tab open while you compare the saved draft.'));
             panel.append(header);
+            const passages = [];
             const list = element('ul', 'list-unstyled mb-0');
             const add = (label, detail, target, reason = '', review = null, position = '') => {
                 const row = element('li', 'border-bottom d-flex flex-wrap align-items-center gap-2 p-3');
@@ -387,7 +450,8 @@
                     : 'Setting changed';
                 const review = metadataFields.includes(key) && target
                     ? textReview(new Map([[label, before.get(key)?.[0] || undefined]]),
-                        new Map([[label, target.value || undefined]]))
+                        new Map([[label, target.value || undefined]]),
+                        ['title', 'seo_title', 'seo_description'].includes(key) ? (field, value) => passages.push([field, value]) : null)
                     : null;
                 add(label, detail, target, '', review);
             }
@@ -408,7 +472,9 @@
                         const caption = card.querySelector('.studio-block-caption')?.textContent.trim();
                         const prior = source === null ? null : first[source];
                         const position = shifted ? 'Previously block ' + (source + 1) : '';
-                        add(label, caption, card, reason, textReview(blockText(prior), blockText(now[index])), position);
+                        const writing = textReview(blockText(prior), blockText(now[index]),
+                            (field, value) => passages.push([label + ' · ' + field, value]));
+                        add(label, caption, card, reason, writing, position);
                     }
                     for (const index of removed) {
                         const prior = first[index];
@@ -418,20 +484,21 @@
                     }
                 }
             }
-            if (list.children.length) panel.append(list);
-            else panel.append(element('p', 'p-3 mb-0', 'No individual changes to list. Check the page and its settings before leaving.'));
             if (paused) {
-                const footer = element('div', 'p-3 d-flex flex-wrap gap-2');
+                const links = element('div', 'd-flex flex-wrap align-items-center gap-2 mt-3');
                 for (const action of [signIn, recovery]) {
                     if (!action || action.hidden) continue;
                     const open = action.cloneNode(true);
                     open.removeAttribute('data-draft-recovery');
                     open.removeAttribute('data-draft-sign-in');
                     open.removeAttribute('aria-describedby');
-                    footer.append(open);
+                    links.append(open);
                 }
-                panel.append(footer);
+                header.append(links);
             }
+            keepWriting(panel, header, passages);
+            if (list.children.length) panel.append(list);
+            else panel.append(element('p', 'p-3 mb-0', 'No individual changes to list. Check the page and its settings before leaving.'));
             dialog = panel;
             form.after(panel);
             panel.addEventListener('close', () => {
@@ -541,7 +608,19 @@
                 // Size rejection is about the whole draft, not a particular field.
                 notice(result.errors._form || 'This draft is too large to save. Shorten it and choose Save draft again.', 'danger');
             } else if (response.status === 422 && result.ok === false && validErrors(result.errors) && !result.errors._form) {
-                fieldErrors(result.errors); notice('Your draft was not saved. Correct the listed fields and choose Save draft again.', 'danger');
+                fieldErrors(result.errors);
+                const newer = serialize() !== operation.values;
+                notice(newer
+                    ? 'The earlier draft was not saved. These messages refer to the submitted version. Check your newer edits and save again.'
+                    : 'Your draft was not saved. Correct the listed fields and choose Save draft again.', 'danger');
+                if (!newer && result.errors.block_stack_json && window.TextEncoder) {
+                    // Saving and the native error summary never depend on the optional locator.
+                    writingHelp = new AbortController();
+                    const {signal} = writingHelp;
+                    import('./builder-draft-writing.js?v=1').then(({offerWritingCorrections}) => {
+                        offerWritingCorrections({form, errors, submitted: body.get('block_stack_json'), revealControl, signal});
+                    }).catch(() => { /* The server already explains which field to shorten. */ });
+                }
             } else if (response.status === 401 && result.ok === false && !receipt) {
                 pause('You were signed out during this save. Sign in, then return to this tab to compare the saved page and copy over your edits.', true);
             } else if (response.status === 419 && result.ok === false && !receipt) {

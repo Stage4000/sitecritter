@@ -46,3 +46,15 @@ On an existing page, choose **Review changes** to check what changed since the e
 **Review text** opens a read-only comparison of changed writing. It includes headings, body text and structured entries such as highlights, answers and prices. **Before** refers to the earlier state in this tab. **In this tab** shows the latest edit. Links, image paths, access settings and formatting have no copy controls. Use **Go to edit** on a current block to return to its settings. Removed content has no edit destination.
 
 If another save wins or confirmation fails, keep the editor open. Use the fresh copy link, check the website and page, and bring across the wording you want to keep. **Copy text** writes only the chosen words after a click. When the clipboard is unavailable, select the text and use your device’s copy command. Closing the comparison keeps your changes. It cannot adopt another revision or send a save. A paused editor stays paused. Native forms keep their existing recovery links when scripts are unavailable.
+
+### Keep several edits together
+
+In **Review changes**, open **Keep my writing** to check the latest wording from the passages you changed. It appears for two or more passages, or one when saving is paused. Each entry identifies its page field or block and passage. Use **Copy all** or **Download .txt** to take the words with you. If clipboard access is unavailable, select the words and use your device’s Copy command.
+
+Check for private details first. The note can contain unpublished writing, including descriptions, draft blocks and any addresses you typed into prose. It omits link destinations, the page address, photos, settings, cleared fields and earlier wording. Use **Review text** on an individual change to retrieve removed words. The comparison starts when the editor finishes loading or a save is confirmed, so earlier unsaved work already on the page may be missing.
+
+Keep the tab open. Check the signed-in account and saved page in the other tab before pasting the parts you want. The text file cannot restore a design. Opening the note creates no server request or persistent browser draft. The editor never resubmits a paused save.
+
+### Fix writing that is too long to save
+
+A short passage can need more space in some languages. For a length rejection, the server names the block and field and reports the actual UTF-8 size. Use **Go to block** in the page editor when available. It opens the matching entry, including a particular question or package feature. For a single field, check the size while you shorten it. Photo settings can open at the block. The guide never cuts text, changes a limit or retries your save. After editing, choose **Save draft** again.

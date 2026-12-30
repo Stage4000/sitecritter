@@ -141,7 +141,17 @@ function connectSectionSearch(lens, blocks, signal, choose) {
         if (!matches.length) return;
         const start = current < 0 && direction < 0 ? 0 : current;
         current = (start + direction + matches.length) % matches.length;
-        choose(matches[current]);
+        const block = matches[current];
+        const query = normalize(input.value);
+        // A section title or body hit stays a section. Only jump to a photo
+        // when a description or caption singles out one rendered placement.
+        const inCopy = [...block.querySelectorAll('h1,h2,h3,p:not(.gallery-caption),li,figcaption,a')]
+            .some(el => !el.closest('[data-gallery-view]') && normalize(el.textContent).includes(query));
+        const hits = inCopy ? [] : reviewImages(block).filter(image => {
+            const caption = image.parentElement.querySelector('.gallery-caption')?.textContent || '';
+            return normalize(image.alt).includes(query) || normalize(caption).includes(query);
+        });
+        choose(block, hits.length === 1 ? hits[0] : null);
         announce();
     }
 
@@ -198,6 +208,40 @@ function connectSectionSearch(lens, blocks, signal, choose) {
     };
 }
 
+// Match the order of imagePlacements in Page images. A reused file can
+// have different captions and crops. Never count viewer clones or use a
+// URL to identify a placement.
+function reviewImages(block) {
+    return [...block.querySelectorAll('.hero-image > img, .gallery-grid > .gallery-card > img, .builder-entry > img.builder-entry-image')];
+}
+
+function photoLabel(image, index) {
+    const title = image.parentElement.querySelector('.gallery-caption, h3, figcaption strong');
+    const name = (title?.textContent || image.alt || '').trim().replace(/\s+/g, ' ');
+    return (index + 1) + ' · ' + (name || 'Photo');
+}
+
+function photoAt(images, {x, y}) {
+    // A headline or call to action can be painted over a hero image. Respect
+    // stacking and clipping without ever forwarding a click into the frame.
+    const hit = images[0]?.ownerDocument.elementFromPoint(x, y);
+    const tile = hit?.closest('.gallery-card, .hero-image');
+    return images.indexOf(tile?.querySelector(':scope > img') ?? hit);
+}
+
+// A horizontal gallery can have its own scroll position inside the inert
+// frame. Move only that strip, never the dashboard behind the dialog.
+function revealPhoto(image) {
+    const strip = image.closest('.gallery-grid');
+    if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+    const imageRect = image.getBoundingClientRect();
+    const bounds = strip.getBoundingClientRect();
+    if (imageRect.left < bounds.left || imageRect.right > bounds.right) {
+        strip.scrollTo({left: strip.scrollLeft + imageRect.left - bounds.left
+            + (imageRect.width - strip.clientWidth) / 2, behavior: 'instant'});
+    }
+}
+
 // Use one verified, inert document for every size. Scale the paper, leaving
 // the viewport width (and therefore the page's breakpoints) unchanged.
 function reviewPage(dialog, stage, paper, frame, editor) {
@@ -205,6 +249,8 @@ function reviewPage(dialog, stage, paper, frame, editor) {
     const {signal} = lifetime;
     const lens = dialog.querySelector('.directory-lens');
     const picker = lens.querySelector('select');
+    const photoField = lens.querySelector('[data-review-photos]');
+    const photoPicker = photoField.querySelector('select');
     const zoom = key => lens.querySelector('[data-zoom="' + key + '"]');
     const doc = frame.contentDocument;
     const blocks = [...doc.querySelectorAll('main > section[data-builder-block]')];
@@ -219,6 +265,8 @@ function reviewPage(dialog, stage, paper, frame, editor) {
     }
     const canSelect = blocks.some(position);
     hint.hidden = !canSelect;
+    hint.textContent = blocks.some(block => position(block) && reviewImages(block).length)
+        ? ' · Choose a section or photo to edit' : ' · Choose a section to edit';
     stage.toggleAttribute('data-pick', canSelect);
     const guide = document.createElement('div');
     guide.className = 'directory-highlight';
@@ -237,24 +285,43 @@ function reviewPage(dialog, stage, paper, frame, editor) {
     let fitScale = 1;
     let requested = null;
     let pinned;
+    let images = [];
+    let photo;
+    const editLabel = edit.querySelector('span');
     let snapped = false;
     let top = 0;
     let drag;
 
-    const syncSearch = connectSectionSearch(lens, blocks, signal, block => {
-        if (block) selectSection(block, true);
+    const syncSearch = connectSectionSearch(lens, blocks, signal, (block, match) => {
+        if (block) selectSection(block, true, {match});
         else {
             pinned = undefined;
             track();
         }
     });
 
+    function setPhotos(block, {point, match} = {}) {
+        images = position(block) ? reviewImages(block) : [];
+        if (!images.length && document.activeElement === photoPicker) picker.focus({preventScroll: true});
+        photoField.hidden = !images.length;
+        photoPicker.replaceChildren();
+        if (images.length) {
+            photoPicker.add(new Option('Choose a photo', ''));
+            images.forEach((image, i) => photoPicker.add(new Option(photoLabel(image, i), String(i + 1))));
+            if (point) photoPicker.selectedIndex = photoAt(images, point) + 1;
+            else if (match) photoPicker.selectedIndex = images.indexOf(match) + 1;
+        }
+        photo = images[photoPicker.selectedIndex - 1];
+    }
+
     function highlight() {
         syncSearch(pinned);
         const number = position(pinned);
         if (number) {
-            edit.href = editor + '#design-' + number + '-review-' + revision;
-            edit.setAttribute('aria-label', 'Edit section ' + picker.selectedOptions[0].text);
+            const target = editor + '#design-' + number + '-review-' + revision;
+            edit.href = photo ? target + '-photo-' + photoPicker.selectedIndex : target;
+            editLabel.textContent = photo ? 'Edit photo ' + photoPicker.selectedIndex : 'Edit section';
+            edit.setAttribute('aria-label', editLabel.textContent + (photo ? ' in ' : ' ') + picker.selectedOptions[0].text);
         } else {
             if (edit.hidden && guide.hidden && !pinned) return;
             if (document.activeElement === edit) picker.focus({preventScroll: true});
@@ -264,7 +331,9 @@ function reviewPage(dialog, stage, paper, frame, editor) {
         edit.hidden = !number;
         guide.hidden = !pinned;
         if (!pinned) return;
-        const rect = pinned.getBoundingClientRect();
+        const rect = (photo || pinned).getBoundingClientRect();
+        guide.style.left = photo ? Math.round(rect.left * scale) + 'px' : '';
+        guide.style.width = photo ? Math.round(rect.width * scale) + 'px' : '';
         guide.style.top = Math.round(rect.top * scale) + 'px';
         guide.style.height = Math.round(rect.height * scale) + 'px';
     }
@@ -272,6 +341,7 @@ function reviewPage(dialog, stage, paper, frame, editor) {
     function track() {
         if (pinned && Math.abs(stage.scrollTop - top) < 2) return;
         pinned = undefined;
+        if (images.length) setPhotos();
         highlight();
         const y = stage.scrollTop / scale;
         const index = blocks.findLastIndex(block => block.getBoundingClientRect().top <= y + 1);
@@ -282,7 +352,7 @@ function reviewPage(dialog, stage, paper, frame, editor) {
     // can get much taller on a phone, so a percentage of the page would drift.
     function remember() {
         track();
-        if (pinned && snapped) return () => pinned.getBoundingClientRect().top;
+        if (pinned && (snapped || photo)) return () => (photo || pinned).getBoundingClientRect().top;
         if (!stage.scrollTop) return () => 0;
         if (stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 1) return () => doc.documentElement.scrollHeight;
         const y = stage.scrollTop / scale;
@@ -335,8 +405,13 @@ function reviewPage(dialog, stage, paper, frame, editor) {
         paper.style.width = Math.floor(width * scale) + 'px';
         paper.style.height = Math.ceil(height * scale) + 'px';
         stage.toggleAttribute('data-pan', paper.offsetWidth > stage.clientWidth);
-        stage.scrollLeft = pan ? center * paper.offsetWidth - stage.clientWidth / 2 : 0;
-        stage.scrollTop = y() * scale;
+        // An observer can run in the middle of native keyboard scrolling.
+        // Even writing the same offset back can stop WebKit before Home lands.
+        const left = pan ? center * paper.offsetWidth - stage.clientWidth / 2 : 0;
+        if (photo) locatePhoto();
+        else if (Math.abs(left - stage.scrollLeft) >= .5) stage.scrollLeft = left;
+        const nextTop = y() * scale;
+        if (Math.abs(nextTop - stage.scrollTop) >= .5) stage.scrollTop = nextTop;
         top = stage.scrollTop;
         highlight();
 
@@ -349,18 +424,34 @@ function reviewPage(dialog, stage, paper, frame, editor) {
         zoom('in').setAttribute('aria-disabled', String(scale >= 2));
     }
 
-    function selectSection(block, scroll) {
+    function locatePhoto() {
+        revealPhoto(photo);
+        const rect = photo.getBoundingClientRect();
+        stage.scrollLeft = (rect.left + rect.width / 2) * scale - stage.clientWidth / 2;
+    }
+
+    function showSelection(scroll) {
         restore = null;
-        pinned = block;
         snapped = scroll;
-        picker.selectedIndex = blocks.indexOf(block) + 1;
         if (scroll) {
-            stage.scrollLeft = 0;
-            stage.scrollTop = (pinned?.getBoundingClientRect().top || 0) * scale;
+            if (photo) locatePhoto();
+            else stage.scrollLeft = 0;
+            stage.scrollTop = ((photo || pinned)?.getBoundingClientRect().top || 0) * scale;
         }
         top = stage.scrollTop;
         highlight();
     }
+
+    function selectSection(block, scroll, target) {
+        pinned = block;
+        setPhotos(block, target);
+        picker.selectedIndex = blocks.indexOf(block) + 1;
+        showSelection(scroll);
+    }
+    photoPicker.addEventListener('change', () => {
+        photo = images[photoPicker.selectedIndex - 1];
+        showSelection(true);
+    }, {signal});
     picker.addEventListener('change', () => selectSection(blocks[picker.selectedIndex - 1], true), {signal});
     stage.addEventListener('scroll', track, {signal, passive: true});
     for (const button of lens.querySelectorAll('[data-zoom]')) {
@@ -393,13 +484,15 @@ function reviewPage(dialog, stage, paper, frame, editor) {
         const moved = Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6;
         tap = null;
         if (moved) return;
-        const y = (event.clientY - paper.getBoundingClientRect().top) / scale;
+        const bounds = paper.getBoundingClientRect();
+        const x = (event.clientX - bounds.left) / scale;
+        const y = (event.clientY - bounds.top) / scale;
         const index = blocks.findIndex(block => {
             const rect = block.getBoundingClientRect();
             return y >= rect.top && y < rect.bottom;
         });
         if (index < 0 || !position(blocks[index])) return;
-        selectSection(blocks[index], false);
+        selectSection(blocks[index], false, {point: {x, y}});
     }, {signal});
 
     // Touch and keyboard scrolling stay native. A mouse can also drag the
@@ -439,6 +532,8 @@ function reviewPage(dialog, stage, paper, frame, editor) {
             edit.removeAttribute('href');
             edit.removeAttribute('aria-label');
             stage.removeAttribute('data-pick');
+            setPhotos();
+            editLabel.textContent = 'Edit section';
             picker.replaceChildren();
             stage.removeAttribute('data-pan');
             lens.hidden = true;
