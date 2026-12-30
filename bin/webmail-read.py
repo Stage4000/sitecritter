@@ -80,6 +80,33 @@ def reply_details(message):
     return {"reply": target, "parent": parent}
 
 
+def visible_recipients(message, field):
+    """Summarize To or Cc on an open message, never the delivery envelope."""
+    raw = [value for key, value in message.raw_items() if key.lower() == field.lower()]
+    if not raw:
+        return {"addresses": [], "incomplete": False}
+    # A broken or oversized list should not prevent reading the rest of
+    # the letter. Only ask the address parser about a bounded single field.
+    unavailable = {"addresses": [], "incomplete": True}
+    if len(raw) != 1 or len(raw[0]) > 4096:
+        return unavailable
+    try:
+        header = message[field]
+        if header.defects:
+            return unavailable
+        entries = header.addresses
+        addresses = []
+        for item in entries[:8]:
+            value = item.addr_spec
+            if not item.username or not item.domain or clean(value, 254) != value:
+                return unavailable
+            addresses.append(value)
+    except Exception:
+        # Header parsing can fail even when the message body is readable.
+        return unavailable
+    return {"addresses": addresses, "incomplete": len(entries) > len(addresses)}
+
+
 def reading(message):
     part = message.get_body(preferencelist=("plain", "html"))
     text = ""
@@ -98,6 +125,8 @@ def reading(message):
              for item in message.walk() if item.is_attachment() or item.get_filename()]
     return {
         **reply_details(message),
+        "to": visible_recipients(message, "To"),
+        "cc": visible_recipients(message, "Cc"),
         "text": re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", "", text[:64000]),
         "shortened": len(text) > 64000,
         "attachments": names[:20], "attachmentCount": len(names),

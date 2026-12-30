@@ -22,17 +22,21 @@ if (PHP_SAPI === 'cli-server') {
         echo $readyToken;
         exit;
     }
-    $app = WebsiteMediaFixture::open($root, $origin);
+    // Static assets have no dependency on the fixture database or session.
     $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
     array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'builder-photo-copy.js', 'media-batch-upload.js', 'builder-canvas-media-source.js', 'media-descriptions.css', 'media-descriptions-edit.js');
+    array_push($assets, 'media-page-start.css', 'media-photo-page.css', 'media-photo-page.js');
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
         header('Content-Type: image/webp');
         readfile(dirname(__DIR__, 2) . '/public' . $path);
         return;
     }
     if (str_starts_with($path, '/assets/') && in_array(substr($path, 8), $assets, true)) {
+        $body = file_get_contents(dirname(__DIR__, 2) . '/public' . $path);
+        if ($body === false || $body === '') { http_response_code(500); exit; }
         header('Content-Type: ' . (str_ends_with($path, '.js') ? 'text/javascript' : 'text/css'));
-        readfile(dirname(__DIR__, 2) . '/public' . $path); exit;
+        header('Content-Length: ' . strlen($body));
+        echo $body; exit;
     }
     if ($path === '/favicon.ico') { http_response_code(204); exit; }
     if (preg_match('~\A/uploads/service-(?:10|11|12)/[a-f0-9]+\.(?:png|jpg|gif|webp)\z~D', $path)) {
@@ -49,6 +53,7 @@ if (PHP_SAPI === 'cli-server') {
         } else { http_response_code(404); }
         exit;
     }
+    $app = WebsiteMediaFixture::open($root, $origin);
     session_start();
     $router = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();
     $router->dispatch($request, $app)->send();
@@ -422,6 +427,14 @@ try {
                 } finally {
                     file_put_contents($bindingMarker,'isolated-checked-project');
                 }
+                break;
+            case 'gallery-service-state':
+                $pdo->exec(match ($command['state'] ?? null) {
+                    'pending' => "UPDATE services SET status='pending' WHERE id=10",
+                    'held' => "UPDATE services SET status='active', parent_hold_service_id=11 WHERE id=10",
+                    'active' => "UPDATE services SET status='active', parent_hold_service_id=NULL WHERE id=10",
+                    default => throw new RuntimeException('Unknown fixture website state.'),
+                });
                 break;
             case 'gallery-checked':
                 if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {

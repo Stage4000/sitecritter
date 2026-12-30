@@ -63,6 +63,17 @@ class SyntheticInbox:
             mail["Date"] = "Wed, 16 Dec 2026 08:20:00 -0800"
             mail["From"] = headers(number)["FROM"]
             mail["Message-ID"] = f"<note.{number}@example.invalid>"
+            if number == 28:
+                mail["To"] = 'Office <office@custom.example.invalid>, "Team <img>" <team@example.invalid>'
+                mail["Cc"] = "Partners <partners@example.invalid>"
+                mail["Bcc"] = "hidden-recipient@example.invalid"
+                mail["Delivered-To"] = "private-envelope@example.invalid"
+            if number == 19:
+                mail["To"] = ", ".join(f"review{i}@example.invalid" for i in range(11))
+                mail["Cc"] = "staff@example.invalid"
+            if number == 18:
+                mail["To"] = "undisclosed-recipients:;"
+                mail["Cc"] = "incomplete"
             if number == 27:
                 mail["Reply-To"] = "Bookings <visits@example.invalid>"
             if number == 26:
@@ -72,6 +83,10 @@ class SyntheticInbox:
                 mail.set_content('<html><head><style>PRIVATE STYLE</style></head><body><h2>A new collection</h2>'
                                  '<img src="https://outside.invalid/beacon"><script>PRIVATE SCRIPT</script>'
                                  '<p>Visit the new studio.</p></body></html>', subtype="html")
+            elif number == 20:
+                mail.set_content("Crème [5/7] — first proof\n" + ("Line of workshop notes\n" * 600)
+                                 + "CRÈME [5/7] — revised <img src=outside> 🙂\n" + ("x" * 64000)
+                                 + "Omitted final sentence")
             else:
                 mail.set_content("Here are the new photographs.\n\nLet’s use the courtyard at sunset.\n\nThanks,\nNora")
                 mail.add_attachment(b"NEVER-RETURN-ATTACHMENT", maintype="image", subtype="png",

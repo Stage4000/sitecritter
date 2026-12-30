@@ -56,6 +56,48 @@ final class BuilderRedirectPublication
         }
     }
 
+    /**
+     * Extra page planning tools are for the active site's direct customer.
+     * The release writer still rechecks the actor, website and revision under lock.
+     * @param array<mixed> $actor
+     * @param array<mixed> $service
+     */
+    public static function mayPlanPages(array $actor, array $service, bool $inSupport): bool
+    {
+        $roles = (array) ($actor['roles'] ?? []);
+        $customer = CustomerSupportGrants::id($actor['customer_id'] ?? null);
+
+        return !$inSupport && PlatformSuperAdmin::isDirectSession() && !isset($actor['support_mode'])
+            && in_array('customer', $roles, true)
+            && array_intersect($roles, ['admin', 'support', 'support_agent']) === []
+            && CustomerSupportGrants::id($actor['id'] ?? null) !== null
+            && $customer !== null && CustomerSupportGrants::id($service['customer_id'] ?? null) === $customer
+            && ($service['status'] ?? null) === 'active' && !isset($service['parent_hold_service_id']);
+    }
+
+    /**
+     * Check the owner's proposed exclusions against the same authorized page
+     * snapshot as the saved review. No candidate, page, draft or receipt is written.
+     * @param array<mixed> $actor Authenticated session user
+     * @param Workspace $context Authorized release workspace, never request data
+     * @param array{rules:string,omitted:list<int>,revision:int} $proposal
+     * @return Report
+     */
+    public function checkPageChoices(array $actor, array $context, array $proposal): array
+    {
+        $customer = CustomerSupportGrants::id($context['service']['customer_id'] ?? null);
+        $actorId = CustomerSupportGrants::id($actor['id'] ?? null);
+        if ($customer === null || $actorId === null
+            || !self::mayPlanPages($actor, $context['service'], $this->app->auth()->inCustomerSupport())) {
+            throw new \DomainException('Open page choices as the website owner.');
+        }
+        PaidAccessActor::requireCurrent($this->app->db()->pdo(), $actorId, $customer, '');
+        if ($context['redirect_state']['revision'] !== $proposal['revision']) {
+            throw new RuntimeException('The saved draft changed. Compare your page choices with the current draft, then reopen it.');
+        }
+        return $this->validateDraft($context, $proposal['rules'], $proposal['omitted']);
+    }
+
     /** Read the genuine checked origin gates without requiring any saved pages. */
     public function assertDraftDestinationReady(int $customer, int $service): void
     {

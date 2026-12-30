@@ -20,7 +20,10 @@ final class WebsiteMedia
 
     public function __construct(private readonly Application $app) {}
 
-    /** @return array{assets:list<array{id:int,alt_text:string,available:bool,...<string,mixed>}>,nextBefore:?int,...<string,mixed>} */
+    /**
+     * @return array{website:array{id:int,name:mixed},photoPagesAvailable:bool,assets:list<array{id:int,alt_text:string,available:bool,...<string,mixed>}>,
+     *     nextBefore:?int,...<string,mixed>}
+     */
     public function workspace(
         int $customer,
         int $service,
@@ -91,7 +94,7 @@ final class WebsiteMedia
         }
         return ['service' => ['id' => $service, 'name' => $site['service_name'], 'service_type' => 'website_hosting'],
             'website' => ['id' => (int) $site['id'], 'name' => $site['name']], 'canEdit' => true,
-            'assets' => $assets, 'search' => $search,
+            'assets' => $assets, 'search' => $search, 'photoPagesAvailable' => BuilderPhotoPage::activeService($site),
             'defaultDescription' => $defaultDescription, 'imageId' => $imageId,
             'nextBefore' => $rows !== [] && ($after !== null || $more) ? (int) $rows[count($rows) - 1]['id'] : null,
             'previousAfter' => $rows !== [] && ($after !== null ? $more : $before !== null) ? (int) $rows[0]['id'] : null,
@@ -372,7 +375,8 @@ final class WebsiteMedia
     private function owned(int $customer, int $service, bool $lock = false): array
     {
         $pdo = $this->app->db()->pdo();
-        $query = $pdo->prepare('SELECT w.id, w.name, w.builder_enrolled, s.name AS service_name, s.service_type, p.builder_enabled, p.storage_gb'
+        $query = $pdo->prepare('SELECT w.id, w.name, w.builder_enrolled, s.name AS service_name, s.service_type,'
+            . ' s.status, s.parent_hold_service_id, p.builder_enabled, p.storage_gb'
             . ' FROM services s INNER JOIN websites w ON w.service_id = s.id INNER JOIN plans p ON p.id = s.plan_id'
             . ' WHERE s.id = :service AND s.customer_id = :customer'
             . ($lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));

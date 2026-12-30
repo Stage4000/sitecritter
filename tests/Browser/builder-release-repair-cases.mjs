@@ -10,7 +10,9 @@ async function activate(locator) {
     await locator.press('Enter');
 }
 
-async function ready(t, dependencies, width, scripts, fixture = {}) {
+export {ready as openRelease};
+
+async function ready(t, dependencies, width, scripts, fixture = {}, start = release) {
     const call = dependencies.bridge(t);
     const context = await dependencies.browser().newContext({
         viewport: {width, height: 950}, reducedMotion: 'reduce', javaScriptEnabled: scripts,
@@ -27,11 +29,11 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
             return route.fulfill({contentType: 'text/css', body: dependencies.bootstrap});
         }
         if (url.origin === origin) {
-            if (request.method() === 'GET' && url.pathname === '/assets/builder-listing-editor.css') {
+            if (request.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-gallery-comparison.css'].includes(url.pathname)) {
                 return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
-            if (/^\/assets\/(?:builder-(?:website-preview|release-pages)\.(?:css|js)|builder-website-(?:document|devices|blocks|links)\.js|builder-(?:canvas-preview|canvas-preview-controls|site-icon)\.js)$/.test(url.pathname)) {
+            if (/^\/assets\/(?:builder-(?:website-preview|release-pages)\.(?:css|js)|builder-release-choices\.js|builder-website-(?:document|devices|blocks|links)\.js|builder-(?:canvas-preview|canvas-preview-controls|site-icon)\.js)$/.test(url.pathname)) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript',
                     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
@@ -39,7 +41,12 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
                 return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
                     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
-            if (/^\/services\/10\/builder\/(?:releases|pages\/\d+(?:\/preview)?)$/.test(url.pathname)) {
+            if (start !== release && /^\/assets\/[a-z0-9.-]+\.(?:css|js)$/.test(url.pathname)) {
+                return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'application/javascript',
+                    body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+            }
+            if ((start !== release && url.pathname === start && request.method() === 'GET') ||
+                /^\/services\/10\/builder\/(?:releases|pages\/\d+(?:\/preview)?)$/.test(url.pathname)) {
                 const params = new URLSearchParams(request.postData() || '');
                 const form = Object.fromEntries(params);
                 if (params.has('omitted[]')) form.omitted = params.getAll('omitted[]');
@@ -48,7 +55,8 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
                 if (result.location) {
                     return route.fulfill({status: 200, contentType: 'text/html', headers: {refresh: '0;url=' + result.location}, body: ''});
                 }
-                return route.fulfill({status: result.status, contentType: 'text/html', body: result.body});
+                return route.fulfill({status: result.status, contentType: 'text/html', body: result.body,
+                    headers: result.csp ? {'Content-Security-Policy': result.csp} : {}});
             }
         }
         unexpected.push(url.href);
@@ -57,7 +65,8 @@ async function ready(t, dependencies, width, scripts, fixture = {}) {
     const initial = await call({fixtureMovedDestination: true, ...fixture});
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    await page.goto(origin + release);
+    page.on('pageerror', error => unexpected.push(error.message));
+    await page.goto(origin + start);
     const button = name => page.getByRole('button', {name, exact: true});
     const link = name => page.getByRole('link', {name, exact: true});
     const submit = async name => {
