@@ -1,6 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$photo_page_count] = $scope('photo_page_count');
     [$access_editor, $access_offers, $access_policy, $asset, $authUser] = $scope('access_editor', 'access_offers', 'access_policy', 'asset', 'authUser');
     [$alternative_address, $copied_page_revision] = $scope('alternative_address', 'copied_page_revision');
     [$block_stack, $canEdit, $category, $copied_page_id, $copied_page_title] = $scope('block_stack', 'canEdit', 'category', 'copied_page_id', 'copied_page_title');
@@ -75,7 +76,12 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
 
     <link rel="stylesheet" href="/assets/builder-page-copy.css?v=1">
     <script type="module" src="/assets/builder-page-copy.js?v=1"></script>
-    <?php if ($mode === 'create' && isset($copied_page_title)): ?>
+    <?php if ($mode === 'create' && isset($photo_page_count)): ?>
+        <div class="alert alert-info" role="status">
+            <strong><?= (int) $photo_page_count ?> <?= (int) $photo_page_count === 1 ? 'photo' : 'photos' ?> ready to edit.</strong>
+            Check the page address, photo descriptions and crops. Save to create the draft.
+        </div>
+    <?php elseif ($mode === 'create' && isset($copied_page_title)): ?>
         <?php require __DIR__ . '/partials/builder-page-copy.php'; ?>
     <?php elseif ($mode === 'create' && empty($draft_unsaved) && !empty($website['available_templates'])): ?>
         <?php require __DIR__ . '/partials/builder-starters.php'; ?>
@@ -120,6 +126,12 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
                 <?php endif; ?>
             </div>
         </details>
+    <?php endif; ?>
+
+    <?php if ($mode === 'create' && empty($draft_unsaved) && empty($block_stack) && !$selectedTemplatePageId
+        && !empty($website['assets']) && \App\Services\BuilderPhotoPage::activeService($service)
+        && is_array($authUser) && \App\Services\BuilderPhotoPage::directCustomer($authUser)): ?>
+        <?php $photoPageQuery = []; require __DIR__ . '/partials/media-page-start.php'; ?>
     <?php endif; ?>
 
     <?php $draftErrors = (array) ($draft_errors ?? []); ?>
@@ -169,6 +181,7 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         data-site-accent="<?= e($siteAccent) ?>"
         data-unsaved="<?= !empty($draft_unsaved) ? 'true' : 'false' ?>"
         <?php if (!empty($guided_homepage)): ?>data-prepared-homepage="true"<?php endif; ?>
+        <?php if (isset($photo_page_count)): ?>data-prepared-photos="true"<?php endif; ?>
         data-inline-draft="<?= $mode === 'edit' ? 'true' : 'false' ?>"
         data-draft-paused="<?= !empty($draft_inline_paused) ? 'true' : 'false' ?>"
         data-service-id="<?= e((string) $service['id']) ?>"
@@ -1237,7 +1250,7 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
             return;
         }
 
-        const prepared = form.dataset?.preparedHomepage === 'true';
+        const prepared = form.dataset?.preparedHomepage === 'true' || form.dataset?.preparedPhotos === 'true';
         let dirty = prepared || form.dataset?.unsaved === 'true';
         let submitting = false;
         const editingControls = Array.from(form.querySelectorAll('input, textarea, select'));

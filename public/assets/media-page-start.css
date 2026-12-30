@@ -1,0 +1,62 @@
+.site-workspace .photo-page-start, .photo-page-start {
+    text-align: start;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: clamp(.5rem, 2vw, .9rem);
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color);
+    padding: .85rem 1rem;
+    margin: 1rem 0;
+    border-radius: .9rem;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.photo-page-start > span { flex: 1; min-width: 0; }
+.photo-page-start strong { font-weight: 700; }
+.photo-page-start span span { display: block; font-size: .9rem; color: var(--bs-secondary-color); }
+.photo-page-start svg { width: 1.3rem; height: auto; flex: none; }
+.photo-page-start svg:first-child {
+    width: 2.8rem;
+    padding: .28rem;
+    background: var(--bs-tertiary-bg);
+    border-radius: .7rem;
+}
+.photo-page-start:is(:hover, :focus-visible) { color: var(--bs-body-color); border-color: currentColor; }
+.photo-page-start:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+@media (max-width: 400px) {
+    .site-workspace .photo-page-start, .photo-page-start { padding: .7rem; }
+    .photo-page-start svg:first-child { display: none; }
+}
+
+/* Share the Media action row with upload and description tools. */
+.media-actions .photo-page-start {
+    width: auto;
+    max-width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding: .5rem .75rem;
+    gap: .45rem;
+    border-radius: .65rem;
+    font-size: .9rem;
+}
+.media-actions .photo-page-start svg:first-child {
+    width: 1.35rem;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+}
+.media-actions .photo-page-start svg:last-child,
+.media-actions .photo-page-start span span { display: none; }
+.media-actions > form { min-width: 0; }
+
+@media (max-width: 25rem) {
+    .media-actions:has(.photo-page-start) { column-gap: .45rem; }
+    .media-actions:has(.photo-page-start) .media-batch [data-batch-open] {
+        gap: .35rem;
+        padding-inline: .48rem;
+    }
+    .media-actions:has(.photo-page-start) .media-upload summary,
+    .media-actions .photo-page-start { padding-inline: .48rem; }
+}
