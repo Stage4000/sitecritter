@@ -7,6 +7,7 @@ import {createInterface} from 'node:readline';
 import {before,after,test} from 'node:test';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {registerSavedPageCases} from './builder-saved-page-cases.mjs';
+import {registerReleasePageChoiceCases} from './builder-release-page-choice-cases.mjs';
 import {registerReleaseRepairCases} from './builder-release-repair-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8');
@@ -16,6 +17,7 @@ before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROM
 after(async()=>{await browser?.close();});
 registerSavedPageCases({test, browser:()=>browser, bridge, bootstrap});
 registerReleaseRepairCases({test, browser:()=>browser, bridge, bootstrap});
+registerReleasePageChoiceCases({test, browser:()=>browser, bridge, bootstrap});
 function bridge(t){
  const php=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./builder-publication-fixture.php',import.meta.url))],{stdio:['pipe','pipe','pipe']});
  const lines=createInterface({input:php.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';php.stderr.setEncoding('utf8').on('data',x=>stderr+=x);const done=once(php,'exit');let pending=Promise.resolve();
@@ -69,7 +71,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await scenario.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/media-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
-  if(url.origin==='https://platform.example.test'&&['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-site-icon.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-website-links.js','/assets/builder-canvas-preview-controls.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
+  if(url.origin==='https://platform.example.test'&&['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-release-choices.js','/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-site-icon.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-website-links.js','/assets/builder-canvas-preview-controls.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
    return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   }
   if(url.origin==='https://platform.example.test'&&(url.pathname.startsWith('/assets/scenes/')||url.pathname==='/assets/sitecritter-guide-mascot.webp'))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
