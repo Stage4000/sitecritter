@@ -66,6 +66,10 @@ final class HeroVisitorEditions
   repeating-conic-gradient(#d65335 0 25%,#f5d9a7 25% 50%) left bottom/12.5% 25% repeat,
   var(--edition-soft);
 }
+@container visitor-edition (min-width:22em) and (max-width:58em){
+ .hero:is([data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) :is(h1,h2){font-size:clamp(2.25rem,10.5cqi,4.75rem);line-height:1.03}
+ .hero[data-layout="hero-studio-closing-signature"] .lead{font-size:1.05rem;letter-spacing:.035em;font-weight:500;padding-inline-start:1rem;border-inline-start:.2rem solid var(--accent)}
+}
 @container visitor-edition (min-width:58em){
  .hero[data-layout="hero-table-medallion-masthead"]>.shell.row{position:relative;grid-template-columns:repeat(12,minmax(0,1fr));gap:1.5rem;align-items:center;border-block:1px solid var(--edition-rule);padding-block:2rem}
  .hero[data-layout="hero-table-medallion-masthead"] .lead{grid-column:2/12;grid-row:2;max-width:none;justify-self:center;padding:0;border:0;font-size:.85rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;text-align:center}

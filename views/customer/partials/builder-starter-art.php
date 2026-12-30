@@ -7,6 +7,8 @@ $starterIllustration = match ($starterCategory) {
     'food and catering' => ($starter['name'] ?? null) === 'Supper Club and Private Dining' ? 'cover-supper-hero' : 'table-detail',
     'architectural photography' => 'cover-courtyard-hero',
     'baking classes' => 'cover-bakery-detail',
+    'creative studios' => ($starter['name'] ?? null) === 'Textile Design Studio' ? 'cover-cloth-check' : null,
+    'travel and lodging' => ($starter['name'] ?? null) === 'Walking Holiday Guide' ? 'cover-walk-river' : null,
     default => null,
 };
 ?>

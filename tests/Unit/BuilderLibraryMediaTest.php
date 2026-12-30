@@ -39,6 +39,11 @@ return [
             '/assets/builder-demos/courtyard-hero.webp',
             '/assets/builder-demos/stoneware-detail.webp',
             '/assets/builder-demos/courtyard-detail.webp',
+            '/assets/builder-demos/cloth-stripe.webp',
+            '/assets/builder-demos/cloth-check.webp',
+            '/assets/builder-demos/cloth-mist.webp',
+            '/assets/builder-demos/walk-river.webp',
+            '/assets/builder-demos/walk-ridge.webp',
         ];
         test_assert_same($paths, BuilderLibraryMedia::paths());
         foreach ($paths as $path) {
@@ -102,6 +107,11 @@ return [
             '/assets/builder-demos/courtyard-hero.webp' => ['d3f9b923ff993d427d2dffaee3c36000c3205e05d68a1aa66362911b53cb0e61', 1536, 1024],
             '/assets/builder-demos/stoneware-detail.webp' => ['2945053353b7cba10205fe505b62bd11589ee450338d6e4a74c74a148f83a521', 1536, 1024],
             '/assets/builder-demos/courtyard-detail.webp' => ['e26626f7b7e480da37df6cdc3c5e789a27678e5ed6ae40152b31d9a0d6144eb2', 1536, 1024],
+            '/assets/builder-demos/cloth-stripe.webp' => ['7695afbdb1883bb48e4aabd8eaad7e10660cb00edec26d1b557d68479e144d62', 1536, 1024],
+            '/assets/builder-demos/cloth-check.webp' => ['4cca780bdd2c083fe6afe302196f959867befe2813ed8eb7b6e416f1b8501ce2', 1536, 1024],
+            '/assets/builder-demos/cloth-mist.webp' => ['9f879e7153a12be3793db072f6337fb0221dcda52a6553fe88c4971b0451dbc8', 1536, 1024],
+            '/assets/builder-demos/walk-river.webp' => ['a3e42edf8ce7aa931315625a6ed59321028f12b0d9b95aee1e3af79e1c11198a', 1536, 1024],
+            '/assets/builder-demos/walk-ridge.webp' => ['4aa4d30e8d5f892f6d46a912c9f0d3dca7ad898da165471ea60b41afb73dc69a', 1536, 1024],
         ];
         $alternatives = [];
         foreach ($expected as $path => [$hash, $width, $height]) {
@@ -114,7 +124,7 @@ return [
             test_assert_true(is_array($image));
             test_assert_same([$width, $height, IMAGETYPE_WEBP, 'image/webp'], [$image[0], $image[1], $image[2], $image['mime']]);
             $alternative = BuilderLibraryMedia::alternative($path);
-            if (preg_match('~/(supper|flowers|surf|vinyl|bakery|pilates|gardens|portraits|stoneware|courtyard)-(hero|detail)\.webp$~', $path)) {
+            if (preg_match('~/(?:(supper|flowers|surf|vinyl|bakery|pilates|gardens|portraits|stoneware|courtyard)-(hero|detail)|cloth-(stripe|check|mist)|walk-(river|ridge))\.webp$~', $path)) {
                 test_assert_true(strlen($alternative) > 20 && !str_starts_with($alternative, 'Illustrated '));
             } else {
                 test_assert_true(str_starts_with($alternative, 'Illustrated '));
