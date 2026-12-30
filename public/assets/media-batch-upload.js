@@ -112,7 +112,14 @@ function enable(source) {
                 if (dialog.open && restoreFocus) apply.focus();
             },
         });
-        dialog.querySelector('[data-batch-close]').addEventListener('click', () => dialog.close());
+        // Cancel local preparation and mark an in-flight upload to pause before
+        // the dialog closes. The native close event is delivered asynchronously.
+        const close = () => {
+            queue.pause();
+            dialog.close();
+        };
+        dialog.querySelector('[data-batch-close]').addEventListener('click', close);
+        dialog.addEventListener('cancel', () => queue.pause());
         dialog.addEventListener('close', () => {
             // A queued close notification must not pause a newly reopened retry.
             if (dialog.open) return;
@@ -121,7 +128,7 @@ function enable(source) {
         });
         apply.addEventListener('click', () => {
             if (state.pending) queue.submit();
-            else dialog.close();
+            else close();
         });
     }
 
