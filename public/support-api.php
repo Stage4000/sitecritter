@@ -2,10 +2,12 @@
 declare(strict_types=1);
 
 // Separate entrypoint avoids modifications to the actively maintained installer/router.
-session_start();
-$app = require dirname(__DIR__).'/bootstrap/app.php';
 use App\Services\AdminSupportPolicy;
 use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError,Settings,Recovery,RecoveryEnrollment};
+
+// The fixed error type must be available even if application bootstrap fails
+// before registering the platform autoloader.
+require_once dirname(__DIR__).'/src/SupportDesk/SupportError.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private');
@@ -48,6 +50,11 @@ try {
     } else { $input=$_GET; }
     $action=support_string($input,'action','bootstrap');
     $workspace=support_int($input,'workspace');
+    // Validate the request and identify the action before opening the platform
+    // session or bootstrapping its dependencies. Startup failures use the same
+    // JSON error contract as failures while handling an admitted request.
+    if (!@session_start()) { throw new RuntimeException('Support session unavailable.'); }
+    $app = require dirname(__DIR__).'/bootstrap/app.php';
     $db=$app->db()->pdo();$desk=new Desk($db);$devices=new DeviceSessions($db);$limits=new Limiter($db);
     $remote=(string)($_SERVER['REMOTE_ADDR']??'unknown');
     $limits->take('support-ip:'.$remote,180);
