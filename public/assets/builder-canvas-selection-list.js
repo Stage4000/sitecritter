@@ -1,6 +1,6 @@
 import {selectionOrder} from './builder-canvas-selection-order.js?v=1';
-import {selectionPreview} from './builder-canvas-selection-preview.js?v=photo-graph-73';
-import {pageBlocks} from './builder-canvas-page-blocks.js?v=photo-graph-73';
+import {selectionPreview} from './builder-canvas-selection-preview.js?v=photo-stack-release-composed-20261230';
+import {pageBlocks} from './builder-canvas-page-blocks.js?v=photo-stack-release-composed-20261230';
 import {savedSections} from './builder-canvas-saved-sections.js?v=2';
 
 export function connectBlockSelection(options) {

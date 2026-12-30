@@ -18,8 +18,8 @@ after(async () => { await browser?.close(); });
 
 // Exercise real GET handlers, authorization and layouts against query-only SQLite.
 // Neither application documents nor assets can fall through to the network.
-function documentFor(url, paged, resolved, offsiteMode = null, history = false) {
-    const key = [history, paged, resolved, offsiteMode, url.pathname, url.search].join('|');
+function documentFor(url, paged, resolved, offsiteMode = null, history = false, recordLists = false) {
+    const key = [history, recordLists, paged, resolved, offsiteMode, url.pathname, url.search].join('|');
     if (!documents.has(key)) {
         const source = url.pathname === '/admin/mail/failed-mailboxes' ? `
             require 'tests/bootstrap.php';
@@ -38,14 +38,14 @@ function documentFor(url, paged, resolved, offsiteMode = null, history = false) 
         ` : `
             require 'tests/bootstrap.php';
             require 'tests/Support/AdminServiceReviewFixture.php';
-            $fixture = admin_service_review_fixture($argv[3] === 'true', $argv[4] === 'true', $argv[5] === 'true');
+            $fixture = admin_service_review_fixture($argv[3] === 'true', $argv[4] === 'true', $argv[5] === 'true', $argv[6] === 'true');
             parse_str($argv[2], $query);
             [$status, $headers, $body] = $fixture->dispatch('GET', $argv[1], query: $query);
             echo json_encode(compact('status', 'headers', 'body'), JSON_THROW_ON_ERROR);
         `;
         const args = offsiteMode && url.pathname === '/admin/services/11'
             ? ['tests/Browser/OffsiteReviewGeometryFixture.php', offsiteMode]
-            : ['-r', source, url.pathname, url.search.slice(1), String(paged), String(resolved), String(history)];
+            : ['-r', source, url.pathname, url.search.slice(1), String(paged), String(resolved), String(history), String(recordLists)];
         const result = spawnSync(process.env.PHP_BINARY || 'php', args,
             {cwd: root, encoding: 'utf8'});
         assert.equal(result.status, 0, result.stderr);
@@ -58,7 +58,7 @@ function documentFor(url, paged, resolved, offsiteMode = null, history = false) 
     return documents.get(key);
 }
 
-async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', paged = false, forced = false, offsiteMode = null, history = false} = {}) {
+async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', paged = false, forced = false, offsiteMode = null, history = false, recordLists = false} = {}) {
     const context = await browser.newContext({
         viewport: {width, height: 900}, javaScriptEnabled: scripts, colorScheme: theme,
         reducedMotion: 'reduce', forcedColors: forced ? 'active' : 'none', serviceWorkers: 'block',
@@ -75,7 +75,7 @@ async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark
             }
             if (url.origin === origin && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (url.origin === origin && (url.pathname === '/admin/mail/failed-mailboxes' || /^\/admin\/(services|customers)(?:\/[1-9]\d*)?$/.test(url.pathname))) {
-                const {status, headers, body} = documentFor(url, paged, resolved, offsiteMode, history);
+                const {status, headers, body} = documentFor(url, paged, resolved, offsiteMode, history, recordLists);
                 return route.fulfill({status, headers: {'content-type': 'text/html', ...headers}, body});
             }
             const asset = localUiResponse(assets, origin, url, request.resourceType());
@@ -464,3 +464,66 @@ for (const [width, scale, scripts] of [[320, 2, false], [390, 1, true], [768, 2,
         assert.ok(await page.locator(':target').isVisible());
     });
 }
+
+
+for (const [width, scale, scripts, theme, forced] of [[320, 2, false, 'dark', false], [390, 2, true, 'light', true], [1440, 1, true, 'light', false]]) {
+    test('Long saved page, DNS and restore records stay compact and keep attention visible at ' + width + 'px', async t => {
+        const {page} = await session(t, {width, scale, scripts, theme, forced, recordLists: true});
+        await page.goto(origin + '/admin/services/11');
+        const savedPages = page.locator('#service-website').locator('..');
+        const pageMore = savedPages.locator('details.service-more');
+        const pageToggle = pageMore.locator('summary');
+        assert.equal(await pageMore.count(), 1, 'Long saved page lists must use a compact disclosure');
+        assert.match(await pageToggle.innerText(), /4 of\s+8 shown/);
+        assert.equal(await savedPages.getByRole('table', {name:'Saved website records', exact:true}).getByRole('row').count(), 5);
+        assert.ok(await savedPages.getByRole('cell', {name:'Workshop home', exact:true}).isVisible(), 'Homepage always stays visible');
+        assert.equal(await savedPages.locator('tbody tr').count(), 8);
+        const laterPage = savedPages.locator('td').filter({hasText:/Saved page 7/});
+        assert.equal(await laterPage.count(), 1);
+        assert.ok(await laterPage.isHidden());
+        const dns = page.locator('#service-dns').locator('..');
+        const restores = page.locator('#service-restores').locator('..');
+        const dnsMore = dns.locator('details.service-more');
+        const restoreMore = restores.locator('details.service-more');
+        const dnsToggle = dnsMore.locator('summary');
+        const restoreToggle = restoreMore.locator('summary');
+        assert.equal(await dnsMore.count(), 1, 'Long read-only DNS records must use a compact disclosure');
+        assert.equal(await restoreMore.count(), 1, 'Older routine restores must not dominate the view');
+        assert.match(await dnsToggle.innerText(), /4 of\s+8 shown/);
+        assert.match(await restoreToggle.innerText(), /6 of\s+9 shown/);
+        assert.equal(await dns.getByRole('table', {name:'DNS records', exact:true}).getByRole('row').count(), 5);
+        assert.equal(await dns.getByText('dns-review-8', {exact:true}).count(), 1);
+        assert.ok(await dns.getByText('dns-review-8', {exact:true}).isHidden());
+        assert.equal(await page.getByText('foreign-only', {exact:true}).count(), 0);
+        const routine = restores.getByText('Restore from backup #701', {exact:true});
+        assert.equal(await routine.count(), 1);
+        assert.ok(await routine.isHidden());
+        for (const id of [700, 703, 705, 706, 707, 708])
+            assert.ok(await restores.getByText('Restore from backup #' + id, {exact:true}).isVisible(), 'Needs attention or newest restore remains visible: #' + id);
+        assert.ok(await restores.getByText('Saved discrepancy requiring review', {exact:true}).isVisible());
+        assert.ok(await restores.getByText('Saved restore failure', {exact:true}).isVisible());
+        assert.ok(await restores.getByText(/This restore is running or its outcome is unconfirmed/).isVisible());
+        for (const [toggle, target] of [[pageToggle, laterPage], [dnsToggle, dns.getByText('dns-review-8', {exact:true})], [restoreToggle, routine]]) {
+            assert.ok(await toggle.evaluate(el => el.getBoundingClientRect().height >= 44));
+            await toggle.focus();
+            await page.keyboard.press('Enter');
+            assert.ok(await target.isVisible());
+            assert.match(await toggle.innerText(), /Show fewer/);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            await page.keyboard.press('Space');
+            assert.ok(await target.isHidden());
+            assert.ok(await toggle.evaluate(el => el === document.activeElement));
+        }
+    });
+}
+
+test('Empty saved DNS and restore records need no disclosure', async t => {
+    const {page} = await session(t, {scripts:false, width:320, scale:2});
+    await page.goto(origin + '/admin/services/11');
+    const dns = page.locator('#service-dns').locator('..');
+    const restores = page.locator('#service-restores').locator('..');
+    assert.equal(await dns.locator('details.service-more').count(), 0);
+    assert.equal(await restores.locator('details.service-more').count(), 0);
+    assert.ok(await dns.getByText('No DNS records generated yet.', {exact:true}).isVisible());
+    assert.ok(await restores.getByText('No restore activity recorded.', {exact:true}).isVisible());
+});

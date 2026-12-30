@@ -170,6 +170,59 @@ final class CreativeMaterialsExchange
 [data-builder-block][data-layout="section-cards-makerspace-material-study-reference-drawers"] .builder-structured-list>.builder-entry:nth-child(4){grid-column:2/-1}
 [data-builder-block][data-layout="section-cards-makerspace-material-study-reference-drawers"] .builder-structured-list>.builder-entry:nth-child(n+3) .builder-entry-copy{grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,3fr);align-items:center}
 }
+/* Keep photographs and their captions together. Compare a pair of samples
+   at equal height, then open the third sample across the full measure. */
+[data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-structured-list.row:has(.builder-entry-image) {
+    gap:clamp(1.5rem,3.2cqi,2.75rem) clamp(1rem,2.2cqi,2rem);
+    counter-reset:swatch;
+}
+[data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-structured-list>.builder-entry { counter-increment:swatch; }
+[data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-structured-list>.builder-entry:has(>.builder-entry-image) {
+    border:0;
+    background:transparent;
+    align-content:start;
+    gap:1.15rem;
+    padding:0;
+}
+[data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-entry>.builder-entry-image {
+    width:100%;
+    height:auto;
+    max-height:none;
+    aspect-ratio:3/2;
+    object-fit:cover;
+    border:0;
+    padding:0;
+}
+[data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-entry-image + .builder-entry-copy {
+    border-block-start:1px solid var(--mx-line);
+    padding-block-start:.8rem;
+    align-content:start;
+}
+[data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-entry-image + .builder-entry-copy h3 {
+    font-size:clamp(1.35rem,2.65cqi,2.15rem);
+    line-height:1.16;
+    letter-spacing:-.025em;
+}
+[data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-entry-image + .builder-entry-copy h3::before {
+    content:counter(swatch,decimal-leading-zero) / "";
+    display:inline-block;
+    margin-inline-end:.75rem;
+    font-size:.8rem;
+    font-weight:550;
+    vertical-align:middle;
+    font-variant-numeric:tabular-nums;
+}
+@container material-exchange (min-width:47em) {
+    [data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-entry:nth-child(-n+2)>.builder-entry-image { height:clamp(14rem,30cqi,23rem); }
+    [data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-structured-list>.builder-entry:nth-child(3):has(>.builder-entry-image) {
+        grid-template-columns:minmax(0,4fr) minmax(0,7fr);
+        gap:clamp(2rem,5cqi,5rem);
+        padding-block-start:clamp(1rem,2.2cqi,2rem);
+        border-block-start:1px solid var(--mx-line);
+    }
+    [data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-entry:nth-child(3)>.builder-entry-image { grid-area:1/2; }
+    [data-builder-block][data-layout="section-cards-materials-exchange-choice-swatchboard"] .builder-entry:nth-child(3)>.builder-entry-image + .builder-entry-copy { grid-area:1/1; border:0; padding:0; }
+}
 CSS;
     }
 }

@@ -128,7 +128,7 @@ export function registerFinderCases({test, start, fixture, mount, origin, public
         }));
         for (const name of ['builder-canvas-preview.js', 'builder-canvas-site-store.js', 'builder-canvas-block-preview.js']) {
             const path = '/assets/' + name;
-            assert.deepEqual(graph.filter(url => url.split('?')[0] === path), [path + '?v=photo-graph-73']);
+            assert.deepEqual(graph.filter(url => url.split('?')[0] === path), [path + '?v=photo-stack-release-composed-20261230']);
         }
         await editor.locator('[data-canvas-layers]').press('Enter');
         await bar.fill('Lake');

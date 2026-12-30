@@ -1,5 +1,5 @@
 import {bindFileDrop} from './builder-canvas-file-drop.js?v=1';
-import {openImageLibrary} from './builder-canvas-media.js?v=photo-stack-copy-state-20261230';
+import {openImageLibrary} from './builder-canvas-media.js?v=photo-stack-release-composed-20261230';
 
 // This is an alternate presentation of the native uploaded-image select.
 // Keep its duplicate checks, gallery limits, history, and draft serialization.

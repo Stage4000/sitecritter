@@ -92,7 +92,7 @@ test('Photo queue failure diagnostics retain only bounded local module metadata'
 
 test('Photo queue fixture serves complete current module bytes for successive requests', async t => {
     const {context, origin} = await environment(t);
-    for (const name of ['media-batch-upload.js?v=photo-stack-copy-state-20261230', 'media-photo-queue.js?v=photo-stack-copy-state-20261230', 'builder-photo-copy.js?v=2']) {
+    for (const name of ['media-batch-upload.js?v=photo-stack-release-composed-20261230', 'media-photo-queue.js?v=photo-stack-release-composed-20261230', 'builder-photo-copy.js?v=2']) {
         const path = name.split('?')[0];
         const expected = readFileSync(new URL('../../public/assets/' + path, import.meta.url));
         for (let attempt = 0; attempt < 3; attempt++) {

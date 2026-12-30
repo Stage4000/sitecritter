@@ -77,6 +77,33 @@ try {
                     $schema['page_access'] = ['mode' => 'members', 'offer_id' => 1, 'offer_revision' => 1, 'visitor_copy' => 'Join the flower club'];
                     $pdo->prepare('UPDATE website_page_revisions SET content_json = ? WHERE id = 3')->execute([json_encode($schema, JSON_THROW_ON_ERROR)]);
                     break;
+                case 'photo-review':
+                    $photo = '/assets/builder-demos/studio-hero.webp';
+                    $detail = '/assets/builder-demos/studio-detail.webp';
+                    $post = $draft('flowers');
+                    $post['block_stack_json'] = json_encode([
+                        ['type' => 'content', 'heading' => 'Inside the studio', 'body' => 'Our workshop.',
+                            'image_url' => $photo, 'image_alt' => 'Studio entrance'],
+                        ['type' => 'gallery', 'heading' => 'Private sketches', 'draft_only' => true, 'items' => [$detail]],
+                        ['type' => 'gallery', 'heading' => 'Oak & linen', 'style' => ['expand_photos' => true],
+                            'items' => [$photo, $photo, $detail],
+                            'photo_settings' => [
+                                ['alt' => 'Window at sunrise', 'caption' => 'East window'],
+                                ['alt' => 'Table and bench', 'caption' => 'Oak & linen / detail'],
+                                ['alt' => 'Plant by a window'],
+                            ]],
+                        ['type' => 'cards', 'heading' => 'Workshops', 'items' => [
+                            ['heading' => 'Drawing', 'body' => 'Sketch together.', 'image_url' => $photo],
+                            ['heading' => 'Making', 'body' => 'Learn by doing.'],
+                            ['heading' => 'Weaving', 'body' => 'Use a loom.', 'image_url' => $detail],
+                        ]],
+                        ['type' => 'testimonials', 'heading' => 'Studio visitors', 'quotes' => [
+                            ['quote' => 'Small groups.', 'name' => 'Alex'],
+                            ['quote' => 'A quiet room.', 'name' => 'Cleo', 'image_url' => $photo, 'image_alt' => 'Cleo'],
+                        ]],
+                    ], JSON_THROW_ON_ERROR);
+                    $app->builder()->saveDraft(1, 10, 1, $post + ['access_revision' => '3'], 7);
+                    break;
                 case 'private-block':
                     $content = App\Services\BuilderPageDesigns::page('flowers')['content'];
                     array_splice($content['sections'], 1, 0, [[
@@ -104,6 +131,12 @@ try {
                     break;
                 case 'revoke':
                     $pdo->exec('UPDATE services SET customer_id = 2 WHERE id = 10');
+                    break;
+                case 'expired-support':
+                    $_SESSION['customer_support_session'] = ['mode' => 'admin_switch'];
+                    break;
+                case 'admin-preview':
+                    $_SESSION['admin_customer_preview'] = ['customer_id' => 1];
                     break;
                 case 'signed-out':
                     $app->signedIn = null;
@@ -148,6 +181,14 @@ try {
                 'serviceSearch' => $search, 'websiteStatus' => $status,
                 'recentDesigns' => App\Services\DashboardRecentPages::forCustomer($pdo, 1, $services, $search, $status),
             ]);
+        } elseif (isset($input['save']) && $path === '/services/10/builder/pages/1') {
+            $result = $app->router()->dispatch(new App\Http\Request(
+                'POST', $path, [], $input['save'], '', ['HTTP_ACCEPT' => $input['accept']]
+            ), $app);
+            $after = $pdo->query('SELECT total_changes()')->fetchColumn();
+            echo json_encode(builder_draft_response($result) + ['writes' => $after - $changes], JSON_THROW_ON_ERROR) . "\n";
+            $changes = $after;
+            continue;
         } elseif (isset($input['canvas']) && preg_match('~^/services/(9|10)/builder/canvas$~D', $path)) {
             $result = $app->router()->dispatch(new App\Http\Request('POST', $path, [], $input['canvas'], '', []), $app);
         } else {

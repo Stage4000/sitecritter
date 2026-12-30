@@ -26,10 +26,10 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
     }
     // Keep the newest records and anything needing attention in the initial view.
     // Preserve the original keys so jump links still point to the right failed step.
-    $recordGroups = static function (array $records, ?callable $routine = null): array {
+    $recordGroups = static function (array $records, ?callable $routine = null, int $initial = 2): array {
         $visible = $more = [];
         foreach ($records as $key => $record) {
-            if (count($visible) < 2 || ($routine !== null && !$routine($record))) {
+            if (count($visible) < $initial || ($routine !== null && !$routine($record))) {
                 $visible[$key] = $record;
             } else {
                 $more[$key] = $record;
@@ -166,19 +166,32 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                     <?php if ($service['website']): ?>
                         <p class="mb-2"><strong>Recorded publish state:</strong> <?= e($service['website']['publish_status']) ?></p>
                         <p class="mb-3"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
-                        <div class="table-responsive" tabindex="0" role="region" aria-label="Website pages table">
-                            <table role="table" aria-labelledby="service-website" class="table align-middle mb-0">
-                                <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Page</th><th role="columnheader" scope="col">Slug</th><th role="columnheader" scope="col">Homepage</th></tr></thead>
-                                <tbody role="rowgroup">
-                                    <?php foreach ($service['website']['pages'] as $page): ?>
-                                        <tr role="row">
-                                            <td role="cell"><span class="record-label" aria-hidden="true">Page</span><?= e($page['title']) ?></td>
-                                            <td role="cell"><span class="record-label" aria-hidden="true">Slug</span><code><?= e($page['slug']) ?></code></td>
-                                            <td role="cell"><span class="record-label" aria-hidden="true">Homepage</span><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
+                        <div class="vstack gap-3">
+                            <?php $groups = $recordGroups($service['website']['pages'], static fn ($page) => (int) ($page['is_homepage'] ?? 0) !== 1, 4); ?>
+                            <?php foreach ($groups as $extra => $rows): ?>
+                                <?php if ($extra): ?>
+                                    <details class="service-more">
+                                        <?php $moreRecords('pages', count($rows), count($groups[0]) + count($rows)); ?>
+                                <?php endif; ?>
+                                <div class="table-responsive" tabindex="0" role="region" aria-label="<?= $extra ? 'Additional website pages table' : 'Website pages table' ?>">
+                                    <table role="table" <?= $extra ? 'aria-label="Additional saved website pages"' : 'aria-labelledby="service-website"' ?> class="table align-middle mb-0">
+                                        <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Page</th><th role="columnheader" scope="col">Slug</th><th role="columnheader" scope="col">Homepage</th></tr></thead>
+                                        <tbody role="rowgroup">
+                                            <?php if (!$rows): ?>
+                                                <tr role="row"><td role="cell" colspan="3" class="text-muted">No saved pages yet.</td></tr>
+                                            <?php endif; ?>
+                                            <?php foreach ($rows as $page): ?>
+                                                <tr role="row">
+                                                    <td role="cell"><span class="record-label" aria-hidden="true">Page</span><?= e($page['title']) ?></td>
+                                                    <td role="cell"><span class="record-label" aria-hidden="true">Slug</span><code><?= e($page['slug']) ?></code></td>
+                                                    <td role="cell"><span class="record-label" aria-hidden="true">Homepage</span><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <?php if ($extra): ?></details><?php endif; ?>
+                            <?php endforeach; ?>
                         </div>
                     <?php else: ?>
                         <p class="text-muted mb-0">No saved website record is attached. This does not determine whether an existing custom site is served by this hosting service.</p>
@@ -330,23 +343,33 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3" id="service-dns" tabindex="-1">DNS records</h2>
-                    <div class="table-responsive" tabindex="0" role="region" aria-label="DNS records table">
-                        <table role="table" aria-labelledby="service-dns" class="table align-middle mb-0">
-                            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Zone</th><th role="columnheader" scope="col">Type</th><th role="columnheader" scope="col">Host</th><th role="columnheader" scope="col">Value</th></tr></thead>
-                            <tbody role="rowgroup">
-                                <?php if (!$service['dns_records']): ?>
-                                    <tr role="row"><td role="cell" colspan="4" class="text-muted">No DNS records generated yet.</td></tr>
-                                <?php endif; ?>
-                                <?php foreach ($service['dns_records'] as $record): ?>
-                                    <tr role="row">
-                                        <td role="cell"><span class="record-label" aria-hidden="true">Zone</span><?= e($record['zone_name']) ?></td>
-                                        <td role="cell"><span class="record-label" aria-hidden="true">Type</span><?= e($record['type']) ?></td>
-                                        <td role="cell"><span class="record-label" aria-hidden="true">Host</span><code><?= e($record['host']) ?></code></td>
-                                        <td role="cell"><span class="record-label" aria-hidden="true">Value</span><code><?= e($record['value']) ?></code></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
+                    <div class="vstack gap-3">
+                        <?php $groups = $recordGroups($service['dns_records'], null, 4); ?>
+                        <?php foreach ($groups as $extra => $rows): ?>
+                            <?php if ($extra): ?>
+                                <details class="service-more">
+                                    <?php $moreRecords('DNS records', count($rows), count($groups[0]) + count($rows)); ?>
+                            <?php endif; ?>
+                            <div class="table-responsive" tabindex="0" role="region" aria-label="<?= $extra ? 'Additional DNS records table' : 'DNS records table' ?>">
+                                <table role="table" <?= $extra ? 'aria-label="Additional DNS records"' : 'aria-labelledby="service-dns"' ?> class="table align-middle mb-0">
+                                    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Zone</th><th role="columnheader" scope="col">Type</th><th role="columnheader" scope="col">Host</th><th role="columnheader" scope="col">Value</th></tr></thead>
+                                    <tbody role="rowgroup">
+                                        <?php if (!$rows): ?>
+                                            <tr role="row"><td role="cell" colspan="4" class="text-muted">No DNS records generated yet.</td></tr>
+                                        <?php endif; ?>
+                                        <?php foreach ($rows as $record): ?>
+                                            <tr role="row">
+                                                <td role="cell"><span class="record-label" aria-hidden="true">Zone</span><?= e($record['zone_name']) ?></td>
+                                                <td role="cell"><span class="record-label" aria-hidden="true">Type</span><?= e($record['type']) ?></td>
+                                                <td role="cell"><span class="record-label" aria-hidden="true">Host</span><code><?= e($record['host']) ?></code></td>
+                                                <td role="cell"><span class="record-label" aria-hidden="true">Value</span><code><?= e($record['value']) ?></code></td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <?php if ($extra): ?></details><?php endif; ?>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>
@@ -520,34 +543,54 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
                         <?php if (empty($service['backup_restores'])): ?>
                             <p class="text-muted mb-0">No restore activity recorded.</p>
                         <?php endif; ?>
-                        <?php foreach (($service['backup_restores'] ?? []) as $restore): ?>
-                            <div class="border rounded p-3 bg-white restore-history-record">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold">Restore from backup #<?= e((string) $restore['backup_id']) ?></div>
-                                        <div class="small text-muted">
-                                            Requested <?= e((string) $restore['created_at']) ?>
-                                            <?php if ($restore['requested_by_name']): ?>
-                                                by <?= e((string) $restore['requested_by_name']) ?>
-                                            <?php endif; ?>
+                        <?php
+                        // Older recorded routine outcomes can be collapsed; warnings and
+                        // unconfirmed or incomplete records must always remain in sight.
+                        $groups = $recordGroups(($service['backup_restores'] ?? []), static function ($restore): bool {
+                            if (!empty($restore['last_error'])) { return false; }
+                            return match ($restore['status'] ?? null) {
+                                'completed' => \App\Services\BackupRecoveryScope::savedExecutionTime($restore) !== null,
+                                'cancelled' => \App\Services\BackupRecoveryScope::savedRestoreTimes($restore)['outcome'] !== null,
+                                default => false,
+                            };
+                        });
+                        ?>
+                        <?php foreach ($groups as $extra => $rows): ?>
+                            <?php if ($extra): ?>
+                                <details class="service-more">
+                                    <?php $moreRecords('restores', count($rows), count($groups[0]) + count($rows)); ?>
+                                    <div class="vstack gap-3">
+                            <?php endif; ?>
+                            <?php foreach ($rows as $restore): ?>
+                                <div class="border rounded p-3 bg-white restore-history-record">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <div class="fw-semibold">Restore from backup #<?= e((string) $restore['backup_id']) ?></div>
+                                            <div class="small text-muted">
+                                                Requested <?= e((string) $restore['created_at']) ?>
+                                                <?php if ($restore['requested_by_name']): ?>
+                                                    by <?= e((string) $restore['requested_by_name']) ?>
+                                                <?php endif; ?>
+                                            </div>
                                         </div>
+                                        <span class="<?= e(status_class($restore['status'])) ?>"><?= e($restore['status']) ?></span>
                                     </div>
-                                    <span class="<?= e(status_class($restore['status'])) ?>"><?= e($restore['status']) ?></span>
+                                    <?php require __DIR__ . '/partials/restore-execution-status.php'; ?>
+                                    <?php if ($restore['started_at']): ?>
+                                        <div class="small text-muted">Started <?= e((string) $restore['started_at']) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($restore['completed_at']): ?>
+                                        <div class="small text-muted"><?= $restore['status'] === 'cancelled' ? 'Withdrawn' : 'Completed' ?> <?= e((string) $restore['completed_at']) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($restore['notes']): ?>
+                                        <div class="small text-muted mt-2"><?= e((string) $restore['notes']) ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($restore['last_error']): ?>
+                                        <div class="small text-danger mt-2"><?= e((string) $restore['last_error']) ?></div>
+                                    <?php endif; ?>
                                 </div>
-                                <?php require __DIR__ . '/partials/restore-execution-status.php'; ?>
-                                <?php if ($restore['started_at']): ?>
-                                    <div class="small text-muted">Started <?= e((string) $restore['started_at']) ?></div>
-                                <?php endif; ?>
-                                <?php if ($restore['completed_at']): ?>
-                                    <div class="small text-muted"><?= $restore['status'] === 'cancelled' ? 'Withdrawn' : 'Completed' ?> <?= e((string) $restore['completed_at']) ?></div>
-                                <?php endif; ?>
-                                <?php if ($restore['notes']): ?>
-                                    <div class="small text-muted mt-2"><?= e((string) $restore['notes']) ?></div>
-                                <?php endif; ?>
-                                <?php if ($restore['last_error']): ?>
-                                    <div class="small text-danger mt-2"><?= e((string) $restore['last_error']) ?></div>
-                                <?php endif; ?>
-                            </div>
+                            <?php endforeach; ?>
+                            <?php if ($extra): ?></div></details><?php endif; ?>
                         <?php endforeach; ?>
                     </div>
                 </div>

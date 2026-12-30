@@ -234,7 +234,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         update();
         let failed = false;
         try {
-            const {openWebsitePreview} = await import('./builder-website-preview.js?v=photo-graph-73');
+            const {openWebsitePreview} = await import('./builder-website-preview.js?v=photo-stack-release-composed-20261230');
             if (websiteLoad !== operation || !panel.open || signal.aborted || base !== destination()) return;
             openWebsitePreview({
                 root: panel, trigger: website, base, signal,

@@ -1,6 +1,6 @@
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {buttonRows, buttonProposal, describeLinks, destinations, labelLimit, labelProblem} from './builder-canvas-button-targets.js?v=2';
-import {buttonPreview} from './builder-canvas-button-preview.js?v=photo-graph-73';
+import {buttonPreview} from './builder-canvas-button-preview.js?v=photo-stack-release-composed-20261230';
 
 const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
 

@@ -37,6 +37,68 @@ final class ContextReading
  [data-builder-block][data-layout="section-content-menu-field-notes"] :is(.builder-reading-before,.builder-reading-after) > p:nth-child(2) { grid-column:2;grid-row:1 / 3; }
  [data-builder-block][data-layout="section-content-menu-field-notes"] :is(.builder-reading-before,.builder-reading-after) > p:nth-child(3) { grid-row:2; }
 }
+/* A short kitchen note has no picture or columns to divide. Set the
+   invitation and its explanation side by side when the block has room. */
+[data-builder-block][data-layout="section-content-menu-field-notes"] {
+    --note-paper:#fcf7ed;
+    --note-ink:#392720;
+    --note-rule:#925944;
+}
+[data-builder-block][data-layout="section-content-menu-field-notes"][data-tone="dark"] {
+    --note-paper:#27201e;
+    --note-ink:#fff6e5;
+    --note-rule:#dfb995;
+}
+[data-builder-block][data-layout="section-content-menu-field-notes"][data-tone="tint"] {
+    --note-paper:#edf1e9;
+    --note-ink:#203c32;
+    --note-rule:#53694b;
+}
+[data-builder-block][data-layout="section-content-menu-field-notes"]:has(.builder-block-copy > h2):has(.content-copy):not(:has(.hero-image,.builder-reading-before)) {
+    background:var(--note-paper);
+    color:var(--note-ink);
+}
+[data-builder-block][data-layout="section-content-menu-field-notes"] .builder-block-copy:has(>h2):has(>.content-copy):not(:has(.hero-image,.builder-reading-before)) {
+    display:grid;
+    gap:1.25rem;
+    align-items:center;
+    padding-block:clamp(1.6rem,4.5cqi,3.75rem);
+    border-block:1px solid var(--note-rule);
+    color:var(--note-ink);
+}
+[data-builder-block][data-layout="section-content-menu-field-notes"] .builder-block-copy:has(>.content-copy):not(:has(.hero-image,.builder-reading-before)) h2 {
+    min-width:0;
+    margin:0;
+    max-width:17ch;
+    font-family:var(--sc-text-heading-family,Georgia,serif);
+    font-size:var(--sc-text-heading-size,clamp(1.9rem,4cqi,3rem));
+    font-weight:500;
+    line-height:1.09;
+    letter-spacing:-.035em;
+    text-wrap:balance;
+    color:inherit;
+}
+[data-builder-block][data-layout="section-content-menu-field-notes"] .builder-block-copy:has(>h2):not(:has(.hero-image,.builder-reading-before)) .content-copy {
+    color:inherit;
+    max-width:56ch;
+    font-family:var(--sc-text-body-family,inherit);
+    font-size:var(--sc-text-body-size,clamp(1.025rem,1.65cqi,1.25rem));
+    line-height:1.68;
+    text-wrap:pretty;
+}
+@container context-reading (min-width:49em) {
+    [data-builder-block][data-layout="section-content-menu-field-notes"] .builder-block-copy:has(>h2):has(>.content-copy):not(:has(.hero-image,.builder-reading-before)) {
+        grid-template-columns:minmax(0,4fr) minmax(0,7fr);
+        column-gap:clamp(2rem,6cqi,5rem);
+    }
+    [data-builder-block][data-layout="section-content-menu-field-notes"] .builder-block-copy:has(>.content-copy):not(:has(.hero-image,.builder-reading-before)) h2 {
+        grid-column:1;
+    }
+    [data-builder-block][data-layout="section-content-menu-field-notes"] .builder-block-copy:has(>h2):not(:has(.hero-image,.builder-reading-before)) .content-copy {
+        grid-column:2;
+        grid-row:1;
+    }
+}
 CSS;
  }
 }

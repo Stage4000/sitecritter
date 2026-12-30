@@ -19,7 +19,7 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
     const lifetime = new AbortController();
     const {signal} = lifetime;
     const links = !dialog.classList.contains('visual-no-links');
-    let last, body;
+    let last, body, rejected;
 
     function selected() {
         if (input.value !== block.body) return null;
@@ -34,7 +34,11 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
         control('unlink').hidden = !words?.linked;
         control('clear').disabled = !words?.marked;
         const label = words?.text.length > 80 ? [...words.text].slice(0, 78).join('') + '…' : words?.text;
-        const message = words?.href || (words ? '“' + label + '”' : links ? help : 'Select words to format them.');
+        // Selection events may arrive after a rejected edit. Keep its explanation
+        // until the selected range, source text or formatting actually changes.
+        if (rejected && (!words || rejected.start !== words.start || rejected.end !== words.end
+            || rejected.body !== block.body || rejected.marks !== block.body_marks)) rejected = undefined;
+        const message = rejected?.issue || words?.href || (words ? '“' + label + '”' : links ? help : 'Select words to format them.');
         if (note.textContent !== message) note.textContent = message;
         note.title = message;
     }
@@ -77,6 +81,7 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
     }
 
     function act(key) {
+        rejected = undefined;
         const words = selected();
         if (!words) {
             input.focus();
@@ -110,7 +115,10 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
             return;
         }
         const issue = apply();
-        if (issue) note.textContent = issue;
+        if (issue) {
+            rejected = {issue, start: words.start, end: words.end, body: block.body, marks: block.body_marks};
+            state();
+        }
     }
 
     for (const button of tools.querySelectorAll('[data-format]')) {
