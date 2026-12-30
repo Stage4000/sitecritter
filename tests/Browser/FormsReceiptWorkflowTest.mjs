@@ -976,6 +976,33 @@ test('organize mode marks several saved messages reviewed without moving them or
     assert.deepEqual(unexpected,[]);
 });
 
+for (const javascript of [false, true]) {
+    test('Published form accepts a full multiline message at the displayed limit, scripts ' + javascript, async t => {
+        const {page, context, submissions, unexpected} = await environment(t, {width:320, javascript});
+        await page.goto(contact);
+        const control = page.getByRole('textbox', {name:'Message', exact:true});
+        const limit = Number(await control.getAttribute('maxlength'));
+        assert.equal(limit, 5000);
+        const message = 'é'.repeat(2499) + '\n' + '文'.repeat(2500);
+        assert.equal(message.length, limit);
+        const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().startsWith(platformOrigin + '/forms/submit/'));
+        const result = await submit(page, 'Weekend visitor', message);
+        const fields = new URLSearchParams((await sent).postData());
+        assert.equal(fields.get('message'), message.replace('\n', '\r\n'));
+        assert.equal(result, 200);
+        assert.equal(submissions.length, 1);
+        assert.deepEqual(submissions[0].state, {messages:1, events:1, audits:1, alerts:['disabled'], jobs:0});
+        await page.getByText('Saved response', {exact:true}).waitFor();
+        const owner = await context.newPage();
+        await owner.goto(inbox);
+        await owner.getByRole('link', {name:/Weekend visitor.*Read message/}).press('Enter');
+        await owner.waitForURL(inbox + '/1');
+        assert.equal(await owner.locator('.message-body').textContent(), message);
+        await checkWidth(owner);
+        assert.deepEqual(unexpected, []);
+    });
+}
+
 test('desktop keyboard journey saves once, explains validation or uncertainty, and displays the stored message', { timeout: 30000 }, async t => {
     const { page, context, fixture, submissions, controls, unexpected } = await environment(t, { width: 1440, javascript: true });
     const owner = await context.newPage();

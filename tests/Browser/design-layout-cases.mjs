@@ -429,7 +429,8 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
             await page.keyboard.press('Escape');
             await ready(dialog, ids.length);
         }
-        assert.ok(seen.size >= 77);
+        assert.ok(seen.size >= 94);
+        assert.ok(seen.has('supper.faq') && seen.has('workshop.cards'));
         assert.deepEqual(requests.filter(r => r.method !== 'GET'), []);
     });
 

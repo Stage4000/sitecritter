@@ -333,6 +333,8 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
     });
 
     for (const [key, heading, accent] of [
+        ['supper', 'Gather round for Friday supper', '#a53820'],
+        ['workshop', 'Service for the daily drive', '#934409'],
         ['flowers', 'Flowers for a garden ceremony', '#923635'],
         ['vinyl', 'This month in the record shop', '#a73511'],
         ['surf', 'First waves at East Beach', '#006679'],
@@ -421,6 +423,11 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             }
             assert.equal(await page.locator('main img[src*="builder-demos"]').count(), 0);
             assert.equal(new Set(await page.locator('main img').evaluateAll(images => images.map(img => img.src))).size, 2);
+            if (key === 'supper' || key === 'workshop') {
+                await submitVisitRequest(page, key);
+                assert.deepEqual(unexpected, []);
+                assert.deepEqual(errors, []);
+            }
         });
     }
 
@@ -525,11 +532,68 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         return {alt: result.alt, text: result.text};
     }
 
+    async function submitVisitRequest(page, key) {
+        const dinner = key === 'supper';
+        const label = dinner ? 'What are you planning?' : 'How can the workshop help?';
+        const answer = dinner ? 'A group dinner' : 'Discuss an estimate';
+        const body = dinner ? 'Seven guests on Friday at 6 pm.' : '2019 hatchback, 40,000 miles. Is Thursday possible?';
+        const form = page.locator('#contact form');
+        if (dinner) {
+            const first = page.locator('#section-supper-faq details').first();
+            const summary = first.locator('summary');
+            const [hit, row] = await Promise.all([summary.boundingBox(), first.boundingBox()]);
+            assert.ok(hit.width >= row.width - 3 && hit.height >= row.height - 3 && hit.height >= 44);
+            await summary.press('Enter');
+            assert.match(await first.innerText(), /shared plates/);
+        } else {
+            const services = page.locator('#section-workshop-cards');
+            await services.getByRole('heading', {name:'A repair estimate'}).waitFor();
+            const links = services.getByRole('link');
+            assert.deepEqual(await links.allTextContents(), ['Plan a service', 'Describe a change', 'Ask for an estimate']);
+            await links.last().press('Enter');
+            assert.equal(new URL(page.url()).hash, '#contact');
+        }
+        for (const width of [320, 768, 1200]) {
+            await page.setViewportSize({width, height:810});
+            await page.evaluate(zoom => document.documentElement.style.fontSize = zoom, width === 320 ? '200%' : '100%');
+            assert.ok(await page.locator('main').evaluate(main => document.documentElement.scrollWidth <= innerWidth
+                && [...main.querySelectorAll('summary, label, button, li, .contact-choice, .builder-structured-list, h2, h3')]
+                    .every(el => el.clientWidth === 0 || el.scrollWidth <= el.clientWidth + 1)), key + ' overflows at ' + width);
+        }
+        await page.setViewportSize({width:390, height:840});
+        const option = form.getByRole('radio', {name:answer, exact:true});
+        assert.equal(await option.isChecked(), false);
+        if (dinner) {
+            assert.equal(await option.evaluate(el => getComputedStyle(el.closest('label'), '::after').content), 'none');
+            assert.ok(await form.locator('.message-limit').evaluate(el =>
+                parseFloat(getComputedStyle(el).fontSize) < parseFloat(getComputedStyle(el.parentElement).fontSize)));
+        }
+        await form.locator('[name=name]').fill('Kim Linden');
+        await form.locator('[name=email]').fill('kim@example.test');
+        await option.press('Space');
+        assert.ok(await option.isChecked());
+        await form.getByRole('textbox', {name:dinner ? 'Date, time and guests' : 'Vehicle and visit details'}).fill(body);
+        await form.getByRole('button', {name:dinner ? 'Send table request' : 'Request a visit'}).press('Enter');
+        await page.waitForURL(/forms\/submit/);
+        assert.equal(await page.locator('.site-note').textContent(), dinner
+            ? 'We received your request. Your table still needs to be confirmed.'
+            : 'We received your request. Please wait for an appointment confirmation before visiting.');
+        await page.goto(origin + '/services/10/forms');
+        const entry = page.getByRole('link', {name:/Kim Linden.*Read message/});
+        assert.equal(await entry.count(), 1);
+        assert.match(await entry.innerText(), /Email notifications were off/);
+        await entry.press('Enter');
+        assert.equal(await page.locator('.message-choice dt').textContent(), label);
+        assert.equal(await page.locator('.message-choice dd').textContent(), answer);
+        assert.equal(await page.locator('.message-body').textContent(), body);
+    }
+
     async function editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key) {
         assert.equal(await page.locator('#builder-page-slug').inputValue(), '/');
         assert.equal(await page.locator('#is_homepage').isChecked(), true);
         assert.equal(await page.locator('#page-accent').inputValue(), accent);
         const expectedHero = {
+            supper: 'Come hungry. Stay late.', workshop: 'Let’s talk about your car.',
             flowers: 'Let it grow wild.', vinyl: 'Side A, then side B.', surf: 'Your first wave.',
             studio: 'Rooms with a point of view.', bakery: 'Warm from the oven.',
             pilates: 'Room to move.', gardens: 'A garden to linger in.',
@@ -617,7 +681,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                 await page.screenshot({path: resolve(evidence, key + '-published-' + width + '.png'), fullPage: true});
             }
         }
-        await page.locator('a[href="#contact"]').press('Enter');
+        const actions = page.locator('main a[href="#contact"]');
+        assert.equal(await actions.count(), key === 'workshop' ? 4 : 1);
+        await page.locator('main .hero a[href="#contact"]').press('Enter');
         assert.equal(new URL(page.url()).hash, '#contact');
         assert.match(await page.locator('#contact form').getAttribute('action'), /^https:\/\/platform\.example\.test\/forms\/submit\/20\/\d+$/);
         assert.equal(await page.locator('main img').count(), 2);
