@@ -318,10 +318,28 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         await chooser.locator('[data-starter-clear]').press('Enter');
         assert.ok(await search.evaluate(el => document.activeElement === el));
         await search.fill('restaurant menu');
-        assert.equal(await chooser.locator('[data-starter-count]').textContent(), '1 page');
+        // The refreshed Restaurant starter and the Menu inside the template
+        // set both legitimately match these words. Assert the exact destinations
+        // and keyboard order before opening only the intended template page.
+        assert.equal(await chooser.locator('[data-starter-count]').textContent(), '2 pages');
+        const matches = chooser.locator('button[data-starter-page]:visible');
+        assert.deepEqual(await matches.evaluateAll(buttons => buttons.map(button => button.dataset.starterPage)), [
+            base + '/pages/create?design=supper', base + '/pages/create?template_page_id=7',
+        ]);
         await search.press('ArrowDown');
-        const menu = chooser.locator('button[data-starter-page]:visible');
+        const restaurant = matches.first();
+        assert.match(await restaurant.innerText(), /At the table/);
+        assert.ok(await restaurant.evaluate(el => document.activeElement === el));
+        await restaurant.press('ArrowDown');
+        const menu = matches.last();
         assert.equal(await menu.textContent(), 'Menu');
+        assert.ok(await menu.evaluate(el => document.activeElement === el));
+        await menu.press('Home');
+        assert.ok(await restaurant.evaluate(el => document.activeElement === el));
+        await restaurant.press('ArrowUp');
+        assert.ok(await search.evaluate(el => document.activeElement === el));
+        await search.press('ArrowDown');
+        await restaurant.press('End');
         assert.ok(await menu.evaluate(el => document.activeElement === el));
         await page.keyboard.press('Enter');
         const heading = await preview.locator('h1').textContent();
