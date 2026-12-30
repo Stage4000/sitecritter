@@ -8,6 +8,7 @@ import {registerPhotoColorCases} from './builder-canvas-photo-color-cases.mjs';
 import {registerCanvasAppearanceCases} from './builder-canvas-appearance-cases.mjs';
 import {registerOrganizeCases} from './builder-canvas-organize-cases.mjs';
 import {registerCanvasWorkspaceCases} from './builder-canvas-workspace-cases.mjs';
+import {registerCanvasFormatCases} from './builder-canvas-format-cases.mjs';
 import {registerCanvasTextCases} from './builder-canvas-text-cases.mjs';
 import {registerCanvasSaveCases} from './builder-canvas-save-cases.mjs';
 import {registerCanvasReleaseCases} from './builder-canvas-release-cases.mjs';
@@ -183,6 +184,10 @@ async function mount(t,call,options){
   }else{unexpected.push(url.href);return route.abort();}
   requests.push({path:url.pathname,method:request.method(),result});
   // Keep the redirect in the isolated fixture. The test asserts the real 302 and Location.
+  if (options.nativeSave && request.method() === 'POST' && url.pathname === base + '/pages/1'
+    && result.status === 302 && result.headers.Location === url.pathname) {
+   return route.fulfill({status:200,headers:{refresh:'0; url='+url.pathname},body:''});
+  }
   if (url.pathname === base + '/pages' && result.status === 302 && /^\/services\/10\/builder\/pages\/\d+(?:#design-\d+)?$/.test(result.headers.Location)) {
    return route.fulfill({status:200,headers:{refresh:'0; url='+result.headers.Location},body:''});
   }
@@ -386,6 +391,7 @@ test('owner switches the saved homepage with a native keyboard form while the ch
  assert.deepEqual(unexpected,[]);
 });
 
+registerCanvasFormatCases({test, fixture, mount, origin, base, publicOrigin});
 registerSavedTextCases({test, fixture, mount, origin, base, publicOrigin});
 registerReleaseRecoveryCases({test, fixture, mount, save, origin, base, publicOrigin, root});
 

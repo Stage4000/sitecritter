@@ -1,4 +1,4 @@
-import {openLocalText} from './builder-canvas-local-text.js?v=1';
+import {openLocalText} from './builder-canvas-local-text.js?v=2';
 
 // The form owns validation, the request, its receipt and the leave guard.
 // The visual editor reflects those decisions even if it opens mid-request.

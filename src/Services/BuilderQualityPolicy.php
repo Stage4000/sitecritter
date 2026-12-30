@@ -6,6 +6,7 @@ namespace App\Services;
 
 class BuilderQualityPolicy
 {
+    final public const MAX_BLOCK_TOKEN_BYTES = 80;
     private const MAX_UPLOAD_ENTRIES = 16384;
 
     private ?string $indexedUploadDirectory = null;
@@ -259,7 +260,7 @@ class BuilderQualityPolicy
             }
             foreach ([$heading, $subheading, $body, $intro, ...($type === 'features' ? $items : []), ...$pairedText] as $text) {
                 $length = $this->longestTokenLength((string) $text);
-                if ($length > 80) {
+                if ($length > self::MAX_BLOCK_TOKEN_BYTES) {
                     $errors[] = $label . ': add spaces to very long words to prevent mobile overflow.';
                 } elseif ($length > 46) {
                     $warnings[] = $label . ': a long unbroken word may wrap on smaller screens.';

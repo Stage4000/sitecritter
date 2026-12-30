@@ -1,4 +1,5 @@
 import {previewFrame} from './builder-canvas-preview.js?v=6';
+import {websiteLinks} from './builder-website-links.js?v=1';
 import {websiteBlocks} from './builder-website-blocks.js?v=2';
 import {websiteDevices} from './builder-website-devices.js?v=device-focus-5';
 import {websiteSnapshot} from './builder-website-document.js?v=gallery-3';
@@ -54,6 +55,7 @@ export function openWebsitePreview(options) {
     const edit = find('[data-website-edit]');
     const devices = websiteDevices(dialog, startWidth, options.startCompared);
     const blocks = websiteBlocks(dialog, devices, options, leave);
+    const destinations = websiteLinks(dialog, visit);
     const observer = new ResizeObserver(resize);
     const rows = new Map();
     const history = [];
@@ -76,6 +78,7 @@ export function openWebsitePreview(options) {
         clearTimeout(timer);
         request?.abort();
         observer.disconnect();
+        destinations.reset();
         blocks.reset();
         showPages(false);
         edit.removeAttribute('href');
@@ -216,6 +219,7 @@ export function openWebsitePreview(options) {
     }
     function display(entry, focus, fromPhone = false) {
         const {page, fragment, redirected, mark} = entry;
+        destinations.reset();
         blocks.reset();
         devices.reset();
         clearTimeout(timer);
@@ -231,6 +235,7 @@ export function openWebsitePreview(options) {
                 const main = doc?.querySelector('main');
                 if (!main) return fail();
                 wire(doc, links);
+                destinations.attach(doc, links);
                 viewport.setAttribute('aria-busy', 'false');
                 finish.hidden = false;
                 update(page, icon);
@@ -241,11 +246,19 @@ export function openWebsitePreview(options) {
                 if (focus && !focusPhone) {
                     target.tabIndex = -1;
                     target.focus({preventScroll: true});
+                    // Firefox can leave focus on the new document body when
+                    // Previous view disables itself as the frame loads. Only
+                    // restore a lost focus, never take it back from a control.
+                    requestAnimationFrame(() => {
+                        if (frame === incoming && dialog.open && document.activeElement === incoming
+                            && doc.activeElement === doc.body) target.focus({preventScroll: true});
+                    });
                 }
                 if (change) change.reveal();
                 else if (anchor) anchor.scrollIntoView({block: 'start'});
                 devices.attach(incoming, mark, change?.target || anchor, (other, visible) => {
                     wire(other, links);
+                    destinations.attach(other, links, true);
                     const highlight = tour?.show(entry, other, icon);
                     if (focusPhone && visible) {
                         const mirror = highlight?.target || (fragment && other.getElementById(fragment)) || other.querySelector('main');

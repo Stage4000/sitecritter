@@ -1,4 +1,4 @@
-import {findMatches, textFields} from './builder-canvas-find-text.js?v=4';
+import {findMatches, textFields} from './builder-canvas-find-text.js?v=6';
 
 // Resolve the actual control each time the finder opens. A page may not
 // allow site-wide edits, have saved history, or have any photos to review.
