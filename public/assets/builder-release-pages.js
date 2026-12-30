@@ -1,5 +1,5 @@
-import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=photo-graph-73';
-import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=photo-graph-73';
+import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=photo-stack-release-composed-20261230';
 
 // Read only fixed area names and current page IDs. Keep this walk-through
 // local to the checked release. The editor uses the same viewer without it.

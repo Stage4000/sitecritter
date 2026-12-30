@@ -196,6 +196,41 @@ final class BuilderLibraryMedia
             'cover_sha256' => '7d468a9c7c1c468505892dd08f468c1367e6f286e371ef0fcb56e11719898382',
             'alternative' => 'Sliding glass doors open from a sunlit living room to the pool and an olive tree.',
         ],
+        '/assets/builder-demos/cloth-stripe.webp' => [
+            'file' => 'cloth-stripe.webp',
+            'title' => 'Striped linen',
+            'sha256' => '7695afbdb1883bb48e4aabd8eaad7e10660cb00edec26d1b557d68479e144d62',
+            'cover_sha256' => 'd9979e35545d977d21d8ef573fdd4204512c42a1481a40e85a96728020550082',
+            'alternative' => 'Soft folds of chalk linen with bands of indigo and a fringed edge.',
+        ],
+        '/assets/builder-demos/cloth-check.webp' => [
+            'file' => 'cloth-check.webp',
+            'title' => 'Checked wool',
+            'sha256' => '4cca780bdd2c083fe6afe302196f959867befe2813ed8eb7b6e416f1b8501ce2',
+            'cover_sha256' => '3a9f9cae0a3615d7440ec6348119f561c16d7e3f909df4167b29b37610dcd320',
+            'alternative' => 'Olive, rust and ochre checks on the rounded arm of a wool chair.',
+        ],
+        '/assets/builder-demos/cloth-mist.webp' => [
+            'file' => 'cloth-mist.webp',
+            'title' => 'Sheer curtain',
+            'sha256' => '9f879e7153a12be3793db072f6337fb0221dcda52a6553fe88c4971b0451dbc8',
+            'cover_sha256' => '4abdb85a89fb065bae98d75fb0a9f8f6e79ba87643fb10ad741c109ea6f43e58',
+            'alternative' => 'Daylight and soft leaf shadows passing through an open linen weave.',
+        ],
+        '/assets/builder-demos/walk-river.webp' => [
+            'file' => 'walk-river.webp',
+            'title' => 'Riverside path',
+            'sha256' => 'a3e42edf8ce7aa931315625a6ed59321028f12b0d9b95aee1e3af79e1c11198a',
+            'cover_sha256' => 'a865d8888031118241d29dd45870682f09eb51719063b2f480bbcb1be62e9f4b',
+            'alternative' => 'A grassy path beside a willow and a two-arch stone bridge over still water.',
+        ],
+        '/assets/builder-demos/walk-ridge.webp' => [
+            'file' => 'walk-ridge.webp',
+            'title' => 'Wooded ridge',
+            'sha256' => '4aa4d30e8d5f892f6d46a912c9f0d3dca7ad898da165471ea60b41afb73dc69a',
+            'cover_sha256' => '27df31714cbc8712b5ea03cb737042f4049496645c674b623aeda182e21c2075',
+            'alternative' => 'A path through sunlit ferns and pines above a valley of green fields.',
+        ],
     ];
 
     private static ?bool $admission = null;

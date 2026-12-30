@@ -56,6 +56,33 @@ export function organizeStack({blocks, labels, limit, slug}) {
         return {group, others, destinations, form, include, remaining};
     }
 
+    // A named destination can be reached from a different page or the site
+    // menu, neither of which is included in this draft. Keep it and the
+    // site's form out of bulk removal, even when a caller skips the review.
+    function protection(row) {
+        if (row.block.type === 'form') return 'Contact form';
+        if (row.block.anchor) return 'Section link · #' + row.block.anchor;
+        return '';
+    }
+
+    function removalIssue(removing) {
+        if (!removing.size) return 'Choose at least one block to remove.';
+        const remaining = rows.filter(row => !removing.has(row));
+        if (!remaining.length) return 'Keep at least one block on this page.';
+        if (remaining.every(row => row.block.draft_only) && rows.some(row => !row.block.draft_only)) {
+            return 'Keep at least one block that isn’t draft only.';
+        }
+        return '';
+    }
+
+    // Retain the original blocks for Undo remove. Discarding a copy created
+    // here must not add it to the editor's recovery list. Pop in page order
+    // so restoring several originals preserves their starting positions.
+    function removed() {
+        const retained = new Set(rows.filter(row => !row.copy).map(row => row.source));
+        return blocks.flatMap((block, index) => retained.has(index) ? [] : [{block, index}]).reverse();
+    }
+
     function change(action, position, from) {
         const {group, others, destinations, form, include, remaining} = choices(action === 'move' ? from : undefined);
         if (!group.length) return false;
@@ -89,13 +116,27 @@ export function organizeStack({blocks, labels, limit, slug}) {
             picked = next.filter((_, i) => selected.has(i));
         } else return false;
 
+        return commit(next, picked, from);
+    }
+
+    function remove(removing) {
+        if (removalIssue(removing)) return false;
+        for (const row of removing) {
+            if (!selected.has(rows.indexOf(row)) || protection(row)) return false;
+        }
+        const next = rows.filter(row => !removing.has(row));
+        const first = rows.findIndex(row => removing.has(row));
+        return commit(next, [], first, Math.min(first, next.length - 1));
+    }
+
+    function commit(next, picked, from, nearest) {
         future.length = 0;
         const moved = rows[from];
         history.push({rows, selected, focus: from ?? focus, last});
         if (history.length > 30) history.shift();
         rows = next;
         selected = new Set(picked.map(row => rows.indexOf(row)));
-        focus = moved ? rows.indexOf(moved) : Math.min(...selected);
+        focus = nearest ?? (moved ? rows.indexOf(moved) : Math.min(...selected));
         last = undefined;
         return true;
     }
@@ -109,8 +150,10 @@ export function organizeStack({blocks, labels, limit, slug}) {
 
     function summary() {
         const changes = [];
-        const copies = rows.length - blocks.length;
-        if (rows.filter(row => !row.copy).some((row, i) => i !== row.source)) changes.push('New block order');
+        const originals = rows.filter(row => !row.copy);
+        const copies = rows.length - originals.length;
+        if (originals.some((row, i) => i > 0 && row.source < originals[i - 1].source)) changes.push('New block order');
+        if (originals.length < blocks.length) changes.push((blocks.length - originals.length) + ' removed');
         if (copies) changes.push(copies === 1 ? '1 copy' : copies + ' copies');
         const hidden = rows.filter(row => row.block.draft_only && (row.copy || !blocks[row.source].draft_only)).length;
         const included = rows.filter(row => !row.block.draft_only && !row.copy && blocks[row.source].draft_only).length;
@@ -142,6 +185,6 @@ export function organizeStack({blocks, labels, limit, slug}) {
         get canRedo() { return future.length > 0; },
         undo: () => restore(history, future),
         redo: () => restore(future, history),
-        select, chooseAll, moving, choices, change, linkIssue, summary,
+        select, chooseAll, moving, choices, change, linkIssue, summary, protection, removalIssue, remove, removed,
     };
 }

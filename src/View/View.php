@@ -35,6 +35,7 @@ class View
         $layoutData = ['content' => $content];
         if ($layout === 'layouts/app') {
             $pageLabel = match ($template) {
+                'public/learning' => is_string($data['articleTitle'] ?? null) ? $data['articleTitle'] : 'Field notes',
                 'auth/forgot-password' => 'Reset password',
                 'auth/reset-password' => 'Choose a new password',
                 'customer/dashboard' => 'Dashboard',

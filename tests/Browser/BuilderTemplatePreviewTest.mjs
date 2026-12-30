@@ -58,7 +58,7 @@ async function mount(t, fixture, width, scheme) {
                 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer',
             }});
         }
-        if (/^\/assets\/builder-demos\/(?:auto|stay|advisory|table|studio|courtyard|gardens|bakery)-(?:hero|detail)\.webp$/.test(url.pathname) && !url.search) {
+        if (/^\/assets\/builder-demos\/(?:(?:auto|stay|advisory|table|studio|courtyard|gardens|bakery)-(?:hero|detail)|cloth-(?:stripe|check|mist)|walk-(?:river|ridge))\.webp$/.test(url.pathname) && !url.search) {
             return route.fulfill({contentType: 'image/webp', body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
         }
         if (fixture.media?.has(url.pathname) && !url.search) {
@@ -347,9 +347,14 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
         assert.equal(path, '/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp');
         media.set(path, bytes);
     }
-    assert.equal(media.size, 14);
+    assert.equal(media.size, 19);
     const {page} = await mount(t, {pages: {}, media}, 320, 'light');
     for (const site of sites) {
+        const textiles = site.name === 'Textile Design Studio';
+        const walking = site.name === 'Walking Holiday Guide';
+        const studies = textiles && site.path === 'collection' ? ['cloth-stripe', 'cloth-check', 'cloth-mist']
+            : walking && site.path === 'walks' ? ['walk-river', 'walk-ridge'] : [];
+        const inquiry = (textiles && site.path === 'commissions') || (walking && site.path === 'stay');
         let example;
         for (const mode of ['demo', 'release']) {
             await page.setContent(site[mode].replace('<head>', '<head><base href="' + origin + '/">'));
@@ -361,10 +366,27 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
                 : photoSet ? (['', 'classes', 'courtyard'].includes(site.path) ? 2 : 0)
                 : (illustratedSite && ['', 'services', 'stay'].includes(site.path) ? 1 : 0);
             const label = site.name + ' /' + site.path;
-            assert.equal(await images.count(), expected, label);
+            assert.equal(await images.count(), expected + studies.length, label);
             if ((illustratedSite || photoSet || newStarter) && !expected) {
                 assert.equal(await page.locator('.hero a[href="#contact"]').count(), 1);
                 assert.equal(await page.locator('#contact form[method="post"]').count(), mode === 'release' ? 1 : 0);
+            }
+            if (inquiry) {
+                assert.equal(await page.locator('.hero a[href="#contact"]').count(), 1, label);
+                assert.equal(await page.locator('#contact form[method="post"]').count(), mode === 'release' ? 1 : 0, label);
+                if (mode === 'release') {
+                    const choice = page.locator('#contact input[type=radio][name=choice_answer]');
+                    const answers = page.locator('#contact input[name=choice_answer]:not([value=""]) + span');
+                    assert.deepEqual(await answers.allTextContents(), textiles
+                        ? ['Curtains or blinds', 'Upholstery', 'A wall hanging', 'Something else']
+                        : ['The river bend', 'The high woods', 'A shorter alternative', 'Just the stay'], label);
+                    assert.equal(await choice.count(), 5, label);
+                    assert.ok(await choice.evaluateAll(nodes => nodes.every(node => !node.required)), label);
+                    await page.getByRole('radio', {name: 'Skip this question'}).press('Space');
+                    assert.equal(await choice.last().isChecked(), true, label);
+                    const question = textiles ? 'Tell us about the room' : 'Dates and questions';
+                    assert.equal(await page.getByRole('textbox', {name: question}).count(), 1, label);
+                }
             }
             const sources = [];
             for (const image of await images.all()) {
@@ -379,6 +401,13 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
                     const bytes = readFileSync(resolve(root, 'public', '.' + url.pathname));
                     sources.push('/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp');
                 }
+            }
+            if (studies.length) {
+                const digests = studies.map(name => {
+                    const bytes = readFileSync(resolve(root, 'public/assets/builder-demos', name + '.webp'));
+                    return '/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp';
+                });
+                assert.deepEqual(sources, digests, label);
             }
             const content = {
                 headings: await page.locator('main :is(h1,h2,h3)').allTextContents(),
@@ -410,7 +439,7 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
                 const label = [site.name, site.path || 'home', mode, width].join('-');
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, label);
                 assert.equal(await page.locator('h1').count(), 1, label);
-                if (width === 320 && (photoSet || newStarter)) {
+                if (width === 320 && (photoSet || newStarter || textiles || walking)) {
                     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
                     const overflow = await page.locator('main, main [data-builder-block], main a, main h1, main h2, main h3, main button')
                         .evaluateAll(elements => elements.filter(node => node.scrollWidth > node.clientWidth + 1)
@@ -479,6 +508,10 @@ for (const [width, scale, tone, accent] of [[1440, 200, 'dark', '#ffff00'], [320
 });
 
 for (const edition of [
+    {name: 'Textile Design Studio', title: 'Cloth for everyday life', routes: ['/collection', '/commissions'], next: 'Studies in repetition',
+        contact: 'Begin with the room', action: 'Send outline', edited: 'Weaving with sea and sky'},
+    {name: 'Walking Holiday Guide', title: 'A weekend on foot', routes: ['/walks', '/stay'], next: 'River path or ridge?',
+        contact: 'A little planning before you arrive', action: 'Send inquiry', edited: 'A few days in the hills'},
     {name: 'Architecture Photography', title: 'Where the light falls', routes: ['/courtyard', '/brief'], next: 'Inside the courtyard',
         contact: 'Tell us about the space', action: 'Send project brief', edited: 'Where the evening light falls'},
     {name: 'Bread and Pastry School', title: 'Flour on your hands.', routes: ['/classes', '/visit'], next: 'At the pastry bench',

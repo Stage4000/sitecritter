@@ -1,6 +1,6 @@
 import {matchRange} from './builder-canvas-match-range.js?v=1';
-import {fitPreview} from './builder-canvas-preview.js?v=photo-graph-73';
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-graph-73';
+import {fitPreview} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-stack-release-composed-20261230';
 
 // History uses the editor's renderer with the open page's settings. Old
 // images, links and form controls get the usual script-free preview policy.

@@ -1,4 +1,4 @@
-import {openImageLibrary} from './builder-canvas-media.js?v=photo-stack-copy-state-20261230';
+import {openImageLibrary} from './builder-canvas-media.js?v=photo-stack-release-composed-20261230';
 
 // Use the same Site images, bundled illustrations and upload queue as Content.
 // Selecting a file only proposes a change. The page editor owns the single undo.

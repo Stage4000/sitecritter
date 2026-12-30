@@ -231,6 +231,25 @@ while (($line = fgets(STDIN)) !== false) {
             $data['inCustomerSupport'] = $query['empty_websites_fixture'] === 'support';
             $data['support_ordering_enabled'] = $data['inCustomerSupport'];
         }
+        if (in_array($query['assistance_review_fixture'] ?? null, ['read-only', 'full'], true)) {
+            $data['inCustomerSupport'] = true;
+            $data['support_ordering_enabled'] = $query['assistance_review_fixture'] === 'full';
+            $data['services'] = [
+                array_replace($website, ['name'=>'Website setup needs review', 'status'=>'failed']),
+                array_replace($email, ['id'=>31, 'name'=>'Business email needs review', 'status'=>'provisioning_failed']),
+                array_replace($email, ['id'=>32, 'name'=>'Paused email', 'status'=>'suspended']),
+                array_replace($email, ['id'=>33, 'name'=>'Ready email', 'status'=>'active']),
+                array_replace($email, ['id'=>34, 'name'=>'Queued email', 'status'=>'queued']),
+                array_replace($email, ['id'=>35, 'name'=>'Domain <script> ' . str_repeat('Long name ', 8),
+                    'service_type'=>'domain_service', 'product_name'=>'Domain registration', 'status'=>'on_hold',
+                    'suspension_reason'=>'Private operations note is not part of the review']),
+            ];
+            if (isset($query['assistance_review_more'])) {
+                foreach ([36, 37, 38] as $id) {
+                    $data['services'][] = array_replace($email, ['id'=>$id, 'name'=>'More paused service ' . $id, 'status'=>'suspended']);
+                }
+            }
+        }
         if ($heldWebsite !== null) {
             $guide = new App\Services\OnboardingService();
             $heldWebsite['onboarding'] = $guide->serviceChecklist($heldWebsite);

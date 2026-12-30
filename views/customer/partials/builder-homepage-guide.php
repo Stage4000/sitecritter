@@ -186,7 +186,7 @@ $guideIdentity = implode(':', [
             notice.hidden = true;
             start.setAttribute('aria-busy', 'true');
             try {
-                const guide = await import('/assets/builder-homepage-guide.js?v=photo-graph-73');
+                const guide = await import('/assets/builder-homepage-guide.js?v=photo-stack-release-composed-20261230');
                 await guide.openGuide(start);
             } catch {
                 notice.textContent = 'Setup could not load. Try again or open a design directly.';

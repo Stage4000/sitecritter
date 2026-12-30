@@ -28,7 +28,7 @@ $emptyAccount = $websiteUnavailable && $source === null && $sites === [] && $sho
 $hasPreview = false;
 ?>
 <div class="container site-workspace site-directory py-3">
-    <link rel="stylesheet" href="/assets/website-directory.css?v=20261221">
+    <link rel="stylesheet" href="/assets/website-directory.css?v=review-photos-1">
     <a class="directory-back" href="<?= e($directory['back_url']) ?>">
         <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10H3m6 6-6-6 6-6"/></svg>
         <?= e($directory['back_label']) ?>
@@ -252,6 +252,6 @@ $hasPreview = false;
         <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
     <?php if (!$emptyAccount && ($source === null || $hasPreview)): ?>
-        <script type="module" src="/assets/website-directory.js?v=review-section-1"></script>
+        <script type="module" src="/assets/website-directory.js?v=review-photos-1"></script>
     <?php endif; ?>
 </div>

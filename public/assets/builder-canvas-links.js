@@ -1,6 +1,6 @@
-import {mountFormatting} from './builder-canvas-format.js?v=format-rejection-20261230';
+import {mountFormatting} from './builder-canvas-format.js?v=photo-stack-release-composed-20261230';
 import {storePicker} from './builder-canvas-store.js?v=1';
-import {sectionPicker} from './builder-canvas-section-picker.js?v=photo-graph-73';
+import {sectionPicker} from './builder-canvas-section-picker.js?v=photo-stack-release-composed-20261230';
 import {emailDestination} from './builder-canvas-email.js?v=1';
 
 // The page form owns the URL, validation and Undo history. Only Apply writes

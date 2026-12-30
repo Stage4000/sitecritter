@@ -1,22 +1,27 @@
-import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-graph-73';
+import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-stack-release-composed-20261230';
 import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
-import {organizeStack} from './builder-canvas-organize-stack.js?v=3';
+import {organizeStack} from './builder-canvas-organize-stack.js?v=4';
 import {connectOrganizerMoves} from './builder-canvas-organize-drag.js?v=1';
 
-export function connectOrganizer(options, limit) {
+export function connectOrganizer(options, limit, matchingLayers) {
     const {dialog, signal} = options;
     const opener = dialog.querySelector('[data-organize-open]');
     const source = dialog.querySelector('[data-organizer]');
     if (!opener || !source) return;
     opener.hidden = false;
-    opener.addEventListener('click', () => {
+    function open(positions) {
         const panel = source.content.querySelector('dialog').cloneNode(true);
         dialog.append(panel);
-        organize(options, limit, panel);
+        organize(options, limit, panel, positions);
+    }
+    opener.addEventListener('click', () => open([]), {signal});
+    dialog.querySelector('[data-organize-matches]')?.addEventListener('click', () => {
+        const positions = matchingLayers();
+        if (positions.length) open(positions);
     }, {signal});
 }
 
-function organize({form, payload, read, render, saving, recovery, apply, signal}, limit, panel) {
+function organize({form, payload, read, render, saving, recovery, apply, signal}, limit, panel, positions) {
     const find = key => panel.querySelector('[data-organize-' + key + ']');
     const field = key => form.elements.namedItem(key)?.value;
     const list = find('list');
@@ -37,16 +42,26 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         list, stack, signal: lifetime.signal,
         move: (from, to) => action('move', to, from),
     });
-    let current = index;
+    for (const i of positions) stack.select(i, true);
+    let current = positions[0] ?? index;
     let value = original, problem = '';
 
     const blocked = orderGuard({form, payload, saving}, 'Organize');
+    const review = removalReview({
+        find, stack, blocked, cancelDrag, list,
+        onRemove(removing) {
+            if (stack.remove(removing)) refresh('remove', removing.size);
+        },
+    });
 
     function update() {
-        const issue = blocked() || problem || preview.issue;
         const changed = value !== original;
         const pending = value !== preview.verified;
+        const visible = find('frame').querySelector('iframe')?.contentDocument?.querySelector('[data-canvas-block]');
+        const issue = blocked() || problem || preview.issue || (!pending && !visible && stack.removed().length
+            ? 'No blocks would be visible. Undo the removal or include a complete block.' : '');
         find('apply').disabled = !changed || pending || Boolean(issue);
+        review.update();
         find('undo').disabled = !stack.canUndo;
         find('redo').disabled = !stack.canRedo;
         find('retry').hidden = !preview.issue || Boolean(blocked());
@@ -55,14 +70,14 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         note.textContent = issue || (changed ? pending ? 'Checking your changes…'
             : 'Apply as one edit, then save in Builder.' : 'Drag a handle to move a block or a selection.');
         const empty = find('empty');
-        empty.hidden = !issue && (pending || Boolean(find('frame').querySelector('iframe')?.contentDocument?.querySelector('[data-canvas-block]')));
+        empty.hidden = !issue && (pending || Boolean(visible));
         empty.textContent = issue ? 'Preview paused' : 'No blocks are visible to visitors.';
     }
 
     function check(retry = false) {
         const blocks = stack.rows.map(row => row.block);
         value = JSON.stringify(blocks);
-        problem = blocked() || (value !== original && (stack.linkIssue() || recovery.problem(blocks)));
+        problem = blocked() || (value !== original && (stack.linkIssue() || recovery.problem(blocks, stack.removed())));
         preview.show(problem ? null : value, {retry, defer: !retry && value !== original});
         update();
     }
@@ -121,6 +136,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         move.disabled = true;
         find('copy').disabled = !count || form || count > remaining;
         visibility.disabled = !count || form;
+        find('remove').disabled = !count;
         visibility.querySelector('span').textContent = include ? 'Include' : 'Draft only';
         find('slash').style.display = include ? 'none' : '';
         let hint = 'Shift selects a range. Alt + ↑ or ↓ moves blocks.';
@@ -176,13 +192,19 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         if (kind === 'undo' || kind === 'redo') {
             if (!stack[kind]()) return;
         } else if (!stack.change(kind, position, from)) return;
+        refresh(kind, position);
+    }
+
+    function refresh(kind, detail) {
         current = stack.focus;
         draw();
         const count = stack.selected.size;
         const announcement = find('announcement');
         if (kind === 'move') {
-            announcement.textContent = count === 1 ? 'Moved to position ' + (position + 1) + '.'
-                : 'Moved ' + count + ' blocks to positions ' + (position + 1) + ' through ' + (position + count) + '.';
+            announcement.textContent = count === 1 ? 'Moved to position ' + (detail + 1) + '.'
+                : 'Moved ' + count + ' blocks to positions ' + (detail + 1) + ' through ' + (detail + count) + '.';
+        } else if (kind === 'remove') {
+            announcement.textContent = (detail === 1 ? '1 block' : detail + ' blocks') + ' removed. Undo to bring back the selection.';
         } else announcement.textContent = '';
         const input = list.children[current].querySelector('input');
         if (input.offsetWidth) input.focus({preventScroll: true});
@@ -190,6 +212,7 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
     }
 
     function close() {
+        review.close();
         lifetime.abort();
         state.disconnect();
         signal.removeEventListener('abort', close);
@@ -232,9 +255,9 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
         // Check the live page and undo budget again, even if nothing in
         // the modal changed since the last successful render.
         check();
-        if (problem || value === original || preview.verified !== value) return;
+        if (find('apply').disabled || problem || value === original || preview.verified !== value) return;
         close();
-        apply(JSON.parse(value), stack.focus);
+        apply(JSON.parse(value), stack.focus, 'content', stack.removed());
     });
     const state = new MutationObserver(() => check());
     state.observe(form, {attributes: true, attributeFilter: ['aria-busy', 'data-draft-paused']});
@@ -243,5 +266,96 @@ function organize({form, payload, read, render, saving, recovery, apply, signal}
     find('page').textContent = field('title') || 'Untitled page';
     panel.showModal();
     draw();
-    list.children[index].querySelector('input').focus();
+    list.children[current].querySelector('input').focus();
+}
+
+// Checkboxes here belong only to this review. Nothing in Layers changes
+// until the author confirms, and only Apply can change the editor draft.
+function removalReview({find, stack, blocked, cancelDrag, onRemove, list}) {
+    const dialog = find('review');
+    const choices = find('choices');
+    const confirm = find('confirm');
+    const entries = new Map();
+
+    function selection() {
+        return new Set([...entries].filter(([, box]) => box.checked).map(([row]) => row));
+    }
+
+    function update() {
+        if (!dialog.open) return;
+        const removing = selection();
+        const left = stack.rows.length - removing.size;
+        const reason = blocked() || (!entries.size ? 'These blocks are protected from group removal.'
+            : stack.removalIssue(removing));
+        find('tally').textContent = removing.size + ' to remove · ' + left + (left === 1 ? ' block left' : ' blocks left');
+        find('warning').textContent = reason;
+        confirm.textContent = removing.size ? 'Remove ' + removing.size : 'Remove';
+        confirm.disabled = Boolean(reason);
+    }
+
+    function close() {
+        if (dialog.open) dialog.close();
+        entries.clear();
+        choices.replaceChildren();
+    }
+
+    function addRow(row, i) {
+        const reason = stack.protection(row);
+        const line = document.createElement(reason ? 'div' : 'label');
+        const marker = document.createElement(reason ? 'span' : 'input');
+        if (reason) {
+            marker.textContent = 'Stays';
+        } else {
+            marker.type = 'checkbox';
+            marker.checked = true;
+            entries.set(row, marker);
+        }
+        const number = document.createElement('span');
+        number.textContent = String(i + 1).padStart(2, '0');
+        const name = document.createElement('bdi');
+        name.textContent = row.title;
+        const detail = document.createElement('small');
+        detail.textContent = reason || row.type + (row.copy ? ' · Copy' : '') + (row.block.draft_only ? ' · Draft only' : '');
+        const copy = document.createElement('span');
+        copy.append(number, ' ', name, detail);
+        line.append(marker, copy);
+        const photo = list.children[i].querySelector('canvas');
+        if (photo) {
+            const thumb = photo.cloneNode();
+            thumb.getContext('2d')?.drawImage(photo, 0, 0);
+            line.append(thumb);
+        }
+        choices.append(line);
+    }
+
+    find('remove').addEventListener('click', () => {
+        cancelDrag();
+        if (dialog.open || !stack.selected.size) return;
+        stack.rows.forEach((row, i) => { if (stack.selected.has(i)) addRow(row, i); });
+        dialog.showModal();
+        dialog.scrollTop = 0;
+        update();
+    });
+    dialog.addEventListener('cancel', event => { event.stopPropagation(); event.preventDefault(); close(); });
+    dialog.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if (event.isComposing) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            close();
+        } else if ((event.ctrlKey || event.metaKey) && ['s', 'z', 'y'].includes(event.key.toLowerCase())) {
+            event.preventDefault();
+        }
+    });
+    choices.addEventListener('change', update);
+    find('back').addEventListener('click', close);
+    confirm.addEventListener('click', () => {
+        if (!dialog.open) return;
+        update();
+        if (confirm.disabled) return;
+        const removing = selection();
+        close();
+        onRemove(removing);
+    });
+    return {update, close};
 }

@@ -1,5 +1,5 @@
 import {fit, loadFrame} from './saved-page-preview.js?v=20261220';
-import {preservePage} from './builder-canvas-starters.js?v=photo-graph-73';
+import {preservePage} from './builder-canvas-starters.js?v=photo-stack-release-composed-20261230';
 
 // A saved page stays outside the editing form. The only navigation is a
 // deliberate link to the local editor, pinned to a revision for block jumps.
