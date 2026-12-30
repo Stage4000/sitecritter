@@ -81,7 +81,7 @@ return [
             test_assert_true($first !== $fixture->publish());
             $files = $fixture->publication->selectedDelivery(1, 10)['artifact']['files'];
             test_assert_true(!str_contains($files['index.html'], '<a href="/contact/">Contact</a>'));
-            test_assert_true(str_contains($files['index.html'], '<a href="/">Home</a>'));
+            test_assert_true(str_contains($files['index.html'], '<a href="/" aria-current="page">Home</a>'));
             test_assert_true(str_contains($files['contact/index.html'], 'Open this public landing page directly.'));
             test_assert_true(str_contains($files['sitemap.xml'], 'https://site.customer-1.invalid/contact/'));
         } finally {

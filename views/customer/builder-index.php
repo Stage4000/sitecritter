@@ -593,7 +593,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                         <?php if (!$link_review['complete']): ?>
                             These results are partial. Review the items below before relying on them.
                         <?php elseif ($reviewPages > 0 && $reviewErrors === [] && $reviewIssues === []): ?>
-                            No link issues found in the pages checked.
+                            No broken links found in the pages checked.
                         <?php endif; ?>
                     </p>
 
@@ -606,6 +606,12 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                                 <?php endforeach; ?>
                             </ul>
                         </div>
+                    <?php endif; ?>
+
+                    <?php if ($directSiteVisit && $link_review['complete'] && $reviewErrors === []
+                        && in_array('customer', (array) ($authUser['roles'] ?? []), true)
+                        && !array_intersect((array) $authUser['roles'], ['admin', 'support', 'support_agent'])): ?>
+                        <?= \App\View\BuilderVisitorPathsView::render($link_review['paths'] ?? null, (int) $service['id'], $reviewPageRevisions) ?>
                     <?php endif; ?>
 
                     <?php if ($reviewRedirects !== []): ?>
