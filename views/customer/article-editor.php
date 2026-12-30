@@ -24,6 +24,20 @@ $recoveryRequired=$recoveryRequired??false;
 $draftListContext = $articleDraftListContext ?? '';
 $structuredBody=($values['body_mode']??null)==='structured'||is_array($values['body']??null);
 $savedTopic = $article['content']['category'] ?? '';
+$addressError = !$recoveryRequired && $unsaved && $notice === \App\Services\BlogDraftValidation::ADDRESS;
+$overLimit = !$recoveryRequired && $unsaved && $notice === \App\Services\BlogDraftValidation::INVALID_TEXT
+    ? \App\Services\BlogDraftValidation::overLimit($values) : [];
+$searchError = isset($overLimit['slug']) || isset($overLimit['seo_title']) || isset($overLimit['seo_description']);
+$detailsError = isset($overLimit['author_name']) || isset($overLimit['alt_text']) || isset($overLimit['category']);
+$lengthAttributes = static fn(string $field): string => isset($overLimit[$field])
+    ? ' aria-invalid="true" aria-errormessage="article-limit-' . e($field) . '"' : '';
+// A fragment targeting an input can receive focus without a text caret in
+// WebKit. Land on its label so the next native Tab enters the editable field.
+$correctionLabel = static fn(string $field): string => isset($overLimit[$field]) || ($field === 'slug' && $addressError)
+    ? ' tabindex="-1" id="article-correct-' . e($field) . '"' : '';
+$addressReserved = \App\Services\BlogReleaseRenderer::isReservedArticleSlug(
+    (string) ($values['slug'] ?? ''), checked: true
+);
 ?>
 <div class="site-workspace blog-editor-workspace">
 <header class="site-module-header">
@@ -59,7 +73,26 @@ Review the copied text, title, web address and search details, then choose Save 
 <?php if ($draftCopySource['photoOmitted']): ?><p>The saved photo is no longer available. This copy starts without that photo or its description. Choose another photo if needed.</p><?php endif; ?>
 <a class="site-link" href="<?= e($base . '/' . (int)$draftCopySource['id'] . '/versions/' . (int)$draftCopySource['revision']) ?>" target="_blank" rel="noopener">Review the original saved version (new tab)</a></div>
 <?php endif; ?>
-<?php if($notice!==''): ?><div class="article-notice" data-article-native-notice role="alert"><strong><?= e($notice) ?></strong></div><?php endif; ?>
+<?php if ($notice !== ''): ?>
+<div class="article-notice" data-article-native-notice role="alert">
+    <?php if ($overLimit): ?>
+        <strong>Shorten the highlighted text to save this draft.</strong>
+        Some characters take more than one byte.
+        <ul class="article-length-errors">
+            <?php foreach ($overLimit as $textKey => $usedBytes):
+                $fieldName = \App\Services\BlogDraftSaveNotice::label($textKey);
+            ?>
+            <li><a class="site-link" href="#article-correct-<?= e($textKey) ?>" id="article-limit-<?= e($textKey) ?>">
+                <?= e($fieldName) ?> · <?= (int) $usedBytes ?> of <?= (int) \App\Services\BlogDraftValidation::BYTE_LIMITS[$textKey] ?> bytes
+            </a></li>
+            <?php endforeach; ?>
+        </ul>
+    <?php else: ?>
+        <strong><?= e($notice) ?></strong>
+        <?php if ($addressError): ?><a class="site-link" href="#article-correct-slug">Correct the article address</a><?php endif; ?>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
 <?php if($unsaved): ?><p data-article-native-notice><strong>Your edits are not confirmed saved.</strong> Keep this page open until you have checked them.</p><?php endif; ?>
 <?php if($recoveryRequired): ?>
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($articleId===null?$base:$base.'/'.$articleId) ?>"><?= $articleId===null?'Check your article list (new tab)':'Open latest saved draft (new tab)' ?></a>
@@ -69,31 +102,70 @@ Review the copied text, title, web address and search details, then choose Save 
 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="revision" value="<?= e((string)$revision) ?>">
 <?php if ($articleId!==null): ?><input type="hidden" name="draft_identity" value="<?= e($draftIdentity??'') ?>"><?php endif; ?>
 <?php endif; ?>
-<label for="article-title">Article title</label><input id="article-title" name="title" maxlength="200" required value="<?= e((string)($values['title']??'')) ?>">
+<label for="article-title"<?= $correctionLabel('title') ?>>Article title</label><input id="article-title" name="title" maxlength="200"<?= $lengthAttributes('title') ?> required value="<?= e((string)($values['title']??'')) ?>">
 <?php if (!$recoveryRequired): ?><button class="article-implicit-save" type="submit" tabindex="-1" aria-hidden="true">Save draft</button><?php endif; ?>
+<details class="article-address" data-article-address
+    data-reserved="<?= e(implode(' ', \App\Services\BlogReleaseRenderer::CHECKED_RESERVED_SLUGS)) ?>"<?= $addressError || $addressReserved || $searchError ? ' open' : '' ?>>
+    <summary id="article-web-address">
+        <span>Web address and search appearance</span>
+        <span class="article-address-path" data-article-path dir="ltr" hidden></span>
+    </summary>
+    <label for="article-slug"<?= $correctionLabel('slug') ?>>Article web address</label>
+    <div class="article-address-input" dir="ltr">
+        <span aria-hidden="true">/blog/</span>
+        <input id="article-slug" name="slug" maxlength="150" spellcheck="false" autocapitalize="none" dir="ltr"
+            value="<?= e((string)($values['slug']??'')) ?>" aria-describedby="slug-help article-address-note"<?= $addressError ? ' aria-invalid="true"' : $lengthAttributes('slug') ?>>
+    </div>
+    <small id="slug-help">Leave blank to use the a–z letters and numbers from your title, or enter a name like garden-care.</small>
+    <p id="article-address-note" role="status"<?= $addressError || $addressReserved ? '' : ' hidden' ?>><?php
+        if ($addressError) echo 'Keep your title. Enter a short address with lowercase a–z, 0–9 and single dashes.';
+        elseif ($addressReserved) echo 'This address is reserved. You can save the draft, but choose another address before publishing.';
+    ?></p>
+    <div class="article-search-pair">
+        <div class="article-search-fields">
+            <label for="article-seo-title"<?= $correctionLabel('seo_title') ?>>Search title (optional)</label>
+            <input id="article-seo-title" name="seo_title" maxlength="200"<?= $lengthAttributes('seo_title') ?> value="<?= e((string)($values['seo_title']??'')) ?>" aria-describedby="article-search-title-help">
+            <small id="article-search-title-help">Leave blank to use the article title.</small>
+            <label for="article-seo-description"<?= $correctionLabel('seo_description') ?>>Search description (optional)</label>
+            <textarea id="article-seo-description" name="seo_description" maxlength="500"<?= $lengthAttributes('seo_description') ?> aria-describedby="article-search-description-help"><?= e((string)($values['seo_description']??'')) ?></textarea>
+            <small id="article-search-description-help">Leave blank to use your short introduction.</small>
+        </div>
+        <section class="article-listing" data-article-listing aria-labelledby="article-listing-heading" hidden>
+            <h2 id="article-listing-heading">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                    </svg>
+                    Search preview
+                </h2>
+            <div class="article-listing-copy">
+                <bdi class="article-listing-url" dir="ltr" data-listing-path></bdi>
+                <strong dir="auto" data-listing-title></strong>
+                <p dir="auto" data-listing-description></p>
+            </div>
+            <small>Search engines may show different details.</small>
+        </section>
+    </div>
+</details>
 <?php require __DIR__.'/partials/article-body-editor.php'; ?>
-<label for="article-summary">Short introduction (optional)</label><textarea id="article-summary" name="summary" maxlength="500"><?= e((string)($values['summary']??'')) ?></textarea>
-<details><summary>Photo and article details</summary>
+<label for="article-summary"<?= $correctionLabel('summary') ?>>Short introduction (optional)</label><textarea id="article-summary" name="summary" maxlength="500"<?= $lengthAttributes('summary') ?>><?= e((string)($values['summary']??'')) ?></textarea>
+<details<?= $detailsError ? ' open' : '' ?>><summary>Photo and article details</summary>
 <label for="article-photo">Photo from this website</label><select id="article-photo" name="asset_id"><option value="">No photo</option><?php foreach($assets as $asset): ?><option value="<?= e((string)$asset['id']) ?>" <?= (string)($values['asset_id']??'')===(string)$asset['id']?'selected':'' ?>><?= e((string)$asset['original_name']) ?></option><?php endforeach; ?></select>
 <?php if (!$recoveryRequired): ?><p><a class="site-link" href="/services/<?= e((string) $service['id']) ?>/media" target="_blank" rel="noopener" data-media-picker data-media-service="<?= e((string) $service['id']) ?>" data-media-input="article-photo" data-media-alt="article-alt_text">Choose or upload an image (new tab)</a></p><?php endif; ?>
 <small>Choose from this website’s Media library while your article edits stay here. Save this draft after choosing an image. Without JavaScript, save your draft before opening Media, then reopen the draft to choose a newly uploaded image.</small>
-<?php foreach(['alt_text'=>['Describe the photo for someone who cannot see it',255],'author_name'=>['Author name (optional)',120],'category'=>['Topic (optional)',80]] as $field=>$info): ?><label for="article-<?= e($field) ?>"><?= e($info[0]) ?></label><input id="article-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= e((string)$info[1]) ?>" value="<?= e((string)($values[$field]??'')) ?>"<?= $field === 'category' ? ' aria-describedby="article-topic-help"' . (!empty($savedTopics) ? ' list="article-saved-topics"' : '') : '' ?>><?php endforeach; ?>
+<?php foreach(['alt_text'=>['Describe the photo for someone who cannot see it',255],'author_name'=>['Author name (optional)',120],'category'=>['Topic (optional)',80]] as $field=>$info): ?><label for="article-<?= e($field) ?>"<?= $correctionLabel($field) ?>><?= e($info[0]) ?></label><input id="article-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= e((string)$info[1]) ?>"<?= $lengthAttributes($field) ?> value="<?= e((string)($values[$field]??'')) ?>"<?= $field === 'category' ? ' aria-describedby="article-topic-help"' . (!empty($savedTopics) ? ' list="article-saved-topics"' : '') : '' ?>><?php endforeach; ?>
 <small id="article-topic-help">Use the same spelling and capitalization to group drafts in a topic archive.
 <?php if (!empty($savedTopics)): ?><?= !empty($savedTopicsLimited) ? 'Suggestions include the first 50 saved topics for this website.' : 'Suggestions use topics already saved on this website, including drafts on older pages.' ?> You can also type a new topic or another exact saved topic.<?php endif; ?></small>
 <?php if (!empty($savedTopics)): ?><datalist id="article-saved-topics"><?php foreach ($savedTopics as $topicChoice): ?><option value="<?= e($topicChoice) ?>"></option><?php endforeach; ?></datalist><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" href="<?= e('/services/' . (int)$service['id'] . '/articles/topics') ?>" target="_blank" rel="noopener">Organize saved topics (new tab)</a><?php endif; ?>
-</details>
-<details><summary id="article-web-address">Web address and search appearance</summary>
-<label for="article-slug">Article web address</label><input id="article-slug" name="slug" maxlength="150" value="<?= e((string)($values['slug']??'')) ?>" aria-describedby="slug-help"><small id="slug-help">Use lowercase words separated by dashes, such as garden-care. Leave blank to use your title. This does not publish the article.</small>
-<label for="article-seo-title">Search title (optional)</label><input id="article-seo-title" name="seo_title" maxlength="200" value="<?= e((string)($values['seo_title']??'')) ?>"><small>Leave blank to use the article title.</small>
-<label for="article-seo-description">Search description (optional)</label><textarea id="article-seo-description" name="seo_description" maxlength="500"><?= e((string)($values['seo_description']??'')) ?></textarea><small>Leave blank to use your short introduction.</small>
 </details>
 <?php if($recoveryRequired): ?>
 <p id="article-save-status" aria-live="polite">Your edits stay on this page while you check what was saved.</p></div>
 <?php else: ?>
 <p id="article-save-status" aria-live="polite"><?= $unsaved?'Your edits are not confirmed saved.':($articleId===null?'Start your draft, then choose Save draft.':'Showing your last saved draft.') ?></p>
 <?php if ($articleId!==null): ?>
-<div class="alert site-notice" data-article-feedback tabindex="-1" hidden><p data-article-message></p><a class="site-link" data-article-recovery href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer" hidden>Open latest saved draft (new tab) to compare</a></div>
+<div class="alert site-notice" data-article-feedback tabindex="-1" hidden><p id="article-save-message" data-article-message></p>
+<button type="button" data-article-correct aria-describedby="article-save-message" hidden>Go to field</button>
+<a class="site-link" data-article-recovery href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer" hidden>Open latest saved draft (new tab) to compare</a></div>
 <p data-article-loaded-guidance hidden>Preview opens saved content; save newer edits first. The version list below was loaded when this editor opened. <a href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved draft (new tab)</a> to refresh it.</p>
 <?php endif; ?>
 <div class="article-actions"><button type="submit">Save draft</button><?php if ($articleId!==null): ?><button type="button" data-article-discard aria-describedby="article-discard-help" hidden>Discard unsaved edits</button><?php endif; ?><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview'.$draftListContext) ?>">Preview saved draft (new tab)</a><?php endif; ?>
@@ -125,6 +197,6 @@ Review the copied text, title, web address and search details, then choose Save 
 </nav>
 </details>
 <?php endif; ?>
-</div><script src="/assets/article-draft.js?v=structured-article-4" defer></script>
+</div><script src="/assets/article-draft.js?v=article-address-5" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>

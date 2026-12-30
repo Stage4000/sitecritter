@@ -509,3 +509,266 @@ for (const width of [390,1440]) test('History-restored draft exposes its actual 
  assert.deepEqual(dialogs,['beforeunload','confirm']);
  assert.deepEqual((await fixture({path})).state,baseline);
 });
+
+const webAddress = page => page.locator('#article-slug');
+const addressPanel = page => page.locator('[data-article-address]');
+const addressSummary = page => page.locator('#article-web-address');
+const addressPath = page => page.locator('[data-article-path]');
+const snippet = page => page.locator('.article-listing-copy');
+async function articlePreview(page, context) {
+    const [preview] = await Promise.all([
+        context.waitForEvent('page'),
+        page.getByRole('link', {name: 'Preview saved draft (new tab)', exact: true}).press('Enter'),
+    ]);
+    preview.setDefaultTimeout(5000);
+    await preview.getByText('Search appearance preview', {exact: true}).press('Enter');
+    await snippet(preview).waitFor();
+    return preview;
+}
+for (const javascript of [true, false]) {
+    test('Article address recovery keeps a Japanese title through a native refusal, correction and saved preview · scripts ' + javascript, async t => {
+        const {page, context, responses, posts} = await environment(t, {width: 320, javascript});
+        await page.goto(origin + '/services/10/articles/new');
+        await title(page).fill('季節の庭');
+        await page.locator('#article-summary').fill('花の季節が始まります。');
+        await page.getByLabel('Your article', {exact: true}).fill('春の花');
+        if (javascript) assert.match(await addressPath(page).innerText(), /Enter a web address/);
+        assert.equal(await webAddress(page).inputValue(), '');
+        await page.getByRole('button', {name: 'Save draft', exact: true}).press('Enter');
+        const recovery = page.getByRole('link', {name: 'Correct the article address', exact: true});
+        await recovery.waitFor();
+        assert.equal(responses.at(-1).status, 422);
+        assert.equal(responses.at(-1).state.revisions, 1);
+        assert.equal(await version(page).inputValue(), '0');
+        assert.equal(await title(page).inputValue(), '季節の庭');
+        assert.equal(await page.getByLabel('Your article', {exact: true}).inputValue(), '春の花');
+        assert.ok(await webAddress(page).isVisible());
+        assert.equal(await webAddress(page).getAttribute('aria-invalid'), 'true');
+        assert.match(await webAddress(page).getAttribute('aria-describedby'), /article-address-note/);
+        await recovery.press('Enter');
+        if (!javascript) {
+            await page.locator('#article-correct-slug:focus').waitFor();
+            await page.keyboard.press('Tab');
+        }
+        await page.locator('#article-slug:focus').waitFor();
+        await page.keyboard.type('seasonal-garden');
+        assert.equal(await webAddress(page).inputValue(), 'seasonal-garden');
+        await page.getByRole('button', {name: 'Save draft', exact: true}).press('Enter');
+        await page.waitForURL(origin + '/services/10/articles/2');
+        assert.equal(posts.length, 2);
+        assert.equal(responses.at(-1).state.revisions, 2);
+        assert.equal(await webAddress(page).inputValue(), 'seasonal-garden');
+        assert.equal(await webAddress(page).getAttribute('aria-invalid'), null);
+        const preview = await articlePreview(page, context);
+        assert.equal(await snippet(preview).locator('bdi').innerText(), '/blog/seasonal-garden/');
+        assert.equal(await snippet(preview).locator('strong').innerText(), '季節の庭');
+        assert.equal(await snippet(preview).locator('p').innerText(), '花の季節が始まります。');
+        assert.ok(await preview.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    });
+}
+
+test('Article address follows the server on automatic paths, retains a chosen address and restores the saved listing', async t => {
+    const {page, posts, responses, context} = await environment(t);
+    await addressSummary(page).press('Enter');
+    await webAddress(page).fill('');
+    const original = '  École + Tea ２０２７ / 42 ' + 'a'.repeat(134) + ' - skyline';
+    await title(page).fill(original);
+    const automatic = '/blog/cole-tea-42-' + 'a'.repeat(134) + '-sky/';
+    assert.equal(await addressPath(page).innerText(), automatic);
+    assert.equal(await webAddress(page).inputValue(), '');
+    await page.locator('#article-summary').fill('Short introduction');
+    await page.locator('#article-seo-title').fill('  Studio <spring> & tea  ');
+    await page.locator('#article-seo-description').fill('  Find the terrace  ');
+    const card = snippet(page);
+    assert.equal(await card.locator('strong').innerText(), 'Studio <spring> & tea');
+    assert.equal(await card.locator('spring').count(), 0);
+    assert.equal(await card.locator('p').innerText(), 'Find the terrace');
+    assert.equal(posts.length, 0);
+    await save(page);
+    await waitIdle(page);
+    assert.equal(await webAddress(page).inputValue(), automatic.split('/')[2]);
+    assert.equal(responses.at(-1).state.content.slug, automatic.split('/')[2]);
+    await title(page).fill('A different title');
+    assert.equal(await addressPath(page).innerText(), automatic);
+    await webAddress(page).fill('another-address');
+    await page.locator('#article-seo-title').fill('');
+    await page.locator('#article-seo-description').fill('0');
+    assert.equal(await card.locator('strong').innerText(), 'A different title');
+    assert.equal(await card.locator('p').innerText(), 'Short introduction');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('[data-article-discard]').press('Enter');
+    assert.equal(await addressPath(page).innerText(), automatic);
+    const preview = await articlePreview(page, context);
+    for (const field of ['bdi','strong','p']) {
+        assert.equal(await card.locator(field).innerText(), await snippet(preview).locator(field).innerText());
+    }
+    assert.equal(posts.length, 1);
+});
+
+test('Article address checks include the reserved photo directory and return to the actual editor field', async t => {
+    const {page, context, posts} = await environment(t, {width: 768});
+    await addressSummary(page).press('Enter');
+    for (const name of ['index', 'manifest', 'media']) {
+        await webAddress(page).fill(name);
+        assert.match(await page.locator('#article-address-note').innerText(), /reserved/);
+        assert.equal(await snippet(page).locator('bdi').isVisible(), false);
+    }
+    await save(page);
+    await waitIdle(page);
+    assert.equal(await version(page).inputValue(), '2', 'a reserved address remains an editable private draft');
+    const preview = await articlePreview(page, context);
+    assert.equal(await snippet(preview).locator('bdi').count(), 0);
+    const warning = preview.locator('li').filter({hasText: /web address media is reserved/});
+    assert.ok(await warning.isVisible());
+    await warning.getByRole('link').press('Enter');
+    await preview.waitForURL(origin + path + '#article-web-address');
+    await preview.locator('#article-slug:focus').waitFor();
+    await preview.keyboard.press('ControlOrMeta+a');
+    await preview.keyboard.type('studio-media');
+    assert.equal(await webAddress(preview).inputValue(), 'studio-media');
+    await save(preview);
+    await waitIdle(preview);
+    assert.equal(await version(preview).inputValue(), '3');
+    const corrected = await articlePreview(preview, context);
+    assert.equal(await snippet(corrected).locator('bdi').innerText(), '/blog/studio-media/');
+    assert.equal(await corrected.getByText(/web address studio-media is reserved/).count(), 0);
+    assert.equal(posts.length, 2);
+});
+
+test('Article address correction is keyboard reachable after a closed-panel save without redirecting newer edits', async t => {
+    let release;
+    const gate = new Promise(resolve => release = resolve);
+    t.after(() => release());
+    const {page, responses, posts} = await environment(t, {intercept: async (route, result, _, n) => {
+        if (n === 2) await gate;
+        return deliver(route, result);
+    }});
+    await addressSummary(page).press('Enter');
+    await webAddress(page).fill('not a path');
+    await addressSummary(page).press('Enter');
+    const button = page.getByRole('button', {name: 'Save draft', exact: true});
+    await button.press('Enter');
+    await waitIdle(page);
+    assert.ok(await button.evaluate(el => document.activeElement === el));
+    assert.ok(await webAddress(page).isVisible());
+    await page.keyboard.press('Shift+Tab');
+    const correct = page.getByRole('button', {name: 'Go to Article web address', exact: true});
+    assert.ok(await correct.evaluate(el => document.activeElement === el));
+    await page.keyboard.press('Enter');
+    await page.locator('#article-slug:focus').waitFor();
+    assert.equal(responses.at(-1).status, 422);
+    assert.equal(await version(page).inputValue(), '1');
+    assert.equal(await webAddress(page).getAttribute('aria-invalid'), 'true');
+    await button.press('Enter');
+    await page.locator('form[aria-busy=true]').waitFor();
+    await webAddress(page).fill('corrected-address');
+    await addressSummary(page).press('Enter');
+    await title(page).fill('A later edit');
+    release();
+    await waitIdle(page);
+    assert.equal(await title(page).evaluate(el => el === document.activeElement), true);
+    assert.equal(await webAddress(page).isVisible(), false);
+    assert.equal(await webAddress(page).getAttribute('aria-invalid'), null);
+    assert.equal(await addressPath(page).innerText(), '/blog/corrected-address/');
+    assert.equal(await correct.count(), 0);
+    await save(page);
+    await waitIdle(page);
+    assert.equal(posts.length, 3);
+    assert.equal(responses.at(-1).state.content.slug, 'corrected-address');
+    assert.equal(responses.at(-1).state.content.title, 'A later edit');
+});
+
+test('Article address and listing keep long copy in both themes at double text size without posting', async t => {
+    const {page, posts} = await environment(t);
+    await addressSummary(page).press('Enter');
+    await webAddress(page).fill('s'.repeat(150));
+    await title(page).fill('t'.repeat(200));
+    await page.locator('#article-summary').fill('w'.repeat(500));
+    for (const [width, theme] of [[320,'light'], [390,'dark'], [768,'light'], [1440,'dark']]) {
+        await page.setViewportSize({width, height: 820});
+        await page.emulateMedia({colorScheme: theme});
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        for (const scope of [addressPanel(page), snippet(page)]) {
+            assert.ok(await scope.evaluate(el => el.scrollWidth <= el.clientWidth + 1), width + ' ' + theme);
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), width + ' viewport');
+    }
+    assert.equal(posts.length, 0);
+});
+
+test('Article address details identify every oversized field on a native save, then accept exact UTF-8 limits', async t => {
+    const {page, responses, posts} = await environment(t, {width: 320, javascript: false});
+    const search = page.locator('#article-seo-title');
+    const topic = page.locator('#article-category');
+    const details = page.getByText('Photo and article details', {exact: true});
+    const button = page.getByRole('button', {name: 'Save draft', exact: true});
+    await title(page).fill('Morning lilies');
+    await addressSummary(page).press('Enter');
+    await search.fill('庭'.repeat(67));
+    await addressSummary(page).press('Enter');
+    await details.press('Enter');
+    await topic.fill('春'.repeat(27));
+    await details.press('Enter');
+    await button.press('Enter');
+
+    const errors = page.locator('[data-article-native-notice][role=alert]');
+    await errors.waitFor();
+    assert.equal(responses.at(-1).status, 422);
+    assert.equal(responses.at(-1).state.revisions, 1);
+    assert.equal(await title(page).inputValue(), 'Morning lilies');
+    assert.equal(await errors.getByRole('link').count(), 2);
+    assert.equal(await search.inputValue(), '庭'.repeat(67));
+    assert.equal(await topic.inputValue(), '春'.repeat(27));
+    for (const [field, name] of [[search, /Search title · 201 of 200 bytes/], [topic, /Topic · 81 of 80 bytes/]]) {
+        assert.ok(await field.isVisible());
+        assert.equal(await field.getAttribute('aria-invalid'), 'true');
+        const link = errors.getByRole('link', {name});
+        assert.equal(await field.getAttribute('aria-errormessage'), await link.getAttribute('id'));
+        await link.press('Enter');
+        await page.locator('label[tabindex="-1"]:focus').waitFor();
+        assert.equal(await page.locator('label:focus').getAttribute('for'), await field.getAttribute('id'));
+        await page.keyboard.press('Tab');
+        await field.and(page.locator(':focus')).waitFor();
+        await page.keyboard.type('x');
+        assert.ok((await field.inputValue()).includes('x'));
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    const shorterTitle = '庭'.repeat(66) + '12';
+    const shorterTopic = '春'.repeat(26) + '12';
+    await topic.fill(shorterTopic);
+    await search.fill(shorterTitle);
+    await button.press('Enter');
+    await page.locator('form[data-article-draft] [name=revision][value="2"]').waitFor({state: 'attached'});
+    assert.equal(posts.length, 2);
+    assert.equal(responses.at(-1).state.revisions, 2);
+    assert.equal(await errors.count(), 0);
+    assert.equal(await search.getAttribute('aria-invalid'), null);
+    assert.equal(await search.inputValue(), shorterTitle);
+    assert.equal(await topic.inputValue(), shorterTopic);
+});
+
+test('Article address opens rejected search details without client counters and clears the error on discard', async t => {
+    const {page, posts, responses} = await environment(t, {textEncoder: false});
+    const field = page.locator('#article-seo-description');
+    const original = await field.inputValue();
+    await addressSummary(page).press('Enter');
+    await field.fill('朝'.repeat(167));
+    await addressSummary(page).press('Enter');
+    const button = page.getByRole('button', {name: 'Save draft', exact: true});
+    await button.press('Enter');
+    await waitIdle(page);
+    assert.ok(await button.evaluate(el => document.activeElement === el));
+    await page.getByRole('button', {name: 'Go to Search description (optional)'}).press('Enter');
+    await field.and(page.locator(':focus')).waitFor();
+    assert.equal(responses.at(-1).status, 422);
+    assert.equal(responses.at(-1).state.revisions, 1);
+    assert.equal(await field.getAttribute('aria-invalid'), 'true');
+    assert.equal(await field.getAttribute('aria-errormessage'), 'article-save-message');
+    assert.match(await page.locator('#article-save-message').innerText(), /Search description uses 501 of 500 bytes/);
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('[data-article-discard]').press('Enter');
+    assert.equal(await field.inputValue(), original);
+    assert.equal(await field.getAttribute('aria-invalid'), null);
+    assert.equal(await field.getAttribute('aria-errormessage'), null);
+    assert.equal(posts.length, 1);
+});

@@ -29,6 +29,74 @@
     background: var(--dash-subtle, #f8f9fa);
 }
 .blog-editor-workspace .article-form summary { padding-block: .35rem; }
+.blog-editor-workspace .article-form .article-address {
+    padding: .375rem 1rem; margin-block: .75rem 1.25rem; overflow-wrap: anywhere;
+    container-type: inline-size;
+}
+.blog-editor-workspace .article-form .article-address[open] { padding-bottom: 1.25rem; }
+.blog-editor-workspace .article-length-errors { margin: .5rem 0 0; padding-inline-start: 1.25rem; }
+.article-length-errors a { display: inline-block; padding-block: .5rem; overflow-wrap: anywhere; }
+.article-form label[id^="article-correct-"] { scroll-margin-block: 5rem; }
+.article-form label[id^="article-correct-"]:focus { outline: 2px solid currentColor; outline-offset: .25rem; }
+.blog-editor-workspace [aria-errormessage] { border-color: var(--bs-danger, #ac2035); scroll-margin-block: 5rem; }
+.article-address-input, .article-search-pair { display: grid; grid-template-columns: minmax(0, 1fr); }
+.article-address-input span { display: none; }
+.article-address-input [data-article-text-size] { grid-column: 1 / -1; }
+.article-address-input input { min-width: 0; scroll-margin-block: 5rem; }
+.article-search-pair { margin-top: 1.25rem; }
+.blog-editor-workspace .article-address label { margin-bottom: .5rem; line-height: 1.4; }
+.blog-editor-workspace .article-address label[for="article-slug"] { margin-top: .5rem; }
+.blog-editor-workspace .article-search-fields label:first-child { margin-top: 0; }
+.blog-editor-workspace .article-search-fields textarea { min-height: max(140px, 9rem); }
+@container (min-width: 18rem) {
+    .article-address-input { grid-template-columns: auto minmax(0, 1fr); }
+    .article-address-input span {
+        display: flex; align-items: center; padding-inline: .875rem;
+        font-family: var(--bs-font-monospace, monospace); font-size: .95rem;
+        border: 1px solid var(--dash-edge, #d0d5dd); border-right: 0;
+        border-radius: .375rem 0 0 .375rem; background: var(--dash-surface, #fff);
+    }
+    .blog-editor-workspace .article-address-input input { border-radius: 0 .375rem .375rem 0; }
+}
+@container (min-width: 39rem) {
+    .article-search-pair:has(.article-listing:not([hidden])) {
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.5rem;
+    }
+    .article-search-pair > * { min-width: 0; }
+    .blog-editor-workspace .article-search-pair .article-listing { margin: 0; }
+}
+.blog-editor-workspace .article-address summary {
+    min-block-size: 44px; padding-block: .625rem; line-height: 1.5;
+}
+.article-address-path, .article-listing-url {
+    display: block; margin-top: .25rem; font-size: .875rem; font-weight: 500;
+    color: var(--dash-muted, var(--bs-secondary-color, #495768)); overflow-wrap: anywhere;
+}
+.article-address-path { font-family: var(--bs-font-monospace, monospace); }
+.article-address-attention .article-address-path {
+    font-family: inherit; font-weight: 700; color: var(--dash-ink, #182230);
+}
+.blog-editor-workspace .article-address small { display: block; margin-top: .5rem; line-height: 1.55; }
+.blog-editor-workspace #article-address-note {
+    border-inline-start: .25rem solid var(--dash-action, #af2336);
+    padding: .75rem 1rem; margin: .75rem 0 0; background: var(--dash-surface, #fff);
+    color: var(--dash-ink, #182230);
+}
+.blog-editor-workspace .article-listing { margin-top: 1.5rem; }
+.blog-editor-workspace .article-listing h2 {
+    display: flex; align-items: center; gap: .4rem; font-size: 1rem; margin: 0;
+    font-weight: 700; line-height: 1.5;
+}
+.article-listing h2 svg { flex: none; color: var(--dash-action, #af2336); }
+.article-listing-copy {
+    display: grid; gap: .35rem; margin-block: .5rem; min-width: 0;
+    padding: clamp(.875rem, 3vw, 1.375rem); line-height: 1.5;
+    border: 1px solid var(--dash-edge, #d0d5dd); border-radius: .625rem;
+    background: var(--dash-surface, #fff); color: var(--dash-ink, #182230); overflow-wrap: anywhere;
+}
+.article-listing-copy > * { min-width: 0; margin: 0; }
+.article-listing-copy strong { font-size: 1.25rem; font-weight: 650; line-height: 1.3; }
+.article-listing-copy .article-listing-url { margin-top: 0; }
 .blog-editor-workspace .article-form #article-save-status {
     margin: 1.5rem 0 0; padding: .8rem 1rem; border-radius: .6rem;
     background: var(--dash-subtle, #f8f9fa); color: var(--dash-ink, #182230); font-weight: 650;

@@ -141,9 +141,12 @@ final class BlogService
                 } catch (RuntimeException) {
                     $pagePaths = null;
                 }
+                if (!isset($article['content']['slug']) || !is_string($article['content']['slug'])) {
+                    throw new RuntimeException('Invalid saved article address.');
+                }
                 $workspace['releaseCheck'] = [
                     'missingBody' => !BlogReleaseRenderer::hasArticleBody($article['content']['body']),
-                    'reservedSlug' => BlogReleaseRenderer::isReservedArticleSlug($article['content']['slug']),
+                    'reservedSlug' => BlogReleaseRenderer::isReservedArticleSlug($article['content']['slug'], checked: true),
                     'pagePaths' => $pagePaths,
                 ];
             }
@@ -671,10 +674,18 @@ final class BlogService
      */
     private function normalize(array $input):array
     {
-        $out=[];foreach(['title'=>200,'slug'=>150,'summary'=>500,'seo_title'=>200,'seo_description'=>500,'author_name'=>120,'category'=>80,'alt_text'=>255] as $key=>$limit){$value=array_key_exists($key,$input)?$input[$key]:'';if(!is_string($value)||strlen($value)>$limit||preg_match('//u',$value)!==1||preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/',$value)){throw new DomainException('Invalid article text.');}$out[$key]=trim($value);}
+        $out = [];
+        foreach (BlogDraftValidation::BYTE_LIMITS as $key => $limit) {
+            $value = array_key_exists($key, $input) ? $input[$key] : '';
+            if (!is_string($value) || strlen($value) > $limit || preg_match('//u', $value) !== 1
+                || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value)) {
+                throw new DomainException(BlogDraftValidation::INVALID_TEXT);
+            }
+            $out[$key] = trim($value);
+        }
         if($out['title']===''){throw new DomainException('Enter an article title.');}
         if($out['slug']===''){$out['slug']=substr(trim((string)preg_replace('/[^a-z0-9]+/','-',strtolower($out['title'])),'-'),0,150);$out['slug']=rtrim($out['slug'],'-');}
-        if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$out['slug'])){throw new DomainException('Enter a short web address using letters and numbers.');}
+        if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$out['slug'])){throw new DomainException(BlogDraftValidation::ADDRESS);}
         $body=BlogArticleBody::normalize($input['body']??'');
         if(is_string($body))$body=trim($body);
         $out=array_slice($out,0,3,true)+['body'=>$body]+array_slice($out,3,null,true);
