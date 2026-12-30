@@ -2,7 +2,7 @@ import {previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-co
 
 // Compare the displayed options before combining a sample answer with the
 // question from the draft. An older response can contain different choices.
-function sameQuestion(area, choice) {
+export function sameQuestion(area, choice) {
     const legend = area.querySelector('.contact-choice legend');
     const options = [...area.querySelectorAll('input[type=radio]')];
     if (!choice) return !legend && !options.length;

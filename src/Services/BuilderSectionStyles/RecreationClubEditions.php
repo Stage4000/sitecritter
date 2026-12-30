@@ -79,8 +79,6 @@ final class RecreationClubEditions
 [data-builder-block][data-layout="section-cards-recreation-session-mode-looseleaf"] .builder-structured-list>.builder-entry:nth-child(2n){background:var(--rc-soft);border-block:1px solid var(--rc-line)}
 [data-builder-block][data-layout="section-features-beginner-club-session-closed-loop-list"] .feature-list.row{gap:.48rem;border-block:4px double var(--rc-line);padding-block:.55rem}
 [data-builder-block][data-layout="section-features-beginner-club-session-closed-loop-list"] .feature-list>li:last-child{background:var(--rc-soft);border-inline-start:3px solid var(--rc-line)}
-[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries>details:first-child{background:var(--rc-soft)}
-[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries>details:last-child{border-inline-end:.5rem double var(--rc-line)}
 @container recreation (min-width:48em){
 [data-builder-block][data-layout="section-facts-recreation-drop-in-board-postmarks"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-facts-recreation-drop-in-board-postmarks"] .builder-fact-list>li:nth-child(3){grid-column:1/-1;width:76%;margin-inline:auto;text-align:center}
@@ -132,9 +130,6 @@ final class RecreationClubEditions
 [data-builder-block][data-layout="section-cards-recreation-session-mode-looseleaf"] .builder-structured-list>.builder-entry:nth-child(2n){border-block-start:.43rem solid var(--rc-line);padding-block:clamp(1rem,4.25cqi,3rem)}
 [data-builder-block][data-layout="section-features-beginner-club-session-closed-loop-list"] .feature-list>li{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.75rem;align-items:baseline}
 [data-builder-block][data-layout="section-features-beginner-club-session-closed-loop-list"] .feature-list>li:last-child{width:78%;margin-inline:auto}
-[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries>details:first-child{width:67%;margin-inline:auto;border-block-start:.4rem solid var(--rc-line)}
-[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries>details:nth-child(2){width:88%}
-[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries>details:nth-child(3){width:83%;margin-inline-start:auto}
 }
 @container recreation (min-width:48em){
 [data-builder-block][data-layout="section-cta-beginner-sports-tryout-outer-corner"]>.shell{grid-template-columns:minmax(0,3fr) minmax(0,9fr);padding-block:1rem}
@@ -146,6 +141,23 @@ final class RecreationClubEditions
 [data-builder-block][data-layout="section-pricing-community-league-entry-day-rate-hybrid"] .builder-pricing-list>.builder-price-card:nth-child(2){grid-column:4/-1;border-inline-end:2px solid var(--rc-line)}
 [data-builder-block][data-layout="section-pricing-community-league-entry-day-rate-hybrid"] .builder-pricing-list>.builder-price-card:nth-child(3){grid-column:2/12}
 [data-builder-block][data-layout="section-pricing-community-league-entry-day-rate-hybrid"] .builder-pricing-list>.builder-price-card:nth-child(n+4){grid-column:1/-1}
+}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"][data-tone="dark"]{--rc-bg:#082e3a;--rc-card:#0e3945;--rc-line:#a1c5cb;--rc-soft:#154953;--rc-ink:#f5fcfb}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"]>.shell{max-width:81rem}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] h2{max-width:15ch;text-wrap:balance}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries.row{display:grid;grid-template-columns:minmax(0,1fr);align-self:start;gap:0;margin:0}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries.row>details{display:block;margin:0;width:100%;min-width:0;padding:0;border:0;border-bottom:1px solid var(--rc-line);border-radius:0;background:transparent;color:inherit}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries.row>details:first-child{border-top:1px solid var(--rc-line)}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:64px;padding:1.25rem .2rem;list-style:none;cursor:pointer;color:inherit;font-size:clamp(1rem,1.8cqi,1.25rem);font-weight:660;line-height:1.4}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries summary::-webkit-details-marker{display:none}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries summary::after{content:"";width:.68rem;height:.68rem;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-inline-end:.55rem}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries details[open]>summary::after{transform:rotate(225deg)}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries summary:hover{text-decoration:underline;text-underline-offset:.25rem}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries summary:focus-visible{outline:3px solid var(--rc-ink);outline-offset:3px}
+[data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] .builder-faq-entries details>.content-copy{margin:0;max-width:60ch;border:0;padding:0 1.7rem 1.5rem .2rem;line-height:1.65}
+@container recreation (min-width:50em){
+ [data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"]>.shell:has(>h2){display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);column-gap:clamp(2.5rem,6cqi,5rem);align-items:start}
+ [data-builder-block][data-layout="section-faq-recreation-rain-day-callout-decision-dock"] h2{margin:0}
 }
 CSS;
     }

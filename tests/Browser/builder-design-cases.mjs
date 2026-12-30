@@ -617,7 +617,24 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                 await page.screenshot({path: resolve(evidence, key + '-published-' + width + '.png'), fullPage: true});
             }
         }
-        await page.locator('a[href="#contact"]').press('Enter');
+        // The surf pricing block can also be mixed into another design.
+        // The hero and every lesson must still reach the same single form.
+        const lessons = page.locator('[data-layout="section-pricing-repair-estimate-scope-tabs"]');
+        const actions = lessons.locator('.builder-price-action');
+        const count = await lessons.count() ? 3 : 0;
+        if (key === 'surf') assert.equal(count, 3);
+        assert.equal(await actions.count(), count);
+        assert.equal(await page.locator('a[href="#contact"]').count(), 1 + count);
+        if (count) {
+            assert.deepEqual(await actions.allTextContents(), ['Ask about a group', 'Ask about a pair', 'Ask about a solo session']);
+            for (const button of await actions.all()) {
+                assert.equal(await button.getAttribute('href'), '#contact');
+                await button.press('Enter');
+                assert.equal(new URL(page.url()).hash, '#contact');
+                assert.equal(await page.locator('#contact input:checked').count(), 0);
+            }
+        }
+        await page.locator('main .hero a[href="#contact"]').press('Enter');
         assert.equal(new URL(page.url()).hash, '#contact');
         assert.match(await page.locator('#contact form').getAttribute('action'), /^https:\/\/platform\.example\.test\/forms\/submit\/20\/\d+$/);
         assert.equal(await page.locator('main img').count(), 2);

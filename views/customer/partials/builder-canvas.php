@@ -28,7 +28,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-gallery.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-style-match.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=contact-retry-focus-3">
+    <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=inquiries-4">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-format.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=2">
@@ -40,6 +40,10 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-image-review.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-finder.css?v=2">
     <link rel="stylesheet" href="/assets/builder-website-preview.css?v=5">
+    <link rel="stylesheet" href="/assets/builder-layout-comparison.css?v=1">
+    <?php if ($canvasHasHistory): ?>
+        <link rel="stylesheet" href="/assets/builder-canvas-history-text.css?v=1">
+    <?php endif; ?>
     <template data-page-destinations>
         <?php foreach (($page_destinations ?? []) as $destinationPath => $destinationLabel): ?>
             <option value="<?= e($destinationPath) ?>"><?= e($destinationLabel) ?> · <?= e($destinationPath) ?></option>
@@ -358,6 +362,9 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
         </template>
         <?php require __DIR__ . '/builder-canvas-layouts.php'; ?>
         <?php require __DIR__ . '/builder-canvas-contact.php'; ?>
+        <?php if (!empty($siteNavigationGroupLinks['content'])): ?>
+            <?php require __DIR__ . '/builder-canvas-inquiries.php'; ?>
+        <?php endif; ?>
         <?php require __DIR__ . '/builder-canvas-selection-list.php'; ?>
         <?php require __DIR__ . '/builder-canvas-try.php'; ?>
         <?php require __DIR__ . '/builder-canvas-place.php'; ?>

@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="/assets/builder-canvas-footer.css?v=1">
+<template data-dialog-stylesheet="/assets/builder-canvas-footer.css?v=1"></template>
 <div class="site-design-tabs" role="group" aria-label="Footer settings">
     <button type="button" data-design-tab="design" aria-pressed="true">Design</button>
     <button type="button" data-design-tab="details" aria-pressed="false">Details</button>
