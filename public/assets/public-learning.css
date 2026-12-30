@@ -1,0 +1,90 @@
+/* Editorial library: shared palette, readable line length, no script dependency. */
+.learning-page {
+    --learning-paper: #fff;
+    --learning-ink: #23232a;
+    --learning-muted: #504e61;
+    --learning-accent: #9e1741;
+    --learning-line: #ded9e2;
+    --learning-soft: #faf1f4;
+    --learning-on-accent: #fff;
+    color: var(--learning-ink);
+    background: var(--learning-paper);
+    padding-block: clamp(1.5rem, 4vw, 4rem);
+    overflow-wrap: anywhere;
+}
+[data-bs-theme="dark"] .learning-page {
+    --learning-paper: #202027;
+    --learning-ink: #f3eef4;
+    --learning-muted: #c9c1d0;
+    --learning-accent: #ff91b2;
+    --learning-line: #504657;
+    --learning-soft: #332632;
+    --learning-on-accent: #25131a;
+}
+@media (prefers-color-scheme: dark) {
+    html:not([data-bs-theme]) .learning-page {
+        --learning-paper: #202027;
+        --learning-ink: #f3eef4;
+        --learning-muted: #c9c1d0;
+        --learning-accent: #ff91b2;
+        --learning-line: #504657;
+        --learning-soft: #332632;
+        --learning-on-accent: #25131a;
+    }
+}
+.learning-page a { color: var(--learning-accent); text-underline-offset: .2em; }
+.learning-page a:focus-visible { outline: 3px solid var(--learning-accent); outline-offset: .2rem; border-radius: .15rem; }
+.learning-page h1, .learning-page h2, .learning-page h3 { color: var(--learning-ink); font-weight: 700; letter-spacing: -.035em; line-height: 1.12; }
+.learning-page h1 { font-size: clamp(2.1rem, 5vw, 4.1rem); max-inline-size: 16ch; }
+.learning-page h2 { font-size: clamp(1.45rem, 2.8vw, 2rem); }
+.learning-page h3 { font-size: clamp(1.2rem, 2.2vw, 1.55rem); }
+.learning-page p { line-height: 1.65; color: var(--learning-muted); }
+.learning-page .learning-kicker { color: var(--learning-accent); text-transform: uppercase; font-weight: 700; font-size: .78rem; letter-spacing: .09em; margin-block: 0 .75rem; }
+.learning-crumb { display: flex; flex-wrap: wrap; gap: .5rem; color: var(--learning-muted); margin-block-end: 1.75rem; }
+.learning-masthead { display: grid; gap: 1.5rem; align-items: center; border-block-end: 1px solid var(--learning-line); padding-block-end: clamp(2rem, 5vw, 4rem); }
+.learning-masthead > div > p:last-child, .learning-article-header > p { font-size: 1.1rem; max-inline-size: 60ch; }
+.learning-index-mark { border: 1px solid var(--learning-line); background: var(--learning-soft); padding: clamp(1.2rem, 3vw, 2.3rem); border-radius: 1.35rem; text-align: center; }
+.learning-index-mark svg { color: var(--learning-ink); max-inline-size: 9rem; inline-size: 100%; margin-block-end: .75rem; }
+.learning-index-mark p { margin: 0; font-weight: 650; }
+.learning-library { padding-block: clamp(2.5rem, 5vw, 4rem); }
+.learning-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr)); gap: 1rem; margin-block-start: 1.3rem; }
+.learning-card { min-inline-size: 0; display: flex; flex-direction: column; padding: clamp(1.2rem, 2.5vw, 1.8rem); border: 1px solid var(--learning-line); border-radius: 1.15rem; }
+.learning-meta { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .83rem; color: var(--learning-muted); margin-block-end: .85rem; }
+.learning-meta > span:first-child { color: var(--learning-accent); font-weight: 700; }
+.learning-card h3 { margin-block: .1rem .65rem; }
+.learning-card h3 a { color: var(--learning-ink); text-decoration-thickness: .07em; text-decoration-color: var(--learning-accent); }
+.learning-card h3 a:hover, .learning-card h3 a:focus-visible { text-decoration-thickness: .13em; }
+.learning-card p { margin-block-end: 1rem; }
+.learning-card-link { align-self: start; margin-block-start: auto; font-weight: 650; }
+.learning-article-header { border-block-end: 1px solid var(--learning-line); padding-block-end: 2rem; margin-block-end: 2rem; }
+.learning-article-header h1 { margin-block-end: 1rem; }
+.learning-article-grid { display: grid; gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
+.learning-on-page { border: 1px solid var(--learning-line); padding: 1.1rem; border-radius: .9rem; display: flex; flex-direction: column; gap: .65rem; }
+.learning-on-page p { margin-bottom: 0; }
+.learning-reading { max-inline-size: 72ch; min-inline-size: 0; }
+.learning-reading > section { margin-block: 0 2rem; scroll-margin-block-start: 5rem; }
+.learning-reading h2 { margin-block-end: .65rem; }
+.learning-reading > section > p:not(.learning-kicker), .learning-example > p:last-child, .learning-checklist li { font-size: 1.06rem; line-height: 1.7; }
+.learning-example { border-inline-start: .25rem solid var(--learning-accent); background: var(--learning-soft); border-radius: .6rem; padding: 1.1rem 1.3rem; }
+.learning-example p:last-child { margin: 0; }
+.learning-checklist { border: 1px solid var(--learning-line); border-radius: 1rem; padding: clamp(1rem, 3vw, 2rem); }
+.learning-checklist ul { margin-block-end: 0; padding-inline-start: 1.3em; }
+.learning-checklist li { padding-block: .35rem; }
+.learning-checklist li::marker { color: var(--learning-accent); }
+.learning-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; flex-wrap: wrap; border: 1px solid var(--learning-line); border-radius: 1.2rem; padding: clamp(1.2rem, 3vw, 2rem); background: var(--learning-soft); }
+.learning-footer div:first-child { flex: 1 1 22rem; min-inline-size: 0; }
+.learning-footer h2 { margin: 0 0 .6rem; }
+.learning-footer p:last-child { margin: 0; max-inline-size: 60ch; }
+.learning-footer div:last-child { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.learning-page .learning-primary { display: inline-block; background: var(--learning-accent); color: var(--learning-on-accent); border: 1px solid var(--learning-accent); font-weight: 700; padding: .7rem 1rem; border-radius: .7rem; text-decoration: none; text-align: center; }
+.learning-page .learning-primary:hover { text-decoration: underline; }
+@media (min-width: 52rem) {
+    .learning-masthead { grid-template-columns: minmax(0, 1fr) minmax(12rem, .45fr); }
+    .learning-article-grid { grid-template-columns: minmax(12rem, .28fr) minmax(0, 1fr); }
+    .learning-on-page { position: sticky; inset-block-start: 5rem; }
+}
+@media (forced-colors: active) {
+    .learning-page a:focus-visible { outline-color: Highlight; }
+    .learning-card h3 a { text-decoration-color: LinkText; }
+    .learning-example { border-color: CanvasText; }
+}

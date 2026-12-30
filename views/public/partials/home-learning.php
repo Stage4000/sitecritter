@@ -20,6 +20,7 @@
                 </ol>
                 <p>Cover the rest of the screen. Can someone tell what you offer and where that button takes them?</p>
             </details>
+            <a class="site-home-text-link" href="/learn/first-screen" aria-label="Read the full guide: Give the first screen one job.">Read the full guide <span aria-hidden="true">↗</span></a>
         </div>
         <div class="notes-art" aria-hidden="true">
             <img src="/assets/scenes/sitecritter-workshop-red-v2-512.webp"
@@ -45,6 +46,7 @@
                         <li>Describe what the photo adds. For example, “The shop entrance is under the striped awning beside the ramp.” Leave decorative images undescribed.</li>
                     </ol>
                 </details>
+                <a class="site-home-text-link" href="/learn/phone-friendly-photos" aria-label="Read the full guide: Make one photo work twice.">Read the full guide <span aria-hidden="true">↗</span></a>
             </div>
         </article>
         <article>
@@ -64,9 +66,11 @@
                         <li>Read the page at double text size. Check the narrowest screen you have for clipped headings and hard-to-reach buttons.</li>
                     </ol>
                 </details>
+                <a class="site-home-text-link" href="/learn/visitor-preflight" aria-label="Read the full guide: Walk the page like a visitor.">Read the full guide <span aria-hidden="true">↗</span></a>
             </div>
         </article>
     </div>
+    <div class="site-home-actions mt-4"><a class="site-home-button" href="/learn">Browse all guides <span aria-hidden="true">↗</span></a></div>
 </section>
 
 <section class="home-questions" aria-labelledby="home-faq">
