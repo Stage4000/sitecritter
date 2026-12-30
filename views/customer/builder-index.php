@@ -562,7 +562,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
         <div class="card-body">
             <h2 class="h5 mb-2" id="link-review-heading">Link and redirect review</h2>
             <p>Check links in saved Builder drafts that are available to everyone. You can also see where a proposed redirect would lead. The review skips external links and leaves your drafts and live website as they are.</p>
-            <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder#link-review">
+            <form id="link-review-form" method="post" action="/services/<?= e((string) $service['id']) ?>/builder#link-review-results">
                 <?= csrf_input() ?>
                 <div class="mb-3">
                     <label class="form-label" for="link-review-redirects">Proposed redirects (optional)</label>
@@ -584,7 +584,10 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                     }
                 ?>
                 <section class="mt-4 pt-3 border-top" aria-labelledby="link-review-results">
-                    <h3 class="h6 mb-2" id="link-review-results">Review results</h3>
+                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+                        <h3 class="h5 fw-semibold mb-0" id="link-review-results" tabindex="-1" style="scroll-margin-top:7rem">Review results</h3>
+                        <button class="btn btn-outline-secondary" type="submit" form="link-review-form" style="min-height:44px">Check again</button>
+                    </div>
                     <p role="status" class="mb-3">
                         <?= e($reviewPages === 1 ? 'Checked 1 saved page.' : 'Checked ' . $reviewPages . ' saved pages.') ?>
                         <?php if (!$link_review['complete']): ?>
@@ -620,26 +623,54 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                     <?php endif; ?>
 
                     <?php if ($reviewIssues !== []): ?>
-                        <h4 class="h6">Links to fix</h4>
+                        <h4 class="h6 fw-semibold mt-4">Links to fix (<?= count($reviewIssues) ?>)</h4>
+                        <?php if ($listingOwner): ?>
+                            <p class="small" id="link-review-help">Edit a block in a new tab, save, then check again here. You may find another use of the same address.</p>
+                        <?php endif; ?>
                         <ul class="list-group">
-                            <?php foreach ($reviewIssues as $issue):
+                            <?php foreach ($reviewIssues as $issueIndex => $issue):
                                 $isStoreAdvisory = in_array($issue['reason'] ?? null, [
                                     \App\Services\BuilderStoreLinkReview::WITHDRAWN, \App\Services\BuilderStoreLinkReview::REMOVED,
                                 ], true);
                                 $reviewIssuePage = (int) $issue['page_id'];
                                 $reviewIssueRevision = $reviewPageRevisions[$reviewIssuePage] ?? 0;
                                 $reviewIssueBlock = (int) ($issue['block'] ?? 0);
-                                $reviewIssueFragment = $isStoreAdvisory && $reviewIssueRevision > 0 && $reviewIssueBlock >= 1
-                                    && $reviewIssueBlock <= \App\Services\BuilderBlockStack::MAX_BLOCKS
-                                    ? '#design-' . $reviewIssueBlock . '-link-' . $reviewIssueRevision : '';
-                                $reviewIssueEdit = $reviewIssueFragment === '' ? 'Edit page' : 'Edit block ' . $reviewIssueBlock;
+                                $reviewFragment = ($isStoreAdvisory || $listingOwner)
+                                    ? \App\View\BuilderLinkRepair::fragment($reviewIssueRevision, $reviewIssueBlock, $issue['text_link'] ?? null)
+                                    : '';
+                                $reviewPageUrl = '/services/' . (string) $service['id'] . '/builder/pages/' . $reviewIssuePage;
+                                $reviewIssueTitle = (string) $issue['page_title'];
+                                $reviewItemId = 'review-link-' . (int) $issueIndex;
                             ?>
-                                <li class="list-group-item text-break">
-                                    <?php if ($isStoreAdvisory): ?><p class="mb-1 small text-body-secondary">Store advisory · Does not block publishing.</p><?php endif; ?>
-                                    <p class="mb-1"><strong><?= e((string) $issue['page_title']) ?></strong> <code><?= e((string) $issue['path']) ?></code></p>
-                                    <p class="mb-1"><?= e((string) $issue['label']) ?> <code><?= e((string) $issue['destination']) ?></code></p>
-                                    <p class="mb-2"><?= e((string) $issue['reason']) ?> <?= e((string) $issue['repair']) ?></p>
-                                    <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $reviewIssuePage . $reviewIssueFragment) ?>" aria-label="<?= e($reviewIssueEdit . ' ' . (string) $issue['page_title']) ?>"><?= e($reviewIssueEdit) ?></a>
+                                <li class="list-group-item py-3 text-break">
+                                    <?php if ($isStoreAdvisory): ?><p class="mb-2 small text-body-secondary">Store advisory · Does not block publishing.</p><?php endif; ?>
+                                    <div class="row g-3">
+                                        <div class="col-lg">
+                                            <p class="small mb-2">
+                                                <span class="visually-hidden">Page</span>
+                                                <bdi><?= e($reviewIssueTitle) ?></bdi> <code><?= e((string) $issue['path']) ?></code>
+                                            </p>
+                                            <p class="d-flex align-items-center flex-wrap gap-2 mb-2" id="<?= e($reviewItemId) ?>">
+                                                <span class="visually-hidden">Link text</span>
+                                                <strong class="mw-100 text-break"><bdi><?= e((string) $issue['label']) ?></bdi></strong>
+                                                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 10h15m-6-6 6 6-6 6"/></svg>
+                                                <span class="visually-hidden">Destination</span>
+                                                <code dir="ltr" class="mw-100 text-break"><?= e((string) $issue['destination']) ?></code>
+                                            </p>
+                                            <p class="small mb-0"><?= e((string) $issue['reason']) ?> <?= e((string) $issue['repair']) ?></p>
+                                        </div>
+                                        <div class="review-actions col-lg-auto d-flex flex-wrap flex-lg-column align-items-center gap-2">
+                                            <?php if ($reviewFragment !== ''): ?>
+                                                <a class="btn btn-outline-primary d-inline-flex align-items-center gap-2" style="min-height:44px"
+                                                   target="_blank" rel="noopener noreferrer" aria-describedby="<?= e($reviewItemId) ?><?= $listingOwner ? ' link-review-help' : '' ?>"
+                                                   href="<?= e($reviewPageUrl . $reviewFragment) ?>" aria-label="<?= e('Edit block ' . $reviewIssueBlock . ' ' . $reviewIssueTitle) ?>">Edit block <?= e((string) $reviewIssueBlock) ?>
+                                                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 3h6v6m0-6-7 7M6 4H3v11h11v-3"/></svg>
+                                                </a>
+                                            <?php endif; ?>
+                                            <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                                               aria-describedby="<?= e($reviewItemId) ?>" href="<?= e($reviewPageUrl) ?>" aria-label="<?= e('Edit page ' . $reviewIssueTitle) ?>">Edit page</a>
+                                        </div>
+                                    </div>
                                 </li>
                             <?php endforeach; ?>
                         </ul>

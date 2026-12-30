@@ -86,10 +86,7 @@
                         <?php foreach ($group['sources'] as $issue):
                             $revision = $linkRevisions[$issue['page_id']] ?? 0;
                             $block = $revision > 0 ? $issue['block'] : null;
-                            $fragment = $block === null ? '' : '#design-' . $block . '-link-' . $revision;
-                            if ($fragment !== '' && $issue['text_link'] !== null) {
-                                $fragment .= '-words-' . $issue['text_link'];
-                            }
+                            $fragment = \App\View\BuilderLinkRepair::fragment($revision, $block, $issue['text_link']);
                         ?>
                             <li>
                                 <div>
