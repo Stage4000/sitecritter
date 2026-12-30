@@ -46,7 +46,7 @@ function lineOffset(text, index, value) {
 // Setting a selection does not scroll the input's own viewport. Measure the
 // prefix in an inert, equally wrapped field. Never rewrite the owner's value
 // or lose native undo just to bring the caret into view.
-function scrollSelection(control) {
+export function scrollSelection(control) {
     const vertical = control.tagName === 'TEXTAREA';
     const extent = vertical ? 'scrollHeight' : 'scrollWidth';
     const viewport = vertical ? control.clientHeight : control.clientWidth;

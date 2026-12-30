@@ -71,6 +71,11 @@
     const examples = new Set(parse(studio.querySelector('[data-studio-examples]')?.textContent, []));
     const imageService = form.dataset.serviceId || studio.dataset.mediaService;
     const mediaBindings = new WeakMap();
+    const paragraphs = new WeakMap();
+    let bodyText;
+    async function loadBodyText() {
+        bodyText ??= await import('/assets/builder-body-text.js?v=1');
+    }
     let stack = parse(payload.value, []);
     if (!Array.isArray(stack)) return;
     stack = stack.filter(item => item && allowed.includes(item.type));
@@ -417,15 +422,35 @@
         label.append(input);
         return label;
     }
-    function linkField(title, value, change, entry) {
-        const label = field(title, value, change, {max: 1000, placeholder: '/contact or https://…'});
-        if (!canPreview) return label;
-        const group = node('div', 'studio-destination');
+    function bodyField(block) {
+        let typing;
+        const label = field('Body text', block.body, value => {
+            if (block.body_marks) typing?.(value);
+            else block.body = value;
+        }, {className:'studio-body-field', area:true, max:5000, placeholder:'Add your own text'});
+        const input = label.querySelector('textarea');
+        function trackTyping() {
+            typing ??= bodyText.bodyTyping(input, block);
+        }
+        paragraphs.set(input, {block, picker: destinationPicker, sync, trackTyping});
+        // A plain draft doesn't need the visual editor modules. For a marked
+        // field keep the saved words intact if its editing helper is offline.
+        if (bodyText) trackTyping();
+        else if (block.body_marks) {
+            input.readOnly = true;
+            loadBodyText().then(() => {
+                trackTyping();
+                input.readOnly = false;
+            }).catch(() => {
+                label.append(node('small', '', 'Formatting tools are offline. Reload to edit this text.'));
+            });
+        }
+        return label;
+    }
+    function destinationPicker(entry) {
         const picker = node('select', 'studio-choose-link');
         if (entry !== undefined) picker.dataset.linkEntry = entry;
-        picker.setAttribute('aria-label', 'Choose a destination for ' + title.toLowerCase());
         picker.add(new Option('Choose a destination…', ''));
-        const input = label.querySelector('input');
         // Only materialize the saved site list for a link the author is using.
         function populate() {
             const contact = stack.some(block => block.type === 'form' && block.enabled);
@@ -446,6 +471,15 @@
         picker.addEventListener('builder:link-options', populate);
         picker.addEventListener('focus', populate);
         picker.addEventListener('pointerdown', populate);
+        return picker;
+    }
+    function linkField(title, value, change, entry) {
+        const label = field(title, value, change, {max: 1000, placeholder: '/contact or https://…'});
+        if (!canPreview) return label;
+        const group = node('div', 'studio-destination');
+        const picker = destinationPicker(entry);
+        picker.setAttribute('aria-label', 'Choose a destination for ' + title.toLowerCase());
+        const input = label.querySelector('input');
         picker.addEventListener('change', () => {
             if (!picker.value) return;
             input.value = picker.value;
@@ -1295,7 +1329,7 @@
             if (jump) jump.textContent = outlineText(block, index);
         }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
         if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {className:'studio-subheading-field', max:220, placeholder:'A short introduction'}));
-        if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {className:'studio-body-field',area:true,max:5000,placeholder:'Add your own text'}));
+        if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(bodyField(block));
         const typography = node('details', 'studio-entry');
         typography.dataset.designType = '';
         typography.append(node('summary', '', 'Text styles'));
@@ -1385,6 +1419,7 @@
         return value;
     }
     function sectionPublicOnly(block) {
+        if (block.body_marks?.some(mark => mark.href)) return true;
         if (block.image_url || block.button?.url || (block.type === 'gallery' && block.items?.length) || (block.type === 'form' && block.enabled)) return true;
         const entries = block.type === 'pricing' ? block.plans : block.type === 'cards' ? block.items : block.type === 'testimonials' ? block.quotes : [];
         return (entries || []).some(entry => entry.image_url || entry.button?.url);
@@ -2066,7 +2101,7 @@
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
     const contentLink = document.querySelector('[data-builder-content-link]');
-    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-(link|review|samples)-([1-9]\d{0,18})(?:-photo-([1-9]\d?))?)?)?$/;
+    const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-(link|review|samples)-([1-9]\d{0,18})(?:-photo-([1-9]\d?)|-words-([1-9]\d?))?)?)?$/;
     if (canPreview) {
         // Inert template links keep the classic and no-JS forms independent of
         // the editor bundle. Wait for the whole workspace before moving fields.
@@ -2091,16 +2126,17 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=gallery-saved-text-palette-site-title-65'), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=gallery-body-format-palette-site-title-photo-copy-67'), loadBodyText(), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
                 openCanvas({
-                    form, list, payload, template: canvasTemplate, sameOriginImage, mediaBindings, spacingSteps,
+                    form, list, payload, template: canvasTemplate, sameOriginImage, mediaBindings, paragraphs, spacingSteps,
                     rememberUpload, hasUploads: () => assets.length > 0, compareHistory,
                     reviewPhoto: launch && requested[4] && location.hash === requested[0]
                         ? {block: Number(requested[1]) - 1, number: Number(requested[4])} : null,
                     reviewTarget: launch && location.hash === requested[0] ? requested[2] : null,
+                    reviewTextLink: launch && location.hash === requested[0] && requested[5] ? Number(requested[5]) : null,
                     textTarget: launch && textTarget && location.hash === requested[0] ? textTarget : null,
                     siteTarget: launch && siteTarget && location.hash === requested[0] ? siteTarget : null,
                     read: () => ({
@@ -2307,8 +2343,9 @@
     const requestedBlock = requested?.[1] && stack[Number(requested[1]) - 1];
     const staleTarget = requested?.[2] && (requested[3] !== form.elements.namedItem('access_revision')?.value
         || !requestedBlock || (fromPreview && requestedBlock.draft_only)
-        || (match && (requestedBlock.draft_only || !studio.dataset.sectionLibrary || pageVisibility?.value === 'members')));
-    const launch = canPreview && requested && (!requested[4] || fromPreview) && !staleTarget && !form.querySelector('[aria-invalid="true"]')
+        || ((match || requested[5]) && (requestedBlock.draft_only || !studio.dataset.sectionLibrary || pageVisibility?.value === 'members')));
+    const launch = canPreview && requested && (!requested[4] || fromPreview)
+        && (!requested[5] || requested[2] === 'link') && !staleTarget && !form.querySelector('[aria-invalid="true"]')
         && form.dataset.draftPaused !== 'true' && form.dataset.unsaved !== 'true';
     // The first native details toggle also sets the active block. Draw the
     // requested one open so it cannot race the lazy visual editor import.

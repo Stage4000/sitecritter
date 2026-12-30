@@ -80,7 +80,22 @@ final class BuilderStarterPages
             $title = trim($fields['title_' . $id] ?? self::draftTitle($metadata['title'], $page['content_json'], $titles));
             $titles[mb_strtolower($title, 'UTF-8')] = true;
             $slug = trim($fields['slug_' . $id] ?? $metadata['slug']);
-            $options[$id] = compact('id', 'from', 'title', 'slug', 'selected', 'link') + [
+            $opening = [];
+            foreach (['headline', 'intro'] as $part) {
+                $key = $part . '_' . $id;
+                if (!isset($fields[$key])) continue;
+                $copy = trim(str_replace(["\r\n", "\r"], "\n", $fields[$key]));
+                $opening[$part] = $copy;
+                if (!$selected) continue;
+                if ($part === 'headline' && ($copy === '' || strlen($copy) > 300)) {
+                    $errors[$key] = 'Use a short opening heading. Letters with accents and symbols can take more space.';
+                } elseif ($part === 'intro' && mb_strlen($copy) > 800) {
+                    $errors[$key] = 'Shorten the introduction to 800 characters or fewer.';
+                } elseif (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $copy)) {
+                    $errors[$key] = 'Use plain text for the page opening.';
+                }
+            }
+            $options[$id] = compact('id', 'from', 'title', 'slug', 'selected', 'link', 'opening') + [
                 'sample' => $metadata['title'], 'suggested' => $metadata['slug'],
                 'occupied' => in_array($from, $existing, true), 'links' => [],
             ];
@@ -108,7 +123,7 @@ final class BuilderStarterPages
             $destinations[$from] = $slug;
         }
         foreach (array_keys($fields ?? []) as $key) {
-            if ($key !== 'hide' && (!preg_match('/\A(?:title|slug|take|link)_([1-9][0-9]*)\z/', $key, $parts) || !isset($options[$parts[1]]))) {
+            if ($key !== 'hide' && (!preg_match('/\A(?:title|slug|take|link|headline|intro)_([1-9][0-9]*)\z/', $key, $parts) || !isset($options[$parts[1]]))) {
                 $errors['selection'] = 'A page is no longer in this design. Check the available options.';
             }
         }
@@ -125,12 +140,13 @@ final class BuilderStarterPages
                 }
                 [$title, $slug] = $chosen[$id];
                 try {
-                    $draft = $this->draft($page, $destinations, $existing, $hidden);
+                    $draft = $this->draft($page, $destinations, $existing, $hidden, $options[$id]['opening']);
                 } catch (BuilderPageValidationException) {
                     $errors['take_' . $id] = 'This design page cannot be added safely. Deselect it or choose a different design.';
                     continue;
                 }
                 $options[$id]['links'] = $draft['links'];
+                $options[$id]['opening'] = $draft['opening'];
                 $options[$id]['blocks'] = count($draft['schema']['sections']);
                 $drafts[] = [
                     'title' => $title, 'slug' => $slug, 'isHomepage' => 0, 'schema' => $draft['schema'],
@@ -269,9 +285,10 @@ final class BuilderStarterPages
      * @param array<mixed> $page
      * @param array<string,string> $destinations
      * @param array<mixed> $existing
-     * @return array{schema:array{sections:list<array<string,mixed>>, ...}, links:list<array<string,string>>}
+     * @param array<string,string> $edits
+     * @return array{schema:array{sections:list<array<string,mixed>>, ...}, links:list<array<string,string>>, opening:array<string,string>}
      */
-    private function draft(array $page, array $destinations, array $existing, bool $hidden): array
+    private function draft(array $page, array $destinations, array $existing, bool $hidden, array $edits): array
     {
         $source = BuilderPageHistory::schema($page['content_json']);
         if ($source['sections'] === []) {
@@ -287,7 +304,28 @@ final class BuilderStarterPages
         if ($source['version'] === 1 && isset($destinations['/contact']) && !in_array('form', array_column($blocks, 'type'), true)) {
             $destinations['#contact'] = $destinations['/contact'];
         }
-        $sections = self::routeButtons($blocks, $destinations, $existing, $links);
+
+        // Only offer existing plain-text hero fields. Do not replace an
+        // authored section, an inline formatting range or a private block.
+        $opening = [];
+        $first = $blocks[0] ?? [];
+        if (($first['type'] ?? null) === 'hero' && empty($first['draft_only'])) {
+            if (is_string($first['heading'] ?? null) && $first['heading'] !== '') {
+                $opening['headline'] = $first['heading'];
+            }
+            if (is_string($first['body'] ?? null) && mb_strlen($first['body']) <= 800 && empty($first['body_marks'])) {
+                $opening['intro'] = $first['body'];
+            }
+        }
+        if (array_diff_key($edits, $opening)) {
+            throw new BuilderPageValidationException(['selection' => 'Check this design page again.']);
+        }
+        $sections = $blocks;
+        foreach ($edits as $part => $copy) {
+            $opening[$part] = $copy;
+            $sections[0][$part === 'headline' ? 'heading' : 'body'] = $copy;
+        }
+        $sections = self::routeButtons($sections, $destinations, $existing, $links);
         /** @var mixed */
         $accent = $source['theme']['accent'] ?? null;
         $schema = [
@@ -296,7 +334,7 @@ final class BuilderStarterPages
             'sections' => $blocks === $sections ? $blocks : BuilderBlockStack::parse(json_encode($sections, JSON_THROW_ON_ERROR), [], $platform),
             'hide_from_navigation' => $hidden,
         ];
-        return compact('schema', 'links');
+        return compact('schema', 'links', 'opening');
     }
 
     /**

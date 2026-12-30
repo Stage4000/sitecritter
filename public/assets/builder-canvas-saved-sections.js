@@ -90,15 +90,18 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
             const pin = copies.get(entry);
             const block = blocks[offset + i];
             if (!pin || block.draft_only) continue;
-            for (const item of [block, ...(block.items || []), ...(block.plans || [])]) {
-                const url = item?.button?.url;
+            const buttons = [block, ...(block.items || []), ...(block.plans || [])].map(item => item?.button);
+            for (const item of [...buttons, ...(block.body_marks || [])]) {
+                const url = item?.url ?? item?.href;
                 if (!url?.startsWith('#') || local.has(url)) continue;
                 const target = pin.targets[url];
                 if (!target) {
-                    missing ||= '“' + entry.title + '” needs ' + url + '. Include its destination or edit the button after adding.';
+                    const source = item.href ? 'text link' : 'button';
+                    missing ||= '“' + entry.title + '” needs ' + url + '. Include its destination or edit the ' + source + ' after adding.';
                     continue;
                 }
-                item.button.url = target;
+                if (item.href) item.href = target;
+                else item.url = target;
                 links.add(target);
             }
         }

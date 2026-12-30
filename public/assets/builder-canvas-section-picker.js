@@ -2,7 +2,7 @@ import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.j
 
 // Match the real unsaved rendering by its editor positions. Empty blocks and
 // unpublished sections have no selectable node. No markup is read back on Apply.
-export function sectionPicker({panel, sections, picker, original, update, close, shortcuts}) {
+export function sectionPicker({panel, sections, picker, original, update, close, shortcuts, phrase}) {
     const find = selector => panel.querySelector(selector);
     const controls = find('[data-link-sections]');
     const choices = find('[data-section-results]');
@@ -165,7 +165,7 @@ export function sectionPicker({panel, sections, picker, original, update, close,
         message = 'Finding visible sections…';
         viewport.setAttribute('aria-busy', 'true');
         update();
-        timer = setTimeout(() => fail('The preview took too long. Your button is unchanged.'), 15000);
+        timer = setTimeout(() => fail('The preview took too long. Your link is unchanged.'), 15000);
         try {
             const result = await sections.render(signal, {view: 'editor', blocks: page.json});
             if (signal.aborted) return;
@@ -176,7 +176,7 @@ export function sectionPicker({panel, sections, picker, original, update, close,
             frame.srcdoc = result.html;
             viewport.replaceChildren(frame);
         } catch {
-            if (!signal.aborted) fail('Could not load the page. Your button is unchanged.');
+            if (!signal.aborted) fail('Could not load the page. Your link is unchanged.');
         }
     }
 
@@ -198,8 +198,8 @@ export function sectionPicker({panel, sections, picker, original, update, close,
         footer.querySelector('strong').textContent = url;
         if (issue || message) return {url: '', hint: issue || message};
         const block = page.blocks[selected];
-        const hint = !url ? 'Choose a visible section. This button’s block is excluded.'
-            : url === original ? 'This button already links here.'
+        const hint = !url ? 'Choose a visible section. The current block is excluded.'
+            : url === original ? 'Already linked here.'
             : block.anchor || block.kind === 'form' ? 'Uses the existing section link.'
             : 'Creates a section link that stays with the block when it moves.';
         return {url, hint};
@@ -215,6 +215,10 @@ export function sectionPicker({panel, sections, picker, original, update, close,
     retry.addEventListener('click', load);
     return {
         show, search, stop, choice,
-        apply: () => locations.has(selected) ? page.link(selected, picker, close) : 'Choose a visible section.',
+        apply() {
+            if (!locations.has(selected)) return 'Choose a visible section.';
+            if (phrase) return phrase.apply('#' + page.names[selected], close, selected);
+            return page.link(selected, picker, close);
+        },
     };
 }

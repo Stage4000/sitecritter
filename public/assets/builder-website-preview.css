@@ -204,6 +204,8 @@ dialog.website-preview[open] { display: grid; grid-template-rows: auto minmax(14
     gap: .6rem;
 }
 .wpv-pick select {
+    /* WebKit otherwise includes the widest option in the panel's scroll width. */
+    contain: paint;
     width: 0;
     min-width: 44px;
     flex: 1;
@@ -498,4 +500,80 @@ dialog.website-preview[open] { display: grid; grid-template-rows: auto minmax(14
 }
 @media (forced-colors: active) {
     .wpv-compare-bar button[aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -3px; }
+}
+
+/* Internal destinations remain usable outside a scriptless preview. */
+.website-preview [data-website-links] {
+    color: var(--view-action);
+    background: var(--view-panel);
+    border: 1px solid var(--view-rule);
+    flex: none;
+    font-size: .82rem;
+}
+.website-preview[data-picking] [data-website-links] { display: none; }
+.wpv-links {
+    color: var(--view-ink);
+    background: var(--view-panel);
+    width: min(28rem, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    border: 1px solid var(--view-rule);
+    border-radius: 1rem;
+    box-shadow: 0 1rem 4rem rgb(0 0 0 / .22);
+    overscroll-behavior: contain;
+    padding: 1rem;
+    overflow-wrap: anywhere;
+}
+.wpv-links::backdrop { background: rgb(16 13 20 / .46); }
+.wpv-links header { display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
+.wpv-links [data-links-close] { flex: none; width: 44px; padding: 0; }
+.wpv-links :is(p, small) { font-size: .85rem; line-height: 1.45; color: var(--view-muted); }
+.wpv-links input {
+    width: 100%;
+    min-height: 44px;
+    margin: .875rem 0 .5rem;
+    padding: .6rem .75rem;
+    border: 1px solid var(--view-rule);
+    border-radius: .65rem;
+    background: var(--view-tint);
+    color: inherit;
+    font: inherit;
+}
+.wpv-links ul { list-style: none; }
+.wpv-links li button {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    text-align: start;
+    width: 100%;
+    gap: .2rem;
+    padding: .65rem .75rem;
+    margin-top: .4rem;
+    border: 1px solid var(--view-rule);
+}
+.wpv-links [data-links-more] { color: var(--view-action); }
+@container website (max-width: 48em) {
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: .25rem; }
+    .wpv-foot [data-website-links] { grid-area: 1 / 1; font-size: .78rem; }
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) [data-website-note] { grid-area: 1 / 2; }
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) [data-website-width] { grid-area: 1 / 3; }
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) #website-preview-help { grid-row: 2; grid-column: 1 / -1; }
+}
+@container website (max-width: 24em) and (orientation: portrait) {
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) [data-website-note] { grid-area: 2 / 1 / 3 / -1; }
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) #website-preview-help { grid-row: 3; }
+}
+/* On short phone screens share the two status lines with the touch target.
+   Picking a block returns to the original footer without reserving a column. */
+@container website (max-width: 48em) and (max-height: 25em) and (orientation: landscape) {
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) { gap: 0 .4rem; padding-block: 2px; }
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) [data-website-links] { grid-row: 1 / 3; }
+    .website-preview:not([data-picking]) .wpv-foot:has([data-website-links]:not([hidden])) #website-preview-help { grid-column: 2 / -1; }
+}
+@container website (max-height: 13em) and (orientation: landscape) {
+    .wpv-foot [data-website-links] { width: 44px; padding: 0; }
+    .wpv-foot [data-website-links] span { display: none; }
+    .website-preview .wpv-workspace:has(.wpv-surfaces[data-side]) .wpv-foot:has([data-website-links]:not([hidden])) {
+        display: flex;
+    }
 }

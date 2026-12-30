@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderPageValidationException;
 use App\Services\BuilderStarterPages;
+use App\Services\BuilderStarterReview;
 use App\Services\CustomerSupportGrants;
 use App\Support\CsrfToken;
 use App\Support\FlashMessages;
@@ -47,17 +48,30 @@ final class BuilderStarterPagesController
 
         $base = '/services/' . $service . '/builder';
         $path = $base . '/templates/' . $template . '/add';
-        $action = null;
-        $fields = [];
+        $action = $target = null;
+        $fields = $changes = [];
+        $update = '';
         if ($request->method() === 'POST') {
             if (!CsrfToken::verifyInput($request->bodyInput('_csrf'))) {
                 return $this->unavailable(403, $base);
             }
             $action = $request->bodyInput('action');
             $fields = self::fields($request);
-            if (!in_array($action, ['review', 'edit', 'add'], true) || $fields === null) {
+            if (is_string($action) && preg_match('/\A(preview|include|update):([1-9][0-9]{0,18})\z/', $action, $parts)) {
+                $action = $parts[1];
+                $target = CustomerSupportGrants::id($parts[2]);
+                if ($target === null) return $this->unavailable(422, $base);
+            } elseif (!in_array($action, ['review', 'edit', 'add', 'revise'], true)) {
                 return $this->unavailable(422, $base);
             }
+            $edits = self::fields($request, true);
+            if ($fields === null || $edits === null) return $this->unavailable(422, $base);
+
+            // The reviewed fields stay intact for the version check. Pending
+            // edits can refresh a review, but can never ride along on Add.
+            $changes = array_diff_assoc($edits, $fields);
+            if ($action === 'edit') $fields = array_replace($fields, $changes);
+            if ($action === 'add' && $changes) $action = 'revise';
         }
 
         try {
@@ -85,12 +99,61 @@ final class BuilderStarterPagesController
             if ($action !== null && (!is_string($stamp) || !hash_equals($plan['designVersion'], $stamp))) {
                 $conflict = 'This design changed. Check the latest sample pages and your selection before reviewing again.';
             }
+            $show = null;
+            if (($target !== null || $action === 'revise') && $conflict === null) {
+                /** @var mixed */
+                $previous = $request->bodyInput('version');
+                $selected = $target !== null && !empty($plan['options'][$target]['selected']);
+                if ($errors || !is_string($previous) || !hash_equals($plan['version'], $previous)) {
+                    $conflict = 'Your selection or website changed. Check the current pages and review again.';
+                } elseif ($action === 'preview' && !$selected) {
+                    return $this->unavailable(422, $base);
+                } elseif ($action === 'preview' && !$changes) {
+                    $show = $target;
+                } else {
+                    $include = $action === 'include';
+                    $selection = new BuilderStarterReview($plan);
+                    $revised = $target === null ? array_replace($fields, $changes)
+                        : $selection->revise($fields, $changes, $target, $include);
+                    if ($revised === null) return $this->unavailable(422, $base);
+                    $plan = $planner->plan($customer, $service, $actor, $template, $revised);
+                    if (!is_string($stamp) || !hash_equals($stamp, $plan['designVersion'])) {
+                        $conflict = 'This design changed. Review the latest pages before adding drafts.';
+                    }
+                    $errors = $plan['errors'];
+                    $show = $target !== null && !empty($plan['options'][$target]['selected']) ? $target : null;
+                    $update = match ($action) {
+                        'include' => 'Page included in this review.',
+                        'revise' => 'Review your changes before adding these drafts.',
+                        default => 'Review updated.',
+                    };
+                }
+                $action = 'review';
+            }
             if ($conflict !== null) {
+                // Preserve what the owner just typed if another tab saved a
+                // change. Never transfer those edits to a different design.
+                if ($changes && is_string($stamp) && hash_equals($stamp, $plan['designVersion'])) {
+                    $plan = $planner->plan($customer, $service, $actor, $template, array_replace($fields, $changes));
+                    $errors = $plan['errors'];
+                }
                 $errors['selection'] = $conflict;
             }
             $review = $action === 'review' && $errors === [];
             $status = $conflict !== null ? 409 : ($errors === [] ? 200 : 422);
-            $html = $this->app->view()->render('customer/builder-starter-pages', compact('base', 'path', 'plan', 'review', 'errors'));
+            $selection = $document = null;
+            if ($review) {
+                $selection = new BuilderStarterReview($plan);
+                $show ??= array_values($selection->pages)[0];
+                $document = $selection->preview($this->app, $customer, $service, $show);
+                if ($target === $show && $update === '' && $request->header('X-Requested-With') === 'StarterPreview') {
+                    $data = ['page' => $show, 'version' => $plan['version'], 'html' => $document];
+                    return new Response(json_encode($data, JSON_THROW_ON_ERROR), 200,
+                        ['Content-Type' => 'application/json; charset=utf-8'] + self::HEADERS);
+                }
+            }
+            $html = $this->app->view()->render('customer/builder-starter-pages',
+                compact('base', 'path', 'plan', 'review', 'errors', 'selection', 'show', 'document', 'update'));
             return new Response($html, $status, self::HEADERS);
         } catch (DomainException) {
             return $this->unavailable(404);
@@ -100,19 +163,22 @@ final class BuilderStarterPagesController
     }
 
     /** @return array<string,string>|null */
-    private static function fields(Request $request): ?array
+    private static function fields(Request $request, bool $editing = false): ?array
     {
         $fields = [];
+        $pattern = $editing ? '/\Arevise_((?:slug|title|link|headline|intro)_[1-9][0-9]{0,18})\z/'
+            : '/\A(hide|(?:take|slug|title|link|headline|intro)_[1-9][0-9]{0,18})\z/';
         foreach (array_keys($request->all()) as $key) {
-            if (!is_string($key) || !preg_match('/\A(?:hide|(?:take|slug|title|link)_[1-9][0-9]{0,18})\z/', $key)) {
+            if (!is_string($key) || !preg_match($pattern, $key, $match)) {
                 continue;
             }
             $value = $request->bodyInput($key);
-            if (!is_string($value) || strlen($value) > 1024 || !mb_check_encoding($value, 'UTF-8')
+            $copy = str_starts_with($match[1], 'headline_') || str_starts_with($match[1], 'intro_');
+            if (!is_string($value) || strlen($value) > ($copy ? 4096 : 1024) || !mb_check_encoding($value, 'UTF-8')
                 || (($key === 'hide' || str_starts_with($key, 'take_')) && $value !== '1')) {
                 return null;
             }
-            $fields[$key] = $value;
+            $fields[$match[1]] = $copy ? str_replace(["\r\n", "\r"], "\n", $value) : $value;
         }
         return $fields;
     }
