@@ -1,4 +1,4 @@
-import {previewFrame, makeReadOnly, fitPreview} from './builder-canvas-preview.js?v=6';
+import {previewFrame, makeReadOnly, fitPreview} from './builder-canvas-preview.js?v=photos-7';
 
 // Read the same revision-pinned document as the shared design editor. A page
 // switch cancels the previous request. Moving between its blocks is local.
@@ -159,7 +159,7 @@ export function pickMenuSections({panel, signal, store, snapshot, form, sections
                 return unavailable();
             }
             doc.querySelectorAll('body > header,body > footer').forEach(element => element.remove());
-            makeReadOnly(doc);
+            makeReadOnly(doc, result.photos);
             doc.addEventListener('keydown', event => {
                 if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
                 if (event.key === 'Escape' && !event.isComposing) {

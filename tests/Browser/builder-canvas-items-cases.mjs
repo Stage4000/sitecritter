@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {registerProtectedSelectionCases} from './builder-canvas-protected-selection-cases.mjs';
 import {registerEntryTextCases} from './builder-canvas-entry-text-cases.mjs';
 import {registerItemOrderCases} from './builder-canvas-item-order-cases.mjs';
 
@@ -51,6 +52,7 @@ export function registerCanvasItemsCases({test, fixture, mount, origin, publicOr
 
     registerItemOrderCases({test, open, samples, origin, publicOrigin, base});
     registerEntryTextCases({test, open, samples, origin, publicOrigin, base});
+    registerProtectedSelectionCases({test, open, samples, origin, publicOrigin, base});
 
     test('Repeated items can be copied independently and reordered from Content through checked release', async t => {
         const blocks = samples.map(([type, key, , item]) => ({type, [key]: [item]}));

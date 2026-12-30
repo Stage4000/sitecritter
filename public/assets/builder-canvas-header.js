@@ -1,4 +1,4 @@
-import {headerMenu} from './builder-canvas-menu.js?v=3';
+import {headerMenu} from './builder-canvas-menu.js?v=photos-4';
 import {openImageLibrary} from './builder-canvas-media.js?v=7';
 
 export function headerFields({dialog, form, panel, signal, rememberUpload, find, all, choose, edit, message, active, store}) {

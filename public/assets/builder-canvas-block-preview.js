@@ -1,4 +1,4 @@
-import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
+import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photos-7';
 
 // Both page history and text replacement compare a proposed block stack with
 // the current page settings. Keep them in the same script-free preview.
@@ -28,6 +28,6 @@ export async function loadBlockFrame({render, signal, viewport, title, blocks, i
         return {issue: 'The page preview could not be verified.'};
     }
     const details = inspect?.(doc);
-    makeReadOnly(doc);
-    return {frame, doc, details, previous};
+    const photos = makeReadOnly(doc, result.photos);
+    return {frame, doc, details, previous, photos};
 }

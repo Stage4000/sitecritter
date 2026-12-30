@@ -1,9 +1,9 @@
-import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
+import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photos-7';
 
 // Use the last accepted editor response, never a serialization of the live
 // editing DOM. The sandbox has no scripts or controls. Its gaps and the
 // numbered rows outside it share source indices, including missing sections.
-export function placementPreview({panel, source, blocks, entry, signal, current, ready, fail}) {
+export function placementPreview({panel, source, blocks, entry, photos, signal, current, ready, fail}) {
     const scroll = panel.querySelector('.place-scroll');
     const paper = panel.querySelector('.place-paper');
     const frame = previewFrame('Current draft');
@@ -24,6 +24,7 @@ export function placementPreview({panel, source, blocks, entry, signal, current,
     signal.addEventListener('abort', () => {
         clearTimeout(timer);
         resize.disconnect();
+        frame.dispatchEvent(new Event('canvas-dispose'));
     }, {once: true});
 
     function mark(index, reveal) {
@@ -84,7 +85,7 @@ export function placementPreview({panel, source, blocks, entry, signal, current,
             sections.set(index, section);
             last = index;
         }
-        makeReadOnly(doc);
+        makeReadOnly(doc, photos);
         body = doc.body;
         const style = doc.createElement('style');
         style.textContent = `

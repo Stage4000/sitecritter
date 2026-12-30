@@ -2,6 +2,7 @@
     <dialog class="image-review" aria-labelledby="image-review-heading">
         <link rel="stylesheet" href="/assets/builder-canvas-framing.css?v=1">
         <link rel="stylesheet" href="/assets/builder-canvas-web-photo.css?v=1">
+        <link rel="stylesheet" href="/assets/builder-canvas-photo-reuse.css?v=1">
         <header class="image-review-head">
             <button type="button" data-images-back aria-label="Back to images">
                 <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 5-7 7 7 7"/></svg>
@@ -76,6 +77,7 @@
                 <div class="photo-adjustments" hidden>
                     <p data-images-note></p>
                     <button type="button" data-images-restore>Restore photo</button>
+                    <button type="button" data-images-reuse aria-haspopup="dialog" hidden>Replace other uses</button>
                 </div>
                 <div data-images-focus></div>
                 <button type="button" data-images-framing class="studio-button" aria-haspopup="dialog" hidden>
@@ -127,6 +129,33 @@
             <button type="button" class="studio-button" data-images-discard>Discard changes</button>
         </dialog>
         <div data-images-frame hidden></div>
+        <template data-images-reuse-dialog>
+            <dialog class="photo-reuse" aria-labelledby="reuse-title" aria-describedby="reuse-help">
+                <header>
+                    <h3 id="reuse-title">Replace other uses</h3>
+                    <button type="button" data-reuse-close aria-label="Close without replacing photos" autofocus>
+                        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 5 14 14M19 5 5 19"/></svg>
+                    </button>
+                </header>
+                <div class="reuse-body">
+                    <div class="reuse-pair">
+                        <figure><div data-reuse-before></div><figcaption>Before</figcaption></figure>
+                        <figure><div data-reuse-after></div><figcaption>After</figcaption></figure>
+                    </div>
+                    <p id="reuse-help">Selected photos start with the new file’s description. Crops reset and captions clear.</p>
+                    <div class="reuse-heading">
+                        <strong>On this page</strong>
+                        <button type="button" data-reuse-all>Select all</button>
+                    </div>
+                    <div role="group" aria-label="Photos to replace" data-reuse-list></div>
+                </div>
+                <footer>
+                    <p role="status" data-reuse-status></p>
+                    <button type="button" class="studio-button" data-reuse-cancel>Cancel</button>
+                    <button type="button" class="studio-button studio-primary" data-reuse-confirm disabled>Replace</button>
+                </footer>
+            </dialog>
+        </template>
         <template data-images-web-dialog>
             <dialog class="web-photo" aria-labelledby="web-photo-title">
                 <header>

@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photos-7';
 
 // One sandbox per source, regardless of block count. The original sections
 // are inert and the buttons reference indices in the verified block array.
@@ -89,7 +89,7 @@ export function pageBlockPreview({viewport, signal, shortcuts}) {
         viewport.replaceChildren();
     }
 
-    async function show(html, blocks, active) {
+    async function show({html, photos}, blocks, active) {
         const next = frame = previewFrame('Choose blocks to copy');
         const loaded = new Promise(resolve => {
             next.addEventListener('load', resolve, {once: true});
@@ -101,7 +101,7 @@ export function pageBlockPreview({viewport, signal, shortcuts}) {
         if (active.aborted || frame !== next) return;
         const doc = next.contentDocument;
         if (!doc?.querySelector('main') || doc.querySelector('script,form,iframe')) throw new Error('preview');
-        makeReadOnly(doc);
+        makeReadOnly(doc, photos);
         doc.addEventListener('keydown', shortcuts);
         const css = doc.createElement('style');
         css.textContent = style;

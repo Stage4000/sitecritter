@@ -169,6 +169,7 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
 
     function clearPhone() {
         clearTimeout(timer);
+        mirror?.dispatchEvent(new Event('canvas-dispose'));
         mobile = mirror = null;
         phone.replaceChildren();
         phone.setAttribute('aria-busy', 'true');

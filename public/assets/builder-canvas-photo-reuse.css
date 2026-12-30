@@ -1,0 +1,92 @@
+.image-review .photo-adjustments:has([data-images-reuse]:not([hidden])) [data-images-note] {
+    flex-basis: 100%;
+}
+.image-review .photo-adjustments [data-images-reuse] {
+    margin-inline-start: auto;
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+}
+.image-review .photo-reuse {
+    position: fixed;
+    inset: 0;
+    width: min(34rem, calc(100vw - 24px));
+    max-width: 100%;
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 0;
+    color: var(--studio-ink);
+    background: var(--studio-surface);
+    border: var(--canvas-rule);
+    border-radius: 1rem;
+    box-shadow: 0 12px 56px #0003;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    scroll-padding: .75rem;
+}
+.photo-reuse::backdrop { background: rgb(14 15 21 / 55%); }
+.photo-reuse :is(header, footer, .reuse-heading) {
+    display: flex;
+    gap: .45rem;
+    align-items: center;
+    justify-content: space-between;
+}
+.photo-reuse header { padding: 8px 10px 8px 16px; border-bottom: var(--canvas-rule); }
+.image-review .photo-reuse [data-reuse-close] { flex: 0 0 44px; height: 44px; padding: 0; }
+.photo-reuse h3 { font-size: 1.1rem; font-weight: 725; letter-spacing: -.02em; }
+.photo-reuse footer {
+    padding: 12px 16px;
+    border-top: var(--canvas-rule);
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+.photo-reuse footer p { flex: 1 1 5rem; }
+.photo-reuse .studio-button { white-space: normal; }
+.reuse-body { padding: 16px; }
+/* Keep the actions in view when there is room for the choices. In short
+   windows or at large text sizes the whole dialog scrolls together. */
+@container image-sheet (min-height: 34rem) {
+    .photo-reuse[open] {
+        display: grid;
+        grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    }
+    .reuse-body { overflow: auto; scroll-padding: 12px; }
+}
+.reuse-pair { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reuse-pair figure { margin: 0; }
+.reuse-pair figure div {
+    display: grid;
+    place-items: center;
+    height: min(28vw, 150px);
+    background: var(--studio-wash);
+    border-radius: .75rem;
+    overflow: hidden;
+    font-size: .875rem;
+}
+.reuse-pair img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.reuse-pair figcaption { margin-block: .4rem .75rem; font-size: .875rem; font-weight: 650; }
+.reuse-heading { flex-wrap: wrap; margin-block: .75rem .55rem; }
+.image-review .reuse-heading button { color: var(--studio-accent); }
+[data-reuse-list] { display: grid; gap: .45rem; }
+.photo-reuse label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: .75rem;
+    padding: .75rem;
+    min-height: 44px;
+    border-radius: .75rem;
+    border: var(--canvas-rule);
+    cursor: pointer;
+}
+.photo-reuse label:has(:checked) { border-color: var(--studio-accent); background: var(--canvas-glow); }
+.photo-reuse label:has(:disabled) { cursor: default; background: var(--studio-wash); }
+.photo-reuse label input[type=checkbox] {
+    margin: 0;
+    min-height: 0;
+    width: 1.2rem;
+    height: 1.2rem;
+    accent-color: var(--studio-accent);
+}
+.photo-reuse label strong { display: block; color: var(--studio-ink); }
+.photo-reuse label small { display: block; margin-top: .25rem; }

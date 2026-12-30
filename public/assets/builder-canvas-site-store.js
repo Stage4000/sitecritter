@@ -1,9 +1,10 @@
+import {previewPhotos} from './builder-canvas-local-photos.js?v=1';
 import {validPalette} from './builder-palette.js?v=1';
 import {validIcon} from './builder-canvas-icon.js?v=1';
 
 // Keep each site design independent of the page form and its revision.
 // A receipt from another tab, site, account or operation cannot mark this edit saved.
-export function siteStore(form, identity, part, panel) {
+export function siteStore(form, identity, part, panel, sameOriginImage) {
     const service = form.dataset.serviceId;
     const endpoint = '/services/' + service + '/builder/' + part;
     const local = new RegExp('^/uploads/service-' + service + '/[A-Za-z0-9_-]{1,160}\\.(?:png|jpe?g|webp|gif)$');
@@ -122,7 +123,7 @@ export function siteStore(form, identity, part, panel) {
                 if (response.status !== 200 || data?.identity !== identity || data.version !== snapshot.version ||
                     data.part !== part || data.page !== target.id || data.revision !== target.revision ||
                     typeof data.html !== 'string') return {issue: problem};
-                return {html: data.html};
+                return {html: data.html, photos: previewPhotos(sameOriginImage, signal)};
             }
             if (!valid(data?.snapshot)) return {issue: problem};
             if (reviewed && response.status === 409 && data.conflict === true && data.pageChanged === true) {

@@ -1,4 +1,4 @@
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photos-3';
 import {fitPreview} from './builder-canvas-preview.js?v=6';
 import {imageProposal, placementImage, renderedDescriptions} from './builder-canvas-image-placements.js?v=2';
 
@@ -142,6 +142,9 @@ export function previewPhotos({panel, signal, render, original, images, matches,
     }
     panel.append(modal);
     modal.showModal();
+    // Set the initial device width before observing the paper. Otherwise a
+    // slow render makes the first observer callback resize its own target.
+    resize();
     observer.observe(paper);
     show();
 }
