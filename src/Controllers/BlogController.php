@@ -537,9 +537,9 @@ final class BlogController
         if (!is_string($csrf) || !CsrfToken::verify($csrf)) return $reply(['ok'=>false,'message'=>'Your session needs refreshing. Keep your edits and compare a fresh copy.'],419);
         $version=$request->bodyInput('revision');
         if ($nonce==='' || !is_string($version) || !preg_match('/^[1-9][0-9]*$/D',$version)) return $reply(['ok'=>false,'message'=>'The draft version could not be verified. Open a fresh saved copy.'],409);
+        $raw = [];
         try {
             $expected=$this->number($version,1);
-            $raw=[];
             foreach (['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text'] as $field) $raw[$field]=$request->bodyInput($field)??'';
             $authorize=function()use($actor,$customer):void {
                 $fresh=$this->app->auth()->refreshUser();$roles=(array)($fresh['roles']??[]);
@@ -552,7 +552,23 @@ final class BlogController
         } catch (BlogConflict) {
             return $reply(['ok'=>false,'message'=>'This article changed in another save. Compare a fresh saved copy before saving again.'],409);
         } catch (\App\Services\BlogDraftValidation $error) {
-            return $reply(['ok'=>false,'errors'=>['draft'=>\App\Services\BlogDraftSaveNotice::forValidation($error)]],422);
+            $rejected = ['ok'=>false,'errors'=>['draft'=>\App\Services\BlogDraftSaveNotice::forValidation($error)]];
+            if ($error->getMessage() === \App\Services\BlogDraftValidation::ADDRESS) {
+                $rejected['field'] = 'slug';
+            } elseif ($error->getMessage() === \App\Services\BlogDraftValidation::INVALID_TEXT) {
+                $over = \App\Services\BlogDraftValidation::overLimit($raw);
+                $first = array_key_first($over);
+                if ($first !== null) {
+                    $rejected['field'] = $first;
+                    $rejected['errors']['draft'] = sprintf(
+                        '%s uses %d of %d bytes. Shorten this field before saving.',
+                        \App\Services\BlogDraftSaveNotice::label($first),
+                        $over[$first],
+                        \App\Services\BlogDraftValidation::BYTE_LIMITS[$first]
+                    );
+                }
+            }
+            return $reply($rejected,422);
         } catch (\DomainException) {
             return $reply(['ok'=>false,'message'=>'This draft could not be verified. Keep your edits and compare a fresh copy.'],403);
         } catch (\Throwable) {

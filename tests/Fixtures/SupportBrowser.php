@@ -27,6 +27,8 @@ if ($command === 'seed') {
 <?php
 declare(strict_types=1);
 $root=dirname(__DIR__);
+// The fixture can simulate an unavailable bootstrap without rewriting cached PHP.
+if (is_file($root.'/.startup-unavailable')) { throw new RuntimeException('private synthetic startup failure'); }
 spl_autoload_register(static function(string $class) use($root): void {
     if(str_starts_with($class,'App\\SupportDesk\\')) {
         require $root.'/src/SupportDesk/'.substr($class,16).'.php';

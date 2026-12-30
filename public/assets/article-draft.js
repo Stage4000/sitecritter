@@ -93,7 +93,26 @@
         };
         const pause = text => { paused = true; uncertain = true; recovery.hidden = false; notice(text); };
         // Blur/change can occur between pointerdown and pointerup on an action. Keep its layout stable.
-        const changed = event => { if (event.type === 'input' && !pending && !paused && dirty()) feedback.hidden = true; update(); };
+        let rejectedField = null;
+        const correction = feedback.querySelector('[data-article-correct]');
+        correction?.addEventListener('click', () => {
+            if (!rejectedField || pending || paused) return;
+            const section = rejectedField.closest('details');
+            if (section) section.open = true;
+            rejectedField.focus();
+        });
+        const clearRejection = () => {
+            if (correction) correction.hidden = true;
+            if (!rejectedField) return;
+            rejectedField.removeAttribute('aria-errormessage');
+            rejectedField.removeAttribute('aria-invalid');
+            rejectedField = null;
+        };
+        const changed = event => {
+            if (event.target === rejectedField) clearRejection();
+            if (event.type === 'input' && !pending && !paused && dirty()) feedback.hidden = true;
+            update();
+        };
         form.addEventListener('input',changed); form.addEventListener('change',changed);
         discard?.addEventListener('click', () => {
             if (!savedTrusted || !dirty() || pending || paused || uncertain) return;
@@ -103,6 +122,7 @@
             }
             if (!window.confirm('Discard unsaved edits and restore the last saved values confirmed in this tab? Nothing will be saved.')) return;
             // Do not reset the form: that would also reset a newer acknowledged revision or session token.
+            clearRejection();
             for (const field of fields) controls[field].value = saved[field];
             retained = false;
             notice('Unsaved edits discarded. Showing the last saved values confirmed in this tab. Nothing was saved.', 'info');
@@ -123,6 +143,7 @@
             const operation = {generation:++generation,controller:new AbortController(),revision:revision.value,identity:identity.value,values:values(),id};
             const body = new URLSearchParams(new FormData(form)); body.set('draft_request_id',id);
             for (const nativeNotice of form.parentElement.querySelectorAll('[data-article-native-notice]')) nativeNotice.hidden = true;
+            clearRejection();
             pending = operation; recovery.hidden = true; notice('Saving your draft. Newer typing or photo choices will remain unsaved.','info'); update();
             const timer = setTimeout(() => operation.controller.abort(),30000);
             try {
@@ -142,6 +163,20 @@
                     notice(dirty() ? 'The submitted draft was saved. Your newer edits are still unsaved.' : 'Draft saved. Preview the saved draft in a new tab. Your public site and publication plans have not changed.','success');
                 } else if (response.status === 422 && result.ok === false && typeof result.errors?.draft === 'string' && result.errors.draft.length > 0 && result.errors.draft.length < 1000) {
                     notice('The draft was not saved. ' + result.errors.draft + ' Correct your entries and choose Save draft again.','danger');
+                    // Never redirect typing or reopen a panel the author already corrected.
+                    if (fields.includes(result.field) && equal(values(), operation.values)) {
+                        rejectedField = controls[result.field];
+                        const panel = rejectedField.closest('details');
+                        if (panel) panel.open = true;
+                        rejectedField.setAttribute('aria-invalid', 'true');
+                        rejectedField.setAttribute('aria-errormessage', message.id);
+                        // Keep Save in focus until the author chooses the correction.
+                        if (correction) {
+                            const label = rejectedField.labels[0]?.textContent.trim();
+                            correction.textContent = label ? 'Go to ' + label : 'Go to field';
+                            correction.hidden = false;
+                        }
+                    }
                 } else if (response.status === 409 && result.ok === false) {
                     pause('This article changed or its version could not be verified. Keep your edits and compare the latest saved draft before saving again.');
                 } else throw new Error('Unconfirmed save');
@@ -167,4 +202,97 @@
         });
         form.dataset.inlineActive = 'true'; update(); return true;
     }
+})();
+
+// Enhance the private address panel independently of the save and recovery guards.
+(() => {
+    'use strict';
+
+    const form = document.querySelector('form[data-article-draft]');
+    if (form?.tagName !== 'FORM' || !window.MutationObserver) return;
+    const panel = form.querySelector('[data-article-address]');
+    if (!panel) return;
+
+    const slug = form.elements.namedItem('slug');
+    const path = panel.querySelector('[data-article-path]');
+    const note = panel.querySelector('#article-address-note');
+    const listing = panel.querySelector('[data-article-listing]');
+    const reserved = new Set(panel.dataset.reserved.split(' '));
+    const fields = ['slug', 'title', 'summary', 'seo_title', 'seo_description'];
+    // Match PHP trim(), ASCII strtolower() and the renderer's ?: fallbacks.
+    // The preview never assigns a value to the address field.
+    const read = name => form.elements.namedItem(name).value.replace(/^[ \n\r\t\v\0]+|[ \n\r\t\v\0]+$/g, '');
+    const fallback = (text, other) => text && text !== '0' ? text : other;
+    const fromTitle = title => title.replace(/[A-Z]/g, c => c.toLowerCase())
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, slug.maxLength).replace(/-$/, '');
+    const show = (node, text) => {
+        if (node.textContent !== text) node.textContent = text;
+        node.hidden = !text;
+    };
+    const refresh = () => {
+        const title = read('title');
+        const typed = read('slug');
+        const address = typed || fromTitle(title);
+        const invalid = address ? !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(address) || slug.value.length > slug.maxLength : !!title;
+        const blocked = reserved.has(address);
+        const route = address && !invalid ? '/blog/' + address + '/' : '';
+        let guidance = '';
+        if (invalid) {
+            guidance = typed
+                ? 'Use lowercase a–z, 0–9 and single dashes. Leave out the slashes.'
+                : 'Keep your title. Enter an address here to save your draft.';
+        } else if (blocked) {
+            guidance = 'This address is reserved. You can save the draft, but choose another address before publishing.';
+        }
+        if (invalid) slug.setAttribute('aria-invalid', 'true');
+        else slug.removeAttribute('aria-invalid');
+        panel.classList.toggle('article-address-attention', !!guidance);
+        show(path, invalid ? 'Enter a web address to save' : blocked ? 'Reserved address · ' + route : route);
+        show(note, guidance);
+
+        show(listing.querySelector('[data-listing-path]'), blocked ? '' : route);
+        show(listing.querySelector('[data-listing-title]'), fallback(read('seo_title'), title));
+        show(listing.querySelector('[data-listing-description]'), fallback(read('seo_description'), read('summary')));
+        listing.hidden = !title && !read('seo_title');
+    };
+    for (const link of document.querySelectorAll('[data-article-native-notice] a[href^="#article-correct-"]')) {
+        const field = document.getElementById(link.hash.slice(1))?.control;
+        if (!field || field.form !== form) continue;
+        link.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            const details = field.closest('details');
+            if (details) details.open = true;
+            field.focus();
+        });
+    }
+    const addressLink = () => location.hash === '#article-web-address' || location.hash === '#article-slug';
+    const revealLink = () => {
+        if (!addressLink()) return;
+        panel.open = true;
+        slug.focus();
+    };
+
+    form.addEventListener('input', event => {
+        if (event.target.getAttribute('aria-errormessage')?.startsWith('article-limit-')) {
+            event.target.removeAttribute('aria-errormessage');
+            event.target.removeAttribute('aria-invalid');
+        }
+        if (fields.includes(event.target.name)) refresh();
+    });
+    form.addEventListener('change', refresh);
+    // Inline save receipts and Discard can restore fields without an input event.
+    new MutationObserver(refresh).observe(form, {attributes: true, attributeFilter: ['data-unsaved']});
+    window.addEventListener('pageshow', event => {
+        refresh();
+        // The browser resolves the fragment after deferred scripts. Only
+        // move from that heading, never from another field or a Back visit.
+        if (event.persisted || !addressLink()) return;
+        requestAnimationFrame(() => {
+            if (document.activeElement === panel.querySelector('summary')) revealLink();
+        });
+    });
+    window.addEventListener('hashchange', revealLink);
+    refresh();
+    if (addressLink()) panel.open = true;
 })();

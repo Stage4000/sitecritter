@@ -10,7 +10,8 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-organize.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-layers.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-starters.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=4">
+    <link rel="stylesheet" href="/assets/builder-canvas-site.css?v=5">
+    <link rel="stylesheet" href="/assets/builder-inside-pages.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-styles.css?v=3">
     <?php if ($canvasHasHistory): ?>
         <link rel="stylesheet" href="/assets/builder-canvas-history.css?v=1">
@@ -24,6 +25,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-photos.css?v=selection-6">
     <link rel="stylesheet" href="/assets/builder-canvas-media.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-items.css?v=3">
+    <link rel="stylesheet" href="/assets/builder-canvas-gallery.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-style-match.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=contact-retry-focus-3">

@@ -90,6 +90,20 @@ test('Photo queue failure diagnostics retain only bounded local module metadata'
     assert.doesNotMatch(JSON.stringify(rows), /discard|private-test-image|omit-this-type|127\.0\.0\.1/);
 });
 
+test('Photo queue fixture serves complete current module bytes for successive requests', async t => {
+    const {context, origin} = await environment(t);
+    for (const name of ['media-batch-upload.js?v=4', 'media-photo-queue.js?v=4', 'builder-photo-copy.js?v=2']) {
+        const path = name.split('?')[0];
+        const expected = readFileSync(new URL('../../public/assets/' + path, import.meta.url));
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const response = await context.request.get(origin + '/assets/' + name);
+            assert.equal(response.status(), 200);
+            assert.match(response.headers()['content-type'], /^text\/javascript(?:;|$)/i);
+            assert.deepEqual(await response.body(), expected);
+        }
+    }
+});
+
 async function capture(page, key) {
     await fits(page);
     if (!process.env.PHOTO_SHOTS) return;

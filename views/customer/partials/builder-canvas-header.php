@@ -6,17 +6,24 @@
 <div data-design-content="design">
     <h3>Layout</h3>
     <div role="group" class="site-design-models" aria-label="Header layout">
-        <?php foreach (['original' => 'Original', 'studio' => 'Studio', 'journal' => 'Journal', 'island' => 'Island'] as $key => $name): ?>
-            <button type="button" data-design-layout="<?= $key ?>" aria-pressed="false">
+        <?php foreach ([
+            'original' => ['Original', 'Site name & page titles'],
+            'studio' => ['Studio', 'Inline brand & links'],
+            'journal' => ['Journal', 'Centered masthead'],
+            'island' => ['Island', 'Inset navigation bar'],
+        ] as $key => [$name, $description]): ?>
+            <button type="button" data-design-layout="<?= $key ?>" aria-pressed="false"
+                    aria-label="<?= $name ?>" aria-describedby="header-layout-<?= $key ?>">
                 <span class="header-example" aria-hidden="true">
                     <span class="header-example-nav"><i></i><i></i><i></i></span>
                     <span class="header-example-body"></span>
                 </span>
-                <span><?= $name ?></span>
+                <span class="header-example-title"><?= $name ?></span>
+                <small id="header-layout-<?= $key ?>"><?= e($description) ?></small>
             </button>
         <?php endforeach; ?>
     </div>
-    <p data-design-original>Original uses your site name and page titles. Editing a setting starts a Studio layout.</p>
+    <p data-design-original>Editing a setting starts the Studio layout. Choose Original to use the site name and page titles again.</p>
     <label class="studio-field">
         <span class="studio-label">Brand name</span>
         <input type="text" data-header-brand maxlength="80" autocomplete="off">
@@ -69,7 +76,7 @@
             <span class="studio-label">Highlight as a button</span>
             <select data-header-action></select>
         </label>
-        <p data-header-feature hidden>The button always comes last.</p>
+        <p data-header-feature hidden>The button comes last. On large menus it stays visible even when the menu is closed.</p>
         <p data-menu-help hidden>Only top-level links without submenus can be buttons.</p>
         <div class="menu-tally">
             <span data-menu-count></span>

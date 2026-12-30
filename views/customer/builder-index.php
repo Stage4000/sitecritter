@@ -8,7 +8,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     [$authUser, $available_google_fonts, $blockingPages, $builderPageQuality, $builderPageRows] = $scope('authUser', 'available_google_fonts', 'blockingPages', 'builderPageQuality', 'builderPageRows');
     [$builder_starter_pages_allowed] = $scope('builder_starter_pages_allowed');
     [$builderPageSearch, $builderPagesUrl, $builderVisiblePages, $builder_content_export_allowed, $builder_project_export_allowed] = $scope('builderPageSearch', 'builderPagesUrl', 'builderVisiblePages', 'builder_content_export_allowed', 'builder_project_export_allowed');
-    [$builderChangesOnly, $checkedPublicationHeld] = $scope('builderChangesOnly', 'checkedPublicationHeld');
+    [$builderChangesOnly, $checkedPublicationHeld, $builderReleaseChoices] = $scope('builderChangesOnly', 'checkedPublicationHeld', 'builderReleaseChoices');
     [$canEdit, $candidateSlug, $caption, $errors, $field] = $scope('canEdit', 'candidateSlug', 'caption', 'errors', 'field');
     [$fontInput, $homepageCandidate, $homepageMarkers, $homepageTarget, $homepageTargets] = $scope('fontInput', 'homepageCandidate', 'homepageMarkers', 'homepageTarget', 'homepageTargets');
     [$id, $isHomepage, $issue, $job, $key] = $scope('id', 'isHomepage', 'issue', 'job', 'key');
@@ -122,6 +122,19 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
         .builder-review h2 { font-weight: 700; }
         .builder-review p { color: var(--dash-muted); }
         .builder-review .btn { min-block-size: 44px; max-inline-size: 100%; white-space: normal; }
+        .site-builder-overview .builder-page-choice-link {
+            display: flex;
+            gap: .45rem;
+            min-height: 44px;
+            align-items: center;
+            justify-content: space-between;
+            padding: .45rem .7rem;
+            border-radius: .55rem;
+            background: var(--dash-subtle);
+            text-underline-offset: .2em;
+            font-weight: 600;
+        }
+        .builder-page-choice-link svg { flex-shrink: 0; }
         .builder-page-checks { margin-block: .4rem .7rem; border: 1px solid var(--dash-edge); border-radius: .55rem; }
         .builder-page-checks summary {
             min-block-size: 44px;
@@ -258,6 +271,30 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                 $builderPageRows[] = [$page, $errors, $warnings, $quality, $pageVersion, $matches, $outline];
             }
             ?>
+            <?php
+            $hasPageChoices = $directSiteVisit && ($builderReleaseChoices ?? null) instanceof \App\View\BuilderReleaseChoices;
+            if ($hasPageChoices):
+                $exclusions = $builderReleaseChoices->excluded;
+                $choicesUrl = '/services/' . (int) $service['id'] . '/builder/releases?choose_pages=1';
+            ?>
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 rounded-3 border px-3 py-2 mb-3" data-page-plan>
+                    <div class="small text-break">
+                        <strong class="d-block">Next release</strong>
+                        <?php if ($exclusions === null): ?>
+                            The saved page choices could not be verified.
+                        <?php else: ?>
+                            <?= count($exclusions) === 0 ? 'No pages left out.' : count($exclusions) . (count($exclusions) === 1 ? ' page left out.' : ' pages left out.') ?>
+                            <?php if ($homepageMarkers === 1 && $savedHomepage !== null && isset($exclusions[(int) $savedHomepage['id']])): ?>
+                                <strong>The saved homepage is left out.</strong>
+                                <a href="<?= e($choicesUrl) ?>#release-choice-page-<?= (int) $savedHomepage['id'] ?>">Review the homepage before publishing</a>
+                            <?php else: ?>
+                                Hiding a page from the menu does not make it private.
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    </div>
+                    <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($choicesUrl) ?>#release-page-choices">Choose pages</a>
+                </div>
+            <?php endif; ?>
             <form id="builder-page-filters" class="mb-3" method="get" action="<?= e($builderPagesUrl) ?>"
                   role="search" aria-label="Filter saved Builder pages">
             <div class="builder-filter-fields">
@@ -286,6 +323,9 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                         <label for="builder-page-feature" class="form-label small mb-1">Pages with</label>
                         <select id="builder-page-feature" class="form-select form-select-sm">
                             <option value="">All drafts</option>
+                            <?php if ($hasPageChoices && !empty($exclusions)): ?>
+                                <option value="excluded">Left out of next release (<?= count($exclusions) ?>)</option>
+                            <?php endif; ?>
                             <?php foreach (BuilderPageOutline::FILTERS as $feature => $featureLabel): ?>
                                 <?php if (isset($outlineCounts[$feature])): ?>
                                     <option value="<?= e($feature) ?>"><?= e($featureLabel) ?> (<?= $outlineCounts[$feature] ?>)</option>
@@ -348,7 +388,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                             <?php if ($outline->readable && !$outline->members && $outline->sections !== [] && $draftRevision !== null): ?>
                             data-page-cover="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview?embedded=1&amp;reviewed_revision=<?= $draftRevision ?>"
                             <?php endif; ?>
-                            data-page-features="<?= e(implode(' ', $outline->filters())) ?>"
+                            data-page-features="<?= e(implode(' ', $outline->filters())) ?><?= $hasPageChoices && isset($exclusions[(int) $page['id']]) ? ' excluded' : '' ?>"
                                 data-page-changes="<?= $pageVersion->hasUnpublishedChanges() ? '1' : '0' ?>"<?= $matches ? '' : ' hidden' ?>>
                                 <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
                                     <?php if ($outline->canPreview() && $outline->sections !== []): ?>
@@ -395,6 +435,16 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                                             </span>
                                         <?php endif; ?>
                                     </div>
+                                    <?php if ($hasPageChoices && $exclusions !== null && (isset($exclusions[(int) $page['id']]) || $outline->unlisted)): ?>
+                                        <a class="small text-break builder-page-choice-link"
+                                           href="<?= e($choicesUrl) ?>#release-choice-page-<?= (int) $page['id'] ?>">
+                                            <?= isset($exclusions[(int) $page['id']]) ? 'Left out of the next release' : 'Still in the release draft' ?>
+                                            <span class="visually-hidden"> — Review <?= e($page['title']) ?></span>
+                                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                                                <path d="M2 8h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                            </svg>
+                                        </a>
+                                    <?php endif; ?>
                                     <?php if ($pageErrorCount || $pageWarningCount): ?>
                                         <details class="builder-page-checks small text-break">
                                             <summary class="fw-semibold">Page checks<span class="visually-hidden"> for <?= e($page['title']) ?></span></summary>
@@ -512,7 +562,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
         <div class="card-body">
             <h2 class="h5 mb-2" id="link-review-heading">Link and redirect review</h2>
             <p>Check links in saved Builder drafts that are available to everyone. You can also see where a proposed redirect would lead. The review skips external links and leaves your drafts and live website as they are.</p>
-            <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder#link-review">
+            <form id="link-review-form" method="post" action="/services/<?= e((string) $service['id']) ?>/builder#link-review-results">
                 <?= csrf_input() ?>
                 <div class="mb-3">
                     <label class="form-label" for="link-review-redirects">Proposed redirects (optional)</label>
@@ -534,13 +584,16 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                     }
                 ?>
                 <section class="mt-4 pt-3 border-top" aria-labelledby="link-review-results">
-                    <h3 class="h6 mb-2" id="link-review-results">Review results</h3>
+                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-2">
+                        <h3 class="h5 fw-semibold mb-0" id="link-review-results" tabindex="-1" style="scroll-margin-top:7rem">Review results</h3>
+                        <button class="btn btn-outline-secondary" type="submit" form="link-review-form" style="min-height:44px">Check again</button>
+                    </div>
                     <p role="status" class="mb-3">
                         <?= e($reviewPages === 1 ? 'Checked 1 saved page.' : 'Checked ' . $reviewPages . ' saved pages.') ?>
                         <?php if (!$link_review['complete']): ?>
                             These results are partial. Review the items below before relying on them.
                         <?php elseif ($reviewPages > 0 && $reviewErrors === [] && $reviewIssues === []): ?>
-                            No link issues found in the pages checked.
+                            No broken links found in the pages checked.
                         <?php endif; ?>
                     </p>
 
@@ -553,6 +606,12 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                                 <?php endforeach; ?>
                             </ul>
                         </div>
+                    <?php endif; ?>
+
+                    <?php if ($directSiteVisit && $link_review['complete'] && $reviewErrors === []
+                        && in_array('customer', (array) ($authUser['roles'] ?? []), true)
+                        && !array_intersect((array) $authUser['roles'], ['admin', 'support', 'support_agent'])): ?>
+                        <?= \App\View\BuilderVisitorPathsView::render($link_review['paths'] ?? null, (int) $service['id'], $reviewPageRevisions) ?>
                     <?php endif; ?>
 
                     <?php if ($reviewRedirects !== []): ?>
@@ -570,26 +629,54 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                     <?php endif; ?>
 
                     <?php if ($reviewIssues !== []): ?>
-                        <h4 class="h6">Links to fix</h4>
+                        <h4 class="h6 fw-semibold mt-4">Links to fix (<?= count($reviewIssues) ?>)</h4>
+                        <?php if ($listingOwner): ?>
+                            <p class="small" id="link-review-help">Edit a block in a new tab, save, then check again here. You may find another use of the same address.</p>
+                        <?php endif; ?>
                         <ul class="list-group">
-                            <?php foreach ($reviewIssues as $issue):
+                            <?php foreach ($reviewIssues as $issueIndex => $issue):
                                 $isStoreAdvisory = in_array($issue['reason'] ?? null, [
                                     \App\Services\BuilderStoreLinkReview::WITHDRAWN, \App\Services\BuilderStoreLinkReview::REMOVED,
                                 ], true);
                                 $reviewIssuePage = (int) $issue['page_id'];
                                 $reviewIssueRevision = $reviewPageRevisions[$reviewIssuePage] ?? 0;
                                 $reviewIssueBlock = (int) ($issue['block'] ?? 0);
-                                $reviewIssueFragment = $isStoreAdvisory && $reviewIssueRevision > 0 && $reviewIssueBlock >= 1
-                                    && $reviewIssueBlock <= \App\Services\BuilderBlockStack::MAX_BLOCKS
-                                    ? '#design-' . $reviewIssueBlock . '-link-' . $reviewIssueRevision : '';
-                                $reviewIssueEdit = $reviewIssueFragment === '' ? 'Edit page' : 'Edit block ' . $reviewIssueBlock;
+                                $reviewFragment = ($isStoreAdvisory || $listingOwner)
+                                    ? \App\View\BuilderLinkRepair::fragment($reviewIssueRevision, $reviewIssueBlock, $issue['text_link'] ?? null)
+                                    : '';
+                                $reviewPageUrl = '/services/' . (string) $service['id'] . '/builder/pages/' . $reviewIssuePage;
+                                $reviewIssueTitle = (string) $issue['page_title'];
+                                $reviewItemId = 'review-link-' . (int) $issueIndex;
                             ?>
-                                <li class="list-group-item text-break">
-                                    <?php if ($isStoreAdvisory): ?><p class="mb-1 small text-body-secondary">Store advisory · Does not block publishing.</p><?php endif; ?>
-                                    <p class="mb-1"><strong><?= e((string) $issue['page_title']) ?></strong> <code><?= e((string) $issue['path']) ?></code></p>
-                                    <p class="mb-1"><?= e((string) $issue['label']) ?> <code><?= e((string) $issue['destination']) ?></code></p>
-                                    <p class="mb-2"><?= e((string) $issue['reason']) ?> <?= e((string) $issue['repair']) ?></p>
-                                    <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $reviewIssuePage . $reviewIssueFragment) ?>" aria-label="<?= e($reviewIssueEdit . ' ' . (string) $issue['page_title']) ?>"><?= e($reviewIssueEdit) ?></a>
+                                <li class="list-group-item py-3 text-break">
+                                    <?php if ($isStoreAdvisory): ?><p class="mb-2 small text-body-secondary">Store advisory · Does not block publishing.</p><?php endif; ?>
+                                    <div class="row g-3">
+                                        <div class="col-lg">
+                                            <p class="small mb-2">
+                                                <span class="visually-hidden">Page</span>
+                                                <bdi><?= e($reviewIssueTitle) ?></bdi> <code><?= e((string) $issue['path']) ?></code>
+                                            </p>
+                                            <p class="d-flex align-items-center flex-wrap gap-2 mb-2" id="<?= e($reviewItemId) ?>">
+                                                <span class="visually-hidden">Link text</span>
+                                                <strong class="mw-100 text-break"><bdi><?= e((string) $issue['label']) ?></bdi></strong>
+                                                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 10h15m-6-6 6 6-6 6"/></svg>
+                                                <span class="visually-hidden">Destination</span>
+                                                <code dir="ltr" class="mw-100 text-break"><?= e((string) $issue['destination']) ?></code>
+                                            </p>
+                                            <p class="small mb-0"><?= e((string) $issue['reason']) ?> <?= e((string) $issue['repair']) ?></p>
+                                        </div>
+                                        <div class="review-actions col-lg-auto d-flex flex-wrap flex-lg-column align-items-center gap-2">
+                                            <?php if ($reviewFragment !== ''): ?>
+                                                <a class="btn btn-outline-primary d-inline-flex align-items-center gap-2" style="min-height:44px"
+                                                   target="_blank" rel="noopener noreferrer" aria-describedby="<?= e($reviewItemId) ?><?= $listingOwner ? ' link-review-help' : '' ?>"
+                                                   href="<?= e($reviewPageUrl . $reviewFragment) ?>" aria-label="<?= e('Edit block ' . $reviewIssueBlock . ' ' . $reviewIssueTitle) ?>">Edit block <?= e((string) $reviewIssueBlock) ?>
+                                                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 3h6v6m0-6-7 7M6 4H3v11h11v-3"/></svg>
+                                                </a>
+                                            <?php endif; ?>
+                                            <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                                               aria-describedby="<?= e($reviewItemId) ?>" href="<?= e($reviewPageUrl) ?>" aria-label="<?= e('Edit page ' . $reviewIssueTitle) ?>">Edit page</a>
+                                        </div>
+                                    </div>
                                 </li>
                             <?php endforeach; ?>
                         </ul>
