@@ -2,6 +2,7 @@
 use App\Services\AdminCatalogDraft;
 use App\Services\CatalogService;
 use App\Services\FreeWebsiteSignup;
+use App\Services\MailboxSeatReservation;
 use App\Services\RecurringPrice;
 use App\Services\UsdAmount;
 ?>
@@ -139,7 +140,11 @@ use App\Services\UsdAmount;
                                     <strong>Catalog only</strong>
                                     <span>Register or renew in domain tools</span>
                                 <?php elseif ($serviceType === 'website_hosting' || $serviceType === 'email_service'): ?>
-                                    <?php if (isset($plan['storage_gb'])): ?><span><?= (int) $plan['storage_gb'] ?> GB storage</span><?php endif; ?>
+                                    <?php if ($serviceType === 'email_service' && $model === RecurringPrice::EMAIL): ?>
+                                        <span><?= number_format(MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox</span>
+                                    <?php elseif (isset($plan['storage_gb'])): ?>
+                                        <span><?= (int) $plan['storage_gb'] ?> GB storage</span>
+                                    <?php endif; ?>
                                     <?php if ($serviceType === 'website_hosting'): ?>
                                         <?php if (isset($plan['email_accounts'])): ?>
                                             <span><?= (int) $plan['email_accounts'] ?> email <?= (int) $plan['email_accounts'] === 1 ? 'account' : 'accounts' ?></span>
