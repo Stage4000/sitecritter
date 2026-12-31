@@ -1,3 +1,4 @@
+import {messageFiles} from './webmail-files.js?v=1';
 import {messageFind} from './webmail-find.js?v=1';
 import {draftRecipients} from './webmail-recipients.js?v=1';
 import {mailboxDrafts} from './webmail-drafts.js?v=1';
@@ -49,6 +50,8 @@ let view = 'inbox';
 const inbox = {key: '', label: 'Inbox'};
 const folderPicker = $('#folder-picker');
 const folderRows = $('#folder-rows');
+const folderFilter = $('#folder-filter');
+const folderCount = $('#folder-count');
 let folder = inbox;
 let validity = 0;
 let pages = [0];
@@ -60,6 +63,7 @@ let source;
 
 const saved = mailboxDrafts({composer, fields, recipients, request, expire: expired, edit: editSavedCopy});
 const progress = $('#mail-progress');
+const files = messageFiles($('#attachments'), request, notice);
 const actions = messageActions({
     request, cancel: cancelRead, expire: expired, applied: applyChange,
     refresh: () => loadPage(view, [0], {focus: true}),
@@ -107,8 +111,7 @@ function clearLetter() {
     }
     $('#message-info').open = false;
     $('#message-info dl').replaceChildren();
-    $('#attachments ul').replaceChildren();
-    $('#attachments').open = false;
+    files.clear();
     notice($('article .notice'));
     $('#reply').onclick = searchSender.onclick = null;
     searchSender.hidden = true;
@@ -240,6 +243,7 @@ const problems = {
     search_unavailable: 'Your mail server could not search all pages. You can still filter the current page.',
     refused: 'Your mail server does not allow that action here. Refresh to check your message.',
     quota: 'Your mailbox is full. Download this draft or free space in your email app.',
+    file_unavailable: 'This copy is unavailable. Reopen the message or check the original in your email app.',
     invalid_draft: 'Check each address and the message text. Remove line breaks or outer spaces from the subject.',
     no_drafts: 'Your mail server has no confirmed drafts folder. Download this draft to keep it.',
     draft_unconfirmed: 'Save not confirmed. Check your drafts folder before saving again. You can still download this copy.',
@@ -266,7 +270,7 @@ async function request(params, output, complete, failed) {
     mail.setAttribute('aria-busy', 'true');
     $('#open-mail').disabled = true;
     changing(writing);
-    notice(output, writing ? '' : params.uid ? 'Opening message…' : params.view === 'folders' ? 'Loading folders…'
+    notice(output, writing ? '' : params.view === 'attachment' ? 'Checking file…' : params.uid ? 'Opening message…' : params.view === 'folders' ? 'Loading folders…'
         : params.search ? 'Searching all pages…' : params.folder ? 'Checking folder…' : 'Checking inbox…');
     const limit = setTimeout(() => controller.abort(), 15000);
     try {
@@ -406,13 +410,9 @@ function showMessage(item, button) {
         showDetails(message);
         actions?.show(message, folder, validity);
         $('#shortened').hidden = !message.shortened;
-        $('#attachments').hidden = !message.attachmentCount;
-        $('#attachments summary').textContent = 'Attachments (' + message.attachmentCount + ')';
-        for (const name of message.attachments) {
-            const li = document.createElement('li');
-            li.textContent = name;
-            $('#attachments ul').append(li);
-        }
+        files.show(message.attachments, message.attachmentCount, message.files, {
+            uid: message.uid, validity, folder: folder.key,
+        });
         const note = $('#reply-note');
         note.hidden = !!message.reply && message.reply === message.from;
         note.textContent = note.hidden ? '' : message.reply
@@ -632,6 +632,8 @@ function closeFolders() {
         folderPicker.close();
     }
     folderRows.replaceChildren();
+    $('#folder-filter-tools').hidden = true;
+    folderFilter.value = folderCount.textContent = '';
     notice($('#folder-picker .notice'));
 }
 
@@ -641,7 +643,11 @@ function folderRow(item) {
     const label = document.createElement('bdi');
     label.textContent = item.label;
     button.append($('#folders svg').cloneNode(true), label);
-    if (item.key === folder.key) button.setAttribute('aria-current', 'true');
+    if (item.key === folder.key) {
+        button.setAttribute('aria-current', 'true');
+        // The visual checkmark isn't part of the mailbox name.
+        button.setAttribute('aria-label', item.label);
+    }
     button.addEventListener('click', () => {
         closeFolders();
         loadPage('inbox', [0], {focus: true, nextFolder: item, filter: initialSearch});
@@ -649,6 +655,24 @@ function folderRow(item) {
     row.append(button);
     return row;
 }
+
+// Match the whole displayed path locally. Never select a mailbox by its label.
+folderFilter.addEventListener('input', () => {
+    const term = folderFilter.value.trim().normalize().toLowerCase();
+    let matches = 0;
+    for (const row of folderRows.children) {
+        row.hidden = !row.textContent.normalize().toLowerCase().includes(term);
+        if (!row.hidden) matches++;
+    }
+    folderCount.textContent = !term ? '' : !matches ? 'No matching folders. Try another name.'
+        : matches === 1 ? '1 folder. Press Enter to open.' : matches + ' folders';
+});
+folderFilter.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing || !folderFilter.value.trim()) return;
+    event.preventDefault();
+    const matches = folderRows.querySelectorAll('li:not([hidden]) button');
+    if (matches.length === 1) matches[0].click();
+});
 
 $('#close-folders').addEventListener('click', closeFolders);
 folderPicker.addEventListener('cancel', closeFolders);
@@ -663,8 +687,9 @@ $('#folders').addEventListener('click', () => {
     request({view: 'folders'}, output, data => {
         if (!Array.isArray(data.folders)) throw Error('Missing folders');
         folderRows.append(...data.folders.map(folderRow));
+        $('#folder-filter-tools').hidden = !data.folders.length;
         if (data.partial) notice(output, 'Some folders can only be opened in your email app.');
-        else if (!data.folders.length) notice(output, 'No other top-level folders are available.');
+        else if (!data.folders.length) notice(output, 'No other folders are available.');
     });
 });
 

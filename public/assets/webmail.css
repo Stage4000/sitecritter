@@ -197,6 +197,8 @@ nav small { display: block; border-top: 1px solid var(--line); padding: 1rem .65
 #folders, #reload { padding: .2rem; min-width: 44px; min-height: 44px; flex-shrink: 0; }
 #folders { margin-inline-start: auto; color: var(--accent); background: var(--pale); }
 #folder-picker .tools { flex-wrap: wrap; margin-bottom: .65rem; }
+#folder-filter { margin-top: .3rem; min-height: 44px; }
+#folder-count:not(:empty) { margin-top: .4rem; }
 #folder-rows { list-style: none; padding: 0; margin-block: .7rem 0; }
 #folder-rows button { width: 100%; padding: .7rem; min-height: 44px; text-align: start; justify-content: start; }
 #folder-rows bdi { overflow-wrap: anywhere; }
@@ -392,6 +394,27 @@ summary { cursor: pointer; font-weight: 600; }
     #message-info dd { margin-bottom: .5rem; }
 }
 details li { font-size: .9rem; margin: .4rem 0; }
+#attachments ul { padding: 0; list-style: none; }
+#attachments li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    padding-block: .5rem;
+    border-top: 1px solid var(--line);
+}
+#attachments bdi { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+#attachments bdi small { display: block; font-size: .8rem; margin-top: .15rem; }
+#attachments button { color: var(--accent); background: var(--pale); }
+#attachments button:hover { text-decoration: underline; }
+#attachments button[aria-disabled] { cursor: wait; }
+@container mail (max-width: 20em) {
+    #attachments { padding: .6rem .4rem; }
+    #attachments button { width: 100%; font-size: .85rem; padding-inline: .18rem; }
+}
+#attachments p { margin-block: .5rem 0; }
+#file-status { flex-basis: 100%; padding: 0; }
+#file-status:empty { margin: 0; }
 dialog {
     width: min(38rem, calc(100% - 16px));
     /* Browser dialog margins also grow with text zoom. Use that space for

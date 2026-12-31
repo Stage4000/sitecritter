@@ -49,6 +49,10 @@ try {
             (14, 4, 'City Coffee', 'draft', 1, '{}');
         INSERT INTO domains VALUES (1,10,'fern-field.example.test',1,1), (2,9,'westpier.example.test',1,1),
             (3,8,'needleclub.example.test',1,1), (4,9,'not-yours.example.test',2,1);
+        ALTER TABLE domains ADD COLUMN registrar_provider TEXT;
+        ALTER TABLE domains ADD COLUMN registrar_status TEXT DEFAULT 'external';
+        ALTER TABLE domains ADD COLUMN expires_at TEXT;
+        ALTER TABLE domains ADD COLUMN registrar_last_error TEXT;
         SQL);
     $draft = static function (string $key): array {
         $content = App\Services\BuilderPageDesigns::page($key)['content'];
