@@ -1,5 +1,6 @@
 <?php
 use App\Services\AdminCatalogDraft;
+use App\Services\MailboxSeatReservation;
 
 if (($template ?? null) === 'admin/products' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$plans, $canEditProducts, $catalogDraft, $catalogUnavailable] = $scope('plans', 'canEditProducts', 'catalogDraft', 'catalogUnavailable');
@@ -142,8 +143,12 @@ $missingEdit = ($catalogDraft['kind'] ?? '') === 'edit_product'
                             </div>
                             <?php if ($type !== 'domain_service'): ?>
                                 <div>
-                                    <label class="form-label" for="<?= e($prefix) ?>-storage">Storage (GB)</label>
-                                    <input class="form-control" id="<?= e($prefix) ?>-storage" type="<?= AdminCatalogDraft::numberType($storageValue) ?>" inputmode="numeric" min="1" name="storage_gb" value="<?= e($storageValue) ?>" required>
+                                    <label class="form-label" for="<?= e($prefix) ?>-storage"><?= $type === 'email_service' ? 'Catalog reference (GB)' : 'Storage (GB)' ?></label>
+                                    <input class="form-control" id="<?= e($prefix) ?>-storage" type="<?= AdminCatalogDraft::numberType($storageValue) ?>" inputmode="numeric" min="1" name="storage_gb" value="<?= e($storageValue) ?>" required
+                                           <?php if ($type === 'email_service'): ?>aria-describedby="<?= e($prefix) ?>-storage-help"<?php endif; ?>>
+                                    <?php if ($type === 'email_service'): ?>
+                                        <p class="staff-plan-help" id="<?= e($prefix) ?>-storage-help">Saved for reference only. Storage is fixed at <?= number_format(MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox.</p>
+                                    <?php endif; ?>
                                 </div>
                                 <div>
                                     <label class="form-label" for="<?= e($prefix) ?>-inboxes"><?= e($productType['mailLabel']) ?></label>
