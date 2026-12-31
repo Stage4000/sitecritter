@@ -121,6 +121,13 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
             clear.onclick = () => reset(false);
             fill.onclick = () => reset(true);
             announce(hint);
+            // Firefox can activate only the frame on the first click from the
+            // dialog toolbar. Enter the field without cancelling native selection.
+            area.addEventListener('pointerdown', event => {
+                if (event.button !== 0 || !fields.includes(event.target) || doc.activeElement === event.target) return;
+                frame.focus();
+                event.target.focus({preventScroll: true});
+            });
             area.addEventListener('input', () => announce(hint));
             doc.addEventListener('keydown', escape);
 
@@ -238,7 +245,10 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                         retry.hidden = true;
                         retry.removeAttribute('aria-disabled');
                         loading = false;
-                        if (restoreFocus) first.focus();
+                        if (restoreFocus) {
+                        frame.focus();
+                        first.focus();
+                    }
                     } catch { failed(); }
                 }, {once: true});
                 paper.append(frame);

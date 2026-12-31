@@ -2591,7 +2591,7 @@ HTML;
         body { margin: 0; font-family: Arial, sans-serif; background: var(--bg); color: var(--ink); }
         .preview-banner { background: #111827; color: #fff; text-align: center; padding: 0.5rem 1rem; font-size: 0.9rem; }
         header { background: #fff; border-bottom: 1px solid #e2e8f0; }
-        .shell { max-width: 1080px; margin: 0 auto; padding: 0 min(1.25rem, 4vw); overflow-wrap: anywhere; }
+        .shell { max-width: 1080px; margin: 0 auto; padding: 0 1.25rem; overflow-wrap: anywhere; }
         nav { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; gap: 1rem; flex-wrap: wrap; }
         nav .brand { font-weight: 700; text-decoration: none; color: var(--ink); }
         nav .links { display: flex; gap: 1rem; flex-wrap: wrap; }
@@ -2617,6 +2617,7 @@ HTML;
         .contact-form button:disabled { opacity: 0.72; cursor: default; }
         #contact .contact-form .message-limit { display:inline-block; max-width:100%; font-size:.85em; line-height:1.45; font-weight:400; margin-inline-start:.35em; }
         @media (max-width: 30rem) {
+            #contact:not([data-builder-block]) > .shell { padding-inline: min(1.25rem, 5vw); }
             .contact-form { padding-inline: min(1rem, 4vw); }
             .contact-form :is(input, textarea, button) { padding-inline: min(.95rem, 3.5vw); }
         }

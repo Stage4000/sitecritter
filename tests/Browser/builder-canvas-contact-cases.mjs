@@ -579,7 +579,11 @@ export function registerCanvasContactCases({test, fixture, mount, origin, public
                 assert.ok(await trial.locator('iframe').first().evaluate(frame => frame.clientWidth < 400));
             }
             const text = 'Private trial text <img src=x> & more';
-            await exercise.locator('[name=message]').fill(text);
+            const message = exercise.locator('[name=message]');
+            await message.click();
+            assert.ok(await message.evaluate(el => el === el.ownerDocument.activeElement));
+            await message.fill(text);
+            assert.equal(await message.inputValue(), text);
             await exercise.locator('button').press('Enter');
             await exercise.locator('input[type=radio]:focus:invalid').waitFor();
             await page.keyboard.press('Space');
