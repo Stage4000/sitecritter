@@ -34,6 +34,18 @@ export function registerStoreDestinationCases({test, setup, origin, publicOrigin
             answer(handler) { respond = handler; }};
     }
 
+    async function checkRecovery(store, expected) {
+        const title = store.locator('[data-store-title]');
+        assert.match(await title.innerText(), expected);
+        assert.ok(await title.evaluate(el => {
+            const body = el.closest('.visual-link-body').getBoundingClientRect();
+            const message = el.getBoundingClientRect();
+            const retry = el.closest('[data-store-message]').querySelector('button').getBoundingClientRect();
+            return message.top >= body.top - 1 && message.bottom <= body.bottom + 1 &&
+                retry.top >= body.top - 1 && retry.bottom <= body.bottom + 1 && retry.height >= 44;
+        }), 'the message and recovery button are inside the dialog scrollport');
+    }
+
     test('Button destinations link to published Store products, list and catalog through save and checked release', async t => {
         const {page, editor, panel, store, apply, open, ready, browse, search, select, stack, writes, reads, data, url, photo, image} =
             await workspace(t, 1440);
@@ -142,11 +154,13 @@ export function registerStoreDestinationCases({test, setup, origin, publicOrigin
         await complete();
         assert.equal(await store.locator('img').count(), 0);
         assert.match(await store.innerText(), /No published catalog/);
+        await checkRecovery(store, /No published catalog/);
         assert.ok(await apply.isDisabled());
         answer(() => ({status: 503}));
         await press('Refresh');
         await complete();
         assert.match(await store.innerText(), /Store unavailable/);
+        await checkRecovery(store, /Store unavailable/);
         answer(() => ({json: data.first}));
         await press('Try again');
         await complete();
