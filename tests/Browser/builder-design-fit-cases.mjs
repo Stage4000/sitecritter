@@ -3,6 +3,31 @@ import assert from 'node:assert/strict';
 export function registerDesignFit({test, open, origin, base, editAndPublish}) {
     const layoutIds = blocks => blocks.evaluateAll(nodes => nodes.map(el => el.dataset.layout));
 
+    test('Builder design search respects artwork, shortlist and section choices for everyday business names', async t => {
+        const {gallery, search, shown, pick, unchanged, requests} = await open(t, 390);
+        await gallery.getByRole('button', {name: 'Photography'}).press('Enter');
+        await search.fill('MECHANIC');
+        assert.deepEqual(await shown(), []);
+        await gallery.getByRole('button', {name: 'All designs', exact: true}).press('Enter');
+        assert.deepEqual(await shown(), ['workshop']);
+        await search.fill('hotel rates');
+        assert.deepEqual(await shown(), ['rooms']);
+        await search.fill('writer chapter');
+        assert.deepEqual(await shown(), ['office-hours']);
+        await pick('office-hours').press('Space');
+        await gallery.locator('[data-show="picks"]').press('Enter');
+        await search.fill('Éditor pricing');
+        assert.deepEqual(await shown(), []);
+        const fit = gallery.locator('.design-fit');
+        assert.equal(await fit.getByLabel('Start with').inputValue(), 'office-hours');
+        assert.ok(await fit.getByLabel('Pricing from').isVisible());
+        await search.fill('mechanic');
+        assert.deepEqual(await shown(), []);
+        assert.ok(await fit.isHidden());
+        assert.equal(requests.filter(r => r.path.endsWith('/create')).length, 0);
+        await unchanged();
+    });
+
     for (const width of [320, 768, 1200]) {
         test('Builder design mix keeps the search and shortlist through a keyboard preview at ' + width, async t => {
             const {page, gallery, search, shown, pick, requests, unchanged} = await open(t, width);

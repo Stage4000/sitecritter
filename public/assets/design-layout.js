@@ -39,7 +39,7 @@ function control(name, icon, action) {
 
 // History contains only catalog IDs. Previewing a section or an entire
 // design creates a candidate outside history until the owner accepts it.
-export function openLayout({template, opener, link, url, key, titles, industries, choices, accents, limit}) {
+export function openLayout({template, opener, link, url, key, titles, industries, searchTerms, choices, accents, limit}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const sample = !link;
@@ -404,8 +404,8 @@ export function openLayout({template, opener, link, url, key, titles, industries
             const id = item.dataset.designOption || item.dataset.sectionOption;
             const source = browsing.designs ? id : id.split('.')[0];
             const text = browsing.designs ? original(source).map(section => labels[role(section)])
-                : [choices[id].heading, labels[role(id)], sectionTerms[role(id)]];
-            const terms = fold([titles[source], industries[source], ...text].join(' '));
+                : [choices[id].heading, role(id), labels[role(id)], sectionTerms[role(id)]];
+            const terms = fold([titles[source], industries[source], searchTerms[source], ...text].join(' '));
             item.hidden = !words.every(word => terms.includes(word));
             if (!item.hidden) count++;
             else if (id === browsing.choice) browsing.filteredOut = true;
