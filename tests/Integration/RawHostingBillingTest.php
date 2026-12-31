@@ -63,18 +63,21 @@ try {
         'billing' => ['raw_hosting_pilot_plan_id' => 2, 'raw_hosting_pilot_sales_enabled' => true, 'initial_invoice_waivers_enabled' => true]];
     $app = new Application($config, $adapter);
     $pdo = $app->db()->pdo();
-    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
-        $sql = file_get_contents($migration);
-        test_assert_true(is_string($sql));
-        $pdo->exec($sql);
-    }
-    $pdo->exec("INSERT INTO customers(id,name,billing_email,status,created_at,updated_at)
-        VALUES(1,'Selected','one@example.invalid','active',NOW(),NOW()),(2,'Unselected','two@example.invalid','active',NOW(),NOW());
-        INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
-        INSERT INTO plans(id,product_id,name,price_monthly,currency,builder_enabled,free_website_signup,created_at,updated_at)
-        VALUES(1,1,'Ordinary plan',90,'USD',1,0,NOW(),NOW()),(2,1,'Raw hosting fixture',12.50,'USD',0,0,NOW(),NOW());
-        UPDATE plans SET raw_hosting_pilot=1 WHERE id=2;
-        INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    $seed = static function (PDO $pdo): void {
+        foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+            $sql = file_get_contents($migration);
+            test_assert_true(is_string($sql));
+            $pdo->exec($sql);
+        }
+        $pdo->exec("INSERT INTO customers(id,name,billing_email,status,created_at,updated_at)
+            VALUES(1,'Selected','one@example.invalid','active',NOW(),NOW()),(2,'Unselected','two@example.invalid','active',NOW(),NOW());
+            INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
+            INSERT INTO plans(id,product_id,name,price_monthly,currency,builder_enabled,free_website_signup,created_at,updated_at)
+            VALUES(1,1,'Ordinary plan',90,'USD',1,0,NOW(),NOW()),(2,1,'Raw hosting fixture',12.50,'USD',0,0,NOW(),NOW());
+            UPDATE plans SET raw_hosting_pilot=1 WHERE id=2;
+            INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    };
+    $seed($pdo);
     $ids = static fn (Application $candidate, ?int $customerId): array => array_map('intval', array_column($candidate->catalog()->listPlans($customerId), 'id'));
     test_assert_same([1], $ids($app, null));
     test_assert_same([1], $ids($app, 2));
@@ -1057,4 +1060,17 @@ try {
     echo "PASS an old raw-hosting approval cannot undo another connection's later revoke.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
+}
+
+// Use a separate empty database and worker queue for the ordinary paid path.
+$builderDatabase = 'sitecritter_raw_order_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `' . $builderDatabase . '`');
+try {
+    $config['db']['dsn'] = $dsn . ';dbname=' . $builderDatabase;
+    $config['billing'] = [];
+    $exercise = require __DIR__ . '/fixtures/builder-workspace-order.php';
+    $sessions = [];
+    $exercise($config, $seed, $transport);
+} finally {
+    $server->exec('DROP DATABASE `' . $builderDatabase . '`');
 }

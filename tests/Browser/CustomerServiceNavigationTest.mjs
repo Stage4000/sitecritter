@@ -1392,6 +1392,36 @@ test('scheduled paid hosting and current billing coverage keep their own invoice
     assert.equal(await coverage.count(),0);
 });
 
+test('prepaid Builder setup explains the clock and offers recovery without a duplicate payment', async t => {
+    const {page} = await environment(t, {width:320, theme:'dark', javascript:false});
+    const path = origin + '/services/10?prepaid_fixture=';
+    const note = page.getByRole('region', {name:'Paid · Your first month hasn’t started', exact:true});
+    for (const state of ['builder', 'builder-failed']) {
+        await page.goto(path + state);
+        assert.match(await note.innerText(), /when you can edit your website in Builder\. You can publish later/);
+        assert.doesNotMatch(await note.innerText(), /confirms public access/);
+        assert.equal(await note.locator('form, button').count(), 0);
+        const invoice = note.getByRole('link', {name:'View paid invoice #130', exact:true});
+        assert.equal(await invoice.getAttribute('href'), '/billing/invoices/130');
+        await invoice.focus();
+        assert.equal(await invoice.evaluate(el => el === document.activeElement), true);
+        assert.ok((await invoice.boundingBox()).height >= 44);
+        if (state === 'builder-failed') {
+            assert.match(await note.innerText(), /Ask support to check this invoice/);
+            await page.locator('#website-setup-note summary').press('Enter');
+            const message = page.locator('#website-setup-message');
+            assert.ok(await message.isVisible());
+            assert.match(await message.inputValue(), /website service #10/);
+        } else {
+            assert.doesNotMatch(await note.innerText(), /Setup stopped/);
+        }
+        await fits(page);
+    }
+    await page.goto(path + 'builder-support');
+    assert.equal(await note.count(), 0);
+    assert.equal(await page.locator('a[href="/billing/invoices/130"]').count(), 0);
+});
+
 test('upfront paid raw hosting does not ask customers to pay again before coverage begins at 320px',async t=>{
     const {page}=await environment(t,{width:320,javascript:false});
     const url=origin+'/services/10';

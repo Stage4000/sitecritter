@@ -466,11 +466,17 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                     </details>
                                 <?php endif; ?>
                             <?php endif; ?>
-                            <?php if ($isRawPilot): ?>
+                            <?php if ($isRawPilot || (!$freeWebsiteSignup && $plan['service_type'] === 'website_hosting' && !empty($plan['builder_enabled']))): ?>
                                 <div class="site-catalog-order-impact" id="<?= e($planFragment . '-order-help') ?>">
-                                    <p class="mb-2">Creating the invoice does not charge you or make your site public. Verified payment queues setup.</p>
+                                    <p class="mb-2"><?= $isRawPilot
+                                        ? 'Creating the invoice does not charge you or make your site public. Verified payment queues setup.'
+                                        : 'Create order generates an invoice for this plan. No payment is taken now. Website setup starts after payment is confirmed.' ?></p>
                                     <ul class="pt-2 mb-0" role="list">
-                                        <li><strong>First month.</strong> Pay <?= e($displayPrice) ?> up front. Your full month starts when we verify your site is usable. If that date is missing next month, we use its last day.</li>
+                                        <li><strong>First month.</strong> Pay <?= e($displayPrice) ?> up front. <?= $isRawPilot
+                                            ? 'Your full month starts when we verify your site is usable.'
+                                            : 'Your full month starts when Builder is ready to edit. You decide when to publish.' ?> <?= $isRawPilot
+                                            ? 'If that date is missing next month, we use its last day.'
+                                            : 'If the start date doesn’t exist next month, we use its last day.' ?></li>
                                         <li><strong>Partial month.</strong> We prorate any gap to the first using the actual month length in UTC and round once to cents. Under $0.50 is free and never carries over. At $0.50 or more, you pay the exact prorated amount.</li>
                                         <li class="mb-0"><strong>Then <?= e($displayPrice) ?></strong> is due on the first of each month.</li>
                                     </ul>

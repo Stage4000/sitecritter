@@ -8,7 +8,7 @@ use DateTimeZone;
 use PDO;
 use RuntimeException;
 
-/** Immutable raw hosting quotes and settlement periods. No payment provider calls. */
+/** Immutable hosting quotes for the private pilot and new paid Builder workspaces. */
 final class RawHostingRecurringBilling
 {
     /**
@@ -131,6 +131,8 @@ final class RawHostingRecurringBilling
     /** @param array<mixed> $sub */
     private static function requirePreviousCoverage(PDO $pdo, array $sub, DateTimeImmutable $end): void
     {
+        $builder = BuilderWorkspaceOrder::isContract($sub);
+        if ($builder) BuilderWorkspaceOrder::assertPrice($sub);
         $prior = $pdo->prepare("SELECT c.starts_at_utc,c.ends_at_utc,c.period_kind,c.amount_cents,c.currency,i.total_amount
             FROM raw_hosting_invoice_coverage c
             JOIN invoices i ON i.id=c.invoice_id
@@ -146,10 +148,13 @@ final class RawHostingRecurringBilling
               AND o.total_amount=i.total_amount AND oi.quantity=1
               AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount
               AND p.gateway='stripe' AND p.paid_at IS NOT NULL AND p.amount=i.total_amount
-              AND (SELECT COUNT(*) FROM service_events ev WHERE ev.service_id=oi.service_id AND ev.event_type='raw_hosting_prepaid')=1
+              AND (SELECT COUNT(*) FROM service_events ev WHERE ev.service_id=oi.service_id AND ev.event_type=?)=1
+              AND (SELECT COUNT(*) FROM service_events ev WHERE ev.service_id=oi.service_id
+                AND ev.event_type IN ('raw_hosting_prepaid','builder_hosting_prepaid'))=1
               AND (SELECT COUNT(*) FROM order_items item_count WHERE item_count.order_id=o.id)=1
               AND (SELECT COUNT(*) FROM payments receipts WHERE receipts.invoice_id=i.id)=1");
-        $prior->execute([$sub['service_id'], $sub['id'], $sub['last_invoice_id'], $sub['customer_id']]);
+        $prior->execute([$sub['service_id'], $sub['id'], $sub['last_invoice_id'], $sub['customer_id'],
+            $builder ? BuilderWorkspaceOrder::PREPAID : 'raw_hosting_prepaid']);
         $row = $prior->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || $row['currency'] !== 'USD' || $sub['currency'] !== 'USD'
             || (int) $row['amount_cents'] !== UsdAmount::minorUnits($row['total_amount'], $row['currency'])) {
