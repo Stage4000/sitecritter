@@ -197,6 +197,8 @@ nav small { display: block; border-top: 1px solid var(--line); padding: 1rem .65
 #folders, #reload { padding: .2rem; min-width: 44px; min-height: 44px; flex-shrink: 0; }
 #folders { margin-inline-start: auto; color: var(--accent); background: var(--pale); }
 #folder-picker .tools { flex-wrap: wrap; margin-bottom: .65rem; }
+#folder-filter { margin-top: .3rem; min-height: 44px; }
+#folder-count:not(:empty) { margin-top: .4rem; }
 #folder-rows { list-style: none; padding: 0; margin-block: .7rem 0; }
 #folder-rows button { width: 100%; padding: .7rem; min-height: 44px; text-align: start; justify-content: start; }
 #folder-rows bdi { overflow-wrap: anywhere; }

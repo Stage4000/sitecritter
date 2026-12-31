@@ -30,10 +30,14 @@ def headers(number):
 
 class SyntheticInbox:
     def list(self, root, scope):
-        assert root == '""' and scope == '"%"'
+        assert root == '""' and scope == '"*"'
         if has_drafts:
             return "OK", [b'(\\Drafts) "/" "Brouillons"', b'() "/" "Other"']
-        return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\Archive) "/" "Studio Archive"',
+        children = []
+        if owned:
+            children = [b'() "/" "Studio/Invoices"', b'(\\Noselect) "/" "Studio"',
+                        b'(\\Noselect) "/" "Clients"', b'() "/" "Clients/Invoices"']
+        return "OK", [*children, b'(\\HasNoChildren) "/" "INBOX"', b'(\\Archive) "/" "Studio Archive"',
                       b'(\\Noselect) "/" "Private container"', b'() "/" "Parent/Hidden child"',
                       b'(\\NonExistent) "/" Gone', b'() "/" "&ZeVnLIqe-"', b'() "/" "Wood &- Stone"',
                       b'() "/" "x <img>"', b'() "/" "Bad\\name"', b'() "/" "Bad\r\nname"']
@@ -56,7 +60,7 @@ class SyntheticInbox:
         if box is account.get("drafts"):
             assert folder == '"Brouillons"' and readonly
             return "OK", [str(len(box)).encode()]
-        assert folder == ('"Studio Archive"' if request.get("folder") else "INBOX") and readonly == (not writing)
+        assert folder == selected and readonly == (not writing)
         return "OK", [b"28"]
 
     def response(self, key):
@@ -86,8 +90,7 @@ class SyntheticInbox:
                 else:
                     flags.remove(flag)
             if action == "MOVE":
-                assert query in ('"Studio Archive"', "INBOX")
-                target = account["inbox" if query == "INBOX" else "archive"]
+                target = account[boxes[query]]
                 new_key = str(1 + max([int(k) for k in target] + [100]))
                 target[new_key] = box.pop(key)
                 self.receipt = f"1903 {key} {new_key}".encode()
@@ -236,7 +239,16 @@ for folder in ("inbox", "archive"):
         for n in range(1, 29):
             flags = ["\\seen", "\\flagged"] if n == 27 else [] if n in (26, 28) else ["\\seen"]
             account[folder][str(n)] = {"flags": flags, "archive": folder == "archive", "original": n}
-box = account["archive" if request.get("folder") else "inbox"]
+boxes = {"INBOX": "inbox", '"Studio Archive"': "archive"}
+if owned:
+    for path in ("Studio/Invoices", "Clients/Invoices"):
+        boxes[f'"{path}"'] = path
+        account.setdefault(path, {})
+selected = "INBOX"
+if request.get("folder"):
+    selected = next((wire for wire in boxes if hashlib.sha256(wire.strip('"').encode()).hexdigest()
+                     == request["folder"]), None)
+box = account.get(boxes.get(selected), {})
 if saving or request.get("folder") == hashlib.sha256(b"Brouillons").hexdigest():
     box = account.setdefault("drafts", {})
 operation = "save_draft" if saving else "organize" if writing else "read_inbox"
