@@ -203,10 +203,32 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
                     .evaluateAll(items => items.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className || el.tagName));
                 assert.deepEqual(overflow, [], 'Resize controls fit at ' + zoom * 100 + '%');
             }
+            // The encoded dimensions are available before the optional thumbnail.
+            // Keep that decode pending explicitly so this case exercises the real
+            // preparation boundary, not a coincidental fast image decode.
+            await page.evaluate(() => {
+                const decode = window.createImageBitmap;
+                window.createImageBitmap = async function (source, ...args) {
+                    if (source instanceof File && source.name === 'Workshop-web.jpg') {
+                        await new Promise(resolve => { window.releaseCopyThumbnail = resolve; });
+                    }
+                    return decode.call(this, source, ...args);
+                };
+            });
             await action.press('Enter');
             const name = 'Workshop-web.jpg';
             const row = rows.last();
             await row.locator('.queue-meta').filter({hasText: pixels}).waitFor();
+            await page.waitForFunction(() => typeof window.releaseCopyThumbnail === 'function');
+            assert.match(await dialog.locator('.queue-notice').innerText(), /Preparing copy/);
+            assert.ok(await row.locator('.queue-camera').isVisible());
+            assert.ok(await row.locator('input').isDisabled());
+            assert.equal(sent.length, 0);
+            assert.deepEqual(await control({op: 'state'}), before);
+            await page.evaluate(() => window.releaseCopyThumbnail());
+            // The prepare button is already hidden while preparing. The live
+            // completion announcement identifies the actual completed state.
+            await dialog.locator('.queue-notice').filter({hasText: 'Review the copies and descriptions before uploading.'}).waitFor();
             await action.waitFor({state: 'hidden'});
             assert.equal(await row.locator('.queue-name').innerText(), name);
             assert.ok(await row.locator('.queue-camera').isHidden());
