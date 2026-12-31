@@ -513,6 +513,11 @@ test('Certificate number lookup reaches an exact incomplete record with native k
     await field.press('Enter');
     await page.waitForURL('https://staff.example.test/admin/certificates/expiring?certificate=%2355#certificate-results');
     const results = page.getByRole('region',{name:'Certificates to review'});
+    // A completed navigation and visible region do not mean the browser has
+    // finished native fragment focusing. Wait for that exact focus target;
+    // the assertion still fails if keyboard focus never reaches the results.
+    await page.waitForLoadState('load');
+    await results.and(page.locator(':focus')).waitFor({state:'attached', timeout:2000});
     assert.ok(await results.evaluate(el=>el===document.activeElement));
     assert.equal(await results.locator('article').count(),1);
     assert.match(await results.innerText(),/Certificate #55/);
