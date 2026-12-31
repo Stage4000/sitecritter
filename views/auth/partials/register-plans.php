@@ -6,8 +6,7 @@ if (!$offers): ?>
         : 'Website plans are unavailable right now.' ?> You can still create an account.</p>
 <?php else:
     $multiple = count($offers) > 1;
-    $types = array_column($offers, 'builder');
-    $mixed = count(array_unique($types)) > 1;
+    $priorities = \App\Services\PublicPlanComparison::priorities($offers);
     $rates = array_column($offers, 'price', 'cents');
     ksort($rates, SORT_NUMERIC);
     $title = $multiple ? 'Find a website plan' : 'View website plan';
@@ -25,18 +24,13 @@ if (!$offers): ?>
             <path class="guide-color" d="m41 46 24 10-9 3 6 9-6 4-6-10-6 7z"/>
             <path d="M86 5v10m-5-5h10"/>
         </symbol>
-        <symbol id="guide-files" viewBox="0 0 96 76" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
-            <path class="guide-tint" d="M9 56V15q0-5 5-5h20l7 7h31q5 0 5 5v34z"/>
-            <rect class="guide-paper" x="13" y="24" width="70" height="38" rx="5"/>
-            <path d="m31 37-7 6 7 6m18-12 7 6-7 6m-7-15-5 18"/>
-            <circle class="guide-color" cx="75" cy="56" r="15"/>
-            <path class="guide-inverse" d="M75 64V49m-7 7 7-7 7 7"/>
-            <path d="M86 7v10m-5-5h10"/>
+        <symbol id="guide-storage" viewBox="0 0 152 112" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+            <?php require dirname(__DIR__, 2) . '/public/partials/plan-storage-art.php'; ?>
         </symbol>
     </svg>
     <details>
         <summary class="guide-trigger">
-            <svg aria-hidden="true" viewBox="0 0 96 76"><use href="#<?= in_array(true, $types, true) ? 'guide-builder' : 'guide-files' ?>"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 96 76"><use href="#guide-builder"/></svg>
             <span class="guide-label">
                 <strong><?= $title ?></strong>
                 <span class="guide-price"><?= count($rates) > 1 ? 'From ' : '' ?><?= format_money(reset($rates)) ?> USD / month</span>
@@ -52,16 +46,11 @@ if (!$offers): ?>
             </div>
             <p id="guide-description">Pick a plan to review after signup, or decide later.</p>
             <p data-guide-native>Each plan opens in a new tab. Your entries stay here.</p>
-            <?php if ($mixed || count($rates) > 1): ?>
+            <?php if ($priorities || count($rates) > 1): ?>
                 <div class="guide-filters" hidden>
-                    <?php if ($mixed): ?>
+                    <?php if ($priorities): ?>
                         <fieldset>
-                            <legend>Website type</legend>
-                            <div>
-                                <label><input type="radio" name="guide-type" value="all" checked>All plans</label>
-                                <label><input type="radio" name="guide-type" value="1">Use Builder</label>
-                                <label><input type="radio" name="guide-type" value="0">Bring a site</label>
-                            </div>
+                            <?php require dirname(__DIR__, 2) . '/public/partials/plan-priorities.php'; ?>
                         </fieldset>
                     <?php endif; ?>
                     <?php if (count($rates) > 1): ?>
@@ -84,8 +73,8 @@ if (!$offers): ?>
             <div class="guide-options">
                 <?php foreach ($offers as $offer): ?>
                     <a class="guide-offer" href="/register?plan=<?= (int) $offer['id'] ?>" target="_blank" rel="noopener noreferrer"
-                       data-plan-guide-offer="<?= (int) $offer['id'] ?>" data-builder="<?= (int) $offer['builder'] ?>" data-cents="<?= (int) $offer['cents'] ?>">
-                        <svg aria-hidden="true" viewBox="0 0 96 76"><use href="#<?= $offer['builder'] ? 'guide-builder' : 'guide-files' ?>"/></svg>
+                       data-plan-guide-offer="<?= (int) $offer['id'] ?>" data-capacity="<?= (int) $offer['storage'] ?>" data-cents="<?= (int) $offer['cents'] ?>">
+                        <svg aria-hidden="true" viewBox="0 0 96 76"><use href="#<?= $offer['storage'] === ($priorities['storage'] ?? null) ? 'guide-storage' : 'guide-builder' ?>"/></svg>
                         <span class="guide-product"><?= e($offer['product']) ?></span>
                         <strong class="guide-name"><?= e($offer['name']) ?></strong>
                         <span class="guide-rate"><strong><?= format_money($offer['price']) ?></strong> USD / month</span>
@@ -93,7 +82,7 @@ if (!$offers): ?>
                             <?php if ($offer['builder']): ?>
                                 <span><span class="guide-wide">Visual </span>Builder included</span>
                             <?php else: ?>
-                                <span><span class="guide-wide">Bring your site · </span>No Builder</span>
+                                <span>No Builder</span>
                             <?php endif; ?>
                             <?php if ($offer['storage'] > 0): ?>
                                 <span><?= (int) $offer['storage'] ?> GB storage</span>

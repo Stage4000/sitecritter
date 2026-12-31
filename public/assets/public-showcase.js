@@ -4,7 +4,7 @@
     function pricing() {
         const tools = document.querySelector('[data-price-tools]');
         if (!tools) return;
-        const types = tools.querySelector('.home-plan-intent');
+        const priorities = tools.querySelector('.home-plan-intent');
         const storage = tools.querySelector('[data-min-storage]');
         const empty = document.querySelector('[data-plan-empty]');
         const mail = tools.querySelector('[data-mail-offer]');
@@ -32,12 +32,13 @@
                 count.setAttribute('aria-invalid', String(!valid));
             }
             const extra = valid ? quantity * rate : 0;
-            const intent = types?.querySelector(':checked')?.value ?? 'all';
+            const priority = priorities?.querySelector(':checked');
             const minimum = Number(storage?.value ?? 0);
             let visible = 0;
             for (const card of cards) {
-                const type = card.dataset.builder === '1' ? 'builder' : 'custom';
-                card.hidden = (intent !== 'all' && intent !== type) || Number(card.dataset.capacity) < minimum;
+                const matches = !priority || priority.value === 'all'
+                    || (priority.value === 'price' ? card.dataset.hostCents : card.dataset.capacity) === priority.dataset.target;
+                card.hidden = !matches || Number(card.dataset.capacity) < minimum;
                 if (!card.hidden) visible++;
                 const total = card.querySelector('.home-plan-total');
                 total.hidden = !extra;
@@ -47,9 +48,9 @@
             }
             const summary = [];
             empty.hidden = visible !== 0;
-            if (types || storage) summary.push(visible
+            if (priorities || storage) summary.push(visible
                 ? 'Showing ' + visible + ' of ' + cards.length + ' website plans.'
-                : 'No matching plans. Change the website type or storage.');
+                : 'No matching plans. Change the comparison or storage.');
             if (!valid) summary.push('Enter a whole number from 1 to ' + limit + ' to see the estimate.');
             else if (extra) {
                 const calculation = limit ? quantity + ' × ' + money(rate) + ' = ' : '';
@@ -60,21 +61,17 @@
             if (status.textContent !== note) status.textContent = note;
         }
         tools.addEventListener('change', compare);
-        empty.querySelector('[data-clear-fit]').addEventListener('click', () => {
-            const all = types?.querySelector('[value="all"]');
+        function clearFilters() {
+            const all = priorities?.querySelector('[value="all"]');
             if (all) all.checked = true;
             if (storage) storage.value = '0';
             compare();
-            (all || storage)?.focus();
-        });
+            return all || storage;
+        }
+        empty.querySelector('[data-clear-fit]').addEventListener('click', () => clearFilters()?.focus());
         count?.addEventListener('input', compare);
         window.addEventListener('pageshow', compare);
-        document.querySelector('[data-see-builder]')?.addEventListener('click', () => {
-            const builder = types?.querySelector('[value="builder"]');
-            if (builder) builder.checked = true;
-            if (storage) storage.value = '0';
-            compare();
-        });
+        document.querySelector('[data-see-builder]')?.addEventListener('click', clearFilters);
         compare();
         tools.hidden = false;
     }

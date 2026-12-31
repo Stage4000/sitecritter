@@ -2617,9 +2617,16 @@ HTML;
         .contact-form { display: grid; gap: 1rem; min-width: 0; background: #fff; padding: clamp(1rem, 4vw, 1.5rem); border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); }
         .contact-form label { display: grid; gap: 0.35rem; color: var(--muted); font-size: 0.95rem; }
         .contact-form input, .contact-form textarea { width: 100%; min-width: 0; border: 1px solid #748399; border-radius: 0.75rem; padding: 0.85rem 0.95rem; font: inherit; }
-        .contact-form button { min-height: 44px; border: 1px solid currentColor; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: var(--accent-text); font-weight: 700; cursor: pointer; }
+        .contact-form button { font: inherit; overflow-wrap: anywhere; min-height: 44px; border: 1px solid currentColor; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: var(--accent-text); font-weight: 700; cursor: pointer; }
         .contact-form button:disabled { opacity: 0.72; cursor: default; }
         #contact .contact-form .message-limit { display:inline-block; max-width:100%; font-size:.85em; line-height:1.45; font-weight:400; margin-inline-start:.35em; }
+        @media (max-width: 30rem) {
+            #contact:not([data-builder-block]) > .shell { padding-inline: min(1.25rem, 5vw); }
+            .contact-form { padding-inline: min(1rem, 4vw); }
+            .contact-form :is(input, textarea, button) { padding-inline: min(.95rem, 3.5vw); }
+        }
+        #contact .email-help { display:none; }
+        #contact input[type=email]:user-invalid + .email-help { display:block; font:inherit; font-weight:600; line-height:1.5; overflow-wrap:anywhere; border-inline-start:3px solid; padding-inline-start:.65rem; }
         .contact-form :is(input, textarea, button):focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
         .small-note { color: var(--muted); font-size: 0.9rem; }
         footer { border-top: 1px solid #e2e8f0; color: var(--muted); padding: 2rem 0 3rem; }
@@ -2870,6 +2877,10 @@ HTML;
         $submitLabel = htmlspecialchars((string) ($section['submit_label'] ?? 'Send message'), ENT_QUOTES, 'UTF-8');
         $limits = FormService::FIELD_LIMITS;
         $messageLimit = number_format($limits['message']);
+        // Native type=email allows single-label domains and leading or
+        // repeated dots. Keep the same field in rehearsal and publication.
+        $emailPattern = '(?=.{1,64}@)[^.@]+(?:\.[^.@]+)*@[^.@]+(?:\.[^.@]+)+';
+        $emailHint = 'Use a full address. Before @, check for extra dots or more than 64 characters.';
         $layout = ($section['layout'] ?? null) === 'stacked' ? ' contact-shell--stacked' : '';
         $art = $styleText ? BuilderSectionStyles\WritingStudioForms::illustration($section['style']['layout'] ?? null) : '';
         $question = trim((string) ($section['message_label'] ?? ''));
@@ -2934,8 +2945,10 @@ HTML;
                             <input type="text" name="name" maxlength="{$limits['name']}" autocomplete="name" required>
                         </label>
                         <label>
-                            <span>Email</span>
-                            <input type="email" name="email" maxlength="{$limits['email']}" autocomplete="email" required>
+                            <span id="contact-email-label">Email</span>
+                            <input type="email" name="email" maxlength="{$limits['email']}" autocomplete="email" required
+                                pattern="{$emailPattern}" title="{$emailHint}" aria-labelledby="contact-email-label" aria-describedby="contact-email-help">
+                            <em class="email-help" id="contact-email-help">{$emailHint}</em>
                         </label>
                         {$phone}
                         {$questionHtml}

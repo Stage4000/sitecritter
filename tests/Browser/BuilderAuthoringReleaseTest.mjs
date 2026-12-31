@@ -181,7 +181,7 @@ async function mount(t,call,options){
   else if(url.origin===origin && request.method()==='POST' && /^\/forms\/submit\/20\/\d+$/.test(url.pathname)){
    result=await call({path:url.pathname,method:'POST',form:Object.fromEntries(new URLSearchParams(request.postData()))});
   }
-  else if(url.origin===origin && request.method()==='GET' && /^\/services\/10\/forms(?:\/\d+)?$/.test(url.pathname)){
+  else if(url.origin===origin && request.method()==='GET' && /^\/services\/10\/forms(?:\/(?:\d+|email-settings))?$/.test(url.pathname)){
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams)});
   }
   else if(url.origin === origin && url.pathname === base + '/sections/capture' && request.method() === 'POST'){
