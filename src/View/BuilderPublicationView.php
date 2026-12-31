@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\View;
 
 use App\Services\BuilderLinkReview;
+use App\Services\BuilderPageAccess;
 use App\Services\BuilderReleaseAssets;
 use App\Services\BuilderReleaseImpact;
 use App\Services\BuilderReleasePhotoReview;
@@ -42,7 +43,6 @@ final class BuilderPublicationView
         $savedOmitted = self::omissions($draft['omitted_json']);
         $omitted = $submitted['omitted'] ?? $savedOmitted;
         $stale = $submitted !== null && ($submitted['revision'] ?? $draftRevision) !== $draftRevision;
-        $savedPages = self::savedPages($website['pages'] ?? null);
         $candidate = self::map($context['candidate'] ?? null);
         $candidateId = self::text($candidate['id'] ?? null);
         $reviewManifest = self::decode(self::text($candidate['manifestJson'] ?? null));
@@ -65,7 +65,6 @@ final class BuilderPublicationView
         $releases = self::releases($context['releases'] ?? null);
         $report = self::report($context['report'] ?? null);
         $releaseIssues = $report['issues'] ?? [];
-        $linkRevisions = array_column($savedPages, 'current_revision_id', 'id');
         $checked = $candidateId !== null && $reviewManifest !== null && $release_error === null;
         $canSelect = $checked && $submitted === null;
         $roles = (array) ($actor['roles'] ?? []);
@@ -75,6 +74,9 @@ final class BuilderPublicationView
             && ($actor['support_mode'] ?? null) !== 'admin_switch' && !($context['in_customer_support'] ?? false)
             && !array_key_exists(\App\Services\CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []);
         $canPreviewWebsite = $canSelect && $directCustomer;
+        $savedPages = self::savedPages($website['pages'] ?? null,
+            $canPreviewWebsite && $selected_page_bindings !== null && $selected_error === null);
+        $linkRevisions = array_column($savedPages, 'current_revision_id', 'id');
         $canPlanPages = !$stale && $savedPages !== [] && \App\Services\BuilderRedirectPublication::mayPlanPages(
             $actor ?? [], $service, ($context['in_customer_support'] ?? false) === true
         );
@@ -620,6 +622,17 @@ final class BuilderPublicationView
                     <?php endif; ?>
                 </div>
                 <div class="release-page-actions">
+                    <?php if ($canPreviewWebsite && $canPlanPages && $changed && !$leftOut
+                        && $selectedPage !== null && $pageBinding !== null
+                        && $pageBinding['revision'] === $page['current_revision_id']
+                        && $selectedPage['revision'] === $page['prior_for_comparison']):
+                        $wordingUrl = '/websites?' . http_build_query([
+                            'view' => 'pages', 'from' => 'release', 'version' => 'changed', 'site' => $serviceId,
+                            'compare' => $id, 'saved' => $pageBinding['revision'], 'published' => $selectedPage['revision'],
+                        ], '', '&', PHP_QUERY_RFC3986);
+                    ?>
+                        <a href="<?= self::escape($wordingUrl) ?>" target="_blank" rel="noopener noreferrer">Compare wording<span class="visually-hidden"> for <?= self::escape($page['title']) ?> (new tab)</span></a>
+                    <?php endif; ?>
                     <?php if ($canPlanPages && ($page['slug'] !== '/' || in_array($id, $omitted, true))): ?>
                         <a href="#release-choice-page-<?= $id ?>">Page choice<span class="visually-hidden"> for <?= self::escape($page['title']) ?></span></a>
                     <?php endif; ?>
@@ -865,8 +878,8 @@ final class BuilderPublicationView
         return $ids;
     }
 
-    /** @return list<array{id:int,title:string,slug:string,current_revision_id:int}> */
-    private static function savedPages(mixed $value): array
+    /** @return list<array{id:int,title:string,slug:string,current_revision_id:int,prior_for_comparison:?int}> */
+    private static function savedPages(mixed $value, bool $compare): array
     {
         $pages = [];
         $rows = self::map($value);
@@ -876,7 +889,24 @@ final class BuilderPublicationView
             if ($id < 1 || !is_string($row['title'] ?? null) || !is_string($row['slug'] ?? null)) {
                 throw new RuntimeException('A saved release page could not be checked.');
             }
+            $prior = null;
+            if ($compare && BuilderPageVersion::fromPage([
+                'is_published' => $row['is_published'] ?? null,
+                'current_revision_id' => $row['current_revision_id'] ?? null,
+                'published_revision_id' => $row['published_revision_id'] ?? null,
+            ]) === BuilderPageVersion::Changed) {
+                // A checked release can include member pages. Only offer the
+                // owner a text comparison when both revisions are public copy.
+                try {
+                    BuilderPageAccess::publicSchema($row['current_content_json'] ?? null);
+                    BuilderPageAccess::publicSchema($row['published_content_json'] ?? null);
+                    $prior = BuilderPageVersion::revision($row['published_revision_id'] ?? null);
+                } catch (RuntimeException) {
+                    // Keep the existing review and preview for restricted pages.
+                }
+            }
             $pages[] = ['id' => $id, 'title' => $row['title'], 'slug' => $row['slug'],
+                'prior_for_comparison' => $prior,
                 'current_revision_id' => self::integer($row['current_revision_id'] ?? null)];
         }
         return $pages;

@@ -42,7 +42,8 @@ class CustomerController
         if ($this->app->auth()->inCustomerSupport()) {
             return $this->app->redirect('/dashboard');
         }
-        $directory = WebsiteDirectory::find($this->app->db()->pdo(), (int) $user['customer_id'], $request);
+        $actor = SiteConnectionController::canOfferWorkspace($user) ? (int) $user['id'] : null;
+        $directory = WebsiteDirectory::find($this->app->db()->pdo(), (int) $user['customer_id'], $request, $actor);
         if ($directory === null) {
             return new Response('Website unavailable.', 404, ['Cache-Control' => 'private, no-store']);
         }
@@ -154,12 +155,16 @@ class CustomerController
             'serviceSearch' => $serviceSearch,
             'websiteStatus' => $websiteStatus,
             'workQueues' => DashboardWorkQueues::forCustomer($pdo, $user, $services, $serviceSearch, $websiteStatus),
-            'recentDesigns' => DashboardRecentPages::forCustomer($pdo, (int) $user['customer_id'], $services, $serviceSearch, $websiteStatus),
+            'recentDesigns' => DashboardRecentPages::forCustomer(
+                $pdo, (int) $user['customer_id'], $services, $serviceSearch, $websiteStatus,
+                SiteConnectionController::canOfferWorkspace($user)
+            ),
             'services' => $services,
             'invoices' => $invoices,
             'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
+            'webmailShortcuts' => \App\Services\WebmailAccess::dashboard($this->app, $services, $serviceSearch),
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
             'stripe_checkout_enabled' => $this->app->billing()->stripeCheckoutEnabled(),
             'dashboard_onboarding' => $this->withHomepageChoices($this->app->onboarding()->dashboardSummary($services)),
@@ -359,7 +364,7 @@ class CustomerController
             return new Response('Invoice summary not found.', 404, $headers);
         }
         $statement = $this->app->db()->pdo()->prepare(
-            "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.period_kind,
+            "SELECT i.id, i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.subscription_id, c.period_kind,
                     c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency,
                     CASE WHEN c.invoice_id IS NOT NULL THEN " . RawHostingCoverageSummary::RECORDED_PAYMENT_MATCH_SQL . "
                         ELSE 0 END AS coverage_paid_match
@@ -392,7 +397,7 @@ class CustomerController
         ];
         if ($paid && !empty($invoice['paid_at'])) {
             $lines[] = 'Paid: ' . $invoice['paid_at'];
-            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice),
+            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice, $this->app->db()->pdo()),
                 ...$this->savedInvoiceChargeLines($id, (int) $user['customer_id'], $invoice)];
         } elseif (!$paid) {
             $lines[] = 'No payment was collected for this invoice.';

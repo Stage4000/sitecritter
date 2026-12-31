@@ -28,10 +28,12 @@ final class BuilderListingDrafts
         return BuilderDraftTransaction::run($pdo, function () use ($pdo, $actor, $customer, $service, $site, $page, $change): array {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
-            // PaidAccessActor holds the user and role mappings. A mixed staff
-            // role cannot use this direct customer shortcut either.
+            // PaidAccessActor already locks this author. Keep a current, shared
+            // read of staff assignments so authors do not contend for exclusive
+            // locks on the same role names before reaching their website.
             $roles = $pdo->prepare("SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id
-                WHERE ur.user_id=? AND r.name IN ('support','support_agent')" . $lock);
+                WHERE ur.user_id=? AND r.name IN ('support','support_agent')"
+                . ($lock === '' ? '' : ' LOCK IN SHARE MODE'));
             $roles->execute([$actor]);
             if ($roles->fetchColumn() !== false) {
                 throw new DomainException('Direct customer session required.');

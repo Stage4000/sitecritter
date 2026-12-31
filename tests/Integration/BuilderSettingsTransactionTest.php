@@ -136,6 +136,10 @@ function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array
         test_assert_same(count($requests), count(array_unique($ids)), 'Each worker must use its own database connection.');
         $pdo->beginTransaction();
         $pdo->query('SELECT id FROM websites WHERE id = 20 FOR UPDATE')->closeCursor();
+        if ($mode === 'listing') {
+            // A reader of the common role catalog must not block unrelated authors.
+            $pdo->query("SELECT id FROM roles WHERE name IN ('customer','support','support_agent') LOCK IN SHARE MODE")->closeCursor();
+        }
         foreach ($workers as $index => [$process, $input, $output, $error]) {
             test_assert_same(3, fwrite($input, "GO\n"), 'Could not start a connected race worker.');
             fclose($input);
@@ -304,9 +308,19 @@ try {
 
     $pdo->exec("INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
         VALUES (2, 1, 'Second draft author', 'second@example.invalid', 'fixture', NOW(), NOW());
-        INSERT IGNORE INTO roles (name) VALUES ('customer');
+        INSERT IGNORE INTO roles (name) VALUES ('customer'),('support'),('support_agent');
         INSERT INTO user_roles (user_id,role_id,created_at) SELECT u.id,r.id,NOW() FROM users u JOIN roles r ON r.name='customer' WHERE u.id IN (1,2)");
     $listings = new App\Services\BuilderListingDrafts($app);
+    $staffMapping = $pdo->prepare('INSERT INTO user_roles (user_id, role_id, created_at)
+        SELECT 2, id, NOW() FROM roles WHERE name = ?');
+    $removeMapping = $pdo->prepare('DELETE FROM user_roles WHERE user_id = 2 AND role_id IN
+        (SELECT id FROM roles WHERE name = ?)');
+    foreach (['support', 'support_agent'] as $staffRole) {
+        $staffMapping->execute([$staffRole]);
+        test_assert_throws(static fn () => $listings->listing(2, 1, 10, 20, $page, null), DomainException::class);
+        test_assert_same(false, $pdo->inTransaction());
+        $removeMapping->execute([$staffRole]);
+    }
     $listing = $listings->listing(1, 1, 10, 20, $page, null)['listing'];
     $before = $draftWrites();
     $content = static fn () => $pdo->query('SELECT p.slug,p.title,p.published_revision_id,r.content_json

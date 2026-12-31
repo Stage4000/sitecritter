@@ -271,6 +271,51 @@ export function registerSavedSectionTests({environment, origin, base, builder, k
         assert.equal(e.posts.length, 0);
     });
 
+    for (const width of [320, 768, 1440]) test('saved section placement keeps page filtering and navigation usable without scripts at ' + width, async t => {
+        const e = await environment(t, width, width === 320 ? 'dark' : 'light', false);
+        const {page, fixture, ready} = e;
+        await capture(e, 'First visit timeline', 1);
+        const before = (await fixture({path: base})).state;
+        await keyboard(page, link(page, 'Open saved section'));
+        await keyboard(page, link(page, 'Choose a page'));
+        const search = page.getByRole('searchbox', {name: 'Find a page by title'});
+        const preview = page.getByRole('link', {name: /Open page Contact/});
+        await search.waitFor();
+        assert.match(await preview.getAttribute('href'), new RegExp('^' + builder + '/pages/' + ready.contact + '#design-use-1-1-[1-9][0-9]*$'));
+        await page.getByText(/Previewing and adding a copy requires JavaScript/).waitFor();
+        assert.equal(await link(page, 'Start a new page').getAttribute('href'), builder + '/pages/create#design-use-1-1-0');
+        const legacy = page.getByRole('link', {name: /Open page Legacy/});
+        assert.ok(!(await legacy.getAttribute('href')).includes('#design-use'));
+        assert.equal(await page.locator('.destination-preview:visible').count(), 0);
+        assert.match(await page.locator('.destination-source').innerText(), /Process[\s\S]+Home/);
+        await shot(e, 'choose-page');
+        if (width === 320) {
+            const zoom = () => page.evaluate(() => {
+                document.documentElement.style.setProperty('font-size', '200%', 'important');
+                return getComputedStyle(document.documentElement).fontSize;
+            });
+            assert.equal(await zoom(), '32px');
+            await shot(e, 'choose-page-text200');
+            await search.fill('No "matches" & <saved>');
+            await keyboard(page, button(page, 'Search pages'));
+            await page.getByText(/No matching pages/).waitFor();
+            assert.equal(await search.inputValue(), 'No "matches" & <saved>');
+            assert.equal(await preview.count(), 0);
+            assert.equal(await zoom(), '32px');
+            await shot(e, 'choose-empty-text200');
+            await keyboard(page, link(page, 'Clear search'));
+            await preview.waitFor();
+            await search.fill('tact');
+            await search.press('Enter');
+            await link(page, 'Clear search').waitFor();
+            assert.equal(await page.locator('.destination-list li').count(), 1);
+            await keyboard(page, preview);
+            await page.waitForURL(url => url.pathname === builder + '/pages/' + ready.contact);
+        }
+        assert.deepEqual((await fixture({path: base})).state, before);
+        assert.equal(e.posts.length, 1);
+    });
+
     test('saved section destination opens a recent page and inserts only after an explicit editor choice', async t => {
         const e = await environment(t, 768, 'light', true);
         const {page, fixture, ready} = e;

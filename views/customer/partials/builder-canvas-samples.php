@@ -7,7 +7,8 @@ foreach (\App\Services\BuilderPageDesigns::directory() as $starterKey => $starte
     $starterPage = \App\Services\BuilderPageDesigns::page($starterKey);
     $starterSamples[] = ['title' => $starter['title'], 'blocks' => $starterPage['content']['sections']];
 }
-if ($canvasHasHistory && \App\View\SiteNavigationView::isDirectVisit($authUser ?? null)) {
+$newPublicDraft = $mode === 'create' && $sectionLibraryAllowed && ($access_policy ?? null) === null;
+if (($canvasHasHistory || $newPublicDraft) && \App\View\SiteNavigationView::isDirectVisit($authUser ?? null)) {
     $siteSample = \App\View\BuilderSiteExamples::editorSample($displayStack);
     if ($siteSample !== null) {
         $starterSamples[] = $siteSample;
