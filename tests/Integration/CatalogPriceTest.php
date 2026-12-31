@@ -318,7 +318,7 @@ CHILD;
     }
     echo "[PASS] Four simultaneous submissions of one form reused one invoice and created one service and subscription\n";
 
-    // Synthetic capability declarations exercise the positive branch only.
+    // Full capabilities admit Builder without opening custom plans to ordinary orders.
     // No adapter action, payment, customer adoption or worker is permitted.
     $runtime = new class implements App\Hosting\HostingRuntimeAdapter {
         public function capabilities(): App\Hosting\RuntimeCapabilities
@@ -334,13 +334,18 @@ CHILD;
         }
     };
     $capable = new Application($app->config(), $runtime);
-    $pdo->exec("UPDATE plans SET builder_enabled=0 WHERE id=$plan");
-    test_assert_same(false, $capable->catalog()->signupWebsitePlan((string) $plan)['selected']['builder']);
+    test_assert_same(true, $capable->catalog()->signupWebsitePlan((string) $plan)['selected']['builder']);
     $key = str_repeat('f', 32);
     $invoice = $capable->billing()->createOrderOnce(1, $plan, 2, null, null, $key);
     test_assert_true($invoice > 0);
     $held = catalog_counts($pdo);
     // A later hold must neither conceal the completed receipt nor allow a new purchase.
+    $pdo->exec("UPDATE plans SET builder_enabled=0 WHERE id=$plan");
+    test_assert_same(null, $capable->catalog()->signupWebsitePlan((string) $plan)['selected']);
+    test_assert_same($invoice, $capable->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
+    test_assert_throws(fn() => $capable->billing()->createOrderOnce(1, $plan, 2, null, null, bin2hex(random_bytes(16))),
+        RuntimeException::class, 'The selected hosting plan is not available.');
+    test_assert_same(false, $capable->db()->pdo()->inTransaction());
     test_assert_same($invoice, $app->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
     test_assert_same($invoice, $unavailable->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
     test_assert_throws(fn() => $app->billing()->createOrderFromPlan(1, $plan, 2), RuntimeException::class);

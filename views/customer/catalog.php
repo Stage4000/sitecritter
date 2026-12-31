@@ -328,7 +328,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                         <h3 id="<?= e($planFragment . '-name') ?>"><?= e($plan['name']) ?></h3>
                         <?php if ($isRawPilot): ?>
                             <p class="site-catalog-choice-label">Private hosting pilot</p>
-                            <p>Bring an existing website without converting it to Builder.</p>
+                            <p>The platform owner manages your approved custom site without converting it to Builder. Contact support to plan the move before making any changes.</p>
                         <?php endif; ?>
                         <?php if (!$compareWebsites && $displayPrice !== null): ?>
                             <div class="site-catalog-price fw-bold"><?= e($displayPrice) ?><?php if ($priceUnit !== ''): ?><span class="text-muted"><?= e($priceUnit) ?></span><?php endif; ?></div>
