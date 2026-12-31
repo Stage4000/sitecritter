@@ -466,11 +466,18 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                     </details>
                                 <?php endif; ?>
                             <?php endif; ?>
-                            <?php if (!$freeWebsiteSignup): ?>
+                            <?php if ($isRawPilot): ?>
+                                <div class="site-catalog-order-impact" id="<?= e($planFragment . '-order-help') ?>">
+                                    <p class="mb-2">Creating the invoice does not charge you or make your site public. Verified payment queues setup.</p>
+                                    <ul class="pt-2 mb-0" role="list">
+                                        <li><strong>First month.</strong> Pay <?= e($displayPrice) ?> up front. Your full month starts when we verify your site is usable. If that date is missing next month, we use its last day.</li>
+                                        <li><strong>Partial month.</strong> We prorate any gap to the first using the actual month length in UTC and round once to cents. Under $0.50 is free and never carries over. At $0.50 or more, you pay the exact prorated amount.</li>
+                                        <li class="mb-0"><strong>Then <?= e($displayPrice) ?></strong> is due on the first of each month.</li>
+                                    </ul>
+                                </div>
+                            <?php elseif (!$freeWebsiteSignup): ?>
                                 <p class="site-catalog-order-impact" id="<?= e($planFragment . '-order-help') ?>">
-                                    <?php if ($isRawPilot): ?>
-                                        Creating the invoice does not charge you or make your site public. Verified payment queues setup. Check your service status for availability.
-                                    <?php elseif ($perInbox): ?>
+                                    <?php if ($perInbox): ?>
                                         Create order generates an invoice for the number of inboxes you choose. No payment is taken now. Email setup starts after payment is confirmed.
                                     <?php elseif ($isEmail): ?>
                                         Create order generates an invoice for the flat monthly rate. No payment is taken now. Email setup starts after payment is confirmed.

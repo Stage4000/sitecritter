@@ -33,6 +33,29 @@ function builderImportCancellationFixture(
             $bytes = file_get_contents($archive);
             if ($bytes === false) { throw new RuntimeException('Synthetic ZIP not readable.'); }
             return base64_encode($bytes);
+        case 'import-prepare-pages':
+            $archive = $fixture->root . '/synthetic-pages.zip';
+            $pages = new ZipArchive();
+            if ($pages->open($archive, ZipArchive::CREATE | ZipArchive::EXCL) !== true
+                || !$pages->addFromString('winter/index.html',
+                    '<title>Winter studio</title><h1>Wheel throwing</h1><a href="classes/index.html">See classes</a>')
+                || !$pages->addFromString('winter/classes/index.html',
+                    '<title>Studio classes</title><p>First bowl on Saturday</p>')
+                || !$pages->close()) {
+                throw new RuntimeException('Could not create the synthetic HTML archive.');
+            }
+            $bytes = file_get_contents($archive);
+            if ($bytes === false) { throw new RuntimeException('Synthetic pages not readable.'); }
+            return base64_encode($bytes);
+        case 'import-edit-while-waiting':
+            $home = (int) $pdo->query('SELECT id FROM website_pages WHERE website_id=20 AND is_homepage=1')->fetchColumn();
+            $app->builder()->saveDraft(1, 10, $home, [
+                'title' => 'Hours revised after upload', 'slug' => '/', 'is_homepage' => '1',
+                'content_mode' => 'blocks', 'block_stack_json' => json_encode([
+                    ['type' => 'content', 'heading' => 'Open on Wednesday', 'body' => 'Visit from eleven.'],
+                ], JSON_THROW_ON_ERROR),
+            ], 7);
+            return true;
         case 'import-format-state':
             return ['pages' => $pdo->query('SELECT * FROM website_pages ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
                 'revisions' => $pdo->query('SELECT * FROM website_page_revisions ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),

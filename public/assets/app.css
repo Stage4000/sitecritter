@@ -1950,3 +1950,181 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
         border-block-end: 1px solid var(--bs-border-color);
     }
 }
+
+/* Keep the native picker and its focus target at full width. When space is
+   tight, show the button first and the selected filename after selection.
+   The label can still open the chooser, even without JavaScript. */
+[data-site-source-import] { container: site-source-import / inline-size; }
+@container site-source-import (max-width: 17rem) {
+    #builder-import-file {
+        min-height: 44px;
+        padding: .125rem;
+    }
+    /* Suppress just the empty UA filename, which can clip the native button. */
+    #builder-import-file:invalid { font-size: 0; }
+    #builder-import-file::file-selector-button {
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        margin: 0;
+        padding: .25rem .0625rem;
+        font-size: .95rem;
+        line-height: 1.4;
+        white-space: normal;
+        border: 0;
+    }
+    #builder-import-file:valid::file-selector-button {
+        display: inline;
+        width: 0;
+        min-height: 0;
+        padding: 0;
+        font-size: 0;
+    }
+    [data-site-source-import] label:has(+ input[type=file]:valid) {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        color: var(--dash-action);
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: .2em;
+        cursor: pointer;
+    }
+}
+
+.builder-import-history {
+    display: grid;
+    gap: .5rem;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    color: var(--dash-ink);
+}
+.builder-import-history .import-history-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .3rem .75rem;
+}
+.builder-import-history .import-receipt {
+    padding-block: .9rem;
+    border-top: 1px solid var(--dash-edge);
+    overflow-wrap: anywhere;
+}
+.builder-import-history .import-receipt :is(p, form) { margin: .4rem 0 0; font-size: .925rem; }
+.builder-import-history .import-history-bar > * { min-width: 0; max-width: 100%; white-space: normal; }
+.builder-import-history :is(a, button) {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    white-space: normal;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+#builder-import, #builder-import-history { scroll-margin-top: 6rem; }
+
+/* Long native option labels can widen the entire tools panel in WebKit. */
+#builder-site-settings { container: site-settings / inline-size; }
+@container site-settings (max-width: 25rem) {
+    #builder-site-settings select.form-select {
+        min-width: 0;
+        max-width: 100%;
+        padding-inline: .25rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        appearance: auto;
+        background-image: none;
+    }
+}
+
+.builder-import { container: import-tools / inline-size; }
+.builder-import .import-panels {
+    display: grid;
+    align-items: start;
+    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+    color: var(--dash-ink);
+}
+.builder-import .import-panels > div { min-width: 0; }
+.builder-import #builder-import {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    margin-block: 0 1rem;
+}
+.builder-import #builder-import svg {
+    flex: none;
+    color: var(--dash-action);
+    background: var(--dash-next);
+    padding: .5rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: .65rem;
+}
+.builder-import .import-review {
+    padding: clamp(.65rem, 3cqi, 1.1rem);
+    border: 1px solid var(--dash-edge);
+    border-inline-start: .25rem solid var(--dash-action);
+    background: var(--dash-next);
+    border-radius: .8rem;
+}
+.builder-import .import-review p { margin: .25rem 0 0; }
+.builder-import .import-review a { min-height: 44px; }
+.builder-import .import-review label {
+    border-top: 1px solid var(--dash-edge);
+    padding-top: .75rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.builder-import .import-limits summary { padding-block: .7rem; color: var(--dash-action); font-weight: 600; }
+.builder-import .import-blank { padding: 1rem; border: 1px dashed var(--dash-edge); border-radius: .85rem; }
+.builder-import .import-blank p { margin-top: .3rem; font-size: .925rem; }
+.builder-import .builder-import-history { padding-top: 1.25rem; border-top: 1px solid var(--dash-edge); }
+@container import-tools (min-width: 43rem) {
+    .builder-import .import-panels { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+    .builder-import .builder-import-history {
+        padding: 0;
+        padding-inline-start: 1.5rem;
+        border: 0;
+        border-inline-start: 1px solid var(--dash-edge);
+    }
+}
+.builder-import .import-drafts { margin-block: .75rem 0; }
+.builder-import .import-drafts a {
+    display: flex;
+    padding: .5rem .75rem;
+    margin-bottom: .5rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .75rem;
+    gap: .5rem;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    font-weight: 600;
+    text-decoration: none;
+}
+.builder-import .import-drafts a:is(:focus-visible, :hover) { border-color: var(--dash-action); background: var(--dash-next); }
+.builder-import .import-drafts a span:first-child { color: var(--dash-ink); }
+.builder-import .import-drafts a span:last-child { text-decoration: underline; text-underline-offset: .15em; }
+.builder-import .import-drafts small { font-weight: 400; }
+.builder-import .import-check button { min-height: 44px; }
+.builder-import [data-check-result]:not(:empty) {
+    margin-block: .75rem;
+    background: var(--bs-tertiary-bg);
+    border-radius: .75rem;
+    border: 1px solid var(--dash-edge);
+    padding: .85rem;
+}
+.builder-import [data-check-result] ul { padding-inline-start: 1.25rem; margin-block: .4rem; }
+.builder-import [data-check-result] p { font-size: .925rem; margin: .35rem 0 0; }
+
+/* At large text sizes use the full line for each decision, including the label. */
+@container import-tools (max-width: 16rem) {
+    .builder-import .import-panels { padding-inline: 10px; }
+    .builder-import #builder-import svg { display: none; }
+    .builder-import .import-review { padding-inline: 8px; border-inline-start-width: 3px; }
+    .builder-import .import-review label { flex-direction: column; }
+    .builder-import .import-review [type="checkbox"] { margin: 0; }
+    .builder-import .import-drafts a, .builder-import [data-check-result]:not(:empty) { padding-inline: 8px; }
+    .builder-import [data-check-result] ul { padding-inline-start: 1em; }
+}
