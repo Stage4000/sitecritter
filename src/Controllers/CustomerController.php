@@ -671,6 +671,14 @@ class CustomerController
             $provider = $this->app->config('registrar.provider', 'simulated');
             $provider = is_string($provider) ? strtolower(trim($provider)) : '';
             $service['registrationSimulation'] = $provider === 'simulated' || $provider === '';
+            if (AnnualDomainOffers::enabled($this->app) && $user['roles'] === ['customer']) {
+                try {
+                    $service['testRegistrations'] = (new \App\Services\DomainWebsiteLinks($this->app))
+                        ->forWebsite((int) $service['id']);
+                } catch (\DomainException | RuntimeException) {
+                    $service['testRegistrations'] = null;
+                }
+            }
             $before = CustomerSupportGrants::id($request->input('requests_before'));
             $service['reviewingOlderRequests'] = $before !== null;
             $service['registrationReview'] = (new \App\Services\RegistrarOperationLedger($this->app->db()->pdo()))

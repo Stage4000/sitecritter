@@ -8,8 +8,10 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AnnualDomainOffers;
+use App\Services\DomainWebsiteLinks;
 use App\Services\PlatformSuperAdmin;
 use App\Services\StandaloneDomainOrder;
+use App\Services\StandaloneRenewalChoice;
 use App\Support\CsrfToken;
 use DomainException;
 use RuntimeException;
@@ -43,6 +45,9 @@ final class DomainOrderController
         $orders = new StandaloneDomainOrder($this->app);
         try {
             if ($request->method() === 'POST') {
+                if ($request->route('id') !== null) {
+                    return $this->manage($request, $orders);
+                }
                 if ($request->path() === '/domains/order') {
                     return $this->place($request, $orders);
                 }
@@ -54,7 +59,22 @@ final class DomainOrderController
                     return self::unavailable();
                 }
                 $record = $orders->records($id)['records'][0] ?? null;
-                return $record === null ? self::unavailable() : $this->page(['record' => $record]);
+                if ($record === null) {
+                    return self::unavailable();
+                }
+                try {
+                    $link = (new DomainWebsiteLinks($this->app))->review($id);
+                } catch (DomainException | RuntimeException) {
+                    // A link lookup must never hide the saved term dates or
+                    // imply that the customer needs to buy this name again.
+                    $link = null;
+                }
+                try {
+                    $decision = (new StandaloneRenewalChoice($this->app))->review($id);
+                } catch (DomainException | RuntimeException) {
+                    $decision = null;
+                }
+                return $this->page(['record'=>$record, 'link'=>$link, 'decision'=>$decision]);
             }
             $before = self::number($request->input('before'));
             $window = $orders->records(null, $before);
@@ -65,6 +85,60 @@ final class DomainOrderController
         } catch (RuntimeException) {
             return $this->page(['problem' => 'We couldn’t confirm the latest domain records. Check your saved domains before trying again.'], 503);
         }
+    }
+
+    private function manage(Request $request, StandaloneDomainOrder $orders): Response
+    {
+        $domain = self::number($request->route('id'));
+        if ($domain === null || $orders->records($domain)['records'] === []) {
+            return self::unavailable();
+        }
+        $revision = self::formValue($request->bodyInput('revision'));
+        $version = $revision === '0' ? 0 : self::number($revision);
+        if (str_ends_with($request->path(), '/renewal')) {
+            $target = ['renewalReturn'=>$domain];
+            $preference = self::formValue($request->bodyInput('choice'));
+            if ($version === null || !in_array($preference, ['manual','automatic'], true)
+                || $request->bodyInput('confirm') !== 'yes') {
+                return $this->page($target + ['problem'=>'Confirm the renewal choice for this domain.'], 422);
+            }
+            try {
+                (new StandaloneRenewalChoice($this->app))->change($domain, $version, $preference);
+            } catch (DomainException $error) {
+                return $this->page($target + ['problem'=>$error->getMessage()], 409);
+            } catch (RuntimeException) {
+                return $this->page($target + ['problem'=>'We couldn’t confirm the change. Check the saved choice before trying again.'], 503);
+            }
+            return $this->app->redirect('/domains/' . $domain . '#renewal', 303)->withHeaders(self::HEADERS);
+        }
+        $choice = self::formValue($request->bodyInput('website'));
+        $action = self::formValue($request->bodyInput('intent'));
+        if ($version === null || $request->bodyInput('confirm') !== 'yes') {
+            return $this->page(['returnTo'=>$domain, 'problem'=>'Review the website and confirm this change.'], 422);
+        }
+
+        $links = new DomainWebsiteLinks($this->app);
+        try {
+            if ($action === 'unlink' && $request->bodyInput('website') === null) {
+                $links->unlink($domain, $version);
+            } elseif ($action === 'link' && $choice !== null && preg_match('/\A([1-9][0-9]*)\.([1-9][0-9]*)\z/', $choice, $parts)
+                && ($host = self::number($parts[1])) !== null && ($site = self::number($parts[2])) !== null) {
+                $links->link($domain, $version, $host, $site);
+            } else {
+                return $this->page(['returnTo'=>$domain, 'problem'=>'Choose an available website.'], 422);
+            }
+        } catch (DomainException $error) {
+            return $this->page(['returnTo'=>$domain, 'problem'=>$error->getMessage()], 409);
+        } catch (RuntimeException) {
+            return $this->page(['returnTo'=>$domain,
+                'problem'=>'We couldn’t confirm this change. Check the saved website link before trying again.'], 503);
+        }
+        return $this->app->redirect('/domains/' . $domain . '#website-link', 303)->withHeaders(self::HEADERS);
+    }
+
+    private static function formValue(mixed $value): ?string
+    {
+        return is_string($value) ? $value : null;
     }
 
     private static function number(mixed $value): ?int

@@ -165,7 +165,14 @@ function test_annual_registration(Application $application, PDO $read): void
     $read->exec("INSERT INTO annual_domain_offers(suffix, plan_id, renewal_amount) VALUES ('net',95,24.95)");
     echo "[PASS] Late audit rollback, original receipt on replay, price retirement and renewal consent per domain.\n";
 
+    require __DIR__ . '/domain-renewal-cases.php';
+    test_registration_renewal($journey, $read, $company, $actor, $location, $post);
+    test_assert_same($location, $visit('/domains/order', $first)['headers']['Location']);
+    require __DIR__ . '/domain-website-link-cases.php';
+    test_registration_link($journey, $read, $company, $location, $post);
     $other = $journey->register('Westwood');
+    test_assert_same(404, $visit($location . '/renewal', ['_csrf'=>csrf_token(),'choice'=>'automatic','revision'=>'2','confirm'=>'yes'])['status']);
+    test_assert_same(404, $visit($location . '/website', ['_csrf'=>csrf_token(),'intent'=>'unlink','revision'=>'1','confirm'=>'yes'])['status']);
     test_assert_same(404, $visit($location)['status']);
     test_assert_true(!str_contains($visit('/domains')['html'], 'north.net'));
     test_assert_same(409, $visit('/domains/order', ['_csrf'=>csrf_token()] + $another)['status']);

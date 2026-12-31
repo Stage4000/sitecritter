@@ -3,13 +3,15 @@ declare(strict_types=1);
 
 [$order] = $scope('order');
 $review = $order['review'] ?? null;
+$link = $order['link'] ?? null;
+$decision = $order['decision'] ?? null;
 $record = $order['record'] ?? null;
 $offers = $order['offers'] ?? null;
 $problem = $order['problem'] ?? null;
 $choice = $order['choice'] ?? '';
 $index = isset($order['records']);
 ?>
-<link rel="stylesheet" href="/assets/domain-order.css?v=annual-1">
+<link rel="stylesheet" href="/assets/domain-order.css?v=domain-settings-1">
 <div class="container site-workspace domain-shop">
     <div class="ds-nav">
         <a href="<?= $index ? '/catalog' : '/domains' ?>">
@@ -75,7 +77,7 @@ $index = isset($order['records']);
                 <dl class="ds-facts">
                     <div><dt>Registered</dt><dd><?= e(substr($record['registered_at'], 0, 10)) ?></dd></div>
                     <div><dt>Expires</dt><dd><?= e(substr($record['expires_at'], 0, 10)) ?></dd></div>
-                    <div><dt>Website</dt><dd>No hosting linked</dd></div>
+                    <div><dt>Website</dt><dd><a href="#website-link"><?= $link === null ? 'Check link' : ($link['linked'] ? 'Review saved link' : 'No hosting linked') ?></a></dd></div>
                     <div><dt>DNS authority</dt><dd><?= $record['dns_authority'] === 'unassigned' ? 'Not delegated' : 'Check settings' ?></dd></div>
                 </dl>
                 <p class="ds-note">A website and business email are separate purchases. This order does not create either service.</p>
@@ -85,12 +87,14 @@ $index = isset($order['records']);
                 <dl class="ds-facts">
                     <div><dt>First year</dt><dd><?= e(format_money($record['registration_amount'])) ?> USD</dd></div>
                     <div><dt>Renewal per year</dt><dd><?= e(format_money($record['renewal_amount'])) ?> USD</dd></div>
-                    <div><dt>Renewal choice</dt><dd><?= $record['renewal_choice'] === 'automatic' ? 'Automatic' : 'Manual' ?></dd></div>
+                    <div><dt>Renewal at checkout</dt><dd><?= $record['renewal_choice'] === 'automatic' ? 'Automatic' : 'Manual' ?></dd></div>
                 </dl>
-                <p class="ds-note">Test only. No renewal or payment is scheduled.</p>
+                <p class="ds-note">Test only. No renewal or payment is scheduled. <a href="#renewal">Review current choice</a></p>
                 <a class="btn btn-primary" href="/domains">View saved domains</a>
             </section>
         </div>
+        <?php require __DIR__ . '/partials/domain-renewal-choice.php'; ?>
+        <?php require __DIR__ . '/partials/domain-website-link.php'; ?>
     <?php elseif ($offers !== null): ?>
         <section class="ds-hero" aria-labelledby="ds-find">
             <svg class="ds-orbit" viewBox="0 0 300 275" fill="none" stroke="currentColor" aria-hidden="true">
@@ -144,7 +148,7 @@ $index = isset($order['records']);
                 <?php foreach ($order['records'] as $item): ?>
                     <a class="ds-domain" href="/domains/<?= (int) $item['service_id'] ?>">
                         <strong><?= e($item['domain_name']) ?></strong>
-                        <span>Expires <?= e(substr($item['expires_at'], 0, 10)) ?></span>
+                        <span><?= match ($item['expiry_window']) { 'past' => 'Term ended', 'soon' => 'Expires soon ·', default => 'Expires' } ?> <?= e(substr($item['expires_at'], 0, 10)) ?></span>
                         <span>View terms <span aria-hidden="true">→</span></span>
                     </a>
                 <?php endforeach; ?>
@@ -154,6 +158,12 @@ $index = isset($order['records']);
         <?php endif; ?>
     <?php else: ?>
         <h1>Review your domains</h1>
-        <a class="btn btn-primary" href="/domains">Check saved domains</a>
+        <?php if (isset($order['renewalReturn'])): ?>
+            <a class="btn btn-primary" href="/domains/<?= (int) $order['renewalReturn'] ?>#renewal">Review saved renewal choice</a>
+        <?php elseif (isset($order['returnTo'])): ?>
+            <a class="btn btn-primary" href="/domains/<?= (int) $order['returnTo'] ?>#website-link">Review saved website link</a>
+        <?php else: ?>
+            <a class="btn btn-primary" href="/domains">Check saved domains</a>
+        <?php endif; ?>
     <?php endif; ?>
 </div>

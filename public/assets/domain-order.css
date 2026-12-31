@@ -114,3 +114,35 @@
     .domain-shop .ds-orbit { display: block; }
     .domain-shop .ds-review { grid-template-columns: 1.1fr 1fr; gap: 3rem; }
 }
+
+.domain-shop .ds-link {
+    border-top: 1px solid var(--ds-edge);
+    padding-top: 1.75rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+}
+.domain-shop .ds-link fieldset, .domain-shop .ds-link :is(label, .btn) > * { min-inline-size: 0; }
+.domain-shop .ds-link .btn { margin-top: 1rem; width: 100%; }
+.domain-shop .ds-link:focus-visible { outline: 3px solid var(--bs-emphasis-color); outline-offset: 4px; }
+@container registration (min-width: 49rem) {
+    .domain-shop .ds-link { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 3rem; }
+}
+
+.domain-shop .ds-current { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .85rem; }
+.domain-shop .ds-current strong { font-size: 1.1rem; }
+.domain-shop .ds-current span { font-size: .925rem; color: var(--ds-dim); }
+.domain-shop .ds-change { border: 1px solid var(--ds-edge); border-radius: .85rem; }
+.domain-shop .ds-change summary {
+    min-height: 48px;
+    padding: .9rem 1rem;
+    font-weight: 650;
+    color: var(--bs-emphasis-color);
+    cursor: pointer;
+    border-radius: inherit;
+}
+.domain-shop .ds-change summary::marker { color: var(--bs-danger-text-emphasis); }
+.domain-shop .ds-change summary:hover { background: var(--bs-tertiary-bg); }
+.domain-shop .ds-change[open] summary { border-radius: .85rem .85rem 0 0; background: var(--bs-secondary-bg); }
+.domain-shop .ds-change form { padding: 0 1rem 1rem; }
+.domain-shop .ds-change summary:focus-visible { outline: 3px solid var(--bs-emphasis-color); outline-offset: 2px; }

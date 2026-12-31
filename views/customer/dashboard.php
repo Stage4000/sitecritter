@@ -487,7 +487,7 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                 <article class="site-dashboard-service" aria-labelledby="dashboard-service-<?= (int) $registration['id'] ?>">
                                     <p class="small text-muted mb-1">Test registration · Service #<?= (int) $registration['id'] ?></p>
                                     <h4 class="h6 text-break" id="dashboard-service-<?= (int) $registration['id'] ?>" tabindex="-1"><?= e((string) $registration['name']) ?></h4>
-                                    <p class="small mb-2">No hosting linked. No payment scheduled.</p>
+                                    <p class="small mb-2">Independent registration. No payment scheduled.</p>
                                     <div class="site-dashboard-service-actions">
                                         <a href="/domains/<?= (int) $registration['id'] ?>">View registration and renewal<span class="visually-hidden"> for <?= e((string) $registration['name']) ?></span></a>
                                     </div>

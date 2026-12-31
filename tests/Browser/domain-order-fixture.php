@@ -25,6 +25,7 @@ try {
     }
     $test = new AnnualDomainFixture(['dsn' => $dsn, 'user' => $user, 'pass' => $password, 'options' => $options]);
     echo "{\"ready\":true}\n";
+    $expectedWebsites = [];
     while (($input = fgets(STDIN)) !== false) {
         $request = json_decode($input, true, flags: JSON_THROW_ON_ERROR);
         if (($request['newAccount'] ?? false) === true) {
@@ -33,8 +34,18 @@ try {
             echo "{\"ready\":true}\n";
             continue;
         }
+        if (($request['existingWebsite'] ?? false) === true) {
+            $owner = (int) $test->app->auth()->refreshUser()['customer_id'];
+            test_assert_true($owner > 0);
+            $ids = $test->website($owner, 'Silver Pine ' . $owner);
+            $expectedWebsites[] = $ids['site'];
+            echo json_encode($ids + ['owner'=>$owner], JSON_THROW_ON_ERROR) . "\n";
+            continue;
+        }
         $result = $test->visit($request['path'], $request['form']);
-        foreach (['payments','invoices','jobs','websites','dns_zones','subscriptions','mailboxes'] as $name) {
+        test_assert_same($expectedWebsites, array_map('intval',
+            $pdo->query('SELECT id FROM websites ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)));
+        foreach (['payments','invoices','jobs','dns_records','dns_zones','subscriptions','mailboxes'] as $name) {
             test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM $name")->fetchColumn(), $name);
         }
         echo json_encode($result, JSON_THROW_ON_ERROR) . "\n";

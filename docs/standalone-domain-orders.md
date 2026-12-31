@@ -4,7 +4,7 @@ Roadmap [11A](https://trello.com/c/I1IrgoR5) uses simulated fulfillment. This ex
 
 ## Reproduce the customer journey
 
-Use the existing disposable MariaDB test environment with migrations through 118. Both commands create a random schema and drop only that schema on exit. Supply `MIGRATION_TEST_USER` and `MIGRATION_TEST_PASSWORD` through that environment. The DSN must point at a loopback test server or local test socket with no database selected. Never use a shared account database. The browser run needs Playwright, Chromium and a local Bootstrap 5.3.3 CSS file in `FORMS_BOOTSTRAP_CSS`. Keep external networking disabled.
+Use the existing disposable MariaDB test environment with migrations through 120. Both commands create a random schema and drop only that schema on exit. Supply `MIGRATION_TEST_USER` and `MIGRATION_TEST_PASSWORD` through that environment. The DSN must point at a loopback test server or local test socket with no database selected. Never use a shared account database. The browser run needs Playwright, Chromium and a local Bootstrap 5.3.3 CSS file in `FORMS_BOOTSTRAP_CSS`. Keep external networking disabled.
 
 ```sh
 export MIGRATION_TEST_ALLOW_CREATE=1
@@ -26,4 +26,16 @@ The fixture loads the application routes, a test-only catalog and the simulated 
 
 The application requires `APP_ENV=testing`, `REGISTRAR_PROVIDER=simulated` and `DOMAIN_ORDER_REHEARSAL=1` together. The fixture sets these values in memory. Leave all deployment configurations unchanged. Turning off the rehearsal hides its entry points and rejects submissions. Retain the additive tables and saved records when rolling back code. Never convert a test receipt to an active registration or payment.
 
-Bundled ordering, later linking, nameserver control, transfers, registrant verification and paid NameSilo acceptance need separate evidence. A live purchase cannot be substituted into the database transaction. It needs separately authorized dispatch, reconciliation and recovery for uncertain outcomes.
+## Change renewal for one registration
+
+From **Saved terms**, open **Review current choice**. Expand the switch, check the domain and rate, and confirm. Reload the receipt. The current choice changes while the original checkout receipt and the choices on other domains stay intact. The directory highlights terms ending in the next 30 days and terms that have ended.
+
+Migration 120 stores a decision history by service and revision with the account, user, rate, term, policy version and UTC timestamp. Reopening a stale form requires a fresh review. A customer can withdraw automatic renewal even after expiry. Choosing automatic renewal cannot reactivate an expired term. This is a simulation of the choice only. There is no reminder delivery, registrar request, payment or scheduled renewal.
+
+## Link an existing website
+
+After the first receipt, the browser fixture supplies an independent existing website. From the receipt, select an active site, confirm the link and follow **Review website domains**. Open the same registration there and remove the link. The test checks the original manual or automatic choice and counts orders and website rows independently.
+
+Migration 119 stores a versioned relationship between the registration, hosting service and website. A link never changes the billing parent, primary domain or DNS records. A linked name is listed separately from connected addresses. An expired term cannot start a new link. When a site is suspended, cancelled, deleted or replaced, its registration remains available. A stale form cannot remove a newer association. Retain the link table and audit records when rolling back.
+
+This is the account association only. Public DNS, certificates and runtime routing still need separate acceptance. Bundled ordering, nameserver control, transfers, registrant verification and paid NameSilo acceptance need separate evidence. A live purchase cannot be substituted into the database transaction. It needs separately authorized dispatch, reconciliation and recovery for uncertain outcomes.

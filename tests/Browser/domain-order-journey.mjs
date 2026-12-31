@@ -10,6 +10,7 @@ import {createServer} from 'node:http';
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright-core');
 let browser, child, responses, completion;
 let pending = Promise.resolve();
+const allowedPath = /^\/(?:register|catalog|dashboard|services\/\d+|domains(?:\/(?:search|order|\d+(?:\/(?:website|renewal))?))?)$/;
 const exchange = input => {
     const result = pending.then(async () => {
         if (input) child.stdin.write(JSON.stringify(input) + '\n');
@@ -55,7 +56,7 @@ for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true
                 const url = new URL(req.url, origin);
                 assert.equal(url.origin, origin);
                 if (url.pathname === '/favicon.ico') return res.writeHead(204).end();
-                assert.match(url.pathname, /^\/(?:register|catalog|dashboard|domains(?:\/(?:search|order|\d+))?)$/);
+                assert.match(url.pathname, allowedPath);
                 let body = '';
                 for await (const chunk of req) body += chunk;
                 const form = Object.fromEntries(new URLSearchParams(body));
@@ -84,7 +85,7 @@ for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true
             if (url.origin === origin && /^\/assets\/(?:scenes\/)?[a-zA-Z0-9._-]+\.(?:css|js|webp|svg)$/.test(url.pathname)) {
                 return route.fulfill({path:fileURLToPath(new URL('../../public' + url.pathname, import.meta.url))});
             }
-            if (url.origin !== origin || !/^\/(?:register|catalog|dashboard|domains(?:\/(?:search|order|\d+))?)$/.test(url.pathname)) {
+            if (url.origin !== origin || !allowedPath.test(url.pathname)) {
                 problems.push(url.origin + url.pathname);
                 return route.abort();
             }
@@ -96,7 +97,7 @@ for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true
                 path:process.env.SC_ORDER_SHOTS + '/' + width + '-' + label + '.png'});
             const fit = await page.evaluate(() => {
                 const left = [], root = document.documentElement;
-                for (const target of document.querySelectorAll('.domain-shop :is(input,button,a,h1,legend,dd)')) {
+                for (const target of document.querySelectorAll('.domain-shop :is(input,button,a,h1,legend,dd,summary)')) {
                     const box = target.getBoundingClientRect();
                     if (box.width && (box.left < -1 || box.right > root.clientWidth + 1 || target.clientWidth + 1 < target.scrollWidth)) {
                         left.push([target.tagName, target.className, Math.floor(box.right)]);
@@ -163,6 +164,57 @@ for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true
             path:process.env.SC_ORDER_SHOTS + '/' + width + '-dashboard.png'});
         await enter(link('Manage standalone domains'), origin + '/domains');
         assert.equal(await page.locator('a.ds-domain').count(), 1);
+        // Only now supply an independently provisioned, same-account website.
+        const {host, owner} = await exchange({existingWebsite:true});
+        await enter(page.locator('a.ds-domain').filter({hasText:name}), receipt);
+        const radio = page.getByRole('radio', {name:new RegExp('Silver Pine ' + owner + ' ')});
+        assert.equal(await page.locator('#website-link input[type="radio"]').count(), 1);
+        await shot('choose-site');
+        await radio.press('Space');
+        await page.getByRole('checkbox', {name:/No new purchase/}).press('Space');
+        const saved = receipt + '#website-link';
+        await enter(button('Save website link'), saved);
+        await page.locator('#website-link:focus').waitFor({state:'visible'});
+        await shot('linked');
+        await enter(link('Review website domains'), origin + '/services/' + host + '#domains');
+        await enter(link('Review ' + name), saved);
+        const remove = button('Remove website link');
+        await remove.press('Enter');
+        const association = new URL(receipt).pathname + '/website';
+        assert.deepEqual(requests.filter(([,path]) => path === association), [['POST',association,303]]);
+        await page.getByRole('checkbox', {name:/Remove only/}).press('Space');
+        await Promise.all([page.waitForResponse(r => r.url() === origin + association && r.status() === 303),
+            remove.press('Enter')]);
+        await radio.waitFor({state:'visible'});
+        assert.match(await page.locator('.domain-shop').innerText(), /No hosting linked/);
+        assert.match(await page.locator('.domain-shop').innerText(), automatic ? /Automatic/ : /Manual/);
+        assert.deepEqual(requests.filter(([,path]) => path === association), [['POST',association,303],['POST',association,303]]);
+        const panel = page.locator('#renewal');
+        const status = panel.locator('.ds-current strong');
+        const original = automatic ? 'Automatic' : 'Manual';
+        const current = automatic ? 'Manual' : 'Automatic';
+        const preference = new URL(receipt).pathname + '/renewal';
+        assert.equal(await status.innerText(), original);
+        await enter(link('Review current choice'), receipt + '#renewal');
+        await page.locator('#renewal:focus').waitFor({state:'visible'});
+        await panel.locator('summary').press('Enter');
+        await shot('renewal-review');
+        const confirm = panel.getByRole('checkbox');
+        assert.equal(await confirm.isChecked(), false);
+        const save = button('Save renewal choice');
+        await save.press('Enter');
+        assert.equal(requests.some(([,path]) => path === preference), false);
+        await confirm.press('Space');
+        await Promise.all([page.waitForResponse(r => r.url() === origin + preference && r.status() === 303),
+            save.press('Enter')]);
+        await status.filter({hasText:current}).waitFor();
+        await page.locator('#renewal:focus').waitFor({state:'visible'});
+        await shot('renewal-saved');
+        assert.equal(page.url(), receipt + '#renewal');
+        await page.reload();
+        assert.equal(await status.innerText(), current);
+        assert.equal(await page.locator('.ds-summary div').filter({hasText:'Renewal at checkout'}).locator('dd').innerText(), original);
+        assert.deepEqual(requests.filter(([,path]) => path === preference), [['POST',preference,303]]);
         assert.deepEqual(requests.filter(([,path]) => path === '/domains/order'), [['POST','/domains/order',303]]);
         assert.deepEqual(problems, []);
     });

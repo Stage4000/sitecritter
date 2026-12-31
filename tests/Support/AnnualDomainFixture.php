@@ -54,6 +54,29 @@ final class AnnualDomainFixture
         ];
     }
 
+    /**
+     * Supply an existing website independently of ordering, without a runtime.
+     * @return array{host:int,site:int}
+     */
+    public function website(int $customer, string $name): array
+    {
+        $pdo = $this->app->db()->pdo();
+        $pdo->exec("INSERT INTO products(name, service_type, created_at, updated_at)
+            VALUES ('Existing sites', 'website_hosting', NOW(), NOW())");
+        $product = (int) $pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO plans(product_id,name,price_monthly,storage_gb,email_accounts,created_at,updated_at)
+            VALUES (?,'Existing site',12.00,5,0,NOW(),NOW())")->execute([$product]);
+        $plan = (int) $pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO services
+            (customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+            VALUES (?,?,?,'website_hosting','active','paid',NOW(),NOW())")->execute([$customer,$plan,$name]);
+        $host = (int) $pdo->lastInsertId();
+        $pdo->prepare("INSERT INTO websites
+            (service_id,name,site_path,publish_status,theme_json,builder_enrolled,created_at,updated_at)
+            VALUES (?,?,'/fixture-not-served','draft','{}',0,NOW(),NOW())")->execute([$host, $name]);
+        return ['host'=>$host,'site'=>(int) $pdo->lastInsertId()];
+    }
+
     public function register(string $name): array
     {
         $_SESSION = [];
