@@ -44,6 +44,10 @@ let reply;
 let originalIdentity = null;
 const readOriginal = $('#read-original');
 let view = 'inbox';
+const inbox = {key: '', label: 'Inbox'};
+const folderPicker = $('#folder-picker');
+const folderRows = $('#folder-rows');
+let folder = inbox;
 let validity = 0;
 let pages = [0];
 let older = 0;
@@ -147,6 +151,12 @@ function lock(message = '', error = false) {
     items = [];
     pages = [0];
     view = 'inbox';
+    closeFolders();
+    folder = inbox;
+    $('#view-label').textContent = 'Inbox';
+    $('#all-mail').textContent = 'Inbox';
+    $('#search-all span').textContent = 'Search all pages';
+    $('#empty h2').textContent = '';
     list.replaceChildren();
     notice(status);
     workspace.hidden = $('#lock-mail').hidden = true;
@@ -176,7 +186,7 @@ function checkDeadline() {
     if (document.activeElement?.getBoundingClientRect().top < window.innerHeight / 2) {
         warning.className = 'at-bottom';
     }
-    const surface = composer.open ? composer : draftPicker.open ? draftPicker : workspace;
+    const surface = composer.open ? composer : draftPicker.open ? draftPicker : folderPicker.open ? folderPicker : workspace;
     surface.append(warning);
     warning.textContent = 'Mail locks and clears drafts within a minute. Tap here or press Shift to keep working.';
 }
@@ -204,6 +214,7 @@ const problems = {
     limited: 'Too many requests. Wait before opening this mailbox again.',
     changed: 'The inbox changed. Refresh messages to see the latest list.',
     large: 'This message is too large to display here. Open it in your email app.',
+    folder_changed: 'This folder is no longer listed. Browse folders to choose another.',
     search_unavailable: 'Your mail server could not search all pages. You can still filter the current page.',
     offline: 'Mail is temporarily unavailable. Try again later.',
 };
@@ -222,7 +233,8 @@ async function read(params, output, complete, failed) {
     pending = controller;
     mail.setAttribute('aria-busy', 'true');
     $('#open-mail').disabled = true;
-    notice(output, params.uid ? 'Opening message…' : params.search ? 'Searching all pages…' : 'Checking inbox…');
+    notice(output, params.uid ? 'Opening message…' : params.view === 'folders' ? 'Loading folders…'
+        : params.search ? 'Searching all pages…' : params.folder ? 'Checking folder…' : 'Checking inbox…');
     const limit = setTimeout(() => controller.abort(), 15000);
     try {
         const response = await fetch(location.pathname, {
@@ -245,7 +257,9 @@ async function read(params, output, complete, failed) {
         const data = await response.json();
         if (pending !== controller || expired()) return;
         if (!response.ok || data.state !== 'ok') {
-            const reason = Object.hasOwn(problems, data.state) ? problems[data.state] : problems.offline;
+            const reason = params.folder && data.state === 'changed'
+                ? 'The folder changed. Refresh messages to see the latest list.'
+                : Object.hasOwn(problems, data.state) ? problems[data.state] : problems.offline;
             if (workspace.hidden) lock(reason, true);
             else {
                 notice(output, reason, true);
@@ -343,7 +357,7 @@ function showMessage(item, button) {
     $('#welcome').hidden = true;
     reading.scrollTop = 0;
     $('#close-letter').focus();
-    read({uid: item.uid, view, validity}, $('article .notice'), data => {
+    read({uid: item.uid, view, validity, folder: folder.key}, $('article .notice'), data => {
         const message = data.message;
         if (message.uid !== item.uid || data.validity !== validity) throw Error('Changed message');
         $('#message h2').textContent = message.subject || '(No subject)';
@@ -369,7 +383,7 @@ function showMessage(item, button) {
             : 'Use your email app to check the reply addresses for this message.';
         $('#reply').hidden = !message.reply;
         const identity = message.reply ? {
-            uid: message.uid, validity, address: message.reply, parent: message.parent,
+            uid: message.uid, validity, folder: folder.key, address: message.reply, parent: message.parent,
             different: message.reply !== message.from,
         } : null;
         originalIdentity = message.text ? identity : null;
@@ -442,6 +456,7 @@ function render() {
     currentSearch.querySelector('bdi').textContent = search.term;
     currentSearch.title = search.term;
     $('#empty h2').textContent = term ? 'No matches on this page' : search.term ? 'No matches in ' + name
+        : folder !== inbox ? 'No messages in ' + name
         : view === 'inbox' ? 'Your inbox is empty' : 'No ' + view + ' messages';
     $('#empty p').textContent = term ? 'Search all pages or try another name or subject.'
         : search.term ? 'Try a different name or subject, or clear the mailbox search.' : 'Refresh to check again.';
@@ -468,7 +483,7 @@ function destination(rows, turn, restore) {
 // Keep the current message until we know the destination has not moved.
 // Only explicit navigation steps outside the downloaded page.
 function loadPage(nextView, nextPages, {
-    focus = false, paging = false, filter = search, turn = 0, origin = null, restore = null,
+    focus = false, paging = false, filter = search, nextFolder = folder, turn = 0, origin = null, restore = null,
 } = {}) {
     const fromReader = turn !== 0 || origin !== null;
     if (fromReader) {
@@ -481,7 +496,7 @@ function loadPage(nextView, nextPages, {
     }
     const current = paging || fromReader || restore ? validity : 0;
     const output = workspace.hidden ? $('#unlock .notice') : fromReader ? $('article .notice') : status;
-    read({view: nextView, before: nextPages.at(-1), validity: current, search: filter.term, field: filter.field}, output, data => {
+    read({view: nextView, folder: nextFolder.key, before: nextPages.at(-1), validity: current, search: filter.term, field: filter.field}, output, data => {
         if (!Array.isArray(data.items) || !Number.isSafeInteger(data.validity) || data.validity < 1) throw Error('Missing inbox');
         const index = destination(data.items, turn, restore);
         if ((current && data.validity !== current) || index === -1) {
@@ -490,7 +505,7 @@ function loadPage(nextView, nextPages, {
             return;
         }
         if (fromReader) back(false);
-        if (nextView !== view || filter !== search || validity !== data.validity) {
+        if (nextFolder.key !== folder.key || nextView !== view || filter !== search || validity !== data.validity) {
             rememberSource(origin);
             resetFilter();
         }
@@ -500,13 +515,18 @@ function loadPage(nextView, nextPages, {
         }
         search = filter;
         view = nextView;
+        folder = nextFolder;
+        $('#all-mail').textContent = folder === inbox ? 'Inbox' : 'All';
         pages = nextPages;
         items = data.items;
         validity = data.validity;
         older = data.older;
         for (const button of filters) {
             button.setAttribute('aria-pressed', String(button.dataset.view === view));
-            if (button.dataset.view === view) $('#view-label').textContent = button.textContent;
+            if (button.dataset.view === view) {
+                $('#view-label').textContent = folder === inbox ? button.textContent
+                    : folder.label + (view === 'inbox' ? '' : ' · ' + button.textContent);
+            }
         }
         render();
         $('#unlock').hidden = true;
@@ -531,6 +551,48 @@ returnButton.addEventListener('click', () => {
     if (source && source.validity === validity) {
         loadPage(source.view, source.pages, {filter: source.filter, restore: source});
     }
+});
+
+function closeFolders() {
+    if (folderPicker.open) {
+        cancelRead();
+        folderPicker.close();
+    }
+    folderRows.replaceChildren();
+    notice($('#folder-picker .notice'));
+}
+
+function folderRow(item) {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    const label = document.createElement('bdi');
+    label.textContent = item.label;
+    button.append($('#folders svg').cloneNode(true), label);
+    if (item.key === folder.key) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => {
+        closeFolders();
+        loadPage('inbox', [0], {focus: true, nextFolder: item, filter: initialSearch});
+    });
+    row.append(button);
+    return row;
+}
+
+$('#close-folders').addEventListener('click', closeFolders);
+folderPicker.addEventListener('cancel', closeFolders);
+$('#folders').addEventListener('click', () => {
+    if (!secret || expired()) return;
+    back(false);
+    // Inbox is always reachable, including when the directory read fails.
+    folderRows.replaceChildren(folderRow(inbox));
+    const output = $('#folder-picker .notice');
+    folderPicker.showModal();
+    folderPicker.scrollTop = 0;
+    read({view: 'folders'}, output, data => {
+        if (!Array.isArray(data.folders)) throw Error('Missing folders');
+        folderRows.append(...data.folders.map(folderRow));
+        if (data.partial) notice(output, 'Some folders can only be opened in your email app.');
+        else if (!data.folders.length) notice(output, 'No other top-level folders are available.');
+    });
 });
 
 function openMailbox() {
@@ -606,7 +668,7 @@ list.addEventListener('keydown', event => {
     else if (event.key === 'ArrowUp') query.focus();
 });
 document.addEventListener('keydown', event => {
-    if (composer.open || draftPicker.open || workspace.hidden || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (composer.open || draftPicker.open || folderPicker.open || workspace.hidden || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Escape' && selected) back();
     if (event.key === '/' && event.target !== query) {
         event.preventDefault();
@@ -621,7 +683,7 @@ const hasDraft = () => fields.some(field => field.value !== '') || recipients.va
 // Only a one-to-one reply can refer back to the original conversation.
 const sameAudience = () => reply?.address === $('#to').value && !recipients.hasCopies();
 function sameReply(a, b) {
-    return a && b && a.uid === b.uid && a.validity === b.validity &&
+    return a && b && a.folder === b.folder && a.uid === b.uid && a.validity === b.validity &&
         a.address === b.address && a.parent === b.parent;
 }
 

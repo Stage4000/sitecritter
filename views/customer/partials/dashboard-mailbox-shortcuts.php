@@ -10,7 +10,7 @@ $mailServiceName = (string) ($service['name'] ?? $service['product_name']);
             <h5 id="dashboard-webmail-<?= $serviceId ?>">Webmail<span class="visually-hidden"> for <?= e($mailServiceName) ?></span></h5>
             <span>Read only</span>
         </header>
-        <p>Choose an address to sign in with its mailbox password.</p>
+        <p>Sign in separately with each mailbox password.<?php if (count($inboxLinks) >= 3): ?> See Saved mailboxes for the full list.<?php endif; ?></p>
         <ul class="list-unstyled mb-0">
             <?php foreach ($inboxLinks as $inboxId => $inboxAddress): ?>
                 <?php [$inboxName, $inboxDomain] = explode('@', $inboxAddress, 2); ?>

@@ -1,5 +1,6 @@
 """An offline TLS IMAP conversation with a private certificate and no listener."""
 import base64
+import hashlib
 import concurrent.futures
 import json
 import runpy
@@ -44,13 +45,14 @@ def verify_sender_fields():
     assert reader["reply_details"](msg)["reply"] == "support@example.invalid"
 
 
-def serve(peer, context, term, fields, refusal):
+def serve(peer, context, term, fields, refusal, archive):
     with context.wrap_socket(peer, server_side=True) as secured:
         with secured.makefile("rwb", buffering=0) as stream:
             stream.write(b"* OK test only\r\n")
             searches = list(fields)
             operations = max(1, len(searches)) + (0 if refusal else 1)
-            for expected in [b"CAPABILITY", b"AUTHENTICATE", b"EXAMINE", *([b"UID"] * operations), b"LOGOUT"]:
+            directory = [b"LIST"] if archive else []
+            for expected in [b"CAPABILITY", b"AUTHENTICATE", *directory, b"EXAMINE", *([b"UID"] * operations), b"LOGOUT"]:
                 tag, command = stream.readline(1024).strip().split(b" ", 1)
                 assert command.split()[0] == expected
                 if command == b"CAPABILITY":
@@ -58,7 +60,9 @@ def serve(peer, context, term, fields, refusal):
                 elif command == b"AUTHENTICATE PLAIN":
                     stream.write(b"+ \r\n")
                     assert base64.b64decode(stream.readline(1024)) == b"\0office@example.invalid\0synthetic only"
-                elif command == b"EXAMINE INBOX":
+                elif command == b'LIST "" "%"':
+                    stream.write(b'* LIST (\\Archive) "/" "Studio Archive"\r\n')
+                elif command == (b'EXAMINE "Studio Archive"' if archive else b"EXAMINE INBOX"):
                     stream.write(b"* 1 EXISTS\r\n* OK [UIDVALIDITY 43] valid\r\n")
                 elif command.startswith(b"UID SEARCH ") and term:
                     literal = term.encode("utf-8")
@@ -90,16 +94,17 @@ def serve(peer, context, term, fields, refusal):
                 stream.write(tag + b" OK completed\r\n")
 
 
-def exchange(server, client_trust, name, term="", field="both", fields=(), refusal=None):
+def exchange(server, client_trust, name, term="", field="both", fields=(), refusal=None, archive=False):
     left, right = socket.socketpair()
     left.settimeout(3)
     right.settimeout(3)
     with left, right, concurrent.futures.ThreadPoolExecutor(max_workers=1) as workers:
-        task = workers.submit(serve, right, server, term, fields, refusal)
+        task = workers.submit(serve, right, server, term, fields, refusal, archive)
         with patch.object(socket, "create_connection", return_value=left) as connect, \
                 patch.object(ssl, "create_default_context", return_value=client_trust):
             try:
-                result = reader["run"]({**request, "host": name, "search": term, "field": field})
+                key = hashlib.sha256(b"Studio Archive").hexdigest() if archive else ""
+                result = reader["run"]({**request, "host": name, "search": term, "field": field, "folder": key})
             except ssl.SSLCertVerificationError:
                 if name == host:
                     raise
@@ -128,6 +133,7 @@ with tempfile.TemporaryDirectory() as folder:
     server_context.load_cert_chain(cert, key)
     trust = ssl.create_default_context(cafile=cert)
     exchange(server_context, trust, host)
+    exchange(server_context, trust, host, archive=True)
     exchange(server_context, trust, host, 'Café · "studio" \\ December', fields=(b"FROM", b"SUBJECT"))
     exchange(server_context, trust, host, 'team@example.invalid', 'sender', (b"FROM",))
     exchange(server_context, trust, host, 'Café', 'subject', (b"SUBJECT",))
