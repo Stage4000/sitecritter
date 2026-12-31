@@ -6,6 +6,7 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
+import {registerDashboardMailboxCases} from './dashboard-mailbox-cases.mjs';
 
 const origin = 'https://panel.example.invalid';
 const route = '/services/11/mailboxes/31/webmail';
@@ -1460,4 +1461,6 @@ export function registerWebmailCases(browser) {
         assert.equal(await page.locator('#letters li').count(), 0);
         assert.ok(await page.locator('#mail-password').isVisible());
     });
+
+    registerDashboardMailboxCases({browser, fixture, origin, address, route, assets, unlock});
 }

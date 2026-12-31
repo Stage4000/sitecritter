@@ -44,6 +44,24 @@ class ReadingText(HTMLParser):
             self.parts.append(data)
 
 
+def single_address(message, field):
+    """Return a bounded, unambiguous mailbox or leave the field unavailable."""
+    raw = [value for key, value in message.raw_items() if key.lower() == field.lower()]
+    if len(raw) != 1 or len(raw[0]) > 4096:
+        return None
+    try:
+        header = message[field]
+        if header.defects or len(header.addresses) != 1:
+            return None
+        address = header.addresses[0]
+        if not address.username or not address.domain or clean(address.addr_spec, 254) != address.addr_spec:
+            return None
+        return address
+    except Exception:
+        # An address parser failure should not hide the rest of the letter.
+        return None
+
+
 def metadata(message, uid, flags, size):
     stamp = ""
     try:
@@ -52,9 +70,7 @@ def metadata(message, uid, flags, size):
             stamp = date.astimezone(timezone.utc).isoformat()
     except (TypeError, ValueError, OverflowError):
         pass
-    sender = message.get("From")
-    addresses = getattr(sender, "addresses", ())
-    address = addresses[0] if len(addresses) == 1 else None
+    address = single_address(message, "From")
     return {
         "uid": uid, "size": size, "date": stamp,
         "name": clean(address.display_name if address else "", 100),
@@ -66,10 +82,11 @@ def metadata(message, uid, flags, size):
 
 def reply_details(message):
     # Never silently pick the first address in a list or ignore a supplied Reply-To.
-    values = message.get_all("Reply-To", []) or message.get_all("From", [])
     target = ""
-    if len(values) == 1 and not values[0].defects and len(values[0].addresses) == 1:
-        candidate = values[0].addresses[0].addr_spec
+    field = "Reply-To" if any(key.lower() == "reply-to" for key, _ in message.raw_items()) else "From"
+    address = single_address(message, field)
+    if address is not None:
+        candidate = address.addr_spec
         if len(candidate) <= 254 and re.fullmatch(
                 r"[A-Za-z0-9!#$%&'*+/=?^_~{|}.\x60-]+@[A-Za-z0-9.-]+", candidate):
             target = candidate

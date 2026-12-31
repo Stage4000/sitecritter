@@ -12,10 +12,12 @@ use PDOException;
 /**
  * One result per editable page. The revision join binds the preview to the
  * page and gives us a unique cursor even when many pages were saved at once.
- * No revision content, site settings or member records enter the directory.
+ * The ordinary list uses metadata alone. Only an explicit comparison reads wording.
+ * @phpstan-import-type Change from BuilderWordingChanges
  *
  * @phpstan-type Page array{service:int,site:string,domain:string,id:int,title:string,path:string,home:bool,
- *     saved:?\DateTimeImmutable,revision:int,version:BuilderPageVersion}
+ *     saved:?\DateTimeImmutable,revision:int,published:?int,version:BuilderPageVersion}
+ * @phpstan-type Comparison array{page:Page,published_number:int,saved_number:int,changes:list<Change>}
  * @phpstan-type Results array{pages:list<Page>,newer:?int,older:?int}
  */
 final class WebsitePageLibrary
@@ -53,8 +55,66 @@ final class WebsitePageLibrary
         }
     }
 
+    /**
+     * Bind both revisions to the exact page shown in this window of results.
+     * Recheck eligibility in the content query in case access or either pointer
+     * changed after the metadata read. No arbitrary historical revision lookup.
+     *
+     * @param list<Page> $pages
+     * @return Comparison|null
+     */
+    public static function compare(PDO $pdo, int $customerId, ?int $actor, array $pages, ?int $id, ?int $saved, ?int $published): ?array
+    {
+        if ($customerId < 1 || $actor === null || $actor < 1 || !PlatformSuperAdmin::isDirectSession() || $saved === null || $published === null) {
+            return null;
+        }
+        foreach ($pages as $page) {
+            if ($page['id'] !== $id || $page['version'] !== BuilderPageVersion::Changed
+                || $page['revision'] !== $saved || $page['published'] !== $published) {
+                continue;
+            }
+            try {
+                $limit = BuilderPageSubmission::MAX_BYTES;
+                $size = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                    ? 'length(CAST(%s AS BLOB))' : 'OCTET_LENGTH(%s)';
+                $read = $pdo->prepare('SELECT r.content_json AS saved_copy, published.content_json AS published_copy,
+                        r.revision_number AS saved_number, published.revision_number AS published_number'
+                    . self::PAGES . " JOIN website_page_revisions published ON published.page_id = b.id
+                        AND published.id = b.published_revision_id
+                        JOIN customers c ON c.id = s.customer_id AND c.status = 'active'
+                        JOIN users u ON u.customer_id = c.id AND u.id = :actor AND u.is_active = 1"
+                    . self::AVAILABLE . '
+                        AND s.id = :service AND b.id = :page AND b.is_published = 1
+                        AND r.id = :saved AND published.id = :published AND r.id <> published.id
+                        AND ' . sprintf($size, 'r.content_json') . ' <= ' . $limit . '
+                        AND ' . sprintf($size, 'published.content_json') . ' <= ' . $limit);
+                $read->execute([
+                    'owner' => $customerId, 'actor' => $actor, 'service' => $page['service'], 'page' => $id,
+                    'saved' => $saved, 'published' => $published,
+                ]);
+                /** @var array{saved_copy:string,published_copy:string,saved_number:int|string,published_number:int|string}|false $row */
+                $row = $read->fetch(PDO::FETCH_ASSOC);
+                if ($row === false) {
+                    return null;
+                }
+                $old = BuilderPageVersion::revision($row['published_number']);
+                $new = BuilderPageVersion::revision($row['saved_number']);
+                if ($old === null || $new === null || $old === $new) {
+                    return null;
+                }
+                return [
+                    'page' => $page, 'published_number' => $old, 'saved_number' => $new,
+                    'changes' => BuilderWordingChanges::compare($row['published_copy'], $row['saved_copy']),
+                ];
+            } catch (PDOException | BuilderPageValidationException) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     /** @return Results|null */
-    public static function read(PDO $pdo, int $customerId, string $query, string $version, ?int $site, ?int $older, ?int $newer): ?array
+    public static function read(PDO $pdo, int $customerId, string $query, string $version, ?int $site, ?int $older, ?int $newer, ?int $focus = null): ?array
     {
         if ($customerId < 1 || !PlatformSuperAdmin::isDirectSession() || !isset(self::VERSIONS[$version])) {
             return null;
@@ -73,6 +133,10 @@ final class WebsitePageLibrary
         if ($site !== null) {
             $sql .= ' AND s.id = :site';
             $parameters['site'] = $site;
+        }
+        if ($focus !== null) {
+            $sql .= ' AND b.id = :page';
+            $parameters['page'] = $focus;
         }
         if ($query !== '') {
             $pattern = '%' . strtr($query, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
@@ -127,6 +191,7 @@ final class WebsitePageLibrary
                 'home' => (int) $row['is_homepage'] === 1 && $row['slug'] === '/',
                 'saved' => SavedTimestamp::parse($row['created_at']),
                 'revision' => $revision,
+                'published' => BuilderPageVersion::revision($row['published_revision_id']),
                 'version' => BuilderPageVersion::fromPage($row),
             ];
         }

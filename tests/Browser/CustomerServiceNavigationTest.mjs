@@ -1321,6 +1321,28 @@ test('saved DNS host search combines with type and keeps raw record values priva
     await fits(page);
 });
 
+for (const [width,theme] of [[320,'dark'],[1280,'light']]) test(`free partial hosting month stays separate from the paid receipt at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme,javascript:false,invoiceHistory:true});
+    const service=origin+'/services/10';
+    const checkWaiver=async region=>{
+        assert.equal(await region.getByRole('heading',{name:'Additional hosting at no charge',exact:true}).count(),1);
+        const text=await region.innerText();
+        assert.match(text,/First prepaid period.*\$0\.00 USD due.*Nothing carries over/s);
+        assert.match(text,/Starts\s+2026-11-30 12:00:00 UTC\s+Ends \(exclusive\)\s+2026-12-01 00:00:00 UTC/s);
+        assert.match(text,/Calculated prorate\s+\$0\.21 USD\s+Waived\s+\$0\.21 USD/s);
+        assert.equal(await region.locator('button,form').count(),0);
+        await fits(page);
+    };
+    await page.goto(service+'?coverage_fixture=waived');
+    const coverage=page.getByRole('region',{name:'Latest paid hosting period',exact:true});
+    await checkWaiver(coverage);
+    await follow(page,coverage.getByRole('link',{name:'View invoice #126',exact:true}),origin+'/billing/invoices/126');
+    await checkWaiver(page.getByRole('region',{name:'Paid hosting period',exact:true}));
+    await page.goto(service+'?coverage_fixture=waived-support');
+    assert.equal(await coverage.count(),0);
+    assert.doesNotMatch(await page.locator('body').innerText(),/\$0\.21 USD|Additional hosting at no charge/);
+});
+
 test('an owned raw hosting period opens the exact older invoice without JavaScript at 320px',async t=>{
     const {page}=await environment(t,{width:320,javascript:false,invoiceHistory:true});
     const service=origin+'/services/10';

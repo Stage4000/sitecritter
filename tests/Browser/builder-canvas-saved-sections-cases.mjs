@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
 
 const source = [
     {type: 'content', heading: 'Travel by train', body: 'Free shuttle from Alder station.', anchor: 'section-travel'},
@@ -52,6 +54,344 @@ export function registerSavedSectionCases({test, start, origin, publicOrigin, ba
         assert.equal(response.status, 303);
         return response;
     }
+
+    async function photo(page, name) {
+        const dir = process.env.BUILDER_SECTION_SCREENSHOTS;
+        if (!dir) return;
+        mkdirSync(dir, {recursive: true});
+        await page.screenshot({path: resolve(dir, name + '-' + page.viewportSize().width + '.png')});
+    }
+
+    async function placement(page, id = 1) {
+        await page.goto(origin + sections + '/' + id);
+        const choose = page.getByRole('link', {name: 'Choose a page', exact: true});
+        await choose.press('Enter');
+        await page.getByRole('heading', {name: 'Where should this section go?'}).waitFor();
+        return page.getByRole('link', {name: /Preview on page Woodland journal/});
+    }
+
+    test('Library placement previews the exact copy by keyboard, then adds, undoes, saves and publishes it', async t => {
+        const reads = [];
+        const ui = await start(t, {
+            blocks: [home, {type: 'content', heading: 'Getting here', body: 'Check the timetable.'}],
+            prepare: async call => {
+                await prepare(call);
+                await capture(call, 1, names[0]); // Same label as the first, different content.
+            },
+            writes: [[path, 200], [base + '/releases', 200]],
+            serve: call => input => {
+                if (input.path === sections && input.query?.picks) reads.push(input.query);
+                return call(input);
+            },
+        });
+        const {page, panel, editor, frame, position, stack, apply, loaded, call} = ui;
+        const original = await stack();
+        const before = await call({path});
+        const revision = before.pages.find(p => Number(p.id) === 1).current_revision_id;
+        const choice = await placement(page);
+        assert.equal(await choice.getAttribute('href'), path + '#design-use-1-1-' + revision);
+        await choice.press('Enter');
+        await loaded();
+        assert.equal(await panel.getAttribute('data-view'), 'preview');
+        assert.equal(await panel.locator('.selection-item strong').innerText(), names[0]);
+        assert.equal(await frame.locator('[data-selected-preview] h2').textContent(), source[0].heading);
+        assert.deepEqual(await stack(), original);
+        assert.deepEqual(reads.map(q => [q.picks, q.destination]), [['1:1', '1:' + revision]]);
+        const earlier = panel.getByRole('button', {name: 'Move insertion point up'});
+        const later = panel.getByRole('button', {name: 'Move insertion point down'});
+        const location = panel.locator('[data-selection-location]');
+        // Both controls point to the same proposed slot. Moving the
+        // selection is a preview-only action, including at either edge.
+        await position.selectOption({index: 0});
+        await loaded();
+        assert.equal(await location.textContent(), 'At the beginning');
+        assert.equal(await earlier.getAttribute('aria-disabled'), 'true');
+        await later.press('Enter');
+        await loaded();
+        assert.equal(await position.evaluate(el => el.selectedIndex), 1);
+        await earlier.press('Enter');
+        await loaded();
+        assert.equal(await position.evaluate(el => el.selectedIndex), 0);
+        await later.press('Enter');
+        await later.press('Enter');
+        await loaded();
+        assert.equal(await position.evaluate(el => el.selectedIndex), 2);
+        assert.match(await location.textContent(), /Getting here/);
+        assert.equal(await later.getAttribute('aria-disabled'), 'true');
+        assert.ok(await later.evaluate(el => el === document.activeElement));
+        await photo(page, 'placement');
+        assert.deepEqual((await call({path})).pages, before.pages);
+        assert.equal((await call({path})).selectedId, null);
+        await apply();
+        assert.deepEqual(reads.map(q => [q.picks, q.destination]), Array(2).fill(['1:1', '1:' + revision]));
+        const draft = await stack();
+        assert.deepEqual(draft.slice(0, -1), original);
+        assert.equal(draft.at(-1).heading, source[0].heading);
+        assert.equal((await call({path})).audits, before.audits);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.deepEqual(await stack(), original);
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        assert.deepEqual(await stack(), draft);
+        await editor.locator('[data-canvas-publish]').press('Enter');
+        await editor.locator('[data-release-action]').press('Enter');
+        await editor.locator('[data-release-state][data-confirmed]').waitFor();
+        await editor.locator('[data-release-review]').press('Enter');
+        await page.waitForURL(origin + base + '/releases');
+        const approval = page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+        assert.ok(!await approval.isChecked());
+        assert.equal((await call({path})).selectedId, null);
+        await approval.check();
+        await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        const output = page.locator('main [data-builder-block]');
+        assert.equal(await output.count(), 3);
+        assert.match(await output.last().innerText(), /Free shuttle from Alder station/);
+        assert.doesNotMatch(await page.locator('body').innerText(), /Guest arrival|Ready for a weekend away/);
+        assert.equal(await page.locator('[data-selection-target],.selection-saved').count(), 0);
+    });
+
+    test('Library placement starts in Block settings and reviews the exact saved version in a separate tab', async t => {
+        const ui = await start(t, {
+            prepare: call => saveSource(call, [source[1]]),
+            blocks: [home, source[0]], writes: [[path, 200], [sections + '/capture', 303]],
+        });
+        const {page, editor, stack, call} = ui;
+        const first = await call({path});
+        const revision = site => site.pages.find(p => Number(p.id) === 1).current_revision_id;
+        const shortcut = editor.locator('[data-capture-section]');
+        const review = editor.getByRole('link', {name: /Save to My sections/});
+        await editor.locator('#visual-section').selectOption('1');
+        await review.waitFor();
+        await review.scrollIntoViewIfNeeded();
+        await photo(page, 'reuse-shortcut');
+        const old = await review.getAttribute('href');
+        assert.equal(old, sections + '/capture?page=1&position=1&from_revision=' + revision(first));
+        const updated = 'Night train arrivals';
+        await editor.getByLabel('Heading', {exact: true}).filter({visible: true}).fill(updated);
+        await page.waitForFunction(() => !document.querySelector('dialog[open] [data-capture-section]').hasAttribute('href'));
+        assert.equal(await shortcut.getAttribute('aria-disabled'), 'true');
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await review.waitFor();
+        const saved = await call({path});
+        assert.notEqual(revision(saved), revision(first));
+        const link = sections + '/capture?page=1&position=1&from_revision=' + revision(saved);
+        assert.equal(await review.getAttribute('href'), link);
+        assert.equal(await review.getAttribute('rel'), 'noopener noreferrer');
+        const rejected = await call({path: sections + '/capture', query: Object.fromEntries(new URL(old, origin).searchParams)});
+        assert.equal(rejected.status, 409);
+        assert.doesNotMatch(rejected.body, /Save section to library|Night train arrivals/);
+        const expired = await page.context().newPage();
+        await expired.goto(origin + old);
+        const recover = expired.getByRole('link', {name: 'Review blocks on this page'});
+        assert.equal(await recover.getAttribute('href'), sections + '/capture?page=1');
+        await recover.press('Enter');
+        await expired.getByRole('link', {name: 'Review this section 2'}).waitFor();
+        assert.equal(await expired.getByRole('button', {name: 'Save section to library'}).count(), 0);
+        await expired.close();
+        const tab = page.context().waitForEvent('page');
+        await review.press('Enter');
+        const next = await tab;
+        next.setDefaultTimeout(8500);
+        await next.waitForURL(origin + link);
+        const name = next.getByRole('textbox', {name: 'Section name'});
+        assert.equal(await name.inputValue(), updated);
+        const confirm = next.getByRole('checkbox', {name: /I want to save this section/});
+        assert.ok(!await confirm.isChecked());
+        assert.deepEqual((await call({path})).pages, saved.pages);
+        await name.fill('Railway notes');
+        await confirm.press('Space');
+        await next.getByRole('button', {name: 'Save section to library'}).press('Enter');
+        await next.getByRole('heading', {name: 'Section saved to My sections'}).waitFor();
+        const placeCopy = next.getByRole('link', {name: 'Choose a page', exact: true});
+        assert.equal(await placeCopy.getAttribute('href'), sections + '/1?place=1#choose-page');
+        await placeCopy.press('Enter');
+        await next.getByRole('link', {name: /Preview on page Contact/}).press('Enter');
+        const proposal = next.locator('dialog.block-selection[open]');
+        await proposal.frameLocator('[data-selection-preview] iframe:visible').getByRole('heading', {name: updated}).waitFor();
+        assert.equal(await proposal.locator('.selection-item strong').innerText(), 'Railway notes');
+        assert.deepEqual((await call({path})).pages, saved.pages);
+        assert.equal((await call({path})).selectedId, null);
+        await next.close();
+        assert.equal((await stack())[1].heading, updated);
+        assert.ok(await editor.isVisible());
+    });
+
+    test('Library placement handles a changed destination before and after preview without writing', async t => {
+        const ui = await start(t, {blocks: [home], prepare});
+        const {page, call, panel, rows, loaded, stack} = ui;
+        const choice = await placement(page);
+        const link = await choice.getAttribute('href');
+        await choice.press('Enter');
+        await loaded();
+        const before = await stack();
+        const original = await call({path});
+        const remote = await call({path, method: 'POST', form: {
+            _csrf: csrf, title: 'Woodland journal', slug: '/', is_homepage: '1',
+            access_revision: String(original.pages.find(p => Number(p.id) === 1).current_revision_id),
+            content_mode: 'blocks', block_stack_json: JSON.stringify([home, source[1]]),
+        }});
+        assert.equal(remote.status, 302);
+        await panel.locator('[data-selection-add]').press('Enter');
+        const notice = panel.locator('[data-selection-help][data-issue]');
+        await notice.waitFor();
+        assert.match(await notice.innerText(), /section or page changed/);
+        assert.equal(await rows.count(), 1);
+        assert.deepEqual(await stack(), before);
+        await page.goto(origin + sections + '/1');
+        await page.goto(origin + link);
+        const warning = page.locator('[data-canvas-error]');
+        await warning.waitFor();
+        assert.equal(await warning.evaluate(el => el === document.activeElement), true);
+        assert.match(await warning.innerText(), /This page changed/);
+        assert.equal(await panel.count(), 0);
+        assert.equal((await stack())[1].heading, source[1].heading);
+        await warning.getByRole('link', {name: 'Choose another page'}).press('Enter');
+        await page.waitForURL(origin + sections + '/1');
+        assert.deepEqual((await call({path})).pages, remote.pages);
+    });
+
+    test('Library placement never substitutes a renamed or deleted pin and ignores late results after leaving', async t => {
+        const started = Promise.withResolvers();
+        const release = Promise.withResolvers();
+        let hold = false;
+        const ui = await start(t, {blocks: [home], prepare, serve: call => async input => {
+            const response = await call(input);
+            if (hold && input.path === sections && input.query.picks === '2:1') {
+                started.resolve();
+                await release.promise;
+            }
+            return response;
+        }});
+        const {page, call, panel, rows, view, stack} = ui;
+        const {root, card} = library(ui);
+        const original = await stack();
+        const changed = root.getByText(/section or page changed/);
+        for (const [id, action] of [[1, 'rename'], [3, 'delete']]) {
+            const choice = await placement(page, id);
+            await change(call, id, action, action === 'rename' ? 'Arrival times' : '');
+            await choice.press('Enter');
+            await changed.waitFor();
+            assert.equal(await rows.count(), 0);
+            assert.equal(await panel.locator('[data-selection-add]').isDisabled(), true);
+            await root.getByRole('button', {name: 'Show all sections'}).press('Enter');
+            await card(2).waitFor();
+            assert.equal(await rows.count(), 0);
+        }
+        const choice = await placement(page, 2);
+        hold = true;
+        try {
+            await choice.press('Enter');
+            await started.promise;
+            await view('browse');
+        } finally {
+            release.resolve();
+        }
+        await view('saved');
+        await card(2).waitFor();
+        await card(1).waitFor();
+        assert.match(await card(1).innerText(), /Arrival times/);
+        assert.equal(await card(3).count(), 0);
+        assert.equal(await rows.count(), 0);
+        assert.deepEqual(await stack(), original);
+    });
+
+    test('Library placement offers a real first draft when the library has no source pages', async t => {
+        const {page, call, editor, stack} = await start(t, {width: 390, blank: true});
+        const empty = await call({path: base, control: 'empty_pages'});
+        await page.goto(origin + base);
+        const tools = page.getByRole('navigation', {name: 'Builder tools'});
+        await tools.getByRole('link', {name: 'My sections'}).press('Enter');
+        await page.getByRole('heading', {name: 'Start with a page'}).waitFor();
+        assert.equal(await page.getByRole('link', {name: 'Save a section'}).count(), 0);
+        const guide = page.locator('.section-empty img');
+        await guide.scrollIntoViewIfNeeded();
+        await guide.evaluate(image => image.decode());
+        assert.equal(await guide.evaluate(image => image.naturalWidth), 640);
+        await photo(page, 'no-pages');
+        await page.getByRole('link', {name: 'Browse one-page designs'}).press('Enter');
+        await page.waitForURL(origin + base + '#builder-designs');
+        await page.locator('#builder-designs').waitFor();
+        await page.goto(origin + sections + '/capture');
+        await page.getByRole('link', {name: 'Start a blank page'}).press('Enter');
+        await editor.locator('.visual-blank').waitFor();
+        assert.deepEqual(await stack(), []);
+        assert.deepEqual((await call({path: base})).pages, empty.pages);
+    });
+
+    test('Library placement previews a new page on a phone before creating anything', async t => {
+        const ui = await start(t, {width: 320, blocks: [home], prepare});
+        const {page, panel, editor, loaded, frame, call, stack, apply} = ui;
+        const before = await call({path});
+        await page.goto(origin + base);
+        const tools = page.getByRole('navigation', {name: 'Builder tools'});
+        const mine = tools.getByRole('link', {name: 'My sections', exact: true});
+        assert.equal(await mine.getAttribute('href'), sections);
+        await mine.press('Enter');
+        const search = page.getByRole('searchbox', {name: 'Find a saved section'});
+        await search.fill('arrival');
+        await search.press('Enter');
+        await page.waitForURL(origin + sections + '?q=arrival');
+        assert.equal(await page.locator('.section-choice').count(), 1);
+        const choose = page.getByRole('link', {name: 'Choose a page for Guest arrival'});
+        await choose.scrollIntoViewIfNeeded();
+        await photo(page, 'found-section');
+        await choose.press('Enter');
+        const create = page.getByRole('link', {name: 'Start a new page', exact: true});
+        await create.press('Enter');
+        await loaded();
+        assert.deepEqual(await stack(), []);
+        assert.equal(await frame.locator('[data-selected-preview] h2').textContent(), source[0].heading);
+        assert.equal(await panel.getAttribute('data-view'), 'preview');
+        assert.equal(await panel.locator('[data-selection-stepper]').isVisible(), false);
+        await photo(page, 'placement');
+        await panel.getByRole('button', {name: 'Review & add'}).press('Enter');
+        assert.equal(await panel.getAttribute('data-view'), 'order');
+        assert.ok(await panel.locator('[data-selection-add]').evaluate(el => el === document.activeElement));
+        assert.deepEqual(await stack(), []);
+        await photo(page, 'review');
+        await apply();
+        assert.deepEqual((await stack()).map(block => block.heading), [source[0].heading]);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.deepEqual(await stack(), []);
+        assert.deepEqual((await call({path})).pages, before.pages);
+        assert.equal((await call({path})).selectedId, null);
+    });
+
+    test('Library placement stays reachable with enlarged text and after rotating back to a wider screen', async t => {
+        const ui = await start(t, {width: 390, blocks: [home, source[1]], prepare});
+        const {page, panel, position, stack, loaded, frame, apply} = ui;
+        const original = await stack();
+        const choice = await placement(page, 4);
+        await choice.press('Enter');
+        await loaded();
+        const checkWidth = () => panel.evaluate(el => el.scrollWidth <= el.clientWidth);
+        assert.ok(await checkWidth());
+        await photo(page, 'placement-banner');
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).fontSize), '32px');
+        await panel.getByRole('button', {name: 'Move insertion point up'}).press('Enter');
+        await loaded();
+        assert.ok(await checkWidth(), 'proposal must fit at 200% text');
+        const pinned = frame.locator('[data-selected-preview]');
+        assert.equal(await pinned.getAttribute('data-canvas-block'), '0');
+        assert.match(await pinned.innerText(), /Welcome to the forest/);
+        await photo(page, 'placement-text200');
+        await panel.getByRole('button', {name: 'Review & add'}).press('Enter');
+        assert.equal(await position.evaluate(el => el.selectedIndex), 0);
+        assert.deepEqual(await stack(), original);
+        await page.evaluate(() => document.documentElement.style.fontSize = '');
+        await page.setViewportSize({width: 1100, height: 720});
+        await panel.locator('[data-selection-view=order]').waitFor({state: 'hidden'});
+        await panel.locator('[data-selection-view=preview]').press('Enter');
+        await loaded();
+        assert.ok(await checkWidth());
+        assert.equal(await pinned.getAttribute('data-canvas-block'), '0');
+        await apply();
+        const after = await stack();
+        assert.equal(after[0].heading, source[3].heading);
+        assert.deepEqual(after.slice(1), original);
+    });
 
     function library({panel}) {
         const root = panel.locator('.selection-saved');

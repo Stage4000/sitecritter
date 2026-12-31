@@ -82,9 +82,27 @@ needs scoped commissioning and the next-period invoice/late-settlement
 path must be verified separately.
 
 The separate raw renewal sweep is disabled unless the protected billing
-configuration explicitly opts in. It requires first paid coverage, issues
-only unpaid invoices, and serializes quotes on the service row. The second
-invoice covers the remaining fraction of the calendar month; the next
-invoice starts on the first. Settling late uses the frozen period, never the
-payment date. An amount below the USD card minimum requires manual review;
-this code does not round it up, waive it, or change the billing dates.
+configuration explicitly opts in. Apply migration 116 before running it.
+The worker locks the service and verifies the original paid coverage.
+An anniversary at midnight UTC on the first goes straight to monthly
+renewal. Otherwise, the partial month runs from the anniversary up to the
+next first. Its price uses the actual seconds in that UTC month, rounded
+once to the nearest cent (half up).
+
+- At $0.00 through $0.49 the worker records a single immutable waiver,
+  advances the coverage dates and writes a service event in one transaction.
+  The first invoice and its payment stay unchanged. The customer can see
+  the dates, calculated amount, waiver and $0.00 due on the first receipt.
+  There is no order, payment request, reminder, hold or balance to carry forward.
+- At $0.50 or more the normal unpaid invoice covers the exact partial amount.
+  Late settlement keeps the saved dates.
+- The next sweep due on or after the first verifies the previous receipt
+  and any free period before invoicing the full monthly amount. If the
+  first run after downtime finds both periods due, it records the waiver
+  and issues just the monthly invoice in the same transaction.
+
+If a sweep fails, investigate the stored receipt, coverage, waiver and event
+before resuming. Pause the sweep for code rollback and retain the records.
+Older workers cannot verify a waived period. This policy applies only to
+the availability-based pilot. Ordinary subscriptions and domain terms keep
+their existing billing paths.
