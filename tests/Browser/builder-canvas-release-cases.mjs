@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 
 export function registerCanvasReleaseCases({test, fixture, mount, origin, base, publicOrigin}) {
-    async function session(t, {pageId = '1', reply} = {}) {
+    async function session(t, {pageId = '1', reply, restrictPreview = false} = {}) {
         const call = fixture(t);
         const path = base + '/pages/' + pageId;
         const serve = async request => {
             const result = await call(request);
             return reply && request.method === 'POST' && request.path === path ? reply(result) : result;
         };
-        const {context, requests, unexpected} = await mount(t, serve, {width: 1440, js: true, dark: pageId === '2'});
+        const {context, requests, unexpected} = await mount(t, serve, {width: 1440, js: true, dark: pageId === '2', restrictPreview});
         const page = await context.newPage();
         const errors = [];
         page.setDefaultTimeout(8500);
@@ -32,11 +32,38 @@ export function registerCanvasReleaseCases({test, fixture, mount, origin, base, 
     }
 
     test('Publish panel carries inline text through a confirmed draft, site review and explicit checked release', async t => {
-        const {call, path, page, dialog, panel, publish, action, review, writes} = await session(t);
+        await publishText(t, false);
+    });
+
+    test('Publish panel carries a restricted preview heading through owner review to the visitor', async t => {
+        await publishText(t, true);
+    });
+
+    async function publishText(t, restrictPreview) {
+        const {call, path, page, dialog, panel, publish, action, review, writes, heading} = await session(t, {restrictPreview});
         const frame = dialog.frameLocator('[data-canvas-preview] iframe:visible');
-        await frame.locator('h1').click();
         const title = 'New work in the studio';
-        await frame.locator('[data-canvas-text]').fill(title);
+        const host = dialog.locator('[data-canvas-preview] iframe:visible');
+        const restricted = await host.getAttribute('title') === 'Block preview';
+        if (restrictPreview) assert.ok(restricted);
+        if (restricted) {
+            assert.equal(await host.getAttribute('sandbox'), 'allow-same-origin');
+            if (restrictPreview) {
+                await dialog.getByRole('button', {name: 'Choose text to edit', exact: true}).press('Enter');
+                const picker = dialog.getByRole('dialog', {name: 'Edit block text'});
+                await picker.getByRole('button', {name: 'Heading', exact: true}).press('Enter');
+            } else {
+                await heading.focus();
+                await dialog.getByRole('button', {name: 'Edit on page', exact: true}).press('Enter');
+            }
+            const input = dialog.getByRole('textbox', {name: 'Heading on page', exact: true});
+            await input.fill(title);
+            assert.equal(await frame.locator('h1').textContent(), title);
+            assert.equal(await frame.locator('[data-canvas-text],script,a[href],form[action]').count(), 0);
+        } else {
+            await frame.locator('h1').click();
+            await frame.locator('[data-canvas-text]').fill(title);
+        }
         await publish.click();
         assert.equal(await action.textContent(), 'Save draft');
         assert.equal(await review.getAttribute('href'), null);
@@ -65,7 +92,7 @@ export function registerCanvasReleaseCases({test, fixture, mount, origin, base, 
         await page.getByRole('heading', {name: title}).waitFor();
         assert.equal(await page.locator('[data-release-panel], [data-canvas-publish]').count(), 0);
         assert.deepEqual(writes(), [[path, 200], [base + '/releases', 200]]);
-    });
+    }
 
     test('Publish panel withholds review during a save and while newer edits are unsaved', async t => {
         let resume;

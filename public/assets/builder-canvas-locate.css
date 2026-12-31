@@ -93,6 +93,8 @@
 .visual-summary:has(.visual-writing) :is([data-canvas-status], .visual-location, .sample-shortcut) { display: none; }
 .visual-writing {
     display: flex;
+    flex: 1;
+    container: writing / inline-size;
     align-items: center;
     min-width: 0;
     gap: .45rem;
@@ -100,7 +102,7 @@
     font-size: .8rem;
     font-weight: 650;
 }
-.visual-writing span {
+.visual-writing > span {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -119,6 +121,24 @@
     font-weight: 650;
     white-space: nowrap;
 }
+.visual-editor .visual-writing button {
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.visual-writing button svg {
+    display: none;
+    width: 21px;
+    height: 21px;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    pointer-events: none;
+}
+.visual-writing button span { pointer-events: none; }
 .visual-editor .visual-writing button:first-of-type {
     background: var(--studio-surface);
     color: var(--studio-ink);
@@ -137,22 +157,92 @@
 @container canvas-actions (max-width: 26rem) {
     .visual-summary:has(.visual-writing, .visual-inline-action:not([hidden])) [data-canvas-width] { display: none; }
     .visual-writing, .visual-location:has(.visual-inline-action:not([hidden])) { flex: 1; justify-content: end; }
-    .visual-writing span, .visual-location:has(.visual-inline-action:not([hidden])) [data-location-name] { margin-inline-end: auto; }
+    .visual-writing > span, .visual-location:has(.visual-inline-action:not([hidden])) [data-location-name] { margin-inline-end: auto; }
     .visual-location:has(.visual-inline-action:not([hidden])) [data-location-state] { display: none; }
 }
 @container canvas-actions (max-width: 14rem) {
-    .visual-writing span { display: none; }
+    .visual-writing > span { display: none; }
     .visual-editor .visual-writing button { padding-inline: .25rem; }
 }
 
+/* Measure the toolbar itself, including when it moves above a short dock. */
+@container writing (width < 17rem) {
+    .visual-writing > span, .visual-writing-format span { display: none; }
+    .visual-editor .visual-writing button { padding-inline: .25rem; }
+    .visual-editor .visual-writing .visual-writing-format { padding-inline: 0; }
+    .visual-writing .visual-writing-format svg { display: block; }
+}
+@container writing (width < 11rem) {
+    .visual-editor .visual-writing button { padding-inline: 0; }
+    .visual-writing button span { display: none; }
+    .visual-writing button svg { display: block; }
+}
 .visual-editor > .visual-writing {
     grid-area: 3 / 1 / 4 / -1;
     padding: 3px 8px;
     background: var(--studio-surface);
     border-top: var(--canvas-rule);
 }
-.visual-editor > .visual-writing span { margin-inline-end: auto; }
+.visual-editor > .visual-writing > span { margin-inline-end: auto; }
 .visual-editor:has(> .visual-writing) :is(.visual-tools, .visual-devices) { display: none; }
 @container dock-stage (height < 220px) {
     .visual-location .visual-inline-action { display: none; }
+}
+
+/* The same editing actions remain in the summary or the short dock toolbar.
+   Only the typing control moves when the frame cannot receive input. */
+.visual-stage > .visual-writing-field {
+    grid-row: 3;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: .6rem .75rem;
+    margin-block-start: .375rem;
+    border: var(--canvas-rule);
+    border-radius: .65rem;
+    background: var(--studio-surface);
+    color: var(--studio-ink);
+    font: inherit;
+    font-size: max(1rem, 16px);
+    scroll-padding: .5em;
+    line-height: 1.35;
+    resize: none;
+}
+.visual-stage > .visual-writing-field:focus {
+    outline: 2px solid var(--studio-accent);
+    outline-offset: -2px;
+}
+.visual-stage > .visual-writing-field ~ .visual-preview-controls { display: none; }
+@container dock-stage (height < 220px) {
+    .visual-stage > .visual-writing-field { height: max(44px, 1.6em); padding-block: .08em; }
+}
+
+/* Give type and photo shortcuts the same target size even when an enlarged
+   block name wraps in a narrow column. */
+.visual-preview-controls button[aria-haspopup=dialog] {
+    flex: none;
+    color: var(--studio-accent);
+    background: var(--studio-selected);
+}
+.visual-preview-controls button[hidden] { display: none; }
+.visual-preview-controls button:focus-visible {
+    outline: 2px solid var(--studio-accent);
+    outline-offset: -3px;
+}
+.visual-preview-controls:has([aria-haspopup=dialog]:not([hidden])) {
+    gap: clamp(1px, (100% - 220px) / 4, 6px);
+}
+@container canvas-actions (max-width: 14rem) {
+    .visual-summary .visual-inline-action { padding-inline: .3em; }
+}
+
+/* In the phone dock, focusing a field replaces the one-line position
+   label with a 44px Edit action. Reserve its row so the scaled frame
+   keeps the same viewport and scroll range when Locate returns. */
+@container dock-stage (min-height: 220px) {
+    .visual-summary:has(+ .visual-preview iframe) {
+        min-height: 50px;
+        padding-block: 3px;
+    }
 }

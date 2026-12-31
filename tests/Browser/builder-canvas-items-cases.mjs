@@ -18,7 +18,7 @@ export function registerCanvasItemsCases({test, fixture, mount, origin, publicOr
         }],
     ];
 
-    async function open(t, blocks, width = 1440, touch = false) {
+    async function open(t, blocks, width = 1440, touch = false, restrictPreview = false) {
         const call = fixture(t);
         const path = base + '/pages/1';
         const before = await call({path});
@@ -28,7 +28,7 @@ export function registerCanvasItemsCases({test, fixture, mount, origin, publicOr
             content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
         }});
         assert.equal(saved.status, 302);
-        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width === 320, touch});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width === 320, touch, restrictPreview});
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         const errors = [];

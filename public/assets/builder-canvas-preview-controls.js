@@ -1,5 +1,5 @@
 // Some engines do not deliver even parent-installed listeners in a
-// scriptless preview. Keep the sandbox and route edits through the inspector.
+// scriptless preview. Keep the sandbox and all input controls in the parent.
 export function canEditPreview(doc) {
     let received = false;
     doc.addEventListener('canvas-probe', () => { received = true; }, {once: true});
@@ -7,7 +7,7 @@ export function canEditPreview(doc) {
     return received;
 }
 
-export function previewControls({preview, choose, edit, photo}) {
+export function previewControls({preview, choose, edit, photo, write}) {
     const bar = document.createElement('div');
     bar.className = 'visual-preview-controls';
     bar.setAttribute('role', 'group');
@@ -46,6 +46,11 @@ export function previewControls({preview, choose, edit, photo}) {
     pencil.classList.add('visual-preview-pencil');
     pencil.querySelector('path').setAttribute('d', 'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4');
     current.append(pencil);
+    const text = button('Choose text to edit', write);
+    text.setAttribute('aria-haspopup', 'dialog');
+    const type = icon.cloneNode(true);
+    type.querySelector('path').setAttribute('d', 'M3 8V5h13v3M9.5 5v14M6 19h7M14 13v-2h8v2M18 11v8m-2 0h4');
+    text.append(type);
     const next = button('Next block', () => step(1));
     const position = document.createElement('span');
     const label = document.createElement('strong');
@@ -59,11 +64,12 @@ export function previewControls({preview, choose, edit, photo}) {
         if (bar.contains(wasFocused) && wasFocused.disabled) current.focus();
     }
 
-    function show(index, blocks, hasPhoto) {
+    function show(index, blocks, hasPhoto, hasText) {
         const block = blocks[index];
         bar.hidden = !block;
         if (!block) return;
         image.hidden = !hasPhoto;
+        text.hidden = !hasText;
         previous.disabled = index === 0;
         next.disabled = index === blocks.length - 1;
         position.textContent = (index + 1) + ' / ' + blocks.length;
