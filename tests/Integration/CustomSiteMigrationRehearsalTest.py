@@ -80,7 +80,7 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
         self.assertEqual(expected, result.returncode, result.stderr.decode(errors="replace"))
         return result
 
-    def observe_php(self, site):
+    def observe_php(self, site, *, env=None, extra_routes=()):
         with socket.socket() as reservation:
             reservation.bind((LOOPBACK, 0))
             port = reservation.getsockname()[1]
@@ -89,7 +89,7 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
             server = subprocess.Popen(
                 [PHP, "-d", "display_errors=0", "-S", f"{LOOPBACK}:{port}",
                  "-t", str(site / "public"), str(FIXTURE / "runtime.php")],
-                cwd=ROOT, env=self.process_env, stdout=diagnostics, stderr=diagnostics,
+                cwd=ROOT, env=env or self.process_env, stdout=diagnostics, stderr=diagnostics,
             )
             try:
                 deadline = time.monotonic() + 5
@@ -104,12 +104,13 @@ class CustomSiteMigrationRehearsal(unittest.TestCase):
                     self.fail("The disposable PHP server did not become ready.")
 
                 bodies = {}
-                for path in PUBLIC_ROUTES + PRIVATE_OR_OLD_ROUTES:
+                public_routes = PUBLIC_ROUTES + extra_routes
+                for path in public_routes + PRIVATE_OR_OLD_ROUTES:
                     with closing(http.client.HTTPConnection(LOOPBACK, port, timeout=3)) as connection:
                         connection.request("GET", path)
                         with connection.getresponse() as response:
-                            self.assertEqual(200 if path in PUBLIC_ROUTES else 404, response.status, path)
-                            if path in PUBLIC_ROUTES:
+                            self.assertEqual(200 if path in public_routes else 404, response.status, path)
+                            if path in public_routes:
                                 bodies[path] = response.read()
                 for method in ("GET", "HEAD"):
                     with closing(http.client.HTTPConnection(LOOPBACK, port, timeout=3)) as connection:
