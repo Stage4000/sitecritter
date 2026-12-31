@@ -150,6 +150,16 @@ async function save(call,title='Design studio',heading='Design with care'){
 async function mount(t,call,options){
  const context=await browser.newContext({viewport:{width:options.width,height:950},hasTouch:options.touch === true,javaScriptEnabled:options.js,colorScheme:options.dark?'dark':'light',reducedMotion:'reduce'});
  contextsByTest.get(t).push(context);
+ // Exercise the scriptless fallback even on a browser that normally delivers
+ // listeners installed by the parent. Keep the real preview sandbox intact.
+ if(options.restrictPreview)await context.addInitScript(()=>{
+  document.addEventListener('load',({target})=>{
+   if(target.matches?.('[data-canvas-preview] iframe')){
+    target.contentDocument.addEventListener('canvas-probe',e=>e.stopImmediatePropagation(),true);
+    target.contentWindow.addEventListener('scroll',e=>e.stopImmediatePropagation(),true);
+   }
+  },true);
+ });
  const requests=[],unexpected=[];
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
@@ -189,6 +199,12 @@ async function mount(t,call,options){
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),method:request.method(),form,headers:{HTTP_ACCEPT:request.headers().accept||''}});
   }else{unexpected.push(url.href);return route.abort();}
   requests.push({path:url.pathname,method:request.method(),result});
+  // The intercepted native 302 is not surfaced consistently across engines.
+  // Keep the real response in requests and follow only the exact local receipt.
+  if (request.method() === 'POST' && url.pathname === base + '/homepage'
+      && result.status === 302 && result.headers.Location === base + '#link-review') {
+   return route.fulfill({status:200,headers:{refresh:'0; url='+result.headers.Location},body:''});
+  }
   // Keep the redirect in the isolated fixture. The test asserts the real 302 and Location.
   if (options.nativeSave && request.method() === 'POST' && url.pathname === base + '/pages/1'
     && result.status === 302 && result.headers.Location === url.pathname) {
@@ -300,7 +316,16 @@ for(const options of [{width:390,js:false,dark:false},{width:1440,js:true,dark:t
  await call({control:'delete_photo'});await page.reload();
  const reloadedPhoto=page.getByRole('img',{name:'Synthetic project photo',exact:true});
  assert.equal(await reloadedPhoto.getAttribute('src'),frozenPhoto);
- await reloadedPhoto.evaluate(image=>image.decode());
+ // Firefox can leave decode() pending with scripting disabled. The
+ // synchronous draw also checks that the native image has usable pixels.
+ if(options.js)await reloadedPhoto.evaluate(image=>image.decode());
+ assert.ok(await reloadedPhoto.evaluate(image=>{
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1;
+  const context=canvas.getContext('2d');
+  context.drawImage(image,0,0,1,1);
+  return image.naturalHeight>0&&context.getImageData(0,0,1,1).data[3]>0;
+ }));
  assert.equal(await reloadedPhoto.evaluate(image=>image.complete&&image.naturalWidth>0),true);
  assert.deepEqual((await call({public:true,path:frozenPhoto})).bytes,original.bytes);
  await call({control:'restore_photo'});await save(call,'Updated studio','Second approved design');await page.goto(origin+base+'/releases');
@@ -384,13 +409,12 @@ test('owner switches the saved homepage with a native keyboard form while the ch
  const confirm=page.getByRole('checkbox',{name:'Change both saved page addresses',exact:true});await confirm.press('Space');
  assert.equal(await confirm.isChecked(),true);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'open form fits the narrow layout');
- const [result]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===base+'/homepage'),button.press('Enter')]);
- assert.equal(result.status(),302);
- assert.match(result.headers().location,new RegExp(base+'#link-review$'));
- // Chromium's synthetic routed transport does not follow the fixture's relative redirect.
- const receipt=await context.newPage();
- await receipt.goto(new URL(result.headers().location,origin).href);
- assert.equal(await receipt.getByRole('table',{name:'Pages'}).getByText('/our-old-home',{exact:true}).isVisible(),true);
+ await Promise.all([page.waitForURL(origin+base+'#link-review'),button.press('Enter')]);
+ const switches=requests.filter(x=>x.method==='POST'&&x.path===base+'/homepage');
+ assert.equal(switches.length,1);
+ assert.equal(switches[0].result.status,302);
+ assert.equal(switches[0].result.headers.Location,base+'#link-review');
+ await page.getByRole('table',{name:'Pages'}).getByText('/our-old-home',{exact:true}).waitFor();
  const next=await call({path:base+'/releases'});
  assert.equal(next.selectedId,candidate);
  assert.equal(next.audits,save.audits+1);

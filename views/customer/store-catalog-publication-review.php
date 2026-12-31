@@ -30,9 +30,20 @@ if (($template ?? null) === 'customer/store-catalog-publication-review' && isset
     <?php if(($publicationPausedReason??null)!==null): ?><p class="alert alert-warning" role="status"><?= e($publicationPausedReason) ?></p><?php endif; ?>
     <section class="card card-body mb-4" aria-labelledby="catalog-address-heading">
         <h2 class="h5" id="catalog-address-heading">Visitor address</h2>
-        <p class="store-catalog-publication-url"><a href="<?= e($publicUrl) ?>" target="_blank" rel="noopener noreferrer"><?= e($publicUrl) ?></a></p>
-        <p>This catalog uses the platform address shown here. Online ordering, payments and a custom-domain storefront are not included.</p>
-        <p class="mb-0"><?= $publication['state']==='published'?'The current public copy stays unchanged while you review this replacement.':'This address does not show this private review until you publish it.' ?></p>
+        <?php if (!empty($publication['canVisit'])): ?>
+            <p class="store-catalog-publication-url"><a href="<?= e($publicUrl) ?>" target="_blank" rel="noopener noreferrer"><?= e($publicUrl) ?></a></p>
+            <p>The current public copy stays unchanged while you review this replacement.</p>
+        <?php else: ?>
+            <p class="store-catalog-publication-url"><?= e($publicUrl) ?></p>
+            <?php if (empty($canPublish)): ?>
+                <p>Visitor access is paused. Use the private preview below to check your selection.</p>
+            <?php elseif ($publication['state'] === 'published'): ?>
+                <p>We couldn’t verify the current copy. Check the private preview and publish a replacement before sharing this address.</p>
+            <?php else: ?>
+                <p>This address does not show this private review until you publish it. Use the private preview below to check your selection.</p>
+            <?php endif; ?>
+        <?php endif; ?>
+        <p class="mb-0">This catalog uses the platform address shown here. Online ordering, payments and a custom-domain storefront are not included.</p>
     </section>
     <div class="store-catalog-publication-next mb-4"><a class="btn btn-outline-primary" href="<?= e($previewUrl) ?>" target="_blank" rel="noopener noreferrer">Open private catalog preview (new tab)</a><p class="text-muted small mb-0">Preview the same approved details and photos while keeping this review open.</p></div>
     <?php

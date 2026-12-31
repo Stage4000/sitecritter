@@ -41,6 +41,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.pathname==='/assets/forum-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-publication.css',import.meta.url))});
         if(url.pathname==='/assets/store-quote-options.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-quote-options.css',import.meta.url))});
         if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
+        if(url.pathname==='/assets/store-destinations.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-destinations.css',import.meta.url))});
         if(url.pathname==='/assets/media-descriptions.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-descriptions.css',import.meta.url))});
         if(url.pathname==='/assets/site-connection.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/site-connection.css',import.meta.url))});
         if(url.pathname==='/assets/article-body.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/article-body.css',import.meta.url))});

@@ -76,6 +76,12 @@ if (str_starts_with($mode, 'cohort-actions')) {
 if (str_starts_with($mode, 'cohort-actions-drafts')) {
     $config['mail']['webmail_draft_service_ids'] = $mode === 'cohort-actions-drafts-extra' ? '11,813' : '11,814';
 }
+if (str_starts_with($mode, 'cohort-files')) {
+    $config['mail']['webmail_download_service_ids'] = match ($mode) {
+        'cohort-files-extra' => '11,815', 'cohort-files-invalid' => '11,11',
+        default => '11,813,814',
+    };
+}
 // Exercise the real dashboard and webmail routes against the same read-only records.
 $pdo->exec("ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;
     ALTER TABLE websites ADD COLUMN publish_status TEXT;

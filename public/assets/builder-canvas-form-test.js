@@ -1,4 +1,4 @@
-import {canEditPreview} from './builder-canvas-preview-controls.js?v=4';
+import {canEditPreview} from './builder-canvas-preview-controls.js?v=protected-controls-20261231';
 import {previewFrame} from './builder-canvas-preview.js?v=6';
 
 // Compare the displayed options before combining a sample answer with the

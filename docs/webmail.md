@@ -45,9 +45,19 @@ The separate same-origin POST requires the current CSRF token, the original mail
 
 These are private test requirements. External delivery, deployed mailbox storage, send and attachment acceptance require separate evidence.
 
+## Downloading an attachment
+
+Open a message and expand **Attachments**. Approved files have a download button with their type and rounded size. Only download files from someone you trust. The browser saves a numbered copy to your device. Locking the mailbox cannot recall that copy. No attachment is opened in the reader. Check the original in your email app if a file is unavailable.
+
+Leave `WEBMAIL_DOWNLOAD_SERVICE_IDS` empty to keep the names-only experience. For an authorized rehearsal, use a comma-separated subset of approved reader services on the same server. Invalid entries disable all downloads. This permission is independent of flag changes, moving messages and saving drafts. Withdrawing it takes effect on the next request.
+
+- The reader offers up to the first 20 attachment names from a message up to 1 MiB. The download path accepts direct, base64-encoded files in multipart/mixed mail. Plain UTF-8 or ASCII text, JPEG and PNG are limited to 256 KiB per file. Named files require an extension matching the declared type. No nested mail, inline parts, archives, HTML or SVG. Images require matching detected type and dimensions up to 8,192 per side and 16,777,216 pixels total. These checks do not provide malware scanning.
+- On an explicit download, the normal private POST repeats the owner, password, CSRF and service checks. It uses a fresh read-only IMAP connection. The key binds the account, mailbox generation, folder, UIDVALIDITY, UID, original message bytes and part position. Reopen the message after a change. No filename, password, attachment or key belongs in logs, URLs or server storage.
+- Before enabling for a customer, rehearse duplicate names, unavailable files, service suspension, password rotation, another account and a revoked binding. Use a second client to confirm the unread flag. Sending files, mailbox quota and external delivery require separate acceptance.
+
 ## Customer boundaries
 
-The inbox fetches up to 25 headers per page. Typing filters downloaded senders and subjects on the current page without a network request. Text previews show up to 64,000 characters from messages at most 1 MiB. Remote images, executable markup and attachment content are never rendered. Drafts stay in the tab until discarded, locked or left. An explicitly downloaded unsent draft remains on the device. Use an email app for sending, attachments, nested folders and larger messages.
+The inbox fetches up to 25 headers per page. Typing filters downloaded senders and subjects on the current page without a network request. Text previews show up to 64,000 characters from messages at most 1 MiB. Remote images, executable markup and attachment content are never rendered. Drafts stay in the tab until discarded, locked or left. An explicitly downloaded unsent draft remains on the device. Use an email app for sending, unsupported attachments, nested folders and larger messages.
 
 ## Working with drafts
 
