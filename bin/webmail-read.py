@@ -128,6 +128,64 @@ def visible_recipients(message, field):
     return {"addresses": addresses, "incomplete": len(entries) > len(addresses)}
 
 
+# Return metadata during a normal read. A download must independently fetch
+# the same letter, with the same folder identity and current owner binding.
+FILE_TYPES = {"text/plain": "txt", "image/jpeg": "jpg", "image/png": "png"}
+MAX_FILE = 256 * 1024
+
+
+def file_content(part):
+    if part.is_multipart() or not part.is_attachment() or part.defects:
+        return None
+    if any(len(part.get_all(name, [])) != 1 for name in (
+            "Content-Disposition", "Content-Type", "Content-Transfer-Encoding")):
+        return None
+    kind = FILE_TYPES.get(part.get_content_type())
+    if kind is None or part["Content-Transfer-Encoding"].lower() != "base64":
+        return None
+    filename = part.get_filename() or ""
+    suffix = filename.rpartition(".")[2].lower()
+    if filename and suffix not in (("jpg", "jpeg") if kind == "jpg" else (kind,)):
+        return None
+    try:
+        encoded = "".join(part.get_payload().splitlines())
+        raw = base64.b64decode(encoded, validate=True)
+        if not 0 < len(raw) <= MAX_FILE or base64.b64encode(raw).decode("ascii") != encoded:
+            return None
+        if kind == "txt":
+            if part.get_content_charset("utf-8") not in ("us-ascii", "utf-8"):
+                return None
+            text = raw.decode(part.get_content_charset("utf-8"))
+            if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", text):
+                return None
+        if kind == "png" and not (raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB\x60\x82")):
+            return None
+        if kind == "jpg" and not (raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9")):
+            return None
+        return kind, raw
+    except (UnicodeError, ValueError):
+        return None
+
+
+def message_files(message, literal, request):
+    # Nested letters, inline resources and signed/encrypted containers are
+    # outside the download contract. Index the same 20 names that we display.
+    if message.get_content_type() != "multipart/mixed" or message.defects:
+        return
+    parts = set(message.iter_parts())
+    context = [request["fileContext"], request.get("folder", ""), request["validity"], request["uid"]]
+    binding = hashlib.sha256(json.dumps(context).encode("ascii") + literal).digest()
+    attachments = (item for item in message.walk() if item.is_attachment() or item.get_filename())
+    for index, item in enumerate(attachments):
+        if index == 20:
+            return
+        content = file_content(item) if item in parts else None
+        if content:
+            kind, payload = content
+            key = hashlib.sha256(binding + bytes([index])).hexdigest()
+            yield {"index": index, "type": kind, "size": len(payload), "key": key}, payload
+
+
 def reading(message):
     part = message.get_body(preferencelist=("plain", "html"))
     text = ""
@@ -392,6 +450,10 @@ def read_inbox(client, request, *, expected_wire=None):
         return {"state": "changed"}
     response = {"state": "ok", "validity": validity}
     uid = request["uid"]
+    download = request["view"] == "attachment"
+    files = bool(request.get("fileContext") and uid and request["validity"])
+    if download and (not files or not request.get("attachment")):
+        return {"state": "file_unavailable"}
     if uid:
         expected = [uid]
         fields = "(UID FLAGS RFC822.SIZE BODY.PEEK[]<0.1048576>)"
@@ -434,7 +496,16 @@ def read_inbox(client, request, *, expected_wire=None):
         item = metadata(message, number, flags, size)
         if drafts == [key] and b"\\draft" in flags and b"\\deleted" not in flags:
             item["isDraft"] = True
-        if uid:
+        if uid and files and b"\\deleted" not in flags:
+            if download:
+                for detail, payload in message_files(message, literal, request):
+                    if detail["key"] == request["attachment"]:
+                        item = {"attachment": detail["key"], "type": detail["type"],
+                                "content": base64.b64encode(payload).decode("ascii")}
+                        break
+            else:
+                item["files"] = [detail for detail, _ in message_files(message, literal, request)]
+        if uid and not download:
             item.update(reading(message))
             if item.get("isDraft"):
                 copy = draft_copy(message, request["address"])
@@ -446,6 +517,10 @@ def read_inbox(client, request, *, expected_wire=None):
         records[number] = item
     if set(expected) != set(records):
         return {"state": "changed"}
+    if download:
+        if "attachment" not in records[uid]:
+            return {"state": "file_unavailable"}
+        return dict(response, **records[uid])
     if uid:
         return dict(response, message=records[uid])
     return dict(response, items=[records[number] for number in sorted(records, reverse=True)])
