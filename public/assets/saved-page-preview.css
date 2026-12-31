@@ -1,4 +1,5 @@
 dialog.directory-dialog {
+    container: saved-preview / inline-size;
     width: min(82rem, 96vw);
     height: 94dvh;
     max-height: 100%;
@@ -12,6 +13,7 @@ dialog.directory-dialog {
 dialog.directory-dialog::backdrop { background: #100e16b8; }
 dialog.directory-dialog[open] { display: flex; flex-direction: column; }
 .directory-dialog .directory-preview-bar { margin-block-end: .75rem; }
+.directory-dialog :is([data-width], [data-close], [data-zoom=fit]) > svg { display: none; }
 .directory-dialog .directory-preview-bar h2 { font-weight: 700; margin: 0; font-size: 1.05rem; }
 .directory-dialog .directory-preview-bar p { margin: 0; color: var(--dash-muted); font-size: .875rem; }
 .directory-dialog .directory-stage {
@@ -181,7 +183,8 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     margin-inline: auto .25rem;
     overflow-wrap: anywhere;
 }
-.directory-lens [data-section-edit] {
+/* The panel's generic link color is also this button's background. */
+.directory-dialog .directory-lens [data-section-edit] {
     gap: .35rem;
     padding: .35rem .75rem;
     border-radius: .65rem;
@@ -191,6 +194,7 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     text-align: center;
     overflow-wrap: anywhere;
 }
+.directory-lens [data-review-photos] { flex-basis: 11rem; }
 .directory-lens [data-section-edit]:hover { text-decoration: underline; }
 .directory-lens [data-section-edit] svg { flex: none; }
 .directory-stage[data-pick] > div { cursor: pointer; }
@@ -227,8 +231,32 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     .directory-lens label { flex-basis: 100%; }
     .directory-lens:has([data-section-edit]:not([hidden])) label { flex-basis: 7.5rem; }
     #section-find input { flex-basis: 100%; }
-    .directory-lens [data-section-edit] { flex: 1 0 auto; }
+    .directory-lens [data-section-edit] { flex: 1 1 auto; min-width: 0; max-width: 100%; }
+    .directory-lens:has([data-review-photos]:not([hidden])) label { flex-basis: 10rem; }
     dialog.directory-dialog footer { margin-top: .5rem; }
+}
+/* Keep the paper reachable when enlarged labels would push it below the fold. */
+@container saved-preview (max-width: 17rem) {
+    .directory-dialog .directory-preview-bar { gap: 6px; }
+    .directory-dialog .directory-preview-bar > div:first-child { flex: 1 1 60%; }
+    .directory-dialog :is([data-width], [data-close], [data-zoom=fit]) { padding: 4px; min-width: 44px; }
+    .directory-dialog :is([data-width], [data-close], [data-zoom=fit]) > svg { display: block; }
+    .directory-dialog :is([data-width], [data-close], [data-zoom=fit]) > span,
+    .directory-dialog :is([data-section-hint], .saved-kind, [data-preview-width]) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .directory-dialog .directory-lens { gap: 6px; }
+    .directory-dialog .directory-lens [data-section-edit] { padding-inline: 8px; gap: 6px; }
+    .directory-dialog .directory-lens [data-section-edit] span { text-wrap: balance; }
+    .directory-dialog .directory-preview-bar [data-close] { width: 44px; min-inline-size: 44px; }
+    .directory-dialog .directory-lens select { padding: 6px 10px 6px 38px; }
+    .directory-dialog .directory-lens label svg { left: 10px; }
+    .directory-dialog .directory-lens [role=group] { gap: 2px; margin: 0; }
+    .directory-dialog .directory-lens [data-zoom=actual] { min-width: 44px; padding-inline: 3px; }
 }
 @media (forced-colors: active) {
     .directory-highlight { outline: 4px solid Highlight; outline-offset: -4px; }

@@ -288,11 +288,13 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await shortlist.isDisabled(), true);
         await gallery.getByRole('button', {name: 'Photography'}).press('Enter');
         assert.deepEqual(await shown.evaluateAll(cards => cards.map(card => card.dataset.pageDesign)), [
-            'flowers', 'vinyl', 'surf', 'bakery', 'pilates', 'gardens', 'portraits', 'stoneware', 'courtyard',
+            'flowers', 'vinyl', 'surf', 'office-hours', 'residency', 'bakery', 'pilates', 'gardens', 'portraits', 'stoneware', 'courtyard',
         ]);
         await pick('The listening room').press('Space');
         await gallery.getByRole('button', {name: 'Illustrations'}).press('Space');
-        assert.equal(await shown.count(), 10, 'all illustrated layouts remain available');
+        assert.deepEqual(await shown.evaluateAll(cards => cards.map(card => card.dataset.pageDesign)), [
+            'supper', 'stay', 'studio', 'workshop', 'advisory', 'gather', 'rooms', 'materials',
+        ]);
         await pick('Inside the studio').press('Enter');
         await shortlist.press('Enter');
         assert.equal(await shown.count(), 2);
@@ -338,6 +340,8 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         ['flowers', 'Flowers for a garden ceremony', '#923635'],
         ['vinyl', 'This month in the record shop', '#a73511'],
         ['surf', 'First waves at East Beach', '#006679'],
+        ['office-hours', 'Reading a first chapter together', '#3642a5'],
+        ['residency', 'Two weeks to work on paper', '#186456'],
         ['bakery', 'Sunday bread at the market', '#a12b24'],
         ['pilates', 'Mat classes in the courtyard', '#1c46ad'],
         ['gardens', 'A path through Mill Lane', '#355737'],
@@ -416,6 +420,17 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                         }
                     }
                 }
+            }
+            if (key === 'office-hours' || key === 'residency') {
+                const published = await page.locator('main img').evaluateAll(images =>
+                    images.map(image => [image.naturalWidth, image.naturalHeight, image.alt, image.getAttribute('src')]));
+                assert.deepEqual(published, key === 'office-hours' ? [
+                    [1536, 1024, 'An indigo typewriter with cream paper and two red pencils on a writer’s desk.', '/media/067d035669b66d0b5fccf8f5ce12f1354f5c35171a6ea021fe118028842ef956.webp'],
+                    [1536, 1024, 'Two chairs and a round table with manuscript pages beside a wall of blue bookshelves.', '/media/c49d06c27d011d7e8b7309a4e4998d2bc8094074ca23ca6b29e3f955228a5d7a.webp'],
+                ] : [
+                    [1536, 1024, 'Rust-red timber cabin with a lit studio window and an open door among tall evergreens.', '/media/87c5f0b127c96326766e49e1aeaa0527ec13857efe61f98cb19ccd2cdbb2582c.webp'],
+                    [1536, 1024, 'A hand-carved printing block, roller and red and green prints on the workbench by the window.', '/media/1ca927c8825a41bd0f68e47b627c83a321989cd6767c9949f2cf1e97a14f5ce5.webp'],
+                ]);
             }
             if (key === 'vinyl') {
                 const bounds = await page.locator('.builder-fact-list').evaluate(list => ({
@@ -639,6 +654,7 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             supper: 'Come hungry. Stay late.', workshop: 'Let’s talk about your car.',
             flowers: 'Let it grow wild.', vinyl: 'Side A, then side B.', surf: 'Your first wave.',
             studio: 'Rooms with a point of view.', bakery: 'Warm from the oven.',
+            'office-hours': 'Read it with an editor.', residency: 'Two weeks in the woods.',
             pilates: 'Room to move.', gardens: 'A garden to linger in.',
             advisory: 'Bring one hard decision.',
             gather: 'The room is yours.', materials: 'Mix a room in colour.',

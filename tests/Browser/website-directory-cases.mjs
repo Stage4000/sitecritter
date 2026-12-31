@@ -53,6 +53,20 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
         }
         const asset = localUiResponse(assets, origin, url, request.resourceType());
         if (asset) return route.fulfill(asset);
+        // A protected Builder frame can reject a bundled image in Firefox.
+        // Only the top-level editor can recover its fixture art. Never serve
+        // a fetch from the saved preview, another site or an arbitrary path.
+        if (request.resourceType() === 'fetch' && request.method() === 'GET' && url.origin === origin
+            && request.frame() === page.mainFrame() && !url.search && !request.headers().referer) {
+            const editor = new URL(request.frame().url());
+            const photo = /^\/assets\/builder-demos\/(flowers|studio|surf)-(hero|detail)\.webp$/.exec(url.pathname);
+            const owner = photo?.[1] === 'surf' ? '/services/9/builder/pages/3' : '/services/10/builder/pages/1';
+            if (photo && editor.origin === origin && editor.pathname === owner) {
+                const image = localUiResponse(assets, origin, url, 'image');
+                assert.ok(image, 'Missing local fixture photo');
+                return route.fulfill(image);
+            }
+        }
         if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
         if (url.origin === origin && request.method() === 'POST' && /^\/services\/(9|10)\/builder\/canvas$/.test(url.pathname)) {
             const canvas = Object.fromEntries(new URLSearchParams(request.postData()));
@@ -105,15 +119,15 @@ async function fits(page) {
         screen: innerWidth, document: document.documentElement.scrollWidth,
         overflow: [...document.querySelectorAll('.site-directory article, .directory-controls, dialog[open], .directory-stage, .dashboard-recent, .dashboard-recent-board, .dashboard-recent-row')]
             .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
-            .map(node => node.className || node.tagName)
+            .map(node => ({name: node.className || node.tagName, width: node.clientWidth, content: node.scrollWidth}))
     }));
     assert.ok(measurements.document <= measurements.screen, JSON.stringify(measurements));
     assert.deepEqual(measurements.overflow, []);
 }
 
-export function registerDirectoryCases(browser) {
+export function registerDirectoryCases(browser, assertContrast) {
     registerSavedPageCases({browser, directory, origin, fits});
-    registerSavedReviewCases({browser, directory, origin, fits});
+    registerSavedReviewCases({browser, directory, origin, fits, assertContrast});
     for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light'], [1440, 'dark']]) {
         test('Dashboard recent designs switch sites, inspect three widths and resume the right editor at ' + width, async t => {
             const {page, dialog, previews, fixture} = await directory(t, browser(), {width, theme});

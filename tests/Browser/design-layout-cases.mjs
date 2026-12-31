@@ -15,6 +15,25 @@ async function shot(page, name) {
     }
 }
 
+async function checkSectionPictures(dialog, key, roles) {
+    // CSS is loaded after the dialog is constructed. Check the actual cascade
+    // and decoded asset, including the mapping after rows move.
+    const tiles = await dialog.locator('li [data-swatch]').evaluateAll(nodes => nodes.map(node => {
+        const style = getComputedStyle(node);
+        return [node.dataset.swatch, style.backgroundPositionX, style.backgroundSize, style.backgroundImage];
+    }));
+    const src = new URL('/assets/builder-demos/start-' + key + '-sections.webp?v=1', dialog.page().url()).href;
+    assert.deepEqual(tiles, roles.map((role, index) => [
+        key + '.' + role, index * 25 + '%', '500% 100%', 'url("' + src + '")',
+    ]));
+    assert.deepEqual(await dialog.evaluate(async (_, url) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return [image.naturalWidth, image.naturalHeight];
+    }, src), [1440, 180]);
+}
+
 async function fits(dialog) {
     const issues = await dialog.evaluate(node => [node, ...node.querySelectorAll('.layout-top, .layout-panel, .layout-scroll, .layout-options, .layout-label, footer, button, li')]
         .filter(el => el.clientWidth && (el.scrollWidth > el.clientWidth + 1 ||
@@ -50,6 +69,28 @@ async function insertPricing(dialog) {
 
 export function registerSampleLayoutCases({test, environment, origin, register, storageKey}) {
     registerSampleStyles({test, environment, origin, register, storageKey, sample, ready, arranged, insertPricing});
+
+    test('Section pictures match the editorial page in the public picker', async t => {
+        const {page, requests} = await environment(t, {width: 320, theme: 'dark'});
+        await page.goto(origin);
+        await page.locator('[data-gallery-toggle]').press('Space');
+        await page.getByRole('searchbox', {name: 'Search designs'}).fill('writer chapter');
+        await page.locator('[data-start-design="office-hours"]').press('Enter');
+        await page.locator('[data-gallery-keep]:enabled').waitFor();
+        await page.locator('[data-mix-design="sample"]').press('Enter');
+        const dialog = customize(page);
+        await ready(dialog, 5);
+        await checkSectionPictures(dialog, 'office-hours', ['hero', 'cards', 'content', 'features', 'form']);
+        await shot(page, 'editorial');
+        await dialog.locator('[data-add]').press('Enter');
+        const search = dialog.getByRole('searchbox', {name: 'Search sections by heading, type or business'});
+        const before = requests.length;
+        await search.fill('printmaking process');
+        const matches = dialog.locator('[data-section-option]:visible');
+        assert.deepEqual(await matches.evaluateAll(rows => rows.map(row => row.dataset.sectionOption)), ['residency.process']);
+        assert.equal(requests.length, before);
+        assert.deepEqual(requests.filter(r => r.method !== 'GET'), []);
+    });
 
     async function sample(page) {
         await page.goto(origin);
@@ -456,7 +497,7 @@ export function registerSampleLayoutCases({test, environment, origin, register, 
 export function registerBuilderLayoutCases({test, fixture, mount, origin, base, editAndPublish}) {
     registerBuilderStyles({test, open, ready, fits, arranged, editAndPublish});
 
-    async function open(t, width, kept = '') {
+    async function open(t, width, kept = '', design = 'flowers') {
         const call = fixture(t);
         const before = await call({path: base, control: 'empty_pages'});
         const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width === 390});
@@ -470,7 +511,7 @@ export function registerBuilderLayoutCases({test, fixture, mount, origin, base, 
         });
         if (kept) await page.addInitScript(value => sessionStorage.setItem('sitecritter.start-design', value), kept);
         await page.goto(origin + base);
-        const opener = page.locator(kept ? '[data-mix-design="kept"]' : '[data-page-design="flowers"] [data-mix-design]');
+        const opener = page.locator(kept ? '[data-mix-design="kept"]' : '[data-page-design="' + design + '"] [data-mix-design]');
         await opener.press('Enter');
         const dialog = customize(page);
         await ready(dialog, kept.includes(':') ? 6 : 5);
@@ -478,6 +519,19 @@ export function registerBuilderLayoutCases({test, fixture, mount, origin, base, 
         const ids = () => edit.evaluate(a => new URL(a.href).searchParams.get('design_sections'));
         return {dialog, opener, edit, ids, page, context, before, call, requests, unexpected, errors};
     }
+
+    test('Section pictures match the residency page in the signed-in picker', async t => {
+        const {page, dialog, requests} = await open(t, 1200, '', 'residency');
+        await checkSectionPictures(dialog, 'residency', ['hero', 'content', 'process', 'faq', 'form']);
+        await shot(page, 'residency');
+        await row(dialog, 'residency.content').locator('button').first().press('Alt+ArrowDown');
+        await ready(dialog, 5);
+        const moved = await dialog.locator('li [data-swatch]').evaluateAll(nodes => nodes.map(node => [
+            node.dataset.swatch, getComputedStyle(node).backgroundPositionX,
+        ]));
+        assert.deepEqual(moved.slice(1, 3), [['residency.process', '50%'], ['residency.content', '25%']]);
+        assert.deepEqual(requests.filter(r => r.method !== 'GET'), []);
+    });
 
     test('Shared layout from the signed-in Builder publishes only catalog choices to the link', async t => {
         const {page, dialog, edit, requests} = await open(t, 390, 'flowers:' + arranged + '~pine.bands.editorial.roomy');

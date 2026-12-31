@@ -435,8 +435,13 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
 
     test('Canvas page designs fail closed on access changes, incorrect responses and delayed previews', async t => {
         const {page, call, search, chooser, use, preview, noWrites} = await open(t);
-        await search.fill('restaurant menu');
         await call({path: base, control: 'hold'});
+        await search.fill('restaurant menu');
+        assert.equal(await chooser.locator('[data-starter-count]').innerText(), '2 pages');
+        for (const query of [{design: 'supper', design_preview: '1'}, {template_page_id: '7', design_preview: '1'}]) {
+            const denied = await call({path: create, query});
+            assert.equal(denied.status, 404, 'both offered preview types require current service admission');
+        }
         await search.press('Enter');
         const retry = chooser.getByRole('button', {name: 'Try again'});
         await retry.waitFor();

@@ -20,6 +20,29 @@ final class BuilderPageDesigns
         'facts' => 'Key facts', 'features' => 'Features', 'cards' => 'Service cards',
     ];
 
+    /** Plain-language alternatives for finding designs. They never control access or page content. */
+    public const SEARCH_TERMS = [
+        'flowers' => 'floral bouquets flower arrangements',
+        'vinyl' => 'music vinyl records listening party',
+        'surf' => 'surfing instructor beach classes',
+        'supper' => 'dining food menu table reservation',
+        'stay' => 'lodge vacation rental holidays weekend getaway',
+        'studio' => 'interiors decorator renovation portfolio',
+        'workshop' => 'car repair garage mechanic vehicle maintenance',
+        'advisory' => 'business consultant coaching facilitator',
+        'gather' => 'dining venue supper club catering',
+        'rooms' => 'hotel motel inn guesthouse bed breakfast lodging accommodation',
+        'materials' => 'art workshop color class course',
+        'office-hours' => 'editor author writer book chapter draft',
+        'residency' => 'artist residency open call printmaking woodland studio',
+        'bakery' => 'baker pastries sourdough bread orders',
+        'pilates' => 'exercise instructor movement classes',
+        'gardens' => 'gardener landscaper planting landscape design',
+        'portraits' => 'photographer photos animal portraits',
+        'stoneware' => 'clay pottery maker handmade tableware',
+        'courtyard' => 'house listing realtor agent home viewing',
+    ];
+
     /**
      * Only galleries with section filters need to build the compositions.
      *
@@ -106,14 +129,14 @@ final class BuilderPageDesigns
                 'accent' => '#753891',
             ],
             'office-hours' => [
-                'art' => 'illustration',
+                'art' => 'photo',
                 'label' => 'Writing and editing',
                 'title' => 'Editorial office hours',
                 'description' => 'A manuscript clinic with three ways to get feedback and a project enquiry.',
                 'accent' => '#3642a5',
             ],
             'residency' => [
-                'art' => 'illustration',
+                'art' => 'photo',
                 'label' => 'Arts and culture',
                 'title' => 'An artist in residence',
                 'description' => 'A call for artists with studio access, selection steps and application questions.',
@@ -909,9 +932,9 @@ final class BuilderPageDesigns
                 'style' => ['layout' => 'hero-project-brief', 'tone' => 'dark'],
                 'heading' => 'Read it with an editor.',
                 'subheading' => 'Office hours for independent writers',
-                'body' => 'Somewhere between the second draft and the sixth, it gets hard to see what’s on the page. Bring a chapter and one question you can’t quite answer.',
-                'image_url' => '/assets/builder-demos/advisory-detail.webp',
-                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/advisory-detail.webp'),
+                'body' => 'You’ve read it a hundred times. Let someone else read it once. Bring a chapter and one question you can’t quite answer.',
+                'image_url' => '/assets/builder-demos/office-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/office-hero.webp'),
                 'button' => ['label' => 'Tell us about your draft', 'url' => '#contact'],
             ],
             [
@@ -929,8 +952,8 @@ final class BuilderPageDesigns
                 'style' => ['layout' => 'section-content-project-note', 'tone' => 'tint'],
                 'heading' => 'An hour at the table',
                 'body' => "Your editor reads up to ten pages before you meet. In the room, you’ll see the passages they marked and hear the questions that came up along the way.\n\nLeave with a marked copy and two specific things to try in the next draft.",
-                'image_url' => '/assets/builder-demos/advisory-hero.webp',
-                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/advisory-hero.webp'),
+                'image_url' => '/assets/builder-demos/office-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/office-detail.webp'),
             ],
             [
                 'type' => 'features',
@@ -944,7 +967,14 @@ final class BuilderPageDesigns
             ],
             self::contact('section-form-contact-letter', 'Tell us what you’re writing',
                 'Send a short summary and a few possible meeting times. Keep the manuscript for the next step.',
-                'Ask for a reading', 'Thank you. An editor will reply with the next opening and how to share your pages.'),
+                'Ask for a reading', 'Your request is in. Please wait for a confirmed time before sharing your pages.',
+                'What would you like a reader to notice?', 'A sentence or two is enough. You can leave out names and private details.') + [
+                    'choice' => [
+                        'label' => 'Where are you in the draft?',
+                        'options' => ['The first page', 'The long middle', 'The final pass', 'Still deciding'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 
@@ -957,18 +987,18 @@ final class BuilderPageDesigns
                 'style' => ['layout' => 'hero-campaign-poster'],
                 'heading' => 'Two weeks in the woods.',
                 'subheading' => 'Open call for artists and makers',
-                'body' => 'A quiet place to take a new idea seriously. Apply for a fortnight with a private cabin, a shared studio and a long stretch of uninterrupted time.',
-                'image_url' => '/assets/builder-demos/stay-hero.webp',
-                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/stay-hero.webp'),
+                'body' => 'Pack the project you keep putting off. Spend a fortnight in a private cabin with a shared workroom a short walk away.',
+                'image_url' => '/assets/builder-demos/residency-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/residency-hero.webp'),
                 'button' => ['label' => 'Request the application', 'url' => '#contact'],
             ],
             [
                 'type' => 'content',
                 'style' => ['layout' => 'section-content-artist-residency-call-studio-frontpiece'],
                 'heading' => 'A table of your own',
-                'body' => 'The workroom looks out over the trees. Each artist has a long table, a pinboard and storage for small tools. The room suits drawing, writing, hand stitching and other quiet work.',
-                'image_url' => '/assets/builder-demos/studio-detail.webp',
-                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/studio-detail.webp'),
+                'body' => 'Spread your studies across a long table beside the window. Put a print up on the pinboard, come back after a walk and see what changes.',
+                'image_url' => '/assets/builder-demos/residency-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/residency-detail.webp'),
             ],
             [
                 'type' => 'process',
@@ -990,9 +1020,16 @@ final class BuilderPageDesigns
                     ['question' => 'What does the place include?', 'answer' => 'We provide accommodation and studio space. Plan for your own travel, meals and materials.'],
                 ],
             ],
-            self::contact('section-form-artist-residency-studio-question-intake', 'Receive the open call',
-                'Tell us about your medium and the time of year you have in mind. We’ll send dates and the application pack.',
-                'Send me the details', 'Thank you. We’ll be in touch with the full call and application instructions.'),
+            self::contact('section-form-artist-residency-studio-question-intake', 'Ask for the application',
+                'Tell us what you make and when you’d like to come. You can ask about dates, costs or access before you apply.',
+                'Request the details', 'Your request is in. You haven’t applied or reserved a place yet.',
+                'What would you like to ask?', 'Keep the work samples for your application.') + [
+                    'choice' => [
+                        'label' => 'What would help you plan?',
+                        'options' => ['Dates and fees', 'Studio equipment', 'Access and travel', 'The application process'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 
