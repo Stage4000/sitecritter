@@ -306,6 +306,12 @@ jobs:
           python3 tests/Integration/DevReleaseAuditTest.py
           PYTHONDONTWRITEBYTECODE=1 python3 tests/Integration/BindReloadHelperTest.py
 
+      - name: Verify isolated webmail and gateway queue fixtures
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        run: |
+          python3 -B tests/Integration/WebmailImaps.py
+          python3 -B tests/Integration/GatewayQueueAdmissionFixture.py
+
       - name: Verify quickstart wizard with synthetic credentials only
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/QuickstartWizardAcceptance.py
