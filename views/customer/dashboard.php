@@ -112,6 +112,8 @@ if ($isNewWorkspace) {
 
 $directOrder = !$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession();
 $orderServices = $directOrder ? \App\View\DashboardOrderProgress::serviceIndex($services) : [];
+$initialOrderTerms = $directOrder && !empty($stripe_checkout_enabled)
+    ? \App\View\InitialOrderTerms::forInvoices($invoices, $orderServices, $subscriptions ?? []) : [];
 $orderProgress = $directOrder && $serviceParams === [] && $invoiceFilter['notice'] === ''
     && ($invoiceHistoryPageInput ?? null) === null
     ? \App\View\DashboardOrderProgress::select(
