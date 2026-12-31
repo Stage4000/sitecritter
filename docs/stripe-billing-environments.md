@@ -41,3 +41,26 @@ This receipt never authorizes another Checkout or changes an invoice,
 payment, or service. Until replacement eligibility is verified with Stripe,
 review the existing invoice and Checkout instead of retrying from elapsed
 time or changing a live provider setting.
+
+## Matching a protected sandbox delivery to one settlement
+
+On test.sitecritter.com only, the first verified paid Checkout event with a
+valid Stripe event ID stores the SHA-256 digest of that ID in
+`billing.invoice_paid` audit context under `sandbox_event_sha256`. The invoice,
+payment, coverage or provisioning transition and audit row commit together.
+Replay of that session must leave the original digest and counts unchanged.
+The digest is for operator correlation only. It never authorizes payment.
+There is no new public route or Access exception.
+
+Use a dedicated sandbox and an approved private delivery path. With the
+expected test invoice selected, compare the digest of the sandbox event ID
+(no newline) with the invoice's restricted audit context. Confirm the invoice
+amount and customer, one payment and the expected service transition.
+Redeliver the same sandbox event and repeat the checks. Mark the result
+unverified if delivery or correlation is missing. Keep event data, keys,
+headers and customer details out of shared evidence.
+
+The local StripeCredentialConsumersTest uses synthetic signed requests
+and an in-memory database. It exercises replay and verifies that a live
+event cannot settle a development invoice. A passing fixture cannot certify
+delivery from a Stripe sandbox to a protected deployment.

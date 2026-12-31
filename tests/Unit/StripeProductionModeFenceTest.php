@@ -23,7 +23,7 @@ return [
         $controller = new WebhookController($app);
         $deliver = static function (array $mode) use ($controller): int {
             $payload = json_encode($mode + [
-                'type'=>'checkout.session.completed',
+                'id'=>'evt_live_only_fixture','type'=>'checkout.session.completed',
                 'data'=>['object'=>['id'=>'cs_live_synthetic_renewal_fixture','object'=>'checkout.session','mode'=>'payment',
                     'status'=>'complete','payment_status'=>'paid','amount_total'=>9000,'currency'=>'usd',
                     'metadata'=>['invoice_id'=>'1','customer_id'=>'1']]],
@@ -44,6 +44,9 @@ return [
         test_assert_same(200, $deliver(['livemode'=>true]));
         test_assert_same(200, $deliver(['livemode'=>true]));
         test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+        foreach ($app->auditLog->logs as $entry) {
+            test_assert_true(!array_key_exists('sandbox_event_sha256', $entry['context']));
+        }
         test_assert_same('paid', $pdo->query('SELECT status FROM invoices')->fetchColumn());
     },
     'Billing Checkout blocks the wrong server credential mode before touching Stripe' => static function (): void {

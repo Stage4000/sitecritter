@@ -107,9 +107,9 @@ return [
     'a signed paid live event cannot settle sc-dev while the same signed test event can' => static function (): void {
         $app = new BillingRenewalApplication(url:'https://test.sitecritter.com');
         $controller = new WebhookController($app);
-        $deliver = static function (bool $live) use ($controller): int {
+        $deliver = static function (bool $live, string $eventId) use ($controller): int {
             $payload = json_encode([
-                'type'=>'checkout.session.completed','livemode'=>$live,
+                'id'=>$eventId,'type'=>'checkout.session.completed','livemode'=>$live,
                 'data'=>['object'=>['id'=>'cs_test_renewal_mode_fixture','object'=>'checkout.session','mode'=>'payment','status'=>'complete',
                     'payment_status'=>'paid','amount_total'=>9000,'currency'=>'usd','metadata'=>['invoice_id'=>'1','customer_id'=>'1']]],
             ],JSON_THROW_ON_ERROR);
@@ -119,11 +119,20 @@ return [
             return (new ReflectionProperty(Response::class,'status'))->getValue($res);
         };
         $pdo = $app->db()->pdo();
-        test_assert_same(400,$deliver(true));
+        test_assert_same(400,$deliver(true, 'evt_live_fixture'));
+        test_assert_same([], $app->auditLog->logs);
         test_assert_same(0,(int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
         test_assert_same('overdue',$pdo->query('SELECT status FROM invoices')->fetchColumn());
-        test_assert_same(200,$deliver(false));
+        for ($i = 0; $i < 20; ++$i) {
+            test_assert_same(200, $deliver(false, 'evt_first_fixture'));
+        }
+        test_assert_same(200, $deliver(false, 'evt_later_fixture'));
         test_assert_same(1,(int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
         test_assert_same('paid',$pdo->query('SELECT status FROM invoices')->fetchColumn());
+        $paid = array_values(array_filter($app->auditLog->logs, static fn(array $a): bool => $a['action'] === 'billing.invoice_paid'));
+        test_assert_count(1, $paid);
+        test_assert_same(1, $paid[0]['entity_id']);
+        test_assert_same(hash('sha256', 'evt_first_fixture'), $paid[0]['context']['sandbox_event_sha256']);
+        test_assert_true(!str_contains(json_encode($paid, JSON_THROW_ON_ERROR), 'evt_first_fixture'));
     },
 ];
