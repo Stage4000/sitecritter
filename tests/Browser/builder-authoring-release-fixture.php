@@ -60,7 +60,10 @@ try {
     $router->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
     $router->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
     $router->get('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
+    $router->get('/services/{id}/builder/sections/receipts/{operationKey}', [App\Controllers\BuilderSectionsController::class, 'receipt']);
     $router->post('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
+    $router->get('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
+    $router->get('/services/{id}/builder/sections/{sectionId}/preview', [App\Controllers\BuilderSectionsController::class, 'preview']);
     $router->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
     $router->get('/services/{id}/builder/sections/examples/{layout}', [App\Controllers\BuilderSectionsController::class, 'example']);
     $router->post('/services/{id}/builder', [App\Controllers\BuilderController::class, 'reviewLinks']);

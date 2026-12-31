@@ -5,6 +5,7 @@ namespace App\Services;
 
 enum BuilderSectionValidationReason: string
 {
+    case PageTitleInvalid = 'Use a page title of 80 characters or fewer.';
     case SearchNameRequired = 'Use a section name search.';
     case ActionRequired = 'Choose a library action.';
     case ReferenceRequired = 'Use a valid saved section or page reference.';

@@ -7,10 +7,15 @@ later edits.
 
 ## Customer flow
 
-In the block editor, open **Add block → My sections**. The library opens separately
-so current unsaved work stays in the editor. **Save a section** offers saved pages,
-then blocks, an authored preview, and an explicit confirmation. Save the source
-page first; unsaved editor JSON is never accepted as capture authority. Legacy
+Open **My sections** in Builder tools on the website overview. In a saved
+public page, select a block and open **Block settings → Save to My sections**.
+A separate tab reviews the saved block at that position. If the page has changed,
+review its current blocks and select one again. The editor stays open.
+Unsaved edits must be saved to the draft before using this shortcut.
+
+The library also has a **Save a section** action. Choose a saved page, pick a
+block, review its preview and confirm. Both paths read the stored revision.
+Editing the page locally never changes what the server can capture. Legacy
 pages explain why they must first be saved with the block editor. Members-only
 pages cannot supply public reusable sections. The picker reads up to 25 saved
 page summaries at once and inspects one revision at a time, up to 6 MiB per
@@ -27,12 +32,27 @@ documents or authored images until requested. Sections with externally hosted
 images offer a separate preview link so the owner decides whether to contact
 another site.
 
-The detail view offers shortcuts to up to three other recent public block
-pages, considering the six most recent saved revisions on the site. It skips
-full stacks and pages that already have a form when reusing a contact form.
-These shortcuts only open the editor. Existing drafts keep their own contents
-until the owner chooses **Insert section into draft**. **Choose a page in
-Builder** still leads to all pages.
+## Place a saved copy
+
+Use **Choose a page** on the save receipt, the library card or the detail
+screen. Search saved pages by title or start a blank page. Each result
+shows the page address and, where available, the number of blocks. The list
+checks up to 25 revisions at a time, each within the editor's 256 KiB submission
+limit. Legacy, restricted, unverified and full pages explain why placement is
+unavailable. A page with a form cannot take another one.
+
+The editor opens the selected copy in context. On Preview, move the insertion
+point up or down. On a phone, **Review & add** opens the order and position
+controls. Only **Add** changes the editor. Undo and Redo apply to the whole
+selection. Check the page before saving the draft and reviewing a release.
+The preview and both reads of the selected version are private. They never
+select a release. A change in the source library entry or the destination
+revision means the owner must review the latest version again.
+
+The recent-page links still open the editor without proposing a copy. If the
+destination is already open, keep unsaved work in that tab and use **Add block
+→ My sections** there. Without JavaScript, page search and page links still
+work. Interactive placement requires the enhanced editor.
 
 Choose a library entry to insert an independent copy into the current stack.
 Normal **Save → Preview → Publish** remains necessary. Refused insertion retains
