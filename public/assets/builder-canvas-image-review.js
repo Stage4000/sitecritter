@@ -1,7 +1,7 @@
 import {canMakeCopy, openWebPhoto} from './builder-canvas-web-photo.js?v=1';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
-import {photoPicker} from './builder-canvas-photo-picker.js?v=5';
+import {photoPicker} from './builder-canvas-photo-picker.js?v=camera-main-20261230';
 import {previewPhotos} from './builder-canvas-photo-preview.js?v=1';
 import {focusControl} from './builder-canvas-photos.js?v=7';
 import {compareCrops} from './builder-canvas-framing.js?v=2';

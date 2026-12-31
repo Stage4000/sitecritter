@@ -1,3 +1,4 @@
+import {messageFiles} from './webmail-files.js?v=1';
 import {messageFind} from './webmail-find.js?v=1';
 import {draftRecipients} from './webmail-recipients.js?v=1';
 import {mailboxDrafts} from './webmail-drafts.js?v=1';
@@ -60,6 +61,7 @@ let source;
 
 const saved = mailboxDrafts({composer, fields, recipients, request, expire: expired, edit: editSavedCopy});
 const progress = $('#mail-progress');
+const files = messageFiles($('#attachments'), request, notice);
 const actions = messageActions({
     request, cancel: cancelRead, expire: expired, applied: applyChange,
     refresh: () => loadPage(view, [0], {focus: true}),
@@ -107,8 +109,7 @@ function clearLetter() {
     }
     $('#message-info').open = false;
     $('#message-info dl').replaceChildren();
-    $('#attachments ul').replaceChildren();
-    $('#attachments').open = false;
+    files.clear();
     notice($('article .notice'));
     $('#reply').onclick = searchSender.onclick = null;
     searchSender.hidden = true;
@@ -240,6 +241,7 @@ const problems = {
     search_unavailable: 'Your mail server could not search all pages. You can still filter the current page.',
     refused: 'Your mail server does not allow that action here. Refresh to check your message.',
     quota: 'Your mailbox is full. Download this draft or free space in your email app.',
+    file_unavailable: 'This copy is unavailable. Reopen the message or check the original in your email app.',
     invalid_draft: 'Check each address and the message text. Remove line breaks or outer spaces from the subject.',
     no_drafts: 'Your mail server has no confirmed drafts folder. Download this draft to keep it.',
     draft_unconfirmed: 'Save not confirmed. Check your drafts folder before saving again. You can still download this copy.',
@@ -266,7 +268,7 @@ async function request(params, output, complete, failed) {
     mail.setAttribute('aria-busy', 'true');
     $('#open-mail').disabled = true;
     changing(writing);
-    notice(output, writing ? '' : params.uid ? 'Opening message…' : params.view === 'folders' ? 'Loading folders…'
+    notice(output, writing ? '' : params.view === 'attachment' ? 'Checking file…' : params.uid ? 'Opening message…' : params.view === 'folders' ? 'Loading folders…'
         : params.search ? 'Searching all pages…' : params.folder ? 'Checking folder…' : 'Checking inbox…');
     const limit = setTimeout(() => controller.abort(), 15000);
     try {
@@ -406,13 +408,9 @@ function showMessage(item, button) {
         showDetails(message);
         actions?.show(message, folder, validity);
         $('#shortened').hidden = !message.shortened;
-        $('#attachments').hidden = !message.attachmentCount;
-        $('#attachments summary').textContent = 'Attachments (' + message.attachmentCount + ')';
-        for (const name of message.attachments) {
-            const li = document.createElement('li');
-            li.textContent = name;
-            $('#attachments ul').append(li);
-        }
+        files.show(message.attachments, message.attachmentCount, message.files, {
+            uid: message.uid, validity, folder: folder.key,
+        });
         const note = $('#reply-note');
         note.hidden = !!message.reply && message.reply === message.from;
         note.textContent = note.hidden ? '' : message.reply

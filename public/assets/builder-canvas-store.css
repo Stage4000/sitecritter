@@ -165,7 +165,9 @@
 .visual-link-dialog[data-store-mode]:has([data-store-choices]:not([hidden])) {
     height: min(47rem, calc(100dvh - 24px));
 }
-.visual-link-dialog[data-store-mode] .visual-link-body { flex: 1; }
+/* Empty, loading and failed catalogs have no fixed dialog height. A zero
+   flex basis can collapse the scrollport down to its padding in WebKit. */
+.visual-link-dialog[data-store-mode] .visual-link-body { flex: 1 1 auto; }
 .link-store-message button, [data-store-missing] button { min-height: 44px; }
 @container destination (max-width: 40em) {
     .link-store-grid { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
