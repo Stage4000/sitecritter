@@ -10,6 +10,7 @@ import {registerDirectoryCases} from './website-directory-cases.mjs';
 import {registerWebmailCases} from './webmail-cases.mjs';
 import {registerMailboxActionCases} from './mailbox-action-cases.mjs';
 import {registerSavedDnsReviewCases} from './saved-dns-review-cases.mjs';
+import {registerDomainRequestCases} from './domain-request-cases.mjs';
 import {registerDelegationCases} from './domain-delegation-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const origin='https://navigation.example.test';
@@ -22,6 +23,7 @@ registerMailboxActionCases(() => browser);
 registerWebmailCases(() => browser);
 registerSavedDnsReviewCases(() => browser);
 registerDelegationCases({test, environment, origin, fits});
+registerDomainRequestCases(() => browser, fits);
 async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,blankMx=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
@@ -1390,6 +1392,36 @@ test('scheduled paid hosting and current billing coverage keep their own invoice
     assert.equal(await invoiceHeading.getAttribute('id'),'invoices');
     await page.goto(service+'?coverage_fixture=upcoming-support');
     assert.equal(await coverage.count(),0);
+});
+
+test('prepaid Builder setup explains the clock and offers recovery without a duplicate payment', async t => {
+    const {page} = await environment(t, {width:320, theme:'dark', javascript:false});
+    const path = origin + '/services/10?prepaid_fixture=';
+    const note = page.getByRole('region', {name:'Paid · Your first month hasn’t started', exact:true});
+    for (const state of ['builder', 'builder-failed']) {
+        await page.goto(path + state);
+        assert.match(await note.innerText(), /when you can edit your website in Builder\. You can publish later/);
+        assert.doesNotMatch(await note.innerText(), /confirms public access/);
+        assert.equal(await note.locator('form, button').count(), 0);
+        const invoice = note.getByRole('link', {name:'View paid invoice #130', exact:true});
+        assert.equal(await invoice.getAttribute('href'), '/billing/invoices/130');
+        await invoice.focus();
+        assert.equal(await invoice.evaluate(el => el === document.activeElement), true);
+        assert.ok((await invoice.boundingBox()).height >= 44);
+        if (state === 'builder-failed') {
+            assert.match(await note.innerText(), /Ask support to check this invoice/);
+            await page.locator('#website-setup-note summary').press('Enter');
+            const message = page.locator('#website-setup-message');
+            assert.ok(await message.isVisible());
+            assert.match(await message.inputValue(), /website service #10/);
+        } else {
+            assert.doesNotMatch(await note.innerText(), /Setup stopped/);
+        }
+        await fits(page);
+    }
+    await page.goto(path + 'builder-support');
+    assert.equal(await note.count(), 0);
+    assert.equal(await page.locator('a[href="/billing/invoices/130"]').count(), 0);
 });
 
 test('upfront paid raw hosting does not ask customers to pay again before coverage begins at 320px',async t=>{

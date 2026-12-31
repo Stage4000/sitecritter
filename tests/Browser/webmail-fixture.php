@@ -28,23 +28,81 @@ $config = [
     'mail' => ['webmail_service_id' => 11, 'webmail_imaps_host' => 'mail.example.invalid', 'host' => 'mail.example.invalid'],
 ];
 if (($argv[2] ?? '') === 'unbound') unset($config['mail']['webmail_service_id']);
+$mode = $argv[2] ?? '';
+if (str_starts_with($mode, 'cohort')) {
+    unset($config['mail']['webmail_service_id']);
+    $config['mail']['webmail_service_ids'] = match ($mode) {
+        'cohort-gap' => '11,,813',
+        'cohort-duplicate' => '11,813,11',
+        'cohort-space' => '11, 813',
+        'cohort-zero' => '11,0',
+        'cohort-wildcard' => '11,*',
+        'cohort-leading' => '11,013',
+        'cohort-overflow' => '11,' . PHP_INT_MAX . '0',
+        default => '11,813,814',
+    };
+    if ($mode === 'cohort-ambiguous') $config['mail']['webmail_service_id'] = 11;
+    if ($mode === 'cohort-wrong-host') $config['mail']['webmail_imaps_host'] = 'other.example.invalid';
+    if ($mode === 'cohort-http') $config['url'] = 'http://panel.example.invalid';
+    $pdo->exec("INSERT INTO services(id,customer_id,name,status,service_type,plan_id,parent_service_id,purchased_mailbox_slots)
+        VALUES (813,1,'Reservations','active','email_service',2,10,1),
+               (814,2,'Shipping','active','email_service',2,12,1),
+               (815,1,'Settings only','active','email_service',2,10,1);
+        UPDATE domains SET status='dns_ready',domain_name='foreign.example.invalid' WHERE id=32;
+        ALTER TABLE mail_forwarders ADD COLUMN source_address TEXT;
+        ALTER TABLE mail_forwarders ADD COLUMN destination_address TEXT;
+        INSERT INTO mail_forwarders(id, service_id, domain_id, source_address, destination_address)
+        VALUES (58,813,30,'info@custom.example.invalid','booking@custom.example.invalid');");
+    $insert = $pdo->prepare("INSERT INTO mailboxes
+        (id,status,service_id,domain_id,local_part,email_address,provisioned_at,mailbox_path,password_hash)
+        VALUES (?,'active',?,?,?,?, '2026-12-08 12:00:00','/fixture/reader',?)");
+    foreach ([
+        [51,813,30,'booking','booking@custom.example.invalid','fictional-reservations'],
+        [52,814,32,'desk','desk@foreign.example.invalid','fictional-shipping'],
+        [53,815,30,'notes','notes@custom.example.invalid','fictional-notes'],
+    ] as [$id, $service, $domain, $local, $address, $secret]) {
+        $insert->execute([$id, $service, $domain, $local, $address,
+            password_hash($secret, PASSWORD_BCRYPT, ['cost' => 4])]);
+    }
+}
+if (str_starts_with($mode, 'cohort-actions')) {
+    $config['mail']['webmail_action_service_ids'] = match ($mode) {
+        'cohort-actions-bad' => '11,not-an-id',
+        'cohort-actions-stale' => '11,815',
+        'cohort-actions-duplicate' => '11,11',
+        default => '11,814',
+    };
+}
+if (str_starts_with($mode, 'cohort-actions-drafts')) {
+    $config['mail']['webmail_draft_service_ids'] = $mode === 'cohort-actions-drafts-extra' ? '11,813' : '11,814';
+}
 // Exercise the real dashboard and webmail routes against the same read-only records.
 $pdo->exec("ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;
     ALTER TABLE websites ADD COLUMN publish_status TEXT;
     ALTER TABLE websites ADD COLUMN published_at TEXT;
     ALTER TABLE subscriptions ADD COLUMN last_invoice_id INTEGER;
-    ALTER TABLE mail_forwarders ADD COLUMN status TEXT;
+    ALTER TABLE mail_forwarders ADD COLUMN status TEXT DEFAULT 'active';
     CREATE TABLE import_jobs(id INTEGER,website_id INTEGER);
     CREATE TABLE website_pages(id INTEGER,website_id INTEGER,title TEXT,slug TEXT,is_homepage INTEGER,updated_at TEXT);
     CREATE TABLE notifications(id INTEGER,customer_id INTEGER,status TEXT);
     CREATE TABLE payments(id INTEGER,invoice_id INTEGER);");
 $session = new SiteConnectionFixture($pdo, false, $config);
-$session->webmailReader = new WebmailReader(__DIR__ . '/webmail-imap.py');
+// One disposable mailbox state across helper calls, never the application DB.
+$helper = __DIR__ . '/webmail-imap.py';
+if (str_starts_with($mode, 'cohort-actions')) {
+    if (str_starts_with($mode, 'cohort-actions-drafts')) touch($root . '/drafts');
+    symlink($helper, $root . '/fixture.py');
+    $helper = $root . '/fixture.py';
+}
+$session->webmailReader = new WebmailReader($helper);
 try {
     while (($line = fgets(STDIN)) !== false) {
         $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
         $session->actor = $input['actor'] ?? 1;
         $control = $input['control'] ?? '';
+        if ($control === 'rotated') $pdo->exec('UPDATE mailboxes SET native_session_generation=2 WHERE id=31');
+        if ($control === 'hold-second') $pdo->exec('UPDATE services SET parent_hold_service_id=10 WHERE id=813');
+        if ($control === 'release-second') $pdo->exec('UPDATE services SET parent_hold_service_id=NULL WHERE id=813');
         if ($control === 'hold') $pdo->exec('UPDATE services SET parent_hold_service_id = 10 WHERE id = 11');
         if ($control === 'more-inboxes') {
             $insert = $pdo->prepare("INSERT INTO mailboxes
@@ -90,6 +148,9 @@ try {
     }
 } finally {
     $session->close();
+    if (is_file($root . '/drafts')) unlink($root . '/drafts');
+    if (is_link($root . '/fixture.py')) unlink($root . '/fixture.py');
+    if (is_file($root . '/flags.json')) unlink($root . '/flags.json');
     foreach (glob($root . '/rate-limits/*') ?: [] as $file) unlink($file);
     if (is_dir($root . '/rate-limits')) rmdir($root . '/rate-limits');
     rmdir($root);

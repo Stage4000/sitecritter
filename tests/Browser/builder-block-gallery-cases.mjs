@@ -18,6 +18,70 @@ async function previewMenu(page, gallery) {
 }
 
 export function registerBlockGalleryCases({environment, origin, base}) {
+    for (const [width, scripts] of [[320, false], [390, true], [1440, true]]) {
+        test('Published pages keep their address and offer additive starter choices at ' + width + 'px', async t => {
+            const {page, posts, fixture} = await environment(t, width, width === 390 ? 'dark' : 'light', scripts);
+            const initial = await fixture({control: 'template_catalog', path: base});
+            await page.goto(origin + base + '/releases');
+            await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).press('Space');
+            await page.getByRole('button', {name: 'Publish checked release', exact: true}).press('Enter');
+            await page.getByText(/Checked release selected/).first().waitFor();
+            const selected = await fixture({path: base});
+            assert.ok(selected.selectedId);
+            assert.equal(selected.pages.length, initial.pages.length);
+            await page.goto(origin + base);
+            const gallery = page.locator('[data-starter-gallery]');
+            await gallery.locator(':scope > summary').press('Enter');
+            const note = gallery.locator('[data-starter-history]');
+            assert.match(await note.innerText(), /keep.*(forms|form)/i);
+            assert.equal(await gallery.locator('.starter-replace, [name="confirm_replace"], form[action$="/templates/apply"]').count(), 0);
+            const cafe = gallery.getByRole('article', {name: 'Restaurant and Cafe Launch'});
+            const add = cafe.getByRole('link', {name: /^Choose pages to add/});
+            await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+            for (const part of [note, add]) {
+                assert.ok(await part.evaluate(el => {
+                    const rect = el.getBoundingClientRect();
+                    return rect.width > 0 && rect.left >= -1 && rect.right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1;
+                }));
+            }
+            assert.ok(await cafe.getByRole('link', {name: /^Menu —/}).isVisible());
+            const switcher = note.getByRole('link', {name: 'Change the saved homepage'});
+            const contrast = await note.evaluate(el => {
+                function luminance(color) {
+                    return color.match(/[\d.]+/g).slice(0, 3).reduce((sum, value, i) => {
+                        const c = Number(value) / 255;
+                        return sum + [.2126, .7152, .0722][i] * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+                    }, 0);
+                }
+                const surface = luminance(getComputedStyle(el).backgroundColor);
+                return Array.from(el.querySelectorAll('strong, p, a'), item => {
+                    const ink = luminance(getComputedStyle(item).color);
+                    return (Math.max(ink, surface) + .05) / (Math.min(ink, surface) + .05);
+                });
+            });
+            assert.equal(contrast.length, 3);
+            assert.ok(Math.min(...contrast) >= 4.5, 'Replacement guidance and action contrast ' + contrast.join(', '));
+            assert.ok((await switcher.boundingBox()).height >= 44);
+            await switcher.press('Enter');
+            await page.waitForURL(origin + base + '#builder-homepage-switch');
+            await page.locator('#builder-homepage-switch > summary').waitFor();
+            if (scripts) {
+                const search = gallery.getByRole('searchbox');
+                await search.fill('Restaurant');
+                await cafe.getByRole('button', {name: /^Shortlist /}).press('Enter');
+                await gallery.locator('[data-show-shortlist]').press('Enter');
+                assert.ok(await cafe.isVisible());
+            }
+            await add.press('Enter');
+            await page.getByRole('heading', {name: 'Choose pages to add'}).waitFor();
+            const after = await fixture({path: base});
+            assert.equal(after.selectedId, selected.selectedId);
+            assert.deepEqual(after.pages, selected.pages);
+            assert.equal(after.audits, selected.audits);
+            assert.deepEqual(posts.map(post => post.form.action), ['publish']);
+        });
+    }
+
     for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1440, 'light']]) {
         test('Page shortlist compares across searches and clears replacement consent at ' + width + 'px', {timeout: 45000}, async t => {
             const {page, fixture, posts} = await environment(t, width, theme);

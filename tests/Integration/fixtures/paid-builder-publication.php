@@ -22,6 +22,12 @@ return static function (Application $app): void {
     $invoice = $app->billing()->createOrderFromPlan(1, 1, $owner);
     $service = (int) $db->query("SELECT oi.service_id FROM order_items oi JOIN invoices i ON i.order_id=oi.order_id
         WHERE i.id=$invoice")->fetchColumn();
+    // Pre-upgrade unpaid invoice. It must keep its original settlement clock
+    // even though today's plan includes Builder. New orders run the real
+    // claimed worker in fixtures/builder-workspace-order.php.
+    test_assert_same(1, $db->exec("UPDATE subscriptions
+        SET billing_model=NULL, billing_unit_amount=NULL, billing_quantity=NULL
+        WHERE service_id=$service AND billing_model='builder_month_from_ready'"));
     $settle = static function (int $id) use ($app, $db, $owner): void {
         $session = 'cs_test_Builder_' . $id;
         $stripe = new StripeService('sk_test_fixture', 'whsec_disposable_settlement',

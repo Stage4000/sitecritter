@@ -107,6 +107,12 @@ class BuilderEnrollmentService
         }
     }
 
+    /** Check the worker's new destination outside the lifecycle transaction. */
+    public function assertNewDestination(int $serviceId, string $storedPath): void
+    {
+        $this->assertEmptyDirectory($this->sitePath($serviceId, $storedPath));
+    }
+
     /** @phpstan-impure Reads mutable filesystem state. */
     private function sitePath(int $serviceId, string $storedPath): string
     {

@@ -622,6 +622,19 @@ class CustomerController
         $directCustomer = !$this->app->auth()->inCustomerSupport()
             && SiteConnectionController::canOfferWorkspace($user);
         $service['connection_workspace_available'] = $directCustomer;
+        if ($directCustomer && $service['service_type'] === 'website_hosting'
+            && (int) ($service['customer_id'] ?? 0) === (int) $user['customer_id']) {
+            // This is a display hint only. Reading a service must not load
+            // registrar credentials or perform a live availability lookup.
+            /** @var mixed $provider */
+            $provider = $this->app->config('registrar.provider', 'simulated');
+            $provider = is_string($provider) ? strtolower(trim($provider)) : '';
+            $service['registrationSimulation'] = $provider === 'simulated' || $provider === '';
+            $before = CustomerSupportGrants::id($request->input('requests_before'));
+            $service['reviewingOlderRequests'] = $before !== null;
+            $service['registrationReview'] = (new \App\Services\RegistrarOperationLedger($this->app->db()->pdo()))
+                ->customerRequests((int) $user['customer_id'], (int) $service['id'], $before);
+        }
         $builderSelection = $directCustomer
             ? BuilderLaunchSelection::read($this->app, (int) $user['customer_id'], $service)
             : null;
@@ -663,9 +676,11 @@ class CustomerController
         if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
             && !$this->app->auth()->hasRole('admin')
             && $service['service_type'] === 'website_hosting') {
-            // Only raw prepaid websites need a second billing lookup. The
-            // scoped ledger query also rechecks this marker before displaying anything.
-            if (\App\Services\ServiceActivity::hasRawPrepayment($service)) {
+            // Only a single, unambiguous receipt warrants the extra lookup.
+            // These hints never grant access. Recheck owner and ledger in SQL.
+            $builderPrepaid = ($service['builder_prepaid_marker_count'] ?? 0) === 1
+                && ($service['raw_prepaid_marker_count'] ?? 0) === 0;
+            if ($builderPrepaid || \App\Services\ServiceActivity::hasRawPrepayment($service)) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
                 if ($rawPaidCoverage !== null) {
@@ -685,7 +700,7 @@ class CustomerController
                 }
                 if ($rawPaidCoverage === null) {
                     $pendingRawInvoice = RawHostingCoverageSummary::pendingInitialInvoiceForWebsite(
-                        $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+                        $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id'], $builderPrepaid);
                 }
             }
         }
@@ -932,7 +947,7 @@ class CustomerController
             return $this->app->redirect('/services/' . $serviceId);
         }
 
-        FlashMessages::add('success', 'Domain registration has been queued.');
+        FlashMessages::add('info', 'Registration request queued. This does not confirm a purchase or reserve the name. Check Domains before trying again.');
 
         return $this->app->redirect('/services/' . $serviceId);
     }
@@ -974,7 +989,7 @@ class CustomerController
             return $this->app->redirect('/services/' . $serviceId);
         }
 
-        FlashMessages::add('success', 'Domain renewal has been queued.');
+        FlashMessages::add('info', 'Renewal request queued. This does not confirm a new expiry date. Check Domains before trying again.');
 
         return $this->app->redirect('/services/' . $serviceId);
     }
