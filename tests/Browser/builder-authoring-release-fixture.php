@@ -47,6 +47,7 @@ try {
         public function auth():AuthService{return $this->identity;}
     };
     $router=$app->router();
+    $router->get('/websites', [App\Controllers\CustomerController::class, 'websites']);
     if ($app->formDelivery()->platformEnabled()) throw new RuntimeException('Test delivery must stay off.');
     $pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN submitted_name TEXT;
         ALTER TABLE website_form_submissions ADD COLUMN submitted_email TEXT;

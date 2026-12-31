@@ -42,7 +42,8 @@ class CustomerController
         if ($this->app->auth()->inCustomerSupport()) {
             return $this->app->redirect('/dashboard');
         }
-        $directory = WebsiteDirectory::find($this->app->db()->pdo(), (int) $user['customer_id'], $request);
+        $actor = SiteConnectionController::canOfferWorkspace($user) ? (int) $user['id'] : null;
+        $directory = WebsiteDirectory::find($this->app->db()->pdo(), (int) $user['customer_id'], $request, $actor);
         if ($directory === null) {
             return new Response('Website unavailable.', 404, ['Cache-Control' => 'private, no-store']);
         }
@@ -154,7 +155,10 @@ class CustomerController
             'serviceSearch' => $serviceSearch,
             'websiteStatus' => $websiteStatus,
             'workQueues' => DashboardWorkQueues::forCustomer($pdo, $user, $services, $serviceSearch, $websiteStatus),
-            'recentDesigns' => DashboardRecentPages::forCustomer($pdo, (int) $user['customer_id'], $services, $serviceSearch, $websiteStatus),
+            'recentDesigns' => DashboardRecentPages::forCustomer(
+                $pdo, (int) $user['customer_id'], $services, $serviceSearch, $websiteStatus,
+                SiteConnectionController::canOfferWorkspace($user)
+            ),
             'services' => $services,
             'invoices' => $invoices,
             'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
