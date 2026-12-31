@@ -13,8 +13,8 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=mail-attachments-1">
-    <script type="module" src="/assets/webmail.js?v=mail-attachments-1"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=mail-folders-2">
+    <script type="module" src="/assets/webmail.js?v=mail-folders-2"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -319,8 +319,14 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         <h2 id="folder-heading">Mail folders</h2>
         <button id="close-folders" type="button">Close</button>
     </div>
-    <p id="folder-help">Top-level folders on this mail server. <?php if ($canSaveDraft): ?>Look in your drafts folder for copies you saved.<?php else: ?>Drafts written here stay in this tab.<?php endif; ?></p>
+    <p id="folder-help"><?php if ($canSaveDraft): ?>Look in your drafts folder for copies you saved.<?php else: ?>Drafts written here stay in this tab.<?php endif; ?></p>
     <p class="notice" role="status"></p>
+    <div id="folder-filter-tools" hidden>
+        <label for="folder-filter">Filter folders</label>
+        <input id="folder-filter" type="text" role="searchbox" autocomplete="off" autocapitalize="none" spellcheck="false"
+               maxlength="120" aria-controls="folder-rows" aria-describedby="folder-count">
+        <p id="folder-count" role="status"></p>
+    </div>
     <ul id="folder-rows"></ul>
 </dialog>
 </body>
