@@ -1,6 +1,7 @@
+import {reviewDrafts} from './webmail-review.js?v=1';
 import {messageFiles} from './webmail-files.js?v=1';
 import {messageFind} from './webmail-find.js?v=1';
-import {draftRecipients} from './webmail-recipients.js?v=1';
+import {draftRecipients} from './webmail-recipients.js?v=2';
 import {mailboxDrafts} from './webmail-drafts.js?v=1';
 import {messageActions} from './webmail-organize.js?v=1';
 
@@ -61,6 +62,8 @@ let source;
 
 const saved = mailboxDrafts({composer, fields, recipients, request, expire: expired, edit: editSavedCopy});
 const progress = $('#mail-progress');
+const review = reviewDrafts(mail.dataset.address, () => Boolean(secret) && !expired(),
+    startReviewedDraft, $('#subject').maxLength, $('#body').maxLength);
 const files = messageFiles($('#attachments'), request, notice);
 const actions = messageActions({
     request, cancel: cancelRead, expire: expired, applied: applyChange,
@@ -96,6 +99,7 @@ function cancelRead() {
 }
 
 function clearLetter() {
+    review.clear();
     actions?.clear();
     saved?.clearLetter();
     originalIdentity = null;
@@ -409,8 +413,7 @@ function readerButton(id, adjacent, page) {
     else button.removeAttribute('aria-description');
 }
 
-// Use only the opened letter. Recipient headers are informational and never
-// become reply targets, mailbox search parameters or automatic links.
+// Reading the header list must never change a reply, start a search or create a link.
 function showDetails(message) {
     const fields = $('#message-info dl');
     function add(label, values) {
@@ -471,6 +474,7 @@ function showMessage(item, button) {
             : 'No readable text. Open the original in your email app.');
         find.enable(Boolean(message.text));
         showDetails(message);
+        review.show(message);
         actions?.show(message, folder, validity);
         $('#shortened').hidden = !message.shortened;
         files.show(message.attachments, message.attachmentCount, message.files, {
@@ -931,6 +935,18 @@ function write(message, subject) {
         $('#subject').value = /^re:/i.test(subject) ? subject : 'Re: ' + subject;
     }
     showComposer(reply && !reply.different ? $('#body') : $('#to'));
+}
+
+// A reviewed group or forward starts a separate draft. Keep the existing
+// one-to-one reply and its conversation headers private to that reply.
+function startReviewedDraft({to, copies, subject, body}) {
+    if (!secret || expired() || composer.open || draftPicker.open || workspace.hidden || workspace.inert) return;
+    if (drafts.length >= draftLimit) return chooseDraft(true);
+    $('#to').value = to;
+    $('#subject').value = subject;
+    $('#body').value = body;
+    recipients.restore(copies);
+    showComposer($('#to'));
 }
 
 function editSavedCopy(copy) {

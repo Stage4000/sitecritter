@@ -1,5 +1,5 @@
-// Only explicitly typed copies belong to a draft. The message reader's
-// To/Cc headers are display-only and never passed into this component.
+// Only typed addresses, restored drafts or an explicitly reviewed audience
+// belong to the composer. Opening a letter never changes these fields.
 export function draftRecipients(root) {
     const byId = id => document.getElementById(id);
     const to = byId('to');

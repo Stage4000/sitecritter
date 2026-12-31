@@ -86,9 +86,21 @@ Leave `WEBMAIL_DRAFT_SERVICE_IDS` empty by default. An approved private test can
 
 **Add Cc** adds one visible copy at a time. Type one address in To and up to five in Cc. Everyone can see the whole list, including every copy. Review the full addresses above Download draft. Edit recipients returns to the first address. Remove any unused copy with the button beside its label. Downloads require plain ASCII addresses of up to 254 characters and reject duplicates ignoring case. This check cannot verify who owns an address.
 
-Starting a reply never copies the original To or Cc list. Adding Cc closes the original message preview and leaves conversation headers out of the file. Removing all copies before minimizing restores the normal reply if To is unchanged. Minimizing with a copy makes this a separate draft, even if you remove that copy later.
+**Draft reply** never copies the original To or Cc list. Adding Cc closes the original message preview and leaves conversation headers out of the file. Removing all copies before minimizing restores the normal reply if To is unchanged. Minimizing with a copy makes this a separate draft, even if you remove that copy later.
 
 **Draft reply** returns to the reply for that message. Two messages with the same sender and subject keep separate replies. Changing the recipient removes the conversation headers from the download. Minimizing with a changed recipient keeps the text as a separate message.
+
+### Review a group or forward the text
+
+**Reply all** opens an address review first. Check each To and Cc address. Cancel or press Escape to leave your drafts untouched. **Create group draft** fills in the sender and the other visible recipients. It excludes the signed-in mailbox and repeated addresses. A private reply stays separate. The group starts with no message text, files or conversation headers.
+
+This action needs a single sender whose reply address matches, complete visible To and Cc lists, the mailbox itself on one of those lists and between one and five other recipients. If those checks fail, use your email app to check the original addresses. An alias does not establish that the mailbox was visibly addressed. No Bcc or private delivery address is used.
+
+**Forward text** starts a separate draft only after confirmation. It copies the subject and the displayed plain text, without recipient fields, attachments or thread headers. You enter the recipient. Review any quoted addresses or private information inside the text itself. Partial and oversized messages cannot be forwarded here.
+
+Both actions prepare drafts. Neither sends mail or creates a Sent copy.
+
+### Leaving and locking
 
 If you have a draft open or minimized, the tab warns you in the last minute before the ten-minute idle lock. Use the keyboard or tap the reminder to continue. The reminder does not extend the deadline. A sleeping or background tab may go straight to the lock screen when you return.
 

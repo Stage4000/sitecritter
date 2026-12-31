@@ -13,8 +13,8 @@ $back = '/services/' . $service . '?mailbox_reference=' . $mailbox . '#mailbox-a
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=mail-settings-return-2">
-    <script type="module" src="/assets/webmail.js?v=mail-settings-return-2"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=review-draft-return-1">
+    <script type="module" src="/assets/webmail.js?v=review-draft-return-1"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -207,7 +207,11 @@ $back = '/services/' . $service . '?mailbox_reference=' . $mailbox . '#mailbox-a
                         <?php endif; ?>
                     </details>
                     <p id="reply-note" hidden></p>
-                    <button id="reply" aria-describedby="reply-note">Draft reply</button>
+                    <div class="letter-drafts" role="group" aria-label="Write from this message">
+                        <button id="reply" aria-describedby="reply-note">Draft reply</button>
+                        <button id="group-reply" aria-haspopup="dialog" hidden>Reply all</button>
+                        <button id="forward-text" aria-haspopup="dialog" hidden>Forward text</button>
+                    </div>
                 </div>
             </article>
         </section>
@@ -304,6 +308,16 @@ $back = '/services/' . $service . '?mailbox_reference=' . $mailbox . '#mailbox-a
         </button>
         <button id="discard">Discard</button>
     </div>
+</dialog>
+<dialog id="draft-review" aria-labelledby="draft-review-title" aria-describedby="draft-review-help">
+    <div class="tools">
+        <h2 id="draft-review-title" tabindex="-1" autofocus></h2>
+        <button type="button" id="close-draft-review">Cancel</button>
+    </div>
+    <p id="draft-review-help"></p>
+    <dl id="draft-audience"></dl>
+    <p id="draft-review-note"></p>
+    <button type="button" id="create-reviewed-draft" class="primary"></button>
 </dialog>
 <dialog id="draft-picker" aria-labelledby="draft-heading" aria-describedby="draft-help">
     <div class="tools">

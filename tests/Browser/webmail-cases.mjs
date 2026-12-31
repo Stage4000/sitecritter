@@ -6,6 +6,7 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
+import {registerMailReviewCases} from './webmail-review-cases.mjs';
 import {registerWebmailFileCases} from './webmail-file-cases.mjs';
 import {registerWebmailDraftCases} from './webmail-draft-cases.mjs';
 import {registerWebmailActionCases} from './webmail-action-cases.mjs';
@@ -126,6 +127,7 @@ async function downloadDraft(page) {
 
 export function registerWebmailCases(browser) {
     registerWebmailDraftCases({browser, visit, unlock, fixture, route, origin, request});
+    registerMailReviewCases({browser, visit, unlock, downloadDraft});
     registerWebmailFileCases({browser, visit, unlock, fixture, route, request});
     registerWebmailActionCases({browser, visit, unlock, fixture, route, origin, address, request});
     registerWebmailFolderCases({browser, visit, unlock, fixture, route, origin, address});
