@@ -98,13 +98,23 @@ try {
     echo "[PASS] Admin authorization CSRF and exact price validation reject requests before any catalog audit or billing writes\n";
 
     $plans = [];
-    foreach (['0.00', '0.01', '19.99', '99999999.99'] as $price) {
+    foreach (['0.00', '0.01', '0.49', '0.50', '0.51', '19.99', '999999.99', '99999999.99'] as $price) {
         catalog_request($app, '/admin/products', array_replace($input, ['price_monthly' => $price, 'builder_enabled' => '1']));
         $id = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn(); $plans[$price] = $id;
         test_assert_same($price, $pdo->query("SELECT price_monthly FROM plans WHERE id=$id")->fetchColumn());
         test_assert_same('USD', $pdo->query("SELECT currency FROM plans WHERE id=$id")->fetchColumn());
     }
-    test_assert_count(4, $app->catalog()->listPlans());
+    // Management preserves every stored price. Discovery and locked purchase
+    // admission both require a payable first month within the invoice limit.
+    $planIds = static function (array $rows): array {
+        $values = array_map('intval', array_column($rows, 'id'));
+        sort($values);
+        return $values;
+    };
+    $payable = [$plans['0.50'], $plans['0.51'], $plans['19.99'], $plans['999999.99']];
+    test_assert_same(array_values($plans), $planIds($app->catalog()->plansForManagement()));
+    test_assert_same($payable, $planIds($app->catalog()->listPlans()));
+    test_assert_same($payable, $planIds($app->catalog()->listPlans(1)));
     $before = catalog_counts($pdo);
     $pdo->exec("CREATE TRIGGER reject_catalog_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic catalog audit failure'");
     test_assert_throws(static fn() => $app->catalog()->createProductWithPlan($input, 1), PDOException::class);
@@ -114,11 +124,26 @@ try {
 
     catalog_identity($app, 2);
     $plan = $plans['19.99'];
+    $before = catalog_counts($pdo);
+    foreach ($plans as $id) {
+        $selection = $app->catalog()->signupWebsitePlan((string) $id)['selected'];
+        if (in_array($id, $payable, true)) {
+            test_assert_same($id, $selection['id']);
+            continue;
+        }
+        test_assert_same(null, $selection);
+        $refused = catalog_request($app, '/orders', [
+            '_csrf' => 'synthetic-catalog-csrf', 'plan_id' => (string) $id, 'price_monthly' => '19.99',
+        ]);
+        test_assert_same('/catalog', $refused['headers']['Location']);
+        test_assert_same($before, catalog_counts($pdo));
+        test_assert_same(false, $pdo->inTransaction());
+    }
     // An active legacy plan is ordinary inventory. It has no private pilot
     // marker, and switching the submitted entitlement must have no effect.
     $pdo->exec("UPDATE plans SET builder_enabled=0 WHERE id=$plan");
-    test_assert_count(4, $app->catalog()->plansForManagement());
-    test_assert_count(3, $app->catalog()->listPlans());
+    test_assert_same(array_values($plans), $planIds($app->catalog()->plansForManagement()));
+    test_assert_same(array_values(array_diff($payable, [$plan])), $planIds($app->catalog()->listPlans()));
     test_assert_same(null, $app->catalog()->signupWebsitePlan((string) $plan)['selected']);
     test_assert_true(!in_array($plan, array_map('intval', array_column($app->catalog()->listPlans(1), 'id')), true));
     $unchanged = catalog_counts($pdo);
@@ -140,7 +165,7 @@ try {
     });
     foreach ([$unavailable, new Application($app->config(), $broker)] as $blocked) {
         $blocked->router()->post('/orders', [CustomerController::class, 'createOrder']);
-        test_assert_count(4, $blocked->catalog()->plansForManagement());
+        test_assert_same(array_values($plans), $planIds($blocked->catalog()->plansForManagement()));
         test_assert_same([], $blocked->catalog()->listPlans());
         test_assert_same(null, $blocked->catalog()->signupWebsitePlan((string) $plan)['selected']);
         foreach ([[], ['purchase_request_key' => str_repeat('d', 32)]] as $extra) {
@@ -173,8 +198,20 @@ try {
         test_assert_same(false, $pdo->inTransaction());
     }
     $pdo->exec("UPDATE plans SET price_monthly=19.99,currency='USD' WHERE id=$plan");
-    // Only this synthetic subscription is due; no provider or lifecycle worker runs.
+    // A missing prepayment receipt cannot move a new Builder contract onto
+    // the legacy renewal path, even if a due date was erroneously recorded.
     $pdo->exec("UPDATE invoices SET status='paid'; UPDATE subscriptions SET status='active',next_invoice_at='2000-01-01 00:00:00'");
+    test_assert_same('builder_month_from_ready', $pdo->query('SELECT billing_model FROM subscriptions')->fetchColumn());
+    $before = catalog_counts($pdo);
+    test_assert_throws(static fn() => $app->billing()->handleRenewalSweep([]), RuntimeException::class);
+    test_assert_same($before, catalog_counts($pdo));
+    test_assert_same(false, $pdo->inTransaction());
+
+    // Reconstruct a pre-upgrade subscription for the existing legacy price
+    // correction checks. The paid Builder fixture exercises calendar renewals.
+    test_assert_same(1, $pdo->exec("UPDATE subscriptions
+        SET billing_model=NULL, billing_unit_amount=NULL, billing_quantity=NULL
+        WHERE billing_model='builder_month_from_ready'"));
     $before = catalog_counts($pdo);
     foreach ([['0.00', 'USD'], ['1000000.00', 'USD'], ['-1.00', 'USD'], ['19.99', 'EUR']] as [$price, $currency]) {
         $pdo->exec("UPDATE subscriptions SET current_amount=$price,currency='$currency'");
@@ -281,7 +318,7 @@ CHILD;
     }
     echo "[PASS] Four simultaneous submissions of one form reused one invoice and created one service and subscription\n";
 
-    // Synthetic capability declarations exercise the positive branch only.
+    // Full capabilities admit Builder without opening custom plans to ordinary orders.
     // No adapter action, payment, customer adoption or worker is permitted.
     $runtime = new class implements App\Hosting\HostingRuntimeAdapter {
         public function capabilities(): App\Hosting\RuntimeCapabilities
@@ -297,13 +334,18 @@ CHILD;
         }
     };
     $capable = new Application($app->config(), $runtime);
-    $pdo->exec("UPDATE plans SET builder_enabled=0 WHERE id=$plan");
-    test_assert_same(false, $capable->catalog()->signupWebsitePlan((string) $plan)['selected']['builder']);
+    test_assert_same(true, $capable->catalog()->signupWebsitePlan((string) $plan)['selected']['builder']);
     $key = str_repeat('f', 32);
     $invoice = $capable->billing()->createOrderOnce(1, $plan, 2, null, null, $key);
     test_assert_true($invoice > 0);
     $held = catalog_counts($pdo);
     // A later hold must neither conceal the completed receipt nor allow a new purchase.
+    $pdo->exec("UPDATE plans SET builder_enabled=0 WHERE id=$plan");
+    test_assert_same(null, $capable->catalog()->signupWebsitePlan((string) $plan)['selected']);
+    test_assert_same($invoice, $capable->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
+    test_assert_throws(fn() => $capable->billing()->createOrderOnce(1, $plan, 2, null, null, bin2hex(random_bytes(16))),
+        RuntimeException::class, 'The selected hosting plan is not available.');
+    test_assert_same(false, $capable->db()->pdo()->inTransaction());
     test_assert_same($invoice, $app->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
     test_assert_same($invoice, $unavailable->billing()->createOrderOnce(1, $plan, 2, null, null, $key));
     test_assert_throws(fn() => $app->billing()->createOrderFromPlan(1, $plan, 2), RuntimeException::class);

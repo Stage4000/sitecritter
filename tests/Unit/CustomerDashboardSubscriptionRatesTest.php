@@ -42,6 +42,17 @@ return [
         test_assert_true(!str_contains($output, 'action="/billing/checkout"'));
         test_assert_true(str_contains($output, 'Fixture &lt;plan&gt;'));
     },
+    'Builder orders show their saved monthly rate only for an intact price snapshot' => static function (): void {
+        $saved = customer_subscription_rate_fixture([
+            'current_amount'=>'28.00', 'billing_unit_amount'=>'28.00', 'billing_quantity'=>1,
+            'billing_model'=>'builder_month_from_ready', 'price_monthly'=>'75.00',
+        ]);
+        $output = render_customer_subscription_rates([$saved]);
+        test_assert_true(str_contains($output, 'Saved billing rate: <strong>$28.00</strong> each month'));
+        test_assert_true(!str_contains($output, '$75.00'));
+        $bad = render_customer_subscription_rates([['billing_unit_amount'=>'1.00'] + $saved]);
+        test_assert_true(!str_contains($bad, 'Saved billing rate'));
+    },
     'dashboard describes annual terms and a singular inbox accurately' => static function (): void {
         $output = render_customer_subscription_rates([
             customer_subscription_rate_fixture(['current_amount' => '96.00', 'billing_interval' => 'year', 'interval_count' => 2]),

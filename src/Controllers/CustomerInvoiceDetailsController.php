@@ -10,6 +10,7 @@ use App\Services\CustomerSupportGrants;
 use App\Services\InvoicePaymentEvidence;
 use App\Services\PlatformSuperAdmin;
 use App\Services\RawHostingCoverageSummary;
+use App\Services\StripeCheckoutReview;
 use PDO;
 use Throwable;
 
@@ -106,7 +107,14 @@ final class CustomerInvoiceDetailsController
             }
             $header = $records[0];
             $paymentNeedsReview = InvoicePaymentEvidence::needsReview($header['status'], $header['paid_at'], $header['saved_payment']);
-            $linkedRenewal = !$paymentNeedsReview && $header['order_type'] === 'renewal' && in_array($header['status'], ['paid','unpaid','overdue'], true)
+            // Carry the same review hold as the dashboard. An interrupted
+            // checkout is neither a saved payment nor evidence of nonpayment.
+            $checkoutNeedsReview = !$paymentNeedsReview && in_array($header['status'], ['unpaid', 'overdue'], true)
+                && isset(StripeCheckoutReview::display($this->app->db()->pdo(), $customer, [
+                    ['id' => $invoice, 'status' => $header['status']],
+                ])[$invoice]);
+            $linkedRenewal = !$paymentNeedsReview && !$checkoutNeedsReview
+                && $header['order_type'] === 'renewal' && in_array($header['status'], ['paid','unpaid','overdue'], true)
                 ? $this->latestRenewalService($invoice, $customer, $header['status']) : null;
             return $this->app->render('customer/invoice-details', [
                 'hostingCoverage'=>$header['status'] === 'paid'
@@ -121,6 +129,7 @@ final class CustomerInvoiceDetailsController
                 'dueAt'=>$header['due_at'],
                 'paidAt'=>$header['paid_at'] ?? '',
                 'paymentNeedsReview'=>$paymentNeedsReview,
+                'checkoutNeedsReview'=>$checkoutNeedsReview,
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
                 'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),

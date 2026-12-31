@@ -17,25 +17,29 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
  let pending=Promise.resolve();const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
  const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:theme});
  if(!fetch)await context.addInitScript(()=>{window.fetch=undefined;});
- let documents=0;const posts=[],responses=[];
+ let documents=0;const posts=[],responses=[],saves=[];
  t.after(async()=>{for(const page of context.pages())await page.close();await context.unrouteAll({behavior:'wait'});await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);});
  await context.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin);
-  if(url.pathname==='/assets/settings-save.js'&&blockFirstEnhancement){blockFirstEnhancement=false;return route.abort();}
+  // Include both preload and script requests for the first document.
+  if(url.pathname==='/assets/settings-save.js'&&blockFirstEnhancement&&!posts.length)return route.abort();
   if(url.pathname==='/assets/builder-google-fonts.json'&&fontCatalogGate)await fontCatalogGate;
+  if(req.method()==='GET' && /^\/assets\/(?:scenes|builder-demos)\/[a-z0-9-]+\.webp$/.test(url.pathname)){
+   return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+  }
   if(/^\/assets\/[a-z0-9.-]+$/.test(url.pathname)){const file=resolve(fileURLToPath(assetRoot),'.'+url.pathname);assert.ok(existsSync(file),file);return route.fulfill({contentType:url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':'image/webp',body:readFileSync(file)});}
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   const raw=req.postData()||'';const form=req.headers()['content-type']?.includes('multipart/form-data')?Object.fromEntries([...raw.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)].map(m=>[m[1],m[2]])):Object.fromEntries(new URLSearchParams(raw));
   if(req.method()==='POST')posts.push(form);else ++documents;
-  const r=await fixture({method:req.method(),path:url.pathname,form,headers:{HTTP_ACCEPT:req.headers().accept||''}});responses.push(r);assert.deepEqual(r.state.published,['.','..']);assert.equal(JSON.stringify(r.state.session).includes('PRIVATE-SMTP'),false);
+  const r=await fixture({method:req.method(),path:url.pathname,form,headers:{HTTP_ACCEPT:req.headers().accept||''}});responses.push(r);if(req.method()==='POST')saves.push(r);assert.deepEqual(r.state.published,['.','..']);assert.equal(JSON.stringify(r.state.session).includes('PRIVATE-SMTP'),false);
   if(req.method()==='POST'&&intercept)return intercept(route,r,form,posts.length);
   if(r.headers.Location){const destination=new URL(r.headers.Location,url);assert.equal(destination.origin,origin);return route.fulfill({status:200,headers:{refresh:`${nativeRefreshDelay}; url=${destination.href}`},body:''});}
   return route.fulfill({status:r.status,headers:r.headers,body:r.body});
  });
  const page=await context.newPage();page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
- await page.goto(origin+path);const tools=page.locator('.builder-tools-panel');if(!await tools.evaluate(el=>el.open))await tools.locator(':scope>summary').click();return {page,fixture,posts,responses,documents:()=>documents};
+ await page.goto(origin+path);const tools=page.locator('.builder-tools-panel');if(!await tools.evaluate(el=>el.open))await tools.locator(':scope>summary').click();return {page,fixture,posts,responses,saves,documents:()=>documents};
 }
 const save=page=>page.locator('#builder-site-settings button[type=submit]').click();
 const waitStatus=(page,text)=>page.waitForFunction(text=>document.getElementById('builder-settings-status').textContent.includes(text),text);
@@ -473,4 +477,321 @@ for(const theme of ['light','dark']) test('Google Fonts catalog keeps ordinary w
  assert.ok(requests.every(url=>new URL(url).origin===origin));
  assert.equal(requests.filter(url=>url.endsWith('/assets/builder-google-fonts.json')).length,1);
  assert.deepEqual(failures,[]);
+});
+
+async function secondSettingsPage(page) {
+ const other = await page.context().newPage();
+ other.setDefaultTimeout(5000);
+ await other.goto(origin + path);
+ const tools = other.locator('.builder-tools-panel');
+ if (!await tools.evaluate(panel => panel.open)) await tools.locator(':scope > summary').click();
+ return other;
+}
+
+test('Site settings retry keeps the footer saved in another tab when only the name was edited here', async t => {
+ const {page,posts,saves} = await environment(t,{width:320,theme:'dark'});
+ const other = await secondSettingsPage(page);
+ const name = page.locator('[name=website_name]');
+ await name.fill('Pine Studio');
+ await other.locator('[name=footer_text]').fill('Open by appointment on Fridays');
+ await save(other);
+ await waitStatus(other,'No unsaved settings');
+ await save(page);
+ await waitStatus(page,'Compare before retrying');
+ assert.equal(saves.at(-1).status,409);
+ assert.equal(posts.length,2);
+ assert.equal(await name.inputValue(),'Pine Studio');
+ await page.locator('#builder-site-settings button[type=submit]').press('Enter');
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(posts.length,3);
+ assert.equal(saves.at(-1).state.events,2);
+ assert.equal(saves.at(-1).state.audits,2);
+ await other.reload();
+ assert.equal(await other.locator('[name=website_name]').inputValue(),'Pine Studio');
+ assert.equal(await other.locator('[name=footer_text]').inputValue(),'Open by appointment on Fridays');
+});
+
+for (const [width, theme, zoom] of [[320,'dark',2],[390,'light',1],[768,'dark',1],[1440,'light',1]]) {
+ test('Site settings comparison offers a reversible keyboard choice at '+width,async t=>{
+  const {page,posts,saves}=await environment(t,{width,theme});
+  const other=await secondSettingsPage(page);
+  const name=page.locator('[name=website_name]');
+  const saveButton=page.locator('#builder-site-settings button[type=submit]');
+  const comparison=page.locator('#builder-settings-comparison');
+  await page.evaluate(factor=>document.documentElement.style.fontSize=(factor*100)+'%',zoom);
+  await name.fill('Pine Studio');
+  await other.locator('[name=website_name]').fill('Paper & Press');
+  await other.locator('[name=font_pair]').selectOption('editorial');
+  await save(other);
+  await waitStatus(other,'No unsaved settings');
+  await saveButton.press('Enter');
+  await waitStatus(page,'Compare before retrying');
+  assert.equal(await name.inputValue(),'Pine Studio');
+  assert.equal(await saveButton.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await page.locator('[name=font_pair]').inputValue(),'editorial');
+  assert.equal(await comparison.locator('dt').count(),2);
+  assert.match(await comparison.innerText(),/Editorial/);
+  assert.doesNotMatch(await comparison.innerText(),/Phone|Address|Display size|Social links/);
+  const choice=comparison.getByRole('button',{name:'Use saved Website name',exact:true});
+  await choice.focus();
+  assert.ok(await choice.evaluate(el=>el.getBoundingClientRect().height>=44));
+  const overflow=await comparison.evaluate(el=>[el,...el.querySelectorAll('button,dd,dt')].filter(item=>
+   item.scrollWidth>item.clientWidth+1 || item.getBoundingClientRect().right>innerWidth+1).map(item=>item.tagName));
+  assert.deepEqual(overflow,[]);
+  const split=await comparison.evaluate(el=>{
+   const broken=[];
+   for(const item of el.querySelectorAll('summary,dt,p,button:not([hidden]),dd span')){
+    const node=item.firstChild;
+    for(const match of node.data.matchAll(/\S+/g)){
+     const r=document.createRange();
+     r.setStart(node,match.index);
+     r.setEnd(node,match.index+match[0].length);
+     // WebKit also returns a zero-width caret on the previous line.
+     const boxes=[...r.getClientRects()].filter(box=>box.width>0 && box.height>0);
+     const lines=new Set(boxes.map(box=>Math.round(box.top)));
+     if(lines.size!==1)broken.push([match[0],boxes.map(box=>[box.top,box.width])]);
+    }
+   }
+   return broken;
+  });
+  assert.deepEqual(split,[]);
+  const directory=process.env.BUILDER_SETTINGS_SCREENSHOTS;
+  if(directory){
+   mkdirSync(directory,{recursive:true});
+   await comparison.screenshot({path:resolve(directory,'compare-'+width+'.png'),animations:'disabled'});
+  }
+  await page.keyboard.press('Enter');
+  assert.equal(await name.inputValue(),'Paper & Press');
+  const undo=comparison.getByRole('button',{name:'Undo Website name',exact:true});
+  assert.equal(await undo.evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Space');
+  assert.equal(await name.inputValue(),'Pine Studio');
+  assert.equal(posts.length,2);
+  await choice.press('Enter');
+  await name.fill('Pine & Press');
+  assert.equal(await undo.count(),0,'a later edit must never be undone by an obsolete choice');
+  await choice.press('Enter');
+  assert.equal(await name.inputValue(),'Paper & Press');
+  await undo.press('Enter');
+  assert.equal(await name.inputValue(),'Pine & Press');
+  await saveButton.press('Enter');
+  await waitStatus(page,'No unsaved settings');
+  assert.equal(await comparison.isVisible(),false);
+  assert.equal(saves.at(-1).state.name,'Pine & Press');
+  assert.equal(posts.length,3);
+  assert.equal(saves.at(-1).state.events,2);
+  assert.equal(saves.at(-1).state.audits,2);
+ });
+}
+
+test('Site settings comparison preserves typing during the conflict response and a second change in another tab',async t=>{
+ let release;
+ const gate=new Promise(resolve=>release=resolve);
+ t.after(()=>release());
+ const {page,posts,saves}=await environment(t,{intercept:async(route,result,form,count)=>{
+  if(count===2)await gate;
+  return deliver(route,result);
+ }});
+ const other=await secondSettingsPage(page);
+ const footer=page.locator('[name=footer_text]');
+ const updated=other.locator('[name=footer_text]');
+ await page.locator('[name=business_phone]').fill('555 0100');
+ await updated.fill('Friday');
+ await save(other);
+ await waitStatus(other,'No unsaved settings');
+ await save(page);
+ await waitStatus(page,'Saving settings');
+ await footer.fill('Tuesday');
+ release();
+ await waitStatus(page,'Compare before retrying');
+ assert.equal(await footer.inputValue(),'Tuesday');
+ assert.equal(await footer.evaluate(el=>el===document.activeElement),true);
+ const choice=page.getByRole('button',{name:/Use saved Footer text/});
+ await choice.evaluate(el=>{
+  const position=()=>el.getBoundingClientRect().top+scrollY;
+  el.addEventListener('pointerdown',()=>el.dataset.before=String(position()),{once:true});
+  document.addEventListener('pointerup',()=>el.dataset.after=String(position()),{once:true});
+ });
+ await choice.click();
+ const movement=await page.locator('#builder-settings-comparison button[aria-controls="website-footer-text"]')
+  .evaluate(el=>Math.abs(Number(el.dataset.before)-Number(el.dataset.after)));
+ assert.ok(movement<1,'Use saved moved '+movement+'px while the owner was pressing it');
+ assert.equal(await footer.inputValue(),'Friday');
+ await updated.fill('Friday afternoon');
+ await save(other);
+ await waitStatus(other,'No unsaved settings');
+ await save(page);
+ await waitStatus(page,'Compare before retrying');
+ assert.equal(saves.at(-1).status,409);
+ assert.equal(await footer.inputValue(),'Friday afternoon');
+ assert.equal(await page.getByRole('button',{name:/Undo Footer text/}).count(),0);
+ assert.equal(await page.locator('[name=business_phone]').inputValue(),'555 0100');
+ assert.equal(posts.length,4);
+ await save(page);
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(saves.at(-1).state.events,3);
+ assert.equal(saves.at(-1).state.audits,3);
+ await page.reload();
+ assert.equal(await footer.inputValue(),'Friday afternoon');
+ assert.equal(await page.locator('[name=business_phone]').inputValue(),'555 0100');
+});
+
+
+test('Site settings native conflict lists only different public fields and keeps the submitted draft without a write',async t=>{
+ const {page,posts,saves}=await environment(t,{javascript:false,width:320});
+ const other=await secondSettingsPage(page);
+ const name=page.locator('[name=website_name]');
+ const footer=page.locator('[name=footer_text]');
+ await name.fill('Pine Studio');
+ const first=await footer.inputValue();
+ await other.locator('[name=footer_text]').fill('Open by appointment');
+ const before=await other.locator('[name=settings_version]').inputValue();
+ await save(other);
+ await waitForNativeSave(other,before,true);
+ await save(page);
+ const review=page.locator('#builder-settings-comparison');
+ await review.waitFor();
+ assert.equal(posts.length,2);
+ assert.equal(saves.at(-1).status,409);
+ assert.equal(saves.at(-1).state.events,1);
+ assert.equal(saves.at(-1).state.audits,1);
+ assert.equal(await name.inputValue(),'Pine Studio');
+ assert.equal(await footer.inputValue(),first);
+ assert.match(await review.innerText(),/Open by appointment/);
+ assert.doesNotMatch(await review.innerText(),/Business email|Content language|Social links/);
+ assert.equal(await review.locator('button').count(),0);
+ assert.ok(await review.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));
+ await footer.fill('Open by appointment');
+ const conflict=await page.locator('[name=settings_version]').inputValue();
+ await save(page);
+ await waitForNativeSave(page,conflict,true);
+ assert.equal(await name.inputValue(),'Pine Studio');
+ assert.equal(await footer.inputValue(),'Open by appointment');
+ assert.equal(posts.length,3);
+});
+
+test('Site settings comparison keeps an installed font chosen in another tab without a second catalog load',async t=>{
+ const {page,posts,saves}=await environment(t,{width:390,fontCatalog:true});
+ const other=await secondSettingsPage(page);
+ await page.locator('[name=website_name]').fill('Pine Studio');
+ const display=page.getByLabel('Display font',{exact:true});
+ assert.equal(await display.locator('option').count(),4);
+ let catalogs=0;
+ page.on('request',r=>{if(r.url().includes('builder-google-fonts.json'))++catalogs;});
+ await other.getByText('Reusable text styles',{exact:true}).press('Enter');
+ await other.getByRole('button',{name:'Choose a Google font for Display',exact:true}).press('Enter');
+ const picker=other.locator('[data-builder-font-catalog]');
+ await picker.getByRole('searchbox').fill('atkinson hyperlegible');
+ await picker.getByRole('button',{name:'Use Atkinson Hyperlegible',exact:true}).press('Enter');
+ await save(other);
+ await waitStatus(other,'Settings saved. No unsaved');
+ await save(page);
+ await waitStatus(page,'Compare before retrying');
+ assert.equal(await display.inputValue(),'google-atkinson-hyperlegible');
+ assert.match(await page.locator('#builder-settings-comparison').innerText(),/Atkinson Hyperlegible/);
+ assert.equal(catalogs,0);
+ await save(page);
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(posts.length,3);
+ assert.equal(posts.at(-1).text_display_family,'google-atkinson-hyperlegible');
+ assert.equal(saves.at(-1).state.events,2);
+ await page.reload();
+ assert.equal(await display.inputValue(),'google-atkinson-hyperlegible');
+});
+
+for (const problem of ['identity','accent']) test('Site settings cannot import an invalid conflict '+problem,async t=>{
+ const {page,fixture,posts,saves}=await environment(t,{intercept:async(route,result)=>{
+  assert.equal(result.status,409);
+  const reply=JSON.parse(result.body);
+  if(problem==='accent')reply.current.values.accent_color='unrecognized';
+  else reply.current.identity='42:91:101:20';
+  return deliver(route,{...result,body:JSON.stringify(reply)});
+ }});
+ const version=page.locator('[name=settings_version]'), name=page.locator('[name=website_name]');
+ const footer=page.locator('[name=footer_text]');
+ const before=[await version.inputValue(),await footer.inputValue()];
+ await name.fill('Chosen name');
+ await fixture({control:'peer'});
+ await save(page);
+ await waitStatus(page,'Save unconfirmed');
+ assert.deepEqual([await version.inputValue(),await footer.inputValue()],before);
+ assert.equal(await name.inputValue(),'Chosen name');
+ assert.equal(await page.locator('#builder-settings-comparison').isVisible(),false);
+ assert.doesNotMatch(await page.content(),/Peer footer/);
+ assert.equal(posts.length,1);
+ assert.equal(saves.at(-1).state.events,1);
+});
+
+test('Site settings correction clears the native social URL error and keeps the format hint after an inline save',async t=>{
+ const {page,saves}=await environment(t,{blockFirstEnhancement:true,width:320});
+ const input=page.locator('#social-links');
+ assert.equal(await page.locator('#builder-site-settings').getAttribute('data-inline-active'),null);
+ await input.fill('Portfolio | this is not a link');
+ await save(page);
+ const problem=page.locator('#settings-social-links-error');
+ await problem.waitFor();
+ assert.equal(saves.at(-1).status,422);
+ assert.equal(saves.at(-1).state.events,0);
+ assert.equal(await input.getAttribute('aria-describedby'),'settings-social-links-help settings-social-links-error');
+ await page.locator('#builder-site-settings[data-inline-active=true]').waitFor();
+ await input.fill('Portfolio | https://studio.example.test/');
+ await save(page);
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(saves.at(-1).status,200);
+ assert.equal(saves.at(-1).state.events,1);
+ assert.equal(await problem.isVisible(),false);
+ assert.equal(await input.getAttribute('aria-describedby'),'settings-social-links-help');
+ assert.equal(await input.getAttribute('aria-invalid'),null);
+});
+
+
+test('Site settings correction leads from Save to the rejected field by keyboard with no automatic retry',async t=>{
+ const {page,posts,saves}=await environment(t,{width:320,theme:'dark'});
+ const input=page.locator('#social-links');
+ const button=page.locator('#builder-site-settings button[type=submit]');
+ await input.fill('Portfolio | this is not a link');
+ await button.press('Enter');
+ await waitStatus(page,'settings edits are unsaved');
+ assert.equal(saves.at(-1).status,422);
+ assert.equal(saves.at(-1).state.events,0);
+ assert.ok(await button.evaluate(el=>el===document.activeElement));
+ const fix=page.getByRole('button',{name:'Review Social links',exact:true});
+ await page.keyboard.press('Tab');
+ assert.ok(await fix.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().height>=44));
+ assert.equal(await input.getAttribute('aria-invalid'),'true');
+ assert.match(await input.getAttribute('aria-describedby'),/^settings-social-links-help social-links-inline-error$/);
+ assert.match(await page.locator('#social-links-inline-error').innerText(),/public profile URL on line 1/);
+ await page.keyboard.press('Enter');
+ assert.ok(await input.evaluate(el=>el===document.activeElement));
+ assert.equal(posts.length,1);
+ await input.fill('Portfolio | https://portfolio.example.test/');
+ await button.press('Enter');
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(posts.length,2);
+ assert.equal(saves.at(-1).state.events,1);
+ assert.equal(await input.getAttribute('aria-invalid'),null);
+ assert.equal(await input.getAttribute('aria-describedby'),'settings-social-links-help');
+ assert.equal(await page.locator('#social-links-inline-error').count(),0);
+ assert.equal(await fix.count(),0);
+});
+
+test('Site settings correction opens the right text style without exposing an obsolete error after retry',async t=>{
+ const {page,posts}=await environment(t,{width:390});
+ const styles=page.getByText('Reusable text styles',{exact:true});
+ await styles.press('Enter');
+ const font=page.locator('#text_body_family');
+ await font.evaluate(el=>el.add(new Option('Unavailable style','unavailable')));
+ await font.selectOption('unavailable');
+ await styles.press('Enter');
+ await save(page);
+ await waitStatus(page,'settings edits are unsaved');
+ const review=page.getByRole('button',{name:'Review Body font',exact:true});
+ await review.press('Enter');
+ assert.ok(await font.evaluate(el=>el===document.activeElement && el.closest('details').open));
+ await font.selectOption('georgia');
+ await save(page);
+ await waitStatus(page,'No unsaved settings');
+ assert.equal(await font.getAttribute('aria-describedby'),null);
+ assert.equal(await review.count(),0);
+ assert.equal(posts.length,2);
 });
