@@ -109,6 +109,7 @@ $app->router()->get('/services/{id}/builder/blog-layout', [App\Controllers\BlogC
 $app->router()->post('/services/{id}/builder/blog-layout', [App\Controllers\BlogController::class, 'saveLayout']);
 $app->router()->get('/services/{id}/builder/blog-layout/preview', [App\Controllers\BlogController::class, 'previewIndex']);
 $app->router()->post('/services/{id}/builder/assets', [App\Controllers\BuilderController::class, 'uploadAsset']);
+$app->router()->post('/services/{id}/builder/imports/check', [App\Controllers\BuilderController::class, 'checkImport']);
 $app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderController::class, 'uploadImport']);
 $app->router()->post('/services/{id}/builder/imports/{importId}/cancel', [App\Controllers\BuilderImportCancellationController::class, 'cancel']);
 $app->router()->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);

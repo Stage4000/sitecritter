@@ -8,7 +8,8 @@ return [
             $template = 'customer/builder-index';
             $service = ['id' => 317, 'product_name' => 'Website hosting', 'service_type' => 'website_hosting'];
             $website = [
-                'id' => 23, 'name' => 'Fixture website', 'publish_status' => 'draft', 'published_at' => null,
+                'id' => 23, 'service_id' => 317, 'theme_json' => '{"business_name":""}',
+                'name' => 'Fixture website', 'publish_status' => 'draft', 'published_at' => null,
                 'pages' => $pages, 'theme' => ['business_name' => ''], 'assets' => [], 'import_jobs' => [],
                 'recent_submissions' => [[
                     'id' => 18, 'submitted_name' => 'Orchid fixture sender',
@@ -55,8 +56,17 @@ return [
         test_assert_true(str_contains($guide, 'src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy"'));
         test_assert_true(str_contains($guide, 'Set as homepage'));
 
-        $populated = $render([['id' => 11, 'title' => 'About <Us>', 'slug' => 'about', 'is_homepage' => 0,
-            'is_published' => 0, 'updated_at' => '2026-12-01 01:02:03']]);
+        $draft = ['id' => 11, 'title' => 'About <Us>', 'slug' => 'about', 'is_homepage' => 0,
+            'current_revision_id' => 28, 'published_revision_id' => null,
+            'is_published' => 0, 'updated_at' => '2026-12-01 01:02:03'];
+        $populated = $render([$draft]);
+        test_assert_true(!str_contains($empty, 'name="replace_drafts"'));
+        test_assert_same(1, preg_match('/name="replace_drafts" value="([a-f0-9]{64})"/', $populated, $confirmation));
+        test_assert_true(str_contains($render([$draft]), $confirmation[0]));
+        $draft['current_revision_id']++;
+        $changed = $render([$draft]);
+        test_assert_true(str_contains($changed, 'name="replace_drafts"'));
+        test_assert_true(!str_contains($changed, $confirmation[0]));
         test_assert_true(!str_contains($populated, 'data-builder-empty-pages'));
         test_assert_true(!str_contains($populated, 'data-design-memory='));
         test_assert_true(str_contains($populated, 'id="builder-page-filter"'));
