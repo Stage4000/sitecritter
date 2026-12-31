@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import {registerSavedReviewCases} from './saved-page-review-cases.mjs';
 import {registerSavedPageCases} from './website-saved-page-cases.mjs';
+import {registerWordingCases} from './website-wording-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -13,8 +14,13 @@ import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
 const origin = 'https://platform.example.test';
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
 const assets = snapshotUiAssets(fileURLToPath(new URL('../../', import.meta.url)));
+assets.set('/assets/sitecritter-guide-mascot.webp', {
+    type: 'image',
+    contentType: 'image/webp',
+    body: readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url)),
+});
 
-async function directory(t, browser, {width = 1200, theme = 'light', script = true, saveData = false} = {}) {
+async function directory(t, browser, {width = 1200, theme = 'light', script = true, saveData = false, allowSave = false} = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./website-directory-fixture.php', import.meta.url))]);
     const lines = createInterface({input: child.stdout, crlfDelay: Infinity})[Symbol.asyncIterator]();
     const completed = once(child, 'exit');
@@ -37,7 +43,7 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
         localStorage.setItem('sitecritter:appearance', theme);
         if (saveData) Object.defineProperty(navigator, 'connection', {value: {saveData}});
     }, {theme, saveData});
-    const errors = [], previews = [];
+    const errors = [], previews = [], saves = [];
     t.after(async () => {
         await context.close();
         await pending;
@@ -68,6 +74,12 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
             }
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+        if (allowSave && request.method() === 'POST' && url.href === origin + '/services/10/builder/pages/1'
+            && request.headers().accept === 'application/json' && saves.length === 0) {
+            const response = await fixture({path: url.pathname, save: request.postData(), accept: request.headers().accept});
+            saves.push({status: response.status, writes: response.writes});
+            return route.fulfill({body: response.body, headers: response.headers, status: response.status});
+        }
         if (url.origin === origin && request.method() === 'POST' && /^\/services\/(9|10)\/builder\/canvas$/.test(url.pathname)) {
             const canvas = Object.fromEntries(new URLSearchParams(request.postData()));
             const response = await fixture({path: url.pathname, canvas});
@@ -111,7 +123,7 @@ async function directory(t, browser, {width = 1200, theme = 'light', script = tr
         mkdirSync(destination, {recursive: true});
         await page.screenshot({path: resolve(destination, name + '-' + width + '-' + theme + '.png'), fullPage: name !== 'preview'});
     };
-    return {page, fixture, previews, cards, fern, open, dialog, shot};
+    return {page, fixture, previews, saves, cards, fern, open, dialog, shot};
 }
 
 async function fits(page) {
@@ -126,7 +138,21 @@ async function fits(page) {
 }
 
 export function registerDirectoryCases(browser, assertContrast) {
+    test('Customer domain dates are reachable from Websites without opening a Builder draft', async t => {
+        const {page, previews, saves} = await directory(t, browser(), {width: 320, script: false});
+        await page.goto(origin + '/websites');
+        await fits(page);
+        const link = page.getByRole('link', {name: 'Domain dates', exact: true});
+        await Promise.all([page.waitForURL(origin + '/websites?view=domains'), link.press('Enter')]);
+        await page.getByRole('heading', {name: 'Domain dates', exact: true}).waitFor();
+        assert.equal(await page.locator('.dates-row').count(), 3);
+        assert.doesNotMatch(await page.content(), /not-yours/);
+        assert.equal(await page.getByRole('link', {name: 'View record for fern-field.example.test'}).getAttribute('href'),
+            '/services/10#connected-domain-1');
+        assert.deepEqual([previews, saves], [[], []]);
+    });
     registerSavedPageCases({browser, directory, origin, fits});
+    registerWordingCases({browser, directory, origin, fits});
     registerSavedReviewCases({browser, directory, origin, fits, assertContrast});
     for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1200, 'light'], [1440, 'dark']]) {
         test('Dashboard recent designs switch sites, inspect three widths and resume the right editor at ' + width, async t => {
@@ -272,6 +298,63 @@ export function registerDirectoryCases(browser, assertContrast) {
             await fits(page);
         });
     }
+
+    test('Refreshing a failed dashboard cover returns to the selected site instead of the first page', async t => {
+        const {page, previews, fixture} = await directory(t, browser(), {width: 320, theme: 'dark'});
+        const recent = page.getByRole('region', {name: 'Recently updated pages'});
+        const inspect = recent.getByRole('button', {name: /Inspect saved page/});
+        const visible = recent.locator('.dashboard-recent-row:visible');
+        const route = origin + '/dashboard?website_status=active';
+        await page.goto(route);
+        await recent.scrollIntoViewIfNeeded();
+        await inspect.waitFor();
+        await page.evaluate(() => history.replaceState({other: 'retained'}, ''));
+        const current = '/services/9/builder/pages/3';
+        await page.route('**' + current + '/preview?**', async request => {
+            await request.fulfill({status: 503, contentType: 'text/html', body: '<main>Not a preview</main>'});
+        }, {times: 1});
+        await recent.getByRole('button', {name: 'Next recent page'}).press('Enter');
+        const refresh = recent.getByRole('button', {name: 'Refresh dashboard'});
+        await refresh.waitFor();
+        assert.equal(await recent.locator('iframe').count(), 0);
+        assert.match(await visible.innerText(), /West Pier Surf/);
+        await Promise.all([page.waitForNavigation(), refresh.press('Enter')]);
+        assert.equal(page.url(), route);
+        await recent.scrollIntoViewIfNeeded();
+        await inspect.waitFor();
+        assert.equal(await visible.locator('.btn-primary').getAttribute('href'), current + '#design');
+        assert.deepEqual(await page.evaluate(() => history.state), {other: 'retained'});
+        assert.equal(previews.length, 2);
+        assert.ok(previews.at(-1).url.startsWith(origin + current + '/preview?'));
+        assert.equal(previews.at(-1).status, 200);
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        await fits(page);
+        assert.equal((await fixture({path: '/dashboard'})).writes, 0);
+    });
+
+    test('Refreshing a failed dashboard cover drops a page that no longer belongs to the account', async t => {
+        const {page, previews, fixture} = await directory(t, browser(), {width: 390});
+        const recent = page.getByRole('region', {name: 'Recently updated pages'});
+        const inspect = recent.getByRole('button', {name: /Inspect saved page/});
+        await page.goto(origin + '/dashboard');
+        await recent.scrollIntoViewIfNeeded();
+        await inspect.waitFor();
+        await fixture({control: 'revoke'});
+        await recent.getByRole('button', {name: 'Previous recent page'}).press('Enter');
+        const refresh = recent.getByRole('button', {name: 'Refresh dashboard'});
+        await refresh.waitFor();
+        assert.equal(previews.at(-1).status, 404);
+        const count = previews.length;
+        await Promise.all([page.waitForNavigation(), refresh.press('Enter')]);
+        await recent.scrollIntoViewIfNeeded();
+        await inspect.waitFor();
+        assert.doesNotMatch(await recent.innerText(), /Fern|Wedding enquiries/);
+        assert.match(await recent.innerText(), /West Pier Surf/);
+        assert.equal(previews.length, count + 1);
+        assert.ok(previews.at(-1).url.startsWith(origin + '/services/9/builder/pages/3/preview?'));
+        assert.equal(await page.evaluate(() => history.state?.scRecentRefresh), undefined);
+        assert.equal((await fixture({path: '/dashboard'})).writes, 0);
+    });
 
     test('Dashboard recent designs revoke a slow selection and reject a substituted destination', {timeout: 25000}, async t => {
         const {page, previews} = await directory(t, browser());

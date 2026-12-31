@@ -47,6 +47,35 @@ return [
         test_assert_throws(static fn () => $lookup->directoryRecipients(1, 11, [1]), RuntimeException::class);
         $pdo->rollBack();
     },
+    'dashboard mailbox windows stay independent under holds, multiple services and large inboxes' =>
+    static function () use ($fixture): void {
+        [$pdo, $lookup] = $fixture();
+        $pdo->exec("ALTER TABLE mailboxes ADD COLUMN native_session_generation INTEGER DEFAULT 1;
+            INSERT INTO services (id,customer_id,service_type,status,parent_service_id)
+            VALUES(12,1,'email_service','active',10)");
+        $insert = $pdo->prepare("INSERT INTO mailboxes
+            (id,service_id,domain_id,local_part,email_address,quota_mb,status,service_hold,provisioned_at,mailbox_path)
+            VALUES (?,12,110,?,?,512,'active',0,'2026-01-01','/synthetic')");
+        foreach (range(101, 129) as $id) {
+            $insert->execute([$id, 'shop' . $id, 'shop' . $id . '@one.example']);
+        }
+        $addresses = $lookup->dashboardRecipients(1, [12, 11, 21]);
+        test_assert_same([11, 12], array_keys($addresses));
+        test_assert_same([1 => 'billing@one.example'], $addresses[11]);
+        test_assert_same(range(129, 118), array_keys($addresses[12]));
+        test_assert_same([101 => 'shop101@one.example'], $lookup->directoryRecipients(1, 12, [101]));
+        test_assert_same([21 => [2 => 'billing@two.example']], $lookup->dashboardRecipients(2, [12, 11, 21]));
+        test_assert_same([], $lookup->dashboardRecipients(1, []));
+        test_assert_same([], $lookup->dashboardRecipients(1, range(1, 51)));
+        $pdo->exec("UPDATE mailboxes SET native_session_generation=0 WHERE id=128;
+            UPDATE mailboxes SET local_part='different' WHERE id=127;
+            UPDATE mailboxes SET service_hold=1 WHERE id=126");
+        $held = $lookup->dashboardRecipients(1, [12]);
+        test_assert_same([129,125,124], array_slice(array_keys($held[12]), 0, 3));
+        $pdo->beginTransaction();
+        test_assert_throws(static fn () => $lookup->dashboardRecipients(1, [11]), RuntimeException::class);
+        $pdo->rollBack();
+    },
     'native mail recipient lookup keeps similarly named tenants separate and derives its own relative path' => static function () use ($fixture): void {
         [, $lookup] = $fixture();
         test_assert_same(['mailboxId'=>1,'customerId'=>1,'serviceId'=>11,'domainId'=>110,'recipient'=>'billing@one.example',

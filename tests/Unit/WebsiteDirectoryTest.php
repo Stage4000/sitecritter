@@ -9,6 +9,7 @@ use App\Http\Response;
 use App\Services\AuthService;
 use App\Services\WebsiteDirectory;
 use App\Services\WebsiteDirectoryPages;
+use App\Services\WebsitePageLibrary;
 use App\View\BuilderPageVersion;
 use App\View\SiteNavigationView;
 
@@ -36,7 +37,7 @@ $database = static function (): PDO {
     $pdo->exec("ALTER TABLE services ADD COLUMN suspension_reason TEXT");
     return $pdo;
 };
-$find = static fn (PDO $pdo, array $query): array => WebsiteDirectory::find($pdo, 1, new Request('GET', '/websites', $query, [], '', []));
+$find = static fn (PDO $pdo, array $query): array => WebsiteDirectory::find($pdo, 1, new Request('GET', '/websites', $query, [], '', []), 7);
 $pages = static function (PDO $pdo): void {
     $pdo->exec("CREATE TABLE website_pages (id INTEGER PRIMARY KEY, website_id INTEGER, title TEXT, slug TEXT,
         is_homepage INTEGER, updated_at TEXT, current_revision_id INTEGER);
@@ -69,6 +70,91 @@ $library = static function () use ($database, $pages): PDO {
 };
 
 return [
+    'Wording comparison rechecks both pointers and direct authority after the metadata read' => static function () use ($library, $find): void {
+        $pdo = $library();
+        $pages = $find($pdo, ['view' => 'pages'])['page_library']['pages'];
+        $read = static fn (int $customer = 1): ?array => WebsitePageLibrary::compare($pdo, $customer, 7, $pages, 8, 108, 101);
+        test_assert_same(null, $read()); // Metadata alone is insufficient.
+        $pdo->exec("CREATE TABLE customers (id INTEGER PRIMARY KEY, status TEXT);
+            CREATE TABLE users (id INTEGER PRIMARY KEY, customer_id INTEGER, is_active INTEGER);
+            INSERT INTO customers VALUES (1, 'active'), (2, 'active');
+            INSERT INTO users VALUES (7, 1, 1), (8, 2, 1)");
+        $pdo->exec('ALTER TABLE website_page_revisions ADD COLUMN content_json TEXT;
+            ALTER TABLE website_page_revisions ADD COLUMN revision_number INTEGER');
+        $update = $pdo->prepare('UPDATE website_page_revisions SET revision_number = ?, content_json = ? WHERE id = ?');
+        foreach ([101 => 'Original', 108 => 'Revised', 109 => 'Foreign'] as $id => $heading) {
+            $update->execute([$id === 101 ? 1 : 2, json_encode(['version' => 2, 'theme' => [],
+                'sections' => [['type' => 'content', 'heading' => $heading]]], JSON_THROW_ON_ERROR), $id]);
+        }
+        $result = $read();
+        test_assert_same(1, $result['published_number']);
+        test_assert_same(2, $result['saved_number']);
+        test_assert_same([['path' => 'heading', 'label' => 'Heading', 'published' => 'Original', 'saved' => 'Revised']], $result['changes'][0]['fields']);
+        test_assert_same(null, $read(2));
+        foreach ([null, 0, 8] as $actor) {
+            test_assert_same(null, WebsitePageLibrary::compare($pdo, 1, $actor, $pages, 8, 108, 101));
+        }
+        $request = ['view' => 'pages', 'compare' => '8', 'published' => '101', 'saved' => '108'];
+        test_assert_same($result['changes'], $find($pdo, $request)['page_library']['comparison']['changes']);
+        foreach (['compare' => '7', 'site' => '18', 'older' => '108', 'q' => 'Gallery', 'version' => 'draft',
+            'saved' => '0108', 'published' => '109'] as $key => $value) {
+            test_assert_same(null, $find($pdo, [$key => $value] + $request)['page_library']['comparison']);
+        }
+        $session = $_SESSION ?? [];
+        try {
+            foreach (['customer_support_session', 'admin_customer_preview'] as $kind) {
+                $_SESSION = [$kind => 1];
+                test_assert_same(null, $read());
+            }
+        } finally {
+            $_SESSION = $session;
+        }
+        foreach ([
+            "UPDATE customers SET status = 'inactive' WHERE id = 1",
+            'UPDATE users SET is_active = 0 WHERE id = 7',
+            'UPDATE users SET customer_id = 2 WHERE id = 7',
+            'UPDATE services SET customer_id = 2 WHERE id = 101',
+            "UPDATE services SET status = 'suspended' WHERE id = 101",
+            'UPDATE services SET parent_hold_service_id = 20 WHERE id = 101',
+            'UPDATE services SET parent_service_id = 20 WHERE id = 101',
+            'UPDATE plans SET builder_enabled = 0',
+            'UPDATE websites SET builder_enrolled = 0',
+            'UPDATE website_pages SET current_revision_id = 101 WHERE id = 8',
+            'UPDATE website_pages SET published_revision_id = 109 WHERE id = 8',
+            'UPDATE website_pages SET is_published = 0 WHERE id = 8',
+            'UPDATE website_page_revisions SET page_id = 9 WHERE id = 101',
+            'UPDATE website_page_revisions SET page_id = 9 WHERE id = 108',
+            'UPDATE website_page_revisions SET content_json = NULL WHERE id = 108',
+            "UPDATE website_page_revisions SET content_json = content_json || printf('%262144s','') WHERE id = 101",
+        ] as $mutation) {
+            $pdo->beginTransaction();
+            $pdo->exec($mutation);
+            test_assert_same(null, $read());
+            $pdo->rollBack();
+        }
+        test_assert_same($result, $read());
+        // A dashboard or release link is pinned to one page even when more than one
+        // window of changes on this site has been saved more recently.
+        foreach (range(200, 215) as $id) {
+            $published = $id + 100;
+            $pdo->exec("INSERT INTO website_page_revisions (id, page_id) VALUES ($id, $id), ($published, $id);
+                INSERT INTO website_pages (id, website_id, title, slug, is_homepage, current_revision_id, published_revision_id, is_published)
+                VALUES ($id, 1, 'Changed', '/demo-$id', 0, $id, $published, 1)");
+        }
+        $direct = $request + ['site' => '101', 'version' => 'changed'];
+        test_assert_same(null, $find($pdo, $direct)['page_library']['comparison']);
+        foreach (['dashboard', 'release'] as $source) {
+            $focused = $find($pdo, $direct + ['from' => $source])['page_library'];
+            test_assert_same($source, $focused['origin']);
+            test_assert_same([8], array_column($focused['pages'], 'id'));
+            test_assert_same($result['changes'], $focused['comparison']['changes']);
+        }
+        foreach ([['dashboard'], 'other', '/services/101/builder/releases'] as $invalid) {
+            $ordinary = $find($pdo, $direct + ['from' => $invalid])['page_library'];
+            test_assert_same('library', $ordinary['origin']);
+            test_assert_same(null, $ordinary['comparison']);
+        }
+    },
     'Saved pages verify both revision bindings and exclude foreign, held, disabled and unenrolled websites' => static function () use ($library, $find): void {
         $pdo = $library();
         $load = static fn (array $options = []): array => $find($pdo, ['view' => 'pages'] + $options)['page_library']['pages'];

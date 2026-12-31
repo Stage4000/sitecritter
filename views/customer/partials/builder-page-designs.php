@@ -100,7 +100,7 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
         $compareInBuilder = true;
         require dirname(__DIR__, 2) . '/public/partials/design-comparison.php';
     ?>
-    <script type="module" src="/assets/builder-design-picker.js?v=3"></script>
+    <script type="module" src="/assets/builder-design-picker.js?v=section-alignment-office-residency-composed-20261230"></script>
 </template>
 <script>
 (() => {

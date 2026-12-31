@@ -1,5 +1,5 @@
 import {previewFrame} from './builder-canvas-preview.js?v=6';
-import {websiteLinks} from './builder-website-links.js?v=1';
+import {websiteLinks} from './builder-website-links.js?v=protected-controls-20261231';
 import {websiteBlocks} from './builder-website-blocks.js?v=2';
 import {websiteDevices} from './builder-website-devices.js?v=device-focus-5';
 import {websiteSnapshot} from './builder-website-document.js?v=gallery-3';

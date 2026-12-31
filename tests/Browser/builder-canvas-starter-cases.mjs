@@ -318,10 +318,35 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         await chooser.locator('[data-starter-clear]').press('Enter');
         assert.ok(await search.evaluate(el => document.activeElement === el));
         await search.fill('restaurant menu');
+        // The refreshed Restaurant starter and the Menu inside the template
+        // set both legitimately match these words. Assert the exact destinations
+        // and keyboard order before opening only the intended template page.
+        assert.equal(await chooser.locator('[data-filter=""]').getAttribute('aria-pressed'), 'true');
+        assert.equal(await chooser.locator('[data-starter-count]').textContent(), '2 pages');
+        const matches = chooser.locator('button[data-starter-page]:visible');
+        assert.deepEqual(await matches.evaluateAll(buttons => buttons.map(button => button.dataset.starterPage)), [
+            base + '/pages/create?design=supper', base + '/pages/create?template_page_id=7',
+        ]);
+        await chooser.locator('[data-filter=set]').click();
+        assert.equal(await chooser.locator('[data-filter=set]').getAttribute('aria-pressed'), 'true');
         assert.equal(await chooser.locator('[data-starter-count]').textContent(), '1 page');
+        assert.deepEqual(await matches.evaluateAll(buttons => buttons.map(button => button.dataset.starterPage)), [base + '/pages/create?template_page_id=7']);
+        await chooser.locator('[data-filter=""]').click();
+        assert.equal(await chooser.locator('[data-starter-count]').textContent(), '2 pages');
         await search.press('ArrowDown');
-        const menu = chooser.locator('button[data-starter-page]:visible');
+        const restaurant = matches.first();
+        assert.match(await restaurant.innerText(), /At the table/);
+        assert.ok(await restaurant.evaluate(el => document.activeElement === el));
+        await restaurant.press('ArrowDown');
+        const menu = matches.last();
         assert.equal(await menu.textContent(), 'Menu');
+        assert.ok(await menu.evaluate(el => document.activeElement === el));
+        await menu.press('Home');
+        assert.ok(await restaurant.evaluate(el => document.activeElement === el));
+        await restaurant.press('ArrowUp');
+        assert.ok(await search.evaluate(el => document.activeElement === el));
+        await search.press('ArrowDown');
+        await restaurant.press('End');
         assert.ok(await menu.evaluate(el => document.activeElement === el));
         await page.keyboard.press('Enter');
         const heading = await preview.locator('h1').textContent();
@@ -417,8 +442,13 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
 
     test('Canvas page designs fail closed on access changes, incorrect responses and delayed previews', async t => {
         const {page, call, search, chooser, use, preview, noWrites} = await open(t);
-        await search.fill('restaurant menu');
         await call({path: base, control: 'hold'});
+        await search.fill('restaurant menu');
+        assert.equal(await chooser.locator('[data-starter-count]').innerText(), '2 pages');
+        for (const query of [{design: 'supper', design_preview: '1'}, {template_page_id: '7', design_preview: '1'}]) {
+            const denied = await call({path: create, query});
+            assert.equal(denied.status, 404, 'both offered preview types require current service admission');
+        }
         await search.press('Enter');
         const retry = chooser.getByRole('button', {name: 'Try again'});
         await retry.waitFor();

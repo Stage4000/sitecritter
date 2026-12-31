@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { readFileSync, mkdirSync } from 'node:fs';
@@ -18,7 +19,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width, js = true, theme = 'light') {
+async function environment(t, width, js = true, theme = 'light', attachment = '') {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./blog-structured-body-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = '', pending = Promise.resolve(); child.stderr.on('data', bytes => { errors += bytes; });
@@ -31,10 +32,40 @@ async function environment(t, width, js = true, theme = 'light') {
     if (js) await context.addInitScript(theme => { try { localStorage.setItem('sitecritter:appearance', theme); } catch {} }, theme);
     const pageErrors = []; context.on('page', page => page.on('pageerror', error => pageErrors.push(error.message)));
     const requests = [];
+    // A mocked response on a new tab can render JSON instead of reaching the
+    // browser's download manager. Serve only this attachment over loopback,
+    // with the actual PHP response headers and bytes from the same session.
+    let documentOrigin = origin;
+    if (attachment) {
+        const server = createServer(async (request, response) => {
+            if (request.method !== 'GET' || request.url !== attachment || 'http://' + request.headers.host !== documentOrigin) {
+                response.writeHead(404).end();
+                return;
+            }
+            try {
+                const result = await fixture({method:'GET', path:attachment, headers:{HTTP_ACCEPT:request.headers.accept || ''}});
+                requests.push({method:'GET', path:attachment, response:result});
+                response.writeHead(result.status, result.headers).end(result.body);
+            } catch (error) {
+                pageErrors.push(error.message);
+                response.writeHead(500).end();
+            }
+        });
+        t.after(() => new Promise(resolve => {
+            server.close(resolve);
+            server.closeAllConnections();
+        }));
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        documentOrigin = 'http://127.0.0.1:' + server.address().port;
+    }
     await context.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
-        assert.equal(url.origin, origin, 'Every request is fulfilled offnetwork');
+        assert.equal(url.origin, documentOrigin, 'Every request is fulfilled offnetwork');
+        if (attachment && request.method() === 'GET' && url.pathname + url.search === attachment) {
+            return route.continue();
+        }
         const assets = ['app.css', 'panel-product.css', 'article-body.css', 'article-body.js', 'article-draft.js', 'article-text-limits.js', 'media-picker.js', 'blog-layout-save.js'];
         if (url.pathname.startsWith('/assets/')) {
             const name = url.pathname.slice(8); assert.ok(assets.includes(name), `Unregistered asset ${name}`);
@@ -55,17 +86,34 @@ async function environment(t, width, js = true, theme = 'light') {
         child.stdin.end(); const [code] = await completion; assert.equal(code, 0, errors); assert.equal(errors, ''); assert.deepEqual(pageErrors, []);
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000);
-    return { page, context, fixture, requests };
+    return { page, context, fixture, requests, origin: documentOrigin };
 }
-async function focusWithKeyboard(page, target, activate = 'Enter') {
+async function focusWithKeyboard(page, target, activate = 'Enter', direction = 'Tab') {
     const budget = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').count() + 3;
-    for (let i = 0; i < budget && !(await target.evaluate(el => document.activeElement === el)); ++i) await page.keyboard.press('Tab');
+    for (let i = 0; i < budget && !(await target.evaluate(el => document.activeElement === el)); ++i) await page.keyboard.press(direction);
     assert.ok(await target.evaluate(el => document.activeElement === el), 'Control reachable with the keyboard');
     if (activate !== 'Space') assert.ok(await target.evaluate(el => el.getBoundingClientRect().height >= 44), 'Actions have a 44px target');
 }
 async function keyboard(page, target, activate = 'Enter') {
     await focusWithKeyboard(page, target, activate);
     await page.keyboard.press(activate);
+}
+async function checkInlinePhoto(preview, javascript) {
+    const photo = preview.locator('.article-body-structured img');
+    await photo.waitFor();
+    await photo.scrollIntoViewIfNeeded();
+    await preview.waitForLoadState('load');
+    if (javascript) await photo.evaluate(el => el.decode());
+    // Firefox with scripting disabled loads the image but never settles
+    // decode(). Verify actual painted pixels of the 160 × 100 StudioPhoto.
+    assert.deepEqual(await photo.evaluate(el => {
+        const canvas = document.createElement('canvas');
+        canvas.width = el.naturalWidth;
+        canvas.height = el.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(el, 0, 0);
+        return [el.complete, canvas.width, canvas.height, ctx.getImageData(80, 50, 1, 1).data[3]];
+    }), [true, 160, 100, 255]);
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
 registerArticleSectionCases({environment, fits, origin, base});
@@ -83,7 +131,8 @@ async function snapshot(page, name) {
 
 for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js: true, theme: 'dark' }]) {
     test(`author a complete structured article through native composition preview and checked release at ${mode.width}px ${mode.theme}`, { timeout: 90000 }, async t => {
-        const { page, context, fixture, requests } = await environment(t, mode.width, mode.js, mode.theme);
+        const downloadLocation = base + '/1/download?format=json';
+        const { page, context, fixture, requests, origin } = await environment(t, mode.width, mode.js, mode.theme, downloadLocation);
         await page.goto(origin + base + '/new');
         await page.getByLabel('Article title', { exact: true }).fill('A native planning guide');
         await page.getByLabel('Your article', { exact: true }).fill('Original café words & <script>private()</script>');
@@ -104,13 +153,15 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         await page.getByLabel('Paragraph text for section 1', { exact: true }).fill('A newer private paragraph.');
         await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
         await page.waitForURL(origin + base + '/1'); await page.locator('[name=revision][value="2"]').waitFor({state:'attached'});
-        const downloadLocation = base + '/1/download?format=json';
         const source = await fixture({ path: downloadLocation }); const data = JSON.parse(source.body);
         assert.equal(source.headers['Content-Type'], 'application/json; charset=utf-8'); assert.equal(data.content.body.format, 1);
         assert.equal(data.content.body.blocks[3].caption, 'Keep this exact caption.');
         // Exercise the attachment from the editor before opening a second tab.
         // Keep a bounded transfer timeout separate from the keyboard focus checks.
         const downloadLink = page.getByRole('link', { name: 'Download saved article source (JSON)', exact: true });
+        assert.equal(await downloadLink.getAttribute('download'), '');
+        assert.equal(await downloadLink.getAttribute('target'), '_blank');
+        assert.equal(await downloadLink.getAttribute('rel'), 'noopener');
         await focusWithKeyboard(page, downloadLink);
         const [download] = await Promise.all([
             page.waitForEvent('download', { timeout: 25_000 }),
@@ -123,10 +174,14 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         assert.equal(download.suggestedFilename(), 'article-1-version-2.json');
         assert.deepEqual(JSON.parse(readFileSync(await download.path(),'utf8')).content.body,data.content.body);
         assert.equal(await page.getByLabel('Paragraph text for section 1',{exact:true}).inputValue(),'A newer private paragraph.');
-        const popup = context.waitForEvent('page'); await keyboard(page, page.getByRole('link', { name: 'Preview saved draft (new tab)', exact: true }));
+        // Preview precedes the two download links. Move back to it without
+        // making the author traverse the entire editor a second time.
+        await focusWithKeyboard(page, page.getByRole('link', {name:'Preview saved draft (new tab)', exact:true}), 'Enter', 'Shift+Tab');
+        const popup = context.waitForEvent('page');
+        await page.keyboard.press('Enter');
         const preview = await popup; preview.setDefaultTimeout(5000); await preview.locator('.article-body-structured h2').waitFor();
         assert.equal(await preview.locator('.article-body-structured li').count(), 2); assert.equal(await preview.locator('.article-body-structured script').count(), 0);
-        await preview.locator('.article-body-structured img').waitFor(); await preview.locator('.article-body-structured img').evaluate(el => el.decode()); assert.ok(await preview.locator('.article-body-structured img').evaluate(el => el.complete && el.naturalWidth > 0));
+        await checkInlinePhoto(preview, mode.js); assert.ok(await preview.locator('.article-body-structured img').evaluate(el => el.complete && el.naturalWidth > 0));
         await preview.evaluate(() => { document.documentElement.style.fontSize = '200%'; }); await fits(preview); await snapshot(preview, `preview-${mode.width}-${mode.theme}-200`);
         await page.goto(origin + base + '/1/versions/1'); await page.getByRole('heading', { name: 'Review saved version 1', exact: true }).waitFor();
         assert.equal(await page.locator('.article-body-structured h2').last().innerText(), 'A meaningful heading');
@@ -138,7 +193,7 @@ for (const mode of [{ width: 390, js: false, theme: 'light' }, { width: 1280, js
         await preview.goto(origin + base + '/1/preview'); await keyboard(preview, preview.getByRole('link', { name: 'Review Blog release', exact: true }));
         await preview.getByRole('heading', { name: 'Review Blog release', exact: true }).waitFor();
         await keyboard(preview, preview.getByText('Read this article version', { exact: true }));
-        await preview.locator('.article-body-structured img').waitFor(); await preview.locator('.article-body-structured img').evaluate(el => el.decode());
+        await checkInlinePhoto(preview, mode.js);
         const imageUrl = await preview.locator('.article-body-structured img').getAttribute('src'); assert.match(imageUrl, /preview_release=[a-f0-9]{64}&photo=[a-f0-9]{64}\.png&revision=3/);
         await preview.evaluate(() => { document.documentElement.style.fontSize = '200%'; }); await fits(preview); await snapshot(preview, `release-${mode.width}-${mode.theme}-200`);
         await preview.getByRole('checkbox', { name: 'I reviewed the layout, article versions and addresses in this release.', exact: true }).check();

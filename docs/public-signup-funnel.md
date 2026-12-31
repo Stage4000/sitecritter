@@ -2,11 +2,26 @@
 
 Valid registration submissions also pass a network-scoped admission limit before account creation. The default is 12 per configured registration window (one hour by default), independent of the per-email/IP failed-attempt counter. Successful registrations do not reset the network allowance. This uses the existing hashed security counter, not tracking or advertising telemetry, and leaves invalid form feedback intact. Set `AUTH_REGISTER_ADMISSION_ATTEMPTS` for the permitted number of valid submissions on a shared network; review false positives before changing the default. Distributed abuse requires additional controls; this is not a CAPTCHA or proof of identity.
 
-The guest homepage presents active website hosting plans, separates email add-ons
+The guest homepage presents eligible Builder plans, separates email add-ons
 from initial website selection, and explains account creation, plan review and
 setup. It uses the existing Critter asset, native links, scoped Light/Dark colors,
 keyboard focus and a layout that reflows with large text. No availability, uptime,
 instant provisioning or real-host acceptance is implied by account creation.
+
+For new standard website orders, a plan must include Builder and the runtime
+must support provisioning. Both the catalog and the order transaction check
+the stored plan. Free enrollment and trials retain their additional approval
+rules. Operators can still review and retire older custom plans. Earlier
+orders, existing services and completed checkout receipts remain in place.
+
+A custom site requires a separate owner-managed exception. The private pilot
+checks its designated plan, approved customer, payment and runtime availability
+independently. A capable runtime alone never makes a legacy plan public.
+
+**Lowest price** and **Most storage** compare the visible monthly website rates
+and site storage, including ties. Optional email estimates are separate.
+Removing a budget or storage filter leaves signup details and the estimate
+intact. A saved design can follow either Builder plan without becoming an order.
 
 A website plan link carries `plan=<id>` to `/register`. The bounded canonical
 positive-decimal hint survives the alternative sign-in link, native form POST,
@@ -127,6 +142,10 @@ this tab. If you skipped the gallery, look for **Plan your homepage** while
 setup is queued or in progress. Preview a design, select **Customize** and
 then **Keep layout**. These actions work with sample content only. Your
 website gets a draft when you save a page in Builder.
+
+For a new paid Builder order, coverage starts when the verified workspace is
+ready to edit. Publishing later does not change that date. See
+[coverage and receipt handling](hosting-only-plans.md#new-paid-builder-orders).
 
 Once an enrolled website is active, **Open Builder** opens that website. A
 custom site links to website setup, and active email links to mailbox tools.

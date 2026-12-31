@@ -521,6 +521,34 @@ function reviewPage(dialog, stage, paper, frame, editor) {
     paper.addEventListener('pointerup', pan, {signal});
     paper.addEventListener('lostpointercapture', () => { drag = undefined; }, {signal});
 
+    // Give the existing paper more room without creating a second frame or
+    // dropping the selected section when the new height clamps scrollTop.
+    const room = dialog.querySelector('[data-room]');
+    function setMode(show) {
+        dialog.toggleAttribute('data-reading', !show);
+        room.setAttribute('aria-expanded', String(show));
+        room.title = show ? 'Hide preview tools' : 'Show preview tools';
+        room.setAttribute('aria-label', room.title);
+    }
+    function showTools(show) {
+        setMode(show);
+        dialog.scrollTop = 0;
+        // Rebuilding the section picker here would drop the chosen photo.
+        if (pinned) showSelection(snapped);
+    }
+    room.hidden = false;
+    room.addEventListener('click', () => showTools(dialog.hasAttribute('data-reading')), {signal});
+    dialog.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || !dialog.hasAttribute('data-reading')) return;
+        event.preventDefault();
+        showTools(true);
+        room.focus();
+    }, {signal});
+    signal.addEventListener('abort', () => {
+        setMode(true);
+        room.hidden = true;
+    }, {once: true});
+
     const resizer = new ResizeObserver(resizePreview);
     resizePreview();
     resizer.observe(stage);

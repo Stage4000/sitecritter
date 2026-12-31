@@ -131,9 +131,11 @@ final class StoreCatalogPublicationController
     private function builderLink(array $scope, StoreCatalogPublicationService $service): Response
     {
         try {
-            $url = $service->approvedLinkForBuilder(...$scope);
+            // All addresses, prices and titles must come from one approved revision.
+            $catalog = $service->approvedCatalogForBuilder(...$scope);
             return $this->app->render('customer/builder-public-store-link', [
-                'storePublicationPath'=>$this->path($scope[1]), 'approvedStoreUrl'=>$url,
+                'storePublicationPath' => $this->path($scope[1]),
+                'approvedCatalog' => $catalog,
             ])->withHeaders(self::HEADERS + ['X-Content-Type-Options'=>'nosniff']);
         } catch (DomainException $error) { return $this->unavailable($error->getCode()===403?403:404); }
         catch (Throwable) { return $this->unavailable(503); }

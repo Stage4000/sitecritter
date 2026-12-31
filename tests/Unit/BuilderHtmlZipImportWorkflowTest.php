@@ -36,6 +36,13 @@ return [
         test_assert_same(null, uploadBuilderHtmlZip($app, $fixture, $source), 'Wrong owner must not queue a migration.');
         $app->signedIn['customer_id'] = 1;
 
+        $app->signedIn['support_mode'] = 'admin_switch';
+        $delegated = new App\Http\Request('POST', '/services/10/builder/imports', [], ['_csrf' => 'synthetic-browser-token'], '', []);
+        $denial = builder_draft_response($app->router()->dispatch($delegated, $app));
+        test_assert_same(403, $denial['status']);
+        unset($app->signedIn['support_mode']);
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM import_jobs')->fetchColumn());
+
         // The upload form also handles database errors without showing raw queue diagnostics.
         $pdo->exec("CREATE TRIGGER fail_queue_insert BEFORE INSERT ON jobs
             WHEN NEW.type='site_import.process'
@@ -199,7 +206,10 @@ return [
                 file_put_contents($path, '<title>Dummy upload</title><p>Owned fixture</p>');
                 return ['name'=>'dummy.html', 'tmp_name'=>$path, 'error'=>UPLOAD_ERR_OK, 'type'=>'text/html'];
             };
-            $enqueue = static fn (array $input): int => $app->imports()->queueSiteImport(1,10,$input,1);
+            $site = $pdo->query('SELECT * FROM websites WHERE id=20')->fetch(PDO::FETCH_ASSOC);
+            $site['pages'] = $pdo->query('SELECT * FROM website_pages WHERE website_id=20')->fetchAll(PDO::FETCH_ASSOC);
+            $approval = App\Services\BuilderReplacementReview::version($site);
+            $enqueue = static fn (array $input): int => $app->imports()->queueSiteImport(1,10,$input,1,$approval);
             $counts = static function () use ($pdo): array {
                 return array_map(static fn (string $table): int => (int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn(),
                     ['import_jobs','jobs','notifications','audit_logs','service_events']);

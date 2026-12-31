@@ -11,6 +11,7 @@ use PDO;
  * Read-only links between an owner's websites. No global "active site" session state.
  * @phpstan-import-type Activity from WebsiteDirectoryPages
  * @phpstan-import-type Page from WebsitePageLibrary
+ * @phpstan-import-type Comparison from WebsitePageLibrary
  */
 final class WebsiteDirectory
 {
@@ -64,9 +65,10 @@ final class WebsiteDirectory
      *     activity:array<int,Activity>,show:string,layout:string,position:array<string,int>,
      *     query:string,tool:string,label:string,choices:array<string,string>,source:?int,from_tool:string,back_url:string,
      *     back_label:string,newer:?int,older:?int,notice:string,
-     *     page_library?:array{pages:list<Page>,site:?int,version:string}}|null
+     *     page_library?:array{pages:list<Page>,site:?int,version:string,can_compare:bool,origin?:string,part?:int,
+     *         comparison?:Comparison|null}}|null
      */
-    public static function find(PDO $pdo, int $customerId, Request $request): ?array
+    public static function find(PDO $pdo, int $customerId, Request $request, ?int $actor = null): ?array
     {
         $source = self::number($request->route('id'));
         $fromTool = 'overview';
@@ -129,7 +131,8 @@ final class WebsiteDirectory
             $site = self::number($request->input('site'));
             $version = $request->input('version', 'all');
             $validVersion = is_string($version) && isset(WebsitePageLibrary::VERSIONS[$version]);
-            $result['page_library'] = ['site' => $site, 'version' => $validVersion ? $version : 'all', 'pages' => []];
+            $result['page_library'] = ['site' => $site, 'version' => $validVersion ? $version : 'all', 'pages' => [],
+                'can_compare' => $actor !== null && $actor > 0];
             if (!$valid || !$validVersion || ($site === null && $request->input('site') !== null) || $badCursor) {
                 $result['notice'] = match (true) {
                     !$valid => 'Enter a page or website search of up to 120 characters.',
@@ -138,7 +141,18 @@ final class WebsiteDirectory
                 };
                 return $result;
             }
-            $library = WebsitePageLibrary::read($pdo, $customerId, $search, $version, $site, $older, $newer);
+            $compare = self::number($request->input('compare'));
+            // Dashboard and release links point to an exact page. It can be
+            // outside the first library window, which is ordered by revision.
+            $comparisonSource = match ($request->input('from')) {
+                'dashboard' => 'dashboard',
+                'release' => 'release',
+                default => 'library',
+            };
+            $focused = $comparisonSource !== 'library' && $compare !== null
+                && $site !== null && $older === null && $newer === null && $version === 'changed' && $search === '';
+            $library = WebsitePageLibrary::read($pdo, $customerId, $search, $version, $site, $older, $newer,
+                $focused ? $compare : null);
             if ($library === null) {
                 $result['notice'] = 'We couldn’t load saved pages. Try again or open a website in Builder.';
                 return $result;
@@ -147,6 +161,14 @@ final class WebsiteDirectory
                 $result['position'] = $older !== null ? ['older' => $older] : ['newer' => $newer];
             }
             $result['page_library']['pages'] = $library['pages'];
+            if ($request->input('compare') !== null) {
+                $result['page_library']['origin'] = $focused ? $comparisonSource : 'library';
+                $result['page_library']['part'] = self::number($request->input('part')) ?? 1;
+                $result['page_library']['comparison'] = WebsitePageLibrary::compare(
+                    $pdo, $customerId, $actor, $library['pages'], $compare,
+                    self::number($request->input('saved')), self::number($request->input('published'))
+                );
+            }
             $result['newer'] = $library['newer'];
             $result['older'] = $library['older'];
             if (!$library['pages'] && ($older !== null || $newer !== null)) {

@@ -104,17 +104,7 @@ final class DomainExpiryQueue
 
         // Shared by the dashboard count and paginated queue. Do not count a
         // date that savedDate() will discard only after LIMIT has been applied.
-        $valid = match ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) {
-            'mysql' => "YEAR(d.expires_at) BETWEEN 1000 AND 9999
-                AND MONTH(d.expires_at) BETWEEN 1 AND 12
-                AND DAYOFMONTH(d.expires_at) BETWEEN 1 AND DAYOFMONTH(LAST_DAY(d.expires_at))",
-            'sqlite' => "SUBSTR(d.expires_at,1,4) BETWEEN '1000' AND '9999'
-                AND CASE LENGTH(d.expires_at)
-                    WHEN 10 THEN strftime('%Y-%m-%d',d.expires_at,'+0 days') = d.expires_at
-                    WHEN 19 THEN strftime('%Y-%m-%d %H:%M:%S',d.expires_at,'+0 seconds') = d.expires_at
-                    ELSE 0 END",
-            default => throw new RuntimeException('Saved domain expiry dates cannot be verified on this database.'),
-        };
+        $valid = DomainRenewalNotice::validExpirySql($pdo);
 
         return match ($filter) {
             'missing' => " AND NOT COALESCE(($valid), 0)",
