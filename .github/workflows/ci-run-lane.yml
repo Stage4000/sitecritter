@@ -310,6 +310,10 @@ jobs:
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/QuickstartWizardAcceptance.py
 
+      - name: Verify isolated registrar order evidence review
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        run: python3 -B tests/Integration/RegistrarOrderEvidenceTest.py
+
       - name: Run builder editor interaction regressions
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs tests/Fixtures/ContextGuide/guide-unit-test.mjs
