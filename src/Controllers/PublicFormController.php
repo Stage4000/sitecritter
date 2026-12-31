@@ -24,6 +24,11 @@ class PublicFormController
         'X-Robots-Tag' => 'noindex, nofollow',
     ];
 
+    private static function missing(mixed $value): bool
+    {
+        return $value === null || (is_string($value) && trim($value) === '');
+    }
+
     public function __construct(private readonly Application $app)
     {
     }
@@ -51,7 +56,7 @@ class PublicFormController
                     self::RECEIPT_HEADERS);
             }
             $validation = in_array($exception->getMessage(), [
-                'Name, email, and message are required.',
+                FormService::REQUIRED_ERROR,
                 'Enter a valid email address.',
                 FormChoiceQuestion::INVALID_ANSWER,
                 FormService::INPUT_FORMAT_ERROR,
@@ -61,7 +66,21 @@ class PublicFormController
             $title = $validation ? 'Please check your message' : 'We could not confirm your message';
             $text = $validation ? $exception->getMessage() . ' Return to the form to make the correction.'
                 : 'Your message may have been saved. Please check with the website owner before sending it again.';
-            return new Response(FormReceipt::render($title, $text, null, $validation ? 'correction' : 'unconfirmed'), $validation ? 422 : 503, self::RECEIPT_HEADERS);
+            $missing = [];
+            if ($exception->getMessage() === FormService::REQUIRED_ERROR) {
+                // Only fixed field names cross the receipt boundary. Never echo
+                // submitted values, or read contact details from the query.
+                foreach (['name', 'email', 'message'] as $field) {
+                    if (self::missing($request->bodyInput($field))) {
+                        $missing[] = $field;
+                    }
+                }
+            }
+            return new Response(
+                FormReceipt::render($title, $text, null, $validation ? 'correction' : 'unconfirmed', missing: $missing),
+                $validation ? 422 : 503,
+                self::RECEIPT_HEADERS,
+            );
         }
 
         return new Response(FormReceipt::saved($message), 200, self::RECEIPT_HEADERS);

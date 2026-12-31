@@ -205,8 +205,13 @@ sample details, photos and form wording before publishing.
 
 ## Add pages to an existing site
 
-Applying a whole design replaces the existing drafts and theme. To keep
-your site, open **Page starters** and use **Choose pages to add**. For
+Before your first publication, applying a whole design replaces every
+saved page, its revisions and the site theme. Once a page has been
+published, Builder keeps the page and its revisions for visitor forms and
+earlier releases. Withdrawing a release leaves that history in place.
+
+To change a design while keeping your pages, open **Page starters**.
+Choose a page title to start a draft, or use **Choose pages to add**. For
 example, a florist hosting a supper can take the café menu and reservation
 form and keep the florist homepage.
 

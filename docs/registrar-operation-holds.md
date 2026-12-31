@@ -47,6 +47,27 @@ leaves the committed hold; an interrupted transaction rolls back its intent and
 attempt history together. The ordinary queue may retry a held job, but no paid
 request is attempted on any retry.
 
+## Checking a website request as the customer
+
+Open the website service and choose **Domains**. The direct customer sees up
+to five current holds, newest first. **Earlier requests** keeps the connected
+domain filter and pages only this service. A page has no provider calls.
+A held request stopped before dispatch. An unknown outcome needs a support
+check before any further payment or submission. Give support the service
+number and domain name. Keep transfer codes and payment details private.
+
+Missing or inconsistent saved evidence shows an unavailable state. The list
+omits cancelled requests and jobs that have yet to reach the hold writer.
+An empty list cannot confirm an order, a charge or an expiry. Staff can
+reconcile retained records under **Jobs → Registrar holds**.
+
+A stale form for the same website, customer and name cannot enqueue another
+NameSilo request while an existing hold is open. The guard runs before a
+registration availability lookup. Missing ledger storage stops that request
+with a neutral error. Simulated operations keep their own behavior. Concurrent
+jobs queued before the first hold still require the worker’s global domain
+fence. Paid dispatch, standalone sales and provider acceptance remain open.
+
 ## Finding a retained hold
 
 In **Jobs → Registrar holds**, staff can page saved held or uncertain operations

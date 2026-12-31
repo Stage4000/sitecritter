@@ -667,4 +667,23 @@
     #link-review .review-actions .btn { width: 100%; justify-content: center; padding-inline: 5px; }
     #link-review .review-actions svg { display: none; }
 }
+/* Settings can sit in a narrow column on desktop as well as on phones.
+   Avoid spending the reading width on three nested layers of padding. */
+.builder-site-options { container: site-options / inline-size; }
+#builder-settings-comparison {
+    padding: min(1rem, 4cqi);
+    background: var(--bs-tertiary-bg);
+    overflow-wrap: anywhere;
+}
+#builder-settings-comparison summary { line-height: 1.3; }
+#builder-settings-comparison dd { grid-template-columns: minmax(0, 1fr); }
+#builder-settings-comparison .btn { padding-inline: min(.75rem, 3cqi); }
+@container site-options (max-width: 21rem) {
+    .site-builder-overview .builder-tools-panel .builder-site-options > .card-body { padding-inline: 0; }
+    #builder-site-settings .btn { padding-inline: 6px; }
+    #builder-settings-comparison { padding-inline: 7px; }
+}
+@media (max-width: 480px) {
+    .site-builder-overview details.builder-tools-panel { padding-inline: 5px; }
+}
 </style>

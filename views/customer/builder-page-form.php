@@ -906,6 +906,11 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
                             </div>
                         </div>
                         <p class="form-text mt-3 mb-0">Published forms send submissions to this website’s Messages inbox. You can fill in the preview without sending anything.</p>
+                        <?php if ($sectionLibraryAllowed && \App\View\SiteNavigationView::isDirectVisit($authUser ?? null)): ?>
+                            <p class="form-text mb-0">Email alerts are optional.
+                                <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/forms/email-settings" target="_blank" rel="noopener noreferrer">Review email alerts in a new tab</a>
+                            </p>
+                        <?php endif; ?>
                         <button class="btn btn-outline-primary mt-2" style="min-height:44px" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                     </div>
                 </div>

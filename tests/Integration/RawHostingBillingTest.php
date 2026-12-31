@@ -63,18 +63,21 @@ try {
         'billing' => ['raw_hosting_pilot_plan_id' => 2, 'raw_hosting_pilot_sales_enabled' => true, 'initial_invoice_waivers_enabled' => true]];
     $app = new Application($config, $adapter);
     $pdo = $app->db()->pdo();
-    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
-        $sql = file_get_contents($migration);
-        test_assert_true(is_string($sql));
-        $pdo->exec($sql);
-    }
-    $pdo->exec("INSERT INTO customers(id,name,billing_email,status,created_at,updated_at)
-        VALUES(1,'Selected','one@example.invalid','active',NOW(),NOW()),(2,'Unselected','two@example.invalid','active',NOW(),NOW());
-        INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
-        INSERT INTO plans(id,product_id,name,price_monthly,currency,builder_enabled,free_website_signup,created_at,updated_at)
-        VALUES(1,1,'Ordinary plan',90,'USD',1,0,NOW(),NOW()),(2,1,'Raw hosting fixture',12.50,'USD',0,0,NOW(),NOW());
-        UPDATE plans SET raw_hosting_pilot=1 WHERE id=2;
-        INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    $seed = static function (PDO $pdo): void {
+        foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+            $sql = file_get_contents($migration);
+            test_assert_true(is_string($sql));
+            $pdo->exec($sql);
+        }
+        $pdo->exec("INSERT INTO customers(id,name,billing_email,status,created_at,updated_at)
+            VALUES(1,'Selected','one@example.invalid','active',NOW(),NOW()),(2,'Unselected','two@example.invalid','active',NOW(),NOW());
+            INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
+            INSERT INTO plans(id,product_id,name,price_monthly,currency,builder_enabled,free_website_signup,created_at,updated_at)
+            VALUES(1,1,'Ordinary plan',90,'USD',1,0,NOW(),NOW()),(2,1,'Raw hosting fixture',12.50,'USD',0,0,NOW(),NOW());
+            UPDATE plans SET raw_hosting_pilot=1 WHERE id=2;
+            INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    };
+    $seed($pdo);
     $ids = static fn (Application $candidate, ?int $customerId): array => array_map('intval', array_column($candidate->catalog()->listPlans($customerId), 'id'));
     test_assert_same([1], $ids($app, null));
     test_assert_same([1], $ids($app, 2));
@@ -184,6 +187,35 @@ try {
             $read = static fn (string $property): mixed => (new ReflectionProperty($response, $property))->getValue($response);
             return [$read('status'), $read('headers'), $read('body')];
         };
+        // An operator may retain a paid legacy plan for existing sites. Even
+        // a fully capable runtime and pilot approval do not make it an offer.
+        $pdo->exec('UPDATE plans SET builder_enabled=0, is_active=1 WHERE id=1');
+        try {
+            test_assert_same([1], array_map('intval', array_column($ordering->catalog()->plansForManagement(), 'id')));
+            test_assert_same([], $ids($ordering, null));
+            test_assert_same([], $ids($ordering, 2));
+            test_assert_same([2], $ids($ordering, 1));
+            test_assert_same(null, $ordering->catalog()->signupWebsitePlan('1')['selected']);
+            [$status, , $offers] = $visit($ordering, '/catalog');
+            test_assert_same(200, $status);
+            test_assert_true(!str_contains($offers, 'Ordinary plan'));
+            test_assert_same(1, preg_match('/name="purchase_request_key" value="([a-f0-9]{32})"/', $offers, $reviewKey));
+            [$status, $headers] = $visit($ordering, '/orders', [
+                '_csrf' => $_SESSION['_csrf_token'], 'plan_id' => '1', 'builder_enabled' => '1',
+                'purchase_request_key' => $reviewKey[1],
+            ]);
+            test_assert_same(302, $status);
+            test_assert_same('/catalog', $headers['Location']);
+            test_assert_true(str_contains($visit($ordering, '/catalog')[2], 'The selected hosting plan is not available.'));
+            test_assert_throws(fn () => $ordering->billing()->createOrderFromPlan(2, 1, null),
+                RuntimeException::class, 'The selected hosting plan is not available.');
+            test_assert_same(false, $ordering->db()->pdo()->inTransaction());
+            foreach (['invoices', 'orders', 'customer_order_receipts', 'services', 'subscriptions', 'jobs'] as $table) {
+                test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+            }
+        } finally {
+            $pdo->exec('UPDATE plans SET builder_enabled=1, is_active=0 WHERE id=1');
+        }
         // Take the actual pilot form's retry key before the runtime is held.
         [$status, , $catalog] = $visit($ordering, '/catalog');
         test_assert_same(200, $status);
@@ -1057,4 +1089,17 @@ try {
     echo "PASS an old raw-hosting approval cannot undo another connection's later revoke.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
+}
+
+// Use a separate empty database and worker queue for the ordinary paid path.
+$builderDatabase = 'sitecritter_raw_order_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `' . $builderDatabase . '`');
+try {
+    $config['db']['dsn'] = $dsn . ';dbname=' . $builderDatabase;
+    $config['billing'] = [];
+    $exercise = require __DIR__ . '/fixtures/builder-workspace-order.php';
+    $sessions = [];
+    $exercise($config, $seed, $transport);
+} finally {
+    $server->exec('DROP DATABASE `' . $builderDatabase . '`');
 }

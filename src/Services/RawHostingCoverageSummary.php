@@ -83,7 +83,7 @@ final class RawHostingCoverageSummary
     }
 
     /** The exact paid upfront invoice, without asserting a period has begun. */
-    public static function pendingInitialInvoiceForWebsite(PDO $pdo, int $customerId, int $serviceId): ?int
+    public static function pendingInitialInvoiceForWebsite(PDO $pdo, int $customerId, int $serviceId, bool $builder = false): ?int
     {
         if ($customerId < 1 || $serviceId < 1) { return null; }
         try {
@@ -103,10 +103,12 @@ final class RawHostingCoverageSummary
                   AND o.currency=i.currency AND o.total_amount=i.total_amount
                   AND oi.quantity=1 AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount
                   AND (SELECT COUNT(*) FROM order_items line WHERE line.order_id=o.id)=1
-                  AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type='raw_hosting_prepaid')=1
+                  AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type IN ('raw_hosting_prepaid','builder_hosting_prepaid'))=1
+                  AND EXISTS (SELECT 1 FROM service_events flag WHERE flag.service_id=s.id AND HEX(flag.event_type)=HEX(:marker))
                   AND NOT EXISTS (SELECT 1 FROM raw_hosting_invoice_coverage period WHERE period.subscription_id=sub.id)
                   AND " . self::RECORDED_PAYMENT_MATCH_SQL);
-            if ($query === false || !$query->execute(['service'=>$serviceId,'customer'=>$customerId])) { return null; }
+            if ($query === false || !$query->execute(['service'=>$serviceId,'customer'=>$customerId,
+                'marker'=>$builder ? BuilderWorkspaceOrder::PREPAID : 'raw_hosting_prepaid'])) { return null; }
             $matches = $query->fetchAll(PDO::FETCH_COLUMN);
             return count($matches) === 1 ? CustomerSupportGrants::id($matches[0]) : null;
         } catch (PDOException) {
@@ -149,7 +151,7 @@ final class RawHostingCoverageSummary
                   AND s.service_type='website_hosting' AND sub.currency=i.currency
                   AND sub.billing_interval='month' AND sub.interval_count=1 AND sub.activated_at IS NOT NULL
                   AND (sub.last_invoice_id IS NULL OR sub.last_invoice_id<i.id)
-                  AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type='raw_hosting_prepaid')=1
+                  AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type IN ('raw_hosting_prepaid','builder_hosting_prepaid'))=1
                   AND (SELECT COUNT(*) FROM order_items item WHERE item.order_id=o.id)=1
                   AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id)
                   AND NOT EXISTS(SELECT 1 FROM invoices other
@@ -206,7 +208,7 @@ final class RawHostingCoverageSummary
                    AND ((o.order_type='initial' AND c.period_kind='first')
                        OR (o.order_type='renewal' AND c.period_kind IN ('bridge','monthly')))
                    AND s.id=(SELECT MIN(oi.service_id) FROM order_items oi WHERE oi.order_id=o.id HAVING COUNT(*)=1)
-                   AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type='raw_hosting_prepaid')=1
+                   AND (SELECT COUNT(*) FROM service_events m WHERE m.service_id=s.id AND m.event_type IN ('raw_hosting_prepaid','builder_hosting_prepaid'))=1
                  ORDER BY c.starts_at_utc DESC,c.id DESC LIMIT " . $limit
             );
             if ($query === false || !$query->execute($params)) {

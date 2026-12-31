@@ -93,8 +93,12 @@ try {
     $visible = static fn (): array => $lookup->directoryRecipients(1, 12, [301, 302, 303]);
     test_assert_same([301 => 'sales@one.example'], $visible());
     test_assert_same([], $lookup->directoryRecipients(2, 12, [301]));
+    $inboxes = static fn (): array => $lookup->dashboardRecipients(1, [12, 22]);
+    test_assert_same([12 => [301 => 'sales@one.example']], $inboxes());
+    test_assert_same([], $lookup->dashboardRecipients(2, [12]));
     $pdo->exec("UPDATE services SET status = 'suspended' WHERE id = 11");
     test_assert_same([], $visible());
+    test_assert_same([], $inboxes());
     test_assert_same(null, $lookup->authenticatedSession('sales@one.example', 'disposable-first-generation', 1, 12, true));
     $pdo->exec("UPDATE services SET status = 'active' WHERE id = 11");
     test_assert_same([301 => 'sales@one.example'], $visible());
