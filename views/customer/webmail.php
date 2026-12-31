@@ -1,6 +1,6 @@
 <?php
-[$address, $service, $mailbox, $actionContext, $canSaveDraft] =
-    $scope('address', 'service', 'mailbox', 'actionContext', 'canSaveDraft');
+[$address, $service, $mailbox, $actionContext, $canSaveDraft, $canDownload] =
+    $scope('address', 'service', 'mailbox', 'actionContext', 'canSaveDraft', 'canDownload');
 $canOrganize = is_string($actionContext) && $actionContext !== '';
 if (!is_string($address) || !is_int($service) || !is_int($mailbox)) throw new LogicException('Mailbox identity required.');
 $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
@@ -13,8 +13,8 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=mail-drafts-1">
-    <script type="module" src="/assets/webmail.js?v=mail-drafts-1"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=mail-folders-2">
+    <script type="module" src="/assets/webmail.js?v=mail-folders-2"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -199,7 +199,12 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
                     <p id="shortened" hidden>Only the first 64,000 characters are shown. Open the original in your email app for the full message.</p>
                     <details id="attachments" hidden>
                         <summary></summary><ul></ul>
+                        <?php if ($canDownload): ?>
+                        <p id="file-help">Only save files you trust. JPG, PNG or text up to 256 KiB.</p>
+                        <p id="file-status" class="notice" role="status"></p>
+                        <?php else: ?>
                         <p>Open the original in your email app to download attachments.</p>
+                        <?php endif; ?>
                     </details>
                     <p id="reply-note" hidden></p>
                     <button id="reply" aria-describedby="reply-note">Draft reply</button>
@@ -314,8 +319,14 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         <h2 id="folder-heading">Mail folders</h2>
         <button id="close-folders" type="button">Close</button>
     </div>
-    <p id="folder-help">Top-level folders on this mail server. <?php if ($canSaveDraft): ?>Look in your drafts folder for copies you saved.<?php else: ?>Drafts written here stay in this tab.<?php endif; ?></p>
+    <p id="folder-help"><?php if ($canSaveDraft): ?>Look in your drafts folder for copies you saved.<?php else: ?>Drafts written here stay in this tab.<?php endif; ?></p>
     <p class="notice" role="status"></p>
+    <div id="folder-filter-tools" hidden>
+        <label for="folder-filter">Filter folders</label>
+        <input id="folder-filter" type="text" role="searchbox" autocomplete="off" autocapitalize="none" spellcheck="false"
+               maxlength="120" aria-controls="folder-rows" aria-describedby="folder-count">
+        <p id="folder-count" role="status"></p>
+    </div>
     <ul id="folder-rows"></ul>
 </dialog>
 </body>

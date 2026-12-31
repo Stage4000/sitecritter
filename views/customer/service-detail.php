@@ -479,6 +479,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 <div class="card-body px-2 px-sm-3">
                     <h2 class="h5 mb-3">Domains</h2>
                     <?php if ($directSiteVisit && $isWebsiteService && array_key_exists('registrationReview', $service)): ?>
+                        <a class="d-inline-flex align-items-center mb-2" style="min-height:44px" href="/websites?view=domains">Domain dates across websites</a>
                         <?php require __DIR__ . '/partials/domain-request-status.php'; ?>
                     <?php endif; ?>
                     <?php if ($hasSavedWebsiteDomains && $primaryTlsDomain === null): ?>

@@ -11,6 +11,7 @@ use App\Support\CsrfToken;
 use App\Support\FlashMessages;
 use App\Services\BuilderEnrollmentService;
 use App\Services\BuilderLaunchSelection;
+use App\Services\CustomerDomainDirectory;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardRecentPages;
 use App\Services\DashboardServiceSearch;
@@ -43,17 +44,40 @@ class CustomerController
             return $this->app->redirect('/dashboard');
         }
         $actor = SiteConnectionController::canOfferWorkspace($user) ? (int) $user['id'] : null;
+        if ($request->route('id') === null && $request->input('view') === 'domains') {
+            if ($actor === null) {
+                return new Response('Domain list unavailable.', 403, ['Cache-Control' => 'private, no-store']);
+            }
+            return $this->domainDirectory((int) $user['customer_id'], $request);
+        }
         $directory = WebsiteDirectory::find($this->app->db()->pdo(), (int) $user['customer_id'], $request, $actor);
         if ($directory === null) {
             return new Response('Website unavailable.', 404, ['Cache-Control' => 'private, no-store']);
         }
-        $data = ['directory' => $directory];
+        $data = ['directory' => $directory, 'showDomainDates' => $actor !== null];
         if (!isset($directory['page_library']) && !isset($directory['source'])) {
             $data['websiteGuide'] = WebsitePlanGuide::forCustomer($this->app->catalog(), (int) $user['customer_id']);
         }
         $body = $this->app->view()->renderStandalone('customer/websites', $data);
 
         return new Response(DefaultLayout::renderContent($this->app, $body), 200, [
+            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    private function domainDirectory(int $customerId, Request $request): Response
+    {
+        try {
+            $dates = CustomerDomainDirectory::listing(
+                $this->app->db()->pdo(), $customerId, new \DateTimeImmutable(),
+                $request->input('q'), $request->input('show'), $request->input('page')
+            );
+        } catch (RuntimeException) {
+            $dates = null;
+        }
+        $body = $this->app->view()->renderStandalone('customer/domain-dates', ['dates' => $dates]);
+
+        return new Response(DefaultLayout::renderContent($this->app, $body), $dates === null ? 503 : 200, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
         ]);
     }

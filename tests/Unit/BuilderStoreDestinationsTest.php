@@ -46,7 +46,9 @@ return [
                     ['id' => '102', 'name' => 'Catalog item 102', 'price' => '99999999.99', 'photo' => null],
                 ],
             ], $catalog);
-            test_assert_same($url, $f->service()->approvedLinkForBuilder(1, 10, 1));
+            $approved = $f->service()->approvedCatalogForBuilder(1, 10, 1);
+            test_assert_same($url, $approved['url'] ?? null);
+            test_assert_same($catalog, $approved);
             test_assert_same($before, [$f->rows('store_catalog_publications'), $f->rows('store_catalog_publication_media'), $f->rows('audit_logs')]);
             $f->actor = null;
             foreach (['', '/list', '/products/100', '/products/101', '/products/102'] as $suffix) {

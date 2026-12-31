@@ -9,6 +9,7 @@ import ssl
 import subprocess
 import tempfile
 from email import policy
+from email.message import EmailMessage
 from email.parser import BytesParser
 from pathlib import Path
 from unittest.mock import patch
@@ -45,13 +46,55 @@ def verify_sender_fields():
     assert reader["reply_details"](msg)["reply"] == "support@example.invalid"
 
 
-def serve(peer, context, term, fields, refusal, archive):
+def verify_directories():
+    class Directory:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def capability(self):
+            return "OK", [b"IMAP4rev1 UIDPLUS MOVE"]
+
+        def list(self, root, scope):
+            assert root == '""'
+            if scope == '"%"':
+                assert len(self.rows) > 512
+                return "OK", [b'() "/" "Reports"']
+            assert scope == '"*"'
+            return "OK", self.rows
+
+    paths = [b'() "." "Orders.&ZeVnLIqe-.Open"', b'(\\Noselect) "." "Orders.&ZeVnLIqe-"',
+             b'() "." Orders', b'() "/" "INBOX/Orders"', b'() "/" "INBOX"']
+    choices, partial = reader["folders"](Directory(paths))
+    assert not partial and len(choices) == 3
+    wire = b"Orders.&ZeVnLIqe-.Open"
+    key = hashlib.sha256(wire).hexdigest()
+    assert choices[key] == (wire.decode(), "Orders.日本語.Open")
+    # Losing a parent must stop before SELECT, even when a child is still listed.
+    for replacement in ([], [b'() "/" Orders'], [b'(\\NonExistent) "." Orders'],
+                        [b'(\\Noinferiors) "." Orders'], [paths[2], paths[2]]):
+        changed = Directory(paths[:2] + replacement)
+        assert reader["read_inbox"](changed, dict(request, folder=key)) == {"state": "folder_changed"}
+        move = dict(request, action="move", uid=17, validity=43, folder="", destination=key)
+        assert reader["organize"](changed, move) == {"state": "folder_changed"}
+    choices, partial = reader["folders"](Directory([b'() "/" "A"', b'() "/" "A/"', b'() "/" "A/  Lost"',
+                                                    b'() "/" "A//Lost"', b'() "/" "A/B/C/D/E/F/G/H/I"']))
+    assert partial and list(choices.values()) == [("A", "A")]
+    rows = [b'() "/" "Reports/%d"' % i for i in range(100)] + [b'() "/" "Reports"']
+    choices, partial = reader["folders"](Directory(rows))
+    assert partial and len(choices) == 100 and next(iter(choices.values())) == ("Reports", "Reports")
+    choices, partial = reader["folders"](Directory(rows * 6))
+    assert partial and list(choices.values()) == [("Reports", "Reports")]
+
+
+def serve(peer, context, term, fields, refusal, folder, wire=None):
     with context.wrap_socket(peer, server_side=True) as secured:
         with secured.makefile("rwb", buffering=0) as stream:
             stream.write(b"* OK test only\r\n")
             searches = list(fields)
             operations = max(1, len(searches)) + (0 if refusal else 1)
-            directory = [b"LIST"] if archive else []
+            if wire is not None:
+                operations = 1  # One UID FETCH, without a search.
+            directory = [b"LIST"] if folder else []
             for expected in [b"CAPABILITY", b"AUTHENTICATE", *directory, b"EXAMINE", *([b"UID"] * operations), b"LOGOUT"]:
                 tag, command = stream.readline(1024).strip().split(b" ", 1)
                 assert command.split()[0] == expected
@@ -60,9 +103,12 @@ def serve(peer, context, term, fields, refusal, archive):
                 elif command == b"AUTHENTICATE PLAIN":
                     stream.write(b"+ \r\n")
                     assert base64.b64decode(stream.readline(1024)) == b"\0office@example.invalid\0synthetic only"
-                elif command == b'LIST "" "%"':
+                elif command == b'LIST "" "*"':
                     stream.write(b'* LIST (\\Archive) "/" "Studio Archive"\r\n')
-                elif command == (b'EXAMINE "Studio Archive"' if archive else b"EXAMINE INBOX"):
+                    stream.write(b'* LIST () "/" "Clients/&ZeVnLIqe-/Orders"\r\n')
+                    stream.write(b'* LIST (\\Noselect) "/" "Clients/&ZeVnLIqe-"\r\n')
+                    stream.write(b'* LIST (\\Noselect) "/" "Clients"\r\n')
+                elif command == (b'EXAMINE "' + folder + b'"' if folder else b"EXAMINE INBOX"):
                     stream.write(b"* 1 EXISTS\r\n* OK [UIDVALIDITY 43] valid\r\n")
                 elif command.startswith(b"UID SEARCH ") and term:
                     literal = term.encode("utf-8")
@@ -78,6 +124,9 @@ def serve(peer, context, term, fields, refusal, archive):
                     stream.write(b"* SEARCH 17\r\n")
                 elif command == b"UID SEARCH UNDELETED UNSEEN":
                     stream.write(b"* SEARCH 17\r\n")
+                elif wire is not None and command == b"UID FETCH 17 (UID FLAGS RFC822.SIZE BODY.PEEK[]<0.1048576>)":
+                    stream.write(b"* 1 FETCH (UID 17 FLAGS () RFC822.SIZE %d BODY[]<0> {%d}\r\n"
+                                 % (len(wire), len(wire)) + wire + b")\r\n")
                 elif command.startswith(b"UID FETCH 17 "):
                     assert not searches
                     assert b"BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)]<0.8192>" in command
@@ -94,17 +143,22 @@ def serve(peer, context, term, fields, refusal, archive):
                 stream.write(tag + b" OK completed\r\n")
 
 
-def exchange(server, client_trust, name, term="", field="both", fields=(), refusal=None, archive=False):
+def exchange(server, client_trust, name, term="", field="both", fields=(), refusal=None, folder=b"",
+             wire=None, attachment=""):
     left, right = socket.socketpair()
     left.settimeout(3)
     right.settimeout(3)
     with left, right, concurrent.futures.ThreadPoolExecutor(max_workers=1) as workers:
-        task = workers.submit(serve, right, server, term, fields, refusal, archive)
+        task = workers.submit(serve, right, server, term, fields, refusal, folder, wire)
         with patch.object(socket, "create_connection", return_value=left) as connect, \
                 patch.object(ssl, "create_default_context", return_value=client_trust):
             try:
-                key = hashlib.sha256(b"Studio Archive").hexdigest() if archive else ""
-                result = reader["run"]({**request, "host": name, "search": term, "field": field, "folder": key})
+                key = hashlib.sha256(folder).hexdigest() if folder else ""
+                query = {**request, "host": name, "search": term, "field": field, "folder": key}
+                if wire is not None:
+                    query.update(uid=17, validity=43, fileContext="a" * 64, attachment=attachment,
+                                 view="attachment" if attachment else "inbox")
+                result = reader["run"](query)
             except ssl.SSLCertVerificationError:
                 if name == host:
                     raise
@@ -112,6 +166,8 @@ def exchange(server, client_trust, name, term="", field="both", fields=(), refus
             assert name == host
             task.result(timeout=5)
             assert connect.call_count == 1 and connect.call_args.args[0] == (host, 993)
+            if wire is not None:
+                return result
             if refusal:
                 assert result == {"state": "search_unavailable"}
                 return
@@ -120,6 +176,35 @@ def exchange(server, client_trust, name, term="", field="both", fields=(), refus
             assert result["items"][0]["subject"] == "Café"
             assert result["items"][0]["unread"] and result["items"][0]["uid"] == 17
             assert "synthetic only" not in json.dumps(result)
+
+
+def verify_attachments(server, trust):
+    """List and fetch in separate authenticated TLS sessions. No STORE or ordinary BODY read."""
+    letter = EmailMessage(policy=policy.SMTP)
+    letter["From"] = "Studio <team@example.invalid>"
+    letter["Subject"] = "New files"
+    letter.set_content("A private message")
+    payload = b"z" * (256 * 1024)
+    for data in (payload, payload + b"x", b"invalid\xff", b"not\x00text", b"Valid"):
+        letter.add_attachment(data, maintype="text", subtype="plain", filename="note.txt")
+    letter.add_attachment(b"html", maintype="text", subtype="html", filename="index.txt")
+    forwarded = EmailMessage()
+    forwarded.set_content("Nested")
+    forwarded.add_attachment(b"not offered", maintype="text", subtype="plain", filename="nested.txt")
+    letter.add_attachment(forwarded)
+    raw = letter.as_bytes()
+    assert len(raw) < reader["MAX_MESSAGE"]
+    opened = exchange(server, trust, host, wire=raw)["message"]
+    assert [detail["index"] for detail in opened["files"]] == [0, 4]
+    assert "content" not in opened and opened["unread"]
+    key = opened["files"][0]["key"]
+    def retrieve(wire, folder=b""):
+        return exchange(server, trust, host, wire=wire, attachment=key, folder=folder)
+    reply = retrieve(raw)
+    assert reply == {"state": "ok", "validity": 43, "attachment": key, "type": "txt",
+                     "content": base64.b64encode(payload).decode("ascii")}
+    assert retrieve(raw, b"Studio Archive") == {"state": "file_unavailable"}
+    assert retrieve(raw.replace(b"New files", b"Old files")) == {"state": "file_unavailable"}
 
 
 def verify_organization(server, trust):
@@ -147,7 +232,7 @@ def verify_organization(server, trust):
                     authenticated = True
                 elif not authenticated:
                     raise AssertionError("Access before authentication")
-                elif command == b'LIST "" "%"':
+                elif command == b'LIST "" "*"':
                     stream.write(b'* LIST (\\Archive) "/" "Studio Archive"\r\n')
                 elif command.startswith((b"SELECT ", b"EXAMINE ")):
                     action, mailbox = command.split(b" ", 1)
@@ -258,14 +343,17 @@ def verify_drafts(server, trust):
                 elif command == b"AUTHENTICATE PLAIN":
                     answer(b"+ ")
                     assert base64.b64decode(stream.readline(1024)) == b"\0office@example.invalid\0synthetic only"
-                elif command == b'LIST "" "%"':
+                elif command == b'LIST "" "*"':
                     answer(b'* LIST () "/" "Drafts"')  # A name is not a role.
-                    if scenario not in ("missing", "conflicting"):
+                    if scenario not in ("missing", "conflicting", "nested"):
                         answer(b'* LIST (\\Drafts) "/" "Brouillons"')
                     if scenario == "conflicting":
                         answer(b'* LIST (\\Drafts \\Trash) "/" "Recycling"')
                     if scenario == "ambiguous":
                         answer(b'* LIST (\\Drafts) "/" "Other"')
+                    if scenario == "nested":
+                        answer(b'* LIST (\\Noselect) "/" "Parent"')
+                        answer(b'* LIST (\\Drafts) "/" "Parent/Drafts"')
                     if scenario == "partial":
                         answer(b'* LIST (\\Drafts) "/" "Unsupported/child"')
                 elif command.startswith(b'APPEND "Brouillons" (\\Draft \\Seen) {'):
@@ -318,7 +406,7 @@ def verify_drafts(server, trust):
             task.result(timeout=5)
             return reply
 
-    for mode in ("no-plus", "missing", "ambiguous", "partial", "conflicting"):
+    for mode in ("no-plus", "missing", "ambiguous", "partial", "nested", "conflicting"):
         assert client(mode) == {"state": "no_drafts"}
     assert client("quota") == {"state": "quota"} and not store
     for count, mode in enumerate(("no-receipt", "stale", "tampered", "unflagged", "previous-copy"), 1):
@@ -333,6 +421,7 @@ def verify_drafts(server, trust):
 
 
 verify_sender_fields()
+verify_directories()
 with tempfile.TemporaryDirectory() as folder:
     key, cert = Path(folder, "key"), Path(folder, "cert")
     subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "ec",
@@ -345,7 +434,9 @@ with tempfile.TemporaryDirectory() as folder:
     exchange(server_context, trust, host)
     verify_organization(server_context, trust)
     verify_drafts(server_context, trust)
-    exchange(server_context, trust, host, archive=True)
+    verify_attachments(server_context, trust)
+    exchange(server_context, trust, host, folder=b"Studio Archive")
+    exchange(server_context, trust, host, folder=b"Clients/&ZeVnLIqe-/Orders")
     exchange(server_context, trust, host, 'Café · "studio" \\ December', fields=(b"FROM", b"SUBJECT"))
     exchange(server_context, trust, host, 'team@example.invalid', 'sender', (b"FROM",))
     exchange(server_context, trust, host, 'Café', 'subject', (b"SUBJECT",))

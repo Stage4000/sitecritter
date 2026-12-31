@@ -97,6 +97,7 @@ return [
         'webmail_service_ids' => env('WEBMAIL_SERVICE_IDS', ''),
         'webmail_action_service_ids' => env('WEBMAIL_ACTION_SERVICE_IDS', ''),
         'webmail_draft_service_ids' => env('WEBMAIL_DRAFT_SERVICE_IDS', ''),
+        'webmail_download_service_ids' => env('WEBMAIL_DOWNLOAD_SERVICE_IDS', ''),
         'webmail_imaps_host' => env('WEBMAIL_IMAPS_HOST', ''),
         'native_session_rotation_service' => (int) env('MAIL_NATIVE_SESSION_ROTATION_SERVICE_ID', '0'),
         'ip' => env('MAIL_IP', '203.0.113.25'),
