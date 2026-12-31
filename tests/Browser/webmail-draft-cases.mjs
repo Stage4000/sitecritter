@@ -31,7 +31,7 @@ export function registerWebmailDraftCases({browser, visit, unlock, fixture, rout
         for (const mode of ['bound', 'cohort-actions', 'cohort-actions-drafts-extra']) {
             const denied = fixture(t, mode);
             const result = await denied({method: 'GET', path: route});
-            assert.doesNotMatch(result.body, /id="store-copy"|id="edit-draft"/);
+            assert.doesNotMatch(result.body, /id="store-copy"|id="edit-draft"|id="check-copy"/);
             assert.equal((await denied(save())).status, 403);
         }
         for (const attempt of [
@@ -139,6 +139,87 @@ export function registerWebmailDraftCases({browser, visit, unlock, fixture, rout
             await rows.nth(1).press('Enter');
             await page.locator('#copy').filter({hasText: 'Keep this spacing.'}).waitFor();
             assert.equal(requests.filter(r => r.path === path).length, 2);
+            assert.ok(await page.evaluate(() => !localStorage.length && !sessionStorage.length));
+        });
+    }
+
+    for (const confirmed of [false, true]) {
+        const title = confirmed ? subject : 'Lost receipt';
+        test('Webmail draft undo protects the last ' + (confirmed ? 'confirmed' : 'uncertain') + ' save', async t => {
+            const {page, requests} = await visit(t, browser(), confirmed ? 1280 : 320, confirmed ? 'light' : 'dark', true, approved);
+            await unlock(page);
+            if (!confirmed) await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            await page.locator('#compose').press('Enter');
+            const body = page.locator('#body');
+            const save = page.locator('#store-copy');
+            const feedback = page.locator('#copy-status');
+            const writes = () => requests.filter(r => r.path === path).length;
+            const receipt = confirmed ? /Copy saved in Brouillons/ : /Save not confirmed/;
+            await page.locator('#to').fill(to);
+            await page.locator('#subject').fill(title);
+            await body.fill(original);
+            await save.press('Enter');
+            await feedback.filter({hasText: receipt}).waitFor();
+            assert.equal(writes(), 1);
+            await body.press('Control+End');
+            await body.press('x');
+            assert.notEqual(await body.inputValue(), original);
+            assert.equal(await save.getAttribute('aria-disabled'), 'false');
+            await body.press('Control+z');
+            assert.equal(await body.inputValue(), original);
+            assert.equal(await save.getAttribute('aria-disabled'), 'true', 'Undo must restore the saved state');
+            assert.match(await feedback.innerText(), receipt);
+            await save.press('Enter');
+            assert.equal(writes(), 1);
+
+            // Cc changes, minimizing and resuming must not lose the receipt.
+            await page.locator('#add-cc').press('Enter');
+            await page.locator('#cc-rows input').fill(cc);
+            await page.keyboard.press('Escape');
+            await page.locator('#drafts').press('Enter');
+            assert.equal(await save.getAttribute('aria-disabled'), 'false');
+            assert.match(await feedback.innerText(), confirmed ? /separate copy/ : /unconfirmed save/);
+            await page.getByRole('button', {name: 'Remove Cc 1'}).press('Enter');
+            assert.equal(await save.getAttribute('aria-disabled'), 'true');
+            await save.focus();
+            await page.keyboard.press('Tab');
+            const browse = page.getByRole('button', {name: 'Minimize and browse folders'});
+            assert.ok(await browse.evaluate(el => el === document.activeElement));
+            assert.ok(await page.locator('#composer').evaluate(el => el.scrollWidth <= el.clientWidth));
+            await snapshot(page, confirmed ? 'confirmed' : 'uncertain');
+            await browse.press('Enter');
+            const folders = page.getByRole('dialog', {name: 'Mail folders'});
+            assert.ok(await folders.evaluate(el => el.contains(document.activeElement)));
+            await folders.getByRole('status').filter({hasText: 'Your drafts folder is Brouillons.'}).waitFor();
+            await folders.getByRole('button', {name: 'Brouillons'}).press('Enter');
+            const rows = page.locator('#letters button');
+            await rows.filter({hasText: title}).first().waitFor();
+            assert.equal(await rows.count(), 1);
+            await page.locator('#drafts').press('Enter');
+            assert.equal(await body.inputValue(), original);
+            assert.match(await feedback.innerText(), receipt);
+            assert.equal(await save.getAttribute('aria-disabled'), 'true');
+            assert.equal(writes(), 1);
+
+            // A definite refusal must not erase the earlier saved or uncertain version.
+            await page.locator('#subject').fill('Over quota');
+            await save.press('Enter');
+            await feedback.filter({hasText: /mailbox is full/}).waitFor();
+            await page.locator('#subject').fill(title);
+            assert.match(await feedback.innerText(), receipt);
+            assert.equal(await save.getAttribute('aria-disabled'), 'true');
+            assert.equal(writes(), 2);
+
+            // A distinct revision still saves. It never overwrites the original.
+            await page.locator('#subject').fill('New edition');
+            await save.press('Enter');
+            await feedback.filter({hasText: 'Copy saved in Brouillons'}).waitFor();
+            assert.equal(writes(), 3);
+            await page.keyboard.press('Escape');
+            await page.locator('#reload').press('Enter');
+            await rows.filter({hasText: 'New edition'}).first().waitFor();
+            assert.equal(await rows.count(), 2);
+            assert.equal(await rows.filter({hasText: title}).count(), 1);
             assert.ok(await page.evaluate(() => !localStorage.length && !sessionStorage.length));
         });
     }

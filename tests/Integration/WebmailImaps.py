@@ -62,6 +62,19 @@ def verify_directories():
             assert scope == '"*"'
             return "OK", self.rows
 
+    def draft_labels(rows):
+        result = reader["read_inbox"](Directory(rows), {"view": "folders"})
+        return [item["label"] for item in result["folders"] if item.get("isDrafts")]
+
+    role = b'(\\Drafts) "/" "Brouillons"'
+    guess = b'() "/" "Drafts"'
+    assert draft_labels([guess, role]) == ["Brouillons"]
+    assert not draft_labels([guess])
+    assert not draft_labels([role, b'(\\Drafts) "/" "Other"'])
+    assert not draft_labels([role, b'() "/" "Missing/child"'])
+    assert not draft_labels([b'(\\Drafts \\Trash) "/" "Mixed"'])
+    assert not draft_labels([b'() "/" "Work"', b'(\\Drafts) "/" "Work/Drafts"'])
+
     paths = [b'() "." "Orders.&ZeVnLIqe-.Open"', b'(\\Noselect) "." "Orders.&ZeVnLIqe-"',
              b'() "." Orders', b'() "/" "INBOX/Orders"', b'() "/" "INBOX"']
     choices, partial = reader["folders"](Directory(paths))
