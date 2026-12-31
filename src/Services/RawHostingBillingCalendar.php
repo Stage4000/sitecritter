@@ -15,6 +15,12 @@ use InvalidArgumentException;
  */
 final class RawHostingBillingCalendar
 {
+    /** The USD hosting policy applies to the rounded partial period only. */
+    public static function waivesPeriod(string $kind, int $roundedCents): bool
+    {
+        return $kind === 'bridge' && $roundedCents >= 0 && $roundedCents < 50;
+    }
+
     /**
      * @return array{first_end: DateTimeImmutable, bridge_end: DateTimeImmutable, bridge_cents: int}
      */
