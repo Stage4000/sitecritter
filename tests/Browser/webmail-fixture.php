@@ -8,6 +8,8 @@ if (PHP_SAPI !== 'cli' || !isset($pdo) || !$pdo instanceof PDO) exit(1);
 
 $pdo->exec("ALTER TABLE dns_zones ADD COLUMN domain_id INTEGER;
     ALTER TABLE dns_zones ADD COLUMN customer_id INTEGER;
+    ALTER TABLE backups ADD COLUMN status TEXT NOT NULL DEFAULT 'queued';
+    ALTER TABLE backups ADD COLUMN completed_at TEXT;
     ALTER TABLE mailboxes ADD COLUMN local_part TEXT;
     ALTER TABLE mailboxes ADD COLUMN password_hash TEXT;
     ALTER TABLE mailboxes ADD COLUMN native_session_generation INTEGER NOT NULL DEFAULT 1;
@@ -26,6 +28,16 @@ $config = [
     'mail' => ['webmail_service_id' => 11, 'webmail_imaps_host' => 'mail.example.invalid', 'host' => 'mail.example.invalid'],
 ];
 if (($argv[2] ?? '') === 'unbound') unset($config['mail']['webmail_service_id']);
+// Exercise the real dashboard and webmail routes against the same read-only records.
+$pdo->exec("ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;
+    ALTER TABLE websites ADD COLUMN publish_status TEXT;
+    ALTER TABLE websites ADD COLUMN published_at TEXT;
+    ALTER TABLE subscriptions ADD COLUMN last_invoice_id INTEGER;
+    ALTER TABLE mail_forwarders ADD COLUMN status TEXT;
+    CREATE TABLE import_jobs(id INTEGER,website_id INTEGER);
+    CREATE TABLE website_pages(id INTEGER,website_id INTEGER,title TEXT,slug TEXT,is_homepage INTEGER,updated_at TEXT);
+    CREATE TABLE notifications(id INTEGER,customer_id INTEGER,status TEXT);
+    CREATE TABLE payments(id INTEGER,invoice_id INTEGER);");
 $session = new SiteConnectionFixture($pdo, false, $config);
 $session->webmailReader = new WebmailReader(__DIR__ . '/webmail-imap.py');
 try {
@@ -34,6 +46,14 @@ try {
         $session->actor = $input['actor'] ?? 1;
         $control = $input['control'] ?? '';
         if ($control === 'hold') $pdo->exec('UPDATE services SET parent_hold_service_id = 10 WHERE id = 11');
+        if ($control === 'more-inboxes') {
+            $insert = $pdo->prepare("INSERT INTO mailboxes
+                (id, service_id, domain_id, status, local_part, email_address, provisioned_at, mailbox_path)
+                VALUES (?,11,30,'active',?,?,'2026-12-07 02:15:00','/fixture/inbox')");
+            foreach ([41 => 'orders', 42 => 'events', 43 => 'guest-services', 44 => str_repeat('a', 60)] as $id => $local) {
+                $insert->execute([$id, $local, $local . '@custom.example.invalid']);
+            }
+        }
         if ($control === 'inactive') $pdo->exec("UPDATE customers SET status = 'inactive' WHERE id = 1");
         if ($control === 'mixed') $pdo->exec('INSERT INTO user_roles VALUES(1,2)');
         if ($control === 'switch') $_SESSION['customer_support_session'] = ['support_mode' => 'admin_switch'];

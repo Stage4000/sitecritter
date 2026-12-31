@@ -543,7 +543,13 @@ class FormService
                 throw new RuntimeException(self::INPUT_FORMAT_ERROR);
             }
             $value = trim($value);
-            if (mb_strlen($value, 'UTF-8') > $limit) {
+            // A textarea counts one character for a line break but submits CRLF.
+            // Keep the original bytes for storage and exact retry comparisons.
+            $length = mb_strlen($value, 'UTF-8');
+            if ($field === 'message') {
+                $length -= substr_count($value, "\r\n");
+            }
+            if ($length > $limit) {
                 throw new RuntimeException(self::INPUT_LENGTH_ERROR);
             }
             $fields[$field] = $value;

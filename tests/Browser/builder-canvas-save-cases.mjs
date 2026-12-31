@@ -291,6 +291,66 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, publicOri
         assert.deepEqual(saves().map(r => r.result.status), [409]);
     });
 
+    async function saveAndCheckRelease({page, fresh, editor, current, call, saves, text, peerBody}) {
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await editor.locator('[data-canvas-save-state][data-state="saved"]').waitFor({state: 'attached'});
+        await fresh.reload();
+        await fresh.locator('[data-canvas-open]:visible').press('Enter');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        assert.equal(await current.inputValue(), text);
+        await editor.locator('[data-canvas-publish]').click();
+        await editor.locator('[data-release-preview]').press('Enter');
+        const preview = editor.locator('[data-page-review]');
+        await preview.frameLocator('iframe:visible').getByRole('heading', {name: text}).waitFor();
+        await preview.locator('[data-review-next]').press('Enter');
+        await editor.locator('[data-release-review]').press('Enter');
+        await fresh.waitForURL(origin + base + '/releases');
+        const approval = fresh.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
+        assert.equal(await approval.isChecked(), false);
+        assert.equal((await call({path: base})).selectedId, null);
+        await approval.check();
+        await fresh.getByRole('button', {name: 'Publish checked release'}).click();
+        await fresh.getByRole('status').waitFor();
+        await fresh.goto(publicOrigin + '/');
+        await fresh.getByRole('heading', {name: text}).waitFor();
+        await fresh.getByText(peerBody, {exact: true}).waitFor();
+        assert.doesNotMatch(await fresh.locator('body').innerText(), /Peer content|Copy local text/);
+        assert.deepEqual(saves().map(r => [r.path, r.result.status]), [[path, 409], [path, 200], [base + '/releases', 200]]);
+        assert.ok(await page.locator('#builder-save-button').isDisabled(), 'The old tab stays paused.');
+    }
+
+    test('Canvas recovers selected writing beside a newer edit through checked publication', async t => {
+        const {page, dialog, open, call, save, heading, revision, waitFor, saves} = await session(t, {width: 390});
+        await saveElsewhere(call, await revision.inputValue(), 'Winter classes resume in January.');
+        await page.reload();
+        await open();
+        const text = 'Saturday wheel classes';
+        const peerBody = 'Book by Thursday. Clay and tools provided.';
+        await heading.fill(text);
+        await saveElsewhere(call, await revision.inputValue(), peerBody);
+        await save.press('Enter');
+        await waitFor('paused');
+        await dialog.locator('[data-canvas-review-save]').press('Enter');
+        const popup = page.context().waitForEvent('page');
+        await page.getByRole('button', {name:'Recover writing in a new tab'}).press('Enter');
+        const fresh = await popup;
+        const review = fresh.getByRole('dialog', {name:'Review unsaved writing'});
+        await review.getByRole('checkbox', {name:'Use unsaved 1. Text · Heading'}).press('Space');
+        await review.getByRole('button', {name:'Use selected writing'}).press('Enter');
+        await review.waitFor({state:'detached'});
+        await fresh.locator('[data-canvas-open]:visible').press('Enter');
+        const editor = fresh.locator('dialog.visual-editor');
+        const current = editor.locator('.studio-heading-field input');
+        await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        assert.equal(await current.inputValue(), text);
+        assert.deepEqual(saves().map(r => r.result.status), [409]);
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        assert.equal(await current.inputValue(), 'Peer content');
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        assert.equal(await current.inputValue(), text);
+        await saveAndCheckRelease({page, fresh, editor, current, call, saves, text, peerBody});
+    });
+
     test('Canvas recovery takes one passage into the fresh page, through undo and explicit publication', async t => {
         const {page, dialog, open, call, save, heading, revision, waitFor, saves} = await session(t);
         await open();
@@ -322,31 +382,7 @@ export function registerCanvasSaveCases({test, fixture, mount, origin, publicOri
         assert.equal(await current.inputValue(), 'Peer content');
         await editor.locator('[data-canvas-redo]').press('Enter');
         assert.equal(await current.inputValue(), text);
-        await editor.locator('[data-canvas-save]').press('Enter');
-        await editor.locator('[data-canvas-save-state][data-state="saved"]').waitFor({state: 'attached'});
-        await fresh.reload();
-        await fresh.locator('[data-canvas-open]:visible').press('Enter');
-        await editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
-        assert.equal(await current.inputValue(), text);
-        await editor.locator('[data-canvas-publish]').click();
-        await editor.locator('[data-release-preview]').press('Enter');
-        const preview = editor.locator('[data-page-review]');
-        await preview.frameLocator('iframe:visible').getByRole('heading', {name: text}).waitFor();
-        await preview.locator('[data-review-next]').press('Enter');
-        await editor.locator('[data-release-review]').press('Enter');
-        await fresh.waitForURL(origin + base + '/releases');
-        const approval = fresh.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'});
-        assert.equal(await approval.isChecked(), false);
-        assert.equal((await call({path: base})).selectedId, null);
-        await approval.check();
-        await fresh.getByRole('button', {name: 'Publish checked release'}).click();
-        await fresh.getByRole('status').waitFor();
-        await fresh.goto(publicOrigin + '/');
-        await fresh.getByRole('heading', {name: text}).waitFor();
-        await fresh.getByText(peerBody, {exact: true}).waitFor();
-        assert.doesNotMatch(await fresh.locator('body').innerText(), /Peer content|Copy local text/);
-        assert.deepEqual(saves().map(r => [r.path, r.result.status]), [[path, 409], [path, 200], [base + '/releases', 200]]);
-        assert.ok(await page.locator('#builder-save-button').isDisabled(), 'The old tab stays paused.');
+        await saveAndCheckRelease({page, fresh, editor, current, call, saves, text, peerBody});
     });
 
     test('A heading alone explains how to unblock release, then rechecks the saved body without publishing', async t => {
