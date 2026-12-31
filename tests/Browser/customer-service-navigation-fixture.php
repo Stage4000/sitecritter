@@ -322,6 +322,14 @@ while (($line = fgets(STDIN)) !== false) {
             $data['invoices'][] = ['id'=>48,'status'=>'overdue','saved_payment'=>1] + $invoice;
         }
         if (($input['invoiceRecords'] ?? false) === true) {
+            if (!empty($input['interruptedCheckout']) && !isset($checkoutSeeded)) {
+                $app->db()->pdo()->exec("ALTER TABLE invoices ADD COLUMN stripe_checkout_exposure INTEGER DEFAULT 0;
+                    CREATE TABLE invoice_stripe_checkout_attempts(invoice_id INTEGER PRIMARY KEY,customer_id INTEGER,
+                        session_id TEXT,started_epoch INTEGER);
+                    UPDATE invoices SET stripe_checkout_exposure=1 WHERE id=130;
+                    INSERT INTO invoice_stripe_checkout_attempts VALUES (130,1,NULL,1)");
+                $checkoutSeeded = true;
+            }
             // The dashboard links and the routed detail must refer to the same saved invoices.
             $data['invoices'] = $app->db()->pdo()->query('SELECT i.*, o.order_type, s.id AS billed_service_id,
                 s.name AS billed_service_name, s.status AS billed_service_status,
@@ -329,6 +337,10 @@ while (($line = fgets(STDIN)) !== false) {
                 FROM invoices i JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id'
                 . App\Services\ServiceQueryService::billedInvoiceServiceJoin()
                 . ' WHERE i.customer_id=1 ORDER BY i.id DESC')->fetchAll(PDO::FETCH_ASSOC);
+            if (!empty($input['interruptedCheckout'])) {
+                $data['stripe_checkout_enabled'] = true;
+                $data['checkoutReview'] = App\Services\StripeCheckoutReview::forInvoices($app->db()->pdo(), 1, $data['invoices']);
+            }
             $data['invoiceServiceInput'] = $query['invoice_service'] ?? null;
             $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
         }
