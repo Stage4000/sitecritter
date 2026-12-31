@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/InterruptedRecoveryFixture.php';
+
 function interrupted_job_fixture(callable $test): void
 {
     $app = new App\Application(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
@@ -27,7 +29,7 @@ $tests = [
     'Interrupted newest lifecycle attempt requeues with preserved budget and fences stale results' => static function (): void {
         interrupted_job_fixture(static function ($app, $pdo): void {
             $job = interrupted_claim($app);
-            test_assert_same('queued', $app->queue()->recoverInterrupted((int) $job['id'], (int) $job['attempt_id'], true));
+            test_assert_same('queued', recover_fixture_attempt($app, (int) $job['id'], (int) $job['attempt_id'], true));
             test_assert_same(1, (int) $pdo->query('SELECT attempts FROM jobs')->fetchColumn());
             test_assert_same('interrupted', $pdo->query('SELECT status FROM job_attempts')->fetchColumn());
             test_assert_same(false, $app->queue()->complete((int) $job['id'], (int) $job['attempt_id']));
@@ -46,7 +48,7 @@ $tests = [
         interrupted_job_fixture(static function ($app, $pdo): void {
             $job = interrupted_claim($app);
             $before = $pdo->query('SELECT * FROM jobs')->fetchAll();
-            test_assert_throws(static fn() => $app->queue()->recoverInterrupted((int) $job['id'], (int) $job['attempt_id'], false), RuntimeException::class);
+            test_assert_throws(static fn() => recover_fixture_attempt($app, (int) $job['id'], (int) $job['attempt_id'], false), RuntimeException::class);
             test_assert_same($before, $pdo->query('SELECT * FROM jobs')->fetchAll());
         });
     },
@@ -56,7 +58,7 @@ $tests = [
                 $job = interrupted_claim($app, $rebind ? ['service_id' => 1, 'expected_customer_id' => 1] : ['service_id' => 1]);
                 if ($rebind) { $pdo->exec('UPDATE services SET customer_id=2 WHERE id=1'); }
                 $before = $pdo->query('SELECT * FROM jobs')->fetchAll();
-                test_assert_throws(static fn() => $app->queue()->recoverInterrupted((int) $job['id'], (int) $job['attempt_id'], true), RuntimeException::class);
+                test_assert_throws(static fn() => recover_fixture_attempt($app, (int) $job['id'], (int) $job['attempt_id'], true), RuntimeException::class);
                 test_assert_same($before, $pdo->query('SELECT * FROM jobs')->fetchAll());
                 test_assert_same('running', $pdo->query('SELECT status FROM job_attempts')->fetchColumn());
             });
@@ -66,7 +68,7 @@ $tests = [
         interrupted_job_fixture(static function ($app, $pdo): void {
             $job = interrupted_claim($app);
             $new = $app->queue()->dispatch('service.suspend', ['service_id' => 1, 'expected_customer_id' => 1]);
-            test_assert_same('failed', $app->queue()->recoverInterrupted((int) $job['id'], (int) $job['attempt_id'], true));
+            test_assert_same('failed', recover_fixture_attempt($app, (int) $job['id'], (int) $job['attempt_id'], true));
             test_assert_same('failed', $pdo->query('SELECT status FROM jobs WHERE id=' . (int) $job['id'])->fetchColumn());
             test_assert_same('queued', $pdo->query('SELECT status FROM jobs WHERE id=' . $new)->fetchColumn());
             test_assert_same(1, (int) $pdo->query('SELECT attempts FROM jobs WHERE id=' . (int) $job['id'])->fetchColumn());
@@ -76,7 +78,7 @@ $tests = [
         interrupted_job_fixture(static function ($app, $pdo): void {
             $job = interrupted_claim($app);
             $pdo->exec('UPDATE jobs SET max_attempts=1');
-            test_assert_same('failed', $app->queue()->recoverInterrupted((int) $job['id'], (int) $job['attempt_id'], true));
+            test_assert_same('failed', recover_fixture_attempt($app, (int) $job['id'], (int) $job['attempt_id'], true));
             test_assert_same('failed', $pdo->query('SELECT status FROM jobs')->fetchColumn());
             test_assert_same(1, (int) $pdo->query('SELECT attempts FROM jobs')->fetchColumn());
             test_assert_same(null, $app->queue()->claimNext('synthetic-worker'));
@@ -87,7 +89,7 @@ $tests = [
             $job = interrupted_claim($app);
             $query = $pdo->prepare('UPDATE jobs SET payload_json=:payload WHERE id=:id');
             $query->execute(['payload' => json_encode(['service_id' => 2, 'expected_customer_id' => 2], JSON_THROW_ON_ERROR), 'id' => $job['id']]);
-            test_assert_throws(static fn() => $app->queue()->recoverInterrupted((int) $job['id'], (int) $job['attempt_id'], true), RuntimeException::class);
+            test_assert_throws(static fn() => recover_fixture_attempt($app, (int) $job['id'], (int) $job['attempt_id'], true), RuntimeException::class);
             test_assert_same(false, $app->queue()->complete((int) $job['id'], (int) $job['attempt_id']));
             test_assert_same(false, $app->queue()->fail((int) $job['id'], 'stale payload', false, (int) $job['attempt_id']));
             test_assert_same('running', $pdo->query('SELECT status FROM jobs')->fetchColumn());
@@ -98,7 +100,7 @@ $tests = [
         interrupted_job_fixture(static function ($app, $pdo): void {
             $job = interrupted_claim($app);
             $pdo->exec("CREATE TRIGGER fixture_audit_failure BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'Synthetic audit failure'); END");
-            test_assert_throws(static fn() => $app->queue()->recoverInterrupted((int) $job['id'], (int) $job['attempt_id'], true), RuntimeException::class);
+            test_assert_throws(static fn() => recover_fixture_attempt($app, (int) $job['id'], (int) $job['attempt_id'], true), RuntimeException::class);
             test_assert_same('running', $pdo->query('SELECT status FROM jobs')->fetchColumn());
             test_assert_same('running', $pdo->query('SELECT status FROM job_attempts')->fetchColumn());
             test_assert_same(false, $pdo->inTransaction());
@@ -108,7 +110,7 @@ $tests = [
         interrupted_job_fixture(static function ($app, $pdo): void {
             $job = interrupted_claim($app);
             $other = interrupted_claim($app, ['service_id' => 2, 'expected_customer_id' => 2]);
-            test_assert_throws(static fn() => $app->queue()->recoverInterrupted((int) $job['id'], (int) $other['attempt_id'], true), RuntimeException::class);
+            test_assert_throws(static fn() => recover_fixture_attempt($app, (int) $job['id'], (int) $other['attempt_id'], true), RuntimeException::class);
             test_assert_same(['running','running'], $pdo->query('SELECT status FROM jobs ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
         });
     },
@@ -148,7 +150,7 @@ $tests['Recovered partial reactivation converges synthetic runtime and child mai
         $app->mail->applyServiceHold(1, false); $app->mail->applyServiceHold(3, false);
         test_assert_same('reactivating', $pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
         test_assert_same('suspended', $pdo->query('SELECT status FROM services WHERE id=3')->fetchColumn());
-        test_assert_same('queued', $app->queue()->recoverInterrupted($id, (int) $job['attempt_id'], true));
+        test_assert_same('queued', recover_fixture_attempt($app, $id, (int) $job['attempt_id'], true));
         $retry = $app->queue()->claimNext('synthetic-replacement-worker'); test_assert_true(is_array($retry));
         $app->operations()->handleReactivate($retry);
         test_assert_same(true, $app->queue()->complete($id, (int) $retry['attempt_id']));
@@ -164,4 +166,76 @@ $tests['Recovered partial reactivation converges synthetic runtime and child mai
         rmdir($root);
     }
 };
+$tests['Unknown effects fence late workers and require a new review before a safe retry'] = static function (): void {
+    interrupted_job_fixture(static function ($app, $pdo): void {
+        $job = interrupted_claim($app, ['service_id'=>1, 'expected_customer_id'=>1, 'detail'=>'PRIVATE_FIELD']);
+        $id = (int) $job['id'];
+        $attempt = (int) $job['attempt_id'];
+        $review = App\Services\InterruptedLifecycleReview::read($app, $id, $attempt);
+        test_assert_same(true, $review['current']);
+        test_assert_same(false, $review['held']);
+        test_assert_same(4, $review['remaining']);
+        test_assert_same(false, str_contains(json_encode($review, JSON_THROW_ON_ERROR), 'PRIVATE_FIELD'));
+        $evidence = hash('sha256', 'incomplete runtime log');
+        $queue = $app->queue();
+        test_assert_same('held', $queue->recoverInterrupted($id, $attempt, true, 'unknown', $evidence, $review['review_sha256']));
+        test_assert_same(null, $queue->claimNext('another-worker'));
+        test_assert_same(false, $queue->complete($id, $attempt));
+        test_assert_same(false, $queue->fail($id, 'late error', false, $attempt));
+        test_assert_same('running', $pdo->query('SELECT status FROM jobs')->fetchColumn());
+        test_assert_same('held', $pdo->query('SELECT status FROM job_attempts')->fetchColumn());
+        test_assert_same(1, (int) $pdo->query('SELECT attempts FROM jobs')->fetchColumn());
+        $audit = $pdo->query("SELECT context_json FROM audit_logs WHERE action='job.interrupted_held'")->fetchColumn();
+        test_assert_same($evidence, json_decode($audit, true, 512, JSON_THROW_ON_ERROR)['evidence_sha256']);
+        test_assert_same(false, str_contains($audit, 'PRIVATE_FIELD'));
+        $service = $pdo->query('SELECT * FROM services WHERE id=1')->fetch();
+        test_assert_throws(static fn() => $app->hostingRuntime()->assertCurrentIntent($service, 'provision', $id, false,
+            new App\Hosting\ClaimedJobAttempt($id, $attempt)), App\Hosting\HostingIntentChanged::class);
+        test_assert_throws(static fn() => $queue->recoverInterrupted($id, $attempt, true, 'none', $evidence,
+            $review['review_sha256']), RuntimeException::class, 'changed');
+        $held = App\Services\InterruptedLifecycleReview::read($app, $id, $attempt);
+        test_assert_same(true, $held['held']);
+        test_assert_same(true, $held['current']);
+        test_assert_same('queued', $queue->recoverInterrupted($id, $attempt, true, 'reconciled',
+            hash('sha256', 'verified external state'), $held['review_sha256']));
+        test_assert_same(2, $queue->claimNext('new-worker')['attempts']);
+        test_assert_same('interrupted', $pdo->query('SELECT status FROM job_attempts WHERE id=' . $attempt)->fetchColumn());
+    });
+};
+
+$tests['Lifecycle decisions reject ambiguous evidence, a changed worker and a superseded review'] = static function (): void {
+    interrupted_job_fixture(static function ($app, $pdo): void {
+        $job = interrupted_claim($app);
+        $id = (int) $job['id'];
+        $attempt = (int) $job['attempt_id'];
+        $pin = App\Services\InterruptedLifecycleReview::read($app, $id)['review_sha256'];
+        $proof = hash('sha256', 'fixture record');
+        foreach ([['none',''], ['none','raw private evidence'], ['guess',$proof]] as [$effect,$evidence]) {
+            test_assert_throws(static fn() => $app->queue()->recoverInterrupted($id, $attempt, true, $effect,
+                $evidence, $pin), RuntimeException::class);
+        }
+        $pdo->exec("UPDATE jobs SET reserved_by='other'");
+        test_assert_throws(static fn() => $app->queue()->recoverInterrupted($id, $attempt, true, 'none',
+            $proof, $pin), RuntimeException::class);
+        $pdo->exec("UPDATE jobs SET reserved_by='synthetic-stopped-worker'");
+        $app->queue()->dispatch('service.suspend', ['service_id'=>1,'expected_customer_id'=>1]);
+        test_assert_throws(static fn() => $app->queue()->recoverInterrupted($id, $attempt, true, 'none',
+            $proof, $pin), RuntimeException::class, 'changed');
+        test_assert_same(['running','queued'], $pdo->query('SELECT status FROM jobs ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+    });
+};
+
+$tests['An unsuccessful reconciliation audit cannot leave a partial hold'] = static function (): void {
+    interrupted_job_fixture(static function ($app, $pdo): void {
+        $job = interrupted_claim($app);
+        $id = (int) $job['id'];
+        $review = App\Services\InterruptedLifecycleReview::read($app, $id);
+        $pdo->exec('DROP TABLE audit_logs');
+        test_assert_throws(static fn() => $app->queue()->recoverInterrupted($id, (int) $job['attempt_id'], true,
+            'unknown', hash('sha256','record'), $review['review_sha256']), PDOException::class);
+        test_assert_same('running', $pdo->query('SELECT status FROM job_attempts')->fetchColumn());
+        test_assert_same('running', $pdo->query('SELECT status FROM jobs')->fetchColumn());
+    });
+};
+
 return $tests;

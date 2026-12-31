@@ -66,6 +66,47 @@ function adminJobInspectionFixture(): Tests\Support\SiteConnectionFixture
 }
 
 return [
+    'Only current administrators can inspect the stopped lifecycle attempt and held decision' => static function (): void {
+        $fixture = adminJobInspectionFixture();
+        try {
+            $pdo = $fixture->pdo;
+            $pdo->exec("ALTER TABLE job_attempts ADD COLUMN payload_json TEXT;
+                UPDATE jobs SET payload_json='{}' WHERE id=58;
+                UPDATE jobs SET type='service.provision' WHERE id=57;
+                INSERT INTO job_attempts (id,job_id,attempt_number,status,worker_name,started_at)
+                VALUES (42,57,1,'held','worker-02','2026-12-07 10:00:00');");
+            $payload = json_encode(['service_id'=>10,'expected_customer_id'=>1,'detail'=>'PRIVATE_INPUT'], JSON_THROW_ON_ERROR);
+            $pdo->prepare('UPDATE jobs SET payload_json=? WHERE id=57')->execute([$payload]);
+            $pdo->prepare('UPDATE job_attempts SET payload_json=? WHERE id=42')->execute([$payload]);
+            [$status, $headers, $html] = $fixture->dispatch('GET','/admin/jobs/57');
+            test_assert_same(200,$status);
+            test_assert_true(str_contains($headers['Cache-Control'],'private, no-store'));
+            foreach (['Service #10','Attempt #42','Held for reconciliation','worker-02'] as $text) {
+                test_assert_true(str_contains($html, $text), $text);
+            }
+            test_assert_same(false, str_contains($html, 'PRIVATE_INPUT'));
+            $pdo->exec('DELETE FROM user_roles WHERE user_id=4 AND role_id=2');
+            [$code, , $denied] = $fixture->dispatch('GET','/admin/jobs/57');
+            test_assert_true($code !== 200);
+            test_assert_same(false, str_contains($denied, 'Held for reconciliation'));
+            test_assert_same('held', $pdo->query('SELECT status FROM job_attempts WHERE id=42')->fetchColumn());
+        } finally { $fixture->close(); }
+    },
+    'Job recovery shows a held attempt and withholds private evidence and unverified options' => static function (): void {
+        $job = ['id'=>17, 'type'=>'service.provision', 'status'=>'running', 'attempts'=>1, 'max_attempts'=>5,
+            'reserved_by'=>'fixture-worker', 'updated_at'=>'2026-12-01', 'saved_references'=>[], 'attempts_log'=>[],
+            'provisioning_steps'=>[], 'lifecycle_review'=>['service_id'=>13,'service_status'=>'provisioning',
+                'attempt_id'=>42,'remaining'=>4,'held'=>true,'current'=>true,'review_sha256'=>'PRIVATE_PIN']];
+        ob_start(); require dirname(__DIR__, 2) . '/views/admin/job-detail.php'; $html = ob_get_clean();
+        foreach (['Service #13','Attempt #42','Held for reconciliation','4 retries remaining'] as $text) {
+            test_assert_true(str_contains($html, $text));
+        }
+        test_assert_same(false, str_contains($html, 'PRIVATE_PIN'));
+        $job['lifecycle_review'] = false;
+        ob_start(); require dirname(__DIR__, 2) . '/views/admin/job-detail.php'; $html = ob_get_clean();
+        test_assert_true(str_contains($html, 'Unable to confirm'));
+        test_assert_same(false, str_contains($html, 'recover-lifecycle-job.php'));
+    },
     'admin job detail renders provisioning step timeline when available' => static function (): void {
         $_SESSION = [];
 

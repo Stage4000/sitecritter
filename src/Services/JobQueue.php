@@ -159,45 +159,54 @@ class JobQueue
         return $this->finishAttempt($jobId, $attemptId, $description, $retryable, $errorMessage instanceof RestoreExecutionDeferred);
     }
 
-    /** Recover only after an operator has stopped all workers; no lease or timeout replay.
-     * Returns queued, or failed for exhausted/superseded intent. Attempts are never refunded.
-     */
-    public function recoverInterrupted(int $jobId, int $attemptId, bool $workersStopped): string
-    {
-        if (!$workersStopped) { throw new RuntimeException('Recovery requires an explicit assertion that all workers are stopped.'); }
-        if ($jobId < 1 || $attemptId < 1) { throw new RuntimeException('Recovery requires positive job and attempt identifiers.'); }
+    /** Unknown effects stay reserved for reconciliation. No attempt budget is refunded. */
+    public function recoverInterrupted(
+        int $jobId, int $attemptId, bool $workersStopped, string $effect, string $evidenceSha256, string $reviewSha256
+    ): string {
+        if (!$workersStopped || !in_array($effect, ['none', 'reconciled', 'unknown'], true)
+            || preg_match('/\A[a-f0-9]{64}\z/D', $evidenceSha256) !== 1
+            || preg_match('/\A[a-f0-9]{64}\z/D', $reviewSha256) !== 1) {
+            throw new RuntimeException('Recovery requires stopped workers, a reviewed effect and evidence.');
+        }
         $pdo = $this->app->db()->pdo();
         if ($pdo->inTransaction()) { throw new RuntimeException('Recovery requires an owned transaction.'); }
-        $read = $pdo->prepare('SELECT * FROM jobs WHERE id = :id');
-        $read->execute(['id' => $jobId]);
-        $snapshot = $read->fetch(PDO::FETCH_ASSOC);
-        if (!$snapshot || !in_array($snapshot['type'], ['service.provision', 'service.suspend', 'service.reactivate'], true)) {
-            throw new RuntimeException('Only an interrupted lifecycle job can be recovered.');
+        $preview = InterruptedLifecycleReview::read($this->app, $jobId, $attemptId);
+        if (!hash_equals($preview['review_sha256'], $reviewSha256)) {
+            throw new RuntimeException('The recovery review changed.');
         }
-        $payload = json_decode((string) $snapshot['payload_json'], true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($payload) || !isset($payload['expected_customer_id'])
-            || (!is_int($payload['service_id'] ?? null) && !(is_string($payload['service_id'] ?? null) && ctype_digit($payload['service_id'])))
-            || filter_var($payload['service_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
-            throw new RuntimeException('Legacy or unbound lifecycle jobs require operator reconciliation; recovery is blocked.');
-        }
-        return ServiceLifecycleTransaction::run($pdo, (int) $payload['service_id'], function(array $service) use($pdo, $jobId, $attemptId, $snapshot, $payload): string {
+        return ServiceLifecycleTransaction::run($pdo, $preview['service_id'], function (array $service) use (
+            $pdo, $jobId, $attemptId, $effect, $evidenceSha256, $reviewSha256
+        ): string {
             $job = $this->lockJob($pdo, $jobId);
-            if (!$job || $job['type'] !== $snapshot['type'] || $job['payload_json'] !== $snapshot['payload_json']) {
-                throw new RuntimeException('Lifecycle job changed before recovery.');
+            if (!$job) {
+                throw new RuntimeException('The specified attempt is no longer current.');
             }
-            LifecycleJobBinding::assertMatches(['payload' => $payload], $service);
-            if (!$this->lockRunningAttempt($pdo, $job, $attemptId)) {
-                throw new RuntimeException('The specified job attempt is no longer the current running attempt.');
+            $review = InterruptedLifecycleReview::read($this->app, $jobId, $attemptId, true);
+            if ($review['service_id'] !== (int) $service['id'] || !hash_equals($review['review_sha256'], $reviewSha256)) {
+                throw new RuntimeException('The recovery review changed.');
+            }
+            $audit = ['attempt_id' => $attemptId, 'service_id' => $review['service_id'], 'workers_stopped_asserted' => true,
+                'worker_sha256' => $review['worker_sha256'], 'effect' => $effect, 'evidence_sha256' => $evidenceSha256,
+                'review_sha256' => $reviewSha256, 'operation' => $review['operation'], 'current' => $review['current']];
+            if ($effect === 'unknown') {
+                // Keep the reservation so normal claims and rollback preflights remain blocked.
+                // Fence late worker results and effects by removing the running attempt.
+                if (!$review['held']) {
+                    $hold = $pdo->prepare("UPDATE job_attempts SET status='held'
+                        WHERE id=? AND job_id=? AND status='running' AND attempt_number=?");
+                    $hold->execute([$attemptId, $jobId, $review['attempt_number']]);
+                    if ($hold->rowCount() !== 1) { throw new RuntimeException('Lost interrupted attempt.'); }
+                }
+                $this->app->audit()->log(null, 'job.interrupted_held', 'job', $jobId, $audit + ['status' => 'held']);
+                return 'held';
             }
             $status = 'queued';
-            $reason = 'Interrupted attempt recovered after operator assertion that all workers are stopped.';
-            if ((int) $job['attempts'] >= (int) $job['max_attempts']) {
+            $reason = 'Interrupted attempt recovered after operator review.';
+            if ($review['remaining'] === 0) {
                 $status = 'failed';
                 $reason = 'Interrupted lifecycle job exhausted its attempt budget; no replay scheduled.';
             }
-            try {
-                $this->app->hostingRuntime()->assertCurrentIntent($service, substr((string) $job['type'], 8), $jobId, true, new \App\Hosting\ClaimedJobAttempt($jobId, $attemptId));
-            } catch (HostingIntentChanged) {
+            if (!$review['current']) {
                 $status = 'failed';
                 $reason = 'Interrupted lifecycle job was superseded or conflicts with current intent; no replay scheduled.';
             }
@@ -205,9 +214,9 @@ class JobQueue
             $update->execute(['status' => $status, 'reason' => $reason, 'id' => $jobId, 'running' => 'running', 'attempts' => $job['attempts']]);
             if ($update->rowCount() !== 1) { throw new RuntimeException('Lifecycle recovery lost its job compare-and-swap.'); }
             $attempt = $pdo->prepare('UPDATE job_attempts SET status = :status, finished_at = NOW(), error_message = :reason WHERE id = :id AND job_id = :job_id AND status = :running AND attempt_number = :number');
-            $attempt->execute(['status' => 'interrupted', 'reason' => $reason, 'id' => $attemptId, 'job_id' => $jobId, 'running' => 'running', 'number' => $job['attempts']]);
+            $attempt->execute(['status' => 'interrupted', 'reason' => $reason, 'id' => $attemptId, 'job_id' => $jobId, 'running' => $review['held'] ? 'held' : 'running', 'number' => $job['attempts']]);
             if ($attempt->rowCount() !== 1) { throw new RuntimeException('Lifecycle recovery lost its attempt compare-and-swap.'); }
-            $this->app->audit()->log(null, 'job.interrupted_recovered', 'job', $jobId, ['attempt_id' => $attemptId, 'status' => $status, 'service_id' => $service['id'], 'workers_stopped_asserted' => true]);
+            $this->app->audit()->log(null, 'job.interrupted_recovered', 'job', $jobId, $audit + ['status' => $status]);
             return $status;
         });
     }

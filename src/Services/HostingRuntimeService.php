@@ -96,7 +96,21 @@ class HostingRuntimeService
      */
     public function assertCurrentIntent(array $service, string $operation, ?int $jobId, bool $currentRead = false, ?ClaimedJobAttempt $attempt = null): void
     {
-        $payload=$this->assertClaimedAttempt($service, $operation, $jobId, $attempt, $currentRead);
+        $this->checkIntent($service, $operation, $jobId, $currentRead, $attempt, false);
+    }
+
+    /** Read-only assessment. A held attempt cannot authorize a worker effect.
+     * @param array<mixed> $service
+     */
+    public function assertRecoveryIntent(array $service, string $operation, int $jobId, bool $currentRead, ClaimedJobAttempt $attempt): void
+    {
+        $this->checkIntent($service, $operation, $jobId, $currentRead, $attempt, true);
+    }
+
+    /** @param array<mixed> $service */
+    private function checkIntent(array $service, string $operation, ?int $jobId, bool $currentRead, ?ClaimedJobAttempt $attempt, bool $review): void
+    {
+        $payload=$this->assertClaimedAttempt($service, $operation, $jobId, $attempt, $currentRead, $review);
         // Keep the paid legacy path unchanged. Queued trials retain their marker
         // so revocation is still checked after trial enablement is turned off.
         if ($this->app->config('billing.signup_trials_enabled',false)===true
@@ -137,7 +151,7 @@ class HostingRuntimeService
     /** @param array<mixed> $service
      * @return array<mixed>|null
      */
-    private function assertClaimedAttempt(array $service, string $operation, ?int $jobId, ?ClaimedJobAttempt $attempt, bool $currentRead): ?array
+    private function assertClaimedAttempt(array $service, string $operation, ?int $jobId, ?ClaimedJobAttempt $attempt, bool $currentRead, bool $review): ?array
     {
         if ($jobId === null && $attempt === null) { return null; } // Explicit manual reconciliation.
         if ($attempt === null || $attempt->jobId !== $jobId) {
@@ -155,7 +169,7 @@ class HostingRuntimeService
         $query = $pdo->prepare('SELECT * FROM job_attempts WHERE job_id = :id ORDER BY id DESC LIMIT 1' . $lock);
         $query->execute(['id' => $jobId]);
         $running = $query->fetch(\PDO::FETCH_ASSOC);
-        if (!$running || (int) $running['id'] !== $attempt->attemptId || $running['status'] !== 'running'
+        if (!$running || (int) $running['id'] !== $attempt->attemptId || ($running['status'] !== 'running' && !($review && $running['status'] === 'held'))
             || (int) $running['attempt_number'] !== (int) $job['attempts']
             || $running['payload_json'] !== $job['payload_json']) {
             throw new HostingIntentChanged('Hosting runtime claimed attempt is missing, mismatched or superseded.');

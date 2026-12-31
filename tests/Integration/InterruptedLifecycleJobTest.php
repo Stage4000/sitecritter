@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/InterruptedRecoveryFixture.php';
 require dirname(__DIR__) . '/bootstrap.php';
 
 $dsn = getenv('MIGRATION_TEST_DSN');
@@ -17,7 +19,7 @@ if (($argv[1] ?? '') === '--worker') {
     $app = interrupted_app($input['dsn'], $user, $password);
     $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout=1');
     try {
-        $app->queue()->recoverInterrupted((int) $input['job'], (int) $input['attempt'], true);
+        recover_fixture_attempt($app, (int) $input['job'], (int) $input['attempt'], true);
         echo "RECOVERED\n";
     } catch (PDOException $error) {
         if (($error->errorInfo[1] ?? null) !== 1205) { throw $error; }
@@ -58,7 +60,40 @@ try {
     test_assert_same('LOCKED', interrupted_competitor($fixtureDsn, $id, (int) $job['attempt_id']));
     $pdo->rollBack();
     test_assert_same('running', $pdo->query('SELECT status FROM jobs')->fetchColumn());
-    test_assert_same('queued', $app->queue()->recoverInterrupted($id, (int) $job['attempt_id'], true));
+    $runCli = static function (array $args, int $exit) use ($fixtureDsn, $user, $password): string {
+        $command = [PHP_BINARY, dirname(__DIR__, 2) . '/bin/recover-lifecycle-job.php', ...$args];
+        $p = proc_open($command, [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes, null,
+            ['DB_DSN'=>$fixtureDsn, 'DB_USER'=>$user, 'DB_PASS'=>$password]);
+        test_assert_true(is_resource($p));
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        test_assert_same($exit, proc_close($p), $stderr);
+        foreach ([$user, $password, 'synthetic-stopped-worker', 'expected_customer_id', 'payload_json'] as $private) {
+            if (strlen($private) > 8) { test_assert_same(false, str_contains($stdout . $stderr, $private)); }
+        }
+        return $stdout;
+    };
+    $ids = ["--job=$id", '--attempt=' . $job['attempt_id']];
+    $review = json_decode($runCli(['--review', ...$ids], 0), true, 512, JSON_THROW_ON_ERROR);
+    test_assert_same(false, $review['held']);
+    $runCli(['--workers-stopped', ...$ids], 2);
+    $runCli(['--review', '--review', ...$ids], 2);
+    $args = ['--workers-stopped', ...$ids, '--review-sha256=' . $review['review_sha256'],
+        '--evidence-sha256=' . hash('sha256', 'uncertain external result')];
+    $runCli([...$args, '--effect=unknown', '--effect=none'], 2);
+    test_assert_true(str_contains($runCli([...$args, '--effect=unknown'], 1), 'held'));
+    test_assert_same('held', $pdo->query('SELECT status FROM job_attempts')->fetchColumn());
+    test_assert_same(false, $app->queue()->complete($id, (int) $job['attempt_id']));
+    $runCli([...$args, '--effect=none'], 1);
+    $held = json_decode($runCli(['--review', ...$ids], 0), true, 512, JSON_THROW_ON_ERROR);
+    test_assert_same(true, $held['held']);
+    $result = $runCli(['--workers-stopped', ...$ids, '--review-sha256=' . $held['review_sha256'],
+        '--evidence-sha256=' . hash('sha256', 'verified fixture state'), '--effect=reconciled'], 0);
+    test_assert_true(str_contains($result, 'queued'));
+    echo "[PASS] Operator CLI refuses missing proof, holds uncertainty and requires fresh reconciliation\n";
+
     test_assert_same(false, $app->queue()->complete($id, (int) $job['attempt_id']));
     test_assert_same(false, $app->queue()->fail($id, 'stale synthetic failure', false, (int) $job['attempt_id']));
     $next = $app->queue()->claimNext('synthetic-replacement-worker'); test_assert_true(is_array($next));
@@ -70,7 +105,7 @@ try {
     $id = $app->queue()->dispatch('service.suspend', ['service_id' => 1, 'expected_customer_id' => 1]);
     $job = $app->queue()->claimNext('synthetic-stopped-worker'); test_assert_true(is_array($job));
     $new = $app->queue()->dispatch('service.reactivate', ['service_id' => 1, 'expected_customer_id' => 1]);
-    test_assert_same('failed', $app->queue()->recoverInterrupted($id, (int) $job['attempt_id'], true));
+    test_assert_same('failed', recover_fixture_attempt($app, $id, (int) $job['attempt_id'], true));
     test_assert_same('queued', $pdo->query('SELECT status FROM jobs WHERE id=' . $new)->fetchColumn());
     test_assert_same(1, (int) $pdo->query('SELECT attempts FROM jobs WHERE id=' . $id)->fetchColumn());
     echo "[PASS] Superseded stopped intent closes without replay or budget reset\n";
@@ -171,7 +206,7 @@ try {
     $followingClaim = $oldQueue->claimNext('synthetic-rollback-worker', ['domain.verify_delegation']);
     test_assert_same($following, (int) $followingClaim['id']);
     test_assert_same(1, $followingClaim['attempts']);
-    echo "[PASS] An incompatible worker preserves both jobs; a matching worker claims publication first\nPassed: 4; Failed: 0\n";
+    echo "[PASS] An incompatible worker preserves both jobs; a matching worker claims publication first\nPassed: 5; Failed: 0\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }
