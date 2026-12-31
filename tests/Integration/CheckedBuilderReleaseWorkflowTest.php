@@ -8,6 +8,7 @@ use App\Services\BackupRecoveryScope;
 use App\Services\BackupSnapshotIntegrity;
 use App\Services\BuilderRedirectPublication;
 use App\Services\CheckedBuilderReleaseBackup;
+use App\Services\WebsiteDirectory;
 
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderPricingExample.php';
@@ -147,8 +148,19 @@ try {
 
     $publication->save(1, 10, 1, $revision(), '/contact/ -> /', [$page]);
     $savePricing('$79');
+    $directory = static fn (array $options = []): array => WebsiteDirectory::find($pdo, 1,
+        new Request('GET', '/websites', ['view' => 'pages', 'version' => 'changed', 'site' => '10'] + $options, [], '', []), 1
+    )['page_library'];
+    $edited = $directory()['pages'];
+    test_assert_same([$home], array_column($edited, 'id'));
+    $compare = ['compare' => (string) $home, 'saved' => (string) $edited[0]['revision'], 'published' => (string) $edited[0]['published']];
+    $priceChanges = [['path' => 'plans.0.price', 'label' => 'Package 1 · Price', 'published' => '$49', 'saved' => '$79']];
+    $report = $directory($compare)['comparison'];
+    test_assert_same([2], array_column($report['changes'], 'saved'));
+    test_assert_same($priceChanges, $report['changes'][0]['fields']);
     test_assert_same($originalArtifact, $publication->selected(1,10));
     $second = $publish();
+    test_assert_same(null, $directory($compare)['comparison']);
     test_assert_true(str_contains($publication->selected(1,10)['files']['index.html'], '$79'));
     $selectedArtifact = $publication->selected(1, 10);
     $beforeRepair = $pdo->query('SELECT * FROM website_redirect_drafts WHERE website_id = 20')->fetch();
@@ -242,6 +254,8 @@ try {
     test_assert_same($originalArtifact, $publication->selected(1, 10));
     test_assert_same($detached, $receipts());
     test_assert_same($beforeDelivery, $delivery());
+    test_assert_same($priceChanges, $directory($compare)['comparison']['changes'][0]['fields']);
+    echo "[PASS] Changed page comparison follows publication and rollback without altering the draft or selected bytes.\n";
     test_assert_same('Original receipt accepted.', $app->forms()->submit(20, $page, $visitor('New receipt after owner rollback.')));
     test_assert_same($detached[0], $receipts()[0]);
     test_assert_true(str_contains($publication->selected(1,10)['files']['index.html'], '$49'));

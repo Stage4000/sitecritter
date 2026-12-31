@@ -1,6 +1,6 @@
 <?php
 if (($template ?? null) === 'customer/websites' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$directory, $websiteGuide] = $scope('directory', 'websiteGuide');
+    [$directory, $websiteGuide, $showDomainDates] = $scope('directory', 'websiteGuide', 'showDomainDates');
 }
 if (isset($directory['page_library'])) {
     require __DIR__ . '/partials/website-saved-pages.php';
@@ -28,7 +28,7 @@ $emptyAccount = $websiteUnavailable && $source === null && $sites === [] && $sho
 $hasPreview = false;
 ?>
 <div class="container site-workspace site-directory py-3">
-    <link rel="stylesheet" href="/assets/website-directory.css?v=review-photos-1">
+    <link rel="stylesheet" href="/assets/website-directory.css?v=wording-1">
     <a class="directory-back" href="<?= e($directory['back_url']) ?>">
         <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10H3m6 6-6-6 6-6"/></svg>
         <?= e($directory['back_label']) ?>
@@ -50,6 +50,12 @@ $hasPreview = false;
                     <a class="btn btn-outline-secondary" href="/websites?view=pages">
                         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="3" width="14" height="15" rx="2"/><path d="M3 6v13a2 2 0 0 0 2 2h12M10 8h8m-8 4h5"/></svg>
                         Saved pages
+                    </a>
+                <?php endif; ?>
+                <?php if (!empty($showDomainDates) && !$emptyAccount): ?>
+                    <a class="btn btn-outline-secondary" href="/websites?view=domains">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+                        Domain dates
                     </a>
                 <?php endif; ?>
                 <?php if ($websiteUnavailable): ?>
@@ -252,6 +258,6 @@ $hasPreview = false;
         <?php $previewHomepage = true; require __DIR__ . '/partials/saved-page-dialog.php'; ?>
     <?php endif; ?>
     <?php if (!$emptyAccount && ($source === null || $hasPreview)): ?>
-        <script type="module" src="/assets/website-directory.js?v=review-photos-1"></script>
+        <script type="module" src="/assets/website-directory.js?v=review-room-1"></script>
     <?php endif; ?>
 </div>

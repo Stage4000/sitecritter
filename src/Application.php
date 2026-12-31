@@ -513,6 +513,7 @@ class Application
             \App\Controllers\BuilderStarterPagesController::class => new \App\Controllers\BuilderStarterPagesController($this),
             \App\Controllers\BuilderHomepageController::class => new \App\Controllers\BuilderHomepageController($this),
             \App\Controllers\BuilderHomepageGuideController::class => new \App\Controllers\BuilderHomepageGuideController($this),
+            \App\Controllers\BuilderListingsController::class => new \App\Controllers\BuilderListingsController($this),
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
             \App\Controllers\BlogTopicsController::class => new \App\Controllers\BlogTopicsController($this),
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),

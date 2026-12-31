@@ -52,10 +52,21 @@ async function responsiveFit(page,originalWidth) {
     }
     await page.setViewportSize({width:originalWidth,height:1000});
 }
+async function privateAddress(page) {
+    const region = page.getByRole('region', {name: 'Visitor address', exact: true});
+    assert.equal(await region.getByRole('link').count(), 0, 'Private reviews do not send visitors to an unavailable catalog');
+    const address = (await region.locator('.store-catalog-publication-url').textContent()).trim();
+    assert.match(address, /^https:\/\/panel\.example\.invalid\/store\/[a-f0-9]{32}$/);
+    return address;
+}
+
 async function confirmPublish(page) {
+    const address = (await page.locator('.store-catalog-publication-url').textContent()).trim();
     await page.getByRole('checkbox',{name:/I have reviewed these details, photos/}).check();
     await activate(page,page.getByRole('button',{name:'Publish public catalog',exact:true}));
     await page.getByRole('heading',{name:'Current public copy',exact:true}).waitFor();
+    const live = page.getByRole('region', {name: 'Current public copy', exact: true});
+    assert.equal(await live.getByRole('link', {name: address, exact: true}).getAttribute('href'), address);
 }
 async function imageLoaded(page) {
     const image=page.getByRole('img',{name:'Authored <bowl> photo',exact:true});await image.scrollIntoViewIfNeeded();
@@ -119,7 +130,8 @@ for(const [width,javascript,theme]of[[390,false,'light'],[1440,true,'dark']])tes
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
     await page.getByRole('heading',{name:'Visitor address',exact:true}).waitFor();
     const state=responses.findLast(r=>r.publications.length>0),key=state.publications[0].public_key,publicUrl=origin+'/store/'+key;
-    assert.equal(await page.getByRole('link',{name:publicUrl,exact:true}).getAttribute('href'),publicUrl);
+    assert.equal(await privateAddress(page), publicUrl);
+    assert.equal((await fixture({path: new URL(publicUrl).pathname, actor: null})).status, 404);
     await page.getByText('0.00 USD',{exact:true}).waitFor();await page.getByText('99999999.99 USD',{exact:true}).waitFor();
     assert.equal(await page.locator('.catalog-review-options>li').count(),31);
     assert.equal(await page.locator('img[alt=""]').count(),1);
@@ -430,8 +442,13 @@ test('stale photo source and committed unknown outcome retain selection and requ
 test('held sites permit private review and de-enrolled owners can withdraw without inaccessible Store navigation',{timeout:60000},async t=>{
     const{page,fixture,responses}=await environment(t,390,false,'light');await page.goto(origin+path);
     await page.locator('input[name="checked[]"][value="100"]').check();await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));await confirmPublish(page);
+    const url = origin + '/store/' + responses.at(-1).publications[0].public_key;
     await fixture({held:true});await page.goto(origin+path);await page.getByText(/Public reading is paused/).waitFor();
+    assert.equal(await page.getByRole('link', {name:url,exact:true}).count(), 0);
+    assert.equal(await page.getByRole('link', {name:/Get catalog and product links/}).count(), 0);
+    assert.equal((await fixture({path:new URL(url).pathname,actor:null})).status, 404);
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));assert.equal(await page.getByRole('button',{name:'Publish public catalog',exact:true}).isDisabled(),true);
+    assert.equal(await privateAddress(page), url);
     assert.equal(await page.getByRole('link',{name:/^Edit draft:/}).count(),0);
     await fixture({enrolled:false});await page.goto(origin+path);assert.equal(await page.getByRole('navigation',{name:'Store navigation',exact:true}).count(),0);
     assert.equal(await page.locator('input[name="checked[]"]').count(),0);
@@ -474,6 +491,96 @@ for(const [width,javascript,theme]of[[320,false,'light'],[1440,true,'dark']])tes
     assert.equal(posts.length,priorPosts);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for (const [width, javascript, theme] of [[320, false, 'light'], [1440, true, 'dark']]) {
+    test('Builder hands off only approved product and shopping list links at ' + width, {timeout: 45000}, async t => {
+        const {page, context, fixture, responses, posts} = await environment(t, width, javascript, theme);
+        if (javascript) await context.addInitScript(() => {
+            // Keep the system clipboard untouched, including the permission-denied path.
+            // Chromium may run the init script again in the same popup document.
+            Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {writeText: async value => {
+                if (window.refuseCopy) throw new Error('Unavailable');
+                window.copied = value;
+            }}});
+        });
+        await page.goto(origin + path);
+        for (const id of [100, 101, 102]) await page.locator('input[name="checked[]"][value="' + id + '"]').check();
+        await activate(page, page.getByRole('button', {name: 'Review public copy', exact: true}));
+        const url = await privateAddress(page);
+        await confirmPublish(page);
+        const saved = await fixture({privateName: 'Private new title', privatePrice: '42.01'});
+        const owner = page.waitForEvent('popup');
+        await activate(page, page.getByRole('link', {name: 'Get catalog and product links (new tab)'}));
+        const links = await owner;
+        await links.waitForURL(origin + path + '?for=builder-link', {waitUntil: 'load'});
+        assert.equal(await links.evaluate(() => window.opener), null);
+        const products = links.getByRole('region', {name: 'Published product links'});
+        assert.equal(await products.getByRole('listitem').count(), 3);
+        assert.doesNotMatch(await links.content(), /Private new title|42\.01 USD|PRIVATE_SKU|PRIVATE_LIBRARY/);
+        const bowl = products.locator('details').filter({hasText: 'Handmade <bowl>'});
+        assert.match(await bowl.innerText(), /12\.34 USD/);
+        assert.equal(await bowl.locator('bowl').count(), 0);
+        if (javascript) {
+            const search = links.getByRole('searchbox', {name: 'Find a published product'});
+            await search.fill('nothing like this');
+            await products.getByText(/No published products match/).waitFor();
+            await products.getByRole('button', {name: 'Clear search'}).press('Enter');
+            assert.ok(await search.evaluate(el => document.activeElement === el));
+            await search.fill('#100 bowl');
+            assert.equal(await products.getByRole('listitem').count(), 1);
+        } else {
+            assert.equal(await products.getByRole('searchbox').count(), 0);
+            assert.equal(await links.getByRole('button', {name: /^Copy/}).count(), 0);
+        }
+        await bowl.locator('summary').press('Enter');
+        const product = bowl.getByRole('textbox', {name: 'Product address for Handmade <bowl> #100'});
+        assert.equal(await product.inputValue(), url + '/products/100');
+        assert.equal(await product.getAttribute('readonly'), '');
+        assert.equal(await links.getByLabel('Shopping list address', {exact: true}).inputValue(), url + '/list');
+        await responsiveFit(links, width);
+        // Let the popup paint its restored viewport first. WebKit can otherwise
+        // keep the desktop sidebar when text and the next resize land together.
+        // The no-script popup starts at phone width. Firefox also suspends
+        // animation callbacks there, so exercise that path without a script.
+        if (javascript) {
+            await links.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        }
+        await links.evaluate(() => document.documentElement.style.fontSize = '200%');
+        await responsiveFit(links, width);
+        await links.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+        if (javascript) {
+            const copy = bowl.getByRole('button', {name: 'Copy address for Handmade <bowl> #100'});
+            await copy.press('Enter');
+            await bowl.getByRole('status').filter({hasText: 'Address copied'}).waitFor();
+            assert.equal(await links.evaluate(() => window.copied), url + '/products/100');
+            await links.evaluate(() => window.refuseCopy = true);
+            await copy.press('Enter');
+            await bowl.getByRole('status').filter({hasText: 'Address selected'}).waitFor();
+            assert.ok(await product.evaluate(el => document.activeElement === el &&
+                el.selectionStart === 0 && el.selectionEnd === el.value.length));
+        }
+        for (const [target, suffix, title] of [
+            [bowl.getByRole('link', {name: /^Open product/}), '/products/100', 'Handmade <bowl>'],
+            [links.getByRole('link', {name: 'Open shopping list (new tab)'}), '/list', 'Shopping list'],
+        ]) {
+            const pending = links.waitForEvent('popup');
+            await activate(links, target);
+            const visitor = await pending;
+            await visitor.waitForURL(url + suffix, {waitUntil: 'load'});
+            await visitor.getByRole('heading', {name: title, exact: true}).waitFor();
+            assert.equal(await visitor.evaluate(() => window.opener), null);
+            assert.equal(await visitor.locator('form[method="post"],script,a[href^="/services/"]').count(), 0);
+            await visitor.close();
+        }
+        for (const key of ['drafts', 'publications', 'media', 'audit']) assert.deepEqual(responses.at(-1)[key], saved[key]);
+        assert.deepEqual(posts, ['review', 'publish']);
+        await fixture({held: true});
+        await links.reload();
+        assert.equal(await links.locator('[data-destination]').count(), 0);
+        assert.ok(!(await links.content()).includes(url));
+        assert.equal((await fixture({path:new URL(url).pathname + '/products/100', actor:null})).status, 404);
+    });
+}
 
 test('catalog selection explains which products would change without publishing again',{timeout:45000},async t=>{
     const width=320,theme='light';
@@ -524,7 +631,7 @@ test('replacement review shows exact changed prices without changing the publish
     for(const id of [100,102]) await page.locator('input[name="checked[]"][value="'+id+'"]').check();
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
     assert.equal(await page.getByRole('region',{name:'Price changes',exact:true}).count(),0);
-    const publicUrl=await page.getByRole('region',{name:'Visitor address',exact:true}).getByRole('link').getAttribute('href');
+    const publicUrl = await privateAddress(page);
     await confirmPublish(page);
     const baseline=responses.at(-1).publications;
     const published=JSON.parse(baseline[0].snapshot_json);
@@ -561,12 +668,13 @@ test('replacement review names shopper-visible option changes before search resu
     await page.goto(origin+path);
     for (const id of [100,102]) await page.locator('input[name="checked[]"][value="'+id+'"]').check();
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
-    const publicUrl=await page.getByRole('region',{name:'Visitor address',exact:true}).getByRole('link').getAttribute('href');
+    const publicUrl = await privateAddress(page);
     assert.equal(await page.getByRole('region',{name:'Changes to product options',exact:true}).count(),0);
     await confirmPublish(page);
     const before=responses.at(-1).publications;
     await fixture({privateOptionChanges:true});
     await activate(page,page.getByRole('button',{name:'Review public copy',exact:true}));
+    assert.equal(await page.getByRole('region',{name:'Visitor address',exact:true}).getByRole('link',{name:publicUrl,exact:true}).getAttribute('href'),publicUrl);
     const changes=page.getByRole('region',{name:'Changes to product options',exact:true});
     await changes.getByText('Renamed: Option <200> to Daylight <shade>',{exact:true}).waitFor({timeout:1500});
     assert.equal(await changes.getByText('Removed: Option <201>',{exact:true}).count(),1);
@@ -610,7 +718,7 @@ test('replacement review shows a retained product rename before visitor search c
     const area=page.getByRole('region',{name:'Product name changes',exact:true});
     await review();
     assert.equal(await area.count(),0);
-    const publicUrl=await page.getByRole('region',{name:'Visitor address',exact:true}).getByRole('link').getAttribute('href');
+    const publicUrl = await privateAddress(page);
     await confirmPublish(page);
     const before=responses.at(-1).publications;
     const oldName=JSON.parse(before[0].snapshot_json).products.find(item=>item.id===100).name;
@@ -648,6 +756,8 @@ test('replacement review shows a retained product rename before visitor search c
     assert.equal(posts.filter(v=>v==='publish').length,2);
     await fixture({invalidatePriorCatalog:true});
     await review();
+    assert.equal(await privateAddress(page), publicUrl);
+    assert.ok(await page.getByText(/We couldn’t verify the current copy/).isVisible());
     assert.match(await area.innerText(),/prior published copy could not be verified for product name comparison/);
     assert.equal(await area.getByRole('listitem').count(),0);
     assert.equal(posts.filter(v=>v==='publish').length,2);

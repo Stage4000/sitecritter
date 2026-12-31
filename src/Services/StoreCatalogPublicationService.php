@@ -29,7 +29,7 @@ final class StoreCatalogPublicationService
         $search = ForumWorkspaceRules::text($search, 120, 'Search product names with up to 120 characters.', false, false);
         if ($before !== null && $before < 1) { throw new StoreCatalogPublicationValidation('Choose a valid product page.'); }
         $publication = $this->publicationRow((int) $site['id'], $customer, $service);
-        $metadata = $publication === null ? null : $this->metadata($publication);
+        $metadata = $publication === null ? null : $this->ownerPublication($site, $publication);
         if (!$this->canPrepare($site)) {
             if ($publication === null) { throw new DomainException('Store catalog publication is unavailable for this website.', 404); }
             return $this->context($site, $service) + ['publication' => $metadata, 'candidates' => [], 'nextBefore' => null,
@@ -187,12 +187,6 @@ final class StoreCatalogPublicationService
         });
     }
 
-    /** Return an existing approved visitor address for the current owner. Never prepares a publication. */
-    public function approvedLinkForBuilder(int $customer, int $service, int $actor): ?string
-    {
-        return $this->approvedCatalogForBuilder($customer, $service, $actor)['url'] ?? null;
-    }
-
     /**
      * Use only the approved visitor copy. A private price, name or photo change
      * must never appear in the button picker before the next publication.
@@ -270,17 +264,39 @@ final class StoreCatalogPublicationService
             INNER JOIN plans plan ON plan.id=s.plan_id
             WHERE publication.public_key=:key AND publication.state=\'published\' AND ' . PaidAccessWebsite::ELIGIBLE,
             ['key' => $key])->fetch(PDO::FETCH_ASSOC);
-        if ($row === false || (int) $row['revision'] < 1 || $row['last_operation'] !== 'publish'
-            || (int) $row['last_expected_revision'] !== (int) $row['revision'] - 1
-            || !is_string($row['last_fingerprint']) || preg_match('/^[a-f0-9]{64}$/D', $row['last_fingerprint']) !== 1
-            || !is_string($row['published_at']) || preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $row['published_at']) !== 1
-            || $row['withdrawn_at'] !== null) { return null; }
-        $published = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $row['published_at'], new \DateTimeZone('UTC'));
-        if ($published === false || $published->format('Y-m-d H:i:s') !== $row['published_at']) { return null; }
+        if ($row === false || !self::hasPublishReceipt($row)) { return null; }
         $snapshot = StoreCatalogPublicationSnapshot::decode($row['snapshot_json'], $row['snapshot_sha256']);
         if ($snapshot === null) { return null; }
         try { return ['publication' => $this->metadata($row), 'snapshot' => $snapshot]; }
         catch (StoreCatalogPublicationConflict) { return null; }
+    }
+
+    /** @param array<mixed> $row */
+    private static function hasPublishReceipt(array $row): bool
+    {
+        if ((int) $row['revision'] < 1 || $row['last_operation'] !== 'publish'
+            || (int) $row['last_expected_revision'] !== (int) $row['revision'] - 1
+            || !is_string($row['last_fingerprint']) || preg_match('/^[a-f0-9]{64}$/D', $row['last_fingerprint']) !== 1
+            || !is_string($row['published_at']) || preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$/D', $row['published_at']) !== 1
+            || $row['withdrawn_at'] !== null) { return false; }
+        $published = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $row['published_at'], new \DateTimeZone('UTC'));
+        return $published !== false && $published->format('Y-m-d H:i:s') === $row['published_at'];
+    }
+
+    /**
+     * Match the visitor checks using the owner’s existing read. A saved key
+     * alone can also belong to a private review or a withdrawn publication.
+     * @param array<mixed> $site
+     * @param array<mixed> $row
+     * @return array{key:string,revision:int,state:'private'|'published'|'withdrawn',publishedAt:?string,productIds:list<int>,canVisit:bool}
+     */
+    private function ownerPublication(array $site, array $row): array
+    {
+        $metadata = $this->metadata($row);
+        return $metadata + ['canVisit' => $this->canPublish($site)
+            && $metadata['state'] === 'published'
+            && $metadata['productIds'] !== []
+            && self::hasPublishReceipt($row)];
     }
 
     /** @return array{bytes:string,mime:string}|null */
@@ -647,7 +663,7 @@ final class StoreCatalogPublicationService
      */
     private function reviewDto(array $site, int $service, ?array $row, array $source, array $ids, int $revision): array
     {
-        return $this->context($site, $service) + ['publication' => $row === null ? null : $this->metadata($row), 'ids' => $ids,
+        return $this->context($site, $service) + ['publication' => $row === null ? null : $this->ownerPublication($site, $row), 'ids' => $ids,
             'expectedRevision' => $revision, 'fingerprint' => $source['fingerprint'], 'snapshot' => $source['snapshot']];
     }
 

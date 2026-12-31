@@ -65,7 +65,8 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         }
         if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|forms-inbox-tools|forms-inbox-reader|media-picker|builder-starter-reset|statistics-filters)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         if (req.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-listing-editor.js',
-            '/assets/builder-listings.css', '/assets/builder-listings.js', '/assets/builder-site-examples.css'].includes(url.pathname)) {
+            '/assets/builder-listings.css', '/assets/builder-listings.js', '/assets/builder-site-examples.css',
+            '/assets/builder-import-check.js'].includes(url.pathname)) {
             return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }
@@ -93,6 +94,10 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         }
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
+        if (req.method() === 'GET' && ['/assets/store-destinations.css', '/assets/store-destinations.js'].includes(url.pathname)) {
+            return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
         if (url.pathname === '/assets/store-quote-options.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-quote-options.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url), 'utf8') });
         if (blocks && /^\/assets\/builder-[a-z0-9-]+\.(?:js|css)$/.test(url.pathname)) {

@@ -32,6 +32,15 @@ final class ReadingPlates
  [data-builder-block][data-layout="section-content-room-brief-working-notes"] .builder-block-copy:has(>.hero-image) .builder-reading-after{display:flex;flex-direction:column;justify-content:space-between;gap:1.25rem;grid-column:2;grid-row:2/4;border-inline-start:1px solid currentColor;padding-inline-start:1.5rem}
  [data-builder-block][data-layout="section-content-room-brief-working-notes"] .builder-block-copy:has(>.hero-image) .builder-reading-after>p{margin:0;padding-block-start:1rem;border-block-start:1px solid currentColor}
 }
+/* Keep a single workshop note beside the image. Longer spreads keep their interlude. */
+[data-builder-block][data-layout="section-content-workshop-picture-interlude"] .builder-block-copy:has(.hero-image):not(:has(.builder-reading-after)) h2{font-size:var(--sc-text-heading-size,clamp(1.85rem,4.5cqi,3.45rem));line-height:1.08;letter-spacing:-.038em;text-wrap:balance}
+[data-builder-block][data-layout="section-content-workshop-picture-interlude"] .builder-block-copy:has(.hero-image):not(:has(.builder-reading-after)) .hero-image img{max-height:none;border-radius:0 0 min(4rem,12cqi);object-fit:cover}
+@container reading-plates (min-width:48em) {
+ [data-builder-block][data-layout="section-content-workshop-picture-interlude"] .builder-block-copy:has(>.hero-image):not(:has(.builder-reading-after)){display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);column-gap:clamp(2rem,5cqi,4.5rem);align-items:center}
+ [data-builder-block][data-layout="section-content-workshop-picture-interlude"] .builder-block-copy:not(:has(.builder-reading-after))>.hero-image{grid-column:1;grid-row:1/3;margin:0}
+ [data-builder-block][data-layout="section-content-workshop-picture-interlude"] .builder-block-copy:has(>.hero-image):not(:has(.builder-reading-after))>h2{grid-area:1/2;align-self:end}
+ [data-builder-block][data-layout="section-content-workshop-picture-interlude"] .builder-block-copy:has(>.hero-image):not(:has(.builder-reading-after))>.content-copy{grid-area:2/2;align-self:start;line-height:1.7;max-width:45ch}
+}
 CSS;
     }
 }

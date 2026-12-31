@@ -47,6 +47,7 @@ try {
         public function auth():AuthService{return $this->identity;}
     };
     $router=$app->router();
+    $router->get('/websites', [App\Controllers\CustomerController::class, 'websites']);
     if ($app->formDelivery()->platformEnabled()) throw new RuntimeException('Test delivery must stay off.');
     $pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN submitted_name TEXT;
         ALTER TABLE website_form_submissions ADD COLUMN submitted_email TEXT;
@@ -55,11 +56,15 @@ try {
         ALTER TABLE website_form_submissions ADD COLUMN created_at TEXT;');
     $router->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);
     $router->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
+    $router->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
     $router->get('/services/{id}/forms/{submissionId}', [App\Controllers\SiteWorkspaceController::class, 'message']);
     $router->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
     $router->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
     $router->get('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
+    $router->get('/services/{id}/builder/sections/receipts/{operationKey}', [App\Controllers\BuilderSectionsController::class, 'receipt']);
     $router->post('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
+    $router->get('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
+    $router->get('/services/{id}/builder/sections/{sectionId}/preview', [App\Controllers\BuilderSectionsController::class, 'preview']);
     $router->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
     $router->get('/services/{id}/builder/sections/examples/{layout}', [App\Controllers\BuilderSectionsController::class, 'example']);
     $router->post('/services/{id}/builder', [App\Controllers\BuilderController::class, 'reviewLinks']);

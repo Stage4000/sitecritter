@@ -57,6 +57,11 @@ class ProvisioningService
             $this->provisionBrokerOwned($service, $target, $jobId, $attempt);
             return;
         }
+        $newWorkspace = ($service['billing_status'] ?? null) === 'paid'
+            && BuilderWorkspaceOrder::awaitingSetup($pdo, $serviceId);
+        if ($newWorkspace && ($attempt === null || $jobId === null || $expectedCustomerId === null)) {
+            throw new \App\Hosting\HostingIntentChanged('Builder setup requires the exact claimed customer job.');
+        }
         $configuredRoot = $this->app->config('paths.sites');
         if (!is_string($configuredRoot) || $configuredRoot === '' || $serviceId < 1 || $target->serviceId !== $serviceId) {
             throw new RuntimeException('Website directory creation requires configured root and matching service identity.');
@@ -116,34 +121,28 @@ class ProvisioningService
                 $publish
             );
 
+            // A paid Builder workspace is born in the final acceptance
+            // transaction. A failed runtime leaves no half-owned website to adopt.
             $this->runProvisioningStep(
                 $serviceId,
                 $jobId,
                 'website.ensure_baseline_content',
-                'Creating website metadata without enrolling the builder.',
-                'Website metadata is ready; existing content and builder ownership are preserved.',
-                function () use ($pdo, $serviceId, $service, $publicPath, &$websiteId, $publish): void {
-                    $publish(function() use($pdo, $serviceId, $service, $publicPath, &$websiteId): void {
-                        $websiteStatement = $pdo->prepare(
-                            'SELECT id FROM websites WHERE service_id = :service_id LIMIT 1'
-                        );
-                        $websiteStatement->execute(['service_id' => $serviceId]);
+                $newWorkspace ? 'Checking the new Builder destination.' : 'Creating website metadata without enrolling the builder.',
+                $newWorkspace ? 'The new destination is empty.' : 'Website metadata is ready; existing content and builder ownership are preserved.',
+                function () use ($pdo, $serviceId, $service, $publicPath, &$websiteId, $publish, $newWorkspace): void {
+                    if ($newWorkspace) {
+                        (new BuilderEnrollmentService($this->app))->assertNewDestination($serviceId, $publicPath);
+                        $publish(static function () use ($pdo, $serviceId): void {
+                            BuilderWorkspaceOrder::assertUnused($pdo, $serviceId);
+                        });
+                        return;
+                    }
+                    $publish(function () use ($pdo, $serviceId, $service, $publicPath, &$websiteId): void {
+                        $websiteStatement = $pdo->prepare('SELECT id FROM websites WHERE service_id = ? LIMIT 1');
+                        $websiteStatement->execute([$serviceId]);
                         $websiteId = (int) $websiteStatement->fetchColumn();
-
                         if ($websiteId === 0) {
-                            $createWebsite = $pdo->prepare(
-                                'INSERT INTO websites (service_id, name, site_path, publish_status, theme_json, published_at, created_at, updated_at)
-                                 VALUES (:service_id, :name, :site_path, :publish_status, :theme_json, NULL, NOW(), NOW())'
-                            );
-                            $createWebsite->execute([
-                                'service_id' => $serviceId,
-                                'name' => $service['customer_name'] . ' Website',
-                                'site_path' => $publicPath,
-                                'publish_status' => 'draft',
-                                'theme_json' => json_encode(['accent' => '#0d6efd'], JSON_THROW_ON_ERROR),
-                            ]);
-
-                            $websiteId = (int) $pdo->lastInsertId();
+                            $websiteId = $this->createWebsite($pdo, $service, $publicPath);
                         }
                     });
                 },
@@ -186,22 +185,33 @@ class ProvisioningService
                 'lifecycle.mark_active',
                 'Marking service as active.',
                 'Service status set to active.',
-                function () use ($serviceId, $service, $jobId, $attempt): void {
-                    $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId): void {
-                        $this->app->serviceLifecycle()->markActive($serviceId);
-                    }, $attempt);
+                function () use ($newWorkspace, $serviceId, $publicPath): void {
+                    if ($newWorkspace) {
+                        // Recheck after the external runtime call, outside the SQL lock.
+                        (new BuilderEnrollmentService($this->app))->assertNewDestination($serviceId, $publicPath);
+                    }
                 },
                 $guard,
-                $publish
+                $publish,
+                function () use ($pdo, $service, $serviceId, $jobId, $publicPath, $websiteId, $newWorkspace): void {
+                    if (($service['billing_status'] ?? null) === 'paid'
+                        && $newWorkspace !== BuilderWorkspaceOrder::awaitingSetup($pdo, $serviceId)) {
+                        throw new RuntimeException('Builder setup changed during provisioning.');
+                    }
+                    $this->app->serviceLifecycle()->markActive($serviceId);
+                    if ($newWorkspace) {
+                        BuilderWorkspaceOrder::assertUnused($pdo, $serviceId);
+                        $websiteId = $this->createWebsite($pdo, $service, $publicPath, true);
+                        (new RawHostingAvailabilityBilling())->startBuilder($pdo, $serviceId, (int) $service['customer_id'], $websiteId);
+                        $this->app->audit()->log(null, 'builder.website_enrolled', 'website', $websiteId, [
+                            'service_id' => $serviceId, 'builder_enrolled' => 1, 'job_id' => $jobId,
+                        ]);
+                    }
+                    $this->app->audit()->log(null, 'provisioning.completed', 'service', $serviceId, [
+                        'website_id' => $websiteId, 'path' => $publicPath, 'job_id' => $jobId,
+                    ]);
+                }
             );
-
-            $publish(function() use($serviceId, $websiteId, $publicPath, $jobId): void {
-                $this->app->audit()->log(null, 'provisioning.completed', 'service', $serviceId, [
-                    'website_id' => $websiteId,
-                    'path' => $publicPath,
-                    'job_id' => $jobId,
-                ]);
-            });
         } catch (\Throwable $throwable) {
             // A late failure belongs to this attempt, never to a newer request.
             $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId, $jobId): void {
@@ -213,6 +223,23 @@ class ProvisioningService
 
             throw $throwable;
         }
+    }
+
+    /** @param array<mixed> $service */
+    private function createWebsite(PDO $pdo, array $service, string $publicPath, bool $enroll = false): int
+    {
+        $insert = $pdo->prepare(
+            'INSERT INTO websites (service_id, name, site_path, publish_status, theme_json, published_at, created_at, updated_at'
+            . ($enroll ? ', builder_enrolled' : '') . ')
+             VALUES (:service_id, :name, :site_path, :publish_status, :theme_json, NULL, NOW(), NOW()'
+            . ($enroll ? ', 1' : '') . ')'
+        );
+        $insert->execute([
+            'service_id' => $service['id'], 'name' => (string) $service['customer_name'] . ' Website',
+            'site_path' => $publicPath, 'publish_status' => 'draft',
+            'theme_json' => json_encode(['accent' => '#0d6efd'], JSON_THROW_ON_ERROR),
+        ]);
+        return (int) $pdo->lastInsertId();
     }
 
     /** Broker owns every tenant directory; SQL callbacks contain no runtime/host I/O.
@@ -341,6 +368,7 @@ class ProvisioningService
      * @param callable(): void $step
      * @param (callable(): void)|null $guard
      * @param (callable(callable(): void): void)|null $publish
+     * @param (callable(): void)|null $finish Database-only changes committed with the step receipt.
      */
     private function runProvisioningStep(
         int $serviceId,
@@ -350,7 +378,8 @@ class ProvisioningService
         string $successMessage,
         callable $step,
         ?callable $guard = null,
-        ?callable $publish = null
+        ?callable $publish = null,
+        ?callable $finish = null
     ): void {
         if ($guard !== null) { $guard(); }
         $stepId = 0;
@@ -363,7 +392,8 @@ class ProvisioningService
             if ($guard !== null) { $guard(); }
             $step();
             if ($guard !== null) { $guard(); }
-            $complete = function() use($stepId, $successMessage): void {
+            $complete = function() use($stepId, $successMessage, $finish): void {
+                if ($finish !== null) { $finish(); }
                 $this->app->provisioningSteps()->complete($stepId, $successMessage);
             };
             if ($publish !== null) { $publish($complete); } else { $complete(); }

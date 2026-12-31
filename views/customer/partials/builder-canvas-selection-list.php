@@ -186,6 +186,29 @@ if ($canReuse) {
                 <p role="status" data-selection-message></p>
                 <button type="button" class="studio-button" data-selection-retry hidden>Try again</button>
             </div>
+            <div class="selection-placement">
+                <div role="group" aria-label="Insertion point" data-selection-stepper>
+                    <button type="button" class="studio-button" data-selection-earlier
+                            aria-label="Move insertion point up" title="Move insertion point up">
+                        <svg width="18" height="18" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 3h12M5 12l5-5 5 5m-5-5v10"/>
+                        </svg>
+                    </button>
+                    <span role="status" aria-atomic="true" data-selection-location></span>
+                    <button type="button" class="studio-button" data-selection-later
+                            aria-label="Move insertion point down" title="Move insertion point down">
+                        <svg width="18" height="18" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 17h12M5 8l5 5 5-5m-5 5V3"/>
+                        </svg>
+                    </button>
+                </div>
+                <button type="button" class="studio-button studio-primary" data-selection-continue>
+                    Review &amp; add
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 10h14m-6-6 6 6-6 6"/>
+                    </svg>
+                </button>
+            </div>
         </section>
         <aside class="selection-panel" aria-label="Block order">
             <header>

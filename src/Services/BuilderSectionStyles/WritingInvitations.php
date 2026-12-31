@@ -24,11 +24,13 @@ final class WritingInvitations
 [data-builder-block]:is([data-layout="section-form-field-chapters"],[data-layout="section-form-parallel-reply-lanes"]) .contact-form :is(input,textarea,button):focus-visible{outline:3px solid #172c3a;outline-offset:4px}
 /* Each label is a chapter; no invented stages or extra form controls. */
 [data-builder-block][data-layout="section-form-field-chapters"] .contact-form{gap:0;padding-block:0}
-[data-builder-block][data-layout="section-form-field-chapters"] .contact-form label{position:relative;gap:1rem;padding-block:1.75rem;border-block-start:1px solid var(--writing-line)}
-[data-builder-block][data-layout="section-form-field-chapters"] .contact-form label:first-of-type{border-block-start:.4rem solid var(--accent)}
-[data-builder-block][data-layout="section-form-field-chapters"] .contact-form label > span{padding-inline-end:40px;font-family:var(--sc-text-heading-family,Georgia,serif);font-size:var(--sc-text-heading-size,clamp(1.8rem,4vw,3rem));font-weight:400;line-height:1.2;letter-spacing:-.035em}
-[data-builder-block][data-layout="section-form-field-chapters"] .contact-form label::after{content:"";position:absolute;inset-inline-end:0;inset-block-start:2rem;width:24px;height:24px;border:4px solid var(--accent);border-radius:50%;box-sizing:border-box;pointer-events:none}
-[data-builder-block][data-layout="section-form-field-chapters"] .contact-form label input{max-width:48rem;border-width:0 0 1px;background:transparent}
+[data-builder-block][data-layout="section-form-field-chapters"] .contact-form > label{position:relative;gap:1rem;padding-block:1.75rem;border-block-start:1px solid var(--writing-line)}
+[data-builder-block][data-layout="section-form-field-chapters"] .contact-form > label:first-of-type{border-block-start:.4rem solid var(--accent)}
+[data-builder-block][data-layout="section-form-field-chapters"] .contact-form:not(:has(> .contact-choice)) > label > span{padding-inline-end:40px}
+[data-builder-block][data-layout="section-form-field-chapters"] .contact-form > label > span{font-family:var(--sc-text-heading-family,Georgia,serif);font-size:var(--sc-text-heading-size,clamp(1.8rem,4vw,3rem));font-weight:400;line-height:1.2;letter-spacing:-.035em}
+[data-builder-block][data-layout="section-form-field-chapters"]#contact .contact-form .message-limit{display:block;margin:.4rem 0 0;font:400 .95rem/1.5 var(--sc-text-body-family,system-ui,sans-serif);letter-spacing:normal}
+[data-builder-block][data-layout="section-form-field-chapters"] .contact-form:not(:has(> .contact-choice)) > label::after{content:"";position:absolute;inset-inline-end:0;inset-block-start:2rem;width:24px;height:24px;border:4px solid var(--accent);border-radius:50%;box-sizing:border-box;pointer-events:none}
+[data-builder-block][data-layout="section-form-field-chapters"] .contact-form > label input{max-width:48rem;border-width:0 0 1px;background:transparent}
 [data-builder-block][data-layout="section-form-field-chapters"] .contact-form > .small-note{padding-block:.5rem 1.5rem}
 [data-builder-block][data-layout="section-form-field-chapters"] .contact-form > button{margin-block-end:1.75rem}
 /* All contact fields open in parallel beside the complete writing lane. */
@@ -72,7 +74,7 @@ final class WritingInvitations
 @container writing-invitation (max-width:24em){
  [data-builder-block]:is([data-layout="section-form-field-chapters"],[data-layout="section-form-parallel-reply-lanes"]) h2{font-size:var(--sc-text-display-size,clamp(1.7rem,12cqi,4rem))}
  [data-builder-block]:is([data-layout="section-form-field-chapters"],[data-layout="section-form-parallel-reply-lanes"]) .contact-form{padding-inline:16px}
- [data-builder-block][data-layout="section-form-field-chapters"] .contact-form label > span{font-size:var(--sc-text-heading-size,clamp(1.65rem,9cqi,3rem))}
+ [data-builder-block][data-layout="section-form-field-chapters"] .contact-form > label > span{font-size:var(--sc-text-heading-size,clamp(1.65rem,9cqi,3rem))}
  .builder-cta[data-layout="section-cta-conversation-seal"] .builder-block-copy{padding-inline:16px}
  .builder-cta[data-layout="section-cta-conversation-seal"] h2{font-size:var(--sc-text-display-size,clamp(1.7rem,12cqi,4rem))}
  .builder-cta[data-layout="section-cta-conversation-seal"] > .shell.row > .builder-cta-button{font-size:var(--sc-text-heading-size,clamp(1rem,6.5cqi,1.3rem));padding-inline:16px}

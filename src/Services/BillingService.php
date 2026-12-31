@@ -28,7 +28,7 @@ class BillingService
           AND pl.raw_hosting_pilot = 0
           AND NOT EXISTS (
                SELECT 1 FROM service_events flag
-               WHERE flag.service_id = s.id AND flag.event_type = 'raw_hosting_prepaid'
+               WHERE flag.service_id = s.id AND flag.event_type IN ('raw_hosting_prepaid','builder_hosting_prepaid')
           )
           AND NOT EXISTS (
                SELECT 1
@@ -140,6 +140,10 @@ class BillingService
                 || ($lockedPlan['billing_model'] ?? null) !== ($plan['billing_model'] ?? null)) {
                 throw new RuntimeException($changed);
             }
+            if ($lockedPlan['service_type'] === 'website_hosting'
+                && ($lockedPlan['builder_enabled'] ?? null) !== ($plan['builder_enabled'] ?? null)) {
+                throw new RuntimeException($changed);
+            }
             $rawOnly = $rawPilot->restricted($lockedPlan);
             if ($rawOnly) {
                 if ($quantity !== null || $parentServiceId !== null) {
@@ -149,6 +153,17 @@ class BillingService
             } elseif (!$rawPilot->allowsStandardOffer($lockedPlan)) {
                 throw new RuntimeException('The selected hosting plan is not available.');
             }
+            // Freeze the contract at purchase. A plan edit must never convert
+            // an existing site, trial or unpaid legacy invoice on settlement.
+            $builderMonth = !$rawOnly && $lockedPlan['service_type'] === 'website_hosting'
+                && (int) $lockedPlan['builder_enabled'] === 1;
+            if ($builderMonth) {
+                if (UsdAmount::minorUnits($price['total'], $lockedPlan['currency']) < RawHostingPurchasePolicy::MIN_CARD_CENTS) {
+                    throw new RuntimeException('The monthly hosting price is below the supported card minimum.');
+                }
+                $plan['currency'] = 'USD'; // Canonical form for the immutable coverage ledger.
+            }
+
             // Read the owned website under the purchase transaction, after
             // replay handling, so a committed parent hold can stop a new order.
             $parentService = $this->resolveOrderParentService(
@@ -236,15 +251,15 @@ class BillingService
                 'currency' => $plan['currency'],
             ]);
 
-            if ($seatPlan) {
+            if ($seatPlan || $builderMonth) {
                 $snapshot = $pdo->prepare(
                     'UPDATE subscriptions SET billing_model = :model, billing_unit_amount = :amount, billing_quantity = :quantity
                      WHERE service_id = :service_id AND customer_id = :customer_id'
                 );
-                $snapshot->execute(['model' => RecurringPrice::EMAIL, 'amount' => $price['unit'], 'quantity' => $price['quantity'],
+                $snapshot->execute(['model' => $seatPlan ? RecurringPrice::EMAIL : BuilderWorkspaceOrder::MODEL, 'amount' => $price['unit'], 'quantity' => $price['quantity'],
                     'service_id' => $serviceId, 'customer_id' => $customerId]);
                 if ($snapshot->rowCount() !== 1) {
-                    throw new RuntimeException('Subscription inbox pricing could not be recorded.');
+                    throw new RuntimeException('Subscription pricing could not be recorded.');
                 }
             }
 
@@ -510,6 +525,15 @@ class BillingService
             $pdo->prepare("UPDATE invoices SET status = 'waived', updated_at = NOW() WHERE id = ?")->execute([$invoiceId]);
             $pdo->prepare("UPDATE orders SET status = 'waived', updated_at = NOW() WHERE id = ?")->execute([$orderId]);
             $this->app->serviceLifecycle()->queueProvisioning($serviceId, $actorId, true);
+            // Explicit staff waivers have no paid receipt. Preserve their
+            // existing activation cycle and never infer paid Builder access.
+            $subscription = $this->requireSubscription($pdo, $serviceId);
+            if (BuilderWorkspaceOrder::isContract($subscription)) {
+                $clear = $pdo->prepare('UPDATE subscriptions SET billing_model=NULL, billing_unit_amount=NULL, billing_quantity=NULL
+                    WHERE id=? AND billing_model=? AND status=\'pending_activation\'');
+                $clear->execute([$subscription['id'], BuilderWorkspaceOrder::MODEL]);
+                if ($clear->rowCount() !== 1) throw new RuntimeException('Waived subscription terms changed.');
+            }
             $this->activateSubscription($pdo, $serviceId, $invoiceId);
             $this->app->audit()->log($actorId, 'billing.initial_invoice_waived', 'invoice', $invoiceId, [
                 'invoice_id' => $invoiceId, 'order_id' => $orderId, 'service_id' => $serviceId,
@@ -694,13 +718,13 @@ class BillingService
         }
         // Each customer transaction is independent. A bad standard row must
         // not starve other customers or the separately enabled raw lane.
-        foreach (['standard', 'raw hosting'] as $lane) {
+        foreach (['standard', 'Builder', 'raw hosting'] as $lane) {
             if ($lane === 'raw hosting' && $this->app->config('billing.raw_hosting_recurring_enabled', false) !== true) {
                 continue;
             }
             try {
                 [$failed, $first, $service] = $lane === 'standard'
-                    ? $this->sweepStandardRenewals() : $this->sweepRawHostingRenewals();
+                    ? $this->sweepStandardRenewals() : $this->sweepHostingRenewals($lane === 'Builder');
                 if ($failed > 0) {
                     $firstFailure ??= $first;
                     $problems[] = $lane . ' renewals require review: ' . $failed
@@ -735,23 +759,28 @@ class BillingService
         return [$count, $failure, $firstService];
     }
 
-    /** Protected opt-in sweep. Every raw subscription is rechecked under its service lock.
+    /** Calendar contracts are distinct. Only the raw lane requires private pilot opt-in.
      * @return array{int, ?\Throwable, ?int} Failed count, first error and first service.
      */
-    private function sweepRawHostingRenewals(): array
+    private function sweepHostingRenewals(bool $builder): array
     {
         $pdo = $this->app->db()->pdo();
-        $ids = $pdo->query("SELECT sub.service_id FROM subscriptions sub JOIN services s ON s.id=sub.service_id
-            WHERE sub.status='active' AND sub.next_invoice_at<=UTC_TIMESTAMP() AND s.status='active'
-            AND EXISTS (SELECT 1 FROM raw_hosting_invoice_coverage c WHERE c.subscription_id=sub.id AND c.period_kind='first')
-            ORDER BY sub.next_invoice_at,sub.service_id");
-        if ($ids === false) { throw new RuntimeException('Raw hosting renewals could not be listed.'); }
+        $clock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'UTC_TIMESTAMP()' : 'CURRENT_TIMESTAMP';
+        $builderReceipt = 'EXISTS (SELECT 1 FROM service_events e WHERE e.service_id=s.id AND e.event_type=?)';
+        // Keep checking pilot coverage even if its marker was lost. Such a
+        // contract must fail verification, never move to another renewal lane.
+        $eligible = $builder ? $builderReceipt : "NOT $builderReceipt AND EXISTS
+            (SELECT 1 FROM raw_hosting_invoice_coverage c WHERE c.subscription_id=sub.id AND c.period_kind='first')";
+        $ids = $pdo->prepare("SELECT sub.service_id FROM subscriptions sub JOIN services s ON s.id=sub.service_id
+            WHERE sub.status='active' AND sub.next_invoice_at<=$clock AND s.status='active'
+            AND $eligible ORDER BY sub.next_invoice_at,sub.service_id");
+        $ids->execute([BuilderWorkspaceOrder::PREPAID]);
         $failure = null;
         $firstService = null;
         $count = 0;
         foreach ($ids->fetchAll(PDO::FETCH_COLUMN) as $id) {
             try {
-                ServiceLifecycleTransaction::run($pdo, (int) $id, function (array $service) use ($pdo): void {
+                ServiceLifecycleTransaction::run($pdo, (int) $id, function (array $service) use ($pdo, $builder): void {
                     if ($service['status'] !== 'active' || $service['service_type'] !== 'website_hosting'
                         || !in_array($service['billing_status'], ['paid', 'current'], true)) return;
                     $query = $pdo->prepare("SELECT sub.*,p.name AS product_name,pl.name AS plan_name
@@ -764,6 +793,9 @@ class BillingService
                     $query->execute([$service['id']]);
                     $sub = $query->fetch(PDO::FETCH_ASSOC);
                     if (!is_array($sub)) return;
+                    if (BuilderWorkspaceOrder::isContract($sub) !== $builder) {
+                        throw new RuntimeException('Hosting renewal contract does not match its payment record.');
+                    }
                     $period = RawHostingRecurringBilling::due($pdo, $sub);
                     if ($period !== null) $this->writeRenewalInvoice($pdo, $sub, $period);
                 });
@@ -1067,8 +1099,9 @@ class BillingService
 
                 if ($invoice['order_type'] === 'initial') {
                     $this->app->serviceLifecycle()->queueProvisioning($serviceId, $actorUserId);
-                    if ((int) $service['raw_hosting_pilot'] === 1) {
-                        $this->recordRawHostingPrepayment($pdo, $serviceId, $invoiceId, (int) $invoice['customer_id']);
+                    $subscription = $this->requireSubscription($pdo, $serviceId);
+                    if (BuilderWorkspaceOrder::isContract($subscription) || (int) $service['raw_hosting_pilot'] === 1) {
+                        $this->recordHostingPrepayment($pdo, $subscription, $invoiceId, (int) $invoice['customer_id']);
                     } else {
                         $this->activateSubscription($pdo, $serviceId, $invoiceId);
                     }
@@ -1196,23 +1229,28 @@ class BillingService
     }
 
     /** Payment admits setup; it does not start a raw-hosting service period. */
-    private function recordRawHostingPrepayment(PDO $pdo, int $serviceId, int $invoiceId, int $customerId): void
+    /** @param array<mixed> $sub */
+    private function recordHostingPrepayment(PDO $pdo, array $sub, int $invoiceId, int $customerId): void
     {
-        $sub = $this->requireSubscription($pdo, $serviceId);
+        $serviceId = (int) $sub['service_id'];
         if ((int) $sub['customer_id'] !== $customerId || $sub['status'] !== 'pending_activation'
             || $sub['activated_at'] !== null || $sub['current_period_starts_at'] !== null
             || $sub['current_period_ends_at'] !== null || $sub['next_invoice_at'] !== null
             || $sub['last_invoice_id'] !== null) {
-            throw new RuntimeException('Raw hosting prepayment requires an unstarted subscription.');
+            throw new RuntimeException('Hosting prepayment requires an unstarted subscription.');
         }
         $this->stripe()->normalizeCurrency((string) $sub['currency']);
         $update = $pdo->prepare('UPDATE subscriptions SET last_invoice_id = ?, updated_at = NOW() WHERE id = ?');
         $update->execute([$invoiceId, (int) $sub['id']]);
         if ($update->rowCount() !== 1) {
-            throw new RuntimeException('Raw hosting prepayment could not be linked to the subscription.');
+            throw new RuntimeException('Hosting prepayment could not be linked to the subscription.');
         }
         $event = $pdo->prepare('INSERT INTO service_events (service_id, event_type, message, created_at) VALUES (?, ?, ?, NOW())');
-        $event->execute([$serviceId, 'raw_hosting_prepaid', 'Initial payment received. Service period awaits verified availability.']);
+        if (BuilderWorkspaceOrder::isContract($sub)) {
+            $event->execute([$serviceId, BuilderWorkspaceOrder::PREPAID, 'Payment received. Your first month starts when Builder is ready.']);
+        } else {
+            $event->execute([$serviceId, 'raw_hosting_prepaid', 'Initial payment received. Service period awaits verified availability.']);
+        }
     }
 
     private function activateSubscription(PDO $pdo, int $serviceId, int $invoiceId): void
@@ -1283,7 +1321,7 @@ class BillingService
         }
         $this->stripe()->normalizeCurrency((string) $subscription['currency']);
 
-        if ((int) ($subscription['raw_prepaid'] ?? 0) === 1) {
+        if (BuilderWorkspaceOrder::isContract($subscription) || (int) ($subscription['raw_prepaid'] ?? 0) === 1) {
             $period = RawHostingRecurringBilling::settling($pdo, $subscription, $invoiceId, $customerId);
             $periodStart = $period['starts_at'];
             $periodEnd = $period['ends_at'];
@@ -1394,7 +1432,8 @@ class BillingService
 
         $description = 'Renewal - ' . $subscription['product_name'] . ' / ' . $subscription['plan_name'];
         if ($raw !== null) {
-            $description = 'Raw hosting '.($raw['kind'] === 'bridge' ? 'prorated renewal' : 'monthly renewal')
+            $description = (BuilderWorkspaceOrder::isContract($subscription) ? 'Builder hosting ' : 'Raw hosting ')
+                .($raw['kind'] === 'bridge' ? 'prorated renewal' : 'monthly renewal')
                 .' ('.$raw['starts_at'].' to '.$raw['ends_at'].' UTC)';
         } elseif (($subscription['billing_model'] ?? null) === RecurringPrice::EMAIL) {
             $description .= sprintf(' (%d × $%s per inbox/month)', $price['quantity'], $price['unit']);

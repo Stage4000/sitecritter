@@ -1,4 +1,4 @@
-import {available, blockSettings, filterSettings} from './builder-canvas-setting-fields.js?v=1';
+import {available, blockSettings, filterSettings} from './builder-canvas-setting-fields.js?v=2';
 
 const paths = {
     search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6',
@@ -72,7 +72,7 @@ function marker(item) {
 
 export function connectSettingIndex(dialog, fields, reveal, signal) {
     const panel = dialog.querySelector('.visual-inspector');
-    const trigger = button('Find a block setting', open);
+    const trigger = button('Find a block setting', () => open());
     trigger.dataset.settingIndex = '';
     trigger.title = 'Find a setting in this block (Alt + Shift + J)';
     trigger.setAttribute('aria-haspopup', 'dialog');
@@ -97,17 +97,18 @@ export function connectSettingIndex(dialog, fields, reveal, signal) {
         open();
     });
 
-    function open() {
+    function open(writing) {
         if (menu || signal.aborted || !trigger.getClientRects().length) return;
-        const entries = blockSettings(fields);
+        const all = blockSettings(fields, {writing: Boolean(writing)});
+        const entries = writing ? all.filter(item => writing.canWrite(item.control)) : all;
         if (!entries.length) return;
         menu = node('dialog');
         menu.className = 'setting-index';
-        menu.setAttribute('aria-label', 'Find a block setting');
+        menu.setAttribute('aria-label', writing ? 'Edit block text' : 'Find a block setting');
         const head = node('div');
         const heading = node('div');
-        heading.append(node('strong', 'Find a setting'), node('small', panel.querySelector('#visual-section').selectedOptions[0].text));
-        const dismiss = button('Close setting search', close);
+        heading.append(node('strong', writing ? 'Edit text' : 'Find a setting'), node('small', panel.querySelector('#visual-section').selectedOptions[0].text));
+        const dismiss = button(writing ? 'Close text search' : 'Close setting search', close);
         dismiss.append(icon('close'));
         head.append(heading, dismiss);
 
@@ -115,8 +116,8 @@ export function connectSettingIndex(dialog, fields, reveal, signal) {
         const input = node('input');
         input.type = 'search';
         input.autocomplete = 'off';
-        input.placeholder = 'Search settings and values';
-        input.setAttribute('aria-label', 'Search settings and values');
+        input.placeholder = writing ? 'Find text' : 'Search settings and values';
+        input.setAttribute('aria-label', writing ? 'Find text in this block' : input.placeholder);
         input.autofocus = true;
         box.append(icon('search'), input);
 
@@ -130,7 +131,8 @@ export function connectSettingIndex(dialog, fields, reveal, signal) {
         list.className = 'setting-results';
         let view = '';
         let rows = [];
-        for (const [key, name] of [['', 'All'], ['content', 'Content'], ['design', 'Design']]) {
+        const scopes = writing ? [] : [['', 'All'], ['content', 'Content'], ['design', 'Design']];
+        for (const [key, name] of scopes) {
             const tab = button(name, () => {
                 view = key;
                 refresh();
@@ -141,12 +143,13 @@ export function connectSettingIndex(dialog, fields, reveal, signal) {
         }
 
         function choose(item) {
-            if (!available(fields, item.control)) {
+            if (!available(fields, item.control) || (writing && !writing.canWrite(item.control))) {
                 status.textContent = 'Settings changed. Close and reopen the list.';
                 return;
             }
             close();
             reveal(item.control, {view: item.view, align: 'center'});
+            writing?.writeField(item.control);
         }
         function refresh() {
             const visible = filterSettings(entries, input.value, view);
@@ -169,16 +172,18 @@ export function connectSettingIndex(dialog, fields, reveal, signal) {
                 list.append(row);
                 rows.push(row);
             }
-            status.textContent = rows.length + (rows.length === 1 ? ' setting' : ' settings');
+            const kind = writing ? 'text field' : 'setting';
+            status.textContent = rows.length + ' ' + kind + (rows.length === 1 ? '' : 's');
             if (!rows.length) {
-                const reset = button('Show all settings', () => {
+                const resetLabel = 'Show all ' + kind + 's';
+                const reset = button(resetLabel, () => {
                     view = input.value = '';
                     refresh();
                     input.focus();
                 });
-                reset.textContent = 'Show all settings';
+                reset.textContent = resetLabel;
                 const empty = node('div');
-                empty.append(node('strong', 'No matching settings'), reset);
+                empty.append(node('strong', 'No matching ' + kind + 's'), reset);
                 list.append(empty);
             }
             list.scrollTop = 0;
@@ -213,7 +218,9 @@ export function connectSettingIndex(dialog, fields, reveal, signal) {
         });
         input.addEventListener('input', refresh);
         menu.addEventListener('cancel', event => { event.preventDefault(); close(); });
-        menu.append(head, box, filters, status, list);
+        menu.append(head, box);
+        if (!writing) menu.append(filters);
+        menu.append(status, list);
         dialog.append(menu);
         refresh();
         function size() {
@@ -225,5 +232,10 @@ export function connectSettingIndex(dialog, fields, reveal, signal) {
         menu.showModal();
     }
 
-    return {trigger, close};
+    function canPickText(locator) {
+        return [...fields.querySelectorAll('.studio-field input[type=text], .studio-field textarea')]
+            .some(input => available(fields, input) && locator.canWrite(input));
+    }
+
+    return {trigger, close, canPickText, pickText: open};
 }

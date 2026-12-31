@@ -173,8 +173,23 @@ export function comparison(dialog, cards, choose) {
     });
 
     function align(section) {
-        const view = section.ownerDocument.defaultView;
-        view.scrollTo({top: section.getBoundingClientRect().top + view.scrollY, behavior: 'instant'});
+        const doc = section.ownerDocument;
+        const view = doc.defaultView;
+        // A wide preview scaled into a narrow pane can have a viewport taller
+        // than the remaining page. Give the selected section only the extra
+        // scroll room needed to align, even after switching device sizes.
+        const end = doc.querySelector('[data-compare-scroll-room]');
+        end?.remove();
+        const top = section.getBoundingClientRect().top + view.scrollY;
+        const missing = Math.ceil(top + view.innerHeight - doc.documentElement.scrollHeight);
+        if (missing > 0) {
+            const room = doc.createElement('div');
+            room.dataset.compareScrollRoom = '';
+            room.setAttribute('aria-hidden', 'true');
+            Object.assign(room.style, {display: 'block', width: '1px', height: missing + 'px', flex: 'none', margin: '0', padding: '0', border: '0'});
+            doc.body.append(room);
+        }
+        view.scrollTo({top, behavior: 'instant'});
     }
 
     sizes.forEach(button => button.addEventListener('click', () => {
@@ -201,7 +216,10 @@ export function comparison(dialog, cards, choose) {
             const section = doc?.querySelectorAll('main [data-builder-block]')[index];
             if (!section) continue;
             if (index) align(section);
-            else doc.defaultView.scrollTo({top: 0, behavior: 'instant'});
+            else {
+                doc.querySelector('[data-compare-scroll-room]')?.remove();
+                doc.defaultView.scrollTo({top: 0, behavior: 'instant'});
+            }
         }
     });
 

@@ -6,6 +6,11 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
+import {registerWebmailFileCases} from './webmail-file-cases.mjs';
+import {registerWebmailDraftCases} from './webmail-draft-cases.mjs';
+import {registerWebmailActionCases} from './webmail-action-cases.mjs';
+import {registerWebmailFolderCases} from './webmail-folder-cases.mjs';
+import {registerDashboardMailboxCases} from './dashboard-mailbox-cases.mjs';
 
 const origin = 'https://panel.example.invalid';
 const route = '/services/11/mailboxes/31/webmail';
@@ -47,8 +52,9 @@ function request(changes = {}) {
     };
 }
 
-async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled = true, paged = false) {
-    const call = fixture(t, paged ? 'paged' : 'bound');
+async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled = true, mode = 'bound') {
+    const call = fixture(t, mode);
+    const paged = mode === 'paged';
     const page = await browser.newPage({viewport: {width, height: 900}, colorScheme, javaScriptEnabled});
     const errors = [], requests = [];
     t.after(async () => {
@@ -68,7 +74,7 @@ async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled
         if (url.origin === origin && url.pathname === '/favicon.ico') return intercepted.fulfill({status: 204});
         const directoryLink = req.method() === 'GET' && url.pathname === '/services/11'
             && ((paged && url.search === '?mailbox_page=2') || url.search === '?mailbox_reference=31');
-        if (url.origin !== origin || !['/services/11', route].includes(url.pathname) || (url.search && !directoryLink)) {
+        if (url.origin !== origin || !['/services/11', route, route + '/organize', route + '/drafts'].includes(url.pathname) || (url.search && !directoryLink)) {
             errors.push('Unexpected network destination');
             return intercepted.abort();
         }
@@ -119,9 +125,14 @@ async function downloadDraft(page) {
 }
 
 export function registerWebmailCases(browser) {
+    registerWebmailDraftCases({browser, visit, unlock, fixture, route, origin, request});
+    registerWebmailFileCases({browser, visit, unlock, fixture, route, request});
+    registerWebmailActionCases({browser, visit, unlock, fixture, route, origin, address, request});
+    registerWebmailFolderCases({browser, visit, unlock, fixture, route, origin, address});
+
     for (const script of [false, true]) {
         test('Webmail returns to the right mailbox beyond the first directory page, script=' + script, async t => {
-            const {page, call} = await visit(t, browser(), script ? 1440 : 320, 'light', script, true);
+            const {page, call} = await visit(t, browser(), script ? 1440 : 320, 'light', script, 'paged');
             if (script) await unlock(page);
             const settings = page.getByRole('link', {name: 'Mailbox settings'});
             const back = '/services/11?mailbox_reference=31#mailbox-address-31';
@@ -200,6 +211,38 @@ export function registerWebmailCases(browser) {
         await unlock(page);
         assert.ok(await page.locator('#drafts').isHidden());
         assert.equal(await draft.inputValue(), '');
+    });
+
+    test('Webmail keeps the open letter and reply when dismissing the leave dialog by keyboard', async t => {
+        const {page, requests} = await visit(t, browser(), 1440, 'dark');
+        await unlock(page);
+        const row = page.locator('#letters button').first();
+        await row.press('Enter');
+        await page.getByRole('button', {name: 'Draft reply'}).press('Enter');
+        await page.locator('#body').fill('Still discussing the schedule.');
+        await page.locator('#minimize').press('Enter');
+        const before = requests.length;
+        const settings = page.getByRole('link', {name: 'Mailbox settings'});
+        const leave = page.locator('#leave-mail');
+        const original = await page.locator('#copy').innerText();
+        assert.ok(original);
+        for (const key of ['Escape', '/']) {
+            await settings.press('Enter');
+            await leave.waitFor();
+            await page.keyboard.press(key);
+            if (key === '/') {
+                assert.ok(await leave.isVisible());
+                await leave.getByRole('button', {name: 'Stay in webmail'}).press('Enter');
+            }
+            await leave.waitFor({state: 'hidden'});
+            assert.ok(await page.locator('article').isVisible(), 'Dismissing the dialog keeps the message open');
+            assert.ok(await settings.evaluate(el => document.activeElement === el));
+            assert.equal(await page.locator('#copy').innerText(), original);
+            assert.ok(await row.getAttribute('aria-current'));
+        }
+        await page.getByRole('button', {name: 'Draft reply'}).press('Enter');
+        assert.equal(await page.locator('#body').inputValue(), 'Still discussing the schedule.');
+        assert.equal(requests.length, before);
     });
 
     test('Webmail warns in the active writing surface and still clears all drafts on the original deadline', async t => {
@@ -285,7 +328,7 @@ export function registerWebmailCases(browser) {
         const before = requests.length;
         await settings.press('Enter');
         await button.waitFor();
-        assert.equal(await page.locator('#copy-status').textContent(), '');
+        assert.equal(await page.locator('#writing-copy-status').textContent(), '');
         const [file] = await Promise.all([page.waitForEvent('download'), button.press('Enter')]);
         try {
             assert.equal(file.suggestedFilename(), 'draft-writing.txt');
@@ -296,7 +339,7 @@ export function registerWebmailCases(browser) {
         } finally {
             await file.delete();
         }
-        assert.match(await page.locator('#copy-status').textContent(), /Check your file/);
+        assert.match(await page.locator('#writing-copy-status').textContent(), /Check your file/);
         assert.equal(requests.length, before);
         await page.keyboard.press('Escape');
         await page.getByRole('button', {name: 'Drafts (3)'}).press('Enter');
@@ -305,7 +348,7 @@ export function registerWebmailCases(browser) {
         assert.equal(await page.locator('#body').inputValue(), 'まだ編集中\nSecond line');
         await minimize.press('Enter');
         await page.locator('#lock-mail').press('Enter');
-        assert.equal(await page.locator('#copy-status').textContent(), '');
+        assert.equal(await page.locator('#writing-copy-status').textContent(), '');
         assert.equal(await page.locator('#body').inputValue(), '');
         assert.equal(requests.length, before);
     });
@@ -1659,4 +1702,6 @@ export function registerWebmailCases(browser) {
         assert.equal(await page.locator('#letters li').count(), 0);
         assert.ok(await page.locator('#mail-password').isVisible());
     });
+
+    registerDashboardMailboxCases({browser, fixture, origin, address, route, assets, unlock});
 }
