@@ -1,4 +1,5 @@
 import {test,before,after} from 'node:test';
+import {registerCatalogHistory} from './catalog-rate-history-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
@@ -44,6 +45,7 @@ async function canceledLeave(page,link){
     await Promise.all([dialog,keyboard(link)]);
 }
 async function fits(page){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+registerCatalogHistory({environment, keyboard, fits, origin});
 async function focusedRecovery(page){
     await page.waitForLoadState('load');
     const feedback=page.locator('[autofocus]');assert.equal(await feedback.count(),1,'Only the rejected form receives recovery focus.');

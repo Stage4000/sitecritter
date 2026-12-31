@@ -52,7 +52,10 @@ $missingEdit = ($catalogDraft['kind'] ?? '') === 'edit_product'
             <span>Products and plans</span><span class="staff-plans-short">Plans</span>
         </a>
         <a href="/admin/templates">Starter templates</a>
-        <?php if (!empty($canEditProducts)): ?><a href="/admin/trial-offers">Trial offers</a><?php endif; ?>
+        <?php if (!empty($canEditProducts)): ?>
+            <a href="/admin/trial-offers">Trial offers</a>
+            <a href="/admin/audit?q=catalog.product#audit-results">Catalog history</a>
+        <?php endif; ?>
     </nav>
 
     <?php require __DIR__ . '/partials/product-plan-directory.php'; ?>
