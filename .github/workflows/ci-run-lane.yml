@@ -212,6 +212,10 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
           python3 -B tests/Integration/ResoluteCommissioningReadbackTest.py
 
+      - name: Run disposable test scratch admission checks
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        run: python3 -B tests/Integration/ScratchAdmissionTest.py
+
       - name: Parse and probe complete denied Apache frontend candidates
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: |
