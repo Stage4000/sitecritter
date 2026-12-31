@@ -65,13 +65,39 @@ try {
     if ($mode === 'preview') $_SESSION['admin_customer_preview'] = ['customer_id' => 1];
     if ($mode === 'switch') $_SESSION['customer_support_session'] = ['support_mode' => 'admin_switch'];
 
+    $path = $argv[3] ?? '/services/11';
+    if ($path === '/websites' && $mode !== 'unavailable') {
+        $pdo->exec("ALTER TABLE domains ADD COLUMN registrar_last_error TEXT;
+            UPDATE domains SET domain_name='print.example.invalid', registrar_status='external' WHERE id=30;
+            UPDATE domains SET expires_at=date('now') WHERE id=31;
+            UPDATE domains SET domain_name='other-owner.example.invalid',
+                registrar_provider='namesilo', registrar_status='active', expires_at=date('now') WHERE id=32;
+            INSERT INTO domains (id,customer_id,service_id,domain_name,is_primary,status,registrar_provider,registrar_status,expires_at,registrar_last_error)
+            VALUES (33,1,12,'mismatched.example.invalid',0,'dns_ready','namesilo','active',date('now'),NULL),
+                (34,1,14,'orchard.example.invalid',0,'dns_ready','namesilo','active',date('now','-1 day'),NULL),
+                (35,1,10,'shop.example.invalid',0,'pending_dns','namesilo','active','2028-11-28','PRIVATE_REFRESH_ERROR'),
+                (36,1,10,'papers.example.invalid',0,'pending_dns','namesilo','pending',NULL,NULL),
+                (37,1,11,'cards.example.invalid',0,'dns_ready','namesilo','active',date('now','+7 days'),NULL),
+                (38,1,11,'simulated.example.invalid',0,'dns_ready','simulated','active',date('now','+90 days'),NULL)");
+        if ($mode === 'many') {
+            $insert = $pdo->prepare("INSERT INTO domains
+                (customer_id,service_id,domain_name,is_primary,status,registrar_provider,registrar_status,expires_at)
+                VALUES(1,11,?,0,'dns_ready','namesilo','active',date('now','+15 days'))");
+            foreach (range(1, 15) as $id) $insert->execute([sprintf('spring-%02d.example.invalid', $id)]);
+            $insert->execute([str_repeat('a', 62) . '.spring.example.invalid']);
+        }
+        if ($mode === 'none') $pdo->exec('DELETE FROM domains WHERE customer_id = 1');
+        if ($mode === 'guest') $fixture->actor = null;
+        if ($mode === 'admin') $fixture->actor = 4;
+    }
+
     parse_str($argv[2] ?? '', $query);
     $before = $pdo->query('SELECT total_changes()')->fetchColumn();
     $pdo->exec('PRAGMA query_only=ON');
-    [$status, $headers, $body] = $fixture->dispatch('GET', '/services/11', query: $query);
+    [$status, $headers, $body] = $fixture->dispatch('GET', $path, query: $query);
     test_assert_same($before, $pdo->query('SELECT total_changes()')->fetchColumn());
     test_assert_same(0, $fixture->observer->calls);
-    echo json_encode(['status' => $status, 'body' => $body], JSON_THROW_ON_ERROR);
+    echo json_encode(['status' => $status, 'body' => $body, 'headers' => $headers], JSON_THROW_ON_ERROR);
 } finally {
     $fixture->close();
 }
