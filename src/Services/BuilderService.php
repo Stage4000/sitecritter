@@ -278,6 +278,14 @@ class BuilderService
         ?string $style = null
     ): string {
         $context = self::checkedRenderingContext($this->websiteForCustomerService($customerId, $serviceId));
+        // Standalone design previews must honor the same service admission
+        // boundary as template-page and canvas previews. A held site cannot
+        // obtain a fresh design preview merely because its editor was open.
+        if (($context['service']['service_type'] ?? null) !== 'website_hosting'
+            || ($context['service']['status'] ?? null) !== 'active'
+            || isset($context['service']['parent_hold_service_id'])) {
+            throw new DomainException('Website unavailable.');
+        }
         $page = self::editorDesign($context, $key, $selection, $style);
         $website = $context['website'];
 
@@ -985,6 +993,10 @@ class BuilderService
             $website['pages'] = $pages->fetchAll(PDO::FETCH_ASSOC);
             if (!hash_equals(BuilderReplacementReview::version($website), $reviewedVersion)) {
                 throw new RuntimeException('Your pages or site settings changed. Review the latest version before replacing them. Nothing was replaced.');
+            }
+
+            if (BuilderReplacementReview::hasPublicationHistory($website)) {
+                throw new RuntimeException('These pages have a publishing history. Add pages from the design instead. Nothing was replaced.');
             }
 
             $deletePages = $pdo->prepare(

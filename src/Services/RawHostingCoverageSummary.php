@@ -27,20 +27,33 @@ final class RawHostingCoverageSummary
      * @param array<mixed> $invoice
      * @return list<string>
      */
-    public static function lines(array $invoice): array
+    public static function lines(array $invoice, ?PDO $pdo = null): array
     {
-        $period = self::period($invoice);
-        return $period === null ? [] : [
+        $period = self::period($invoice, $pdo);
+        if ($period === null) {
+            return [];
+        }
+        $lines = [
             'Recorded hosting period: ' . $period['label'],
             'Coverage starts: ' . $period['startsAt'],
             'Coverage ends (exclusive): ' . $period['endsAt'],
         ];
+        if (isset($period['waiver'])) {
+            $waiver = $period['waiver'];
+            $lines[] = 'Additional hosting at no charge';
+            $lines[] = 'Starts: ' . $waiver['startsAt'];
+            $lines[] = 'Ends (exclusive): ' . $waiver['endsAt'];
+            $lines[] = 'Calculated prorate: ' . $waiver['amount'] . ' USD';
+            $lines[] = 'Waived: ' . $waiver['amount'] . ' USD';
+            $lines[] = 'Due for this partial month: $0.00 USD';
+        }
+        return $lines;
     }
 
     /**
      * The latest verified paid period for one directly authorized customer website.
      * Never present an unpaid frozen quote or mutable subscription dates as paid coverage.
-     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null
+     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null
      */
     public static function latestForWebsite(PDO $pdo, int $customerId, int $serviceId): ?array
     {
@@ -48,7 +61,7 @@ final class RawHostingCoverageSummary
     }
 
     /** Read a currently covering paid period only if the recorded rows are unambiguous.
-     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null
+     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null
      */
     public static function currentForWebsite(PDO $pdo, int $customerId, int $serviceId, DateTimeImmutable $now): ?array
     {
@@ -57,7 +70,7 @@ final class RawHostingCoverageSummary
         return $period !== null && self::position($period, $now) === 'current' ? $period : null;
     }
 
-    /** @param array{invoiceId:int,label:string,startsAt:string,endsAt:string} $period */
+    /** @param array{invoiceId:int,label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}} $period */
     public static function position(array $period, DateTimeImmutable $now): ?string
     {
         if (!str_ends_with($period['startsAt'], ' UTC') || !str_ends_with($period['endsAt'], ' UTC')) {
@@ -103,7 +116,7 @@ final class RawHostingCoverageSummary
 
     /**
      * Look up this invoice only, even when a newer paid period exists.
-     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null
+     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null
      */
     public static function forInvoice(PDO $pdo, int $customerId, int $invoiceId): ?array
     {
@@ -164,7 +177,7 @@ final class RawHostingCoverageSummary
         }
     }
 
-    /** @return array{invoiceId:int,label:string,startsAt:string,endsAt:string}|null */
+    /** @return array{invoiceId:int,label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null */
     private static function read(PDO $pdo, int $customerId, int $id, bool $byInvoice, ?string $at = null): ?array
     {
         if ($customerId < 1 || $id < 1) {
@@ -180,7 +193,7 @@ final class RawHostingCoverageSummary
         }
         try {
             $query = $pdo->prepare(
-                "SELECT i.id,i.status,i.paid_at,i.total_amount,i.currency,c.period_kind,c.starts_at_utc,c.ends_at_utc,
+                "SELECT i.id,i.status,i.paid_at,i.total_amount,i.currency,c.subscription_id,c.period_kind,c.starts_at_utc,c.ends_at_utc,
                     c.amount_cents AS coverage_cents,c.currency AS coverage_currency,
                     " . self::RECORDED_PAYMENT_MATCH_SQL . " AS coverage_paid_match
                  FROM raw_hosting_invoice_coverage c
@@ -210,14 +223,14 @@ final class RawHostingCoverageSummary
             return null;
         }
         $invoiceId = CustomerSupportGrants::id($invoice['id'] ?? null);
-        $period = self::period($invoice);
+        $period = self::period($invoice, $pdo);
         return $period === null || $invoiceId === null ? null : ['invoiceId'=>$invoiceId] + $period;
     }
 
     /** @param array<mixed> $invoice
-     * @return array{label:string,startsAt:string,endsAt:string}|null
+     * @return array{label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null
      */
-    private static function period(array $invoice): ?array
+    private static function period(array $invoice, ?PDO $pdo): ?array
     {
         $label = match ($invoice['period_kind'] ?? null) {
             'first' => 'First prepaid period',
@@ -244,7 +257,23 @@ final class RawHostingCoverageSummary
         if ($start === null || $end === null || $start >= $end) {
             return null;
         }
-        return ['label'=>$label, 'startsAt'=>self::formatUtc($start), 'endsAt'=>self::formatUtc($end)];
+        $period = ['label'=>$label, 'startsAt'=>self::formatUtc($start), 'endsAt'=>self::formatUtc($end)];
+        if ($pdo !== null && $invoice['period_kind'] === 'first') {
+            try {
+                $free = RawHostingBridgeWaiver::verified($pdo, (int) $invoice['subscription_id'],
+                    (int) $invoice['id'], $start, $end, $amount);
+                if ($free !== null) {
+                    $period['waiver'] = [
+                        'startsAt'=>$free['startsAt'] . ' UTC',
+                        'endsAt'=>$free['endsAt'] . ' UTC',
+                        'amount'=>sprintf('$0.%02d', $free['cents']),
+                    ];
+                }
+            } catch (PDOException) {
+                // An unavailable waiver record cannot invalidate a paid receipt.
+            }
+        }
+        return $period;
     }
 
     private static function utc(mixed $value): ?DateTimeImmutable

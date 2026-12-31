@@ -147,6 +147,10 @@ final class BuilderCatalogGrid
 [data-layout="archive-storyboard"] .gallery-card:first-child img{aspect-ratio:4/5}
 [data-layout="archive-storyboard"] .gallery-card:only-child img{aspect-ratio:16/9}
 [data-layout="briefing-ribbon"] .builder-entry{grid-template-columns:minmax(0,1fr);justify-items:start}
+/* A short process should fill its row. Preserve the four-step wrap on longer lists. */
+[data-layout="briefing-ribbon"] .builder-structured-list:has(>.builder-entry:nth-child(3):last-child)>.builder-entry{width:33.33333333%}
+[data-layout="briefing-ribbon"] .builder-structured-list:has(>.builder-entry:nth-child(2):last-child)>.builder-entry{width:50%}
+[data-layout="briefing-ribbon"] .builder-structured-list>.builder-entry:only-child{width:100%}
 [data-layout="briefing-ribbon"] .builder-entry:not(:nth-child(4n + 1)){border-inline-start:1px dashed currentColor}
 }
 

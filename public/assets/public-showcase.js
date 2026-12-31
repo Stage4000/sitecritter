@@ -215,7 +215,7 @@
         const shelf = document.querySelector('#page-designs');
         const viewer = shelf?.querySelector('.gallery-viewer');
         if (!viewer?.showModal) return;
-        const tools = await import('./design-comparison.js?v=1').catch(() => null);
+        const tools = await import('./design-comparison.js?v=section-alignment-20261230').catch(() => null);
         if (!tools) return;
         const {previewPane, comparison} = tools;
         const cards = [...shelf.querySelectorAll('[data-start-design]')];
@@ -256,6 +256,7 @@
         const terms = cards.map(card => normalize([
             card.querySelector('.gallery-caption').textContent,
             card.querySelector('.gallery-description').textContent,
+            card.dataset.terms,
             card.closest('article').querySelector('footer span').textContent,
         ].join(' ')));
         function matches() {

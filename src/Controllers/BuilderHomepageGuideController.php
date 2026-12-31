@@ -33,6 +33,7 @@ final class BuilderHomepageGuideController
     {
         $operation = $request->bodyInput('operation');
         $opening = $operation === 'open';
+        $checking = $operation === 'check';
         $service = CustomerSupportGrants::id($request->route('id'));
         $user = $this->app->auth()->refreshUser();
         $real = $this->app->auth()->refreshRealUser();
@@ -51,7 +52,7 @@ final class BuilderHomepageGuideController
         $design = $request->bodyInput('design');
         $sections = $request->bodyInput('design_sections') ?? '';
         $style = $request->bodyInput('design_style') ?? '';
-        if ((!$opening && $operation !== 'preview') || !is_string($design) || !isset(BuilderPageDesigns::directory()[$design])
+        if ((!$opening && !$checking && $operation !== 'preview') || !is_string($design) || !isset(BuilderPageDesigns::directory()[$design])
             || !is_string($sections) || !is_string($style)) {
             return self::failure($opening, 422, 'Select an available design.');
         }
@@ -79,7 +80,7 @@ final class BuilderHomepageGuideController
                 $context, $identity, $request->bodyInput('personalization'), $request->bodyInput('section_edits')
             );
             $draft = $plan['draft'];
-            if (!$opening) {
+            if ($operation === 'preview') {
                 $html = $builder->canvasPreview(
                     $customer, $service, 0, json_encode($draft['block_stack'], JSON_THROW_ON_ERROR),
                     $draft['page']['title'], $draft['editor']['accent_color'], ['path' => '/', 'visibility' => 'visible']
@@ -93,7 +94,12 @@ final class BuilderHomepageGuideController
             /** @var mixed $submittedVersion */
             $submittedVersion = $request->bodyInput('version');
             if (!is_string($submittedVersion) || !hash_equals($plan['version'], $submittedVersion)) {
-                return self::failure(true, 409, 'Your preview has changed. Check the latest preview before continuing.');
+                return self::failure($opening, 409, 'Your preview has changed. Check the latest preview before continuing.');
+            }
+            // Check without navigating away from the owner's unsaved writing. The later native
+            // open still runs every identity, service, page and version check independently.
+            if ($checking) {
+                return self::json(['identity' => $identity, 'version' => $plan['version']]);
             }
         } catch (BuilderPageValidationException $error) {
             return self::failure($opening, 422, $error->getMessage(), (string) array_key_first($error->errors));

@@ -28,9 +28,14 @@ The report gives the number of saved pages checked and says when the review is p
 
 ## Add a page to an existing site
 
-From **Site pages** in the visual editor or the **Website Builder** overview, open **Add an inside page**. Choose About, Services, Project or Contact. The overview also offers a read-only preview. These are editable garden studio examples. You can add one without adding the others.
+From **Site pages** in the visual editor or the **Website Builder** overview, open **Add an inside page**. The overview also offers a read-only preview. Start with any of these editable examples on an existing site.
+
+- **Studio essentials** includes About, Services, Project and Contact for a garden studio.
+- **Customer guides** includes Workshops for a flower school, Group orders for a bakery, First visit for a Pilates studio and Trade for a ceramics workshop. Each page has its own inquiry form. Sending it records a message. Any booking, order or payment needs separate arrangements.
 
 **Start** opens a new draft. Check its address in **Page setup**. If an address or menu label is already in use, the draft suggests a different address or title. You can edit both without changing any other page. Change the words, photos, form questions and confirmation before publishing. If your editor shows **Preview only**, use **Edit** and the block settings to make those changes.
+
+Use **Personalize text** to review the remaining examples together. Changing the heading can still leave a timetable, service options or a form confirmation to check. The first release review also links to matching sample text in the saved revision.
 
 After saving, check the page on a phone and a wide screen. A longer site menu can fold under **Menu**. You can also check **Header & menu** at phone and tablet widths before saving a custom header.
 

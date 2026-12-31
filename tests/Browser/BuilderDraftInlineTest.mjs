@@ -1125,3 +1125,250 @@ test('Builder writing recovery keeps a delayed clipboard denial from stealing fo
     await page.keyboard.press('Escape');
     assert.equal(posts.length, 0);
 });
+
+async function rescueField(page, index, name) {
+    const block = page.locator('.studio-card').nth(index);
+    if (!await block.evaluate(element => element.open)) await block.locator('summary').first().press('Enter');
+    return block.getByRole('textbox', {name, exact:true});
+}
+
+async function openFresh(page) {
+    const pending = page.context().waitForEvent('page', {timeout:7000});
+    await page.getByRole('button', {name:'Recover writing in a new tab'}).press('Enter');
+    const fresh = await pending;
+    fresh.setDefaultTimeout(7000);
+    const dialog = fresh.getByRole('dialog', {name:'Review unsaved writing'});
+    await dialog.waitFor();
+    assert.equal(fresh.url(), origin + path);
+    assert.equal(await fresh.evaluate(() => window.opener), null);
+    return {fresh, dialog};
+}
+
+for (const [width, theme] of [[320, 'light'], [1440, 'dark']]) {
+    test('Builder rescues selected passages after two tabs edit the same block at ' + width + 'px', async t => {
+        const {page, context, posts, responses, fixture} = await environment(t, {width, theme});
+        const original = await version(page).inputValue();
+        const peer = await context.newPage();
+        await peer.goto(origin + path, {waitUntil:'domcontentloaded'});
+        const heading = 'Our winter studio hours';
+        await (await rescueField(peer, 1, 'Heading')).fill(heading);
+        await title(peer).fill('Studio visits');
+        await save(peer);
+        await waitIdle(peer);
+        const saved = await version(peer).inputValue();
+        assert.notEqual(saved, original);
+        assert.equal(lastSave(responses).status, 200);
+
+        await title(page).fill('Private working title');
+        await (await rescueField(page, 0, 'Heading')).fill('See what’s on this month');
+        await (await rescueField(page, 1, 'Heading')).fill('Visit the studio');
+        const passage = 'Drop in Saturday, 10–4. Bring your sketchbook.';
+        await (await rescueField(page, 1, 'Body text')).fill(passage);
+        await save(page);
+        await waitPaused(page);
+        assert.equal(lastSave(responses).status, 409);
+        assert.equal(await version(page).inputValue(), original);
+        const checkpoint = lastSave(responses).state;
+        const {fresh, dialog} = await openFresh(page);
+        const body = dialog.getByRole('checkbox', {name:'Use unsaved 2. Text · Body text'});
+        const hero = dialog.getByRole('checkbox', {name:'Use unsaved 1. Hero · Heading'});
+        await body.waitFor();
+        const use = dialog.getByRole('button', {name:'Use selected writing'});
+        assert.ok(await use.isDisabled());
+        assert.equal(await dialog.getByRole('checkbox').count(), 2);
+        assert.ok(!await hero.isChecked());
+        const held = dialog.locator('li').filter({hasText:'Changed in both tabs'});
+        assert.equal(await held.getByRole('checkbox').count(), 0);
+        assert.equal(await held.locator('[data-writing-saved]').textContent(), heading);
+        assert.equal(await held.locator('[data-writing-local]').textContent(), 'Visit the studio');
+        assert.doesNotMatch(await dialog.innerText(), /Private working title|synthetic-browser-token|access_revision/);
+        assert.equal(await dialog.locator('[data-writing-title]').textContent(), 'Studio visits');
+        assert.equal(await title(fresh).inputValue(), 'Studio visits');
+        const stack = fresh.locator('[data-stack-input]');
+        const prior = await stack.inputValue();
+        assert.equal(await version(fresh).inputValue(), saved);
+        await body.press('Space');
+        assert.ok(await use.isEnabled());
+        assert.match(await dialog.getByRole('status').textContent(), /1 of 2 selected/);
+        await fresh.waitForFunction(() => !!document.querySelector('.writing-rescue link').sheet);
+        if (process.env.BUILDER_DRAFT_SCREENSHOTS) {
+            mkdirSync(process.env.BUILDER_DRAFT_SCREENSHOTS, {recursive:true});
+            await dialog.evaluate(element => { element.scrollTop = 0; });
+            await fresh.screenshot({path:resolve(process.env.BUILDER_DRAFT_SCREENSHOTS, 'rescue-' + width + '-' + theme + '.png')});
+        }
+        await fresh.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.ok(await dialog.evaluate(el => [document.documentElement, el, ...el.querySelectorAll('button, section, li, p')]
+            .every(node => node.scrollWidth <= node.clientWidth + 1)), 'Long writing reflows at twice the default text size');
+        assert.equal(await stack.inputValue(), prior);
+        assert.equal(posts.length, 2);
+        await use.press('Enter');
+        await dialog.waitFor({state:'detached'});
+        await fresh.locator('.studio-card').nth(1).locator('summary:focus').waitFor();
+        const expected = JSON.parse(prior);
+        expected[1].body = passage;
+        assert.deepEqual(JSON.parse(await stack.inputValue()), expected);
+        assert.equal(expected[1].heading, heading);
+        assert.equal(await fresh.locator('#builder-save-status').textContent(), 'Unsaved changes');
+        await fresh.locator('[data-history-undo]').press('Enter');
+        assert.equal(await stack.inputValue(), prior);
+        await fresh.locator('[data-history-redo]').press('Enter');
+        assert.deepEqual(JSON.parse(await stack.inputValue()), expected);
+        assert.equal(posts.length, 2, 'Comparison, selection, undo and redo never submit');
+        await save(fresh);
+        await waitIdle(fresh);
+        assert.equal(posts.length, 3);
+        assert.equal(posts.at(-1).access_revision, saved);
+        const receipt = lastSave(responses);
+        assert.equal(receipt.status, 200);
+        assert.equal(receipt.state.revisions, checkpoint.revisions + 1);
+        assert.equal(receipt.state.page.title, 'Studio visits');
+        assert.equal(JSON.parse(receipt.state.page.content_json).sections[1].body, passage);
+        const preview = await fixture({method:'GET', path:path+'/preview', form:{}, headers:{}});
+        assert.ok(preview.body.includes(passage) && preview.body.includes(heading));
+        assert.ok(!preview.body.includes('Visit the studio'));
+        assert.deepEqual(preview.state.published, checkpoint.published);
+        assert.equal(await version(page).inputValue(), original);
+        assert.ok(await page.locator('#builder-save-button').isDisabled());
+        assert.ok(responses.every(response => !response.browserUrl.includes('rescue-') && !response.browserUrl.includes('sketchbook')));
+    });
+}
+
+test('Builder rescue leaves the saved editor unchanged on dismissal and detects a later competing save', async t => {
+    const {page, context, responses, posts} = await environment(t, {width:768, theme:'light'});
+    const faq = await addRecoveryBlock(page, 'faq', 'Frequently asked questions');
+    await faq.getByRole('textbox', {name:'Question 1', exact:true}).fill('Where is the entrance?');
+    const answer = faq.getByRole('textbox', {name:'Answer 1', exact:true});
+    await answer.fill('Use the side entrance');
+    await save(page);
+    await waitIdle(page);
+    assert.equal(lastSave(responses).status, 200);
+    const peer = await context.newPage();
+    await peer.goto(origin + path, {waitUntil:'domcontentloaded'});
+    await title(peer).fill('Plan a visit');
+    await save(peer);
+    await waitIdle(peer);
+    assert.equal(lastSave(responses).status, 200);
+    await answer.fill('Use the <strong>garden</strong> door. 駐車場はこちら。');
+    await (await rescueField(page, 0, 'Heading')).fill('Plan a visit to the garden');
+    await save(page);
+    await waitPaused(page);
+    assert.equal(lastSave(responses).status, 409);
+    const first = await openFresh(page);
+    const choice = 'Use unsaved 6. FAQ · FAQ 1 · Answer';
+    await first.dialog.getByRole('checkbox', {name:choice}).press('Space');
+    assert.equal(await first.dialog.locator('[data-writing-local] strong').count(), 0);
+    const prior = await first.fresh.locator('[data-stack-input]').inputValue();
+    await first.fresh.keyboard.press('Escape');
+    await first.dialog.waitFor({state:'detached'});
+    assert.equal(await first.fresh.locator('[data-stack-input]').inputValue(), prior);
+    assert.ok(await first.fresh.locator('[data-history-undo]').isDisabled());
+    await (await rescueField(page, 5, 'Answer 1')).fill('Use the courtyard gate after 4.');
+    const {fresh, dialog} = await openFresh(page);
+    await dialog.getByRole('checkbox', {name:choice}).press('Space');
+    await dialog.getByRole('checkbox', {name:/Hero/}).press('Space');
+    await dialog.getByRole('button', {name:'Use selected writing'}).press('Enter');
+    await dialog.waitFor({state:'detached'});
+    assert.equal(posts.length, 3);
+    const proposed = await fresh.locator('[data-stack-input]').inputValue();
+    assert.equal(JSON.parse(proposed)[5].entries[0].answer, 'Use the courtyard gate after 4.');
+    assert.equal(JSON.parse(proposed)[0].heading, 'Plan a visit to the garden');
+    await fresh.locator('[data-history-undo]').press('Enter');
+    assert.equal(await fresh.locator('[data-stack-input]').inputValue(), prior, 'One undo for both changes');
+    await fresh.locator('[data-history-redo]').press('Enter');
+    assert.equal(await fresh.locator('[data-stack-input]').inputValue(), proposed);
+    await title(peer).fill('Updated opening hours');
+    await save(peer);
+    await waitIdle(peer);
+    const latest = lastSave(responses).state;
+    await save(fresh);
+    await waitPaused(fresh);
+    assert.equal(lastSave(responses).status, 409);
+    assert.deepEqual(lastSave(responses).state.page, latest.page);
+    assert.equal(lastSave(responses).state.revisions, latest.revisions);
+    assert.equal(await fresh.locator('[data-stack-input]').inputValue(), proposed);
+    assert.equal(posts.length, 5);
+});
+
+test('Builder rescue does not share writing after the owner session changes', async t => {
+    const {page, context, fixture, posts} = await environment(t);
+    await (await rescueField(page, 1, 'Heading')).fill('Private words from the previous session');
+    const peer = await context.newPage();
+    await peer.goto(origin + path, {waitUntil:'domcontentloaded'});
+    await (await rescueField(peer, 1, 'Body text')).fill('Body saved by peer');
+    await save(peer);
+    await waitIdle(peer);
+    await save(page);
+    await waitPaused(page);
+    await fixture({control:'new-session'});
+    const {fresh, dialog} = await openFresh(page);
+    await dialog.getByRole('status').filter({hasText:/Could not compare tabs/}).waitFor({timeout:15000});
+    assert.equal(await dialog.getByRole('checkbox').count(), 0);
+    assert.doesNotMatch(await fresh.locator('body').innerText(), /Private words from the previous session/);
+    assert.equal(await fresh.locator('#builder-editor-form').getAttribute('data-unsaved'), 'false');
+    assert.equal(posts.length, 2);
+});
+
+test('Builder rescue keeps manual recovery when the saved page now uses legacy fields', async t => {
+    const {page, fixture, context, posts} = await environment(t, {width:320, theme:'dark'});
+    await (await rescueField(page, 1, 'Heading')).fill('Retain these words locally');
+    await fixture({control:'peer'});
+    await save(page);
+    await waitPaused(page);
+    const pending = context.waitForEvent('page');
+    await page.getByRole('button', {name:'Recover writing in a new tab'}).press('Enter');
+    const fresh = await pending;
+    const warning = fresh.getByText(/Could not compare tabs/);
+    await warning.waitFor();
+    assert.ok(await warning.evaluate(el => el.matches(':focus') && el.clientWidth >= 100));
+    assert.equal(await fresh.locator('[data-stack-mode]').inputValue(), '');
+    assert.doesNotMatch(await fresh.locator('body').innerText(), /Retain these words locally/);
+    await reviewButton(page).press('Enter');
+    await changes(page).getByRole('button', {name:'Keep my writing'}).press('Enter');
+    assert.match(await changes(page).getByRole('textbox', {name:'Changed writing'}).inputValue(), /Retain these words locally/);
+    assert.equal(posts.length, 1);
+});
+
+test('Builder rescue limits matches to unique editable words and validates repeated groups', async t => {
+    const {page, posts} = await environment(t);
+    const proof = await page.evaluate(async () => {
+        const {collectWriting, compareWriting, proposeWriting} = await import('/assets/builder-writing-review.js?v=1');
+        const page = [
+            {type:'content', heading:'Original', body:'Linked copy', body_marks:[{href:'/old'}], image_alt:'Outside'},
+            {type:'faq', entries:[{question:'Where?', answer:'Same'}, {question:'When?', answer:'Same'}]},
+            {type:'hero', draft_only:true, heading:'Private'},
+            {type:'hero', button:{url:'/old', label:'Old label'}},
+            {type:'form', enabled:false, message_hint:'Filtered'},
+            {type:'form', enabled:true, choice:{options:['Coffee', 'Tea']}},
+        ];
+        const local = structuredClone(page);
+        Object.assign(local[0], {heading:'Current', body:'Keep link', image_alt:'New description'});
+        local[1].entries[1].answer = 'Ambiguous';
+        local[2].heading = 'Hidden draft';
+        local[3].button = {url:'/private', label:'Linked'};
+        local[4].message_hint = 'Not enabled';
+        local[5].choice.options[1] = 'COFFEE';
+        const packet = collectWriting(page, local);
+        const copy = structuredClone(page);
+        const rows = compareWriting(copy, packet);
+        const limit = compareWriting(copy, collectWriting(page, [{...page[0], heading:'漢'.repeat(101)}, ...page.slice(1)]));
+        packet.passages.push({key:JSON.stringify([3,'hero','button','url']), value:'/private', previous:'/old'});
+        return {
+            values:rows.map(row => row.value), issue:proposeWriting(copy, rows).problem,
+            updated:proposeWriting(copy, [rows[0]]).next[0], unchanged:copy[0].heading,
+            order:compareWriting(copy.slice().reverse(), packet).length,
+            entries:compareWriting(copy, packet).length, limit:limit[0].reason,
+            scope:collectWriting(page, local.slice(1)),
+        };
+    });
+    assert.deepEqual(proof.values, ['Current', 'COFFEE']);
+    assert.match(proof.issue, /different name/);
+    assert.equal(proof.updated.heading, 'Current');
+    assert.equal(proof.updated.body, 'Linked copy');
+    assert.equal(proof.updated.body_marks[0].href, '/old');
+    assert.equal(proof.unchanged, 'Original');
+    assert.equal(proof.entries, 2);
+    assert.equal(proof.order, 0);
+    assert.equal(proof.scope, null);
+    assert.ok(proof.limit);
+    assert.equal(posts.length, 0);
+});

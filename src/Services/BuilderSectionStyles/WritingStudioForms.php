@@ -155,6 +155,7 @@ final class WritingStudioForms
             [data-layout="section-form-contact-ticket"] .contact-shell.row > .contact-form > .small-note { grid-column: 1 / span 8; }
             [data-layout="section-form-contact-ticket"] .contact-form button { grid-column: 9 / -1; justify-self: end; }
         }
+        [data-builder-block][data-layout="section-form-contact-letter"] h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-weight:400;letter-spacing:-.04em;line-height:1.08;text-wrap:balance;font-size:var(--sc-text-heading-size,clamp(1.4rem,1.1rem + 2.6cqi,3.8rem))}
         CSS;
     }
 }

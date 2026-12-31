@@ -20,6 +20,29 @@ final class BuilderPageDesigns
         'facts' => 'Key facts', 'features' => 'Features', 'cards' => 'Service cards',
     ];
 
+    /** Plain-language alternatives for finding designs. They never control access or page content. */
+    public const SEARCH_TERMS = [
+        'flowers' => 'floral bouquets flower arrangements',
+        'vinyl' => 'music vinyl records listening party',
+        'surf' => 'surfing instructor beach classes',
+        'supper' => 'dining food menu table reservation',
+        'stay' => 'lodge vacation rental holidays weekend getaway',
+        'studio' => 'interiors decorator renovation portfolio',
+        'workshop' => 'car repair garage mechanic vehicle maintenance',
+        'advisory' => 'business consultant coaching facilitator',
+        'gather' => 'dining venue supper club catering',
+        'rooms' => 'hotel motel inn guesthouse bed breakfast lodging accommodation',
+        'materials' => 'art workshop color class course',
+        'office-hours' => 'editor author writer book chapter draft',
+        'residency' => 'artist residency open call printmaking woodland studio',
+        'bakery' => 'baker pastries sourdough bread orders',
+        'pilates' => 'exercise instructor movement classes',
+        'gardens' => 'gardener landscaper planting landscape design',
+        'portraits' => 'photographer photos animal portraits',
+        'stoneware' => 'clay pottery maker handmade tableware',
+        'courtyard' => 'house listing realtor agent home viewing',
+    ];
+
     /**
      * Only galleries with section filters need to build the compositions.
      *
@@ -53,7 +76,7 @@ final class BuilderPageDesigns
                 'art' => 'illustration',
                 'label' => 'Restaurant',
                 'title' => 'At the table',
-                'description' => 'Seasonal plates, private gatherings and table requests.',
+                'description' => 'Share a seasonal menu, answer dining questions and take table or group requests.',
                 'accent' => '#a53820',
             ],
             'stay' => [
@@ -74,7 +97,7 @@ final class BuilderPageDesigns
                 'art' => 'illustration',
                 'label' => 'Auto service',
                 'title' => 'Workshop',
-                'description' => 'From the first sign of trouble to a visit request.',
+                'description' => 'Explain service options, walk through a repair and collect vehicle details for a visit request.',
                 'accent' => '#934409',
             ],
             'advisory' => [
@@ -106,14 +129,14 @@ final class BuilderPageDesigns
                 'accent' => '#753891',
             ],
             'office-hours' => [
-                'art' => 'illustration',
+                'art' => 'photo',
                 'label' => 'Writing and editing',
                 'title' => 'Editorial office hours',
                 'description' => 'A manuscript clinic with three ways to get feedback and a project enquiry.',
                 'accent' => '#3642a5',
             ],
             'residency' => [
-                'art' => 'illustration',
+                'art' => 'photo',
                 'label' => 'Arts and culture',
                 'title' => 'An artist in residence',
                 'description' => 'A call for artists with studio access, selection steps and application questions.',
@@ -257,10 +280,10 @@ final class BuilderPageDesigns
         'flowers' => ['content' => 'Bouquets', 'process' => 'How it works', 'faq' => 'FAQ'],
         'vinyl' => ['facts' => 'Visit', 'content' => 'On the turntable', 'features' => 'House rules'],
         'surf' => ['pricing' => 'Lessons', 'content' => 'Meet us', 'faq' => 'FAQ'],
-        'supper' => ['features' => 'Menu', 'content' => 'Group dining'],
+        'supper' => ['features' => 'Menu', 'content' => 'Group dining', 'faq' => 'Your visit'],
         'stay' => ['content' => 'The cabin', 'process' => 'Plan a stay', 'faq' => 'FAQ'],
         'studio' => ['features' => 'Services', 'content' => 'Materials'],
-        'workshop' => ['process' => 'Repairs', 'content' => 'Estimates'],
+        'workshop' => ['cards' => 'Services', 'process' => 'Repairs', 'content' => 'Estimates'],
         'advisory' => ['content' => 'Our approach', 'features' => 'Consultations', 'faq' => 'FAQ'],
         'gather' => ['facts' => 'Events', 'content' => 'Menu', 'faq' => 'FAQ'],
         'rooms' => ['pricing' => 'Rooms', 'content' => 'Directions', 'faq' => 'FAQ'],
@@ -335,8 +358,8 @@ final class BuilderPageDesigns
             ],
             [
                 'type' => 'features',
-                'style' => ['layout' => 'section-features-shared-kitchen-preparation-plates', 'tone' => 'tint'],
-                'heading' => 'A little of everything',
+                'style' => ['layout' => 'section-features-shared-kitchen-preparation-plates'],
+                'heading' => 'A sample supper',
                 'items' => [
                     'To start. A pool of green olive oil, torn sourdough and a bowl of marinated olives.',
                     'To share. Charred carrots with whipped ricotta, braised beans and herbs from the market.',
@@ -351,9 +374,29 @@ final class BuilderPageDesigns
                 'image_url' => '/assets/builder-demos/table-hero.webp',
                 'image_alt' => 'Illustrated dining room with curved booths and round tables under pendant lights.',
             ],
+            [
+                'type' => 'faq',
+                'style' => ['layout' => 'section-faq-community-meal-visit-options'],
+                'heading' => 'Before you pull up a chair',
+                'entries' => [
+                    ['question' => 'Can we plan a menu for the whole table?',
+                        'answer' => 'Choose a group dinner below and tell us how many people are coming. We can talk through shared plates, timing and the price per person.'],
+                    ['question' => 'Is the menu always the same?',
+                        'answer' => 'The dishes above give a taste of our kitchen. Ask what’s in season for your date before settling on a menu.'],
+                    ['question' => 'Can I check the seating first?',
+                        'answer' => 'Ask about the entrance, space around the table or a quieter spot. Wait for us to confirm the seating arrangements before making plans.'],
+                ],
+            ],
             self::contact('section-form-field-chapters', 'Join us for dinner',
-                'When would you like to come and how many seats do you need? We’ll reply to confirm availability.',
-                'Request a table', 'Thanks for asking. Your table is confirmed once you hear back from us.'),
+                'Request a table or start a conversation about a group dinner. Please wait for a reply before making plans.',
+                'Send table request', 'We received your request. Your table still needs to be confirmed.',
+                'Date, time and guests', 'Include your preferred evening, party size and any seating questions.') + [
+                    'choice' => [
+                        'label' => 'What are you planning?',
+                        'options' => ['A table for dinner', 'A group dinner', 'A question before I book'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 
@@ -460,8 +503,24 @@ final class BuilderPageDesigns
                 'button' => ['label' => 'Request a visit', 'url' => '#contact'],
             ],
             [
+                'type' => 'cards',
+                'style' => ['layout' => 'section-cards-repair-coop-help-roster', 'tone' => 'tint'],
+                'heading' => 'What brings you in?',
+                'items' => [
+                    ['heading' => 'Routine service',
+                        'body' => 'Planning the next service? Tell us the mileage and what you had done on the last visit.',
+                        'button' => ['label' => 'Plan a service', 'url' => '#contact']],
+                    ['heading' => 'Something has changed',
+                        'body' => 'A sound, a smell or a warning light can be hard to put into words. Start with what you noticed and when.',
+                        'button' => ['label' => 'Describe a change', 'url' => '#contact']],
+                    ['heading' => 'A repair estimate',
+                        'body' => 'Have a list of work in mind? Ask which items need an inspection before we can put a price on them.',
+                        'button' => ['label' => 'Ask for an estimate', 'url' => '#contact']],
+                ],
+            ],
+            [
                 'type' => 'process',
-                'style' => ['layout' => 'section-process-repair-return-loop'],
+                'style' => ['layout' => 'section-process-repair-return-loop', 'tone' => 'dark'],
                 'heading' => 'From drop-off to pickup',
                 'steps' => [
                     ['heading' => 'Describe it', 'body' => 'Tell us when the issue first appeared and what has changed since.'],
@@ -473,15 +532,22 @@ final class BuilderPageDesigns
             ],
             [
                 'type' => 'content',
-                'style' => ['layout' => 'section-content-repair-studio-before-after-reading-strip', 'tone' => 'tint'],
+                'style' => ['layout' => 'section-content-repair-studio-before-after-reading-strip'],
                 'heading' => 'What goes into an estimate?',
                 'body' => "A parts list tells only half the story. Ask us to walk through the labour, any further checks and how long the work is likely to take.\n\nIf you have a service record, bring it to your visit so we can see what has already been done.",
                 'image_url' => '/assets/builder-demos/auto-detail.webp',
                 'image_alt' => 'Illustrated brake disc and ratchet under a work light on the workshop bench.',
             ],
             self::contact('section-form-service-case-folio', 'What are you driving?',
-                'Send the make, model, year and a short description of the issue. Please leave registration and identity numbers out.',
-                'Ask the workshop', 'We received your request. Please wait for an appointment confirmation before visiting.'),
+                'Tell the service desk what you need. This form is for visit requests. Please leave registration and identity numbers out.',
+                'Request a visit', 'We received your request. Please wait for an appointment confirmation before visiting.',
+                'Vehicle and visit details', 'Include the make, model, year, a short description and a day that works for you.') + [
+                    'choice' => [
+                        'label' => 'How can the workshop help?',
+                        'options' => ['Routine service', 'Check a new issue', 'Discuss an estimate'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 
@@ -797,8 +863,15 @@ final class BuilderPageDesigns
                 ],
             ],
             self::contact('section-form-guesthouse-access-route-enquiry', 'Which room caught your eye?',
-                'Include your arrival and departure dates, number of guests and preferred room.',
-                'Request availability', 'We’ll send a quote and booking instructions. No reservation has been made yet.'),
+                'Send the dates you have in mind and we’ll check what’s available.',
+                'Request availability', 'We received your request. Your stay still needs to be confirmed.',
+                'Dates and guests', 'Include your arrival and departure dates, how many people are coming and any room questions.') + [
+                    'choice' => [
+                        'label' => 'Room preference',
+                        'options' => ['The garden room', 'The canopy suite', 'Either room'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 
@@ -859,9 +932,9 @@ final class BuilderPageDesigns
                 'style' => ['layout' => 'hero-project-brief', 'tone' => 'dark'],
                 'heading' => 'Read it with an editor.',
                 'subheading' => 'Office hours for independent writers',
-                'body' => 'Somewhere between the second draft and the sixth, it gets hard to see what’s on the page. Bring a chapter and one question you can’t quite answer.',
-                'image_url' => '/assets/builder-demos/advisory-detail.webp',
-                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/advisory-detail.webp'),
+                'body' => 'You’ve read it a hundred times. Let someone else read it once. Bring a chapter and one question you can’t quite answer.',
+                'image_url' => '/assets/builder-demos/office-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/office-hero.webp'),
                 'button' => ['label' => 'Tell us about your draft', 'url' => '#contact'],
             ],
             [
@@ -879,8 +952,8 @@ final class BuilderPageDesigns
                 'style' => ['layout' => 'section-content-project-note', 'tone' => 'tint'],
                 'heading' => 'An hour at the table',
                 'body' => "Your editor reads up to ten pages before you meet. In the room, you’ll see the passages they marked and hear the questions that came up along the way.\n\nLeave with a marked copy and two specific things to try in the next draft.",
-                'image_url' => '/assets/builder-demos/advisory-hero.webp',
-                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/advisory-hero.webp'),
+                'image_url' => '/assets/builder-demos/office-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/office-detail.webp'),
             ],
             [
                 'type' => 'features',
@@ -894,7 +967,14 @@ final class BuilderPageDesigns
             ],
             self::contact('section-form-contact-letter', 'Tell us what you’re writing',
                 'Send a short summary and a few possible meeting times. Keep the manuscript for the next step.',
-                'Ask for a reading', 'Thank you. An editor will reply with the next opening and how to share your pages.'),
+                'Ask for a reading', 'Your request is in. Please wait for a confirmed time before sharing your pages.',
+                'Project and timing', 'What would you like a reader to notice, and when would you like to meet? You can leave out names and private details.') + [
+                    'choice' => [
+                        'label' => 'Where would you like feedback?',
+                        'options' => ['The first page', 'The long middle', 'The final pass', 'Still deciding'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 
@@ -907,18 +987,18 @@ final class BuilderPageDesigns
                 'style' => ['layout' => 'hero-campaign-poster'],
                 'heading' => 'Two weeks in the woods.',
                 'subheading' => 'Open call for artists and makers',
-                'body' => 'A quiet place to take a new idea seriously. Apply for a fortnight with a private cabin, a shared studio and a long stretch of uninterrupted time.',
-                'image_url' => '/assets/builder-demos/stay-hero.webp',
-                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/stay-hero.webp'),
+                'body' => 'Pack the project you keep putting off. Spend a fortnight in a private cabin with a shared workroom a short walk away.',
+                'image_url' => '/assets/builder-demos/residency-hero.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/residency-hero.webp'),
                 'button' => ['label' => 'Request the application', 'url' => '#contact'],
             ],
             [
                 'type' => 'content',
                 'style' => ['layout' => 'section-content-artist-residency-call-studio-frontpiece'],
                 'heading' => 'A table of your own',
-                'body' => 'The workroom looks out over the trees. Each artist has a long table, a pinboard and storage for small tools. The room suits drawing, writing, hand stitching and other quiet work.',
-                'image_url' => '/assets/builder-demos/studio-detail.webp',
-                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/studio-detail.webp'),
+                'body' => 'Spread your studies across a long table beside the window. Put a print up on the pinboard, come back after a walk and see what changes.',
+                'image_url' => '/assets/builder-demos/residency-detail.webp',
+                'image_alt' => BuilderLibraryMedia::alternative('/assets/builder-demos/residency-detail.webp'),
             ],
             [
                 'type' => 'process',
@@ -940,9 +1020,16 @@ final class BuilderPageDesigns
                     ['question' => 'What does the place include?', 'answer' => 'We provide accommodation and studio space. Plan for your own travel, meals and materials.'],
                 ],
             ],
-            self::contact('section-form-artist-residency-studio-question-intake', 'Receive the open call',
-                'Tell us about your medium and the time of year you have in mind. We’ll send dates and the application pack.',
-                'Send me the details', 'Thank you. We’ll be in touch with the full call and application instructions.'),
+            self::contact('section-form-artist-residency-studio-question-intake', 'Ask for the application',
+                'Tell us what you make and when you’d like to come. You can ask about dates, costs, studio equipment or access before you apply.',
+                'Request the details', 'Your request is in. You haven’t applied or reserved a place yet.',
+                'Your idea and dates', 'A few lines about your project or questions are enough. Keep the work samples for your application.') + [
+                    'choice' => [
+                        'label' => 'What kind of work are you planning?',
+                        'options' => ['Drawing', 'Writing', 'Textiles', 'Something else'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 

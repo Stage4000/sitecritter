@@ -7,6 +7,11 @@ This value is not authentication and does not bypass the current published
 page check, form validation or request limits. Existing published pages,
 no-JavaScript browsers and unkeyed API calls continue to work without it.
 
+The message limit counts each textarea line break once. Browsers submit
+a carriage return and a line feed for a single break. This adjustment
+applies only to the length check. The inbox retains the original line
+endings and exact retries must still match the stored message.
+
 The inbox records only the digest of the attempt value, tied to its own site,
 source page and published revision. If the durable message already exists,
 an exact retry returns the same ordinary receipt without another message,

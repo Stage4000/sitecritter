@@ -12,7 +12,7 @@ use PDO;
 use PDOException;
 
 /**
- * @phpstan-type RecentPage array{service:int,page:int,site:string,title:string,home:bool,updated:DateTimeImmutable,revision?:int,path?:string,version?:BuilderPageVersion}
+ * @phpstan-type RecentPage array{service:int,page:int,site:string,title:string,home:bool,updated:DateTimeImmutable,revision?:int,path?:string,version?:BuilderPageVersion,published?:int}
  * @psalm-api Used by the customer dashboard view.
  */
 final class DashboardRecentPages
@@ -24,7 +24,7 @@ final class DashboardRecentPages
      * @param array<array<mixed>> $services
      * @return list<RecentPage>
      */
-    public static function forCustomer(PDO $pdo, int $customerId, array $services, string $search, string $status): array
+    public static function forCustomer(PDO $pdo, int $customerId, array $services, string $search, string $status, bool $canCompare = false): array
     {
         if ($customerId < 1 || !PlatformSuperAdmin::isDirectSession()
             || ($status !== '' && $status !== DashboardWebsiteFilter::bucket('active'))) {
@@ -76,6 +76,10 @@ final class DashboardRecentPages
             $pages[$index]['revision'] = $revision;
             $pages[$index]['path'] = $path;
             $pages[$index]['version'] = BuilderPageVersion::fromPage($pin);
+            $published = BuilderPageVersion::revision($pin['published_revision_id']);
+            if ($canCompare && $published !== null && $pages[$index]['version'] === BuilderPageVersion::Changed) {
+                $pages[$index]['published'] = $published;
+            }
         }
         return $pages;
     }

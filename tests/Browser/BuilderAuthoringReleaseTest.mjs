@@ -174,6 +174,12 @@ async function mount(t,call,options){
   else if(url.origin===origin && request.method()==='GET' && /^\/services\/10\/forms(?:\/\d+)?$/.test(url.pathname)){
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams)});
   }
+  else if(url.origin === origin && url.pathname === base + '/sections/capture' && request.method() === 'POST'){
+   result = await call({path:url.pathname, method:'POST', form:Object.fromEntries(new URLSearchParams(request.postData()))});
+  }
+  else if(url.origin===origin && request.method()==='GET' && /^\/services\/10\/builder\/sections\/(?:capture|receipts\/[a-f0-9]{64}|[1-9]\d*(?:\/preview)?)$/.test(url.pathname)){
+   result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams)});
+  }
   else if(url.origin===origin&&url.pathname==='/uploads/service-10/sample.png')result=await call({photo:true});
   else if(url.origin===origin&&url.pathname==='/services/10/media/picker'&&request.method()==='GET'){
    result=await call({path:url.pathname,query:Object.fromEntries(url.searchParams),headers:{HTTP_ACCEPT:request.headers().accept||''}});
@@ -189,6 +195,10 @@ async function mount(t,call,options){
    return route.fulfill({status:200,headers:{refresh:'0; url='+url.pathname},body:''});
   }
   if (url.pathname === base + '/pages' && result.status === 302 && /^\/services\/10\/builder\/pages\/\d+(?:#design-\d+)?$/.test(result.headers.Location)) {
+   return route.fulfill({status:200,headers:{refresh:'0; url='+result.headers.Location},body:''});
+  }
+  if (request.method() === 'POST' && url.pathname === base + '/sections/capture' && result.status === 303 &&
+      /^\/services\/10\/builder\/sections\/receipts\/[a-f0-9]{64}$/.test(result.headers.Location)) {
    return route.fulfill({status:200,headers:{refresh:'0; url='+result.headers.Location},body:''});
   }
   return route.fulfill({status:result.status,headers:result.headers,body:result.bytes});

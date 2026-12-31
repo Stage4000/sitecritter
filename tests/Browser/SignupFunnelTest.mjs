@@ -307,6 +307,15 @@ test('approved raw hosting explains invoice and setup without Builder or public 
  assert.match(await card.innerText(),/Verified payment queues setup/);
  const order=card.getByRole('button',{name:'Create raw hosting invoice',exact:true});
  assert.equal(await order.getAttribute('aria-describedby'),'plan-28-order-help');
+ const terms=card.locator('#plan-28-order-help');
+ assert.ok(await terms.isVisible());
+ assert.equal(await terms.getByRole('listitem').count(),3);
+ assert.match(await terms.innerText(),/Pay \$12\.50 up front.*starts when we verify your site is usable.*last day/s);
+ assert.match(await terms.innerText(),/UTC.*round once to cents.*Under \$0\.50 is free and never carries over.*At \$0\.50 or more.*exact prorated amount/s);
+ assert.match(await terms.innerText(),/\$12\.50 is due on the first of each month/);
+ assert.equal(await page.getByText('Partial month.',{exact:true}).count(),1);
+ await order.focus();
+ assert.ok(await order.evaluate(el=>el===document.activeElement));
  assert.equal(await order.evaluate(el=>el.form.getAttribute('action')),'/orders');
  assert.equal(await card.locator('[name=plan_id]').inputValue(),'28');
  await noOverflow(page);
