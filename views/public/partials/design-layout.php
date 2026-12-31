@@ -164,7 +164,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         return style ??= new Promise((resolve, reject) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = '/assets/design-layout.css?v=7';
+            link.href = '/assets/design-layout.css?v=8';
             link.onload = resolve;
             link.onerror = () => { link.remove(); style = null; reject(new Error('Style unavailable')); };
             document.head.append(link);
@@ -188,7 +188,7 @@ $layoutChoices = array_map(static fn (array $item): array => [
         opener.setAttribute('aria-busy', 'true');
         opener.parentElement.querySelector('.layout-load-error')?.remove();
         try {
-            const [tools] = await Promise.all([import('/assets/design-layout.js?v=photo-graph-73-current-20261231'), stylesheet()]);
+            const [tools] = await Promise.all([import('/assets/design-layout.js?v=protected-photos-20261231'), stylesheet()]);
             if (opener.isConnected && opener.getClientRects().length && source() === url.href) {
                 tools.openLayout({template, opener, link, url, key, titles, industries, searchTerms, choices, accents, limit: <?= \App\Services\BuilderBlockStack::MAX_BLOCKS ?>});
             }

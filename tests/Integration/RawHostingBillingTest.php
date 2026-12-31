@@ -32,7 +32,8 @@ if (($argv[1] ?? '') === '--renewal-worker') {
         'billing'=>['raw_hosting_recurring_enabled'=>true],
     ]);
     $workerPdo = $worker->db()->pdo();
-    $workerPdo->exec('SET timestamp=1794744000, innodb_lock_wait_timeout=8');
+    $sweepTime = ($argv[2] ?? '') === 'waiver' ? 1796040000 : 1794744000;
+    $workerPdo->exec('SET timestamp=' . $sweepTime . ', innodb_lock_wait_timeout=8');
     echo 'ready:' . $workerPdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
     flush();
     $worker->billing()->handleRenewalSweep([]);
@@ -62,18 +63,21 @@ try {
         'billing' => ['raw_hosting_pilot_plan_id' => 2, 'raw_hosting_pilot_sales_enabled' => true, 'initial_invoice_waivers_enabled' => true]];
     $app = new Application($config, $adapter);
     $pdo = $app->db()->pdo();
-    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
-        $sql = file_get_contents($migration);
-        test_assert_true(is_string($sql));
-        $pdo->exec($sql);
-    }
-    $pdo->exec("INSERT INTO customers(id,name,billing_email,status,created_at,updated_at)
-        VALUES(1,'Selected','one@example.invalid','active',NOW(),NOW()),(2,'Unselected','two@example.invalid','active',NOW(),NOW());
-        INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
-        INSERT INTO plans(id,product_id,name,price_monthly,currency,builder_enabled,free_website_signup,created_at,updated_at)
-        VALUES(1,1,'Ordinary plan',90,'USD',1,0,NOW(),NOW()),(2,1,'Raw hosting fixture',12.50,'USD',0,0,NOW(),NOW());
-        UPDATE plans SET raw_hosting_pilot=1 WHERE id=2;
-        INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    $seed = static function (PDO $pdo): void {
+        foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+            $sql = file_get_contents($migration);
+            test_assert_true(is_string($sql));
+            $pdo->exec($sql);
+        }
+        $pdo->exec("INSERT INTO customers(id,name,billing_email,status,created_at,updated_at)
+            VALUES(1,'Selected','one@example.invalid','active',NOW(),NOW()),(2,'Unselected','two@example.invalid','active',NOW(),NOW());
+            INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
+            INSERT INTO plans(id,product_id,name,price_monthly,currency,builder_enabled,free_website_signup,created_at,updated_at)
+            VALUES(1,1,'Ordinary plan',90,'USD',1,0,NOW(),NOW()),(2,1,'Raw hosting fixture',12.50,'USD',0,0,NOW(),NOW());
+            UPDATE plans SET raw_hosting_pilot=1 WHERE id=2;
+            INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
+    };
+    $seed($pdo);
     $ids = static fn (Application $candidate, ?int $customerId): array => array_map('intval', array_column($candidate->catalog()->listPlans($customerId), 'id'));
     test_assert_same([1], $ids($app, null));
     test_assert_same([1], $ids($app, 2));
@@ -183,6 +187,35 @@ try {
             $read = static fn (string $property): mixed => (new ReflectionProperty($response, $property))->getValue($response);
             return [$read('status'), $read('headers'), $read('body')];
         };
+        // An operator may retain a paid legacy plan for existing sites. Even
+        // a fully capable runtime and pilot approval do not make it an offer.
+        $pdo->exec('UPDATE plans SET builder_enabled=0, is_active=1 WHERE id=1');
+        try {
+            test_assert_same([1], array_map('intval', array_column($ordering->catalog()->plansForManagement(), 'id')));
+            test_assert_same([], $ids($ordering, null));
+            test_assert_same([], $ids($ordering, 2));
+            test_assert_same([2], $ids($ordering, 1));
+            test_assert_same(null, $ordering->catalog()->signupWebsitePlan('1')['selected']);
+            [$status, , $offers] = $visit($ordering, '/catalog');
+            test_assert_same(200, $status);
+            test_assert_true(!str_contains($offers, 'Ordinary plan'));
+            test_assert_same(1, preg_match('/name="purchase_request_key" value="([a-f0-9]{32})"/', $offers, $reviewKey));
+            [$status, $headers] = $visit($ordering, '/orders', [
+                '_csrf' => $_SESSION['_csrf_token'], 'plan_id' => '1', 'builder_enabled' => '1',
+                'purchase_request_key' => $reviewKey[1],
+            ]);
+            test_assert_same(302, $status);
+            test_assert_same('/catalog', $headers['Location']);
+            test_assert_true(str_contains($visit($ordering, '/catalog')[2], 'The selected hosting plan is not available.'));
+            test_assert_throws(fn () => $ordering->billing()->createOrderFromPlan(2, 1, null),
+                RuntimeException::class, 'The selected hosting plan is not available.');
+            test_assert_same(false, $ordering->db()->pdo()->inTransaction());
+            foreach (['invoices', 'orders', 'customer_order_receipts', 'services', 'subscriptions', 'jobs'] as $table) {
+                test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+            }
+        } finally {
+            $pdo->exec('UPDATE plans SET builder_enabled=1, is_active=0 WHERE id=1');
+        }
         // Take the actual pilot form's retry key before the runtime is held.
         [$status, , $catalog] = $visit($ordering, '/catalog');
         test_assert_same(200, $status);
@@ -275,7 +308,11 @@ try {
     test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     $pdo->exec('SET timestamp = 1793444400'); // Paid one hour before the fixture becomes available.
     $pay('paid', 1250);
-    $pay('paid', 1250);
+    for ($replay = 0; $replay < 20; ++$replay) {
+        $pay('paid', 1250);
+    }
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=' . $invoice)->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     $pdo->exec('SET timestamp = DEFAULT');
     test_assert_same('paid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
     $rawService = $pdo->query('SELECT * FROM services WHERE plan_id=2')->fetch(PDO::FETCH_ASSOC);
@@ -614,8 +651,104 @@ try {
     $rawEnabled['billing']['raw_hosting_recurring_enabled'] = true;
     $recurring = new Application($rawEnabled, $adapter);
     $recurring->db()->pdo()->exec('SET timestamp = 1796040000');
+    $competingSweeps = static function (int $service, string $scenario) use ($pdo, $database, $server): void {
+        // Both sweeps see the due subscription before either has its service lock.
+        // Observe only our own workers on the explicitly disposable fixture server.
+        $pdo->beginTransaction();
+        $q = $pdo->prepare('SELECT id FROM services WHERE id=? FOR UPDATE');
+        $q->execute([$service]);
+        test_assert_same($service, (int) $q->fetchColumn());
+        $workers = [];
+        try {
+            foreach ([1,2] as $_worker) {
+                $process = proc_open([PHP_BINARY, __FILE__, '--renewal-worker', $scenario], [['pipe','r'],['pipe','w'],['pipe','w']], $pipes);
+                test_assert_true(is_resource($process));
+                $workers[] = [$process,$pipes];
+                fwrite($pipes[0], $database . "\n");
+                fclose($pipes[0]);
+                stream_set_timeout($pipes[1], 8);
+                stream_set_timeout($pipes[2], 8);
+                test_assert_same(1, preg_match('/\Aready:(\d+)\s*\z/D', (string) fgets($pipes[1]), $match));
+                $deadline = microtime(true)+3;
+                do {
+                    $probe = $server->prepare('SELECT COMMAND,INFO,TIME_MS FROM information_schema.PROCESSLIST WHERE ID=? AND DB=?');
+                    $probe->execute([(int) $match[1], $database]);
+                    $observed = $probe->fetch(PDO::FETCH_ASSOC);
+                    $probe->closeCursor();
+                    $waiting = is_array($observed) && in_array($observed['COMMAND'], ['Query','Execute'], true)
+                        && (float) $observed['TIME_MS'] >= 50 && str_starts_with(ltrim((string) $observed['INFO']), 'SELECT * FROM services')
+                        && str_contains((string) $observed['INFO'], 'FOR UPDATE');
+                    if (!$waiting) usleep(20_000);
+                } while (!$waiting && microtime(true) < $deadline);
+                test_assert_true($waiting, 'Expected both raw sweeps to reach the service lock.');
+            }
+            $pdo->commit();
+            foreach ($workers as [$process,$pipes]) {
+                $result = stream_get_contents($pipes[1]);
+                test_assert_same("done\n", $result, (string)stream_get_contents($pipes[2]));
+                test_assert_same('', stream_get_contents($pipes[2]));
+                fclose($pipes[1]); fclose($pipes[2]);
+                test_assert_same(0, proc_close($process));
+            }
+        } finally {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            foreach ($workers as [$process,$pipes]) {
+                if (is_resource($process)) proc_terminate($process);
+                foreach ($pipes as $pipe) if (is_resource($pipe)) fclose($pipe);
+                if (is_resource($process)) proc_close($process);
+            }
+        }
+    };
+    $sideEffects = static fn (): array => array_map(
+        static fn (string $table): int => (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn(),
+        ['orders','order_items','invoices','invoice_items','payments','notifications','jobs','raw_hosting_invoice_coverage','invoice_stripe_checkout_attempts']
+    );
+    $beforeWaiver = $sideEffects();
+    $waivers = static fn (): int => (int) $pdo->query('SELECT COUNT(*) FROM raw_hosting_bridge_waivers')->fetchColumn();
+    test_assert_same(0, $waivers()); // The default-off sweep never advances coverage.
+    $pdo->exec("CREATE TRIGGER reject_waiver_event BEFORE INSERT ON service_events
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Synthetic audit write failure'");
+    try {
+        test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
+        test_assert_same(0, $waivers());
+        test_assert_same('2026-11-30 12:00:00', $pdo->query('SELECT next_invoice_at FROM subscriptions')->fetchColumn());
+    } finally {
+        $pdo->exec('DROP TRIGGER reject_waiver_event');
+    }
+    // A valid payment alone cannot substitute for unique raw admission.
+    $pdo->exec("INSERT INTO service_events(service_id,event_type,message,created_at)
+        VALUES ($serviceId,'raw_hosting_prepaid','Duplicate fixture marker',NOW())");
+    $duplicateMarker = (int) $pdo->lastInsertId();
     test_assert_throws(fn () => $recurring->billing()->handleRenewalSweep([]), RuntimeException::class, 'require review');
-    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM invoices')->fetchColumn()); // $0.21 is not rounded up.
+    test_assert_same(0, $waivers());
+    $pdo->exec('DELETE FROM service_events WHERE id=' . $duplicateMarker);
+    $competingSweeps($serviceId, 'waiver');
+    $recurring->billing()->handleRenewalSweep([]);
+    test_assert_same(1, $waivers());
+    test_assert_same($beforeWaiver, $sideEffects());
+    $waived = $pdo->query('SELECT * FROM raw_hosting_bridge_waivers')->fetch(PDO::FETCH_ASSOC);
+    test_assert_same($invoice, (int) $waived['first_invoice_id']);
+    test_assert_same(21, (int) $waived['calculated_cents']);
+    test_assert_same(21, (int) $waived['waived_cents']);
+    test_assert_same('2026-11-30 12:00:00', $waived['starts_at_utc']);
+    test_assert_same('2026-12-01 00:00:00', $waived['ends_at_utc']);
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='renewal_bridge_waived'")->fetchColumn());
+    test_assert_throws(fn () => $pdo->exec('UPDATE raw_hosting_bridge_waivers SET waived_cents=21'), PDOException::class, 'immutable');
+    test_assert_throws(fn () => $pdo->exec('DELETE FROM raw_hosting_bridge_waivers'), PDOException::class, 'immutable');
+    $savedPeriod = App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, 1, $serviceId);
+    test_assert_same('2026-11-30 12:00:00 UTC', $savedPeriod['endsAt']);
+    test_assert_same(['startsAt'=>'2026-11-30 12:00:00 UTC','endsAt'=>'2026-12-01 00:00:00 UTC','amount'=>'$0.21'],
+        $savedPeriod['waiver']);
+    test_assert_same(null, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, 2, $serviceId));
+    foreach ([true, false] as $details) {
+        [$status, $body] = $invoiceSummary($invoice, 1, $details);
+        test_assert_same(200, $status);
+        foreach (['Additional hosting at no charge', '$0.00 USD', '$0.21 USD', '2026-12-01 00:00:00 UTC'] as $detail) {
+            test_assert_true(str_contains($body, $detail), $detail);
+        }
+        test_assert_same(404, $invoiceSummary($invoice, 2, $details)[0]);
+    }
+    echo "PASS a failed waiver audit rolls back, replay preserves one free period and only the owner sees its receipt.\n";
     $pdo->exec("UPDATE services SET status='suspended' WHERE id=" . $serviceId);
     $pdo->exec("UPDATE plans SET raw_hosting_pilot=1,price_monthly=12.50 WHERE id=2;
         INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES(1,NOW())");
@@ -640,52 +773,7 @@ try {
     test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM orders WHERE order_type='renewal'")->fetchColumn());
     $changeStart->execute(['2026-10-15 12:00:00', $other]);
     echo "PASS raw renewal issues no invoice when the prior payment or current period start disagrees with coverage.\n";
-    // Both sweeps see the due subscription before either has its service lock.
-    // Observe only our own workers on the explicitly disposable fixture server.
-    $pdo->beginTransaction();
-    $q = $pdo->prepare('SELECT id FROM services WHERE id=? FOR UPDATE');
-    $q->execute([$other]);
-    test_assert_same($other, (int) $q->fetchColumn());
-    $workers = [];
-    try {
-        foreach ([1,2] as $_worker) {
-            $process = proc_open([PHP_BINARY, __FILE__, '--renewal-worker'], [['pipe','r'],['pipe','w'],['pipe','w']], $pipes);
-            test_assert_true(is_resource($process));
-            $workers[] = [$process,$pipes];
-            fwrite($pipes[0], $database . "\n");
-            fclose($pipes[0]);
-            stream_set_timeout($pipes[1], 8);
-            stream_set_timeout($pipes[2], 8);
-            test_assert_same(1, preg_match('/\Aready:(\d+)\s*\z/D', (string) fgets($pipes[1]), $match));
-            $deadline = microtime(true)+3;
-            do {
-                $probe = $server->prepare('SELECT COMMAND,INFO,TIME_MS FROM information_schema.PROCESSLIST WHERE ID=? AND DB=?');
-                $probe->execute([(int) $match[1], $database]);
-                $observed = $probe->fetch(PDO::FETCH_ASSOC);
-                $probe->closeCursor();
-                $waiting = is_array($observed) && in_array($observed['COMMAND'], ['Query','Execute'], true)
-                    && (float) $observed['TIME_MS'] >= 50 && str_starts_with(ltrim((string) $observed['INFO']), 'SELECT * FROM services')
-                    && str_contains((string) $observed['INFO'], 'FOR UPDATE');
-                if (!$waiting) usleep(20_000);
-            } while (!$waiting && microtime(true) < $deadline);
-            test_assert_true($waiting, 'Expected both raw sweeps to reach the service lock.');
-        }
-        $pdo->commit();
-        foreach ($workers as [$process,$pipes]) {
-            $result = stream_get_contents($pipes[1]);
-            test_assert_same("done\n", $result, (string)stream_get_contents($pipes[2]));
-            test_assert_same('', stream_get_contents($pipes[2]));
-            fclose($pipes[1]); fclose($pipes[2]);
-            test_assert_same(0, proc_close($process));
-        }
-    } finally {
-        if ($pdo->inTransaction()) $pdo->rollBack();
-        foreach ($workers as [$process,$pipes]) {
-            if (is_resource($process)) proc_terminate($process);
-            foreach ($pipes as $pipe) if (is_resource($pipe)) fclose($pipe);
-            if (is_resource($process)) proc_close($process);
-        }
-    }
+    $competingSweeps($other, 'invoice');
     $recurring->db()->pdo()->exec('SET timestamp = 1794744000');
     $recurring->billing()->handleRenewalSweep([]);
     $quotes = $pdo->query("SELECT c.*,i.total_amount,i.status FROM raw_hosting_invoice_coverage c
@@ -802,6 +890,169 @@ try {
     }
     echo "PASS the latest website and invoice period is withheld without the exact saved receipt.\n";
 
+    // The same $12.50 contract at different activation times. Each fixture
+    // runs alone so even a single unexpected payment, reminder or job is visible.
+    $restart = static function (string $at) use ($rawEnabled, $adapter): void {
+        $worker = new Application($rawEnabled, $adapter);
+        $worker->db()->pdo()->exec('SET timestamp=' . (new DateTimeImmutable($at . ' UTC'))->getTimestamp());
+        $worker->billing()->handleRenewalSweep([]);
+    };
+    // Exercise the customer Checkout service without network access. Reopening
+    // a payable invoice must retrieve the exact same pending session.
+    $checkoutCalls = [];
+    $sessions = [];
+    $transport = static function (string $method, string $url, array $headers, string $body) use (&$checkoutCalls, &$sessions): array {
+        $checkoutCalls[] = $method;
+        if ($method === 'POST') {
+            parse_str($body, $form);
+            $id = 'cs_disposable_raw_' . $form['client_reference_id'];
+            test_assert_true(!isset($sessions[$id]));
+            test_assert_same('1', $form['line_items'][0]['quantity']);
+            $sessions[$id] = [
+                'id'=>$id,'url'=>'https://fixture.invalid/' . $id,'object'=>'checkout.session','mode'=>'payment',
+                'status'=>'open','payment_status'=>'unpaid','metadata'=>$form['metadata'],
+                'currency'=>$form['line_items'][0]['price_data']['currency'],
+                'amount_total'=>(int) $form['line_items'][0]['price_data']['unit_amount'],
+            ];
+        } else {
+            test_assert_same('GET', $method);
+            $id = basename($url);
+            test_assert_true(isset($sessions[$id]));
+        }
+        return ['status'=>200, 'body'=>json_encode($sessions[$id], JSON_THROW_ON_ERROR)];
+    };
+    $checkout = new App\Services\BillingService($app,
+        new App\Services\StripeService('synthetic-key', RawHostingPaidOrderFixture::WEBHOOK_SECRET, $transport));
+    $firstOfMonth = '2026-12-01 00:00:00';
+    $nextMonth = '2027-01-01 00:00:00';
+    foreach ([[0,1], [1,2074], [49,101606], [50,103680], [51,105754], [0,1,true]] as $case) {
+        [$cents, $seconds] = $case;
+        $downtime = $case[2] ?? false;
+        $edge = (new DateTimeImmutable($firstOfMonth . ' UTC'))->modify("-$seconds seconds");
+        $activationTime = $edge->modify('-1 month')->getTimestamp();
+        $pdo->exec('SET timestamp=' . ($activationTime - 60));
+        $firstId = $app->billing()->createOrderFromPlan(1, 2, null);
+        $pay('paid', 1250, $firstId);
+        $site = (int) $pdo->query('SELECT service_id FROM subscriptions WHERE last_invoice_id=' . $firstId)->fetchColumn();
+        $pdo->exec("UPDATE services SET status='active' WHERE id=" . $site);
+        $pdo->exec('SET timestamp=' . $activationTime);
+        App\Services\ServiceLifecycleTransaction::run($pdo, $site, static fn (array $locked) => $clock->start($pdo, $locked, 1, 100 + $cents));
+        $state = static fn (): array => $pdo->query("SELECT sub.*,s.billing_status,s.status AS site_status
+            FROM subscriptions sub JOIN services s ON s.id=sub.service_id WHERE s.id=" . $site)->fetch(PDO::FETCH_ASSOC);
+        $quotesFor = static fn (string $kind): array => $pdo->query("SELECT c.*,i.total_amount,i.status
+            FROM raw_hosting_invoice_coverage c JOIN invoices i ON i.id=c.invoice_id
+            WHERE c.subscription_id=" . (int) $state()['id'] . " AND c.period_kind='$kind'")->fetchAll(PDO::FETCH_ASSOC);
+        $saved = $state();
+        $startAt = $edge->format('Y-m-d H:i:s');
+        test_assert_same($startAt, $saved['next_invoice_at']);
+        $priorCount = $waivers();
+        $effects = $sideEffects();
+        $restart($edge->modify('-1 second')->format('Y-m-d H:i:s'));
+        test_assert_same($saved, $state());
+        if ($downtime) {
+            // The scheduler missed a one-second free period. If the following
+            // invoice fails to persist, the waiver must roll back with it.
+            $pdo->exec("CREATE TRIGGER fail_catch_up BEFORE INSERT ON invoices
+                FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Synthetic monthly invoice failure'");
+            try {
+                test_assert_throws(fn () => $restart($firstOfMonth), RuntimeException::class, 'require review');
+                test_assert_same($priorCount, $waivers());
+                test_assert_same($saved, $state());
+                test_assert_same($effects, $sideEffects());
+            } finally {
+                $pdo->exec('DROP TRIGGER fail_catch_up');
+            }
+            $restart($firstOfMonth);
+            test_assert_same(1, count($quotesFor('monthly')));
+            test_assert_same($priorCount + 1, $waivers());
+            $restart($firstOfMonth);
+        } else {
+            $restart($startAt);
+            $restart($startAt);
+        }
+        $bridgeRows = $quotesFor('bridge');
+        $checkoutCalls = [];
+        $pdo->exec('SET timestamp = 1796299200'); // Late payments on December 3.
+        if ($cents < 50) {
+            test_assert_same([], $bridgeRows);
+            test_assert_throws(fn () => $checkout->startStripeCheckoutForCustomer(1, $firstId, null),
+                RuntimeException::class, 'not awaiting payment');
+            test_assert_same([], $checkoutCalls);
+            if (!$downtime) {
+                test_assert_same($effects, $sideEffects());
+                test_assert_same($saved['billing_status'], $state()['billing_status']);
+            }
+            test_assert_same($priorCount + 1, $waivers());
+            $free = $pdo->query('SELECT * FROM raw_hosting_bridge_waivers WHERE first_invoice_id=' . $firstId)->fetch(PDO::FETCH_ASSOC);
+            test_assert_same($cents, (int) $free['calculated_cents']);
+            test_assert_same($cents, (int) $free['waived_cents']);
+            test_assert_same($startAt, $free['starts_at_utc']);
+            test_assert_same($firstOfMonth, $free['ends_at_utc']);
+            test_assert_same($firstId, (int) $state()['last_invoice_id']);
+            test_assert_same('active', $state()['site_status']);
+            $history = App\Services\ServiceActivity::storedPage($pdo, 1, $site, 'billing', 1);
+            test_assert_same(1, count(array_filter($history['rows'], static fn (array $event): bool =>
+                str_contains($event['message'], 'covered at no charge'))));
+        } else {
+            test_assert_same($priorCount, $waivers());
+            test_assert_same(1, count($bridgeRows));
+            test_assert_same('unpaid', $bridgeRows[0]['status']);
+            test_assert_same($startAt . '.000000', $bridgeRows[0]['starts_at_utc']);
+            test_assert_same($firstOfMonth . '.000000', $bridgeRows[0]['ends_at_utc']);
+            test_assert_same('0.' . $cents, (string) $bridgeRows[0]['total_amount']);
+            test_assert_same($startAt, $state()['next_invoice_at']);
+            $bridgeId = (int) $bridgeRows[0]['invoice_id'];
+            test_assert_throws(fn () => $checkout->startStripeCheckoutForCustomer(2, $bridgeId, null),
+                RuntimeException::class, 'Invoice not found');
+            $sessionId = 'cs_disposable_raw_' . $bridgeId;
+            for ($open = 0; $open < 2; ++$open) {
+                test_assert_same('https://fixture.invalid/' . $sessionId, $checkout->startStripeCheckoutForCustomer(1, $bridgeId, null));
+            }
+            test_assert_same(['POST','GET'], $checkoutCalls);
+            test_assert_same($cents, $sessions[$sessionId]['amount_total']);
+            test_assert_same('usd', $sessions[$sessionId]['currency']);
+            test_assert_same('unpaid', $quotesFor('bridge')[0]['status']);
+            $pay('paid', $cents, $bridgeId);
+            $pay('paid', $cents, $bridgeId);
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=' . $bridgeId)->fetchColumn());
+        }
+        test_assert_same($firstOfMonth, $state()['next_invoice_at']);
+        test_assert_same($startAt, $state()['current_period_starts_at']);
+        if ($cents === 49) {
+            $changeStart->execute([$edge->modify('+1 second')->format('Y-m-d H:i:s'), $site]);
+            test_assert_throws(fn () => $restart($firstOfMonth), RuntimeException::class, 'require review');
+            test_assert_same([], $quotesFor('monthly'));
+            $changeStart->execute([$startAt, $site]);
+            $firstReceipt->execute(['12.49', $firstId]);
+            test_assert_throws(fn () => $restart($firstOfMonth), RuntimeException::class, 'require review');
+            test_assert_same([], $quotesFor('monthly'));
+            test_assert_same(null, App\Services\RawHostingCoverageSummary::latestForWebsite($pdo, 1, $site));
+            $firstReceipt->execute(['12.50', $firstId]);
+        }
+        $restart('2026-12-03 12:00:00');
+        $restart('2026-12-03 12:01:00');
+        $monthly = $quotesFor('monthly');
+        test_assert_same(1, count($monthly));
+        test_assert_same($firstOfMonth . '.000000', $monthly[0]['starts_at_utc']);
+        test_assert_same($nextMonth . '.000000', $monthly[0]['ends_at_utc']);
+        test_assert_same('12.50', (string) $monthly[0]['total_amount']);
+        $monthlyId = (int) $monthly[0]['invoice_id'];
+        if ($cents === 49) {
+            $firstReceipt->execute(['12.49', $firstId]);
+            test_assert_throws(fn () => $pay('paid', 1250, $monthlyId), RuntimeException::class, 'previous exact paid coverage');
+            test_assert_same('unpaid', $quotesFor('monthly')[0]['status']);
+            $firstReceipt->execute(['12.50', $firstId]);
+        }
+        $pay('paid', 1250, $monthlyId);
+        $pay('paid', 1250, $monthlyId);
+        test_assert_same($nextMonth, $state()['next_invoice_at']);
+        test_assert_same($monthlyId, (int) $state()['last_invoice_id']);
+        test_assert_same($cents < 50, str_contains($invoiceSummary($firstId, 1, true)[1], 'Additional hosting at no charge'));
+        test_assert_true(!str_contains($invoiceSummary($monthlyId, 1, true)[1], 'Additional hosting at no charge'));
+        $scenario = $downtime ? 'after downtime' : 'on schedule';
+        echo "PASS $cents-cent partial period $scenario keeps one exact ledger outcome and the full monthly price after restart.\n";
+    }
+
     // Two independent connections review the same untouched synthetic account.
     $_SESSION = [];
     $pdo->exec("INSERT INTO customers(name,billing_email,status,created_at,updated_at)
@@ -838,4 +1089,17 @@ try {
     echo "PASS an old raw-hosting approval cannot undo another connection's later revoke.\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
+}
+
+// Use a separate empty database and worker queue for the ordinary paid path.
+$builderDatabase = 'sitecritter_raw_order_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `' . $builderDatabase . '`');
+try {
+    $config['db']['dsn'] = $dsn . ';dbname=' . $builderDatabase;
+    $config['billing'] = [];
+    $exercise = require __DIR__ . '/fixtures/builder-workspace-order.php';
+    $sessions = [];
+    $exercise($config, $seed, $transport);
+} finally {
+    $server->exec('DROP DATABASE `' . $builderDatabase . '`');
 }

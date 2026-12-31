@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 export function preservePage(form) {
     return form.dataset.unsaved === 'true' || form.dataset.draftPaused === 'true'
@@ -250,9 +250,24 @@ function openGallery({dialog, form, signal, panel, opener}) {
         viewport.append(frame);
     }
 
-    for (const item of entries) item.button.addEventListener('click', () => {
-        if (!item.button.hidden) preview(item);
-    });
+    for (const item of entries) {
+        item.button.addEventListener('click', () => {
+            if (!item.button.hidden) preview(item);
+        });
+        item.button.setAttribute('aria-keyshortcuts', 'ArrowDown ArrowUp Home End');
+        item.button.addEventListener('keydown', event => {
+            if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            const index = matches.indexOf(item);
+            if (index < 0 || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            if (event.key === 'ArrowUp' && index === 0) {
+                search.focus();
+                return;
+            }
+            const next = {ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: matches.length - 1}[event.key];
+            matches[Math.max(0, Math.min(matches.length - 1, next))].button.focus();
+        });
+    }
     for (const button of filters) {
         button.addEventListener('click', () => {
             filter = button.dataset.filter;

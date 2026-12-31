@@ -1,4 +1,4 @@
-import {previewFrame, makeReadOnly, fitPreview} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {previewFrame, makeReadOnly, fitPreview} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Read the same revision-pinned document as the shared design editor. A page
 // switch cancels the previous request. Moving between its blocks is local.

@@ -38,6 +38,16 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
    body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
  }
  if(libraryPaths.includes(url.pathname)||/^\/assets\/builder-demos\/block-layouts-[1-9]\d*\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
+ // Firefox preloads native page styles even with scripts disabled. Serve
+ // only the local editor assets requested on this path.
+ if(!javascript && request.method() === 'GET' && [
+  '/assets/builder-layout-comparison.css', '/assets/builder-canvas-store.css', '/assets/media-photo-queue.css',
+  '/assets/builder-canvas-inspect.css', '/assets/builder-canvas-footer.css', '/assets/builder-canvas-history-text.css',
+  '/assets/builder-canvas-framing.css', '/assets/builder-canvas-web-photo.css', '/assets/scenes/sitecritter-guide-red-v2-512.webp',
+ ].includes(url.pathname)) {
+  return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
+   body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
+ }
  if (request.method() === 'GET' && url.pathname === '/assets/builder-visitor-paths.css') {
      return route.fulfill({contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/builder-visitor-paths.css'))});
  }

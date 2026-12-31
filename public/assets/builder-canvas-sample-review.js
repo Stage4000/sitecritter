@@ -1,6 +1,6 @@
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {sampleChanges, sampleError} from './builder-canvas-sample-text.js?v=4';
-import {samplePreview} from './builder-canvas-sample-preview.js?v=photo-stack-release-composed-20261230';
+import {samplePreview} from './builder-canvas-sample-preview.js?v=photo-contact-checked-20261231';
 
 function element(tag, text) {
     const node = document.createElement(tag);

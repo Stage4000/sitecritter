@@ -110,6 +110,8 @@ class BuilderController
         }
         $context['builderPageSearch'] = \App\Services\DashboardServiceSearch::query($request->input('page_search'));
         $context['builderChangesOnly'] = $request->input('page_changes') === '1';
+        $context['showImportForm'] = $request->input('imports') === 'check';
+        $context['showImportHistory'] = $request->input('imports') === 'history';
         /** @var mixed $pageQuality */
         $pageQuality = $request->input('page_quality');
         $context['builderPageQuality'] = is_string($pageQuality) && in_array($pageQuality, ['blocked','warnings','ready'], true)
@@ -152,14 +154,70 @@ class BuilderController
         return (new MediaController($this->app))->upload($request, true);
     }
 
+    /** @psalm-api Direct owner, read-only export check. */
+    public function checkImport(Request $request): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+        if (!\App\View\SiteNavigationView::isDirectVisit($user) || !in_array('customer', (array) ($user['roles'] ?? []), true)) {
+            return new Response('Sign in directly to check an export.', 403, $headers);
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
+            return new Response('Refresh Builder before checking a file.', 403, $headers);
+        }
+
+        $service = (int) $request->route('id');
+        try {
+            $context = $this->app->builder()->websiteForCustomerService((int) $user['customer_id'], $service);
+            \App\Services\BuilderService::assertLegacyOutputAllowed($this->app, $service);
+        } catch (RuntimeException) {
+            return new Response('Site import is unavailable.', 404, $headers);
+        }
+        $site = is_array($context['website'] ?? null) ? $context['website'] : [];
+        if (\App\Services\BuilderImportTarget::published($site)) {
+            return new Response('Site import is unavailable.', 404, $headers);
+        }
+
+        $status = 200;
+        try {
+            $file = $request->file('import_file');
+            if ($file === null) {
+                throw new RuntimeException('Choose an import file to continue.');
+            }
+            $report = $this->app->imports()->inspectUpload($file, empty($site['pages']));
+        } catch (RuntimeException $failure) {
+            $status = 422;
+            $report = ['heading'=>'Check this file', 'note'=>\App\Services\BuilderImportFailureMessage::fromFailure($failure), 'paths'=>[]];
+        }
+        if ($request->header('Accept') === 'application/json') {
+            return new Response(json_encode($report, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), $status,
+                $headers + ['Content-Type'=>'application/json; charset=utf-8']);
+        }
+        return new Response($this->app->view()->render('customer/builder-import-check', [
+            'report'=>$report, 'serviceId'=>$service,
+        ]), $status, $headers + ['Content-Type'=>'text/html; charset=utf-8']);
+    }
+
     public function uploadImport(Request $request): Response
     {
+        // Older clients may submit the button value without honoring its formaction.
+        if ($request->bodyInput('check_file') !== null) {
+            return $this->checkImport($request);
+        }
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
             return $user;
         }
 
-        if (!CsrfToken::verify((string) $request->input('_csrf'))) {
+        if (!\App\View\SiteNavigationView::isDirectVisit($user) || !in_array('customer', (array) ($user['roles'] ?? []), true)) {
+            return new Response('Sign in directly to import pages.', 403, ['Cache-Control' => 'private, no-store']);
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !CsrfToken::verify($token)) {
             FlashMessages::add('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
@@ -172,11 +230,14 @@ class BuilderController
                 throw new RuntimeException('Choose an import file to continue.');
             }
 
+            /** @var mixed $review */
+            $review = $request->bodyInput('replace_drafts');
             $this->app->imports()->queueSiteImport(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
                 $file,
-                (int) $user['id']
+                (int) $user['id'],
+                is_string($review) ? $review : ''
             );
         } catch (RuntimeException $exception) {
             \App\Support\FlashMessages::add('danger', \App\Services\BuilderImportFailureMessage::fromFailure($exception));

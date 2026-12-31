@@ -1,7 +1,7 @@
 import {selectionOrder} from './builder-canvas-selection-order.js?v=1';
-import {selectionPreview} from './builder-canvas-selection-preview.js?v=photo-stack-release-composed-20261230';
-import {pageBlocks} from './builder-canvas-page-blocks.js?v=photo-stack-release-composed-20261230';
-import {savedSections} from './builder-canvas-saved-sections.js?v=2';
+import {selectionPreview} from './builder-canvas-selection-preview.js?v=photo-contact-checked-20261231';
+import {pageBlocks} from './builder-canvas-page-blocks.js?v=photo-contact-checked-20261231';
+import {savedSections} from './builder-canvas-saved-sections.js?v=3';
 
 export function connectBlockSelection(options) {
     const {dialog, library, signal} = options;
@@ -26,19 +26,21 @@ export function connectBlockSelection(options) {
         saved.addEventListener('click', event => launch(event, saved));
     }
     open.addEventListener('click', event => launch(event, null));
-    function launch(event, shortcut) {
+    return saved ? pin => launch(null, saved, pin) : null;
+
+    function launch(event, shortcut, pin = null) {
         const tray = palette.closest('.visual-library');
         if (!tray || tray.hidden || dialog.querySelector('.block-selection[open]')) return;
         const panel = template.content.querySelector('dialog').cloneNode(true);
         dialog.append(panel);
-        const touch = event.detail > 0 && matchMedia('(pointer: coarse)').matches;
+        const touch = event?.detail > 0 && matchMedia('(pointer: coarse)').matches;
         const fromSaved = shortcut && shortcut === saved;
         if (fromSaved) palette.querySelector('[data-section-builtins]').click();
-        start({...options, panel, open, tray, touch, shortcut, fromSaved});
+        start({...options, panel, open, tray, touch, shortcut, fromSaved, pin});
     }
 }
 
-function start({dialog, form, library, read, render, payload, signal, saving, problem, panel, open, tray, touch, shortcut, fromSaved}) {
+function start({dialog, form, library, read, render, payload, signal, saving, problem, panel, open, tray, touch, shortcut, fromSaved, pin}) {
     const find = selector => panel.querySelector(selector);
     const browser = find('.selection-browser');
     const canvas = find('.selection-canvas');
@@ -48,6 +50,10 @@ function start({dialog, form, library, read, render, payload, signal, saving, pr
     const help = find('[data-selection-help]');
     const position = find('#selection-position');
     const add = find('[data-selection-add]');
+    const earlier = find('[data-selection-earlier]');
+    const later = find('[data-selection-later]');
+    const placementLabel = find('[data-selection-location]');
+    const continueButton = find('[data-selection-continue]');
     const discard = find('[data-selection-discard]');
     const tabs = panel.querySelectorAll('[data-selection-view]');
     const previewTab = find('[data-selection-view=preview]');
@@ -61,7 +67,10 @@ function start({dialog, form, library, read, render, payload, signal, saving, pr
     const preview = selectionPreview({panel, render, plan, signal: lifetime.signal, shortcuts, locate});
     const pages = pageBlocks({panel, form, library, entries, toggle, render, shortcuts, signal: lifetime.signal});
     const saved = savedSections({panel, form, library, entries, toggle, read, check,
-        confirming: () => !!confirming, signal: lifetime.signal});
+        confirming: () => !!confirming, signal: lifetime.signal, pin,
+        review: () => {
+            if (panel.dataset.view === 'saved' && !previewTab.disabled) view('preview', true);
+        }});
     const sources = [pages, saved].filter(Boolean);
     const thumbnail = entry => saved?.thumbnail(entry) ?? pages?.thumbnail(entry) ?? library.thumbnail(entry);
     const order = selectionOrder({list, entries, thumbnail, move, remove, locate});
@@ -175,6 +184,9 @@ function start({dialog, form, library, read, render, payload, signal, saving, pr
     function check() {
         const {issue = '', linkNote} = entries.length ? plan() : {};
         position.disabled = !!confirming || !labels.length;
+        earlier.setAttribute('aria-disabled', String(position.disabled || position.selectedIndex === 0));
+        later.setAttribute('aria-disabled', String(position.disabled || position.selectedIndex === labels.length));
+        continueButton.disabled = !!confirming || !entries.length;
         add.disabled = !!confirming || !!saved?.pending() || !entries.length || !!issue;
         previewTab.disabled = add.disabled;
         help.toggleAttribute('data-issue', !!issue);
@@ -232,10 +244,27 @@ function start({dialog, form, library, read, render, payload, signal, saving, pr
     position.add(new Option(labels.length ? 'At the beginning' : 'On this empty page'));
     for (const label of labels) position.add(new Option('After ' + label));
     position.selectedIndex = anchor;
-    position.disabled = !labels.length;
-    position.addEventListener('change', () => {
+    // The select and the preview stepper share one insertion point. Keep
+    // focus on the arrow at each boundary so keyboard users can reverse.
+    find('[data-selection-stepper]').hidden = !labels.length;
+    placementLabel.textContent = position.value;
+    function reposition() {
+        placementLabel.textContent = position.value;
         check();
         if (panel.dataset.view === 'preview') preview.show(position.selectedIndex + current);
+    }
+    position.addEventListener('change', reposition);
+    for (const [button, step] of [[earlier, -1], [later, 1]]) {
+        button.addEventListener('click', () => {
+            if (button.getAttribute('aria-disabled') === 'true') return;
+            position.selectedIndex += step;
+            reposition();
+        });
+    }
+    continueButton.addEventListener('click', () => {
+        if (confirming || !entries.length || !orderTab.getClientRects().length) return;
+        view('order');
+        (add.disabled ? orderTab : add).focus();
     });
     // Check all chosen sources, then run the destination's media and block
     // rules exactly once on the combined draft. Escape cancels the whole read.
@@ -312,8 +341,8 @@ function start({dialog, form, library, read, render, payload, signal, saving, pr
     update('');
     if (fromSaved) {
         saved.search.value = tray.querySelector('[data-section-search]').value;
-        view('saved', !touch);
-        if (touch) find('[data-selection-view=saved]').focus();
+        view('saved', !touch && !pin);
+        if (touch || pin) find('[data-selection-view=saved]').focus();
         return;
     }
     if (shortcut) return view('pages', true);

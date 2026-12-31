@@ -13,7 +13,13 @@ try {
         && (is_int($intervalCount) || is_string($intervalCount))
         && preg_match('/\A[1-9][0-9]{0,2}\z/D', (string) $intervalCount) === 1
         && isset($subscription['current_amount'], $subscription['currency'])) {
-        $subscriptionRate = \App\Services\RecurringPrice::forRenewal($subscription);
+        if (\App\Services\BuilderWorkspaceOrder::isContract($subscription)) {
+            // Show the saved monthly price, not a prediction of the first partial invoice.
+            \App\Services\BuilderWorkspaceOrder::assertPrice($subscription);
+            $subscriptionRate = \App\Services\RecurringPrice::line($subscription['current_amount'], $subscription['currency'], 1);
+        } else {
+            $subscriptionRate = \App\Services\RecurringPrice::forRenewal($subscription);
+        }
         $cycle = (int) $intervalCount === 1 ? 'each ' . $interval : 'every ' . $intervalCount . ' ' . $interval . 's';
     }
 } catch (RuntimeException) {

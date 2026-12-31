@@ -1,4 +1,4 @@
-import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Use the last accepted editor response, never a serialization of the live
 // editing DOM. The sandbox has no scripts or controls. Its gaps and the

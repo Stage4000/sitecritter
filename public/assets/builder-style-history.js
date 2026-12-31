@@ -1,4 +1,4 @@
-import {sameDesign} from './builder-canvas-site-store.js?v=photo-stack-release-composed-20261230';
+import {sameDesign} from './builder-canvas-site-store.js?v=photo-contact-checked-20261231';
 
 // A single open Site styles dialog owns these snapshots. No page history,
 // upload files, tabs, receipt versions or persistent browser storage.

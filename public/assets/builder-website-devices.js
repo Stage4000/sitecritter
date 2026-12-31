@@ -1,4 +1,4 @@
-import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Both frames come from one checked document. Match the actual section order,
 // including repeated layouts, missing headings and an optional shared footer.

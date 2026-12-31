@@ -1,5 +1,5 @@
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-stack-release-composed-20261230';
-import {fitPreview} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-contact-checked-20261231';
+import {fitPreview} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Each side owns its request, scroll position and verification. Closing a side
 // aborts an in-flight render without touching the layout the author kept.

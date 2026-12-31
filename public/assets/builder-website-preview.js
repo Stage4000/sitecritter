@@ -1,7 +1,7 @@
-import {previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
-import {websiteLinks} from './builder-website-links.js?v=1';
+import {previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
+import {websiteLinks} from './builder-website-links.js?v=photo-contact-checked-20261231';
 import {websiteBlocks} from './builder-website-blocks.js?v=2';
-import {websiteDevices} from './builder-website-devices.js?v=photo-stack-release-composed-20261230';
+import {websiteDevices} from './builder-website-devices.js?v=photo-contact-checked-20261231';
 import {websiteSnapshot} from './builder-website-document.js?v=gallery-3';
 
 // The editor pins a saved revision. The release gallery and its full-screen

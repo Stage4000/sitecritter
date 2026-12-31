@@ -28,9 +28,9 @@ $directory = BuilderPageDesigns::directory();
 
 $preferences = [
     'surf' => 'Bring a friend',
-    'office-hours' => 'The long middle', 'residency' => 'Studio equipment',
     'bakery' => 'Sunday', 'pilates' => 'Morning flow', 'gardens' => 'Planting plan',
     'portraits' => 'Room to roam', 'stoneware' => 'Loop jug', 'courtyard' => 'Private appointment',
+    'residency' => 'Writing', 'rooms' => 'The canopy suite', 'office-hours' => 'The long middle',
 ];
 foreach (['flowers', 'vinyl', ...array_keys($preferences)] as $design) {
     $database = 'sc_starter_' . bin2hex(random_bytes(8));

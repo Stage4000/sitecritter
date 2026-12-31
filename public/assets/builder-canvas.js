@@ -1,43 +1,44 @@
-import {canEditPreview, previewControls, protectedSelection} from './builder-canvas-preview-controls.js?v=photos-6';
+import {canEditPreview, previewControls, protectedSelection} from './builder-canvas-preview-controls.js?v=photo-contact-checked-20261231';
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
-import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=inquiry-release-composed-20261230';
-import {createInspector} from './builder-canvas-inspector.js?v=photo-stack-format-current-20261231';
-import {connectFormTest} from './builder-canvas-form-test.js?v=inquiry-release-composed-20261230';
-import {connectInquiries} from './builder-canvas-inquiries.js?v=inquiry-release-composed-20261230';
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=inside-pages-writing-format-composed-20261230';
+import {createInspector} from './builder-canvas-inspector.js?v=photo-contact-checked-20261231';
+import {connectFormTest} from './builder-canvas-form-test.js?v=photo-contact-checked-20261231';
+import {connectInquiries} from './builder-canvas-inquiries.js?v=photo-contact-checked-20261231';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=photo-stack-release-composed-20261230';
-import {tryBlock} from './builder-canvas-try.js?v=photo-stack-release-composed-20261230';
+import {createCanvasTools} from './builder-canvas-tools.js?v=protected-photos-20261231';
+import {tryBlock} from './builder-canvas-try.js?v=photo-contact-checked-20261231';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
-import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=selection-7';
+import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=photo-contact-checked-20261231';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
 import {createPageSettings} from './builder-canvas-page.js?v=12';
-import {connectOrganizer} from './builder-canvas-organize.js?v=photo-stack-release-composed-20261230';
-import {connectStyleMatch} from './builder-canvas-style-match.js?v=photo-stack-release-composed-20261230';
-import {connectItemOrder} from './builder-canvas-item-order.js?v=photo-stack-release-composed-20261230';
-import {connectPageFind} from './builder-canvas-find.js?v=photo-stack-release-composed-20261230';
+import {connectOrganizer} from './builder-canvas-organize.js?v=photo-contact-checked-20261231';
+import {connectStyleMatch} from './builder-canvas-style-match.js?v=photo-contact-checked-20261231';
+import {connectItemOrder} from './builder-canvas-item-order.js?v=photo-contact-checked-20261231';
+import {connectPageFind} from './builder-canvas-find.js?v=photo-contact-checked-20261231';
 import {textFields} from './builder-canvas-find-text.js?v=6';
 import {revealMatch} from './builder-canvas-match.js?v=3';
-import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
-import {connectPagePreview} from './builder-canvas-page-preview.js?v=photo-stack-release-composed-20261230';
-import {connectSiteDesign} from './builder-canvas-site.js?v=photo-stack-release-composed-20261230';
+import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
+import {connectPagePreview} from './builder-canvas-page-preview.js?v=photo-contact-checked-20261231';
+import {connectSiteDesign} from './builder-canvas-site.js?v=protected-photos-20261231';
 import {connectCanvasSave} from './builder-canvas-save.js?v=7';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
-import {connectBlockSelection} from './builder-canvas-selection-list.js?v=photo-stack-release-composed-20261230';
-import {connectBlockPlacement} from './builder-canvas-place.js?v=photo-stack-release-composed-20261230';
-import {connectPageHistory} from './builder-canvas-history.js?v=photo-stack-release-composed-20261230';
+import {connectSectionCapture} from './builder-canvas-section-capture.js?v=1';
+import {connectBlockSelection} from './builder-canvas-selection-list.js?v=photo-contact-checked-20261231';
+import {connectBlockPlacement} from './builder-canvas-place.js?v=photo-contact-checked-20261231';
+import {connectPageHistory} from './builder-canvas-history.js?v=photo-contact-checked-20261231';
 import {sectionLinks} from './builder-canvas-section-links.js?v=3';
-import {connectReleasePanel} from './builder-canvas-release.js?v=photo-stack-release-composed-20261230';
-import {connectStarterText} from './builder-canvas-samples.js?v=photo-stack-release-composed-20261230';
-import {connectImageReview} from './builder-canvas-image-review.js?v=photo-stack-release-composed-20261230';
-import {connectButtonReview} from './builder-canvas-button-links.js?v=photo-stack-release-composed-20261230';
+import {connectReleasePanel} from './builder-canvas-release.js?v=photo-contact-checked-20261231';
+import {connectStarterText} from './builder-canvas-samples.js?v=photo-contact-checked-20261231';
+import {connectImageReview} from './builder-canvas-image-review.js?v=photo-contact-checked-20261231';
+import {connectButtonReview} from './builder-canvas-button-links.js?v=photo-contact-checked-20261231';
 import {connectCanvasFinder} from './builder-canvas-finder.js?v=4';
-import {browseLayouts} from './builder-canvas-layouts.js?v=photo-stack-release-composed-20261230';
+import {browseLayouts} from './builder-canvas-layouts.js?v=photo-contact-checked-20261231';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, paragraphs, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null, reviewTextLink = null, textTarget = null, siteTarget = null}) {
+export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, paragraphs, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null, reviewTextLink = null, textTarget = null, siteTarget = null, reuse = null}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     // Firefox can speculatively fetch links inside nested templates, even on the
     // native page. Restore them inside the detached tools so only opening the
@@ -290,7 +291,8 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         tools.hide();
         mover?.cancel();
     }
-    connectBlockSelection({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem});
+    const capture = connectSectionCapture({dialog, form, saving, signal, read});
+    const openSavedSection = connectBlockSelection({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem});
     connectBlockPlacement({
         dialog, form, library, read, previewDocument, photos: () => activePhotos,
         payload, signal, saving, problem: recovery.problem, onTry,
@@ -403,6 +405,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         const state = read();
         const block = state.blocks[index];
         const count = state.blocks.length;
+        capture?.(state);
         showInquiries(block, state.blocks);
         const option = picker.options[index];
         if (block && option && option.textContent !== state.labels[index]) option.textContent = state.labels[index];
@@ -989,7 +992,10 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         // Use the actual page setup opener so closing the dialog returns to
         // its keyboard control, including on phones with a collapsed dock.
         const siteOpener = siteTarget && find('[data-visual-page] [data-site-' + siteTarget + ']');
-        if (siteOpener && !compareHistory) {
+        if (reuse && openSavedSection && !add.disabled) {
+            tools.openLibrary();
+            openSavedSection(reuse);
+        } else if (siteOpener && !compareHistory) {
             showPage(true, false);
             siteOpener.focus();
             siteOpener.click();

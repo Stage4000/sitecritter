@@ -1,11 +1,11 @@
 import {canMakeCopy, openWebPhoto} from './builder-canvas-web-photo.js?v=1';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-stack-release-composed-20261230';
-import {photoPicker} from './builder-canvas-photo-picker.js?v=photo-stack-release-composed-20261230';
-import {photoReuse} from './builder-canvas-photo-reuse.js?v=1';
-import {previewPhotos} from './builder-canvas-photo-preview.js?v=photo-stack-release-composed-20261230';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-contact-checked-20261231';
+import {photoPicker} from './builder-canvas-photo-picker.js?v=photo-contact-checked-20261231';
+import {photoReuse} from './builder-canvas-photo-reuse.js?v=photo-contact-checked-20261231';
+import {previewPhotos} from './builder-canvas-photo-preview.js?v=photo-contact-checked-20261231';
 import {focusControl} from './builder-canvas-photos.js?v=7';
-import {compareCrops} from './builder-canvas-framing.js?v=photo-stack-release-composed-20261230';
+import {compareCrops} from './builder-canvas-framing.js?v=photo-contact-checked-20261231';
 import {
     imagePlacements, imageProposal, imageFocus, galleryCaption, descriptionError, renderedDescriptions,
 } from './builder-canvas-image-placements.js?v=2';

@@ -44,6 +44,10 @@ async function ready(t, dependencies, width, scripts, fixture = {}, start = rele
                 '/assets/builder-demos/cover-gardens-hero.webp',
                 '/assets/builder-demos/cover-courtyard-hero.webp',
                 '/assets/builder-demos/cover-courtyard-detail.webp',
+                '/assets/builder-demos/cover-flowers-detail.webp',
+                '/assets/builder-demos/cover-bakery-hero.webp',
+                '/assets/builder-demos/cover-pilates-detail.webp',
+                '/assets/builder-demos/cover-stoneware-hero.webp',
             ].includes(url.pathname)) {
                 return route.fulfill({contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }

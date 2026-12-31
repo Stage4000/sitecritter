@@ -1,4 +1,5 @@
-import {previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {canEditPreview} from './builder-canvas-preview-controls.js?v=photo-contact-checked-20261231';
+import {previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Compare the displayed options before combining a sample answer with the
 // question from the draft. An older response can contain different choices.
@@ -32,6 +33,7 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
         const status = get('[data-test-status]');
         const retry = get('[data-test-retry]');
         const back = get('[data-test-back]');
+        const outside = get('[data-test-outside]');
         const sizes = get('[data-test-size]');
         const results = get('[data-test-results]');
         const inbox = get('[data-test-inbox]');
@@ -81,7 +83,12 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                 input.disabled = false;
                 input.autocomplete = 'off';
             });
-            const hint = 'Use “' + send.textContent.trim() + '” to see the confirmation and inbox message.';
+            // As on the main canvas, some engines keep the preview scriptless
+            // even for listeners installed by this parent document.
+            const direct = canEditPreview(doc);
+            const action = direct ? send : outside.querySelector('button');
+            const hint = direct ? 'Use “' + send.textContent.trim() + '” to see the confirmation and inbox message.'
+                : 'Fill in the form, then choose Preview result below.';
             function announce(text, issue = false) {
                 status.toggleAttribute('data-issue', issue);
                 status.textContent = text;
@@ -108,11 +115,19 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                 field('name').select();
             }
             sample();
-            send.disabled = false;
+            send.disabled = !direct;
+            outside.hidden = direct;
             frame.hidden = details.hidden = sizes.hidden = false;
             clear.onclick = () => reset(false);
             fill.onclick = () => reset(true);
             announce(hint);
+            // Firefox can activate only the frame on the first click from the
+            // dialog toolbar. Enter the field without cancelling native selection.
+            area.addEventListener('pointerdown', event => {
+                if (event.button !== 0 || !fields.includes(event.target) || doc.activeElement === event.target) return;
+                frame.focus();
+                event.target.focus({preventScroll: true});
+            });
             area.addEventListener('input', () => announce(hint));
             doc.addEventListener('keydown', escape);
 
@@ -158,9 +173,10 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                 for (const item of inbox.querySelectorAll('[data-sender],[data-contact-details],dt,dd,[data-message-copy]')) {
                     item.textContent = '';
                 }
-                send.focus();
+                outside.hidden = direct;
+                action.focus();
             };
-            send.onclick = () => {
+            action.onclick = () => {
                 if (snapshot !== payload.value || saving.snapshot().paused) {
                     announce('The draft changed. Close the test and open it again.', true);
                     return;
@@ -186,6 +202,7 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                 get('.sample-answer').hidden = !label;
                 get('.sample-answer dt').textContent = label ? block.choice.label : '';
                 get('.sample-answer dd').textContent = label;
+                outside.hidden = true;
                 frame.hidden = sizes.hidden = details.hidden = status.hidden = true;
                 back.hidden = results.hidden = false;
                 resize();
@@ -205,6 +222,7 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
             else retry.hidden = true;
             status.textContent = 'Loading your draft…';
             const failed = message => {
+                outside.hidden = true;
                 paper.querySelectorAll('iframe').forEach(frame => frame.remove());
                 status.textContent = message || 'Couldn’t open this form. Your edits are still here.';
                 retry.removeAttribute('aria-disabled');
@@ -227,7 +245,10 @@ export function connectFormTest({dialog, signal, payload, render, prepare, savin
                         retry.hidden = true;
                         retry.removeAttribute('aria-disabled');
                         loading = false;
-                        if (restoreFocus) first.focus();
+                        if (restoreFocus) {
+                        frame.focus();
+                        first.focus();
+                    }
                     } catch { failed(); }
                 }, {once: true});
                 paper.append(frame);

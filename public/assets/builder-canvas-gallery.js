@@ -1,4 +1,4 @@
-import {draftPreview} from './builder-canvas-draft-preview.js?v=4';
+import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-contact-checked-20261231';
 import {renderedDescriptions} from './builder-canvas-image-placements.js?v=2';
 import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
 import {itemDrag} from './builder-canvas-item-drag.js?v=1';

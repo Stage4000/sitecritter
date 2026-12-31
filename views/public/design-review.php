@@ -23,7 +23,7 @@ if ($page !== null) {
     <title><?= e($page['title'] ?? 'Layout unavailable') ?> · SiteCritter</title>
     <link rel="stylesheet" href="/assets/design-review.css?v=3">
     <?php if ($page !== null): ?>
-        <script type="module" src="/assets/design-review.js?v=photo-graph-73"></script>
+        <script type="module" src="/assets/design-review.js?v=protected-photos-20261231"></script>
     <?php endif; ?>
 </head>
 <body class="review-page">

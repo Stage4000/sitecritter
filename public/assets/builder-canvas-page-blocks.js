@@ -1,5 +1,5 @@
 import {historyReader} from './builder-canvas-history-reader.js?v=2';
-import {pageBlockPreview} from './builder-canvas-page-blocks-preview.js?v=photo-stack-release-composed-20261230';
+import {pageBlockPreview} from './builder-canvas-page-blocks-preview.js?v=photo-contact-checked-20261231';
 
 // A local section name belongs to the original page. Reusing a block must
 // neither claim a name in the destination nor redirect its links by accident.

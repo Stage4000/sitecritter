@@ -1,4 +1,4 @@
-import {previewPhotos} from './builder-canvas-local-photos.js?v=1';
+import {previewPhotos} from './builder-canvas-local-photos.js?v=photo-contact-checked-20261231';
 
 // Both surfaces read a snapshot of the same page form. No revision, tracking
 // request, or third-party connection is needed to see changes before saving.

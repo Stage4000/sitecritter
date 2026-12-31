@@ -126,9 +126,9 @@ export function registerFinderCases({test, start, fixture, mount, origin, public
             const url = new URL(entry.name);
             return url.pathname + url.search;
         }));
-        for (const name of ['builder-canvas-preview.js', 'builder-canvas-site-store.js', 'builder-canvas-block-preview.js']) {
+        for (const name of ['builder-canvas-preview.js', 'builder-canvas-preview-controls.js', 'builder-canvas-site-store.js', 'builder-canvas-block-preview.js']) {
             const path = '/assets/' + name;
-            assert.deepEqual(graph.filter(url => url.split('?')[0] === path), [path + '?v=photo-stack-release-composed-20261230']);
+            assert.deepEqual(graph.filter(url => url.split('?')[0] === path), [path + '?v=photo-contact-checked-20261231']);
         }
         await editor.locator('[data-canvas-layers]').press('Enter');
         await bar.fill('Lake');

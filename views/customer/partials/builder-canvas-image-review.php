@@ -2,7 +2,7 @@
     <dialog class="image-review" aria-labelledby="image-review-heading">
         <template data-dialog-stylesheet="/assets/builder-canvas-framing.css?v=1"></template>
         <template data-dialog-stylesheet="/assets/builder-canvas-web-photo.css?v=1"></template>
-        <template data-dialog-stylesheet="/assets/builder-canvas-photo-reuse.css?v=1"></template>
+        <template data-dialog-stylesheet="/assets/builder-canvas-photo-reuse.css?v=photo-contact-checked-20261231"></template>
         <header class="image-review-head">
             <button type="button" data-images-back aria-label="Back to images">
                 <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 5-7 7 7 7"/></svg>

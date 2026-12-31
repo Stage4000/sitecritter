@@ -7,6 +7,7 @@ namespace App\Services;
 enum BuilderSectionConflictReason: string
 {
     case PreviewSourceChanged = 'The saved section changed. Return to review its current saved version.';
+    case DestinationChanged = 'The destination changed. Return to My sections and choose the page again.';
     case SavedPageChanged = 'The saved page changed. Keep the name and review its current section before saving.';
     case RenameRevisionChanged = 'The library entry changed. Compare its current name before trying again.';
     case DownloadEntryLimit = 'The section download exceeds the library limit. No partial file was returned.';

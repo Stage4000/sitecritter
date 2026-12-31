@@ -1,4 +1,4 @@
-import {pickMenuSections} from './builder-canvas-menu-sections.js?v=photo-stack-release-composed-20261230';
+import {pickMenuSections} from './builder-canvas-menu-sections.js?v=photo-contact-checked-20261231';
 import {menuDrag} from './builder-canvas-menu-order.js?v=1';
 
 // One ordered list serves the editor, the saved theme and the visitor header.

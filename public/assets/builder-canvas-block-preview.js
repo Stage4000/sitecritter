@@ -1,4 +1,4 @@
-import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Both page history and text replacement compare a proposed block stack with
 // the current page settings. Keep them in the same script-free preview.

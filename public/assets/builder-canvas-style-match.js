@@ -1,5 +1,5 @@
 import {sharedStyle, matchStyle} from './builder-canvas-block-style.js?v=1';
-import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-stack-release-composed-20261230';
+import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-contact-checked-20261231';
 import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
 
 const labelsBySetting = {tone: 'Background', spacing: 'Spacing', animation: 'Animation'};

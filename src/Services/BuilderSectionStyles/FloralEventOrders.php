@@ -190,6 +190,17 @@ final class FloralEventOrders
 [data-builder-block][data-layout="section-cards-florist-event-next-note-resources"] .builder-structured-list>.builder-entry:nth-child(4){grid-column:1/-1}
 [data-builder-block][data-layout="section-cards-florist-event-next-note-resources"] .builder-structured-list>.builder-entry:nth-child(4) .builder-entry-copy{grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,3fr);align-items:center}
 }
+/* Let the guest count and time read together, including an odd final item. */
+[data-builder-block][data-layout="section-facts-floral-event-order-count-and-room-map"][data-tone="tint"]{--fe-bg:#f5e7df;--fe-book:#fffaf4;--fe-quiet:#f0d6c6;--fe-ink:#462525;--fe-line:#ad7a69}
+[data-builder-block][data-layout="section-facts-floral-event-order-count-and-room-map"] h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-size:var(--sc-text-heading-size,clamp(2rem,4.8cqi,3.85rem));font-weight:400;line-height:1.06;max-width:13ch;text-wrap:balance}
+[data-builder-block][data-layout="section-facts-floral-event-order-count-and-room-map"] .builder-fact-list.row{gap:1px;background:var(--fe-line);padding-block:1px}
+[data-builder-block][data-layout="section-facts-floral-event-order-count-and-room-map"] .builder-fact-list>li{padding:clamp(1.1rem,2.8cqi,2rem);border:0;background:var(--fe-book);line-height:1.5}
+[data-builder-block][data-layout="section-facts-floral-event-order-count-and-room-map"] .builder-fact-list>li strong{font-family:Georgia,serif;font-size:clamp(1.65rem,3.4cqi,2.4rem);line-height:1.12;font-weight:400;letter-spacing:-.035em;margin-bottom:.45rem}
+@container floral-events (min-width:58em){
+ [data-builder-block][data-layout="section-facts-floral-event-order-count-and-room-map"]>.shell:has(h2){display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(2rem,6cqi,5rem);align-items:center}
+ [data-builder-block][data-layout="section-facts-floral-event-order-count-and-room-map"] h2{margin:0}
+ [data-builder-block][data-layout="section-facts-floral-event-order-count-and-room-map"] h2::after{content:"";display:block;width:1.45em;max-width:100%;height:.12em;border-block:1px solid var(--fe-line);margin-top:.55em}
+}
 CSS;
     }
 }

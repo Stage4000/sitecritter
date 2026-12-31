@@ -1,7 +1,7 @@
 import {textFinder} from './builder-homepage-finder.js?v=1';
 import {setupTargets} from './builder-homepage-targets.js?v=1';
 import {sectionEditor} from './builder-homepage-sections.js?v=1';
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-stack-release-composed-20261230';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 let styles;
 function stylesheet() {

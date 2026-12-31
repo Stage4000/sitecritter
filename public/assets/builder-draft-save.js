@@ -627,6 +627,14 @@
                 pause('Your session changed. Keep this tab open. Check the account in the new tab before copying your unsaved edits to the saved page.');
             } else if (response.status === 409 && result.ok === false) {
                 pause('This draft changed in another save. Keep your edits here and compare a fresh saved copy before saving again.');
+                if (!retained && form.dataset.writingOwner && !receipt && validErrors(result.errors)
+                    && Object.hasOwn(result.errors, 'access_visibility')) {
+                    const before = new Map(JSON.parse(saved)).get('block_stack_json');
+                    import('./builder-writing-rescue.js?v=1').then(({offerWriting}) =>
+                        offerWriting({form, recovery, before, revision: operation.revision,
+                            current: () => paused && operation.generation === generation})
+                    ).catch(() => { /* Opening a saved copy and copying text stay available. */ });
+                }
             } else throw new Error('Unconfirmed save');
         } catch {
             if (operation.generation !== generation) return;

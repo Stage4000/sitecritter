@@ -1,4 +1,4 @@
-import {fit, loadFrame} from './saved-page-preview.js?v=20261220';
+import {fit, loadFrame} from './saved-page-preview.js?v=protected-photos-20261231';
 
 const groupSize = 4;
 const heights = {1200: 760, 768: 1024, 390: 844};

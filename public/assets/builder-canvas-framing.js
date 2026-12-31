@@ -1,4 +1,4 @@
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-stack-release-composed-20261230';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-contact-checked-20261231';
 import {placementImage} from './builder-canvas-image-placements.js?v=2';
 import {focusControl} from './builder-canvas-photos.js?v=7';
 

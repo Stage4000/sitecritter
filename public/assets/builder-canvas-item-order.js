@@ -1,7 +1,7 @@
-import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-stack-release-composed-20261230';
+import {draftPreview} from './builder-canvas-draft-preview.js?v=photo-contact-checked-20261231';
 import {canvasItem, itemTarget} from './builder-canvas-selection.js?v=4';
 import {orderGuard, orderPhoto} from './builder-canvas-order-tools.js?v=1';
-import {editItemList} from './builder-canvas-list.js?v=photo-stack-release-composed-20261230';
+import {editItemList} from './builder-canvas-list.js?v=photo-contact-checked-20261231';
 import {itemDrag} from './builder-canvas-item-drag.js?v=1';
 
 // Keep the entire typed item intact. Names, image URLs and visible positions
@@ -46,8 +46,8 @@ export function connectItemOrder(tools, focusItem) {
             try {
                 // A failed module request can remain cached for this document.
                 // Give the owner a second local URL without reloading the page.
-                const {editGallery} = retry ? await import('./builder-canvas-gallery.js?v=1&retry=1')
-                    : await import('./builder-canvas-gallery.js?v=1');
+                const {editGallery} = retry ? await import('./builder-canvas-gallery.js?v=photo-contact-checked-20261231&retry=1')
+                    : await import('./builder-canvas-gallery.js?v=photo-contact-checked-20261231');
                 if (signal.aborted || !trigger.isConnected) return;
                 if (tools.payload.value !== original || tools.read().index !== index) {
                     status.textContent = 'The page changed. Open the gallery again.';

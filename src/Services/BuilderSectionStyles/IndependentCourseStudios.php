@@ -155,6 +155,15 @@ final class IndependentCourseStudios
 [data-builder-block][data-layout="section-cards-course-after-class-resource-switches"] .builder-structured-list>.builder-entry:nth-child(4){grid-column:1/-1}
 [data-builder-block][data-layout="section-cards-course-after-class-resource-switches"] .builder-structured-list>.builder-entry:nth-child(4) .builder-entry-copy{grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,3fr);align-items:center}
 }
+/* A numbered sequence of three material swatches with an explicit reading order. */
+[data-builder-block][data-layout="section-process-course-first-day-readiness-line"]:not([data-tone="tint"]):not([data-tone="dark"]){--ic-bg:#fff;--ic-book:#f4f0f7;--ic-ink:#241e31;--ic-line:#897f94;--ic-quiet:#f9ede4}
+[data-builder-block][data-layout="section-process-course-first-day-readiness-line"] h2{font-size:var(--sc-text-heading-size,clamp(1.5rem,4.4cqi,3.4rem));letter-spacing:-.038em}
+[data-builder-block][data-layout="section-process-course-first-day-readiness-line"] .builder-structured-list.row{display:grid;gap:1rem;border:0;background:none;padding:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+[data-builder-block][data-layout="section-process-course-first-day-readiness-line"] .builder-structured-list.row>.builder-entry{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:1.2rem;min-width:0;border:0;border-radius:0 3.5rem 0 0;padding:clamp(min(1rem,4cqi),3cqi,2rem);line-height:1.65}
+[data-builder-block][data-layout="section-process-course-first-day-readiness-line"]:not([data-tone="tint"]):not([data-tone="dark"]) .builder-structured-list.row>.builder-entry:nth-child(3n){background:#e5f0eb}
+[data-builder-block][data-layout="section-process-course-first-day-readiness-line"] .builder-structured-list.row>.builder-entry>.builder-entry-copy{display:flex;flex-direction:column;gap:.7rem;width:100%}
+[data-builder-block][data-layout="section-process-course-first-day-readiness-line"] .builder-entry-copy h3{font-size:clamp(1.12rem,2cqi,1.36rem);line-height:1.22;letter-spacing:-.025em}
+[data-builder-block][data-layout="section-process-course-first-day-readiness-line"] .builder-structured-list>.builder-entry::before{display:grid;place-items:center;justify-self:start;width:2.8rem;max-width:100%;min-height:2.8rem;border:1px solid currentColor;font-size:1rem;font-weight:650;border-radius:50%}
 CSS;
     }
 }

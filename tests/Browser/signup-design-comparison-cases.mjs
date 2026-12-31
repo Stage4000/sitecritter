@@ -91,6 +91,7 @@ export function registerComparisonCases({ environment, origin, register, noOverf
             }
             await jump.selectOption('hero');
             assert.deepEqual(await dialog.locator('iframe').evaluateAll(frames => frames.map(f => f.contentWindow.scrollY)), [0, 0]);
+            assert.deepEqual(await dialog.locator('iframe').evaluateAll(frames => frames.map(f => f.contentDocument.querySelectorAll('[data-compare-scroll-room]').length)), [0, 0], 'returning to the hero removes temporary scroll room');
             await dialog.locator('[data-compare-side=B]').frameLocator('iframe').locator('body').press('Escape');
             await dialog.waitFor({state: 'hidden'});
             await dialog.locator('iframe').first().waitFor({state: 'detached'});

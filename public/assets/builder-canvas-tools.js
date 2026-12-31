@@ -1,5 +1,5 @@
 import {createCanvasLibrary} from './builder-canvas-library.js?v=4';
-import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=photo-stack-release-composed-20261230';
+import {connectPageGallery, preservePage} from './builder-canvas-starters.js?v=photo-contact-checked-20261231';
 import {findMatches, textFields} from './builder-canvas-find-text.js?v=6';
 import {layerPreviews} from './builder-canvas-layer-preview.js?v=1';
 
@@ -129,7 +129,7 @@ function createPages({dialog, form, signal, beforeOpen, setup, read}) {
         if (!opener || peek) return;
         failure.hidden = true;
         try {
-            const {peekPages} = await import('./builder-canvas-page-peek.js?v=photo-stack-release-composed-20261230');
+            const {peekPages} = await import('./builder-canvas-page-peek.js?v=protected-photos-20261231');
             if (signal.aborted || drawer.hidden || peek || opener.closest('li').hidden) return;
             const pages = [...list.querySelectorAll('li:not([hidden]) [data-peek-page]')];
             peek = peekPages({dialog, form, pages, opener, signal, closed() { peek = null; }});

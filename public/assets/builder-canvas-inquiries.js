@@ -1,8 +1,8 @@
 import {labelProblem} from './builder-canvas-button-targets.js?v=2';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
 import {answerLine, inquiryProposal, lineIssue, offerList, questionIssues} from './builder-inquiry-plan.js?v=1';
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-stack-release-composed-20261230';
-import {sameQuestion} from './builder-canvas-form-test.js?v=inquiry-release-composed-20261230';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-contact-checked-20261231';
+import {sameQuestion} from './builder-canvas-form-test.js?v=photo-contact-checked-20261231';
 
 const membersOnly = form => form.elements.namedItem('access_visibility')?.value === 'members';
 const section = index => '[data-canvas-block="' + index + '"]';

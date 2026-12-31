@@ -96,7 +96,16 @@ $canInspect = array_column($recentPages, 'revision') !== [];
                 </a>
             </div>
             <?php if ($canInspect): ?>
-                <div class="dashboard-recent-tools" hidden>
+                <?php $showWording = $pinned && isset($recentPage['published']); ?>
+                <div class="dashboard-recent-tools"<?= $showWording ? '' : ' hidden' ?>>
+                    <?php if ($showWording): ?>
+                        <a href="<?= e('/websites?' . http_build_query([
+                            'view' => 'pages', 'from' => 'dashboard', 'version' => 'changed', 'site' => $recentPage['service'],
+                            'compare' => $recentPage['page'], 'saved' => $recentPage['revision'], 'published' => $recentPage['published'],
+                        ], '', '&', PHP_QUERY_RFC3986)) ?>" aria-labelledby="<?= $recentLabel ?>-compare <?= $recentLabel ?>-page <?= $recentLabel ?>-site">
+                            <span id="<?= $recentLabel ?>-compare">Compare wording</span>
+                        </a>
+                    <?php endif; ?>
                     <a href="<?= e($builderPath) ?>">All pages</a>
                     <a href="<?= e($builderPath . '/releases') ?>">Review &amp; publish</a>
                 </div>
@@ -110,5 +119,5 @@ $canInspect = array_column($recentPages, 'revision') !== [];
 
 <?php if ($canInspect): ?>
     <?php $previewHomepage = false; require __DIR__ . '/saved-page-dialog.php'; ?>
-    <script type="module" src="/assets/dashboard-recent-pages.js?v=review-photos-1"></script>
+    <script type="module" src="/assets/dashboard-recent-pages.js?v=protected-photos-20261231"></script>
 <?php endif; ?>

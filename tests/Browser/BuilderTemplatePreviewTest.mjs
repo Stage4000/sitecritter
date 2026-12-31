@@ -536,7 +536,12 @@ test('Basic Builder rendered headings and actions retain ordinary words at enlar
   for(const [width,scale] of [[320,200],[390,200],[768,200],[320,100],[1200,100]]){
    await page.setViewportSize({width,height:950});
    await page.evaluate(scale=>document.documentElement.style.fontSize=scale+'%',scale);
-   await page.evaluate(()=>document.fonts.ready);
+   // Firefox can leave the page's fonts.ready promise pending with scripts disabled.
+   // Force layout after resizing, then read the actual font status from the test world.
+   await page.waitForFunction(() => {
+    document.documentElement.getBoundingClientRect();
+    return document.fonts.status === 'loaded';
+   });
    const results=await page.evaluate(()=>{
     const hits=[];
     for(const el of document.querySelectorAll('main h1, main h2, main h3, .builder-entry-action, .builder-cta-button, .hero .button, nav .brand, .contact-form label')){

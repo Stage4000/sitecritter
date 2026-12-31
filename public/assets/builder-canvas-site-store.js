@@ -1,4 +1,4 @@
-import {previewPhotos} from './builder-canvas-local-photos.js?v=1';
+import {previewPhotos} from './builder-canvas-local-photos.js?v=photo-contact-checked-20261231';
 import {validPalette} from './builder-palette.js?v=1';
 import {validIcon} from './builder-canvas-icon.js?v=1';
 

@@ -1,4 +1,4 @@
-import {layoutPreview} from './builder-canvas-layout-preview.js?v=photo-stack-release-composed-20261230';
+import {layoutPreview} from './builder-canvas-layout-preview.js?v=photo-contact-checked-20261231';
 
 // Try one layout on the author's block. A catalog row is display metadata,
 // never a replacement for the text, images, items or links in the draft.

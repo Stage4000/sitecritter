@@ -6,6 +6,8 @@ namespace App\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use PDO;
+use RuntimeException;
 
 final class DomainRenewalNotice
 {
@@ -75,6 +77,22 @@ final class DomainRenewalNotice
     public static function hasResolvedStatus(mixed $status): bool
     {
         return in_array($status, ['active', 'expired'], true);
+    }
+
+    /** Match savedDate() before filtering or paging queries on domains d. */
+    public static function validExpirySql(PDO $pdo): string
+    {
+        return match ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            'mysql' => "YEAR(d.expires_at) BETWEEN 1000 AND 9999
+                AND MONTH(d.expires_at) BETWEEN 1 AND 12
+                AND DAYOFMONTH(d.expires_at) BETWEEN 1 AND DAYOFMONTH(LAST_DAY(d.expires_at))",
+            'sqlite' => "SUBSTR(d.expires_at,1,4) BETWEEN '1000' AND '9999'
+                AND CASE LENGTH(d.expires_at)
+                    WHEN 10 THEN strftime('%Y-%m-%d',d.expires_at,'+0 days') = d.expires_at
+                    WHEN 19 THEN strftime('%Y-%m-%d %H:%M:%S',d.expires_at,'+0 seconds') = d.expires_at
+                    ELSE 0 END",
+            default => throw new RuntimeException('Saved domain expiry dates cannot be verified on this database.'),
+        };
     }
 
     public static function savedDate(mixed $value): ?string

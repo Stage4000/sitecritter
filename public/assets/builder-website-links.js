@@ -1,4 +1,4 @@
-import {canEditPreview} from './builder-canvas-preview-controls.js?v=4';
+import {canEditPreview} from './builder-canvas-preview-controls.js?v=photo-contact-checked-20261231';
 
 // Some scriptless frames won't dispatch even listeners installed by the
 // parent. Use the snapshot's already resolved targets in the parent instead.

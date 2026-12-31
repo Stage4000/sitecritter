@@ -1,5 +1,5 @@
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
-import {placementPreview} from './builder-canvas-place-preview.js?v=photo-stack-release-composed-20261230';
+import {placementPreview} from './builder-canvas-place-preview.js?v=photo-contact-checked-20261231';
 
 // A tap still belongs to the original control. Only hand the pointer to
 // the placement dialog once it has moved beyond normal click tolerance.
