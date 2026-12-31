@@ -34,6 +34,87 @@ final readonly class WebmailAccess
     }
 
     /**
+     * Only the bound service may offer an inbox. Read a small window of IDs,
+     * then resolve addresses from the same authority as mailbox settings.
+     * A missing optional read must never block the service dashboard.
+     *
+     * @param list<array<string,mixed>> $services
+     * @return array<int,array<int,string>> service ID to mailbox IDs and addresses
+     */
+    public static function dashboard(Application $app, array $services, string $search): array
+    {
+        $id = CustomerSupportGrants::id($app->config('mail.webmail_service_id'));
+        if ($id === null) {
+            return [];
+        }
+
+        foreach ($services as $service) {
+            if (CustomerSupportGrants::id($service['id'] ?? null) !== $id
+                || CustomerSupportGrants::id($service['email_accounts'] ?? null) === null
+                || !DashboardServiceSearch::matches($service, $search)) {
+                continue;
+            }
+            $customer = self::directoryCustomer($app, $service);
+            if ($customer === null || $customer !== CustomerSupportGrants::id($service['customer_id'] ?? null)) {
+                return [];
+            }
+
+            try {
+                $pdo = $app->db()->pdo();
+                $query = $pdo->prepare(
+                    "SELECT m.id FROM mailboxes m JOIN services s ON s.id=m.service_id
+                     WHERE s.customer_id=? AND s.id=? AND m.status='active' AND m.service_hold=0
+                       AND m.provisioned_at IS NOT NULL
+                     ORDER BY m.id DESC LIMIT 12"
+                );
+                if (!$query->execute([$customer, $id])) {
+                    return [];
+                }
+                $ids = [];
+                foreach ($query->fetchAll(PDO::FETCH_COLUMN) as $value) {
+                    $key = CustomerSupportGrants::id($value);
+                    if ($key !== null) {
+                        $ids[] = $key;
+                    }
+                }
+                $eligible = (new NativeMailboxDeliveryLookup($pdo))->directoryRecipients($customer, $id, $ids);
+                $shortcuts = [];
+                foreach ($ids as $key) {
+                    if (isset($eligible[$key])) {
+                        $shortcuts[$key] = $eligible[$key];
+                        if (count($shortcuts) === 3) {
+                            break;
+                        }
+                    }
+                }
+                return $shortcuts === [] ? [] : [$id => $shortcuts];
+            } catch (\Throwable) {
+                return [];
+            }
+        }
+        return [];
+    }
+
+    /** @param array<mixed> $service */
+    private static function directoryCustomer(Application $app, array $service): ?int
+    {
+        $id = CustomerSupportGrants::id($service['id'] ?? null);
+        if ($id === null || self::host($app, $id) === null || !PlatformSuperAdmin::isDirectSession()
+            || $app->auth()->inCustomerSupport() || ($service['service_type'] ?? null) !== 'email_service'
+            || MailboxStatusPolicy::serviceBlocksActivation($service)) {
+            return null;
+        }
+        $user = $app->auth()->user();
+        if (($user['roles'] ?? null) !== ['customer'] || isset($user['support_mode'])
+            || (isset($user['is_active']) && !$user['is_active'])
+            || CustomerSupportGrants::id($user['id'] ?? null) === null
+            || ($customer = CustomerSupportGrants::id($user['customer_id'] ?? null)) === null) {
+            return null;
+        }
+        return $customer;
+    }
+
+    /**
      * Only a directly signed-in customer on the bound service can see a
      * shortcut. A pending directory check never grants access to the inbox.
      *
@@ -45,16 +126,8 @@ final readonly class WebmailAccess
     public static function directory(Application $app, array $service, array $mailboxes): array
     {
         $id = CustomerSupportGrants::id($service['id'] ?? null);
-        if ($id === null || self::host($app, $id) === null || !PlatformSuperAdmin::isDirectSession()
-            || $app->auth()->inCustomerSupport() || ($service['service_type'] ?? null) !== 'email_service'
-            || MailboxStatusPolicy::serviceBlocksActivation($service)) {
-            return [];
-        }
-        $user = $app->auth()->user();
-        if (($user['roles'] ?? null) !== ['customer'] || isset($user['support_mode'])
-            || (isset($user['is_active']) && !$user['is_active'])
-            || CustomerSupportGrants::id($user['id'] ?? null) === null
-            || ($customer = CustomerSupportGrants::id($user['customer_id'] ?? null)) === null) {
+        $customer = self::directoryCustomer($app, $service);
+        if ($id === null || $customer === null) {
             return [];
         }
         $candidates = [];

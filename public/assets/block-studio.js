@@ -2102,6 +2102,37 @@
         setStatus(names[block.type] + ' restored at position ' + (target + 1) + '.' +
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
+    const recovery = {
+        names,
+        problem(next, removed = []) {
+            const previous = history[historyIndex];
+            const bytes = JSON.stringify({stack: next, removedBlocks: withRemovals(removed)}).length * 2;
+            if (!previous || previous.value !== blockState() || previous.bytes + bytes > historyByteLimit) {
+                return 'This change is too large to undo safely. Try a smaller change.';
+            }
+            // BuilderPageSubmission counts UTF-8 values across
+            // the page, including metadata outside the stack.
+            const fields = Object.fromEntries(new FormData(form));
+            fields.content_mode = 'blocks';
+            fields.block_stack_json = JSON.stringify(next);
+            delete fields._csrf;
+            delete fields.draft_request_id;
+            const encoder = new TextEncoder();
+            const total = Object.values(fields).reduce((n, field) => n + encoder.encode(field).length, 0);
+            if (total > pageLimit) {
+                return 'This would make the page too large to save. Shorten the page or add fewer blocks.';
+            }
+            return '';
+        },
+        apply(next, focus, removed = []) {
+            sectionGeneration++;
+            if (removed.length) removedBlocks.splice(0, removedBlocks.length, ...withRemovals(removed));
+            stack = next;
+            activeBlock = stack[focus];
+            sync();
+            draw();
+        },
+    };
     const contentLink = document.querySelector('[data-builder-content-link]');
     const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-(link|review|samples)-([1-9]\d{0,18})(?:-photo-([1-9]\d?)|-words-([1-9]\d?))?)?)?$/;
     if (canPreview) {
@@ -2128,7 +2159,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=section-placement-format-composed-20261230'), loadBodyText(), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=section-writing-recovery-composed-20261230'), loadBodyText(), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -2158,37 +2189,7 @@
                     }),
                     select(index) { activeBlock = stack[index] || null; },
                     move, restoreHistory,
-                    recovery: {
-                        names,
-                        problem(next, removed = []) {
-                            const previous = history[historyIndex];
-                            const bytes = JSON.stringify({stack: next, removedBlocks: withRemovals(removed)}).length * 2;
-                            if (!previous || previous.value !== blockState() || previous.bytes + bytes > historyByteLimit) {
-                                return 'This change is too large to undo safely. Try a smaller change.';
-                            }
-                            // BuilderPageSubmission counts UTF-8 values across
-                            // the page, including metadata outside the stack.
-                            const fields = Object.fromEntries(new FormData(form));
-                            fields.content_mode = 'blocks';
-                            fields.block_stack_json = JSON.stringify(next);
-                            delete fields._csrf;
-                            delete fields.draft_request_id;
-                            const encoder = new TextEncoder();
-                            const total = Object.values(fields).reduce((n, field) => n + encoder.encode(field).length, 0);
-                            if (total > pageLimit) {
-                                return 'This would make the page too large to save. Shorten the page or add fewer blocks.';
-                            }
-                            return '';
-                        },
-                        apply(next, focus, removed = []) {
-                            sectionGeneration++;
-                            if (removed.length) removedBlocks.splice(0, removedBlocks.length, ...withRemovals(removed));
-                            stack = next;
-                            activeBlock = stack[focus];
-                            sync();
-                            draw();
-                        },
-                    },
+                    recovery,
                     applyStyle(style) {
                         if (!activeBlock) return;
                         activeBlock.style = style;
@@ -2373,6 +2374,27 @@
     form.classList.add('is-using-stack');
     studio.hidden = false;
     contentLink?.setAttribute('href', canPreview ? '#design' : '#block-studio');
+    if (/^#rescue-[0-9a-f]{32}$/.test(location.hash)) {
+        const key = location.hash.slice(8);
+        window.history.replaceState(window.history.state, '', location.pathname + location.search);
+        // Both deferred scripts must have installed their ordinary save guards.
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const {receiveWriting} = await import('./builder-writing-rescue.js?v=1');
+                await receiveWriting({form, key, recovery, read: () => stack,
+                    focus: index => {
+                        focusCard(index);
+                        setStatus('Writing added to this tab. Review the changes or undo before saving.');
+                    }});
+            } catch {
+                const notice = node('p', 'alert alert-warning',
+                    'Could not compare tabs. Keep the original tab open and use Review changes there to copy your writing.');
+                notice.tabIndex = -1;
+                studio.before(notice);
+                notice.focus();
+            }
+        }, {once:true});
+    }
     if (launch) canvasButton.click();
     if (canPreview && staleTarget) {
         const message = studio.querySelector('[data-canvas-error]');
