@@ -6,6 +6,7 @@ import sys
 
 _RNDC = "/usr/sbin/rndc"
 _MAX_ZONE_LENGTH = 253
+_ZONE_LABEL = re.compile(rb"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
 def main() -> int:
@@ -13,9 +14,7 @@ def main() -> int:
     if (
         len(sys.argv) != 1
         or len(zone) > _MAX_ZONE_LENGTH
-        or b".." in zone
-        or zone.endswith(b".")
-        or re.fullmatch(rb"[a-z0-9][a-z0-9.-]*", zone) is None
+        or any(_ZONE_LABEL.fullmatch(label) is None for label in zone.split(b"."))
     ):
         print("Invalid BIND reload zone request.", file=sys.stderr)
         return 64
