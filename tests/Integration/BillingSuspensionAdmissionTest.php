@@ -48,6 +48,8 @@ try {
     };
     $jobs = static fn (): int => (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.suspend'")->fetchColumn();
     $status = static fn (int $svc): mixed => $pdo->query("SELECT status FROM services WHERE id=$svc")->fetchColumn();
+    $reviewCases = require __DIR__ . '/fixtures/collection-payment-evidence.php';
+    $reviewCases($app, $pdo, $seed);
     $seed(1);
     $seed(2,2);
     $seed(3);
