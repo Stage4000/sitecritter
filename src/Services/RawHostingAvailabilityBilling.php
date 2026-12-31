@@ -8,7 +8,7 @@ use DateTimeZone;
 use PDO;
 use RuntimeException;
 
-/** First paid coverage only. No invoice creation, collection, or service lifecycle changes. */
+/** First paid coverage inside an accepted lifecycle transaction. No invoice creation or collection. */
 final class RawHostingAvailabilityBilling
 {
     /**
@@ -58,9 +58,41 @@ final class RawHostingAvailabilityBilling
         }
         $serviceId = (int) ($service['id'] ?? 0);
         if (!self::requiresFirstCoverage($pdo, $serviceId)) {
-            return; // Ordinary hosting does not use this clock.
+            return; // A frontend operation cannot start Builder coverage.
         }
+        $this->startPeriod($pdo, $service, $customer, $activation, false);
+    }
 
+    /** Called inside the worker's guarded transaction after runtime and workspace acceptance. */
+    public function startBuilder(PDO $pdo, int $serviceId, int $customer, int $websiteId): void
+    {
+        if (!$pdo->inTransaction() || $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql'
+            || $websiteId < 1 || $customer < 1 || !BuilderWorkspaceOrder::awaitingSetup($pdo, $serviceId)) {
+            throw new RuntimeException('Builder coverage requires an accepted workspace.');
+        }
+        $ready = $pdo->prepare("SELECT s.*, pl.builder_enabled, w.builder_enrolled
+            FROM services s JOIN plans pl ON pl.id=s.plan_id
+            JOIN websites w ON w.service_id=s.id
+            WHERE s.id=? AND s.customer_id=? AND s.status='active'
+              AND w.id=? AND w.publish_status='draft' AND w.published_at IS NULL FOR UPDATE");
+        $ready->execute([$serviceId, $customer, $websiteId]);
+        $service = $ready->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($service) || !BuilderEnrollmentPolicy::allows($service + [
+            'website' => ['builder_enrolled' => $service['builder_enrolled']],
+        ])) {
+            throw new RuntimeException('Builder workspace is not available to the customer.');
+        }
+        $this->startPeriod($pdo, $service, $customer, $websiteId, true);
+        $current = $pdo->prepare("UPDATE services SET billing_status='current', updated_at=NOW()
+            WHERE id=? AND customer_id=? AND billing_status='paid' AND status='active'");
+        $current->execute([$serviceId, $customer]);
+        if ($current->rowCount() !== 1) throw new RuntimeException('Builder billing status changed during setup.');
+    }
+
+    /** @param array<mixed> $service */
+    private function startPeriod(PDO $pdo, array $service, int $customer, int $reference, bool $builder): void
+    {
+        $serviceId = (int) $service['id'];
         $query = $pdo->prepare('SELECT * FROM subscriptions WHERE service_id=? AND customer_id=? LIMIT 2 FOR UPDATE');
         $query->execute([$serviceId, $customer]);
         $subscriptions = $query->fetchAll(PDO::FETCH_ASSOC);
@@ -69,12 +101,15 @@ final class RawHostingAvailabilityBilling
             || $sub['billing_interval'] !== 'month' || (int) $sub['interval_count'] !== 1) {
             throw new RuntimeException('Raw hosting requires one monthly subscription.');
         }
+        if (BuilderWorkspaceOrder::isContract($sub) !== $builder) {
+            throw new RuntimeException('Hosting coverage requires the matching activation path.');
+        }
         $first = $pdo->prepare("SELECT starts_at_utc,ends_at_utc,amount_cents,currency
             FROM raw_hosting_invoice_coverage WHERE subscription_id=? AND period_kind='first' LIMIT 2");
         $first->execute([$sub['id']]);
         $prior = $first->fetchAll(PDO::FETCH_ASSOC);
         if ($prior !== []) {
-            if (count($prior) !== 1) {
+            if ($builder || count($prior) !== 1) {
                 throw new RuntimeException('Raw hosting activation disagrees with first coverage.');
             }
             self::assertExactFirstPeriod($sub['activated_at'] ?? null, $prior[0]);
@@ -105,8 +140,10 @@ final class RawHostingAvailabilityBilling
         $update->execute([$observed, $observed, $end, $end, $sub['id'], $invoice]);
         if ($update->rowCount() !== 1) throw new RuntimeException('Raw hosting activation could not start its subscription.');
         $event = $pdo->prepare("INSERT INTO service_events(service_id,event_type,message,created_at)
-            VALUES (?,'raw_hosting_coverage_started',?,NOW())");
-        $event->execute([$serviceId, 'First prepaid period anchored to verified frontend activation #' . $activation . '.']);
+            VALUES (?,?,?,NOW())");
+        $event->execute([$serviceId, $builder ? 'builder_coverage_started' : 'raw_hosting_coverage_started',
+            $builder ? 'Your first month started when Builder workspace #' . $reference . ' was ready.'
+                : 'First prepaid period anchored to verified frontend activation #' . $reference . '.']);
     }
 
     /** @param array<mixed> $coverage */
@@ -199,7 +236,7 @@ final class RawHostingAvailabilityBilling
               AND i.status='paid' AND i.paid_at IS NOT NULL AND o.order_type='initial'
               AND o.status='paid' AND o.paid_at IS NOT NULL AND oi.quantity=1
               AND i.total_amount=? AND o.total_amount=i.total_amount AND oi.total_amount=i.total_amount
-              AND oi.unit_amount=i.total_amount AND p.amount=i.total_amount AND p.gateway='stripe'
+              AND oi.unit_amount=i.total_amount AND p.amount=i.total_amount AND p.gateway='stripe' AND p.paid_at IS NOT NULL
               AND i.currency=? AND o.currency=i.currency
               AND (SELECT COUNT(*) FROM order_items x WHERE x.order_id=o.id)=1
               AND (SELECT COUNT(*) FROM payments x WHERE x.invoice_id=i.id)=1");

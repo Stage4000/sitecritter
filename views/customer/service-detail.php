@@ -221,8 +221,16 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
 
     <?php if (isset($pendingRawInvoice) && !empty($showServiceInvoices)): ?>
         <section class="card card-body mb-4" aria-labelledby="raw-paid-awaiting-coverage">
-            <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">First hosting period hasn’t started</h2>
-            <p class="mb-2">Your upfront invoice is paid. The first hosting period starts once SiteCritter confirms public access. There’s no new payment due for this invoice.</p>
+            <?php if (($service['builder_prepaid_marker_count'] ?? 0) === 1): ?>
+                <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">Paid · Your first month hasn’t started</h2>
+                <p class="mb-2">Your first month starts when you can edit your website in Builder. You can publish later. There’s nothing more to pay for setup.</p>
+                <?php if (!empty($websiteSetupFailed)): ?>
+                    <p class="mb-2">Setup stopped before Builder was ready. Ask support to check this invoice before trying again.</p>
+                <?php endif; ?>
+            <?php else: ?>
+                <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">First hosting period hasn’t started</h2>
+                <p class="mb-2">Your upfront invoice is paid. The first hosting period starts once SiteCritter confirms public access. There’s no new payment due for this invoice.</p>
+            <?php endif; ?>
             <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
                href="/billing/invoices/<?= (int) $pendingRawInvoice ?>">View paid invoice #<?= (int) $pendingRawInvoice ?></a></div>
         </section>
@@ -246,6 +254,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
             <p class="small text-muted mb-2">These dates come from the paid invoice. They do not confirm that your site is online or predict your next charge.</p>
             <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
                href="/billing/invoices/<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
+            <?php if (isset($rawPaidCoverage['waiver'])): ?>
+                <?php $waiver = $rawPaidCoverage['waiver']; require __DIR__ . '/partials/hosting-bridge-waiver.php'; ?>
+            <?php endif; ?>
             <?php if (isset($rawCurrentCoverage) && ($rawPaidPosition ?? null) === 'upcoming'): ?>
                 <h3 class="h6 mt-3 mb-2">Current recorded paid period</h3>
                 <dl class="mb-2">

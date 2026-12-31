@@ -1,6 +1,6 @@
 # Private webmail reader
 
-The customer mailbox directory only offers **Open webmail** for the explicitly bound service. This is a read-only IMAPS client, separate from the staff Support inbox, customer website inquiries, mailbox provisioning and outbound mail. Leave both settings empty unless an operator has approved the specific service and verified its mail server. This change does not turn on any mail service.
+The customer mailbox directory only offers **Open webmail** for explicitly bound services. This is a read-only IMAPS client, separate from the staff Support inbox, customer website inquiries, mailbox provisioning and outbound mail. Leave both settings empty unless an operator has approved the specific service and verified its mail server. This change does not turn on any mail service.
 
 ## Before binding a service
 
@@ -8,13 +8,29 @@ The customer mailbox directory only offers **Open webmail** for the explicitly b
 - Verify that the trusted hostname matches `mail.host`, presents a valid certificate to the system CA store on port 993 and supports IMAP over TLS 1.2 or newer, SASL PLAIN inside TLS, EXAMINE, UIDVALIDITY and UID FETCH with BODY.PEEK. The local helper needs `/usr/bin/python3` and its standard library. Keep outbound access limited to approved destinations.
 - In an authorized isolated environment bind `WEBMAIL_SERVICE_ID` to one approved email service and `WEBMAIL_IMAPS_HOST` to that exact hostname. Test with an existing synthetic active mailbox and direct customer session. Check a second customer, staff impersonation, service hold, password rotation during a read, unavailable server and hostname mismatch. Confirm that flags and unread state do not change. Test recovery after removing both settings. Removing the binding rejects further requests. It cannot recall content already displayed or downloaded.
 
+### Multiple approved purchases
+
+Use exactly one service setting. The original `WEBMAIL_SERVICE_ID` accepts a single approved service. For several approved email services on the same verified server, leave that field empty and use `WEBMAIL_SERVICE_IDS` with comma-separated decimal service IDs. For example, the disposable fixture uses `11,813,814`. Whitespace, aliases, duplicates, zero, overflow, wildcard entries and simultaneous settings disable the entire reader. No binding enables a server or grants customer access.
+
+Test each direct customer's dashboard, mailbox settings and inbox URL. Verify that switching tenants, holding one service, changing the parent website and removing one binding deny the affected inbox without interrupting unrelated eligible access. The dashboard shows up to three recently created addresses per visible email service. **Saved mailboxes** reaches the full directory for that purchase. Each address needs a separate mailbox sign-in. Staff, assisted browsing and mixed-role accounts have no reader shortcuts.
+
+To roll back, remove the list setting and restore only the previously approved single service and host. Ensure every process uses the same settings and recheck direct links. Active browser tabs may retain previously displayed content. Mail delivery and session revocation require their own acceptance.
+
 ## Mailbox settings
 
 Only direct customers can get a webmail shortcut. For an explicitly bound service the directory checks the visible page in a single read. The directory uses the same tenant, parent website, domain, provisioning and address checks as recipient lookup, plus the mailbox session generation. A missing or failed lookup leaves settings available and withholds the shortcut. Opening or reading mail always checks current authority separately. The directory never retrieves a password hash or a stored mailbox path.
 
+## Reading folders
+
+Choose **Browse folders** next to Refresh to request the signed-in mailbox’s selectable top-level folders. Switching folders starts at the newest page, clears searches and keeps unsent drafts in this tab. Unread, Starred, paging, sender search and reply references apply to the current folder. The folder named Drafts on the server is separate from private tab drafts. Choose Inbox to return, even if folder discovery is unavailable.
+
+The client requests a directory only on demand. Every non-Inbox read repeats LIST on the authenticated connection, matches the selected identifier to the exact current wire name and uses read-only EXAMINE. A missing choice cannot fall back to a similarly numbered message in Inbox. Opening Inbox still requires no LIST. No folder name travels in a URL. Lock clears the folder list and selected name.
+
+The picker supports up to 100 top-level entries. It omits nonselectable containers and warns when entries exceed the limit or cannot be represented safely. Check LIST and EXAMINE on the approved server before wider use. No subscriptions, flags, messages or folder names are changed.
+
 ## Customer boundaries
 
-The inbox fetches up to 25 headers per page. Typing filters downloaded senders and subjects on the current page without a network request. Text previews show up to 64,000 characters from messages at most 1 MiB. Remote images, executable markup and attachment content are never rendered. Drafts stay in the tab until discarded, locked or left. An explicitly downloaded unsent draft remains on the device. Use an email app for sending, attachments, other folders and larger messages.
+The inbox fetches up to 25 headers per page. Typing filters downloaded senders and subjects on the current page without a network request. Text previews show up to 64,000 characters from messages at most 1 MiB. Remote images, executable markup and attachment content are never rendered. Drafts stay in the tab until discarded, locked or left. An explicitly downloaded unsent draft remains on the device. Use an email app for sending, attachments, nested folders and larger messages.
 
 ## Working with drafts
 

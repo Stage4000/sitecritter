@@ -154,6 +154,10 @@ for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home
  const chosen=page.locator('#plan-22');
  assert.match(await chosen.locator('.site-catalog-order-impact').innerText(),/generates an invoice for this plan.*No payment is taken now.*setup starts after payment is confirmed/s);
  assert.equal(await chosen.getByRole('button',{name:'Create order'}).getAttribute('aria-describedby'),'plan-22-order-help');
+ const billing=chosen.locator('#plan-22-order-help');
+ assert.match(await billing.innerText(),/Your full month starts when Builder is ready to edit\. You decide when to publish\./);
+ assert.match(await billing.innerText(),/Under \$0\.50 is free and never carries over.*At \$0\.50 or more/s);
+ assert.equal(await billing.getByRole('listitem').count(),3);
  const catalogGuide=page.locator('.site-catalog-guide');
  await catalogGuide.evaluate(img=>img.decode());
  assert.equal(await catalogGuide.evaluate(img=>img.naturalWidth>=1024),true);
@@ -307,6 +311,17 @@ test('approved raw hosting explains invoice and setup without Builder or public 
  assert.match(await card.innerText(),/Verified payment queues setup/);
  const order=card.getByRole('button',{name:'Create raw hosting invoice',exact:true});
  assert.equal(await order.getAttribute('aria-describedby'),'plan-28-order-help');
+ const terms=card.locator('#plan-28-order-help');
+ assert.ok(await terms.isVisible());
+ assert.equal(await terms.getByRole('listitem').count(),3);
+ assert.match(await terms.innerText(),/Pay \$12\.50 up front.*starts when we verify your site is usable.*last day/s);
+ assert.match(await terms.innerText(),/UTC.*round once to cents.*Under \$0\.50 is free and never carries over.*At \$0\.50 or more.*exact prorated amount/s);
+ assert.match(await terms.innerText(),/\$12\.50 is due on the first of each month/);
+ assert.equal(await card.getByText('Partial month.',{exact:true}).count(),1);
+ assert.equal(await page.locator('#plan-22').getByText('Partial month.',{exact:true}).count(),1);
+ assert.equal(await page.locator('#plan-24').getByText('Partial month.',{exact:true}).count(),0);
+ await order.focus();
+ assert.ok(await order.evaluate(el=>el===document.activeElement));
  assert.equal(await order.evaluate(el=>el.form.getAttribute('action')),'/orders');
  assert.equal(await card.locator('[name=plan_id]').inputValue(),'28');
  await noOverflow(page);

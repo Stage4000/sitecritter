@@ -20,17 +20,100 @@ final readonly class WebmailAccess
         public string $host,
     ) {}
 
-    private static function host(Application $app, int $service): ?string
+    /**
+     * Both binding formats require the same verified host. A malformed or
+     * ambiguous configuration denies the entire list, including valid prefixes.
+     * @return array<int,string> Approved service ID to the operator's IMAPS host
+     */
+    private static function bindings(Application $app): array
     {
         $host = $app->config('mail.webmail_imaps_host');
         $url = $app->config('url');
         if (!is_string($url) || !str_starts_with($url, 'https://')
             || !is_string($host) || !SiteConnectionAddress::hostname($host)
-            || $host !== $app->config('mail.host')
-            || $service !== CustomerSupportGrants::id($app->config('mail.webmail_service_id'))) {
+            || $host !== $app->config('mail.host')) {
+            return [];
+        }
+
+        $list = $app->config('mail.webmail_service_ids', '');
+        if ($list === '') {
+            $single = CustomerSupportGrants::id($app->config('mail.webmail_service_id'));
+            return $single === null ? [] : [$single => $host];
+        }
+        if (!is_string($list) || $app->config('mail.webmail_service_id', '') !== '') {
+            return [];
+        }
+        $bindings = [];
+        foreach (explode(',', $list) as $raw) {
+            $id = CustomerSupportGrants::id($raw);
+            if ($id === null || isset($bindings[$id])) {
+                return [];
+            }
+            $bindings[$id] = $host;
+        }
+        return $bindings;
+    }
+
+    /**
+     * Show at most three recent inboxes per visible service. The full paged
+     * directory remains available from each service's Saved mailboxes link.
+     *
+     * @param list<array<string,mixed>> $services
+     * @return array<int,array<int,string>> service ID to mailbox IDs and addresses
+     */
+    public static function dashboard(Application $app, array $services, string $search): array
+    {
+        $bindings = self::bindings($app);
+        if (!$bindings || ($customer = self::directoryOwner($app)) === null) {
+            return [];
+        }
+        $visible = [];
+        foreach ($services as $service) {
+            $id = CustomerSupportGrants::id($service['id'] ?? null);
+            if ($id !== null && isset($bindings[$id]) && self::canList($service)
+                && CustomerSupportGrants::id($service['customer_id'] ?? null) === $customer
+                && CustomerSupportGrants::id($service['email_accounts'] ?? null) !== null
+                && DashboardServiceSearch::matches($service, $search)) {
+                $visible[$id] = $id;
+            }
+        }
+        if (!$visible) {
+            return [];
+        }
+        try {
+            $lookup = new NativeMailboxDeliveryLookup($app->db()->pdo());
+            $links = [];
+            foreach (array_chunk($visible, NativeMailboxDeliveryLookup::DIRECTORY_LIMIT) as $servicesPage) {
+                foreach ($lookup->dashboardRecipients($customer, $servicesPage) as $id => $addresses) {
+                    $links[$id] = array_slice($addresses, 0, 3, true);
+                }
+            }
+            return $links;
+        } catch (\Throwable) {
+            // Optional shortcuts must never block settings or reveal partial results.
+            return [];
+        }
+    }
+
+    /** @param array<mixed> $service */
+    private static function canList(array $service): bool
+    {
+        return ($service['service_type'] ?? null) === 'email_service'
+            && !MailboxStatusPolicy::serviceBlocksActivation($service);
+    }
+
+    private static function directoryOwner(Application $app): ?int
+    {
+        if (!PlatformSuperAdmin::isDirectSession() || $app->auth()->inCustomerSupport()) {
             return null;
         }
-        return $host;
+        $user = $app->auth()->user();
+        if (($user['roles'] ?? null) !== ['customer'] || isset($user['support_mode'])
+            || (isset($user['is_active']) && !$user['is_active'])
+            || CustomerSupportGrants::id($user['id'] ?? null) === null) {
+            return null;
+        }
+        return CustomerSupportGrants::id($user['customer_id'] ?? null);
     }
 
     /**
@@ -45,16 +128,8 @@ final readonly class WebmailAccess
     public static function directory(Application $app, array $service, array $mailboxes): array
     {
         $id = CustomerSupportGrants::id($service['id'] ?? null);
-        if ($id === null || self::host($app, $id) === null || !PlatformSuperAdmin::isDirectSession()
-            || $app->auth()->inCustomerSupport() || ($service['service_type'] ?? null) !== 'email_service'
-            || MailboxStatusPolicy::serviceBlocksActivation($service)) {
-            return [];
-        }
-        $user = $app->auth()->user();
-        if (($user['roles'] ?? null) !== ['customer'] || isset($user['support_mode'])
-            || (isset($user['is_active']) && !$user['is_active'])
-            || CustomerSupportGrants::id($user['id'] ?? null) === null
-            || ($customer = CustomerSupportGrants::id($user['customer_id'] ?? null)) === null) {
+        if ($id === null || !isset(self::bindings($app)[$id]) || !self::canList($service)
+            || ($customer = self::directoryOwner($app)) === null) {
             return [];
         }
         $candidates = [];
@@ -84,7 +159,7 @@ final readonly class WebmailAccess
     /** Resolve from the primary every time, including after the IMAP operation. */
     public static function current(Application $app, int $service, int $mailbox): ?self
     {
-        $host = self::host($app, $service);
+        $host = self::bindings($app)[$service] ?? null;
         if ($host === null || !PlatformSuperAdmin::isDirectSession() || $app->auth()->inCustomerSupport()) {
             return null;
         }

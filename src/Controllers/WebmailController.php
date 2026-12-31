@@ -65,6 +65,7 @@ final readonly class WebmailController
         }
         $password = self::text($request->bodyInput('password'));
         $view = self::text($request->bodyInput('view'));
+        $folder = self::text($request->bodyInput('folder') ?? '');
         $search = self::text($request->bodyInput('search') ?? '');
         $field = self::text($request->bodyInput('field') ?? 'both');
         $before = self::number($request->bodyInput('before'));
@@ -74,7 +75,9 @@ final readonly class WebmailController
             || preg_match('/[\x00-\x1f\x7f]/', $password) !== 0) {
             return self::result('invalid', 400);
         }
-        if (!in_array($view, ['inbox', 'unread', 'starred'], true)
+        if (!in_array($view, ['inbox', 'unread', 'starred', 'folders'], true)
+            || $folder === null || ($folder !== '' && preg_match('/\A[a-f0-9]{64}\z/', $folder) !== 1)
+            || ($view === 'folders' && ($folder !== '' || $uid !== 0 || $before !== 0 || $validity !== 0 || $search !== ''))
             || !in_array($field, ['both', 'sender', 'subject'], true)) {
             return self::result('invalid', 400);
         }
@@ -105,11 +108,12 @@ final readonly class WebmailController
             $limit->clear('webmail-login', $scope);
             $reply = $this->reader->read($access, $password, $view, $before, $uid, $validity, [
                 'term' => trim($search), 'field' => $field,
-            ]);
+            ], $folder);
             // Account removal, hold, password rotation or reassignment can race a slow read.
             if ($access != $this->access($request)) return self::result('expired', 403);
             return match ($reply['state']) {
-                'ok' => self::result('ok', 200, array_intersect_key($reply, array_flip(['items', 'message', 'older', 'validity']))),
+                'ok' => self::result('ok', 200, array_intersect_key($reply, array_flip(['items', 'message', 'older', 'validity', 'folders', 'partial']))),
+                'folder_changed' => self::result('folder_changed', 409),
                 'search_unavailable' => self::result('search_unavailable', 422),
                 'changed' => self::result('changed', 409),
                 'large' => self::result('large', 413),

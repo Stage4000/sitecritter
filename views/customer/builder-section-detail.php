@@ -22,6 +22,8 @@ $retained = $retained ?? [];
 <section class="section-card"><h2>Keep your original library request</h2><p>The original request is retained. No new rename or delete request has been started.</p><?php if(($retained['action']??'')==='rename'): ?><h3 class="h6">Your retained section name</h3><p><?= e((string)($retained['name']??'')) ?></p><?php endif; ?><p>Currently observed library name: <strong><?= e($section['name']) ?></strong>. This current view does not replace the revision captured by your request.</p></section>
 <div class="section-actions"><?php if(preg_match('/^[a-f0-9]{64}$/D',(string)($retained['operation_key']??''))): ?><a class="section-link" target="_blank" rel="noopener noreferrer" href="<?= e($basePath.'/receipts/'.$retained['operation_key']) ?>">Check this request’s receipt</a><?php endif; ?><a class="section-link" target="_blank" rel="noopener noreferrer" href="<?= e($basePath.'/'.(int)$section['id']) ?>">Compare the fresh library entry</a></div>
 <form method="post" action="<?= e($basePath.'/'.(int)$section['id']) ?>" class="section-form"><?= csrf_input() ?><?php foreach(['action','revision','operation_key'] as $sectionField): ?><input type="hidden" name="<?= e($sectionField) ?>" value="<?= e((string)($retained[$sectionField]??'')) ?>"><?php endforeach; ?><?php if(($retained['action']??'')==='rename'): ?><input type="hidden" name="name" value="<?= e((string)($retained['name']??'')) ?>"><?php endif; ?><label class="section-confirm"><input type="checkbox" name="confirm" value="1" required> I checked the receipt and want to retry this original library request.</label><button class="btn btn-outline-primary">Retry original library request</button></form>
+<?php elseif (isset($section['destinations'])): ?>
+    <?php require __DIR__ . '/partials/builder-section-destinations.php'; ?>
 <?php else: ?>
 <p class="section-muted">
     From <strong><?= e($section['sourceTitle']) ?></strong> · Section <?= (int) $section['sourcePosition'] + 1 ?> · Saved revision <?= (int) $section['sourceRevisionNumber'] ?>
@@ -34,15 +36,19 @@ $retained = $retained ?? [];
         <?php require __DIR__ . '/partials/builder-section-preview.php'; ?>
         <section class="section-card section-reuse">
             <h2>Use this section in a page</h2>
-            <ol>
-                <li>Open a draft in the enhanced editor.</li>
-                <li>Choose <strong>Add block → My sections</strong>. Search for <strong><?= e($section['name']) ?></strong>.</li>
-                <li>Select <strong>Insert section into draft</strong>. Save and preview the page when ready.</li>
-            </ol>
-            <p class="section-muted">Each copy is independent. Edits to the original page won’t update it. Publishing is a separate step.</p>
+            <p>Choose a page to see how this section fits. Adjust its position before you add it.</p>
+            <div class="section-actions">
+                <a class="btn btn-primary" href="<?= e($basePath . '/' . (int) $section['id'] . '?place=' . $section['revision'] . '#choose-page') ?>">
+                    Choose a page
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>
+                </a>
+                <a class="section-link" href="<?= e($sectionBack . '/pages/create#design-use-' . (int) $section['id'] . '-' . $section['revision'] . '-0') ?>">Start a new page</a>
+            </div>
+            <p class="section-muted">Each copy is independent. You decide when to save and publish.</p>
+            <noscript><p>Reviewing a copy in the visual editor requires JavaScript. You can still browse pages and manage the library.</p></noscript>
             <?php if (!empty($section['recentPages'])): ?>
                 <nav class="section-recent" aria-label="Open a recent page in Builder">
-                    <strong>Recent pages</strong>
+                    <strong>Open a recent page without adding a copy</strong>
                     <?php foreach ($section['recentPages'] as $destination): ?>
                         <a class="section-link" href="<?= e($sectionBack . '/pages/' . (int) $destination['id']) ?>">
                             Open <?= e($destination['title']) ?> <span aria-hidden="true">→</span>
@@ -50,10 +56,11 @@ $retained = $retained ?? [];
                     <?php endforeach; ?>
                 </nav>
             <?php endif; ?>
-            <div class="section-actions">
-                <a class="btn btn-primary" href="<?= e($sectionBack) ?>">Choose a page in Builder</a>
-                <a class="section-link" href="<?= e($sectionBack . '/pages/create') ?>">Start a new page</a>
-            </div>
+            <details class="section-manual">
+                <summary>Already editing a page?</summary>
+                <p>Keep your draft open. Choose <strong>Add block → My sections</strong> in that tab, find
+                    <strong><?= e($section['name']) ?></strong> and select <strong>Insert section into draft</strong>.</p>
+            </details>
         </section>
     </div>
 <?php else: ?>

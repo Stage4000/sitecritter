@@ -125,6 +125,17 @@ final class RawHostingPurchasePolicy
     public function visible(array $plan, ?int $customerId): bool
     {
         if (!$this->restricted($plan)) {
+            if (($plan['service_type'] ?? null) === 'website_hosting' && !empty($plan['builder_enabled'])
+                && !FreeWebsiteSignup::eligible($plan)) {
+                try {
+                    $price = RecurringPrice::forOrder($plan, null);
+                    if (UsdAmount::minorUnits($price['total'], $plan['currency']) < self::MIN_CARD_CENTS) {
+                        return false;
+                    }
+                } catch (RuntimeException) {
+                    return false;
+                }
+            }
             return $this->supportsStandardPlan($plan);
         }
         if ($customerId === null || !$this->offerReady($plan) || !$this->app->billing()->stripeSettlementConfigured()) {

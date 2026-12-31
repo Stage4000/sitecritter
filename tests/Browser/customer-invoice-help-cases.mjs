@@ -7,6 +7,34 @@ export function registerInvoiceHelpCases({ test, environment, origin, fit, captu
     const dashboard = origin + '/dashboard#invoices';
 
     for (const [width, theme] of [[320, 'dark'], [1440, 'light']]) {
+        test(`Invoice help keeps an unconfirmed checkout on hold through review at ${width}px`, async t => {
+            const { page, requests } = await environment(t, {
+                width, theme, javascript: width !== 320, invoiceRecords: true, interruptedCheckout: true,
+            });
+            await page.goto(dashboard);
+            const card = page.locator('#invoice-130');
+            await card.getByText('Checkout needs review.', { exact: true }).waitFor();
+            assert.equal(await card.locator('form[action="/billing/checkout"]').count(), 0);
+            await card.getByRole('link', { name: 'Review charges for invoice #130' }).press('Enter');
+            await page.waitForURL(origin + '/billing/invoices/130');
+            if (width === 320) await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+            const overview = page.getByRole('region', { name: 'Saved invoice' });
+            assert.match(await overview.innerText(), /couldn’t confirm an earlier checkout/);
+            assert.doesNotMatch(await overview.innerText(), /available payment options|payment information is already recorded/);
+            assert.equal(await page.locator('main form').count(), 0);
+            await overview.getByRole('link', { name: 'Go to invoice help' }).press('Enter');
+            await page.locator('#invoice-help-heading:focus').waitFor();
+            assert.equal(await message(page).inputValue(), 'Invoice #130 — Please check the earlier checkout before I try again.');
+            await fit(page);
+            await page.emulateMedia({ media: 'print' });
+            assert.match(await page.locator('body').innerText(), /couldn’t confirm an earlier checkout/);
+            await page.emulateMedia({ media: 'screen' });
+            await page.getByRole('link', { name: 'Back to this invoice on the dashboard' }).press('Enter');
+            await page.waitForURL(origin + '/dashboard?invoice_search=%23130#invoice-130');
+            await card.getByText('Checkout needs review.', { exact: true }).waitFor();
+            assert.ok(requests.every(request => request.method === 'GET'));
+        });
+
         test(`Invoice help copies only the displayed reference and question on request at ${width}px`, async t => {
             const { page, requests } = await environment(t, { width, theme, invoiceRecords: true });
             await page.addInitScript(() => {

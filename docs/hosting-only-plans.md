@@ -10,11 +10,23 @@ This intentionally disables builder editing and automated output/lifecycle chang
 
 Legacy adoption is outside this increment. A populated directory, historical builder pages/assets, or unresolved import requires operator review; there is no force-adopt or overwrite option. A legacy provisioning placeholder is existing content too and is never silently removed or treated as proof of ownership.
 
-## New-site enrollment
+## New paid Builder orders
 
-Provisioning creates service directories and website metadata, but neither builder pages/revisions nor homepage output, regardless of entitlement. A new website is a draft with no publication date and remains unenrolled. Retrying provisioning preserves existing website records, ownership and output. Creating an empty hosting environment does not establish application health or successful publication.
+For a new monthly Builder purchase, the order transaction saves `builder_month_from_ready` and the agreed rate on the subscription. Settlement records the invoice and one `builder_hosting_prepaid` event. While setup is queued or awaiting recovery, the customer can check the receipt on the service page. The subscription has no start, expiry or next invoice date.
 
-The customer explicitly confirms “Enable builder” on the service details page. The POST requires authentication, a nonempty valid CSRF token, and the explicit confirmation field. The enrollment service then rechecks:
+Only the claimed customer job can create a workspace for this contract. It checks for an unused destination and an empty writable public directory before runtime setup, then rechecks the directory after the runtime confirms the exact active target. Under the current service and attempt locks it verifies the customer, plan, paid receipt and absence of any existing website. The workspace, enrollment, service activation, first month and audit commit together. The customer can begin with a blank page or a saved starter. Publication and its destination checks remain separate.
+
+The first payment covers one calendar month in UTC with the shorter-month adjustment. The existing coverage and waiver tables also record these orders. The normal renewal sweep processes the new Builder contracts independently of the private pilot switch. A gap to the first of the month uses the same prorate and waiver rule below. An already aligned anniversary skips that step. Renewal settlement preserves the quoted dates, even when paid late.
+
+For recovery, reconcile the observed runtime, job attempt, event and original payment before retrying the original job. Never delete a conflicting website or file to force enrollment. A failed acceptance transaction leaves no new workspace or billing dates. A completed retry preserves the original dates and the owner's work.
+
+Use a consistent release for HTTP, workers and schedulers before accepting orders. For a rollback, pause new sales and affected jobs, preserve all receipts and reconcile open invoices. Keep a compatible processor for accepted orders. Older code can start the subscription too early or fail to recognize the new contract. No adapter, domain binding, pilot access or sales switch is installed by this change.
+
+## Existing sites and other enrollment paths
+
+Historical subscriptions, earlier unpaid invoices, free plans, trials and approved invoice waivers keep their existing terms. Provisioning alone creates no pages, revisions or homepage output. The paid workspace path never adopts existing websites.
+
+For eligible unenrolled websites the customer explicitly confirms “Enable builder” on the service details page. The POST requires authentication, a nonempty valid CSRF token, and the explicit confirmation field. The enrollment service then rechecks:
 
 - The authenticated customer owns the existing website service.
 - The service is active, is website hosting, and its current plan includes the builder.
@@ -82,9 +94,28 @@ needs scoped commissioning and the next-period invoice/late-settlement
 path must be verified separately.
 
 The separate raw renewal sweep is disabled unless the protected billing
-configuration explicitly opts in. It requires first paid coverage, issues
-only unpaid invoices, and serializes quotes on the service row. The second
-invoice covers the remaining fraction of the calendar month; the next
-invoice starts on the first. Settling late uses the frozen period, never the
-payment date. An amount below the USD card minimum requires manual review;
-this code does not round it up, waive it, or change the billing dates.
+configuration explicitly opts in. Apply migration 116 before running it.
+The worker locks the service and verifies the original paid coverage.
+An anniversary at midnight UTC on the first goes straight to monthly
+renewal. Otherwise, the partial month runs from the anniversary up to the
+next first. Its price uses the actual seconds in that UTC month, rounded
+once to the nearest cent (half up).
+
+- At $0.00 through $0.49 the worker records a single immutable waiver,
+  advances the coverage dates and writes a service event in one transaction.
+  The first invoice and its payment stay unchanged. The customer can see
+  the dates, calculated amount, waiver and $0.00 due on the first receipt.
+  There is no order, payment request, reminder, hold or balance to carry forward.
+- At $0.50 or more the normal unpaid invoice covers the exact partial amount.
+  Late settlement keeps the saved dates.
+- The next sweep due on or after the first verifies the previous receipt
+  and any free period before invoicing the full monthly amount. If the
+  first run after downtime finds both periods due, it records the waiver
+  and issues just the monthly invoice in the same transaction.
+
+If a sweep fails, investigate the stored receipt, coverage, waiver and event
+before resuming. Pause the sweep for code rollback and retain the records.
+Older workers cannot verify a waived period. The same calendar applies to
+new paid Builder orders above. The private pilot still requires its separate
+activation proof and sweep switch. Existing contracts and domain terms keep
+their original billing paths.

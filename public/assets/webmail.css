@@ -192,7 +192,18 @@ nav small { display: block; border-top: 1px solid var(--line); padding: 1rem .65
 #messages { min-height: 0; border-radius: 1.2rem .45rem .45rem 1.2rem; display: flex; flex-direction: column; padding: .9rem 0 0; }
 #messages > :is(.tools, .search, .notice, #search-all, #active-search) { margin-inline: 1.1rem; }
 .tools, .pager { justify-content: space-between; }
-#reload { padding: .2rem; }
+#messages > .tools { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+#view-label { min-width: 0; overflow-wrap: anywhere; }
+#folders, #reload { padding: .2rem; min-width: 44px; min-height: 44px; flex-shrink: 0; }
+#folders { margin-inline-start: auto; color: var(--accent); background: var(--pale); }
+#folder-picker .tools { flex-wrap: wrap; margin-bottom: .65rem; }
+#folder-rows { list-style: none; padding: 0; margin-block: .7rem 0; }
+#folder-rows button { width: 100%; padding: .7rem; min-height: 44px; text-align: start; justify-content: start; }
+#folder-rows bdi { overflow-wrap: anywhere; }
+#folder-rows [aria-current] { background: var(--pale); color: var(--accent); }
+#folder-rows [aria-current]::after { content: '✓'; margin-inline-start: auto; }
+#folder-rows svg { flex-shrink: 0; }
+#folder-rows li + li { border-top: 1px solid var(--line); }
 .search { position: relative; margin-block: .6rem .9rem; }
 .search > svg { position: absolute; top: calc(50% - .61rem); left: .85rem; color: var(--dim); pointer-events: none; }
 .search input::-webkit-search-cancel-button { appearance: none; }
@@ -592,7 +603,8 @@ textarea { resize: vertical; }
     #compose { padding: .35rem; }
     #search-all { gap: .3rem; }
     #search-all kbd { display: none; }
-    #messages .tools { flex-wrap: nowrap; }
+    #view-label { grid-column: 1 / -1; }
+    #folders { grid-column: 2; }
 }
 @container (max-width: 16rem) {
     .filters button { flex-basis: 30%; font-size: .8rem; flex-direction: column; padding-inline: .1rem; }
