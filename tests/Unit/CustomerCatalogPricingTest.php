@@ -72,6 +72,10 @@ return [
         $alone = $renderPlanCatalog($offers);
         $terms = $alone->evaluate('normalize-space(//*[@id="plan-1-order-help"])');
         test_assert_true(str_contains($terms, 'Your full month starts when Builder is ready to edit.'));
+        $single = $renderPlanCatalog([$offers[0]]);
+        $paid = $single->evaluate('normalize-space(//*[@id="plan-1"])');
+        test_assert_true(str_contains($paid, 'Start with a template or a blank page'));
+        test_assert_true(!str_contains($paid, 'Enable Builder'));
         test_assert_true(str_contains($terms, 'Under $0.50 is free and never carries over.'));
         test_assert_true(str_contains($terms, 'Then $15.05 is due on the first of each month.'));
         test_assert_same(0, $alone->query('//article[@id="plan-4" or @id="plan-5"]//*[contains(text(),"when Builder is ready")]')->length);

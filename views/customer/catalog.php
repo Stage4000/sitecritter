@@ -345,7 +345,9 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                 <?php else: ?>
                                     <li><?= $plan['builder_enabled'] ? 'Visual Builder included' : 'Hosting only · No Builder' ?></li>
                                     <?php if ($plan['builder_enabled']): ?>
-                                        <li>Enable Builder on a new empty website after setup</li>
+                                        <li><?= $freeWebsiteSignup
+                                            ? 'Enable Builder on a new empty website after setup'
+                                            : 'Start with a template or a blank page once setup is complete' ?></li>
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </ul>
