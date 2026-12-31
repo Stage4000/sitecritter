@@ -18,6 +18,8 @@ final readonly class WebmailAccess
         public int $generation,
         public string $address,
         public string $host,
+        public bool $canOrganize,
+        public bool $canSaveDraft,
     ) {}
 
     /**
@@ -43,6 +45,13 @@ final readonly class WebmailAccess
         if (!is_string($list) || $app->config('mail.webmail_service_id', '') !== '') {
             return [];
         }
+        return self::parseBindings($list, $host);
+    }
+
+    /** @return array<int,string> */
+    private static function parseBindings(mixed $list, string $host): array
+    {
+        if (!is_string($list) || $list === '') return [];
         $bindings = [];
         foreach (explode(',', $list) as $raw) {
             $id = CustomerSupportGrants::id($raw);
@@ -52,6 +61,14 @@ final readonly class WebmailAccess
             $bindings[$id] = $host;
         }
         return $bindings;
+    }
+
+    /** Invalidate an open tab if the mailbox, session generation or operator binding changes. */
+    public function actionContext(): string
+    {
+        if (!$this->canOrganize) return '';
+        return hash('sha256', json_encode([$this->actor, $this->customer, $this->service, $this->mailbox,
+            $this->generation, $this->address, $this->host, $this->canSaveDraft], JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -159,7 +176,8 @@ final readonly class WebmailAccess
     /** Resolve from the primary every time, including after the IMAP operation. */
     public static function current(Application $app, int $service, int $mailbox): ?self
     {
-        $host = self::bindings($app)[$service] ?? null;
+        $bindings = self::bindings($app);
+        $host = $bindings[$service] ?? null;
         if ($host === null || !PlatformSuperAdmin::isDirectSession() || $app->auth()->inCustomerSupport()) {
             return null;
         }
@@ -185,7 +203,14 @@ final readonly class WebmailAccess
             || $target['serviceId'] !== $service || $target['recipient'] !== $row['email_address']) {
             return null;
         }
-        return new self($actor, $customer, $service, $mailbox, $generation, $target['recipient'], $host);
+        // Grant only an explicit subset of the current reader bindings. A stale
+        // service or malformed entry keeps the entire list read-only.
+        $actions = self::parseBindings($app->config('mail.webmail_action_service_ids', ''), $host);
+        $canOrganize = isset($actions[$service]) && !array_diff_key($actions, $bindings);
+        $drafts = self::parseBindings($app->config('mail.webmail_draft_service_ids', ''), $host);
+        $canSaveDraft = $canOrganize && isset($drafts[$service]) && !array_diff_key($drafts, $actions);
+        return new self($actor, $customer, $service, $mailbox, $generation, $target['recipient'], $host,
+            $canOrganize, $canSaveDraft);
     }
 
     public function authenticates(Application $app, #[\SensitiveParameter] string $password): bool

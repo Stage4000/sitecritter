@@ -1,6 +1,6 @@
-# Private webmail reader
+# Private webmail
 
-The customer mailbox directory only offers **Open webmail** for explicitly bound services. This is a read-only IMAPS client, separate from the staff Support inbox, customer website inquiries, mailbox provisioning and outbound mail. Leave both settings empty unless an operator has approved the specific service and verified its mail server. This change does not turn on any mail service.
+The customer mailbox directory only offers **Open webmail** for explicitly bound services. The IMAPS client is read-only by default. It is separate from the staff Support inbox, customer website inquiries, mailbox provisioning and outbound mail. Leave all webmail settings empty unless an operator has approved the specific service and verified its mail server. This change does not turn on any mail service.
 
 ## Before binding a service
 
@@ -26,7 +26,24 @@ Choose **Browse folders** next to Refresh to request the signed-in mailbox’s s
 
 The client requests a directory only on demand. Every non-Inbox read repeats LIST on the authenticated connection, matches the selected identifier to the exact current wire name and uses read-only EXAMINE. A missing choice cannot fall back to a similarly numbered message in Inbox. Opening Inbox still requires no LIST. No folder name travels in a URL. Lock clears the folder list and selected name.
 
-The picker supports up to 100 top-level entries. It omits nonselectable containers and warns when entries exceed the limit or cannot be represented safely. Check LIST and EXAMINE on the approved server before wider use. No subscriptions, flags, messages or folder names are changed.
+The picker supports up to 100 top-level entries. It omits nonselectable containers and warns when entries exceed the limit or cannot be represented safely. Check LIST and EXAMINE on the approved server before wider use. Browsing does not change subscriptions, flags, messages or folder names.
+
+## Organizing a message
+
+When approved, a toolbar below the sender lets the customer **Mark read**, **Mark unread**, **Star**, **Unstar** or **Move** the open message. Reading alone still preserves its flags. Choose a destination and confirm a move to apply it across devices. Moving a message into a folder with a retention rule can affect how long the server keeps it. A draft in this tab stays separate from a moved message.
+
+A successful change updates the row or removes it from the current filtered list. If the result cannot be confirmed, choose **Refresh messages**. Check the source and the intended destination before deciding whether another action is necessary. Losing the tab or locking the session cannot undo a server operation already sent. The browser never repeats a write automatically.
+
+### Operator acceptance
+
+1. Leave `WEBMAIL_ACTION_SERVICE_IDS` empty for the existing read-only experience. In an approved isolated rehearsal, set it to a comma-separated subset of the current reader service IDs. A duplicate, malformed or unbound ID disables actions across the list. Reopen webmail after any binding change. Adding a reader never grants permission to change mail by itself.
+2. Use two separate synthetic customer accounts and a second IMAP client. Verify reading preserves flags and starring preserves unrelated flags. Check each change in the second client. Confirm that a customer cannot organize the other account’s mail, even with a matching message number. Recheck service holds, credential rotation and mailbox reassignment.
+3. Verify the mail server supports authenticated writable SELECT, UIDVALIDITY and single-message UID STORE. Moves also require MOVE, UIDPLUS and a matching COPYUID receipt. Test missing and read-only folders, quota refusal and an interrupted response. No copy-and-delete fallback or expunge is used. Confirm that recovery checks the server before another write.
+4. Remove the action setting on every application process to withdraw write access. Recheck an already open tab and a new session. Refreshing the page returns to the reader. Existing messages and completed moves remain on the server.
+
+The separate same-origin POST requires the current CSRF token, the original mailbox context, an explicit action, a single UID and the source folder’s UIDVALIDITY. It repeats direct owner and password checks. The helper resolves folder keys from a fresh authenticated listing, rejects missing or deleted messages and verifies each change. Keep requests, mailbox names, credentials and message content out of logs.
+
+These are private test requirements. External delivery, deployed mailbox storage, send and attachment acceptance require separate evidence.
 
 ## Customer boundaries
 
@@ -34,11 +51,30 @@ The inbox fetches up to 25 headers per page. Typing filters downloaded senders a
 
 ## Working with drafts
 
+### Keeping a draft in your mailbox
+
+With mailbox saves approved, **Save a copy** stores the To and Cc addresses, subject and plain text as a new draft. A recipient is optional. You can save before you finish writing. A saved reply is a separate message without the original text, attachments or threading headers. No message is sent. **Download draft** and **Minimize** still work locally without saving to the mailbox.
+
+After signing in again, open **Browse folders**, choose the drafts folder named on the save receipt and open the message. **Edit a copy** restores the addresses and text. Review the recipients. Saving again adds a new version and leaves the original intact. Discarding work from the tab never removes a server copy. Only supported plain text SiteCritter drafts can be reopened this way. Use your mail app for other formats or to remove older versions.
+
+An unconfirmed save may have reached the mailbox. Check the drafts folder before making a new copy. The client never resubmits automatically. If the mailbox is full, download the draft or free space in your email app before trying again. All unsaved changes clear when you leave or lock the mailbox.
+
+### Verifying draft storage privately
+
+Leave `WEBMAIL_DRAFT_SERVICE_IDS` empty by default. An approved private test can use a subset of the action service IDs. An invalid entry, duplicate or out-of-scope ID disables saves for the entire subset. Removing a service disables further saves without deleting stored mail. Reopen the inbox after changing permissions.
+
+- Require UIDPLUS and a complete directory with a single selectable top-level `\Drafts` folder. A folder named “Drafts” alone is insufficient. Validate server-side quota enforcement and APPEND permissions before approval.
+- Confirm the application and proxy exclude the draft POST and IMAP literals from logs, caches and tracing. Allow the existing composer limits of 60,000 UTF-16 units of body text, 320 for the subject, one To and five Cc addresses. Unsupported input or a lossy MIME conversion fails before APPEND. The fixed helper receives at most 256 KiB on stdin in draft mode. Ordinary commands keep the 4 KiB limit.
+- Verify the returned APPENDUID by opening the same folder read-only and checking UIDVALIDITY, the new UID, draft flag, recipients, subject and complete message bytes including the new Message-ID. Interrupt the reply after APPEND and confirm the UI tells the owner to check the mailbox. A server refusal for quota exhaustion must keep the writing in the tab.
+- Repeat in a second client and with a different customer. Exercise a service hold and session rotation before another save. No local fixture proves live quota, device revocation, external delivery, SMTP submission or mailbox restore.
+
+### Working in the current tab
+
 **Write draft** starts a separate message. **Minimize** or Escape keeps your work in the unlocked tab. **Resume draft** opens a single draft. With several drafts, **Drafts** lets you choose by subject and recipient. Drafts with matching subjects and recipients have a number that stays with each draft in the tab. You can keep up to five at once. At the limit, open an existing draft, download a copy if you need it, and explicitly discard it to make room.
 
 **Add Cc** adds one visible copy at a time. Type one address in To and up to five in Cc. Everyone can see the whole list, including every copy. Review the full addresses above Download draft. Edit recipients returns to the first address. Remove any unused copy with the button beside its label. Downloads require plain ASCII addresses of up to 254 characters and reject duplicates ignoring case. This check cannot verify who owns an address.
 
-Recipients are never copied from the original To or Cc list. Adding Cc closes the original message preview and leaves conversation headers out of the file. Removing all copies before minimizing restores the normal reply if To is unchanged. Minimizing with a copy makes this a separate draft, even if you remove that copy later.
+Starting a reply never copies the original To or Cc list. Adding Cc closes the original message preview and leaves conversation headers out of the file. Removing all copies before minimizing restores the normal reply if To is unchanged. Minimizing with a copy makes this a separate draft, even if you remove that copy later.
 
 **Draft reply** returns to the reply for that message. Two messages with the same sender and subject keep separate replies. Changing the recipient removes the conversation headers from the download. Minimizing with a changed recipient keeps the text as a separate message.
 
