@@ -129,6 +129,33 @@ return [
         test_assert_same('2027-03-01T00:00:00+00:00', $next['ends_at']->format(DATE_ATOM));
         test_assert_same(9000, $next['amount_cents']);
     },
+    'February pilot availability keeps the same UTC hour in March and aligns to April 1' => static function (): void {
+        foreach ([16=>612, 23=>329] as $day => $prorate) {
+            $available = new DateTimeImmutable("2027-02-$day 12:00:00", new DateTimeZone('America/Los_Angeles'));
+            $calendar = RawHostingBillingCalendar::schedule($available, 1250);
+            test_assert_same("2027-03-$day 20:00:00", $calendar['first_end']->format('Y-m-d H:i:s'));
+            test_assert_same($prorate, $calendar['bridge_cents']);
+            $next = RawHostingBillingCalendar::nextPeriod($available, $calendar['bridge_end'], 1250);
+            test_assert_same('2027-04-01T00:00:00+00:00', $next['starts_at']->format(DATE_ATOM));
+            test_assert_same('2027-05-01T00:00:00+00:00', $next['ends_at']->format(DATE_ATOM));
+            test_assert_same(1250, $next['amount_cents']);
+        }
+    },
+    'Waive only the rounded partial month, including a zero-cent interval and the half-cent cutoff' => static function (): void {
+        // At $29 over leap-year February, one day is exactly $1.
+        foreach ([1=>0, 864=>1, 42767=>49, 42768=>50, 44064=>51] as $seconds => $expected) {
+            $available = (new DateTimeImmutable('2028-01-30T00:00:00Z'))->modify("-$seconds seconds");
+            $end = RawHostingBillingCalendar::schedule($available, 2900)['first_end'];
+            $period = RawHostingBillingCalendar::nextPeriod($available, $end, 2900);
+            test_assert_same('bridge', $period['kind']);
+            test_assert_same($expected, $period['amount_cents']);
+            test_assert_same($expected < 50, RawHostingBillingCalendar::waivesPeriod($period['kind'], $period['amount_cents']));
+            test_assert_same('2028-03-01T00:00:00+00:00', $period['ends_at']->format(DATE_ATOM));
+        }
+        test_assert_true(!RawHostingBillingCalendar::waivesPeriod('monthly', 49));
+        test_assert_true(!RawHostingBillingCalendar::waivesPeriod('first', 0));
+        test_assert_true(!RawHostingBillingCalendar::waivesPeriod('bridge', -1));
+    },
     'A subminimum bridge remains a coverage period and is not rounded up to a payable invoice' => static function (): void {
         $available = new DateTimeImmutable('2027-01-31T22:00:00Z');
         $edge = RawHostingBillingCalendar::schedule($available, 9000)['first_end'];
