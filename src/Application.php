@@ -502,6 +502,7 @@ class Application
             \App\Controllers\CustomerInvoiceDetailsController::class => new \App\Controllers\CustomerInvoiceDetailsController($this),
             \App\Controllers\StatisticsController::class => new \App\Controllers\StatisticsController($this),
             ProfileController::class => new ProfileController($this),
+            \App\Controllers\AccountReviewController::class => new \App\Controllers\AccountReviewController($this),
             \App\Controllers\SignupTrialController::class => new \App\Controllers\SignupTrialController($this),
             \App\Controllers\MediaDescriptionsController::class => new \App\Controllers\MediaDescriptionsController($this),
             \App\Controllers\MediaController::class => new \App\Controllers\MediaController($this),
