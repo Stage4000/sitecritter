@@ -193,7 +193,7 @@ final class ArtistResidencyCalls
 [data-builder-block][data-layout="section-faq-artist-residency-public-output-questions"] .builder-faq-entries>details:nth-child(2)>.content-copy{max-width:86%}
 [data-builder-block][data-layout="section-form-artist-residency-studio-question-intake"]>.shell>.contact-shell{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:stretch}
 [data-builder-block][data-layout="section-form-artist-residency-studio-question-intake"] .contact-shell .contact-form{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-builder-block][data-layout="section-form-artist-residency-studio-question-intake"] .contact-form>label:has(textarea),[data-builder-block][data-layout="section-form-artist-residency-studio-question-intake"] .contact-form>:is(button,.small-note){grid-column:1/-1}
+[data-builder-block][data-layout="section-form-artist-residency-studio-question-intake"] .contact-form>label:has(textarea),[data-builder-block][data-layout="section-form-artist-residency-studio-question-intake"] .contact-form>:is(button,.small-note,fieldset){grid-column:1/-1}
 [data-builder-block][data-layout="section-form-artist-residency-studio-question-intake"] .contact-form>button{justify-self:start}
 }
 CSS;

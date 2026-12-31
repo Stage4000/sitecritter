@@ -2128,7 +2128,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=section-placement-saved-photo-20261230'), loadBodyText(), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=section-placement-format-composed-20261230'), loadBodyText(), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
