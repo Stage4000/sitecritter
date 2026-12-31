@@ -80,17 +80,18 @@ export function registerPlanGuideCases({environment, origin, register}) {
             const all = dialog.getByRole('radio', {name:'All plans'});
             assert.ok(await all.evaluate(el => el === document.activeElement));
             await page.keyboard.press('ArrowRight');
+            assert.ok(await dialog.getByRole('radio', {name:'Lowest price'}).isChecked());
             assert.equal(await dialog.getByRole('status').innerText(), '1 plan');
             assert.equal(await dialog.getByRole('button', {name:/Your own site/}).count(), 0);
             await page.keyboard.press('ArrowRight');
             assert.equal(await dialog.getByRole('button', {name:/Starter/}).count(), 0);
-            assert.match(await dialog.getByRole('button', {name:/Your own site/}).innerText(), /\$20\.00 USD \/ month.*No Builder.*25 GB storage/s);
+            assert.match(await dialog.getByRole('button', {name:/Your own site/}).innerText(), /\$20\.00 USD \/ month.*Builder included.*25 GB storage/s);
             await page.keyboard.press('Tab');
             await page.keyboard.press('End');
-            assert.match(await dialog.getByRole('status').innerText(), /No plans match.*Plans without Builder start at \$20\.00 USD \/ month/);
+            assert.match(await dialog.getByRole('status').innerText(), /No plans match.*Plans with the most storage start at \$20\.00 USD \/ month/);
             await dialog.getByRole('button', {name:'Remove budget limit'}).press('Enter');
             assert.ok(await dialog.getByRole('combobox').evaluate(el => el.value === '' && el === document.activeElement));
-            assert.ok(await dialog.getByRole('radio', {name:'Bring a site'}).isChecked());
+            assert.ok(await dialog.getByRole('radio', {name:'Most storage'}).isChecked());
             assert.equal(await dialog.getByRole('status').innerText(), '1 plan');
             await dialog.getByRole('button', {name:'Show all plans'}).press('Space');
             assert.ok(await all.evaluate(el => el.checked && el === document.activeElement));
@@ -238,14 +239,15 @@ export function registerPlanGuideCases({environment, origin, register}) {
         await control('approval-plan');
         await control('no-builder');
         await page.goto(origin + '/register');
-        await trigger.press('Enter');
-        assert.doesNotMatch(await page.content(), /Private team name|Raw web hosting|Team email|\?plan=2[4-9]/);
-        assert.match(await dialog.innerText(), /Free website plans require account approval/);
-        assert.equal(await dialog.getByRole('radio').count(), 0);
-        await dialog.getByRole('combobox', {name:'Monthly budget in USD'}).selectOption('1200');
-        assert.equal(await dialog.getByRole('status').innerText(), '1 plan');
-        assert.match(await dialog.getByRole('button', {name:/Starter/}).innerText(), /No Builder/);
-        await fits(page);
+        assert.doesNotMatch(await page.content(), /Private team name|Raw web hosting|Team email|Your own site|Starter|\?plan=2[2-9]/);
+        assert.match(await page.locator('main').innerText(), /Free website plans require account approval/);
+        assert.equal(await trigger.count(), 0);
+        assert.equal(await dialog.count(), 0);
+        assert.equal(await page.locator('input[name=plan]').count(), 0);
+        const create = page.getByRole('button', {name: 'Create account', exact: true});
+        assert.ok(await create.isEnabled());
+        assert.ok((await create.boundingBox()).height >= 44);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     });
 
     test('Direct signup links without scripts open a fresh signup tab without transferring credentials', async t => {
