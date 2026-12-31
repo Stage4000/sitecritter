@@ -162,6 +162,8 @@ Use the existing [Ubuntu 24.04 LTS bootstrap](install/ubuntu-24.04/bootstrap.sh)
 
 Installing the control plane does not establish production-ready hosting. The hosting runtime backend remains unavailable by default; a reviewed isolated backend must confirm state before website provisioning becomes active. See the [runtime/recovery architecture and phased launch gap map](docs/hosting-runtime-foundation.md). Full custom PHP/database/assets/mail recovery and atomic rollback are not implemented by builder snapshots.
 
+See the [OVH web gateway runbook](docs/ovh-web-gateway.md) for the HAProxy and WireGuard configuration renderer, isolated checks and commissioning criteria.
+
 ## Initial administrator and catalog seeding
 
 Before any future upgrade, use the [offline recovery-material workflow](docs/offline-upgrade-recovery.md) to prepare and check rehearsal artifacts. This copies operator-staged bytes only; installer updates remain disabled until actual backup/restore and interruption acceptance is demonstrated.
