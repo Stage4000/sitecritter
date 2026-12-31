@@ -95,6 +95,8 @@ $app->router()->post('/services/{id}/ssl/request', [App\Controllers\CustomerCont
 $app->router()->post('/services/{id}/backups', [App\Controllers\CustomerController::class, 'createBackup']);
 $app->router()->get('/services/{id}/mailboxes/{mailboxId}/webmail', [App\Controllers\WebmailController::class, 'open']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/webmail', [App\Controllers\WebmailController::class, 'read']);
+$app->router()->post('/services/{id}/mailboxes/{mailboxId}/webmail/organize', [App\Controllers\WebmailController::class, 'organize']);
+$app->router()->post('/services/{id}/mailboxes/{mailboxId}/webmail/drafts', [App\Controllers\WebmailController::class, 'saveDraft']);
 $app->router()->post('/services/{id}/mailboxes', [App\Controllers\CustomerController::class, 'createMailbox']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/password', [App\Controllers\CustomerController::class, 'updateMailboxPassword']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/status', [App\Controllers\CustomerController::class, 'updateMailboxStatus']);

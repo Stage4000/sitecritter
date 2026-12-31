@@ -65,6 +65,17 @@ if (str_starts_with($mode, 'cohort')) {
             password_hash($secret, PASSWORD_BCRYPT, ['cost' => 4])]);
     }
 }
+if (str_starts_with($mode, 'cohort-actions')) {
+    $config['mail']['webmail_action_service_ids'] = match ($mode) {
+        'cohort-actions-bad' => '11,not-an-id',
+        'cohort-actions-stale' => '11,815',
+        'cohort-actions-duplicate' => '11,11',
+        default => '11,814',
+    };
+}
+if (str_starts_with($mode, 'cohort-actions-drafts')) {
+    $config['mail']['webmail_draft_service_ids'] = $mode === 'cohort-actions-drafts-extra' ? '11,813' : '11,814';
+}
 // Exercise the real dashboard and webmail routes against the same read-only records.
 $pdo->exec("ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;
     ALTER TABLE websites ADD COLUMN publish_status TEXT;
@@ -76,12 +87,20 @@ $pdo->exec("ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;
     CREATE TABLE notifications(id INTEGER,customer_id INTEGER,status TEXT);
     CREATE TABLE payments(id INTEGER,invoice_id INTEGER);");
 $session = new SiteConnectionFixture($pdo, false, $config);
-$session->webmailReader = new WebmailReader(__DIR__ . '/webmail-imap.py');
+// One disposable mailbox state across helper calls, never the application DB.
+$helper = __DIR__ . '/webmail-imap.py';
+if (str_starts_with($mode, 'cohort-actions')) {
+    if (str_starts_with($mode, 'cohort-actions-drafts')) touch($root . '/drafts');
+    symlink($helper, $root . '/fixture.py');
+    $helper = $root . '/fixture.py';
+}
+$session->webmailReader = new WebmailReader($helper);
 try {
     while (($line = fgets(STDIN)) !== false) {
         $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
         $session->actor = $input['actor'] ?? 1;
         $control = $input['control'] ?? '';
+        if ($control === 'rotated') $pdo->exec('UPDATE mailboxes SET native_session_generation=2 WHERE id=31');
         if ($control === 'hold-second') $pdo->exec('UPDATE services SET parent_hold_service_id=10 WHERE id=813');
         if ($control === 'release-second') $pdo->exec('UPDATE services SET parent_hold_service_id=NULL WHERE id=813');
         if ($control === 'hold') $pdo->exec('UPDATE services SET parent_hold_service_id = 10 WHERE id = 11');
@@ -129,6 +148,9 @@ try {
     }
 } finally {
     $session->close();
+    if (is_file($root . '/drafts')) unlink($root . '/drafts');
+    if (is_link($root . '/fixture.py')) unlink($root . '/fixture.py');
+    if (is_file($root . '/flags.json')) unlink($root . '/flags.json');
     foreach (glob($root . '/rate-limits/*') ?: [] as $file) unlink($file);
     if (is_dir($root . '/rate-limits')) rmdir($root . '/rate-limits');
     rmdir($root);
