@@ -38,7 +38,8 @@ final class MediaController
             $image = $this->optionalNumber($request->input('image'));
             $filter = $this->descriptionFilter($request->input('default_description', ''));
             $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id'],
-                $invalidSearch ? '' : $search, $before, $filter, $after, $image);
+                $invalidSearch ? '' : $search, $before, $filter, $after, $image,
+                includeStorage: BuilderPhotoPage::directCustomer($actor));
             $nativeProduct = $this->nativeProduct($request, $actor, $service);
             $picker = $request->input('pick') === '1';
             $gallery = $request->input('gallery', '');
@@ -206,7 +207,7 @@ final class MediaController
             $asset = $this->media()->upload($customerId, $service, $actorId, $file, $description);
             \App\Support\FlashMessages::add('success', $asset['reused']
                 ? 'This image is already in this website’s media library. Your storage and drafts have not changed.'
-                : 'Image added to this website’s media library. Your pages, articles and product drafts have not changed.');
+                : 'Image added to this website’s media library. Drafts unchanged.');
             $picker = $this->pickerToken($request);
             $path = $legacy ? '/services/' . $service . '/builder#builder-media' : '/services/' . $service . '/media';
             if (!$legacy) {
@@ -232,7 +233,8 @@ final class MediaController
         try {
             $fresh = $this->customer();
             if ($fresh instanceof Response) { return $fresh; }
-            $context = $this->media()->workspace((int) $fresh['customer_id'], $service, (int) $fresh['id']);
+            $context = $this->media()->workspace((int) $fresh['customer_id'], $service, (int) $fresh['id'],
+                includeStorage: BuilderPhotoPage::directCustomer($fresh));
             $nativeProduct = $this->nativeProduct($request, $fresh, $service, true);
         } catch (DomainException) { return $this->unavailable(404); }
         catch (Throwable) { return $this->unavailable(503); }
