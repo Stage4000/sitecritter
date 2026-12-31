@@ -107,16 +107,23 @@ export function registerPaletteCases(options) {
         assert.deepEqual(result.pages, before.pages);
     });
 
-    test('Brand palette follows matching blocks in the read-only preview without moving the editor or writing a draft', async t => {
-        const {panel, launch, frame, ready, requests, before, call} = await open(t, 390);
+    // The refreshed gathering design deliberately keeps four local color pairs.
+    // Keep the original three-result cycling coverage on another real design,
+    // and independently verify the one-result behavior of the refreshed design.
+    for (const [design, matching] of [['stay', [0, 2, 4]], ['gather', [4]]])
+    test('Brand palette follows matching blocks in the read-only preview without moving the editor or writing a draft (' + design + ')', async t => {
+        const {panel, launch, frame, ready, requests, before, call} = await open(t, 390, 'create?design=' + design);
         await launch();
         await panel.locator('[data-design-tab=colors]').press('Enter');
         const jump = panel.locator('[data-palette-show]');
         assert.ok(await jump.isHidden());
+        const blocks = frame.locator('main [data-builder-block][data-tone]');
+        assert.equal(await blocks.count(), 5);
+        const backgrounds = () => blocks.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+        const originalBackgrounds = await backgrounds();
         await panel.locator('[data-palette-build]').press('Enter');
         await ready();
-        assert.match(await panel.locator('[data-palette-help]').textContent(), /3 of 5/);
-        const blocks = frame.locator('main [data-builder-block][data-tone]');
+        assert.equal(await panel.locator('[data-palette-help]').textContent(), matching.length + ' of 5 block backgrounds match here. Some designs keep their own color pairs.');
         const expected = await blocks.evaluateAll((nodes, palette) => {
             const color = document.createElement('span');
             return nodes.flatMap((node, index) => {
@@ -125,18 +132,20 @@ export function registerPaletteCases(options) {
                 return getComputedStyle(node).backgroundColor === color.style.color ? [{index, tone}] : [];
             });
         }, colorsFromAccent((await appearance(frame))[3]));
-        assert.equal(expected.length, 3);
+        assert.deepEqual(expected.map(item => item.index), matching);
+        const updatedBackgrounds = await backgrounds();
+        for (let i = 0; i < 5; i++) if (!matching.includes(i)) assert.equal(updatedBackgrounds[i], originalBackgrounds[i], 'Local color pair stays unchanged at ' + i);
         const count = requests.length;
         await jump.focus();
         const top = () => jump.evaluate(button => button.getBoundingClientRect().top);
         const start = await top();
-        for (const i of [0, 1, 2, 0]) {
+        for (const i of [...matching.keys(), 0]) {
             await jump.press('Enter');
             assert.ok(await visibleTarget(jump));
             assert.ok(Math.abs(await top() - start) <= 1);
             const {index, tone} = expected[i];
             const label = {light: 'Light', tint: 'Tinted', dark: 'Dark'}[tone];
-            assert.equal(await panel.locator('#palette-position').textContent(), label + ' · ' + (i + 1) + ' of 3');
+            assert.equal(await panel.locator('#palette-position').textContent(), label + ' · ' + (i + 1) + ' of ' + matching.length);
             assert.ok(await blocks.nth(index).evaluate(el => {
                 const rect = el.getBoundingClientRect();
                 return rect.top >= -1 && rect.top < innerHeight && rect.bottom > 0;

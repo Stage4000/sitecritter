@@ -345,6 +345,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         ['bakery', 'Sunday bread at the market', '#a12b24'],
         ['pilates', 'Mat classes in the courtyard', '#1c46ad'],
         ['gardens', 'A path through Mill Lane', '#355737'],
+        ['advisory', 'What should we test next?', '#2046a0'],
+        ['gather', 'Dinner under the fig tree', '#9d3a50'],
+        ['materials', 'Make your first colour board', '#753891'],
         ['portraits', 'Sunday sessions for two dogs', '#1a43be'],
         ['stoneware', 'Our summer firing', '#233899'],
         ['courtyard', 'See the house this weekend', '#a23d20'],
@@ -440,6 +443,11 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             assert.equal(new Set(await page.locator('main img').evaluateAll(images => images.map(img => img.src))).size, 2);
             if (key === 'supper' || key === 'workshop') {
                 await submitVisitRequest(page, key);
+                assert.deepEqual(unexpected, []);
+                assert.deepEqual(errors, []);
+            }
+            if (key === 'gather' || key === 'materials') {
+                await checkEventInquiry(page, key, requests);
                 assert.deepEqual(unexpected, []);
                 assert.deepEqual(errors, []);
             }
@@ -618,6 +626,41 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await page.locator('.message-body').textContent(), body);
     }
 
+    async function checkEventInquiry(page, key, requests) {
+        const dinner = key === 'gather';
+        const requestText = dinner ? 'Is the garden room free on Friday for twelve?' : 'Two places on the first Saturday in April.';
+        await page.setViewportSize({width:320, height:850});
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        if (dinner) {
+            const question = page.locator('main details').filter({hasText:'When is the room reserved?'});
+            await question.locator('summary').press('Space');
+            assert.ok(await question.evaluate(item => item.open));
+            assert.match(await question.innerText(), /written confirmation/);
+        }
+        const form = page.locator('#contact form');
+        const material = 'A fabric or paint sample';
+        if (!dinner) {
+            const answer = form.getByRole('radio', {name:material, exact:true});
+            await answer.press('Space');
+            assert.ok(await answer.isChecked());
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.ok(await form.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await form.locator('[name=name]').fill('Robin Harper');
+        await form.locator('[name=email]').fill('robin@example.test');
+        await form.locator('[name=message]').fill(requestText);
+        await form.locator('button').press('Enter');
+        await page.getByRole('heading', {name:'Message received'}).waitFor();
+        assert.match(await page.locator('.site-note').innerText(), dinner ? /wait for written confirmation/ : /wait for confirmation/);
+        assert.equal(requests.filter(r => r.method === 'POST' && r.path.startsWith('/forms/submit/')).length, 1);
+        await page.goto(origin + '/services/10/forms');
+        const saved = page.getByRole('link', {name:/Robin Harper.*Read message/});
+        assert.equal(await saved.count(), 1);
+        await saved.press('Enter');
+        await page.locator('.message-body').filter({hasText:requestText}).waitFor();
+        if (!dinner) assert.equal(await page.locator('.message-choice dd').innerText(), material);
+    }
+
     async function editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key) {
         assert.equal(await page.locator('#builder-page-slug').inputValue(), '/');
         assert.equal(await page.locator('#is_homepage').isChecked(), true);
@@ -628,6 +671,8 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             studio: 'Rooms with a point of view.', bakery: 'Warm from the oven.',
             'office-hours': 'Read it with an editor.', residency: 'Two weeks in the woods.',
             pilates: 'Room to move.', gardens: 'A garden to linger in.',
+            advisory: 'Bring one hard decision.',
+            gather: 'The room is yours.', materials: 'Mix a room in colour.',
             portraits: 'All ears.', stoneware: 'Blue on clay.', courtyard: 'Under the olive tree.',
         }[key];
         const editor = page.locator('dialog.visual-editor[open]');

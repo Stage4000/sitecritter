@@ -27,13 +27,61 @@ registerCatalogBudgetCases({ environment, origin, register, checkFit: page => no
 
 async function environment(t,{width=390,theme='light',javascript=true,pilot='',outbound=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot,outbound]);
- const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');
- assert.equal(JSON.parse((await lines.next()).value).ready,true);
- let pending=Promise.resolve();
- const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
- const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:javascript?(theme==='light'?'dark':'light'):theme});
+ // Own the fixture before the first await. An absent handshake, a rejected
+ // context or a failed page close must fail this case and release PHP.
+ const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
+ let stderr='',context,pending=Promise.resolve();
+ child.stderr.on('data',bytes=>stderr+=bytes);
+ const completed=once(child,'close');
+ async function bounded(task,stage) {
+  let timer;
+  try {
+   return await Promise.race([task,new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error('Signup fixture stalled during '+stage)),5000);
+   })]);
+  } finally {
+   clearTimeout(timer);
+  }
+ }
+ t.after(async()=>{
+  try {
+   if(context) {
+    try {
+     for(const page of context.pages())await bounded(page.close(),'page close');
+     await bounded(context.unrouteAll({behavior:'wait'}),'route drain');
+    } finally {
+     await bounded(context.close(),'context close');
+    }
+   }
+  } finally {
+   await pending;
+   child.stdin.end();
+   try {
+    const [code]=await bounded(completed,'PHP exit');
+    assert.equal(code,0,stderr);
+   } finally {
+    if(child.exitCode===null&&child.signalCode===null)child.kill();
+   }
+  }
+ });
+ async function response(stage) {
+  const line=await bounded(lines.next(),stage);
+  assert.equal(line.done,false,stderr);
+  return JSON.parse(line.value);
+ }
+ assert.equal((await response('startup')).ready,true);
+ const fixture=input=>{
+  const next=pending.then(()=>{
+   child.stdin.write(JSON.stringify(input)+'\n');
+   return response(input.control?'fixture control':'request');
+  });
+  pending=next.catch(()=>{});
+  return next;
+ };
+ context=await bounded(browser.newContext({
+  viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:javascript?(theme==='light'?'dark':'light'):theme,
+ }),'context creation');
  if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
- t.after(async()=>{for(const p of context.pages())await p.close();await context.unrouteAll({behavior:'wait'});await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);});
  const requests=[],responses=[];
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
@@ -69,7 +117,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot='',o
   }
   return route.fulfill({status:r.status,headers:{'Content-Type':'text/html; charset=utf-8',...r.headers},body:r.body});
  });
- const page=await context.newPage();page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
+ const page=await bounded(context.newPage(),'page creation');page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  return {page,fixture,requests,responses};
 }
 async function register(page,email='new@example.invalid') {
