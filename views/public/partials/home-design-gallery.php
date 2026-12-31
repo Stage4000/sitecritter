@@ -64,6 +64,7 @@
                 ?>
                 <article class="gallery-card">
                     <a href="/designs/<?= e($key) ?>/preview" target="_blank" rel="noopener noreferrer"
+                       data-terms="<?= e(\App\Services\BuilderPageDesigns::SEARCH_TERMS[$key] ?? '') ?>"
                        data-start-design="<?= e($key) ?>" data-art="<?= e($design['art']) ?>" data-sections="<?= e(implode(' ', $sections)) ?>">
                         <img src="/assets/builder-demos/start-<?= e($key) ?>.webp" width="800" height="500"
                              alt="" loading="lazy" decoding="async">

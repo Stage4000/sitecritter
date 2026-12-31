@@ -256,6 +256,7 @@
         const terms = cards.map(card => normalize([
             card.querySelector('.gallery-caption').textContent,
             card.querySelector('.gallery-description').textContent,
+            card.dataset.terms,
             card.closest('article').querySelector('footer span').textContent,
         ].join(' ')));
         function matches() {
