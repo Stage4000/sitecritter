@@ -11,14 +11,16 @@ if (($template ?? null) === 'customer/builder-sections' && isset($scope) && $sco
     [$siteNavigationItems, $siteNavigationLinks, $siteNavigationSection, $website, $workspaceArticleIndex] = $scope('siteNavigationItems', 'siteNavigationLinks', 'siteNavigationSection', 'website', 'workspaceArticleIndex');
     [$workspaceBuilderEditor, $workspaceForumEditor, $workspaceHasSiteRecord, $workspaceOfferIndex, $workspaceProductsIndex] = $scope('workspaceBuilderEditor', 'workspaceForumEditor', 'workspaceHasSiteRecord', 'workspaceOfferIndex', 'workspaceProductsIndex');
     [$workspaceSection] = $scope('workspaceSection');
-    [$before, $sectionCues] = $scope('before', 'sectionCues');
+    [$before, $sectionCues, $hasSavedPages] = $scope('before', 'sectionCues', 'hasSavedPages');
 }
 
 $sectionHasSearch = (string) ($search ?? '') !== '';
 $sectionFirst = $basePath . ($sectionHasSearch ? '?' . http_build_query(['q' => $search]) : '');
 $sectionTitle = 'My sections';
 $sectionCurrent = 'library';
-$sectionPrimary = ['href' => $basePath . '/capture', 'label' => 'Save a section'];
+$sectionPrimary = ($hasSavedPages ?? true)
+    ? ['href' => $basePath . '/capture', 'label' => 'Save a section']
+    : null;
 ?>
 <section class="site-workspace section-library">
     <?php require __DIR__ . '/partials/builder-sections-header.php'; ?>
@@ -45,6 +47,13 @@ $sectionPrimary = ['href' => $basePath . '/capture', 'label' => 'Save a section'
                     <h2>No sections match</h2>
                     <p>Try a shorter phrase or the title of the page you saved it from.</p>
                     <a class="section-link" href="<?= e($basePath) ?>">Show all sections</a>
+                <?php elseif (empty($sectionPrimary)): ?>
+                    <h2>Start with a page</h2>
+                    <p>Save a public page as a draft. Open Block settings and choose <strong>Save to My sections</strong> to keep a copy for another page. You don’t need to publish first.</p>
+                    <div class="section-actions">
+                        <a class="btn btn-primary" href="<?= e($sectionBack . '#builder-designs') ?>">Browse one-page designs</a>
+                        <a class="section-link" href="<?= e($sectionBack . '/pages/create#design') ?>">Start a blank page</a>
+                    </div>
                 <?php else: ?>
                     <h2>A good section is worth keeping</h2>
                     <p>Start with an introduction, services list or contact form from a saved public page. Your original page stays as it is.</p>
@@ -75,6 +84,11 @@ $sectionPrimary = ['href' => $basePath . '/capture', 'label' => 'Save a section'
                     <p class="section-origin" id="<?= e($originId) ?>">From <strong><?= e($savedSection['sourceTitle']) ?></strong><br>
                         Section <?= (int) $savedSection['sourcePosition'] + 1 ?> · Saved revision <?= (int) $savedSection['sourceRevisionNumber'] ?></p>
                     <div class="section-choices">
+                        <a class="section-link section-place" aria-describedby="<?= e($originId) ?>"
+                           href="<?= e($entry . '?place=' . $savedSection['revision'] . '#choose-page') ?>">
+                            <span>Choose a page<span class="visually-hidden"> for <?= e($sectionLabel) ?></span></span>
+                            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>
+                        </a>
                         <?php require __DIR__ . '/partials/builder-section-trigger.php'; ?>
                         <a class="section-link" data-section-detail="Manage section" href="<?= e($entry) ?>" aria-describedby="<?= e($originId) ?>"><span>Preview and manage</span><span class="visually-hidden"> <?= e($sectionLabel) ?></span></a>
                     </div>
@@ -93,7 +107,7 @@ $sectionPrimary = ['href' => $basePath . '/capture', 'label' => 'Save a section'
     <aside class="section-notes" aria-label="Using your saved sections">
         <details class="section-help">
             <summary>How saved sections work</summary>
-            <p>Save one section from a saved public page. In another page’s enhanced editor, choose <strong>Add block → My sections</strong> to insert an independent copy. Save and preview the page before publishing.</p>
+            <p>Save a block from a saved public page. Use <strong>Choose a page</strong> to preview a copy, or open <strong>Add block → My sections</strong> in a draft you’re already editing. Save and preview the page before publishing.</p>
             <p>Renaming or removing a library entry leaves page copies alone. The library works without JavaScript. Insertion needs the enhanced editor.</p>
             <p>Builder backups cover copies saved in pages. Library entries are excluded. Images remain references to the original files.</p>
         </details>

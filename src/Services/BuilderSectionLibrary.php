@@ -23,7 +23,7 @@ final class BuilderSectionLibrary
 
     /**
      * @return array{service:array{id:int},website:array{id:positive-int,name:string,theme_json:mixed},canEdit:true,
-     *     sections:list<array<mixed>>,sectionCues:array<int,array{items:int,remoteImages:bool}>,
+     *     sections:list<array<mixed>>,sectionCues:array<int,array{items:int,remoteImages:bool}>,hasSavedPages?:bool,
      *     search:string,before:int|null,nextBefore:int|null}
      */
     public function workspace(int $customer,int $service,int $actor,string $search='',?int $before=null,?callable $authorize=null):array
@@ -70,6 +70,16 @@ final class BuilderSectionLibrary
                 $sections[] = $this->summary($row, $block);
                 $sectionCues[(int) $row['id']] = $this->cue($block);
             }
+            // Only the unfiltered empty state needs to know whether there
+            // is a saved source at all. Never fetch page content for it.
+            if (!$sections && $before === null && $search === '') {
+                $source = $pdo->prepare('SELECT 1 FROM website_pages p
+                    JOIN website_page_revisions r ON r.id = p.current_revision_id AND r.page_id = p.id
+                    WHERE p.website_id = ? LIMIT 1');
+                $source->execute([$context['website']['id']]);
+                $context['hasSavedPages'] = $source->fetchColumn() !== false;
+                $source->closeCursor();
+            }
             // Keep structural cues separate from the original single-insert summaries.
             return $context+['sections'=>$sections,'sectionCues'=>$sectionCues,
                 'search'=>$search,'before'=>$before,'nextBefore'=>$next];
@@ -93,7 +103,10 @@ final class BuilderSectionLibrary
      * @return array{service:array{id:int},website:array{id:positive-int,name:string,theme_json:mixed},canEdit:true,
      *     sections:list<array<mixed>>}
      */
-    public function selection(int $customer, int $service, int $actor, array $revisions, ?callable $authorize = null): array
+    public function selection(
+        int $customer, int $service, int $actor, array $revisions, ?callable $authorize = null,
+        ?int $page = null, ?int $revisionId = null
+    ): array
     {
         if (!$revisions || count($revisions) > BuilderBlockStack::MAX_BLOCKS) {
             throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
@@ -106,8 +119,17 @@ final class BuilderSectionLibrary
             }
             $requested[$id] = $revision;
         }
-        return $this->guard($customer, $service, $actor, $authorize, function (PDO $pdo, array $context) use ($customer, $service, $actor, $requested): array {
+        return $this->guard($customer, $service, $actor, $authorize, function (PDO $pdo, array $context) use (
+            $customer, $service, $actor, $requested, $page, $revisionId
+        ): array {
             $website = $context['website']['id'];
+            if ($page !== null || $revisionId !== null) {
+                // A link out of My sections refers to a particular saved page.
+                // Check it again before both preview and Add, under the same
+                // ownership check as the copies. Normal editor saves still
+                // enforce their own optimistic revision check.
+                $this->verifyDestination($pdo, $website, $page, $revisionId);
+            }
             $slots = implode(',', array_fill(0, count($requested), '?'));
             $query = $pdo->prepare($this->sectionQuery($pdo) . '? AND id IN (' . $slots . ') ORDER BY id' . $this->lock($pdo));
             $query->execute([$website, ...array_keys($requested)]);
@@ -319,6 +341,79 @@ final class BuilderSectionLibrary
         });
     }
 
+    /** @return array<mixed> */
+    public function destinations(
+        int $customer, int $service, int $actor, int $id, int $revision,
+        string $title, ?int $before, ?callable $authorize = null
+    ): array {
+        if (strlen($title) > 320 || !mb_check_encoding($title, 'UTF-8')
+            || mb_strlen($title) > 80 || preg_match('/[\x00-\x1F\x7F]/', $title)) {
+            throw new BuilderSectionValidationException(BuilderSectionValidationReason::PageTitleInvalid);
+        }
+        return $this->guard($customer, $service, $actor, $authorize, function (PDO $pdo, array $context) use (
+            $id, $revision, $customer, $service, $actor, $title, $before
+        ): array {
+            $website = $context['website']['id'];
+            $row = $this->row($pdo, $website, $id);
+            if ((string) $row['revision'] !== (string) $revision) {
+                throw new BuilderSectionConflict(BuilderSectionConflictReason::LibraryChoiceChanged);
+            }
+            $block = $this->canonicalBlock($pdo, $context, $customer, $service, $actor, $this->storedBlock($row), true);
+            $pages = self::pageChoices($pdo, $website, $before, title: $title);
+            $next = null;
+            if (count($pages) > 25) {
+                array_pop($pages);
+                $next = (int) $pages[24]['id'];
+            }
+            $choices = [];
+            foreach ($pages as $page) {
+                $issue = (string) $page['issue'];
+                if ($page['eligible']) {
+                    $issue = match (true) {
+                        $page['sectionCount'] >= BuilderBlockStack::MAX_BLOCKS => 'This page is full. Remove a block before adding another.',
+                        $block['type'] === 'form' && $page['hasForm'] => 'This page already has a contact form.',
+                        default => '',
+                    };
+                }
+                $choices[] = [
+                    'id' => (int) $page['id'], 'title' => (string) $page['title'],
+                    'path' => (string) $page['slug'], 'revision' => (int) $page['currentRevisionId'],
+                    'issue' => $issue, 'blocks' => $page['sectionCount'] ?? null,
+                ];
+            }
+            return $context + ['section' => $this->summary($row, $block) + [
+                'cue' => $this->cue($block),
+                'destinations' => [
+                    'choices' => $choices, 'next' => $next, 'before' => $before, 'title' => $title,
+                ],
+            ]];
+        });
+    }
+
+    private function verifyDestination(PDO $pdo, int $website, ?int $page, ?int $revision): void
+    {
+        $check = $pdo->prepare('SELECT r.content_json FROM website_pages p
+            INNER JOIN website_page_revisions r ON r.id = p.current_revision_id AND r.page_id = p.id
+            WHERE p.website_id = ? AND p.id = ? AND r.id = ? AND ' . self::sourceByteLength($pdo) . ' <= '
+            . BuilderPageSubmission::MAX_BYTES . $this->lock($pdo));
+        $check->execute([$website, $page, $revision]);
+        $raw = $check->fetchColumn();
+        $check->closeCursor();
+        if (!is_string($raw) || !self::destinationEligibility($raw)['eligible']) {
+            throw new BuilderSectionConflict(BuilderSectionConflictReason::DestinationChanged);
+        }
+    }
+
+    /** @return array{eligible:bool,issue:string,sectionCount?:int,hasForm?:bool} */
+    private static function destinationEligibility(mixed $raw): array
+    {
+        try {
+            return self::sourceEligibility($raw, true);
+        } catch (BuilderPageValidationException) {
+            return ['eligible' => false, 'issue' => 'Choose a public page saved in the block editor.'];
+        }
+    }
+
     /** Management remains possible when referenced media is unavailable.
      * @return array<mixed> */
     public function manage(int $customer,int $service,int $actor,int $id,?callable $authorize=null):array
@@ -455,11 +550,12 @@ final class BuilderSectionLibrary
      *
      * @return list<array<mixed>>
      */
-    private static function pageChoices(PDO $pdo, int $website, ?int $before, bool $recent = false): array
+    private static function pageChoices(PDO $pdo, int $website, ?int $before, bool $recent = false, ?string $title = null): array
     {
         $bytes = self::sourceByteLength($pdo);
-        $limit = $recent ? BuilderPageSubmission::MAX_BYTES : self::MAX_SOURCE_BYTES;
-        $sql = 'SELECT p.id,p.title,p.current_revision_id AS currentRevisionId,r.revision_number AS revisionNumber,
+        $limit = $recent || $title !== null ? BuilderPageSubmission::MAX_BYTES : self::MAX_SOURCE_BYTES;
+        $path = $title !== null ? 'p.slug,' : '';
+        $sql = 'SELECT p.id,p.title,' . $path . 'p.current_revision_id AS currentRevisionId,r.revision_number AS revisionNumber,
             CASE WHEN r.content_json IS NOT NULL AND ' . $bytes . '<=' . $limit . ' THEN 1 ELSE 0 END AS within_limit
             FROM website_pages p INNER JOIN website_page_revisions r ON r.id=p.current_revision_id AND r.page_id=p.id
             WHERE p.website_id=:website';
@@ -467,6 +563,10 @@ final class BuilderSectionLibrary
         if ($before !== null) {
             $sql .= ' AND p.id<:before';
             $parameters['before'] = $before;
+        }
+        if ($title !== null && $title !== '') {
+            $sql .= " AND LOWER(p.title) LIKE LOWER(:title) ESCAPE '!'";
+            $parameters['title'] = '%' . strtr($title, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
         }
         $query = $pdo->prepare($sql . ($recent ? ' ORDER BY r.id DESC LIMIT 6' : ' ORDER BY p.id DESC LIMIT 26'));
         $query->execute($parameters);
@@ -488,7 +588,10 @@ final class BuilderSectionLibrary
             } else {
                 $content->execute([$choice['currentRevisionId'], $choice['id']]);
                 try {
-                    $choice = array_replace($choice, self::sourceEligibility($content->fetchColumn()));
+                    $eligibility = $title === null
+                        ? self::sourceEligibility($content->fetchColumn())
+                        : self::destinationEligibility($content->fetchColumn());
+                    $choice = array_replace($choice, $eligibility);
                 } catch (Throwable) {
                     // Keep unverified pages unavailable without hiding adjacent choices.
                 } finally {
@@ -520,16 +623,25 @@ final class BuilderSectionLibrary
     }
 
     /** @return array{eligible:bool,issue:string,sectionCount?:int,hasForm?:bool} */
-    private static function sourceEligibility(mixed $raw): array
+    private static function sourceEligibility(mixed $raw, bool $destination = false): array
     {
         /** @var mixed $schema */
-        $schema=is_string($raw)?json_decode($raw,true,32,JSON_THROW_ON_ERROR):null;
+        $schema = $destination ? BuilderPageHistory::schema($raw)
+            : (is_string($raw) ? json_decode($raw, true, 32, JSON_THROW_ON_ERROR) : null);
         if (is_array($schema) && BuilderPageAccess::policy($schema)!==null) {
             return ['eligible'=>false,'issue'=>'Members-only pages are not reusable public sections.'];
         }
         $sections=is_array($schema)?BuilderBlockStack::stored($schema):null;
         if ($sections === null || $sections === [] || count($sections) > BuilderBlockStack::MAX_BLOCKS) {
             return ['eligible' => false, 'issue' => 'Save this page using the block editor first.'];
+        }
+        if ($destination) {
+            foreach ($sections as $section) {
+                if (!in_array($section['type'] ?? null, BuilderBlockStack::TYPES, true)
+                    || !is_string($section['heading'] ?? null)) {
+                    return ['eligible' => false, 'issue' => 'This page contains a block the editor cannot open.'];
+                }
+            }
         }
         return [
             'eligible' => true, 'issue' => '', 'sectionCount' => count($sections),

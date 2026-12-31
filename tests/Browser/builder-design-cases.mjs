@@ -489,8 +489,13 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                 if (keys[i] === 'rooms') {
                     const prices = await frame.locator('.builder-price-card').evaluateAll(cards => cards.map(card => {
                         const rect = card.getBoundingClientRect();
-                        return {left: rect.left, top: rect.top, width: rect.width, bottom: rect.bottom,
-                            list: card.parentElement.clientWidth, price: card.querySelector('.builder-price-value').getBoundingClientRect().top};
+                        const list = card.parentElement;
+                        return {
+                            left: rect.left, top: rect.top, width: rect.width, bottom: rect.bottom, right: rect.right,
+                            list: list.clientWidth, edge: list.getBoundingClientRect().left,
+                            gap: parseFloat(getComputedStyle(list).columnGap),
+                            price: card.querySelector('.builder-price-value').getBoundingClientRect().top,
+                        };
                     }));
                     assert.equal(prices.length, 2);
                     const [garden, suite] = prices;
@@ -502,8 +507,18 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                         assert.ok(garden.bottom <= suite.top);
                         assert.equal(garden.left, suite.left);
                     }
-                    assert.ok(Math.max(garden.width, suite.width) >= garden.list - 2 ||
-                        Math.abs(garden.width + suite.width - garden.list) <= 2);
+                    assert.ok(Math.abs(garden.left - garden.edge) <= 1);
+                    assert.ok(Math.abs(suite.right - garden.edge - garden.list) <= 1);
+                    if (garden.top === suite.top) {
+                        // Only the authored gutter may separate the two equal columns.
+                        assert.ok(garden.gap >= 12 && garden.gap <= 24);
+                        assert.ok(Math.abs(suite.left - garden.right - garden.gap) <= 1);
+                        assert.ok(Math.abs(garden.width - suite.width) <= 1);
+                        assert.ok(Math.abs(garden.width + garden.gap + suite.width - garden.list) <= 2);
+                    } else {
+                        assert.ok(garden.bottom <= suite.top);
+                        for (const card of prices) assert.ok(Math.abs(card.width - garden.list) <= 1);
+                    }
                 }
             }
         }

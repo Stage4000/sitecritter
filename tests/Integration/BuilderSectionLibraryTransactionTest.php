@@ -144,6 +144,35 @@ try {
     test_assert_same($after, $state());
     $pass('literal section labels stay site-scoped and malformed data never becomes a search result');
 
+    // This old source has no theme. It may supply a section, but the
+    // destination must also be a complete, editor-compatible revision.
+    $preview = static fn(int $page, int $version) => $library->selection(1, 10, 1, [$section => 1], page: $page, revisionId: $version);
+    test_assert_throws(fn() => $preview(100, 1000), BuilderSectionConflict::class);
+    $db->exec("INSERT INTO website_page_revisions(id,page_id,revision_number,content_json,created_at)
+        SELECT 1004,100,3,JSON_SET(content_json,'$.theme',JSON_OBJECT()),NOW() FROM website_page_revisions WHERE id=1000;
+        INSERT INTO website_page_revisions(id,page_id,revision_number,content_json,created_at)
+        SELECT 1005,100,4,content_json,NOW() FROM website_page_revisions WHERE id=1004;
+        UPDATE website_pages SET current_revision_id=1004 WHERE id=100");
+    $initial = $state();
+    $targets = $library->destinations(1, 10, 1, $section, 1, 'Owned sou', null)['section']['destinations'];
+    test_assert_same([100], array_column($targets['choices'], 'id'));
+    test_assert_same(1004, $targets['choices'][0]['revision']);
+    test_assert_same('', $targets['choices'][0]['issue']);
+    test_assert_same([], $library->destinations(1, 10, 1, $section, 1, '%', null)['section']['destinations']['choices']);
+    test_assert_same($library->selection(1, 10, 1, [$section => 1]), $preview(100, 1004));
+    test_assert_throws(fn() => $preview(101, 1001), BuilderSectionConflict::class);
+    test_assert_throws(fn() => $preview(102, 1002), BuilderSectionConflict::class);
+    test_assert_same($initial, $state());
+    $pass('page filtering and pinned preview stay on the same website without changing the draft');
+    $db->exec('UPDATE website_pages SET current_revision_id=1005 WHERE id=100');
+    $before = $state();
+    test_assert_throws(fn() => $preview(100, 1004), BuilderSectionConflict::class);
+    test_assert_same($library->selection(1, 10, 1, [$section => 1]), $preview(100, 1005));
+    test_assert_same($before, $state());
+    $pass('a new page revision invalidates preview even when its content is identical');
+    $db->exec('UPDATE website_pages SET current_revision_id=1000 WHERE id=100; DELETE FROM website_page_revisions WHERE id IN (1004,1005)');
+    test_assert_same($after, $state());
+
     $before=$state();$again=$capture('Saved authored content',$key('first'));test_assert_same(true,$again['replayed']);test_assert_same($first['receipt'],$again['receipt']);
     test_assert_same($before,$state());test_assert_same($first['receipt'],$library->operation(1,10,1,$key('first')));
     test_assert_throws(fn()=>$capture('Changed payload',$key('first')),BuilderSectionConflict::class);
