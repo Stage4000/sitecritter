@@ -27,17 +27,13 @@ final class FactsFeaturesCoverage
 .builder-facts[data-layout="section-facts-enquiry-reference-band"] .builder-fact-list strong{grid-row:1;padding:.75rem 1.25rem}
 .builder-facts[data-layout="section-facts-enquiry-reference-band"] .builder-fact-list span{grid-row:2;padding:1.5rem 1.25rem 0}
 }}
-/* The term names an explanatory field; it sits in the field boundary rather than above a tile. */
-.builder-facts[data-layout="section-facts-project-field-records"]>.shell>.builder-fact-list{display:grid;grid-template-columns:minmax(0,1fr);gap:2rem}
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list>li{position:relative;isolation:isolate;padding:0 1.25rem 1.5rem;border:1px solid currentColor}
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list strong{position:relative;display:table;max-width:100%;padding:0 .6rem;margin:-.8em 0 1rem;background:var(--coverage-paper)}
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list span{max-width:64ch;margin-inline:auto;font-size:clamp(1.1rem,2.2vw,1.45rem);line-height:1.65;padding-block:.4rem}
-@container(min-width:60em){
-.builder-facts[data-layout="section-facts-project-field-records"]>.shell>.builder-fact-list{gap:2.5rem}
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list>li{padding:0 2rem 2rem}
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list strong{margin-inline-start:1rem;padding-inline:1rem}
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list span{max-width:60ch;margin-inline-start:8rem;padding-block:.5rem}
-}
+[data-builder-block][data-layout="section-facts-project-field-records"]>.shell{max-width:67.5rem}
+/* The renderer emits the value in strong and the label in span. Let the
+   label interrupt the rule, then lead with the owner's actual value. */
+.builder-facts[data-layout="section-facts-project-field-records"]>.shell>.builder-fact-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:2.25rem 1.5rem;padding-block-start:1rem}
+.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list>li{display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:.65rem;padding:0 clamp(.875rem,2.4cqi,1.65rem) 1.45rem;border:1px solid currentColor}
+.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list span{grid-row:1;justify-self:start;max-width:100%;font-size:.925rem;line-height:1.45;font-weight:650;letter-spacing:.015em;padding-inline:.5rem;margin:-.75em 0 0 -.5rem;background:var(--coverage-paper);overflow-wrap:anywhere}
+.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list strong{grid-row:2;max-width:50ch;font-size:clamp(1.1rem,1.85cqi,1.4rem);font-weight:600;line-height:1.42;text-wrap:pretty;overflow-wrap:anywhere}
 /* A full-width position statement is read before the compact supporting brief. */
 [data-builder-block][data-layout="section-features-visit-position-statement"] h2{font-size:1rem;font-weight:600;max-width:none;padding-block-end:1rem;border-block-end:1px solid currentColor}
 [data-builder-block][data-layout="section-features-visit-position-statement"]>.shell>.feature-list{display:flex;flex-wrap:wrap;gap:1.5rem 2rem;list-style:none;margin:0;padding:0;min-width:0;border-block-end:1px solid currentColor;padding-block-end:1.75rem}
@@ -45,9 +41,9 @@ final class FactsFeaturesCoverage
 [data-builder-block][data-layout="section-features-visit-position-statement"] .feature-list>li:first-child{flex:1 0 100%;font-size:clamp(1.4rem,3vw,2.2rem);font-weight:550;line-height:1.45;padding-block:0 1.25rem;max-width:100%;text-wrap:pretty}
 [data-builder-block][data-layout="section-features-visit-position-statement"] .feature-list>li:not(:first-child){border-inline-start:2px solid currentColor;padding-inline-start:1rem}
 @container(max-width:22em){
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list>li{padding-inline:.6rem}
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list strong{padding-inline:.3rem}
-.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list span{font-size:1rem}
+.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list>li{padding-inline:.7rem;padding-bottom:1rem}
+.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list span{font-size:.85rem}
+.builder-facts[data-layout="section-facts-project-field-records"] .builder-fact-list strong{font-size:1rem}
 [data-builder-block][data-layout="section-features-visit-position-statement"] .feature-list>li:first-child{font-size:1.25rem}
 }
 @container(max-width:15em){

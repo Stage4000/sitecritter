@@ -46,6 +46,7 @@ class View
                 'customer/profile' => 'Account settings',
                 'customer/signup-trial' => 'Website trial',
                 'customer/invoice-details' => 'Invoice details',
+                'customer/builder-import-check' => 'Site import check',
                 'customer/builder-index' => 'Website Builder',
                 'customer/builder-find' => 'Find website text',
                 'customer/builder-page-form' => ($data['mode'] ?? '') === 'create' ? 'Create page' : 'Edit page',

@@ -282,14 +282,41 @@ final class TemplatePreviewContent
             return null;
         }
         $edition = IndustryStarterCatalog::bundledPages($template['name'], $template['category'], $template['theme']);
-        if ($edition === null || count($edition) !== count($template['pages']) || count($urls) !== count($edition)) {
+        if ($edition === null) {
+            return null;
+        }
+        $sample = self::fromEdition($edition, $template['pages'], $urls, $pageId);
+        if ($sample !== null) {
+            return $sample;
+        }
+
+        // The installer never overwrites existing entries. Both editions share
+        // the same name, category and accent, already checked by bundledPages.
+        // Compare a whole local edition at a time, never a mix of pages.
+        $original = match ($template['name']) {
+            'Advisory Studio' => AdvisoryStarter::originalPages(),
+            'Neighborhood Auto Repair' => AutoRepairStarter::originalPages(),
+            default => null,
+        };
+        return $original === null ? null : self::fromEdition($original, $template['pages'], $urls, $pageId);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $edition
+     * @param array<mixed> $pages
+     * @param array<int,string> $urls
+     * @return array<mixed>|null
+     */
+    private static function fromEdition(array $edition, array $pages, array $urls, int $pageId): ?array
+    {
+        if (count($edition) !== count($pages) || count($urls) !== count($edition)) {
             return null;
         }
 
         $destinations = [];
         $sample = null;
         foreach ($edition as $index => $source) {
-            $page = $template['pages'][$index] ?? null;
+            $page = $pages[$index] ?? null;
             if (!is_array($page) || ($page['title'] ?? null) !== $source['title']
                 || ($page['slug'] ?? null) !== $source['slug']
                 || ($page['seo_title'] ?? null) !== $source['seo_title']

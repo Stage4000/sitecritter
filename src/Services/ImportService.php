@@ -16,25 +16,21 @@ class ImportService
 
     /**
      * @param array<mixed> $file
-     * @psalm-api Entry point for the authenticated Builder upload route.
+     * @return array{string,string,string}
      */
-    public function queueSiteImport(int $customerId, int $serviceId, array $file, ?int $actorUserId): int
+    private static function uploadSource(array $file): array
     {
-        $context = $this->websiteContext($customerId, $serviceId);
-        BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
-
         if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
             throw new RuntimeException('Import upload failed. Select a file and try again.');
         }
 
         $originalName = (string) ($file['name'] ?? 'import.dat');
         $tmpName = (string) ($file['tmp_name'] ?? '');
-        $mimeType = (string) ($file['type'] ?? 'application/octet-stream');
         $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
         $allowed = ['json', 'html', 'htm', 'zip'];
 
         if ($extension === 'sitecritter') {
-            throw new RuntimeException('This form cannot import editable .sitecritter project files. They need a separate importer.');
+            throw new RuntimeException(BuilderImportFailureMessage::PROJECT);
         }
 
         if (!in_array($extension, $allowed, true)) {
@@ -46,6 +42,87 @@ class ImportService
         }
 
         BuilderImportInputLimit::assertLocalSize($tmpName, $extension);
+
+        return [$tmpName, $originalName, $extension];
+    }
+
+    /**
+     * Inspect the PHP upload in place. No storage, queue, HTML rendering or ZIP expansion.
+     * A report is informational only. The worker validates the actual uploaded source again.
+     *
+     * @param array<mixed> $file
+     * @return array{heading:string,note:string,paths:list<string>}
+     */
+    public function inspectUpload(array $file, bool $empty): array
+    {
+        [$path, $name, $extension] = self::uploadSource($file);
+        if (!is_uploaded_file($path)) {
+            throw new RuntimeException('Uploaded import file is not available.');
+        }
+        if ($extension === 'zip') {
+            if (!class_exists(\ZipArchive::class)) {
+                throw new RuntimeException('ZIP import requires the PHP ZipArchive extension.');
+            }
+            $zip = new \ZipArchive();
+            if ($zip->open($path, \ZipArchive::RDONLY) !== true) {
+                throw new RuntimeException('Unable to open ZIP import source.');
+            }
+            try {
+                ['entries'=>$entries, 'routes'=>$routes] = HtmlImportArchive::inspect($zip);
+            } finally {
+                $zip->close();
+            }
+            if (!$entries) {
+                throw new RuntimeException(BuilderImportFailureMessage::NO_PAGES);
+            }
+            if (!$routes) {
+                return ['heading'=>'ZIP contents unverified', 'paths'=>[],
+                    'note'=>'Found JSON files. Only file names and sizes were checked. Use a site export. Site.pro backups cannot be imported.'];
+            }
+            if (!$empty) {
+                throw new RuntimeException('Import an HTML ZIP into an empty Builder website. No existing pages were replaced.');
+            }
+            return self::pageList(array_values($routes), 'These addresses come from the ZIP directory. The worker checks the files during import. Images and scripts are excluded.');
+        }
+
+        $parsed = $extension === 'json' ? $this->parseJsonImport($path) : $this->parseHtmlImport($path, $name);
+        $paths = [];
+        foreach ($parsed['pages'] as $page) {
+            $paths[] = mb_strimwidth($page['title'], 0, 100, '…') . ' · ' . mb_strimwidth($page['slug'], 0, 190, '…');
+        }
+        return self::pageList($paths, 'Pages become editable text. Rebuild images, forms and styling separately. Final checks run during import.');
+    }
+
+    /**
+     * @param list<string> $paths
+     * @return array{heading:string,note:string,paths:list<string>}
+     */
+    private static function pageList(array $paths, string $note): array
+    {
+        $count = count($paths);
+        return [
+            'heading'=>$count === 1 ? '1 page found' : $count . ' pages found',
+            'note'=>($count > 5 ? 'Showing the first five. ' : '') . $note,
+            'paths'=>array_slice($paths, 0, 5),
+        ];
+    }
+
+    /**
+     * @param array<mixed> $file
+     * @psalm-api Entry point for the authenticated Builder upload route.
+     */
+    public function queueSiteImport(
+        int $customerId,
+        int $serviceId,
+        array $file,
+        ?int $actorUserId,
+        string $approval = ''
+    ): int {
+        $context = $this->websiteContext($customerId, $serviceId);
+        BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
+
+        [$tmpName, $originalName, $extension] = self::uploadSource($file);
+        $mimeType = (string) ($file['type'] ?? 'application/octet-stream');
 
         $importDir = rtrim((string) $this->app->config('paths.imports'), '/\\') . '/service-' . $serviceId;
 
@@ -71,6 +148,9 @@ class ImportService
             if ($driver === 'mysql') {
                 self::requireTransactionalUploadStore($pdo);
             }
+            $review = BuilderImportTarget::review(
+                $this->app, $customerId, $serviceId, (int) $context['website']['id'], $approval
+            );
             $moved = is_uploaded_file($tmpName)
                 ? move_uploaded_file($tmpName, $destination)
                 : rename($tmpName, $destination);
@@ -84,10 +164,10 @@ class ImportService
 
             $insert = $pdo->prepare(
                 'INSERT INTO import_jobs
-                    (service_id, website_id, source_type, original_filename, storage_path, mime_type, status, stage,
+                    (service_id, website_id, source_type, original_filename, storage_path, mime_type, status, stage, parsed_summary_json,
                      created_at, updated_at)
                  VALUES
-                    (:service_id, :website_id, :source_type, :original_filename, :storage_path, :mime_type, :status, :stage,
+                    (:service_id, :website_id, :source_type, :original_filename, :storage_path, :mime_type, :status, :stage, :target,
                      NOW(), NOW())'
             );
             $insert->execute([
@@ -99,6 +179,7 @@ class ImportService
                 'mime_type' => $mimeType,
                 'status' => 'queued',
                 'stage' => 'uploaded',
+                'target' => $review,
             ]);
 
             $importJobId = (int) $pdo->lastInsertId();
@@ -322,22 +403,24 @@ class ImportService
         return in_array($status, ['completed', 'partial', 'cancelled'], true);
     }
 
-    private function lockUnfinishedImport(PDO $pdo, int $importId, int $websiteId): bool
+    /** @return array<mixed>|null */
+    private function lockUnfinishedImport(PDO $pdo, int $importId, int $websiteId): ?array
     {
         $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
         if (!$mysql) {
             $write = $pdo->prepare('UPDATE import_jobs SET id = id WHERE id = ?');
             $write->execute([$importId]);
         }
-        $select = $pdo->prepare('SELECT status FROM import_jobs WHERE id = ? AND website_id = ?'
+        $select = $pdo->prepare('SELECT status, service_id, parsed_summary_json FROM import_jobs WHERE id = ? AND website_id = ?'
             . ($mysql ? ' FOR UPDATE' : ''));
         $select->execute([$importId, $websiteId]);
-        $status = $select->fetchColumn();
-        if (!is_string($status)) {
+        $target = $select->fetch(PDO::FETCH_ASSOC);
+        $select->closeCursor();
+        if (!is_array($target) || !is_string($target['status'])) {
             throw new RuntimeException('The saved import target could not be confirmed.');
         }
 
-        return !self::isFinalImportStatus($status);
+        return self::isFinalImportStatus($target['status']) ? null : $target;
     }
 
     /**
@@ -371,13 +454,13 @@ class ImportService
     }
 
     /**
-     * @return array<mixed>
+     * @return array{service:array<mixed>,website:array<mixed>}
      */
     private function websiteContext(int $customerId, int $serviceId): array
     {
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
 
-        if (!$service || !$service['website']) {
+        if ($service === null || !is_array($service['website'] ?? null) || $service['website'] === []) {
             throw new RuntimeException('This service does not have a website available for import.');
         }
 
@@ -604,7 +687,7 @@ class ImportService
         }
 
         if (!$pages) {
-            throw new RuntimeException('No importable pages were found in this ZIP. Use an HTML export containing index.html or index.htm, or compatible Builder JSON. Site.pro Backup/Restore archives are not HTML exports.');
+            throw new RuntimeException(BuilderImportFailureMessage::NO_PAGES);
         }
 
         $pages = $routes === [] ? $this->deduplicatePages($pages) : $pages;
@@ -625,6 +708,9 @@ class ImportService
      */
     private function extractPagesFromData(mixed $data, ?int &$remaining = null): array
     {
+        if (is_array($data)) {
+            self::rejectReferenceCopy($data);
+        }
         $remaining ??= 100;
         $pages = [];
 
@@ -670,6 +756,25 @@ class ImportService
         return $this->deduplicatePages($pages);
     }
 
+    /** @param array<mixed> $data */
+    private static function rejectReferenceCopy(array $data): void
+    {
+        if (($data['format'] ?? null) === BuilderContentExport::FORMAT) {
+            throw new RuntimeException(BuilderImportFailureMessage::CONTENT_COPY);
+        }
+        if (($data['format'] ?? null) === BuilderProjectManifest::FORMAT) {
+            throw new RuntimeException(BuilderImportFailureMessage::PROJECT);
+        }
+    }
+
+    private static function textField(mixed $value): string
+    {
+        if (!is_string($value) && !is_int($value) && !is_float($value)) {
+            throw new RuntimeException(BuilderImportFailureMessage::NESTED);
+        }
+        return (string) $value;
+    }
+
     /**
      * @return array{title:string,slug:string,text:string,button?:array{label:string,url:string}|null}|null
      */
@@ -679,9 +784,10 @@ class ImportService
             return null;
         }
 
-        $title = $this->cleanText((string) ($node['title'] ?? $node['name'] ?? $node['pageTitle'] ?? ''));
-        $text = $this->cleanText((string) ($node['text'] ?? $node['body'] ?? $node['content'] ?? $node['html'] ?? ''));
-        $slug = trim((string) ($node['slug'] ?? $node['url'] ?? $node['path'] ?? ''), " \t\n\r\0\x0B/");
+        self::rejectReferenceCopy($node);
+        $title = $this->cleanText(self::textField($node['title'] ?? $node['name'] ?? $node['pageTitle'] ?? ''));
+        $text = $this->cleanText(self::textField($node['text'] ?? $node['body'] ?? $node['content'] ?? $node['html'] ?? ''));
+        $slug = trim(self::textField($node['slug'] ?? $node['url'] ?? $node['path'] ?? ''), " \t\n\r\0\x0B/");
 
         if ($title === '' && $text === '') {
             return null;
@@ -741,6 +847,7 @@ class ImportService
             'status' => $unsupported ? 'partial' : 'completed',
             'imported_pages' => count($pages),
             'imported_assets' => 0,
+            'draft_revisions' => [],
             'imported_successfully' => array_map(
                 static fn (array $page): string => $page['title'] ?? 'Imported page',
                 $pages
@@ -757,7 +864,8 @@ class ImportService
         $pdo->beginTransaction();
 
         try {
-            if ($import !== null && !$this->lockUnfinishedImport($pdo, (int) $import['id'], $websiteId)) {
+            $target = $import !== null ? $this->lockUnfinishedImport($pdo, (int) $import['id'], $websiteId) : null;
+            if ($import !== null && $target === null) {
                 $pdo->commit();
 
                 return $report;
@@ -780,6 +888,12 @@ class ImportService
                 if ($page->fetchColumn() !== false) {
                     throw new RuntimeException('Import an HTML ZIP into an empty Builder website. No existing pages were replaced.');
                 }
+            }
+            if ($target !== null && $import !== null) {
+                if ((int) $target['service_id'] !== (int) $import['service_id']) {
+                    throw new RuntimeException(BuilderImportTarget::CHANGED);
+                }
+                BuilderImportTarget::verify($this->app, (int) $target['service_id'], $websiteId, $target['parsed_summary_json']);
             }
             $this->app->managedContentPaths()->assertWebsiteReplacement($websiteId, $pages);
             if (!$requiresEmptyDraft) {
@@ -827,6 +941,7 @@ class ImportService
                 ]);
 
                 $revisionId = (int) $pdo->lastInsertId();
+                $report['draft_revisions'][$pageId] = $revisionId;
                 $updatePage->execute([
                     'current_revision_id' => $revisionId,
                     'id' => $pageId,

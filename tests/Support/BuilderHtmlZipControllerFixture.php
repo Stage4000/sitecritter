@@ -20,7 +20,11 @@ function uploadBuilderHtmlZip(BuilderDraftControllerApplication $app, BuilderSoc
         test_assert_same(true, $zip->addFromString($name, $content));
     }
     test_assert_true($zip->close());
-    $request = new Request('POST', '/services/10/builder/imports', [], ['_csrf' => 'synthetic-browser-token'], '', [], [
+    $site = $pdo->query('SELECT * FROM websites WHERE id=20')->fetch(PDO::FETCH_ASSOC);
+    $site['pages'] = $pdo->query('SELECT * FROM website_pages WHERE website_id=20')->fetchAll(PDO::FETCH_ASSOC);
+    $request = new Request('POST', '/services/10/builder/imports', [], [
+        '_csrf' => 'synthetic-browser-token', 'replace_drafts' => App\Services\BuilderReplacementReview::version($site),
+    ], '', [], [
         'import_file' => ['name' => 'export.zip', 'type' => 'application/zip', 'tmp_name' => $path, 'error' => UPLOAD_ERR_OK],
     ]);
     $response = builder_draft_response($app->router()->dispatch($request, $app));

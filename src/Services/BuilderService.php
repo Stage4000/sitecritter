@@ -995,6 +995,10 @@ class BuilderService
                 throw new RuntimeException('Your pages or site settings changed. Review the latest version before replacing them. Nothing was replaced.');
             }
 
+            if (BuilderReplacementReview::hasPublicationHistory($website)) {
+                throw new RuntimeException('These pages have a publishing history. Add pages from the design instead. Nothing was replaced.');
+            }
+
             $deletePages = $pdo->prepare(
                 'DELETE FROM website_pages WHERE website_id = :website_id'
             );

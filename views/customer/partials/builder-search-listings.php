@@ -1,5 +1,5 @@
 <?php if ($builderListings === []) { return; } ?>
-<link rel="stylesheet" href="/assets/builder-listings.css?v=1">
+<link rel="stylesheet" href="/assets/builder-listings.css?v=2">
 <details class="builder-listings">
     <summary>
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -33,10 +33,14 @@
             <strong>No matching listings</strong>
             <button type="button" data-listing-clear>Clear filters</button>
         </div>
+        <div class="listing-confirmation" hidden>
+            <p role="status" data-listing-receipt></p>
+            <a href="/services/<?= (int) $service['id'] ?>/builder">Refresh page checks</a>
+        </div>
         <ul role="list" aria-label="Saved search listings">
             <?php foreach ($builderListings as $listing):
                 $listingSetup = '/services/' . (int) $service['id'] . '/builder/pages/' . $listing['page']; ?>
-                <li data-listing-row<?= $listing['excluded'] ? ' data-skip' : '' ?>>
+                <li data-listing-row data-page="<?= (int) $listing['page'] ?>"<?= $listing['excluded'] ? ' data-skip' : '' ?>>
                     <div class="listing-source">
                         <h3><bdi data-listing-name><?= e($listing['name']) ?></bdi></h3>
                         <div>
@@ -58,13 +62,21 @@
                             <p data-listing-description<?= $listing['autoDescription'] ? ' data-use-default' : '' ?> dir="auto"><?= e($listing['description']) ?></p>
                         <?php endif; ?>
                     </div>
-                    <a href="<?= e($listingSetup) ?>#<?= $listing['excluded'] ? 'builder-page-exclude-search' : 'builder-page-seo-title' ?>">
-                        Edit listing<span class="visually-hidden"> for <?= e($listing['name']) ?></span>
-                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
-                    </a>
+                    <div class="listing-actions">
+                        <?php if (!$listing['excluded']): ?>
+                            <button type="button" data-listing-quick aria-haspopup="dialog" hidden>
+                                Quick edit<span class="visually-hidden"> for <?= e($listing['name']) ?></span>
+                            </button>
+                        <?php endif; ?>
+                        <a href="<?= e($listingSetup) ?>#<?= $listing['excluded'] ? 'builder-page-exclude-search' : 'builder-page-seo-title' ?>">
+                            Edit listing<span class="visually-hidden"> for <?= e($listing['name']) ?></span>
+                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+                        </a>
+                    </div>
                 </li>
             <?php endforeach; ?>
         </ul>
+        <?php require __DIR__ . '/builder-listing-desk.php'; ?>
     </section>
 </details>
-<script src="/assets/builder-listings.js?v=2" defer></script>
+<script src="/assets/builder-listings.js?v=3" defer></script>

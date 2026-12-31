@@ -6,8 +6,28 @@ namespace App\Services;
 
 final class BuilderReplacementReview
 {
-    /** @param array<mixed> $website */
-    public static function version(array $website): string
+    /**
+     * Deleting a page cascades to its revisions. A selected form still posts
+     * to that page id, and rollback needs the original revision even after
+     * withdrawal or exclusion from a later release.
+     *
+     * @param array<mixed> $website
+     */
+    public static function hasPublicationHistory(array $website): bool
+    {
+        foreach (self::savedPages($website) as $page) {
+            if (!empty($page['is_published']) || isset($page['published_revision_id'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param array<mixed> $website
+     * @return list<array<array-key, mixed>>
+     */
+    private static function savedPages(array $website): array
     {
         if (!is_array($website['pages'] ?? null)) {
             throw new \RuntimeException('The saved page list is unavailable for template replacement.');
@@ -17,7 +37,16 @@ final class BuilderReplacementReview
             if (!is_array($website['pages'][$key])) {
                 throw new \RuntimeException('A saved page is unavailable for template replacement.');
             }
-            $page = $website['pages'][$key];
+            $pages[] = $website['pages'][$key];
+        }
+        return $pages;
+    }
+
+    /** @param array<mixed> $website */
+    public static function version(array $website): string
+    {
+        $pages = [];
+        foreach (self::savedPages($website) as $page) {
             $pages[(int) $page['id']] = [
                 (string) $page['title'], (string) $page['slug'], (int) $page['is_homepage'],
                 (int) $page['current_revision_id'], (int) $page['published_revision_id'],
