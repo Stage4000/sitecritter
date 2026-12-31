@@ -3,6 +3,7 @@
 if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$activeWebsiteCount, $amountsDue, $attentionWebsiteCount, $bucket, $builderAvailable] = $scope('activeWebsiteCount', 'amountsDue', 'attentionWebsiteCount', 'bucket', 'builderAvailable');
     [$can_browse_business_email, $websiteGuide] = $scope('can_browse_business_email', 'websiteGuide');
+    [$domainOrdersAvailable] = $scope('domainOrdersAvailable');
     [$canNavigate, $canOrder, $candidateService, $checkoutNeedsReview, $checkoutNotice] = $scope('canNavigate', 'canOrder', 'candidateService', 'checkoutNeedsReview', 'checkoutNotice');
     [$checkoutReturn, $checkoutReview, $clearAllInvoiceUrl, $clearInvoiceDatesUrl, $clearInvoiceServiceUrl] = $scope('checkoutReturn', 'checkoutReview', 'clearAllInvoiceUrl', 'clearInvoiceDatesUrl', 'clearInvoiceServiceUrl');
     [$clearServiceUrl, $cycle, $dashboard_onboarding, $date, $destination] = $scope('clearServiceUrl', 'cycle', 'dashboard_onboarding', 'date', 'destination');
@@ -36,7 +37,11 @@ $canOrder = !$inCustomerSupport || !empty($support_ordering_enabled);
 $websiteServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'website_hosting');
 $canNavigate = $canOrder;
 $emailServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'email_service');
-$otherServices = array_diff_key($services, $websiteServices, $emailServices);
+$standaloneDomains = !empty($domainOrdersAvailable) && !$inCustomerSupport
+    ? array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'domain_service'
+        && ($service['status'] ?? '') === 'simulated' && !isset($service['parent_service_id']))
+    : [];
+$otherServices = array_diff_key($services, $websiteServices, $emailServices, $standaloneDomains);
 $serviceGroups = $canNavigate ? [
     ['websites', 'Your websites', $websiteServices, $inCustomerSupport ? 'No website services on this account.' : 'No website hosting yet.'],
     ['email', 'Your email services', $emailServices, $inCustomerSupport ? 'No email services on this account.' : 'No email services yet.'],
@@ -472,8 +477,22 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                     <?php if ($sectionId === 'websites'): ?>
                         <section class="site-dashboard-group" aria-labelledby="domains">
                             <h3 class="h6 mb-2" id="domains" tabindex="-1">Your domains</h3>
-                            <?php if (!$websiteServices): ?><p class="text-muted mb-2"><?= $inCustomerSupport ? 'No website services to review.' : 'Connect a domain from a website hosting service.' ?></p><?php endif; ?>
+                            <?php if (!empty($domainOrdersAvailable) && $directOwner): ?>
+                                <a class="btn btn-outline-primary mb-2" href="/domains">Manage standalone domains</a>
+                            <?php elseif (!$websiteServices): ?>
+                                <p class="text-muted mb-2"><?= $inCustomerSupport ? 'No website services to review.' : 'Connect a domain from a website hosting service.' ?></p>
+                            <?php endif; ?>
                             <div class="site-dashboard-service-list">
+                            <?php foreach (array_filter($standaloneDomains, $matchesService) as $registration): ?>
+                                <article class="site-dashboard-service" aria-labelledby="dashboard-service-<?= (int) $registration['id'] ?>">
+                                    <p class="small text-muted mb-1">Test registration · Service #<?= (int) $registration['id'] ?></p>
+                                    <h4 class="h6 text-break" id="dashboard-service-<?= (int) $registration['id'] ?>" tabindex="-1"><?= e((string) $registration['name']) ?></h4>
+                                    <p class="small mb-2">No hosting linked. No payment scheduled.</p>
+                                    <div class="site-dashboard-service-actions">
+                                        <a href="/domains/<?= (int) $registration['id'] ?>">View registration and renewal<span class="visually-hidden"> for <?= e((string) $registration['name']) ?></span></a>
+                                    </div>
+                                </article>
+                            <?php endforeach; ?>
                             <?php if ($websiteServices && !$visibleWebsites): ?><p class="text-muted mb-2">No matching websites to show connected domains for.</p><?php endif; ?>
                             <?php foreach ($visibleWebsites as $websiteService): ?>
                                 <?php

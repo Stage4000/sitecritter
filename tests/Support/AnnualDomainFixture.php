@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Router;
+use PDO;
+use ReflectionProperty;
+
+/** Use the actual routes, account registration and annual checkout in a disposable migrated database. */
+final class AnnualDomainFixture
+{
+    private Router $router;
+    public Application $app;
+
+    public function __construct(array $db)
+    {
+        $this->router = (static fn () => require dirname(__DIR__, 2) . '/bootstrap/app.php')()->router();
+        $this->app = new Application([
+            'name' => 'SiteCritter', 'url' => 'https://annual.example.test', 'env' => 'testing', 'db' => $db,
+            'registrar' => ['provider' => 'simulated', 'order_rehearsal' => true],
+            'paths' => ['views' => dirname(__DIR__, 2) . '/views', 'storage' => sys_get_temp_dir()],
+            'security' => ['auth_rate_limit' => ['register_attempts' => 5, 'register_admission_attempts' => 12]],
+        ]);
+        $this->app->db()->pdo()->exec("INSERT INTO roles(name) VALUES ('customer'), ('support');
+            INSERT INTO products(id, name, service_type, created_at, updated_at)
+                VALUES (94, 'Domain names', 'domain_service', NOW(), NOW());
+            INSERT INTO plans(id, product_id, name, price_monthly, billing_model, billing_unit_amount,
+                storage_gb, builder_enabled, email_accounts, created_at, updated_at) VALUES
+                (94,94,'Studio .com',0,'domain_annual',18.99,0,0,0,NOW(),NOW()),
+                (95,94,'Studio .net',0,'domain_annual',21.50,0,0,0,NOW(),NOW());
+            INSERT INTO annual_domain_offers(suffix, plan_id, renewal_amount)
+                VALUES ('com',94,22.49),('net',95,24.95)");
+        $_SESSION = [];
+    }
+
+    public function visit(string $uri, array $body = [], ?Application $app = null): array
+    {
+        $app ??= $this->app;
+        $_SERVER['REQUEST_URI'] = $uri;
+        $_SERVER['REQUEST_METHOD'] = $body ? 'POST' : 'GET';
+        $app->auth()->refreshUser();
+        parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
+        $request = new Request($_SERVER['REQUEST_METHOD'], parse_url($uri, PHP_URL_PATH), $query, $body, '',
+            ['REMOTE_ADDR' => '192.0.2.24', 'HTTPS' => 'on', 'HTTP_HOST' => 'annual.example.test']);
+        $response = $this->router->dispatch($request, $app);
+        return [
+            'status' => (new ReflectionProperty($response, 'status'))->getValue($response),
+            'headers' => (new ReflectionProperty($response, 'headers'))->getValue($response),
+            'html' => (new ReflectionProperty($response, 'body'))->getValue($response),
+        ];
+    }
+
+    public function register(string $name): array
+    {
+        $_SESSION = [];
+        $result = $this->visit('/register');
+        test_assert_same(200, $result['status']);
+        $result = $this->visit('/register', [
+            '_csrf' => csrf_token(), 'company_name' => $name, 'full_name' => 'Jamie Lake',
+            'email' => strtolower($name) . '@example.invalid', 'password' => bin2hex(random_bytes(18)),
+        ]);
+        test_assert_same('/catalog', $result['headers']['Location']);
+        return $this->app->auth()->refreshUser();
+    }
+}

@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$catalog_read_failed] = $scope('catalog_read_failed');
+    [$catalog_read_failed, $domainOffers] = $scope('catalog_read_failed', 'domainOffers');
     [$annualDomain, $canConfigureEmail, $displaySections, $emailParent, $emailParents] = $scope('annualDomain', 'canConfigureEmail', 'displaySections', 'emailParent', 'emailParents');
     [$email_parent_services, $email_website_hint, $enrollment, $firstPlanBySection, $freeWebsiteSignup] = $scope('email_parent_services', 'email_website_hint', 'enrollment', 'firstPlanBySection', 'freeWebsiteSignup');
     [$free_website_enrollments, $hasEmailHosting, $hasInboxEstimate, $hostingPlanId, $inboxLimit] = $scope('free_website_enrollments', 'hasEmailHosting', 'hasInboxEstimate', 'hostingPlanId', 'inboxLimit');
@@ -40,7 +40,7 @@ $planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Bus
 $planSectionDescriptions = [
     'website_hosting' => 'Compare storage and check which plans include Visual Builder.',
     'email_service' => 'Add inboxes to an active hosting service.',
-    'domain_service' => 'Register or renew a domain from your website’s domain tools.',
+    'domain_service' => !empty($domainOffers) ? 'Try a domain on its own. Website hosting is optional. No payment or live registration.' : 'Register or renew a domain from your website’s domain tools.',
 ];
 $firstPlanBySection = [];
 $plansBySection = [];
@@ -382,7 +382,10 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                         <?php if ($chosen && !empty($plan['builder_enabled']) && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
                             <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
                         <?php endif; ?>
-                        <?php if ($isDomain): ?>
+                        <?php if ($isDomain && isset($domainOffers[$plan['id']])): ?>
+                            <p>.<strong><?= e($domainOffers[$plan['id']]['suffix']) ?></strong> · First year at the listed price. Renewal <?= e(format_money($domainOffers[$plan['id']]['renewal'])) ?> USD per year.</p>
+                            <a class="btn btn-outline-primary w-100" href="/domains">Find a domain</a>
+                        <?php elseif ($isDomain): ?>
                             <p>Standalone checkout isn’t available here.</p>
                             <a class="btn btn-outline-primary w-100" href="/dashboard#services">Find your website</a>
                         <?php else: ?>

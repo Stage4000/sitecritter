@@ -144,6 +144,9 @@ try {
     test_assert_same([2], array_column(App\Services\CustomerDomainDirectory::listing($read, 2, $now, '', 'soon')['records'], 'id'));
     test_assert_same($beforeDates, $snapshot());
     echo "[PASS] Customer date filters isolate owners and preserve saved records and queue state.\n";
+
+    require __DIR__ . '/domain-order-cases.php';
+    test_annual_registration($app, $read);
 } finally {
     $server->exec('DROP DATABASE ' . $db);
 }
