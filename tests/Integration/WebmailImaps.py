@@ -53,7 +53,10 @@ def serve(peer, context, term, fields, refusal):
                     stream.write(b"* 1 FETCH (UID 17 FLAGS () RFC822.SIZE 900 BODY[HEADER.FIELDS "
                                  b"(FROM SUBJECT DATE)]<0> {%d}\r\n" % len(payload) + payload + b")\r\n")
                 elif command == b"LOGOUT":
-                    stream.write(b"* BYE signing off\r\n")
+                    # Send both final responses together. imaplib may close as soon as BYE
+                    # is read; a second TLS write otherwise races that valid disconnect.
+                    secured.sendall(b"* BYE signing off\r\n" + tag + b" OK completed\r\n")
+                    continue
                 else:
                     raise AssertionError("Unexpected operation")
                 stream.write(tag + b" OK completed\r\n")
