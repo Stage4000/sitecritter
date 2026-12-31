@@ -57,6 +57,82 @@ export function registerWebmailFolderCases({browser, visit, unlock, fixture, rou
         assert.equal(await page.locator('#view-label').innerText(), 'Inbox');
     });
 
+    test('Webmail folders distinguish identical leaf names and open the exact move destination', async t => {
+        const {page, requests} = await visit(t, browser(), 320, 'dark', true, 'cohort-actions');
+        await unlock(page);
+        const button = name => page.getByRole('button', {name, exact: true});
+        const first = page.locator('#letters button').first();
+        const picker = page.getByRole('dialog', {name: 'Mail folders'});
+        const input = picker.getByRole('searchbox', {name: 'Filter folders'});
+        const title = page.locator('#view-label');
+        await first.press('Enter');
+        await button('Move').press('Enter');
+        const target = page.getByLabel('Move to', {exact: true});
+        await target.locator('option', {hasText: 'Clients/Invoices'}).waitFor({state:'attached'});
+        await target.selectOption({label: 'Clients/Invoices'});
+        await button('Move to Clients/Invoices').press('Enter');
+        await page.getByText('Moved to Clients/Invoices.', {exact: true}).waitFor();
+
+        await button('Browse folders').press('Enter');
+        await button('Clients/Invoices').waitFor();
+        const count = requests.length;
+        await page.keyboard.press('Tab');
+        assert.ok(await input.evaluate(el => el === document.activeElement));
+        await input.fill('no matching folder');
+        await picker.getByText(/No matching folders/).waitFor();
+        await input.fill(' Invoices ');
+        await input.press('Enter');
+        assert.equal(await picker.locator('li:visible').count(), 2);
+        assert.equal(requests.length, count, 'typing and ambiguous Enter stay in this tab');
+        if (process.env.WEBMAIL_FOLDER_SHOTS) {
+            mkdirSync(process.env.WEBMAIL_FOLDER_SHOTS, {recursive: true});
+            await picker.screenshot({path: resolve(process.env.WEBMAIL_FOLDER_SHOTS, 'filtered-320.png')});
+        }
+        await page.keyboard.press('Tab');
+        assert.ok(await button('Studio/Invoices').evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Enter');
+        await title.filter({hasText: 'Studio/Invoices'}).waitFor();
+        await page.locator('#empty h2').filter({hasText: 'Studio/Invoices'}).waitFor();
+        assert.equal(await page.locator('#letters button').count(), 0);
+
+        await button('Browse folders').press('Enter');
+        await button('Clients/Invoices').waitFor();
+        assert.equal(await input.inputValue(), '');
+        assert.equal(await picker.locator('[aria-current]').textContent(), 'Studio/Invoices');
+        await input.fill('clients/inv');
+        await input.press('Enter');
+        await title.filter({hasText: 'Clients/Invoices'}).waitFor();
+        await first.filter({hasText:'Courtyard photos'}).press('Enter');
+        await page.locator('#copy').filter({hasText:'photographs'}).waitFor();
+        await page.locator('#close-letter').press('Enter');
+        await button('Browse folders').press('Enter');
+        await button('Clients/Invoices').waitFor();
+        await input.fill('temporary filter');
+        await page.keyboard.press('Escape');
+        await picker.waitFor({state: 'hidden'});
+        assert.equal(await page.locator('#folder-filter').inputValue(), '');
+        await page.locator('#lock-mail').press('Enter');
+        assert.doesNotMatch(await page.locator('body').textContent(), /Invoices|temporary filter|Courtyard photos/);
+        assert.equal(requests.filter(r => r.path.endsWith('/organize')).length, 1);
+        assert.ok(requests.every(request => request.status === 200));
+    });
+
+    test('Webmail folders lock the filtered picker when service access ends before selection', async t => {
+        const {page, call, requests} = await visit(t, browser(), 390, 'light', true, 'cohort-actions');
+        await unlock(page);
+        await page.getByRole('button', {name: 'Browse folders'}).press('Enter');
+        const input = page.getByRole('searchbox', {name: 'Filter folders'});
+        await input.fill('studio/inv');
+        await page.getByText('1 folder. Press Enter to open.').waitFor();
+        assert.equal((await call({method:'GET', path:route, control:'hold'})).status, 404);
+        await input.press('Enter');
+        await page.getByLabel('Mailbox password').waitFor();
+        assert.equal(requests.at(-1).status, 404);
+        assert.equal(await page.locator('#folder-filter').inputValue(), '');
+        assert.equal(await page.locator('#folder-count').textContent(), '');
+        assert.doesNotMatch(await page.locator('body').textContent(), /Invoices|Studio Archive|Courtyard photos/);
+    });
+
     for (const width of [320, 390, 768, 1440]) {
         test('Webmail folders switch using the keyboard and clear on lock at ' + width, {timeout:30000}, async t => {
             const {page, requests} = await visit(t, browser(), width, width === 390 || width === 1440 ? 'dark' : 'light');
@@ -74,7 +150,7 @@ export function registerWebmailFolderCases({browser, visit, unlock, fixture, rou
                 await page.evaluate(size => {document.documentElement.style.fontSize = size + '%';}, scale);
                 assert.ok(await picker.evaluate(el => el.scrollWidth <= el.clientWidth + 1
                     && document.documentElement.scrollWidth <= innerWidth + 1
-                    && [...el.querySelectorAll('button')].every(b => b.getBoundingClientRect().height >= 44)), String(scale));
+                    && [...el.querySelectorAll('button, input')].every(b => b.getBoundingClientRect().height >= 44)), String(scale));
                 if (process.env.WEBMAIL_FOLDER_SHOTS) {
                     const dir = process.env.WEBMAIL_FOLDER_SHOTS;
                     mkdirSync(dir, {recursive:true});

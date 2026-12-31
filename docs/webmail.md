@@ -22,11 +22,11 @@ Only direct customers can get a webmail shortcut. For an explicitly bound servic
 
 ## Reading folders
 
-Choose **Browse folders** next to Refresh to request the signed-in mailbox’s selectable top-level folders. Switching folders starts at the newest page, clears searches and keeps unsent drafts in this tab. Unread, Starred, paging, sender search and reply references apply to the current folder. The folder named Drafts on the server is separate from private tab drafts. Choose Inbox to return, even if folder discovery is unavailable.
+Choose **Browse folders** next to Refresh to request the signed-in mailbox’s selectable folders. **Filter folders** matches any part of a path in this tab. Press Enter for a single match, or Tab through the results. Check the whole path before moving mail, especially when two folders share a name. Switching folders starts at the newest page, clears searches and keeps unsent drafts in this tab. Unread, Starred, paging, sender search and reply references apply to the current folder. The folder named Drafts on the server is separate from private tab drafts. Choose Inbox to return, even if folder discovery is unavailable.
 
 The client requests a directory only on demand. Every non-Inbox read repeats LIST on the authenticated connection, matches the selected identifier to the exact current wire name and uses read-only EXAMINE. A missing choice cannot fall back to a similarly numbered message in Inbox. Opening Inbox still requires no LIST. No folder name travels in a URL. Lock clears the folder list and selected name.
 
-The picker supports up to 100 top-level entries. It omits nonselectable containers and warns when entries exceed the limit or cannot be represented safely. Check LIST and EXAMINE on the approved server before wider use. Browsing does not change subscriptions, flags, messages or folder names.
+The picker supports up to 100 entries, with top-level choices first. Nested paths can have up to eight components using the server’s slash or dot delimiter. Each ancestor must appear in the same LIST response with the matching delimiter. A container may have children without being selectable itself. Missing or ambiguous paths are omitted. Above 512 directory rows the client requests just the top level. The picker warns about incomplete results. A partial listing or a nested draft role prevents automatic draft placement. Check LIST and EXAMINE on the approved server before wider use. Browsing does not change subscriptions, flags, messages or folder names.
 
 ## Organizing a message
 
@@ -45,9 +45,19 @@ The separate same-origin POST requires the current CSRF token, the original mail
 
 These are private test requirements. External delivery, deployed mailbox storage, send and attachment acceptance require separate evidence.
 
+## Downloading an attachment
+
+Open a message and expand **Attachments**. Approved files have a download button with their type and rounded size. Only download files from someone you trust. The browser saves a numbered copy to your device. Locking the mailbox cannot recall that copy. No attachment is opened in the reader. Check the original in your email app if a file is unavailable.
+
+Leave `WEBMAIL_DOWNLOAD_SERVICE_IDS` empty to keep the names-only experience. For an authorized rehearsal, use a comma-separated subset of approved reader services on the same server. Invalid entries disable all downloads. This permission is independent of flag changes, moving messages and saving drafts. Withdrawing it takes effect on the next request.
+
+- The reader offers up to the first 20 attachment names from a message up to 1 MiB. The download path accepts direct, base64-encoded files in multipart/mixed mail. Plain UTF-8 or ASCII text, JPEG and PNG are limited to 256 KiB per file. Named files require an extension matching the declared type. No nested mail, inline parts, archives, HTML or SVG. Images require matching detected type and dimensions up to 8,192 per side and 16,777,216 pixels total. These checks do not provide malware scanning.
+- On an explicit download, the normal private POST repeats the owner, password, CSRF and service checks. It uses a fresh read-only IMAP connection. The key binds the account, mailbox generation, folder, UIDVALIDITY, UID, original message bytes and part position. Reopen the message after a change. No filename, password, attachment or key belongs in logs, URLs or server storage.
+- Before enabling for a customer, rehearse duplicate names, unavailable files, service suspension, password rotation, another account and a revoked binding. Use a second client to confirm the unread flag. Sending files, mailbox quota and external delivery require separate acceptance.
+
 ## Customer boundaries
 
-The inbox fetches up to 25 headers per page. Typing filters downloaded senders and subjects on the current page without a network request. Text previews show up to 64,000 characters from messages at most 1 MiB. Remote images, executable markup and attachment content are never rendered. Drafts stay in the tab until discarded, locked or left. An explicitly downloaded unsent draft remains on the device. Use an email app for sending, attachments, nested folders and larger messages.
+The inbox fetches up to 25 headers per page. Typing filters downloaded senders and subjects on the current page without a network request. Text previews show up to 64,000 characters from messages at most 1 MiB. Remote images, executable markup and attachment content are never rendered. Drafts stay in the tab until discarded, locked or left. An explicitly downloaded unsent draft remains on the device. Use an email app for sending, unsupported attachments, unlisted folders and larger messages.
 
 ## Working with drafts
 

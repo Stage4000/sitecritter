@@ -50,8 +50,16 @@ $publicationPausedReason ??= null;
     <section class="card card-body mb-4" aria-labelledby="publication-saved-heading">
         <h2 class="h5" id="publication-saved-heading">Current public copy</h2>
         <?php if ($publication !== null && $publication['state'] === 'published'): ?>
-            <p><strong><?= $canPublish ? 'Published' : 'Published copy saved; public reading is currently unavailable' ?></strong></p>
-            <p class="store-catalog-publication-url"><a href="<?= e($publicUrl) ?>" target="_blank" rel="noopener noreferrer"><?= e($publicUrl) ?></a></p>
+            <?php if (!empty($publication['canVisit'])): ?>
+                <p><strong>Published</strong></p>
+                <p class="store-catalog-publication-url"><a href="<?= e($publicUrl) ?>" target="_blank" rel="noopener noreferrer"><?= e($publicUrl) ?></a></p>
+                <p><a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($publicationPath) ?>?for=builder-link" target="_blank" rel="noopener noreferrer">Get catalog and product links (new tab)</a></p>
+            <?php else: ?>
+                <p><strong>Published copy saved; public reading is currently unavailable</strong></p>
+                <?php if ($canPublish): ?>
+                    <p>We couldn’t verify this copy. Review the selected products and publish a replacement before sharing the catalog.</p>
+                <?php endif; ?>
+            <?php endif; ?>
             <p class="text-muted">A reviewed replacement updates this copy. Withdrawing removes visitor access. Private edits stay private until you publish again.</p>
             <details class="store-catalog-help">
                 <summary>Withdraw public catalog</summary>

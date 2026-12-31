@@ -2,6 +2,7 @@
 from email.message import EmailMessage
 from email.policy import SMTP
 from pathlib import Path
+import base64
 import hashlib
 import json
 import runpy
@@ -29,10 +30,14 @@ def headers(number):
 
 class SyntheticInbox:
     def list(self, root, scope):
-        assert root == '""' and scope == '"%"'
+        assert root == '""' and scope == '"*"'
         if has_drafts:
             return "OK", [b'(\\Drafts) "/" "Brouillons"', b'() "/" "Other"']
-        return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\Archive) "/" "Studio Archive"',
+        children = []
+        if owned:
+            children = [b'() "/" "Studio/Invoices"', b'(\\Noselect) "/" "Studio"',
+                        b'(\\Noselect) "/" "Clients"', b'() "/" "Clients/Invoices"']
+        return "OK", [*children, b'(\\HasNoChildren) "/" "INBOX"', b'(\\Archive) "/" "Studio Archive"',
                       b'(\\Noselect) "/" "Private container"', b'() "/" "Parent/Hidden child"',
                       b'(\\NonExistent) "/" Gone', b'() "/" "&ZeVnLIqe-"', b'() "/" "Wood &- Stone"',
                       b'() "/" "x <img>"', b'() "/" "Bad\\name"', b'() "/" "Bad\r\nname"']
@@ -55,7 +60,7 @@ class SyntheticInbox:
         if box is account.get("drafts"):
             assert folder == '"Brouillons"' and readonly
             return "OK", [str(len(box)).encode()]
-        assert folder == ('"Studio Archive"' if request.get("folder") else "INBOX") and readonly == (not writing)
+        assert folder == selected and readonly == (not writing)
         return "OK", [b"28"]
 
     def response(self, key):
@@ -85,8 +90,7 @@ class SyntheticInbox:
                 else:
                     flags.remove(flag)
             if action == "MOVE":
-                assert query in ('"Studio Archive"', "INBOX")
-                target = account["inbox" if query == "INBOX" else "archive"]
+                target = account[boxes[query]]
                 new_key = str(1 + max([int(k) for k in target] + [100]))
                 target[new_key] = box.pop(key)
                 self.receipt = f"1903 {key} {new_key}".encode()
@@ -166,6 +170,31 @@ class SyntheticInbox:
                 mail.set_content("Here are the new photographs.\n\nLet’s use the courtyard at sunset.\n\nThanks,\nNora")
                 mail.add_attachment(b"NEVER-RETURN-ATTACHMENT", maintype="image", subtype="png",
                                     filename='photo <img src="outside">.png')
+            if number in (28, 24) and request.get("fileContext") and not entry["archive"]:
+                # A sender can repeat a name, add markup or lie about a type.
+                for data in ("First invitation · Zoë\r\n", "Second invitation\r\n"):
+                    mail.add_attachment(data.encode(), maintype="text", subtype="plain",
+                                        filename="../☁ <img>.txt")
+                mail.add_attachment(b"<script>untrusted</script>", maintype="text", subtype="html", filename="read.txt")
+                mail.add_attachment(b"x" * 262145, maintype="text", subtype="plain", filename="large.txt")
+                mail.add_attachment(base64.b64decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="),
+                    maintype="image", subtype="png", filename="photo.png")
+                mail.add_attachment(b"\xff\xd8\xffbad\xff\xd9", maintype="image", subtype="jpeg", filename="bad.jpg")
+                mail.add_attachment(base64.b64decode(
+                    "/9j/4AAQSkZJRgABAQEAYABgAAD//gA+Q1JFQVRPUjogZ2QtanBlZyB2MS4wICh1c2luZyBJSkcgSlBFRyB2ODApLCBkZWZh"
+                    "dWx0IHF1YWxpdHkK/9sAQwAIBgYHBgUIBwcHCQkICgwUDQwLCwwZEhMPFB0aHx4dGhwcICQuJyAiLCMcHCg3KSwwMTQ0NB8n"
+                    "OT04MjwuMzQy/9sAQwEJCQkMCwwYDQ0YMiEcITIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy"
+                    "MjIyMjIy/8AAEQgAAQABAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMF"
+                    "BQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElK"
+                    "U1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV"
+                    "1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQH"
+                    "BQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJ"
+                    "SlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT"
+                    "1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/aAAwDAQACEQMRAD8A87ooorvPLP/Z"),
+                    maintype="image", subtype="jpeg", filename="studio.jpg")
+                mail.add_attachment(b"not a document", maintype="text", subtype="plain", filename="report.exe")
+                mail.set_boundary("fixture-deterministic")
             raw = mail.as_bytes()
             size = 4200000 if number == 25 else len(raw)
             flags = " ".join(entry["flags"]).encode()
@@ -199,7 +228,16 @@ for folder in ("inbox", "archive"):
         for n in range(1, 29):
             flags = ["\\seen", "\\flagged"] if n == 27 else [] if n in (26, 28) else ["\\seen"]
             account[folder][str(n)] = {"flags": flags, "archive": folder == "archive", "original": n}
-box = account["archive" if request.get("folder") else "inbox"]
+boxes = {"INBOX": "inbox", '"Studio Archive"': "archive"}
+if owned:
+    for path in ("Studio/Invoices", "Clients/Invoices"):
+        boxes[f'"{path}"'] = path
+        account.setdefault(path, {})
+selected = "INBOX"
+if request.get("folder"):
+    selected = next((wire for wire in boxes if hashlib.sha256(wire.strip('"').encode()).hexdigest()
+                     == request["folder"]), None)
+box = account.get(boxes.get(selected), {})
 if saving or request.get("folder") == hashlib.sha256(b"Brouillons").hexdigest():
     box = account.setdefault("drafts", {})
 operation = "save_draft" if saving else "organize" if writing else "read_inbox"

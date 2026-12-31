@@ -15,6 +15,7 @@ from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import format_datetime, parsedate_to_datetime
 from html.parser import HTMLParser
+from typing import NamedTuple, Optional
 
 PAGE = 25
 MAX_MESSAGE = 1_048_576
@@ -128,6 +129,64 @@ def visible_recipients(message, field):
     return {"addresses": addresses, "incomplete": len(entries) > len(addresses)}
 
 
+# Return metadata during a normal read. A download must independently fetch
+# the same letter, with the same folder identity and current owner binding.
+FILE_TYPES = {"text/plain": "txt", "image/jpeg": "jpg", "image/png": "png"}
+MAX_FILE = 256 * 1024
+
+
+def file_content(part):
+    if part.is_multipart() or not part.is_attachment() or part.defects:
+        return None
+    if any(len(part.get_all(name, [])) != 1 for name in (
+            "Content-Disposition", "Content-Type", "Content-Transfer-Encoding")):
+        return None
+    kind = FILE_TYPES.get(part.get_content_type())
+    if kind is None or part["Content-Transfer-Encoding"].lower() != "base64":
+        return None
+    filename = part.get_filename() or ""
+    suffix = filename.rpartition(".")[2].lower()
+    if filename and suffix not in (("jpg", "jpeg") if kind == "jpg" else (kind,)):
+        return None
+    try:
+        encoded = "".join(part.get_payload().splitlines())
+        raw = base64.b64decode(encoded, validate=True)
+        if not 0 < len(raw) <= MAX_FILE or base64.b64encode(raw).decode("ascii") != encoded:
+            return None
+        if kind == "txt":
+            if part.get_content_charset("utf-8") not in ("us-ascii", "utf-8"):
+                return None
+            text = raw.decode(part.get_content_charset("utf-8"))
+            if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", text):
+                return None
+        if kind == "png" and not (raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB\x60\x82")):
+            return None
+        if kind == "jpg" and not (raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9")):
+            return None
+        return kind, raw
+    except (UnicodeError, ValueError):
+        return None
+
+
+def message_files(message, literal, request):
+    # Nested letters, inline resources and signed/encrypted containers are
+    # outside the download contract. Index the same 20 names that we display.
+    if message.get_content_type() != "multipart/mixed" or message.defects:
+        return
+    parts = set(message.iter_parts())
+    context = [request["fileContext"], request.get("folder", ""), request["validity"], request["uid"]]
+    binding = hashlib.sha256(json.dumps(context).encode("ascii") + literal).digest()
+    attachments = (item for item in message.walk() if item.is_attachment() or item.get_filename())
+    for index, item in enumerate(attachments):
+        if index == 20:
+            return
+        content = file_content(item) if item in parts else None
+        if content:
+            kind, payload = content
+            key = hashlib.sha256(binding + bytes([index])).hexdigest()
+            yield {"index": index, "type": kind, "size": len(payload), "key": key}, payload
+
+
 def reading(message):
     part = message.get_body(preferencelist=("plain", "html"))
     text = ""
@@ -201,7 +260,7 @@ def search_uids(client, query, term, scope, before):
 
 # The browser never supplies an IMAP name. Resolve its selection from this
 # authenticated connection immediately before EXAMINE, even for a single UID.
-# Limit this view to selectable top-level folders with simple wire names.
+# Only simple quoted or atom names can be used as exact mailbox arguments.
 FOLDER = re.compile(rb'\(([^()]*)\) (NIL|"[^"\\]") (?:"([^"\\]{1,240})"|([^\s"\\{}()]{1,240}))', re.I)
 
 
@@ -226,10 +285,20 @@ def folder_label(wire):
     return name
 
 
-def folders(client, drafts=None):
-    choices = {}
+class Folder(NamedTuple):
+    roles: set
+    delimiter: Optional[bytes]
+    label: str
+    depth: int
+
+
+def folder_entries(lines):
+    # LIST order is not hierarchical. Resolve parents only after the full
+    # directory is known, including nonselectable containers and duplicates.
+    entries = {}
+    seen = set()
     partial = False
-    for line in checked(client.list('""', '"%"')):
+    for line in lines:
         if line is None:
             continue
         match = FOLDER.fullmatch(line) if isinstance(line, bytes) and len(line) <= 512 else None
@@ -237,29 +306,65 @@ def folders(client, drafts=None):
             partial = True
             continue
         flags, separator, quoted, atom = match.groups()
-        if {b"\\noselect", b"\\nonexistent"}.intersection(flags.lower().split()):
-            continue
         wire = quoted or atom
-        if wire.upper() == b"INBOX":
-            continue
-        if separator.startswith(b'"') and separator[1:2] in wire:
+        if wire in seen:
+            entries.pop(wire, None)
             partial = True
             continue
+        seen.add(wire)
+        delimiter = separator[1:2] if separator.startswith(b'"') else None
+        parts = wire.split(delimiter) if delimiter else [wire]
         try:
+            if len(parts) > 1 and (delimiter not in (b"/", b".") or len(parts) > 8):
+                raise ValueError("Unsupported hierarchy")
             label = folder_label(wire)
+            if any(not part or part != part.strip() for part in parts):
+                raise ValueError("Invalid path component")
         except ValueError:
+            partial = True
+            continue
+        entries[wire] = Folder(set(flags.lower().split()), delimiter, label, len(parts))
+    return entries, partial
+
+
+def listed_parents(entries, wire, delimiter):
+    while delimiter and delimiter in wire:
+        wire = wire.rsplit(delimiter, 1)[0]
+        parent = entries.get(wire)
+        if not parent or parent.delimiter != delimiter:
+            return False
+        if {b"\\nonexistent", b"\\noinferiors", b"\\hasnochildren"}.intersection(parent.roles):
+            return False
+    return True
+
+
+def folders(client, drafts=None):
+    lines = checked(client.list('""', '"*"'))
+    overflow = len(lines) > 512
+    if overflow:
+        # Avoid losing the top-level choices on unusually large accounts.
+        lines = checked(client.list('""', '"%"'))
+    entries, partial = folder_entries(lines[:512])
+    partial |= overflow
+    choices = {}
+    # Preserve top-level slots and server order within each depth.
+    for wire, entry in sorted(entries.items(), key=lambda pair: pair[1].depth):
+        if wire.upper() == b"INBOX":
+            continue
+        roles, delimiter, label, depth = entry
+        if {b"\\noselect", b"\\nonexistent"}.intersection(roles):
+            continue
+        if not listed_parents(entries, wire, delimiter):
             partial = True
             continue
         if len(choices) >= 100:
             partial = True
             break
         key = hashlib.sha256(wire).hexdigest()
-        if key in choices:
-            partial = True
         choices[key] = (wire.decode("ascii"), label)
-        roles = flags.lower().split()
         if drafts is not None and b"\\drafts" in roles:
-            if {b"\\trash", b"\\junk", b"\\sent", b"\\all", b"\\archive"}.intersection(roles):
+            # Browsing a child must never grant it automatic APPEND.
+            if depth != 1 or {b"\\trash", b"\\junk", b"\\sent", b"\\all", b"\\archive"}.intersection(roles):
                 partial = True
             drafts.append(key)
     return choices, partial
@@ -392,6 +497,10 @@ def read_inbox(client, request, *, expected_wire=None):
         return {"state": "changed"}
     response = {"state": "ok", "validity": validity}
     uid = request["uid"]
+    download = request["view"] == "attachment"
+    files = bool(request.get("fileContext") and uid and request["validity"])
+    if download and (not files or not request.get("attachment")):
+        return {"state": "file_unavailable"}
     if uid:
         expected = [uid]
         fields = "(UID FLAGS RFC822.SIZE BODY.PEEK[]<0.1048576>)"
@@ -434,7 +543,16 @@ def read_inbox(client, request, *, expected_wire=None):
         item = metadata(message, number, flags, size)
         if drafts == [key] and b"\\draft" in flags and b"\\deleted" not in flags:
             item["isDraft"] = True
-        if uid:
+        if uid and files and b"\\deleted" not in flags:
+            if download:
+                for detail, payload in message_files(message, literal, request):
+                    if detail["key"] == request["attachment"]:
+                        item = {"attachment": detail["key"], "type": detail["type"],
+                                "content": base64.b64encode(payload).decode("ascii")}
+                        break
+            else:
+                item["files"] = [detail for detail, _ in message_files(message, literal, request)]
+        if uid and not download:
             item.update(reading(message))
             if item.get("isDraft"):
                 copy = draft_copy(message, request["address"])
@@ -446,6 +564,10 @@ def read_inbox(client, request, *, expected_wire=None):
         records[number] = item
     if set(expected) != set(records):
         return {"state": "changed"}
+    if download:
+        if "attachment" not in records[uid]:
+            return {"state": "file_unavailable"}
+        return dict(response, **records[uid])
     if uid:
         return dict(response, message=records[uid])
     return dict(response, items=[records[number] for number in sorted(records, reverse=True)])

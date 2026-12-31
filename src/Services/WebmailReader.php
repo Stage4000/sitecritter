@@ -24,10 +24,12 @@ final readonly class WebmailReader
         int $validity,
         #[\SensitiveParameter] array $search,
         string $folder = '',
+        string $attachment = '',
     ): array {
         return $this->request($access, $password, null, [
             'folder' => $folder, 'view' => $view, 'before' => $before, 'uid' => $uid, 'validity' => $validity,
             'search' => $search['term'], 'field' => $search['field'],
+            'fileContext' => $uid > 0 ? $access->downloadContext() : '', 'attachment' => $attachment,
         ]);
     }
 
