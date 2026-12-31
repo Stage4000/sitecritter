@@ -487,7 +487,12 @@ function reviewPage(dialog, stage, paper, frame, editor) {
         const bounds = paper.getBoundingClientRect();
         const x = (event.clientX - bounds.left) / scale;
         const y = (event.clientY - bounds.top) / scale;
-        const index = blocks.findIndex(block => {
+        // A painted control may extend over an adjacent section. Prefer the
+        // section that owns the real topmost hit, just as photoAt respects
+        // image stacking. Keep the existing vertical fallback for blank paper.
+        const hitBlock = doc.elementFromPoint(x, y)?.closest('main > section[data-builder-block]');
+        const hitIndex = blocks.indexOf(hitBlock);
+        const index = hitIndex >= 0 ? hitIndex : blocks.findIndex(block => {
             const rect = block.getBoundingClientRect();
             return y >= rect.top && y < rect.bottom;
         });

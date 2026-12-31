@@ -171,6 +171,6 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
     </section>
     <?php if ($library['pages']): ?>
         <?php $previewHomepage = false; require __DIR__ . '/saved-page-dialog.php'; ?>
-        <script type="module" src="/assets/website-directory.js?v=review-photos-1"></script>
+        <script type="module" src="/assets/website-directory.js?v=review-painted-section-20261231"></script>
     <?php endif; ?>
 </div>
