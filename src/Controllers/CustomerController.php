@@ -164,6 +164,7 @@ class CustomerController
             'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
+            'webmailShortcuts' => \App\Services\WebmailAccess::dashboard($this->app, $services, $serviceSearch),
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
             'stripe_checkout_enabled' => $this->app->billing()->stripeCheckoutEnabled(),
             'dashboard_onboarding' => $this->withHomepageChoices($this->app->onboarding()->dashboardSummary($services)),

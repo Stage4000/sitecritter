@@ -58,3 +58,13 @@ Keep the tab open. Check the signed-in account and saved page in the other tab b
 ### Fix writing that is too long to save
 
 A short passage can need more space in some languages. For a length rejection, the server names the block and field and reports the actual UTF-8 size. Use **Go to block** in the page editor when available. It opens the matching entry, including a particular question or package feature. For a single field, check the size while you shorten it. Photo settings can open at the block. The guide never cuts text, changes a limit or retries your save. After editing, choose **Save draft** again.
+
+### Bring selected writing into a newer draft
+
+When another save gets there first, keep the paused tab open. From the visual editor choose **Review in page editor**, then **Recover writing in a new tab** when available. Check the page name. Each row shows the saved wording and the words in the paused tab. Select only the passages you want. **Use selected writing** makes one undoable block edit in the fresh tab. Closing or pressing Escape leaves the page alone.
+
+Review the rest of the original tab before leaving. Titles, addresses, settings, photos, button labels, formatted paragraphs, draft-only sections and removed text need separate review. Repeated or moved wording may be unavailable. If both tabs changed a passage, the saved wording stays protected. Use **Review changes** in the original to copy individual parts. Always check the block and field before selecting a passage. There are no permanent IDs for repeated entries.
+
+Save explicitly in the fresh tab, then review the saved preview. Another intervening save can still cause a conflict. Publication is a separate decision.
+
+This comparison requires an eligible direct customer on an unrestricted saved block page, two tabs in the same browser session and browser support for local tab messaging. An acknowledged conflict can offer it. Expired sessions, uncertain receipts, native forms and legacy layouts retain manual comparison. A short-lived, one-use channel is scoped to the editor, customer, site and session. Only an opaque random rendezvous ID travels in the fragment. Only changed typed passages, their earlier wording and matching context are compared in memory. There is no clipboard read, persistent storage, new server endpoint, background retry or automatic save.

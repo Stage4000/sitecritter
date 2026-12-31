@@ -318,6 +318,16 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         await chooser.locator('[data-starter-clear]').press('Enter');
         assert.ok(await search.evaluate(el => document.activeElement === el));
         await search.fill('restaurant menu');
+        // Clear filters restores both one-page designs and page sets. The new
+        // supper design legitimately matches the same restaurant search.
+        assert.equal(await chooser.locator('[data-filter=""]').getAttribute('aria-pressed'), 'true');
+        assert.equal(await chooser.locator('[data-starter-count]').textContent(), '2 pages');
+        const matches = chooser.locator('button[data-starter-page]:visible');
+        assert.deepEqual(await matches.evaluateAll(buttons => buttons.map(button => button.dataset.starterPage)), [
+            base + '/pages/create?design=supper', base + '/pages/create?template_page_id=7',
+        ]);
+        await chooser.locator('[data-filter=set]').click();
+        assert.equal(await chooser.locator('[data-filter=set]').getAttribute('aria-pressed'), 'true');
         assert.equal(await chooser.locator('[data-starter-count]').textContent(), '1 page');
         await search.press('ArrowDown');
         const menu = chooser.locator('button[data-starter-page]:visible');
@@ -417,8 +427,13 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
 
     test('Canvas page designs fail closed on access changes, incorrect responses and delayed previews', async t => {
         const {page, call, search, chooser, use, preview, noWrites} = await open(t);
-        await search.fill('restaurant menu');
         await call({path: base, control: 'hold'});
+        await search.fill('restaurant menu');
+        assert.equal(await chooser.locator('[data-starter-count]').innerText(), '2 pages');
+        for (const query of [{design: 'supper', design_preview: '1'}, {template_page_id: '7', design_preview: '1'}]) {
+            const denied = await call({path: create, query});
+            assert.equal(denied.status, 404, 'both offered preview types require current service admission');
+        }
         await search.press('Enter');
         const retry = chooser.getByRole('button', {name: 'Try again'});
         await retry.waitFor();
