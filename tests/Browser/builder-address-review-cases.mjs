@@ -22,6 +22,7 @@ export function registerAddressReviewCases({ environment, origin, base }) {
             };
             const rules = page.getByLabel('Same-site redirects', {exact: true});
             await page.goto(origin + path);
+            assert.equal(await page.getByRole('link', {name: /Compare wording/}).count(), 0);
             const selected = await publish();
             assert.ok(selected.selectedId);
             assert.equal(await page.getByRole('link', {name: 'View launch checklist'}).getAttribute('href'), '/services/10#site-health');
@@ -63,6 +64,20 @@ export function registerAddressReviewCases({ environment, origin, base }) {
             await page.getByText('1 previous address has no destination').waitFor();
             const rows = page.locator('#release-page-list li');
             assert.equal(await rows.count(), 2);
+            const wording = rows.getByRole('link', {name: 'Compare wording for Contact (new tab)'});
+            assert.equal(await rows.getByRole('link', {name: /Compare wording/}).count(), 1);
+            assert.equal(await wording.getAttribute('rel'), 'noopener noreferrer');
+            const writes = posts.length;
+            const [comparison] = await Promise.all([page.waitForEvent('popup'), wording.press('Enter')]);
+            await comparison.getByRole('heading', {name: 'Compare wording', exact: true}).waitFor();
+            assert.equal(new URL(comparison.url()).searchParams.get('compare'), '2');
+            const back = comparison.getByRole('link', {name: 'Back to publish review'});
+            assert.equal(await back.getAttribute('href'), path + '#release-page-2');
+            assert.equal(await comparison.getByRole('navigation', {name: 'Private previews'}).getByRole('link').count(), 2);
+            assert.ok(await comparison.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            await comparison.close();
+            assert.equal(posts.length, writes);
+            await fits();
             await page.getByRole('checkbox', {name: 'Show changed pages only'}).press('Space');
             assert.deepEqual(await rows.locator('strong:visible').allTextContents(), ['Contact']);
             await page.getByRole('link', {name: 'Review address changes'}).press('Enter');
@@ -84,6 +99,7 @@ export function registerAddressReviewCases({ environment, origin, base }) {
             assert.match(await page.locator('.release-address-list').innerText(), /Redirects to \/visit/);
             const next = await publish();
             assert.notEqual(next.selectedId, selected.selectedId);
+            assert.equal(await rows.getByRole('link', {name: /Compare wording/}).count(), 0);
             await page.getByRole('link', {name: 'Edit redirect draft'}).press('Enter');
             await rules.fill('/contact -> /visit');
             const missing = await request(button('Save redirect draft'));

@@ -863,8 +863,15 @@ final class BuilderPageDesigns
                 ],
             ],
             self::contact('section-form-guesthouse-access-route-enquiry', 'Which room caught your eye?',
-                'Include your arrival and departure dates, number of guests and preferred room.',
-                'Request availability', 'We’ll send a quote and booking instructions. No reservation has been made yet.'),
+                'Send the dates you have in mind and we’ll check what’s available.',
+                'Request availability', 'We received your request. Your stay still needs to be confirmed.',
+                'Dates and guests', 'Include your arrival and departure dates, how many people are coming and any room questions.') + [
+                    'choice' => [
+                        'label' => 'Room preference',
+                        'options' => ['The garden room', 'The canopy suite', 'Either room'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 
@@ -968,9 +975,9 @@ final class BuilderPageDesigns
             self::contact('section-form-contact-letter', 'Tell us what you’re writing',
                 'Send a short summary and a few possible meeting times. Keep the manuscript for the next step.',
                 'Ask for a reading', 'Your request is in. Please wait for a confirmed time before sharing your pages.',
-                'What would you like a reader to notice?', 'A sentence or two is enough. You can leave out names and private details.') + [
+                'Project and timing', 'What would you like a reader to notice, and when would you like to meet? You can leave out names and private details.') + [
                     'choice' => [
-                        'label' => 'Where are you in the draft?',
+                        'label' => 'Where would you like feedback?',
                         'options' => ['The first page', 'The long middle', 'The final pass', 'Still deciding'],
                         'required' => false,
                     ],
@@ -1021,12 +1028,12 @@ final class BuilderPageDesigns
                 ],
             ],
             self::contact('section-form-artist-residency-studio-question-intake', 'Ask for the application',
-                'Tell us what you make and when you’d like to come. You can ask about dates, costs or access before you apply.',
+                'Tell us what you make and when you’d like to come. You can ask about dates, costs, studio equipment or access before you apply.',
                 'Request the details', 'Your request is in. You haven’t applied or reserved a place yet.',
-                'What would you like to ask?', 'Keep the work samples for your application.') + [
+                'Your idea and dates', 'A few lines about your project or questions are enough. Keep the work samples for your application.') + [
                     'choice' => [
-                        'label' => 'What would help you plan?',
-                        'options' => ['Dates and fees', 'Studio equipment', 'Access and travel', 'The application process'],
+                        'label' => 'What kind of work are you planning?',
+                        'options' => ['Drawing', 'Writing', 'Textiles', 'Something else'],
                         'required' => false,
                     ],
                 ],

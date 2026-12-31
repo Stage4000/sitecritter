@@ -156,6 +156,57 @@ export function registerSavedPageCases({browser, directory, origin, fits}) {
         });
     }
 
+    for (const script of [false, true]) {
+        test('Saved pages recover from an empty filter without losing the chosen site or layout, script=' + script, async t => {
+            const {page, fixture, cards, previews} = await directory(t, browser(), {width: 320, script, saveData: true});
+            await fixture({control: 'versions'});
+            const url = origin + library + '&layout=list&site=10';
+            await page.goto(url);
+            const query = page.getByRole('searchbox', {name: 'Find a page'});
+            assert.equal(await query.getAttribute('aria-describedby'), 'library-search-hint');
+            assert.equal(await page.locator('#library-search-hint').innerText(), 'Title, path, site or domain');
+            await query.fill('/contact');
+            await page.getByLabel('Page version').selectOption('changed');
+            await page.getByRole('button', {name: 'Search', exact: true}).press('Enter');
+            await page.getByText(/No saved pages match/).waitFor();
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            assert.match(await page.locator('#website-results').innerText(), /Unpublished edits/);
+            for (const version of ['all', 'draft', 'published', 'changed']) {
+                const native = page.getByLabel('Page version');
+                await native.selectOption(version);
+                const current = page.locator('.library-choice span:visible');
+                assert.equal(await current.count(), 1);
+                assert.equal(await current.innerText(), await native.locator('option:checked').innerText());
+                assert.equal(await current.getAttribute('aria-hidden'), 'true');
+                await native.scrollIntoViewIfNeeded();
+                assert.ok(await native.evaluate(field => {
+                    const r = field.getBoundingClientRect();
+                    return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === field;
+                }));
+                await fits(page);
+            }
+            await fits(page);
+            const retry = page.getByRole('link', {name: 'Search all versions'});
+            const scoped = page.getByRole('link', {name: 'Show all pages for website #10'});
+            const empty = page.url();
+            await retry.press('Enter');
+            await page.waitForURL(url + '&q=%2Fcontact#website-results');
+            assert.equal(await query.inputValue(), '/contact');
+            assert.equal(await page.getByLabel('Page version').inputValue(), 'all');
+            assert.equal(await cards.locator('h3').innerText(), 'Wedding enquiries');
+            await page.goto(empty);
+            await scoped.press('Enter');
+            await page.waitForURL(url + '#website-results');
+            assert.equal(await query.inputValue(), '');
+            assert.equal(await cards.getByRole('article').count(), 2);
+            assert.doesNotMatch(await cards.innerText(), /West Pier Surf|Other customer/);
+            assert.equal(await retry.count(), 0);
+            assert.equal(await scoped.count(), 0);
+            assert.deepEqual(previews, []);
+            assert.equal((await fixture({path: library})).writes, 0);
+        });
+    }
+
     test('Saved pages are searchable from the tool finder and keep filters and position when changing layout', async t => {
         const {page, fixture, cards} = await directory(t, browser());
         await fixture({control: 'page-batch'});

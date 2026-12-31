@@ -77,6 +77,9 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
             <?php if ($website['pages']): ?><a href="#builder-designs" data-show-designs>One-page designs</a><?php endif; ?>
             <?php if ($website['available_templates']): ?><a href="#builder-starters" data-open-starters>Browse page starters</a><?php endif; ?>
             <?php if ($builderListings): ?><a href="#builder-search-listings" data-open-listings>Search listings</a><?php endif; ?>
+            <?php if ($listingOwner): ?>
+                <a href="/services/<?= (int) $service['id'] ?>/builder/sections">My sections</a>
+            <?php endif; ?>
             <a href="#link-review">Review links</a>
             <?php if ($directSiteVisit): ?>
             <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>

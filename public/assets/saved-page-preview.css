@@ -263,3 +263,64 @@ dialog.directory-dialog footer { display: flex; flex-wrap: wrap; align-items: ce
     .directory-lens [aria-pressed=true] { border-color: Highlight; }
     .directory-lens [data-section-edit] { border: 1px solid LinkText; }
 }
+
+/* Reading mode reuses the same revision, scale and section editing link. */
+.directory-review-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.directory-dialog [data-room] {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--dash-ink);
+    background: var(--dash-subtle);
+    border: 1px solid var(--dash-edge);
+    border-radius: .65rem;
+}
+.directory-dialog [data-room]:is(:hover, [aria-expanded=false]) {
+    color: var(--dash-action);
+    border-color: currentColor;
+}
+.directory-dialog [data-room][aria-expanded=true] path:last-child,
+.directory-dialog [data-room][aria-expanded=false] path:first-child,
+.directory-dialog[data-reading] :is(#directory-preview-note, .directory-device, #section-find, footer),
+.directory-dialog[data-reading] .directory-lens > :not([data-section-edit]),
+.directory-dialog[data-reading] .directory-lens:has([data-section-edit][hidden]) {
+    display: none;
+}
+.directory-dialog[data-reading] .directory-preview-bar {
+    flex-wrap: nowrap;
+    gap: .5rem;
+}
+.directory-dialog[data-reading] .directory-review-actions { flex: none; }
+.directory-dialog[data-reading] .directory-preview-bar h2 {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.directory-dialog[data-reading] .directory-stage { flex-basis: 8rem; }
+.directory-dialog[data-reading] .directory-lens { justify-content: end; }
+@media (max-width: 38rem) {
+    .directory-dialog .directory-review-actions [data-close] {
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        padding: 0;
+    }
+    .directory-review-actions [data-close] span { display: none; }
+    .directory-review-actions [data-close] svg { display: block; }
+}
+@media (max-height: 30rem) {
+    dialog.directory-dialog[data-reading] {
+        width: 100vw;
+        height: 100dvh;
+        border-radius: 0;
+        padding: .5rem;
+    }
+    .directory-dialog[data-reading] .directory-preview-bar { margin-bottom: .35rem; }
+    .directory-dialog[data-reading] .directory-lens { padding-block: .25rem; }
+}
