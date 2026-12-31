@@ -243,6 +243,10 @@ jobs:
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
+      - name: Verify isolated webmail submission receipts
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        run: python3 -B tests/Integration/WebmailSubmissionReceiptTest.py
+
       - name: Verify website connection DNS and HTTPS in an isolated namespace
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: |
