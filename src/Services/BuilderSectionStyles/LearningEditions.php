@@ -108,6 +108,20 @@ final class LearningEditions
  [data-builder-block][data-layout="section-content-study-notes-lenticular-reader"] .builder-block-copy>.content-copy{column-count:2;column-gap:clamp(1.2rem,3.2cqi,2.5rem);column-rule:1px solid var(--le-line)}
  [data-builder-block][data-layout="section-content-study-notes-lenticular-reader"] .builder-block-copy>.content-copy p{break-inside:avoid}
 }
+/* The introduction remains visible beside the first fields. */
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"][data-tone="light"]{--le-bg:#f4f0f7;--le-pane:#fff;--le-ink:#2e2335;--le-line:#8c7894;--le-tint:#f4f0f7}
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"]>.shell{background:none;border:0;padding-block:0}
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"] .contact-shell.row{align-items:start;gap:clamp(1.45rem,4cqi,3.8rem)}
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"] .contact-shell.row>div:first-child{padding:0}
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"] h2{font-size:var(--sc-text-heading-size,clamp(2rem,5cqi,3.95rem));line-height:1.08;letter-spacing:-.04em;text-wrap:balance}
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"] h2::before{content:"";display:block;width:5.5rem;max-width:100%;height:.65rem;margin-bottom:.45em;background:linear-gradient(90deg,var(--accent) 40%,transparent 40% 43%,#bd7443 43% 70%,transparent 70% 73%,#21635b 73%)}
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"] .contact-shell.row .contact-form{border:0;border-radius:1rem;line-height:1.55;padding:clamp(.75rem,3.1cqi,2.25rem)}
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"] .contact-form label>:is(input:not([type="radio"]),textarea){border-radius:.45rem;font:inherit;background:var(--le-pane)}
+[data-builder-block][data-layout="section-form-workshop-access-request-mat"] .contact-form>button{padding:.85rem 1.35rem;background:var(--accent);color:var(--accent-text);border:1px solid transparent;border-radius:.45rem;font:inherit;font-weight:700;width:fit-content;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@container learning (min-width:56em){
+ [data-builder-block][data-layout="section-form-workshop-access-request-mat"] .contact-shell.row:has(.contact-choice){grid-template-columns:minmax(0,4fr) minmax(0,7fr)}
+ [data-builder-block][data-layout="section-form-workshop-access-request-mat"] .contact-shell.row:has(.contact-choice)>div:first-child{padding-block-start:2rem}
+}
 CSS;
     }
 }

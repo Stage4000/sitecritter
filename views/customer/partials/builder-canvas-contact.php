@@ -41,9 +41,15 @@
             <div class="contact-delivery">
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 13 7 4h10l4 9v7H3z"/><path d="M3 13h5l1.5 3h5l1.5-3h5"/></svg>
                 <div><strong>Website messages</strong>
+                    <p>New inquiries go to this inbox. Email alerts are optional.</p>
                     <a href="/services/<?= (int) $service['id'] ?>/forms" target="_blank" rel="noopener noreferrer">
                         Open inbox in a new tab <span aria-hidden="true">↗</span>
                     </a>
+                    <?php if (\App\View\SiteNavigationView::isDirectVisit($authUser ?? null)): ?>
+                        <a href="/services/<?= (int) $service['id'] ?>/forms/email-settings" target="_blank" rel="noopener noreferrer">
+                            Review email alerts in a new tab <span aria-hidden="true">↗</span>
+                        </a>
+                    <?php endif; ?>
                 </div>
             </div>
         <?php endif; ?>
@@ -115,6 +121,14 @@
                     <div data-message-copy dir="auto"></div>
                 </article>
             </div>
+        </div>
+        <div class="contact-test-action" data-test-outside hidden>
+            <button type="button" class="studio-button studio-primary">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
+                </svg>
+                Preview result
+            </button>
         </div>
     </dialog>
     <dialog class="contact-receipt" aria-labelledby="contact-receipt-title" aria-describedby="contact-receipt-notice">

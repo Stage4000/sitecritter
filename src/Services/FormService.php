@@ -13,6 +13,8 @@ use RuntimeException;
 class FormService
 {
     public const FIELD_LIMITS = ['name' => 255, 'email' => 255, 'phone' => 100, 'message' => 5000];
+    /** @var string */
+    public const REQUIRED_ERROR = 'Name, email, and message are required.';
     public const INPUT_FORMAT_ERROR = 'Enter text in the form fields.';
     public const INPUT_LENGTH_ERROR = 'One or more fields are too long. Check the character limits in the form.';
     public const UNEXPECTED_FIELD_ERROR = 'This form could not be submitted.';
@@ -152,7 +154,7 @@ class FormService
 
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
-     * @psalm-return array{website:array{id:int,name:string},canEdit:bool,archiveView:bool,alertAttention:bool,folderCounts:array<string,int>,messageSourcePage:?int,message:array<string,mixed>|null,messages:list<array<string,mixed>>,...<string,mixed>}
+     * @psalm-return array{website:array{id:int,name:string},delivery_settings:array<mixed>,canEdit:bool,archiveView:bool,alertAttention:bool,folderCounts:array<string,int>,messageSourcePage:?int,message:array<string,mixed>|null,messages:list<array<string,mixed>>,...<string,mixed>}
      */
     public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null, ?FormInboxDateRange $dates = null, string $review = '', bool $includeOlder = false, bool $includeSavedAlertRecipient = false): array
     {
@@ -180,7 +182,7 @@ class FormService
     }
 
     /** @return ($export is true ? array{export:list<array<string,mixed>>} : array<mixed>)
-     * @psalm-return ($export is true ? array{export:list<array<string,mixed>>} : array{website:array{id:int,name:string},canEdit:bool,archiveView:bool,alertAttention:bool,folderCounts:array<string,int>,messageSourcePage:?int,message:array<string,mixed>|null,messages:list<array<string,mixed>>,...<string,mixed>})
+     * @psalm-return ($export is true ? array{export:list<array<string,mixed>>} : array{website:array{id:int,name:string},delivery_settings:array<mixed>,canEdit:bool,archiveView:bool,alertAttention:bool,folderCounts:array<string,int>,messageSourcePage:?int,message:array<string,mixed>|null,messages:list<array<string,mixed>>,...<string,mixed>})
      */
     private function readWorkspace(int $customerId, int $serviceId, ?int $before, ?int $submissionId, bool $archiveView, bool $alertAttention, string $messageSearch, ?int $sourcePage, ?FormInboxDateRange $dates, string $review, bool $export, bool $includeOlder = false, bool $includeSavedAlertRecipient = false): array
     {
@@ -561,7 +563,7 @@ class FormService
         $message = $fields['message'];
 
         if ($name === '' || $email === '' || $message === '') {
-            throw new RuntimeException('Name, email, and message are required.');
+            throw new RuntimeException(self::REQUIRED_ERROR);
         }
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
