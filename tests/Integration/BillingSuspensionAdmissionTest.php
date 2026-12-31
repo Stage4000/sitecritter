@@ -118,6 +118,12 @@ try {
     test_assert_same(['service_id'=>9,'expected_customer_id'=>1,
         'reason'=>'Automatic billing suspension for overdue invoice #9.','overdue_invoice_id'=>9],$heldJob);
     echo "[PASS] A runtime-ready website queues one exact overdue suspension without invoking a runtime worker\n";
+
+    $seed(11);
+    $seed(12, 2);
+    $pdo->exec("UPDATE invoices SET status='paid' WHERE id=12");
+    require __DIR__ . '/renewal-access-cases.php';
+    test_customer_renewal_access($config, $jobs());
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     if (isset($second) && $second->inTransaction()) { $second->rollBack(); }
