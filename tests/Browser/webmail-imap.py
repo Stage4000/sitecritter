@@ -2,6 +2,7 @@
 from email.message import EmailMessage
 from email.policy import SMTP
 from pathlib import Path
+import base64
 import hashlib
 import json
 import runpy
@@ -166,6 +167,31 @@ class SyntheticInbox:
                 mail.set_content("Here are the new photographs.\n\nLet’s use the courtyard at sunset.\n\nThanks,\nNora")
                 mail.add_attachment(b"NEVER-RETURN-ATTACHMENT", maintype="image", subtype="png",
                                     filename='photo <img src="outside">.png')
+            if number in (28, 24) and request.get("fileContext") and not entry["archive"]:
+                # A sender can repeat a name, add markup or lie about a type.
+                for data in ("First invitation · Zoë\r\n", "Second invitation\r\n"):
+                    mail.add_attachment(data.encode(), maintype="text", subtype="plain",
+                                        filename="../☁ <img>.txt")
+                mail.add_attachment(b"<script>untrusted</script>", maintype="text", subtype="html", filename="read.txt")
+                mail.add_attachment(b"x" * 262145, maintype="text", subtype="plain", filename="large.txt")
+                mail.add_attachment(base64.b64decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="),
+                    maintype="image", subtype="png", filename="photo.png")
+                mail.add_attachment(b"\xff\xd8\xffbad\xff\xd9", maintype="image", subtype="jpeg", filename="bad.jpg")
+                mail.add_attachment(base64.b64decode(
+                    "/9j/4AAQSkZJRgABAQEAYABgAAD//gA+Q1JFQVRPUjogZ2QtanBlZyB2MS4wICh1c2luZyBJSkcgSlBFRyB2ODApLCBkZWZh"
+                    "dWx0IHF1YWxpdHkK/9sAQwAIBgYHBgUIBwcHCQkICgwUDQwLCwwZEhMPFB0aHx4dGhwcICQuJyAiLCMcHCg3KSwwMTQ0NB8n"
+                    "OT04MjwuMzQy/9sAQwEJCQkMCwwYDQ0YMiEcITIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy"
+                    "MjIyMjIy/8AAEQgAAQABAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMF"
+                    "BQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElK"
+                    "U1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV"
+                    "1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQH"
+                    "BQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJ"
+                    "SlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT"
+                    "1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/aAAwDAQACEQMRAD8A87ooorvPLP/Z"),
+                    maintype="image", subtype="jpeg", filename="studio.jpg")
+                mail.add_attachment(b"not a document", maintype="text", subtype="plain", filename="report.exe")
+                mail.set_boundary("fixture-deterministic")
             raw = mail.as_bytes()
             size = 4200000 if number == 25 else len(raw)
             flags = " ".join(entry["flags"]).encode()

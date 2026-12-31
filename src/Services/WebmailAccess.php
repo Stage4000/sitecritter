@@ -20,6 +20,7 @@ final readonly class WebmailAccess
         public string $host,
         public bool $canOrganize,
         public bool $canSaveDraft,
+        public bool $canDownload,
     ) {}
 
     /**
@@ -61,6 +62,14 @@ final readonly class WebmailAccess
             $bindings[$id] = $host;
         }
         return $bindings;
+    }
+
+    /** Read-only approval is separate from the IMAP write permissions. */
+    public function downloadContext(): string
+    {
+        if (!$this->canDownload) return '';
+        return hash('sha256', json_encode([$this->actor, $this->customer, $this->service,
+            $this->mailbox, $this->generation, $this->address, $this->host], JSON_THROW_ON_ERROR));
     }
 
     /** Invalidate an open tab if the mailbox, session generation or operator binding changes. */
@@ -209,8 +218,10 @@ final readonly class WebmailAccess
         $canOrganize = isset($actions[$service]) && !array_diff_key($actions, $bindings);
         $drafts = self::parseBindings($app->config('mail.webmail_draft_service_ids', ''), $host);
         $canSaveDraft = $canOrganize && isset($drafts[$service]) && !array_diff_key($drafts, $actions);
+        $downloads = self::parseBindings($app->config('mail.webmail_download_service_ids', ''), $host);
+        $canDownload = isset($downloads[$service]) && !array_diff_key($downloads, $bindings);
         return new self($actor, $customer, $service, $mailbox, $generation, $target['recipient'], $host,
-            $canOrganize, $canSaveDraft);
+            $canOrganize, $canSaveDraft, $canDownload);
     }
 
     public function authenticates(Application $app, #[\SensitiveParameter] string $password): bool

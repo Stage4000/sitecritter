@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\CustomerSupportGrants;
 use App\Services\WebmailAccess;
 use App\Services\WebmailReader;
+use App\Services\WebsiteMedia;
 use App\Support\CsrfToken;
 use Throwable;
 
@@ -46,6 +47,7 @@ final readonly class WebmailController
                 $html = $this->app->view()->renderStandalone('customer/webmail', [
                     'address' => $access->address, 'service' => $access->service, 'mailbox' => $access->mailbox,
                     'actionContext' => $access->actionContext(), 'canSaveDraft' => $access->canSaveDraft,
+                    'canDownload' => $access->canDownload,
                 ]);
                 return new Response($html, 200, $headers);
             }
@@ -238,7 +240,13 @@ final readonly class WebmailController
         $search = self::text($request->bodyInput('search') ?? '');
         $field = self::text($request->bodyInput('field') ?? 'both');
         $before = self::number($request->bodyInput('before'));
-        if (!in_array($view, ['inbox', 'unread', 'starred', 'folders'], true)
+        $attachment = self::text($request->bodyInput('attachment') ?? '');
+        if ($view === 'attachment' && !$access->canDownload) return self::result('unavailable', 404);
+        if ($attachment === null) return self::result('invalid', 400);
+        if (!in_array($view, ['inbox', 'unread', 'starred', 'folders', 'attachment'], true)
+            || ($view === 'attachment'
+                ? ($uid === 0 || preg_match('/\A[a-f0-9]{64}\z/', $attachment) !== 1)
+                : $attachment !== '')
             || $request->bodyInput('action') !== null
             || ($view === 'folders' && ($folder !== '' || $uid !== 0 || $before !== 0 || $validity !== 0 || $search !== ''))
             || !in_array($field, ['both', 'sender', 'subject'], true)) {
@@ -258,10 +266,14 @@ final readonly class WebmailController
         if ($denied !== null) return $denied;
         $reply = $this->reader->read($access, $password, $view, $before, $uid, $validity, [
             'term' => trim($search), 'field' => $field,
-        ], $folder);
+        ], $folder, $attachment);
         // Account removal, hold, password rotation or reassignment can race a slow read.
         if ($access != $this->access($request)) return self::result('expired', 403);
+        if ($view === 'attachment' && $reply['state'] === 'ok') {
+            return self::download($reply, $attachment, $validity);
+        }
         return match ($reply['state']) {
+            'file_unavailable' => self::result('file_unavailable', 422),
             'ok' => self::result('ok', 200, array_intersect_key($reply, array_flip(['items', 'message', 'older', 'validity', 'folders', 'partial']))),
             'folder_changed' => self::result('folder_changed', 409),
             'search_unavailable' => self::result('search_unavailable', 422),
@@ -269,6 +281,38 @@ final readonly class WebmailController
             'large' => self::result('large', 413),
             default => self::result('offline', 503),
         };
+    }
+
+    /** @param array<string,mixed> $reply */
+    private static function download(#[\SensitiveParameter] array $reply, string $attachment, int $validity): Response
+    {
+        $blocked = self::result('file_unavailable', 422);
+        $encoded = $reply['content'] ?? null;
+        $type = $reply['type'] ?? null;
+        if (($reply['attachment'] ?? null) !== $attachment || ($reply['validity'] ?? null) !== $validity
+            || !is_string($encoded) || !in_array($type, ['txt', 'jpg', 'png'], true)) {
+            return $blocked;
+        }
+        $bytes = base64_decode($encoded, true);
+        if (!is_string($bytes) || $bytes === '' || strlen($bytes) > 262144 || base64_encode($bytes) !== $encoded) {
+            return $blocked;
+        }
+        if ($type === 'txt') {
+            if (preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\x{202a}-\x{202e}\x{2066}-\x{2069}]/u', $bytes) !== 0) {
+                return $blocked;
+            }
+        } else {
+            try {
+                if (WebsiteMedia::imageMime($bytes) !== ($type === 'jpg' ? 'image/jpeg' : 'image/png')) return $blocked;
+            } catch (\DomainException) {
+                return $blocked;
+            }
+            $size = @getimagesizefromstring($bytes);
+            if (!$size || $size[0] > 8192 || $size[1] > 8192 || $size[0] * $size[1] > 16777216) return $blocked;
+        }
+        return self::result('ok', 200, [
+            'attachment' => $attachment, 'type' => $type, 'content' => $encoded, 'validity' => $validity,
+        ]);
     }
 
     private static function text(#[\SensitiveParameter] mixed $value): ?string
