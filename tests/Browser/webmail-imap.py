@@ -10,6 +10,11 @@ reader = runpy.run_path(str(Path(__file__).resolve().parents[2] / "bin/webmail-r
 
 
 def headers(number):
+    if request.get("folder"):
+        return {"FROM": "Nora Álvarez <nora@example.invalid>", "SUBJECT": f"Archive proof {number}"}
+    if request["address"] != "office@custom.example.invalid":
+        subject = "Reservation details" if request["address"].startswith("booking@") else "Shipping labels"
+        return {"FROM": "Desk <desk@example.invalid>", "SUBJECT": f"{subject} {number}"}
     return {
         "FROM": "Nora Álvarez <nora@example.invalid>" if number == 28 else "Studio <studio@example.invalid>",
         "SUBJECT": {
@@ -20,8 +25,15 @@ def headers(number):
 
 
 class SyntheticInbox:
+    def list(self, root, scope):
+        assert root == '""' and scope == '"%"'
+        return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\Archive) "/" "Studio Archive"',
+                      b'(\\Noselect) "/" "Private container"', b'() "/" "Parent/Hidden child"',
+                      b'(\\NonExistent) "/" Gone', b'() "/" "&ZeVnLIqe-"', b'() "/" "Wood &- Stone"',
+                      b'() "/" "x <img>"', b'() "/" "Bad\\name"', b'() "/" "Bad\r\nname"']
+
     def select(self, folder, readonly):
-        assert folder == "INBOX" and readonly
+        assert folder == ('"Studio Archive"' if request.get("folder") else "INBOX") and readonly
         return "OK", [b"28"]
 
     def response(self, key):
@@ -79,7 +91,9 @@ class SyntheticInbox:
             if number == 26:
                 mail["Reply-To"] = "one@example.invalid, two@example.invalid"
             mail["Subject"] = headers(number)["SUBJECT"]
-            if number == 27:
+            if request.get("folder"):
+                mail.set_content("Filed at the studio.")
+            elif number == 27:
                 mail.set_content('<html><head><style>PRIVATE STYLE</style></head><body><h2>A new collection</h2>'
                                  '<img src="https://outside.invalid/beacon"><script>PRIVATE SCRIPT</script>'
                                  '<p>Visit the new studio.</p></body></html>', subtype="html")
@@ -101,8 +115,12 @@ class SyntheticInbox:
 
 
 request = json.load(sys.stdin)
-assert request["host"] == "mail.example.invalid" and request["address"] == "office@custom.example.invalid"
-assert request["password"] == "fictional-inbox"
+assert request["host"] == "mail.example.invalid"
+assert request["password"] == {
+    "office@custom.example.invalid": "fictional-inbox",
+    "booking@custom.example.invalid": "fictional-reservations",
+    "desk@foreign.example.invalid": "fictional-shipping",
+}[request["address"]]
 if request["uid"] == 23:
     raise SystemExit(2)
 print(json.dumps(reader["read_inbox"](SyntheticInbox(), request)))

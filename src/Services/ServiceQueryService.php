@@ -488,12 +488,16 @@ class ServiceQueryService
             if (($service['service_type'] ?? null) === 'website_hosting') {
                 // No activity-table lookup is attempted until the owned service is found.
                 $marker = $this->app->db()->pdo()->prepare(
-                    "SELECT COUNT(*) FROM service_events e INNER JOIN services s ON s.id = e.service_id
+                    "SELECT COUNT(CASE WHEN HEX(e.event_type)=HEX('raw_hosting_prepaid') THEN 1 END) AS pilot,
+                            COUNT(CASE WHEN HEX(e.event_type)=HEX('builder_hosting_prepaid') THEN 1 END) AS builder
+                     FROM service_events e INNER JOIN services s ON s.id = e.service_id
                      WHERE s.id = :service AND s.customer_id = :customer
-                       AND HEX(e.event_type) = HEX('raw_hosting_prepaid')"
+                       AND e.event_type IN ('raw_hosting_prepaid','builder_hosting_prepaid')"
                 );
                 $marker->execute(['service' => (int) $service['id'], 'customer' => (int) $service['customer_id']]);
-                $service['raw_prepaid_marker_count'] = (int) $marker->fetchColumn();
+                $counts = $marker->fetch(PDO::FETCH_ASSOC);
+                $service['raw_prepaid_marker_count'] = (int) ($counts['pilot'] ?? 0);
+                $service['builder_prepaid_marker_count'] = (int) ($counts['builder'] ?? 0);
             }
 
         }

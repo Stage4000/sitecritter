@@ -23,10 +23,11 @@ final readonly class WebmailReader
         int $uid,
         int $validity,
         #[\SensitiveParameter] array $search,
+        string $folder = '',
     ): array {
         $input = json_encode([
             'host' => $access->host, 'address' => $access->address, 'password' => $password,
-            'view' => $view, 'before' => $before, 'uid' => $uid, 'validity' => $validity,
+            'folder' => $folder, 'view' => $view, 'before' => $before, 'uid' => $uid, 'validity' => $validity,
             'search' => $search['term'], 'field' => $search['field'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (strlen($input) > 4096 || !function_exists('proc_open')) {
