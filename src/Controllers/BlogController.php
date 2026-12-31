@@ -30,6 +30,12 @@ final class BlogController
         $headers = ['Cache-Control'=>'private, no-store', 'X-Content-Type-Options'=>'nosniff'];
         try {
             $user = $this->app->auth()->refreshUser();
+            // A browser honoring the download attribute could otherwise save
+            // a redirected sign-in or admin page in place of the article.
+            if ($request->input('format') === 'json'
+                && ($user === null || in_array('admin', (array) ($user['roles'] ?? []), true))) {
+                return new Response('Article source unavailable.', $user === null ? 401 : 404, $headers);
+            }
             if ($user === null) return $this->app->redirect('/login')->withHeaders($headers);
             $roles = (array) ($user['roles'] ?? []);
             if (in_array('admin', $roles, true)) return $this->app->redirect('/admin')->withHeaders($headers);

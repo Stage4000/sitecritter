@@ -65,7 +65,7 @@ export function registerPlanChoiceCases({ environment, origin }) {
                 assert.equal(await picker.evaluate(el => el === document.activeElement), true);
                 const terms = await page.locator('[data-current-plan]').innerText();
                 assert.match(terms, id === '22' ? /Starter.*\$12\.00 USD \/ month.*10 GB storage · Builder included/s
-                                              : /Your own site.*\$20\.00 USD \/ month.*25 GB storage · No Builder/s);
+                                              : /Your own site.*\$20\.00 USD \/ month.*25 GB storage · Builder included/s);
                 assert.equal(await page.locator('.site-auth-plan-name').innerText(), id === '22' ? 'Starter' : 'Your own site');
                 assert.equal(page.url(), origin + entry + '?plan=' + id);
                 assert.equal(await page.locator('form [name=plan]').inputValue(), id);
@@ -126,7 +126,8 @@ export function registerPlanChoiceCases({ environment, origin }) {
             assert.deepEqual(await panel.locator('[data-price]').allTextContents(), ['$20.00', '$12.00']);
             assert.deepEqual(await panel.locator('[data-capacity]').allTextContents(), ['25 GB storage', '10 GB storage']);
             assert.equal(await panel.locator('.signup-meter i').last().evaluate(el => el.style.width), '40%');
-            assert.match(await panel.getByRole('status').innerText(), /\$8.00 less per month · 15 GB less storage · adds Page Builder/);
+            assert.match(await panel.getByRole('status').innerText(), /\$8.00 less per month · 15 GB less storage$/);
+            assert.doesNotMatch(await panel.getByRole('status').innerText(), /adds Page Builder|doesn’t include Page Builder/);
             assert.ok(await panel.getByRole('button', {name: 'Selected plan Your own site'}).isDisabled());
             assert.equal(await panel.locator('form, input, a').count(), 0);
             await page.keyboard.press('Escape');
@@ -140,7 +141,8 @@ export function registerPlanChoiceCases({ environment, origin }) {
             assert.equal(await page.getByLabel('Email', {exact:true}).inputValue(), email);
             assert.ok(await page.locator('.site-auth-plan summary').evaluate(el => el === document.activeElement));
             await open.press('Enter');
-            assert.match(await panel.getByRole('status').innerText(), /\$8.00 more per month · 15 GB more storage · doesn’t include Page Builder/);
+            assert.match(await panel.getByRole('status').innerText(), /\$8.00 more per month · 15 GB more storage$/);
+            assert.doesNotMatch(await panel.getByRole('status').innerText(), /adds Page Builder|doesn’t include Page Builder/);
             await panel.getByRole('button', {name: 'Go back'}).press('Enter');
             assert.equal(requests.length, count, 'no account data or price requests while comparing');
             await fixture({control: 'price'});

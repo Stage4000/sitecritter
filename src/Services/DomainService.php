@@ -204,6 +204,10 @@ class DomainService
 
         $registrar = $this->registrar();
         $provider = $registrar->provider();
+        if ($provider === 'namesilo') {
+            (new RegistrarOperationLedger($this->app->db()->pdo()))
+                ->requireNoOpenRequest($customerId, $serviceId, $domainName);
+        }
         $availability = $registrar->search($domainName);
         if (empty($availability['available'])) {
             throw new RuntimeException('That domain is not available for registration.');
@@ -251,6 +255,8 @@ class DomainService
         $payload = ['service_id' => (int) $service['id'], 'domain_id' => $domainId, 'years' => $years,
             'expected_provider' => $provider];
         if ($provider === 'namesilo') {
+            (new RegistrarOperationLedger($this->app->db()->pdo()))
+                ->requireNoOpenRequest($customerId, $serviceId, (string) $domain['domain_name']);
             $payload += ['expected_customer_id' => (int) $service['customer_id'],
                 'expected_domain_name' => (string) $domain['domain_name'], 'expected_expires_at' => (string) ($domain['expires_at'] ?? '')];
         }

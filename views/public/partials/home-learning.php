@@ -89,6 +89,11 @@
         </details>
         <?php if ($hasBuilder): ?>
             <details>
+                <summary>Do I need to manage a server?</summary>
+                <p>No. On a new Builder plan, SiteCritter manages the website files and database. You work with pages, images and links in Builder.</p>
+                <p>Already have a custom site? Ask support before choosing a plan. A custom site needs separate approval and is managed by the platform owner. Signing up does not move your existing site.</p>
+            </details>
+            <details>
                 <summary>Can I change a starting design?</summary>
                 <p>Yes. With Builder on an eligible website, you can change text and photos, add sections and reorder them. Replace example details before you publish. Saving a draft and publishing it are separate steps.</p>
                 <a href="#page-designs">See starting designs</a>

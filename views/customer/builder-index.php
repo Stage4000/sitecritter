@@ -705,7 +705,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
     <p class="text-body-secondary">These tools update saved drafts or site settings. Review publication separately.</p>
     <div class="row g-4">
         <div class="col-lg-5" style="flex:1 1 20rem">
-            <div class="card table-card mb-4">
+            <div class="card table-card mb-4 builder-site-options">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site settings</h2>
                     <?php $settingsInput = (array) ($settings_input ?? []); $settingsErrors = (array) ($settings_errors ?? []); ?>
@@ -721,9 +721,16 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                         $settingsScope = ($authUser['id'] ?? 0) . ':' . ($service['customer_id'] ?? $authUser['customer_id'] ?? 0) . ':' . $settingsSnapshot['identity'];
                     ?>
                     <div id="builder-settings-feedback" class="alert site-notice" hidden></div>
-                    <details id="builder-settings-comparison"<?= isset($settings_comparison) ? ' open' : ' hidden' ?>>
-                        <summary>Currently saved settings</summary>
-                        <dl><?php foreach (($settings_comparison['values'] ?? []) as $field => $value): ?><dt><?= e(ucfirst(str_replace('_', ' ', $field))) ?></dt><dd class="text-break" style="white-space:pre-wrap"><?= e($value) ?></dd><?php endforeach; ?></dl>
+                    <details id="builder-settings-comparison" class="border rounded-3 my-3"<?= isset($settings_comparison) ? ' open' : ' hidden' ?>>
+                        <summary class="fw-semibold py-2" style="min-height:44px">Currently saved settings</summary>
+                        <p class="small text-body-secondary mt-2">Another tab saved changes. Review before saving again.</p>
+                        <dl class="mb-0">
+                            <?php foreach (($settings_comparison['values'] ?? []) as $field => $value): ?>
+                                <?php if (($settingsInput[$field] ?? null) === $value) continue; ?>
+                                <dt class="pt-3 border-top"><?= e(ucfirst(str_replace('_', ' ', $field))) ?></dt>
+                                <dd class="text-break" style="white-space:pre-wrap"><?= $value === '' ? 'Empty' : e($value) ?></dd>
+                            <?php endforeach; ?>
+                        </dl>
                     </details>
                     <form id="builder-site-settings" data-unsaved="<?= !empty($settings_unsaved) ? 'true' : 'false' ?>" data-settings-snapshot="<?= e(json_encode($settingsSnapshot, JSON_THROW_ON_ERROR)) ?>" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/settings">
                         <?= csrf_input() ?>
@@ -805,7 +812,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                             <?php if (isset($settingsErrors['social_links'])): ?><div class="invalid-feedback d-block" id="settings-social-links-error"><?= e((string) $settingsErrors['social_links']) ?></div><?php endif; ?>
                         </div>
                         <p id="builder-settings-status" class="small text-muted" role="status"><?= !empty($settings_unsaved) ? 'Unsaved settings changes. Save before leaving this page.' : 'No unsaved settings changes.' ?></p>
-                        <div class="d-grid d-sm-flex gap-2">
+                        <div class="d-grid d-sm-flex flex-wrap gap-2">
                             <button class="btn btn-primary" type="submit" style="min-height:44px">Save settings</button>
                             <a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder" target="_blank" rel="noopener noreferrer">Review saved settings</a>
                         </div>
@@ -1087,5 +1094,5 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=7" defer></script>
+<script src="/assets/settings-save.js?v=8" defer></script>
 <script src="/assets/builder-font-catalog.js?v=2" defer></script>

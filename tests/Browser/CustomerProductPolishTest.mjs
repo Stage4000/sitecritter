@@ -285,7 +285,7 @@ for (const [width, theme, javascript] of [[320, 'dark', false], [390, 'light', t
         const starter = hosting.getByRole('article', { name: 'Starter' });
         const own = hosting.getByRole('article', { name: 'Your own site' });
         assert.match(await starter.innerText(), /\$12\.00\s*\/ month\s*Storage\s*10 GB\s*Visual Builder\s*Included/);
-        assert.match(await own.innerText(), /\$20\.00\s*\/ month\s*Storage\s*25 GB\s*Visual Builder\s*Not included/);
+        assert.match(await own.innerText(), /\$20\.00\s*\/ month\s*Storage\s*25 GB\s*Visual Builder\s*Included/);
         assert.equal(await hosting.getByRole('button', { name: 'Create order' }).count(), 0);
         const prices = await hosting.locator('.site-catalog-price').evaluateAll(items => items.map(item => {
             const { left, bottom } = item.getBoundingClientRect();

@@ -56,6 +56,7 @@ try {
         ALTER TABLE website_form_submissions ADD COLUMN created_at TEXT;');
     $router->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);
     $router->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
+    $router->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
     $router->get('/services/{id}/forms/{submissionId}', [App\Controllers\SiteWorkspaceController::class, 'message']);
     $router->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
     $router->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);

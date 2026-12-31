@@ -86,10 +86,19 @@ async function environment(t, { width, javascript, colorScheme, unbound }) {
             return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }
-        if (url.origin === platformOrigin && request.method() === 'GET' && url.pathname === '/assets/builder-inside-pages.css') {
+        // Firefox loads these editor styles and thumbnail candidates even
+        // when scripting is disabled. Serve the real local files.
+        if (url.origin === platformOrigin && request.method() === 'GET' && [
+            '/assets/builder-inside-pages.css', '/assets/builder-layout-comparison.css', '/assets/media-photo-queue.css',
+            '/assets/builder-canvas-store.css', '/assets/builder-canvas-inspect.css', '/assets/builder-canvas-footer.css',
+            '/assets/builder-canvas-history-text.css', '/assets/builder-canvas-framing.css', '/assets/builder-canvas-web-photo.css',
+            '/assets/builder-writing-rescue.css',
+        ].includes(url.pathname)) {
             return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }
         if (url.origin === platformOrigin && request.method() === 'GET' && [
+            '/assets/builder-demos/stay-hero-thumb.webp', '/assets/builder-demos/studio-hero-thumb.webp',
+            '/assets/builder-demos/table-detail-thumb.webp', '/assets/scenes/sitecritter-guide-red-v2-512.webp',
             '/assets/builder-demos/cover-gardens-detail.webp', '/assets/builder-demos/cover-gardens-hero.webp',
             '/assets/builder-demos/cover-courtyard-hero.webp', '/assets/builder-demos/cover-courtyard-detail.webp',
             '/assets/builder-demos/cover-flowers-detail.webp',
@@ -174,6 +183,64 @@ async function environment(t, { width, javascript, colorScheme, unbound }) {
     return { page, context, fixture, submissions, redirects, unexpected, controls };
 }
 
+
+for (const [width, javascript] of [[320,false], [390,true], [768,false], [1440,true]]) {
+    test('Owner alert handoff shows saved settings separately from delivery at ' + width, async t => {
+        const {page, context, fixture, controls, submissions, unexpected} = await environment(t, {
+            width, javascript, colorScheme: width === 320 || width === 1440 ? 'dark' : 'light',
+        });
+        controls.enlargeText = width === 320;
+        if (!javascript) {
+            await page.goto(contact);
+            const id = new URL(await page.locator('#contact form').getAttribute('action')).pathname.split('/').at(-1);
+            const editor = await context.newPage();
+            await editor.goto(platformOrigin + '/services/10/builder/pages/' + id + '#section-form');
+            const note = editor.locator('#form_success_message');
+            await note.fill('Your inquiry is in our inbox');
+            const link = editor.getByRole('link', {name:'Review email alerts in a new tab', exact:true});
+            const [tab] = await Promise.all([context.waitForEvent('page'), link.press('Enter')]);
+            await tab.waitForURL(inbox + '/email-settings');
+            await tab.getByRole('heading', {name:'Email alerts', exact:true}).waitFor();
+            assert.ok(await tab.evaluate(() => !window.opener && !document.referrer));
+            await tab.close();
+            assert.equal(await note.inputValue(), 'Your inquiry is in our inbox');
+            await editor.close();
+        }
+        await page.goto(inbox);
+        const preference = page.getByRole('link', {name:'Email alerts off · Review settings', exact:true});
+        await preference.press('Enter');
+        await page.waitForURL(inbox + '/email-settings');
+        await page.locator('#alert-recipient').fill('sample-recipient@example.test');
+        await page.locator('#alert-enabled').check();
+        await page.getByRole('button', {name:'Save email settings', exact:true}).press('Enter');
+        await page.getByRole('status').filter({hasText:'Email alert settings saved.'}).waitFor();
+        assert.ok(await page.locator('[data-sending-inactive]').isVisible());
+        await page.getByRole('link', {name:'Back to messages', exact:true}).press('Enter');
+        await page.waitForURL(inbox);
+        const paused = page.getByRole('link', {name:'Email alerts paused · Review settings', exact:true});
+        await paused.focus();
+        assert.ok(await paused.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
+        assert.doesNotMatch(await page.content(), /sample-recipient@example\.test/);
+        await checkWidth(page);
+        const dir = process.env.FORMS_RECEIPT_SCREENSHOTS;
+        if (dir) {
+            mkdirSync(dir, {recursive:true});
+            await page.screenshot({path:resolve(dir, 'inbox-alerts-' + width + '.png')});
+        }
+        const request = {method:'GET', path:'/services/10/forms', customer:1};
+        const support = await fixture({...request, supportSession:true});
+        assert.equal(support.status, 200);
+        assert.doesNotMatch(support.body, /Email alerts paused|sample-recipient@example\.test/);
+        const foreign = await fixture({...request, customer:2});
+        assert.equal(foreign.status, 404);
+        assert.doesNotMatch(foreign.body, /Email alerts paused|sample-recipient@example\.test/);
+        const denied = await fixture({...request, customer:2, path:request.path + '/email-settings'});
+        assert.equal(denied.status, 404);
+        assert.doesNotMatch(denied.body, /sample-recipient@example\.test/);
+        assert.deepEqual(submissions, []);
+        assert.deepEqual(unexpected, []);
+    });
+}
 
 test('Forms inbox tools open as a keyboard dialog and restore focus on close', async t => {
     const { page, fixture, unexpected } = await environment(t, { width: 320, javascript: true });
@@ -334,8 +401,175 @@ async function submit(page, name, message) {
     await page.getByRole('textbox', { name: 'Message', exact: true }).fill(message);
     const response = page.waitForResponse(result => result.request().method() === 'POST' && result.url().startsWith(platformOrigin + '/forms/submit/'));
     await page.getByRole('button', { name: 'Send message', exact: true }).press('Enter');
-    return (await response).status();
+    const receipt = await response;
+    // WebKit can expose the POST headers while the old document is still
+    // active. Measure the actual receipt, including validation and error pages.
+    await page.waitForURL(receipt.url(), {waitUntil:'domcontentloaded'});
+    await page.locator('main .receipt-head h1').waitFor();
+    return receipt.status();
 }
+
+test('Visitor return from a saved receipt keeps one inquiry until the visitor edits the message', {timeout:30000}, async t => {
+    const {page, submissions, unexpected} = await environment(t, {width:390, javascript:true});
+    const words = 'Could you reserve two places?\nWe can arrive at 14:30.';
+    const message = page.locator('textarea[name=message]');
+    const send = page.getByRole('button', {name:'Send message', exact:true});
+    const attempts = [];
+    page.on('request', request => {
+        if (request.method() === 'POST') attempts.push(new URLSearchParams(request.postData()).get('form_attempt'));
+    });
+    async function back() {
+        await page.getByRole('button', {name:'Return to the previous page'}).press('Enter');
+        await page.waitForURL(contact);
+        await message.waitFor();
+        assert.equal(await message.inputValue(), words);
+        assert.equal(page.url(), contact);
+        const info = await page.evaluate(() => ({
+            // Verify the shape only. Do not log any attempt values.
+            keys: Object.keys(history.state || {}),
+            random: Object.values(history.state || {}).every(value => /^[a-f0-9]{32}$/.test(value)),
+            stored: localStorage.length + sessionStorage.length,
+        }));
+        assert.equal(info.keys.length, 1);
+        assert.match(info.keys[0], /^sitecritter:inquiry:20\/\d+$/);
+        assert.equal(info.random, true);
+        assert.equal(info.stored, 0);
+    }
+    await page.goto(contact);
+    assert.equal(await submit(page, 'Synthetic visitor', words), 200);
+    await back();
+    assert.equal(attempts.length, 1);
+    await send.press('Enter');
+    await page.getByRole('heading', {name:'Message received'}).waitFor();
+    assert.equal(attempts.length, 2);
+    assert.ok(attempts[0] && attempts[0] === attempts[1]);
+    assert.deepEqual(submissions[1], submissions[0]);
+    assert.deepEqual(submissions[1].state, {messages:1, events:1, audits:1, alerts:['disabled'], jobs:0});
+    await back();
+    await message.fill('Please change that to three places.');
+    assert.equal(await page.evaluate(() => history.state), null);
+    await send.press('Enter');
+    await page.getByRole('heading', {name:'Message received'}).waitFor();
+    assert.equal(attempts.length, 3);
+    assert.ok(attempts[2] && attempts[2] !== attempts[1]);
+    assert.deepEqual(submissions[2].state, {messages:2, events:2, audits:2, alerts:['disabled','disabled'], jobs:0});
+    assert.deepEqual(unexpected, []);
+});
+
+for (const [width, javascript, field] of [[320, true, 'name'], [390, false, 'name'], [1440, true, 'message']]) {
+    test('Visitor return identifies the missing ' + field + ' and saves one correction at ' + width, {timeout:30000}, async t => {
+        const {page, submissions, unexpected} = await environment(t, {width, javascript, colorScheme:width === 320 ? 'dark' : 'light'});
+        const validName = 'Test visitor';
+        const validText = "Group visit on Friday\nAny room for two? " + '界'.repeat(1000);
+        const name = field === 'name' ? '   ' : validName;
+        const text = field === 'message' ? '  ' : validText;
+        await page.goto(contact);
+        assert.equal(await submit(page, name, text), 422);
+        const list = page.getByRole('region', {name:'What to fix'});
+        await list.waitFor();
+        assert.deepEqual(await list.locator('li strong').allTextContents(), [field === 'name' ? 'Name' : 'Message']);
+        assert.doesNotMatch(await page.locator('main').innerText(), /Group visit|Test visitor|example\.test/);
+        assert.deepEqual(submissions[0].state, {messages:0, events:0, audits:0, alerts:[], jobs:0});
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await checkWidth(page);
+        const dir = process.env.FORMS_RECEIPT_SCREENSHOTS;
+        if (dir) {
+            mkdirSync(dir, {recursive:true});
+            await page.screenshot({path:resolve(dir, 'receipt-help-' + width + '.png'), fullPage:true});
+        }
+        if (javascript) await page.getByRole('button', {name:'Return to the previous page'}).press('Enter');
+        else await page.goBack();
+        await page.waitForURL(contact);
+        const target = page.locator('[name="' + field + '"]');
+        await target.waitFor();
+        if (javascript) {
+            await page.locator('[aria-invalid="true"]:focus').waitFor();
+            assert.ok(await target.evaluate(el => el === document.activeElement && el.selectionStart === 0 &&
+                el.selectionEnd === el.value.length && document.getElementById(el.getAttribute('aria-describedby').split(' ').at(-1))?.textContent.includes('blank')));
+            assert.equal(await page.getByRole('textbox', {name:field === 'name' ? 'Name' : 'Message', exact:true}).count(), 1);
+        }
+        assert.equal(await page.locator('[name=name]').inputValue(), name);
+        assert.equal(await page.locator('[name=email]').inputValue(), 'sample-visitor@example.test');
+        assert.equal(await page.locator('[name=message]').inputValue(), text);
+        await checkWidth(page);
+        if (dir) await page.screenshot({path:resolve(dir, 'return-' + width + '.png')});
+        await target.fill(field === 'name' ? validName : validText);
+        assert.equal(await page.locator('[aria-invalid=true]').count(), 0);
+        await page.getByRole('button', {name:'Send message',exact:true}).press('Enter');
+        await page.getByRole('heading', {name:'Message received'}).waitFor();
+        assert.equal(submissions.length, 2);
+        assert.deepEqual(submissions[1].state, {messages:1,events:1,audits:1,alerts:['disabled'],jobs:0});
+        assert.deepEqual(unexpected, []);
+    });
+}
+
+for (const javascript of [true, false]) {
+    test('Visitor address check keeps the message in place before publication intake, scripts=' + javascript, async t => {
+        const {page, submissions, unexpected} = await environment(t, {width:320, javascript});
+        await page.goto(contact);
+        const email = page.getByRole('textbox', {name:'Email', exact:true});
+        const text = 'Can we meet on Saturday?';
+        await page.locator('[name=name]').fill('Sample visitor');
+        await page.locator('[name=message]').fill(text);
+        const send = () => page.getByRole('button', {name:'Send message', exact:true}).press('Enter');
+        for (const invalid of ['visitor@singlelabel', 'visitor..team@example.test', 'x'.repeat(65) + '@example.test']) {
+            await email.fill(invalid);
+            await send();
+            assert.ok(await email.evaluate(el => el.matches(':focus') && el.validity.patternMismatch));
+            assert.equal(await page.locator('[name=message]').inputValue(), text);
+            assert.deepEqual(submissions, []);
+            assert.equal(page.url(), contact);
+        }
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await checkWidth(page);
+        const sendSize = await page.getByRole('button', {name:'Send message', exact:true})
+            .evaluate(button => parseFloat(getComputedStyle(button).fontSize));
+        assert.ok(sendSize >= 30, 'Send should scale with the rest of the form');
+        const usable = await page.locator('[name=message]').evaluate(field => {
+            const style = getComputedStyle(field);
+            return field.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+        });
+        assert.ok(usable >= 200, 'Leave room to type at 320px with enlarged text, got ' + usable);
+        const help = page.locator('#contact-email-help');
+        assert.match(await help.textContent(), /full address/);
+        assert.ok(await help.isVisible());
+        const dir = process.env.FORMS_RECEIPT_SCREENSHOTS;
+        if (dir) {
+            mkdirSync(dir, {recursive:true});
+            await page.screenshot({path:resolve(dir, 'email-correction-' + javascript + '.png'),fullPage:true});
+        }
+        for (const address of ['x'.repeat(64) + '@example.test', 'a.b+orders@shop.example.test', "o'connor+team@mail.example.test"]) {
+            await email.fill(address);
+            assert.ok(await email.evaluate(el => el.validity.valid));
+        }
+        assert.ok(await help.isHidden());
+        await send();
+        await page.getByRole('heading', {name:'Message received'}).waitFor();
+        assert.deepEqual(submissions, [{status:200, state:{messages:1, events:1, audits:1, alerts:['disabled'], jobs:0}}]);
+        assert.deepEqual(unexpected, []);
+    });
+}
+
+test('Visitor return leaves other history state alone and a denied history write cannot interrupt intake', async t => {
+    const {page, submissions, unexpected} = await environment(t, {width:768, javascript:true});
+    const failures = [];
+    page.on('pageerror', error => failures.push(error.message));
+    await page.goto(contact);
+    await page.evaluate(() => history.replaceState({section:'Opening hours'}, ''));
+    assert.equal(await submit(page, 'Sample visitor', 'When does the class start?'), 200);
+    await page.getByRole('button', {name:'Return to the previous page'}).press('Enter');
+    await page.waitForURL(contact);
+    assert.deepEqual(await page.evaluate(() => history.state), {section:'Opening hours'});
+    await page.evaluate(() => {
+        history.replaceState(null, '');
+        history.replaceState = () => { throw new DOMException('Unavailable', 'SecurityError'); };
+    });
+    assert.equal(await submit(page, 'Sample visitor', 'Can I bring a guest?'), 200);
+    await page.getByRole('heading', {name:'Message received'}).waitFor();
+    assert.deepEqual(submissions.map(item => item.state.messages), [1, 2]);
+    assert.deepEqual(failures, []);
+    assert.deepEqual(unexpected, []);
+});
 
 async function openMessageNavigation(page) {
     const menu = page.getByRole('navigation', {name:'Website navigation', exact:true}).locator('.site-navigation-compact');
@@ -2008,7 +2242,10 @@ for(const [width,scale,theme,javascript] of [[320,'200%','dark',false],[390,'200
   controls.failAudit=expected.code===503;
   assert.equal(await submit(page,expected.name,expected.message),expected.code);
   await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
-  await page.evaluate(()=>document.fonts.ready);
+  // The receipt uses only system fonts. With scripting disabled in Firefox
+  // the page's FontFaceSet promise can stay pending even after layout.
+  await page.locator('main h1').waitFor();
+  assert.equal(await page.evaluate(() => document.fonts.status), 'loaded');
   const heading=page.locator('main h1'),label=page.locator('.eyebrow');
   if(expected.title)assert.equal(await heading.textContent(),expected.title);
   else assert.match(await heading.textContent(),/could not confirm/i);
@@ -2028,9 +2265,12 @@ for(const [width,scale,theme,javascript] of [[320,'200%','dark',false],[390,'200
   });
   if(scale==='200%'){
    assert.equal(measured.font,'56px','enlarged heading font is not reduced');
+   assert.equal(await page.locator('body').evaluate(el => getComputedStyle(el).fontSize), '36px');
    assert.ok(measured.headTop>=measured.symbolBottom,'icon stacks above the enlarged heading');
   }else{
-   assert.equal(measured.font,width===1200?'43.2px':'28px');
+   // WebKit serializes the same single-precision size as 43.200001px.
+   assert.match(measured.font, /^\d+(?:\.\d+)?px$/);
+   assert.equal(Math.fround(parseFloat(measured.font)), Math.fround(width === 1200 ? 43.2 : 28));
    assert.ok(measured.headLeft>=measured.symbolRight,'normal-size heading remains alongside the icon');
   }
   for(const word of measured.words){

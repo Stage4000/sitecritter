@@ -321,8 +321,16 @@ export function registerShareCardCases({test, fixture, mount, origin, publicOrig
         for (const [width, height, zoom = 1] of widths) {
             await page.setViewportSize({width, height});
             await page.evaluate(z => document.documentElement.style.fontSize = (z * 100) + '%', zoom);
+            // The test changes viewport and text size together. Let the new
+            // dialog geometry paint before exercising the next real touch target.
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
             for (const layout of ['wide', 'compact', 'search', 'compare']) {
-                await find('layout="' + layout + '"').tap();
+                const target = find('layout="' + layout + '"');
+                assert.ok(await target.isVisible(), [width,height,zoom,layout,'visible touch target'].join(' '));
+                await target.scrollIntoViewIfNeeded();
+                try { await target.tap(); }
+                catch (error) { throw new Error('Share layout touch failed at ' + [width,height,zoom,layout].join(' '), {cause:error}); }
+                assert.equal(await target.getAttribute('aria-pressed'), 'true');
                 if (layout === 'compare') assert.equal(await find('card').count(), 3);
                 else assert.equal(await find('card').getAttribute('data-share-card'), layout);
                 const bad = await modal.evaluate(node => {

@@ -1,5 +1,5 @@
 import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=6';
-import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=gallery-body-links-2';
+import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=protected-controls-20261231';
 
 // Read only fixed area names and current page IDs. Keep this walk-through
 // local to the checked release. The editor uses the same viewer without it.

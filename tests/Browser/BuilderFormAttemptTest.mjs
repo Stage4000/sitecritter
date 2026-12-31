@@ -164,3 +164,95 @@ test('Choice questions fit the saved preview and checked contact layouts without
         await browser.close();
     }
 });
+
+async function openVisitorPage(t) {
+    const {cases, styles} = JSON.parse(execFileSync('php', ['tests/Fixtures/BuilderContactQuestionBrowser.php'],
+        {cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024}));
+    const read = fixtureDocumentReader(styles);
+    const browser = await chromium.launch({executablePath: process.env.CHROMIUM_BIN || undefined});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width: 320, height: 820}, colorScheme: 'dark'});
+    const script = readFileSync(new URL('../../public/assets/builder-form-attempt.js', import.meta.url));
+    const requests = [];
+    await page.route('**/*', async route => {
+        const req = route.request();
+        const url = new URL(req.url());
+        if (req.method() === 'GET' && url.origin === new URL(origin).origin) {
+            const doc = cases.find(item => '/' + item.id === url.pathname && !item.phone);
+            if (doc) return route.fulfill({contentType: 'text/html; charset=utf-8', body: read(doc.release)});
+        }
+        if (req.method() === 'GET' && url.pathname === '/assets/builder-form-attempt.js') {
+            return route.fulfill({contentType: 'application/javascript', body: script});
+        }
+        if (req.method() !== 'GET') requests.push(req.method());
+        return route.abort();
+    });
+    const message = page.locator('textarea[name="message"]');
+    return {page, message, requests};
+}
+
+test('Visitor message length respects replacements, warns before a partial paste and leaves retry identity intact', async t => {
+    const {page, message, requests} = await openVisitorPage(t);
+    await page.goto(origin + 'stacked');
+    const limit = page.locator('.message-limit');
+    const notice = page.locator('.contact-form [role=status]');
+    const token = page.locator('[name=form_attempt]');
+    const original = '界'.repeat(4997) + 'XYZ';
+    const initial = await limit.innerText();
+    assert.equal(await message.getAttribute('maxlength'), '5000');
+    await message.fill(original);
+    assert.equal(await limit.innerText(), '0 characters left');
+    assert.match(await notice.innerText(), /Check the end/);
+    await token.evaluate(el => { el.value = 'a'.repeat(32); });
+    await message.evaluate(el => el.setSelectionRange(4997, 5000));
+
+    // Only synthetic event data. The test needs no system clipboard access.
+    const paste = value => message.evaluate((field, text) => {
+        const event = new Event('paste', {bubbles: true, cancelable: true});
+        Object.defineProperty(event, 'clipboardData', {value: {getData: type => type === 'text/plain' ? text : ''}});
+        return field.dispatchEvent(event);
+    }, value);
+    assert.equal(await paste('🏡\r\nB'), false, 'emoji takes two units and line break takes one');
+    assert.equal(await message.inputValue(), original);
+    assert.equal(await token.inputValue(), 'a'.repeat(32));
+    assert.deepEqual(await message.evaluate(el => [el.selectionStart, el.selectionEnd]), [4997, 5000]);
+    assert.match(await notice.innerText(), /Paste too long.+unchanged/);
+    assert.equal(await paste('A\r\nB'), true, 'three units fit the selection');
+    await page.keyboard.insertText('A\nB');
+    assert.ok((await message.inputValue()).endsWith('A\nB'));
+    assert.equal(await token.inputValue(), '');
+    assert.doesNotMatch(await notice.innerText(), /Paste too long/);
+    await message.press('Backspace');
+    assert.equal(await limit.innerText(), '1 character left');
+    await page.keyboard.insertText('closing line');
+    assert.equal((await message.inputValue()).length, 5000);
+    assert.match(await notice.innerText(), /Check the end/);
+    await message.evaluate(el => el.form.reset());
+    await page.waitForFunction(text => document.querySelector('.message-limit').textContent === text, initial);
+    assert.equal(await notice.textContent(), '');
+    assert.equal(await message.inputValue(), '');
+    assert.deepEqual(requests, []);
+});
+
+test('Visitor message length guidance fits the checked layout and leaves the author’s question readable', async t => {
+    const {page, message, requests} = await openVisitorPage(t);
+    for (const key of ['stacked', 'section-form-contact-letter', 'section-form-handling-preface', 'section-form-service-case-folio']) {
+        await page.goto(origin + key);
+        await message.focus();
+        const accessible = await message.ariaSnapshot();
+        const label = await message.getAttribute('aria-labelledby');
+        const hint = await message.getAttribute('aria-describedby');
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await message.fill('m'.repeat(5000));
+        const notice = page.locator('.contact-form [role=status]');
+        assert.match(await notice.innerText(), /Message limit reached/);
+        assert.equal(await message.getAttribute('aria-labelledby'), label);
+        assert.equal(await message.getAttribute('aria-describedby'), hint);
+        assert.equal(await message.evaluate(field => field === document.activeElement), true);
+        assert.ok(await notice.evaluate(el => el.getBoundingClientRect().left >= -1 &&
+            el.getBoundingClientRect().right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1), key);
+        await message.fill('');
+        assert.equal(await message.ariaSnapshot(), accessible);
+    }
+    assert.deepEqual(requests, []);
+});
