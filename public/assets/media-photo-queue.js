@@ -165,6 +165,8 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
                     row.meta.textContent = result.width + ' × ' + result.height + ' px · Copy · ' + (original.size / 1048576).toFixed(1) + ' MB → '
                         + Math.ceil(row.file.size / 1024) + ' KB';
                     ++prepared;
+                    // The verified copy is ready even if its optional thumbnail is still decoding.
+                    paint();
                     await thumbnail(row, true);
                 } catch {
                     if (!job.signal.aborted && row.file === original) {

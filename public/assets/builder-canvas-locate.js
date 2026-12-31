@@ -1,20 +1,17 @@
-import {locateContent} from './builder-canvas-field-target.js?v=3';
+import {fieldTarget, locateContent} from './builder-canvas-field-target.js?v=4';
 import {matchRange} from './builder-canvas-match-range.js?v=1';
-
-// Structured links, lists and FAQ disclosures keep their settings behavior.
-const plainProperties = new Set(['heading', 'body', 'price', 'unit', 'badge', 'value', 'label',
-    'quote', 'name', 'role', 'answer']);
 
 export const locateStyles = `
     [data-canvas-block] [data-canvas-inline] { cursor: text; }
-    [data-canvas-block] [data-canvas-field] {
+    [data-canvas-writing] { white-space: pre-line; min-height: 1em; }
+    [data-canvas-block] :is([data-canvas-field], [data-canvas-writing]) {
         outline: 2px solid #bb2036;
         outline-offset: 4px;
         box-shadow: 0 0 0 4px #fff, 0 0 0 7px #fff;
     }
     ::highlight(layer-match) { color: #462c05; background-color: #ffe194; }
     @media (forced-colors: active) {
-        [data-canvas-block] [data-canvas-field] { outline-color: Highlight; }
+        [data-canvas-block] :is([data-canvas-field], [data-canvas-writing]) { outline-color: Highlight; }
     }
 `;
 
@@ -30,7 +27,7 @@ function setText(node, value) {
     if (node.textContent !== value) node.textContent = value;
 }
 
-export function connectLocator({dialog, fields, preview, picker, resize, signal}) {
+export function connectLocator({dialog, fields, preview, picker, resize, signal, writable, write}) {
     const inspector = dialog.querySelector('.visual-inspector');
     const content = fields.querySelector('[data-panel-body="content"]');
     const button = dialog.querySelector('[data-locate]');
@@ -53,6 +50,7 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
     let mark;
     let previous;
     let repaint;
+    let lastPosition;
 
     function highlight(target) {
         if (mark === target) return;
@@ -67,6 +65,15 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
         return !signal.aborted && dialog.open && frame?.isConnected && !frame.inert &&
             preview.getAttribute('aria-busy') === 'false' && block?.isConnected &&
             inspector.dataset.view !== 'page' && !picker.disabled;
+    }
+
+    // A source item can be folded in the inspector but visible in the page.
+    // List only real fields of this block, never a neighbour with matching text.
+    function canWrite(input) {
+        if (!active() || !content.contains(input) || !input.value?.trim()) return false;
+        const target = fieldTarget(block, input, content);
+        return writable(target, input) && Boolean(target.getClientRects().length ||
+            target.closest('.builder-faq-entries details:not([open])'));
     }
 
     function resolve() {
@@ -106,18 +113,18 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
         }
         const {target, title, answer} = resolve();
         const view = frame.contentWindow;
+        lastPosition = view.scrollY;
         const closed = answer && !answer.open;
         const source = target === block ? picker.selectedOptions[0] : control;
         if (previous && (previous.source !== source || closed ||
-            Math.abs(view.scrollY - previous.destination) > 2)) previous = null;
+            Math.abs(lastPosition - previous.destination) > 2)) previous = null;
         const direction = position(closed ? answer : target, view.innerHeight);
         highlight(target === block || closed ? null : target);
         // Only arm the exact field resolved from the visible source row. A
         // missing item, a collapsed answer or a pending frame has no target.
         const property = control?.dataset.entryProperty;
-        edit.hidden = !mark || !plainProperties.has(property) || control.disabled || control.readOnly ||
-            !control.matches('input[type=text], textarea') || Boolean(mark.querySelector(':scope > :not(br)'));
-        if (!edit.hidden) mark.dataset.canvasInline = property;
+        edit.hidden = !writable(mark, control);
+        if (!edit.hidden && property) mark.dataset.canvasInline = property;
         else mark?.removeAttribute('data-canvas-inline');
         button.setAttribute('aria-disabled', 'false');
         button.toggleAttribute('data-back', Boolean(previous));
@@ -199,10 +206,8 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
             view.scrollBy({top: box.top - Math.max(0, (view.innerHeight - box.height) / 2), behavior: 'instant'});
         }
         clearMatch();
-        // Take the same route as a second tap, including the canvas checks
-        // for a stale frame, the active item and the matching property.
-        target.click();
-        target.querySelector('[data-canvas-text]')?.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+        const editor = write(frame, block, target, control);
+        editor?.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
     }
 
     // Keep the author's insertion point, selection range and typing group.
@@ -210,6 +215,11 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
         if (event.button === 0 && control === document.activeElement) event.preventDefault();
     }, {signal});
     button.addEventListener('click', () => locate(), {signal});
+    // A WebKit button can blur the source without taking focus, which
+    // would discard the field and its selection before the click arrives.
+    edit.addEventListener('mousedown', event => {
+        if (event.button === 0 && control === document.activeElement) event.preventDefault();
+    }, {signal});
     edit.addEventListener('click', editOnPage, {signal});
     inspector.addEventListener('keydown', event => {
         if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey ||
@@ -247,8 +257,10 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
     }
 
     const size = new ResizeObserver(schedule);
+    let movement;
     function release() {
         size.disconnect();
+        clearInterval(movement);
         const view = frame?.contentWindow;
         view?.removeEventListener('scroll', schedule);
         view?.removeEventListener('resize', schedule);
@@ -264,7 +276,7 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
         release();
     }, {once: true});
 
-    function track(next, selected) {
+    function track(next, selected, interactive) {
         if (frame !== next) {
             frame = next;
             next.addEventListener('canvas-dispose', release, {once: true});
@@ -275,6 +287,15 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
             // when the author holds the pointer down for several frames.
             next.contentDocument.addEventListener('mousedown', hold);
             size.observe(next.contentDocument.body);
+            if (!interactive) {
+                // A scriptless preview can suppress parent-installed scroll
+                // and resize listeners. Observe its box from outside and
+                // sample just the offset while this frame is being shown.
+                size.observe(next);
+                movement = setInterval(() => {
+                    if (!document.hidden && active() && next.contentWindow.scrollY !== lastPosition) schedule();
+                }, 120);
+            }
         }
         block = selected;
         paint();
@@ -286,5 +307,13 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal}
         locate({text: field.value, start, end});
     }
 
-    return {track, showMatch};
+    function writeField(input) {
+        if (!active() || document.activeElement !== input || input !== control) return;
+        const field = locateContent(block, input, content);
+        if (!field || !writable(field.target, input)) return;
+        if (field.answer) field.answer.open = true;
+        editOnPage();
+    }
+
+    return {track, showMatch, canWrite, writeField};
 }
