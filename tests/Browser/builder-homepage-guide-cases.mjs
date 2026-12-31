@@ -23,6 +23,250 @@ async function checkLayout(guide) {
 
 export function homepageGuideCases({getBrowser, root, origin}) {
     homepageSectionCases({getBrowser, root, origin, checkLayout});
+    test('Guided setup cancels a late handoff check and can retry a failed one without losing contact edits',
+        {timeout: 45000}, async t => {
+            const {page} = await registerBuilderOwner(t, getBrowser(), root, origin, 'Studio Editions');
+            await page.getByRole('button', {name: 'Guided setup'}).press('Enter');
+            const guide = page.getByRole('dialog', {name: 'Homepage setup'});
+            const next = guide.locator('[data-next]:enabled');
+            await next.press('Enter');
+            await next.press('Enter');
+            const thanks = guide.getByLabel('Thank you message');
+            await thanks.fill('First version');
+            await next.waitFor();
+            // Delay the parsed reply, after the request completed, so aborting transport is not sufficient.
+            await page.evaluate(() => {
+                const send = window.fetch;
+                window.fetch = async (...args) => {
+                    const response = await send(...args);
+                    if (args[1]?.body?.get?.('operation') !== 'check') return response;
+                    window.fetch = send;
+                    const data = await response.json();
+                    response.json = () => new Promise(resolve => { window.releaseCheck = () => resolve(data); });
+                    return response;
+                };
+            });
+            await next.press('Enter');
+            await page.waitForFunction(() => Boolean(window.releaseCheck));
+            await thanks.fill('Please keep this version');
+            await page.evaluate(() => window.releaseCheck());
+            await next.waitFor();
+            assert.equal(await thanks.inputValue(), 'Please keep this version');
+            await page.route('**/homepage/prepare', route => route.abort(), {times: 1});
+            await next.press('Enter');
+            const retry = guide.getByRole('button', {name: 'Try again'});
+            await retry.waitFor();
+            assert.ok(await retry.evaluate(el => el === document.activeElement));
+            assert.ok(await guide.getByRole('link', {name: 'Review pages in a new tab'}).isHidden());
+            assert.equal(await thanks.inputValue(), 'Please keep this version');
+            await retry.press('Enter');
+            await next.press('Enter');
+            await page.locator('dialog.visual-editor[open]').waitFor();
+            const blocks = JSON.parse(await page.locator('[data-stack-input]').inputValue());
+            assert.equal(blocks.at(-1).success_message, 'Please keep this version');
+        });
+
+    test('Guided setup collects only the current edits after a lost preview at 320px',
+        {timeout: 45000}, async t => {
+            const {page} = await registerBuilderOwner(t, getBrowser(), root, origin, 'River Studio');
+            await page.setViewportSize({width: 320, height: 844});
+            await page.emulateMedia({colorScheme: 'dark'});
+            await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+            await page.getByRole('button', {name: 'Guided setup'}).press('Enter');
+            const guide = page.getByRole('dialog', {name: 'Homepage setup'});
+            const next = guide.locator('[data-next]:enabled');
+            await next.press('Enter');
+            await guide.getByLabel('Headline', {exact: true}).fill('Other opening');
+            await next.waitFor();
+            await guide.locator('[data-back]').press('Enter');
+            await guide.locator('[data-design="rooms"]').press('Enter');
+            await next.press('Enter');
+            await guide.getByLabel('Headline', {exact: true}).fill('Our river cottage');
+            const action = guide.locator('[data-field="destination"]');
+            await action.selectOption('email');
+            await guide.getByLabel('Public email address').fill('previous@example.invalid');
+            await action.selectOption('contact');
+            await guide.getByRole('button', {name: /Edit sample sections/}).press('Enter');
+            const price = guide.getByRole('group', {name: 'Package 1'}).getByLabel('Price', {exact: true});
+            await next.waitFor();
+            await page.route('**/homepage/prepare', route => route.abort(), {times: 1});
+            await price.fill('$193');
+            const collect = guide.getByRole('button', {name: 'Collect edits'});
+            await collect.press('Enter');
+            const dialog = page.getByRole('dialog', {name: 'Your edits'});
+            const text = dialog.getByLabel('Text to keep');
+            assert.match(await text.inputValue(), /^Headline\nOur river cottage\n\n[^·\n]+ · Package 1 · Price\n\$193$/);
+            assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            const done = dialog.getByRole('button', {name: 'Done'});
+            assert.equal(await done.evaluate(button => {
+                const label = document.createRange();
+                label.selectNodeContents(button);
+                return label.getClientRects().length;
+            }), 1);
+            const captures = process.env.BUILDER_TEMPLATE_PREVIEW_SCREENSHOTS;
+            if (captures) await page.screenshot({path: captures + '/collect-edits-320.png'});
+            await text.press('ArrowLeft');
+            await dialog.getByRole('button', {name: 'Select all text'}).press('Enter');
+            assert.ok(await text.evaluate(el => document.activeElement === el
+                && el.selectionStart === 0 && el.selectionEnd === el.value.length));
+            await done.press('Enter');
+            await dialog.waitFor({state: 'hidden'});
+            await guide.getByRole('button', {name: 'Try again'}).press('Enter');
+            await next.waitFor();
+            assert.equal(await price.inputValue(), '$193');
+            assert.ok(await collect.isHidden());
+        });
+
+    test('Guided setup keeps writing after another tab saves the first homepage', {timeout: 45000}, async t => {
+        const {page, base} = await registerBuilderOwner(t, getBrowser(), root, origin, 'Manuscript Studio');
+        await page.setViewportSize({width: 390, height: 844});
+        await page.getByRole('button', {name: 'Guided setup'}).press('Enter');
+        const guide = page.getByRole('dialog', {name: 'Homepage setup'});
+        const next = guide.locator('[data-next]:enabled');
+        await next.press('Enter');
+        await guide.getByLabel('Headline', {exact: true}).fill('Paper and pencil studio');
+        await next.press('Enter');
+        const phone = guide.getByRole('checkbox', {name: 'Include an optional phone number'});
+        const includePhone = !(await phone.isChecked());
+        await phone.press('Space');
+        assert.equal(await phone.isChecked(), includePhone);
+        await guide.getByLabel('Thank you message').fill('We received your writing.');
+        await next.waitFor();
+        const collect = guide.getByRole('button', {name: 'Collect edits'});
+        await collect.press('Enter');
+        const recovery = page.getByRole('dialog', {name: 'Your edits'});
+        const text = recovery.getByLabel('Text to keep');
+        const earlier = await text.inputValue();
+        assert.match(earlier, /Paper and pencil studio/);
+        await recovery.getByRole('button', {name: 'Done'}).press('Enter');
+        await recovery.waitFor({state: 'hidden'});
+        assert.ok(await collect.evaluate(el => document.activeElement === el));
+        const tab = page.context().waitForEvent('page');
+        await page.evaluate(() => { window.open(location.href, '_blank', 'noopener'); });
+        const another = await tab;
+        another.setDefaultTimeout(6500);
+        try {
+            await another.waitForURL(origin + base);
+            const start = another.locator('[data-page-design="vinyl"] [data-use-design]');
+            await start.press('Enter');
+            const editor = another.locator('dialog.visual-editor[open]');
+            await editor.frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible').locator('.hero').waitFor();
+            await editor.locator('[data-canvas-save]').press('Enter');
+            await another.waitForURL(/\/builder\/pages\/\d+#design/);
+            await another.locator('dialog.visual-editor[open]').waitFor();
+        } finally {
+            await another.close();
+        }
+        const attempts = [];
+        page.on('request', req => {
+            if (req.url().includes('/homepage/prepare')) attempts.push(new URLSearchParams(req.postData()).get('operation'));
+        });
+        const blocked = page.waitForResponse(r => r.url().includes('/homepage/prepare') && r.status() === 409);
+        await next.press('Enter');
+        await blocked;
+        const link = guide.getByRole('link', {name: 'Review pages in a new tab'});
+        await link.waitFor();
+        assert.equal(page.url(), origin + base);
+        assert.ok(await link.evaluate(el => document.activeElement === el));
+        assert.match(await guide.getByRole('alert').textContent(), /copy your writing/);
+        assert.equal(await guide.getByLabel('Thank you message').inputValue(), 'We received your writing.');
+        assert.deepEqual(attempts, ['check']);
+        await collect.press('Enter');
+        assert.equal(await text.inputValue(), earlier);
+        assert.equal(await text.inputValue(), 'Headline\nPaper and pencil studio\n\nInclude an optional phone number\n'
+            + (includePhone ? 'Yes' : 'No') + '\n\nThank you message\nWe received your writing.');
+        assert.ok(await text.evaluate(el => document.activeElement === el && el.readOnly
+            && el.selectionStart === 0 && el.selectionEnd === el.value.length));
+        await text.press('Escape');
+        await recovery.waitFor({state: 'hidden'});
+        assert.ok(await collect.evaluate(el => document.activeElement === el));
+        assert.equal(await page.locator('.hg-recovery textarea').inputValue(), '');
+        const review = page.context().waitForEvent('page');
+        await link.press('Enter');
+        const pages = await review;
+        try {
+            await pages.waitForURL(origin + base);
+            assert.equal(await pages.evaluate(() => window.opener), null);
+            assert.equal(await pages.getByRole('button', {name: 'Guided setup'}).count(), 0);
+        } finally {
+            await pages.close();
+        }
+        await guide.locator('[data-back]').press('Enter');
+        assert.equal(await guide.getByLabel('Headline', {exact: true}).inputValue(), 'Paper and pencil studio');
+        await next.press('Enter');
+        assert.equal(await guide.getByLabel('Thank you message').inputValue(), 'We received your writing.');
+        assert.equal(await guide.locator('[data-next]').isDisabled(), true);
+        assert.deepEqual(attempts, ['check']);
+        assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /Paper and pencil studio/);
+        assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))), true);
+    });
+    for (const width of [320, 1440]) test('Homepage search never advances a hidden design and recovers writing at ' + width,
+        {timeout: 45000}, async t => {
+            const {page} = await registerBuilderOwner(t, getBrowser(), root, origin, 'Paper Studio');
+            await page.setViewportSize({width, height: 820});
+            await page.emulateMedia({colorScheme: width === 320 ? 'dark' : 'light'});
+            if (width === 320) await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+            await page.getByRole('button', {name: 'Guided setup'}).press('Enter');
+            const guide = page.getByRole('dialog', {name: 'Homepage setup'});
+            const search = guide.getByRole('searchbox');
+            const advance = guide.locator('[data-next]:enabled');
+            const selected = guide.locator('[data-design][aria-checked=true]');
+            const visible = guide.locator('[data-design]:visible');
+            const results = () => visible.evaluateAll(buttons => buttons.map(button => button.dataset.design));
+            const headline = guide.getByLabel('Headline', {exact: true});
+            await advance.press('Enter');
+            await headline.fill('Our first arrangement');
+            await advance.waitFor();
+            await guide.locator('[data-back]').press('Enter');
+            const initial = await selected.getAttribute('data-design');
+            for (const [words, key] of [['hotel rates', 'rooms'], ['mechanic', 'workshop'], ['ÉDITOR office', 'office-hours']]) {
+                await search.fill(words);
+                assert.deepEqual(await results(), [key]);
+                assert.equal(await selected.getAttribute('data-design'), initial);
+                assert.equal(await selected.isHidden(), true);
+                assert.match(await guide.locator('.hg-results').textContent(), /Still previewing/);
+            }
+            await checkLayout(guide);
+            const inView = await visible.evaluate(button => {
+                const pane = button.closest('.hg-scroll').getBoundingClientRect();
+                const card = button.getBoundingClientRect();
+                return card.top >= pane.top && card.top + 44 <= pane.bottom;
+            });
+            assert.ok(inView, 'the first matching card has a visible tap target while the search is focused');
+            const captures = process.env.BUILDER_TEMPLATE_PREVIEW_SCREENSHOTS;
+            if (captures) await page.screenshot({path: captures + '/filtered-designs-' + width + '.png'});
+            await search.fill('unlikely no such xxyyzz');
+            assert.deepEqual(await results(), []);
+            await search.press('Enter');
+            assert.equal(await search.isVisible(), true);
+            await checkLayout(guide);
+            await guide.getByRole('button', {name: 'Show my pick'}).press('Enter');
+            assert.equal(await search.inputValue(), '');
+            assert.ok(await selected.evaluate(el => el === document.activeElement));
+            await advance.press('Enter');
+            assert.equal(await headline.inputValue(), 'Our first arrangement');
+            await guide.locator('[data-back]').press('Enter');
+            await search.fill('writer chapter');
+            await search.press('Escape');
+            assert.equal(await search.inputValue(), '');
+            assert.ok(await selected.evaluate(el => el === document.activeElement));
+            await search.fill('office hours');
+            await guide.getByRole('button', {name: 'Preview match'}).press('Enter');
+            assert.ok(await selected.evaluate(el => el === document.activeElement));
+            assert.equal(await search.isVisible(), true);
+            assert.equal(await selected.getAttribute('data-design'), 'office-hours');
+            await advance.press('Enter');
+            assert.equal(await headline.inputValue(), 'Read it with an editor.');
+            if (captures) await page.screenshot({path: captures + '/editorial-opening-' + width + '.png'});
+            await guide.locator('[data-back]').press('Enter');
+            await search.fill('florist');
+            await search.press('Tab');
+            await page.keyboard.press('Space');
+            await advance.press('Enter');
+            assert.equal(await headline.inputValue(), 'Our first arrangement');
+            assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /xxyyzz|Our first arrangement/);
+        });
+
     homepageEntryCases({getBrowser, root, origin});
     sitePersonalizationCases({getBrowser, root, origin});
     for (const [width, colorScheme] of [[320, 'dark'], [768, 'light'], [1200, 'light']]) {

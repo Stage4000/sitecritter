@@ -1,4 +1,5 @@
 import { registerCatalogBudgetCases } from './catalog-budget-cases.mjs';
+import { registerPublicLearningCases } from './public-learning-cases.mjs';
 import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
 import { registerEmailCatalogParentCases } from './email-catalog-parent-cases.mjs';
 import { registerDesignReviewCases } from './design-review-cases.mjs';
@@ -48,14 +49,14 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot='',o
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   if(['/assets/website-directory.js','/assets/saved-page-preview.js',
-      '/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js',
+      '/assets/public-learning.css','/assets/public-showcase.css','/assets/public-showcase.js','/assets/design-comparison.css','/assets/design-comparison.js',
       '/assets/design-review.js','/assets/design-review.css','/assets/design-layout.js','/assets/design-layout-preview.js','/assets/design-layout-styles.js','/assets/builder-canvas-preview.js',
       '/assets/design-layout.css','/assets/design-layout-styles.css','/assets/design-sections.css','/assets/design-sections.webp'].includes(url.pathname)
     || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
    return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
   }
-  assert.ok(['/','/register','/login','/catalog','/websites','/dashboard','/forgot-password','/reset-password'].includes(url.pathname)
-    || /^\/designs\/[a-z-]+\/(?:preview|review)$/.test(url.pathname),url.pathname);
+  assert.ok(['/','/register','/login','/catalog','/websites','/dashboard','/forgot-password','/reset-password','/learn'].includes(url.pathname)
+    || /^\/learn\/[a-z-]+$/.test(url.pathname) || /^\/designs\/[a-z-]+\/(?:preview|review)$/.test(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
   assert.equal(r.session_retains_password,false);assert.equal(r.state.invoices,0);assert.equal(r.state.jobs,0);assert.equal(r.state.services,1);
@@ -82,9 +83,38 @@ const noOverflow=async page=>{
  const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,widths:[document.documentElement.scrollWidth,innerWidth],offenders:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width&&r.right>innerWidth+.01 || el.scrollWidth>el.clientWidth+1; }).map(el=>({tag:el.tagName,class:el.className,right:el.getBoundingClientRect().right})).slice(0,12)}));
  assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result));
 };
+test('registration limits valid submissions across signed-out sessions without blocking a different fixture network', async t => {
+ const {page,fixture,responses}=await environment(t,{width:320,javascript:false,pilot:'registration-admission'});
+ const form={_csrf:'synthetic-signup-csrf',company_name:'Synthetic Business',full_name:'Synthetic Owner',
+  email:'invalid-name@example.invalid',password:'SYNTHETIC-FUNNEL-PASSWORD'};
+ // Invalid input cannot consume the admission budget or create accounts.
+ const invalid=await fixture({method:'POST',path:'/register',form:{...form,full_name:'Owner <script>bad</script>'}});
+ assert.equal(invalid.state.users,1);assert.equal(invalid.state.customers,1);
+ for(const [index,email] of ['first@example.invalid','second@example.invalid'].entries()){
+  await fixture({control:'reset-registration-session'});
+  await page.goto(origin+'/register');await register(page,email);
+  await page.waitForURL(origin+'/catalog');
+  assert.equal(responses.at(-1).state.users,index+2);
+  assert.equal(responses.at(-1).state.customers,index+2);
+ }
+ await fixture({control:'reset-registration-session'});
+ await page.goto(origin+'/register');await register(page,'third@example.invalid');
+ await page.getByText(/Too many registration attempts/).waitFor();
+ assert.equal(responses.at(-1).state.users,3);
+ assert.equal(responses.at(-1).state.customers,3);
+ assert.equal(responses.at(-1).state.jobs,0);
+ assert.equal(await page.getByLabel('Email',{exact:true}).inputValue(),'third@example.invalid');
+ assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');
+ await noOverflow(page);
+ await fixture({control:'reset-registration-session'});
+ const allowed=await fixture({method:'POST',path:'/register',peer:'second',form:{...form,email:'another@example.invalid'}});
+ assert.match(allowed.headers.Location,/^\/catalog/);
+ assert.equal(allowed.state.users,4);assert.equal(allowed.state.customers,4);assert.equal(allowed.session_retains_password,false);
+});
 registerPublicDesignCases({ environment, origin, register, noOverflow });
 registerDesignReviewCases({ test, environment, origin, register, noOverflow });
 registerPlanGuideCases({ environment, origin, register });
+registerPublicLearningCases({ environment, origin, noOverflow });
 
 async function contrast(page, action = '.site-home-button') {
  const ratios=await page.evaluate(selector=>{

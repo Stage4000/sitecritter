@@ -213,14 +213,17 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             await row.locator('.queue-meta').filter({hasText: pixels}).waitFor();
             await page.waitForFunction(() => typeof window.releasePreparedThumbnail === 'function');
             // The verified copy is already selected while its optional thumbnail
-            // is decoding. Its row must not still claim that it needs resizing.
+            // decodes. No upload or server mutation may occur before completion.
             try {
                 assert.ok(await row.locator('.queue-camera').isHidden());
                 assert.ok(await apply.isDisabled());
+                assert.equal(sent.length, 0);
+                assert.deepEqual(await control({op: 'state'}), before);
             } finally {
                 await page.evaluate(() => window.releasePreparedThumbnail());
             }
             await dialog.getByRole('button', {name: 'Stop preparing'}).waitFor({state: 'hidden'});
+            await dialog.locator('.queue-notice').filter({hasText: 'Review the copies and descriptions before uploading.'}).waitFor();
             await action.waitFor({state: 'hidden'});
             assert.equal(await row.locator('.queue-name').innerText(), name);
             assert.ok(await row.locator('.queue-camera').isHidden());

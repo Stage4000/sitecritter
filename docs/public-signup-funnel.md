@@ -1,5 +1,7 @@
 # Public website and plan selection
 
+Valid registration submissions also pass a network-scoped admission limit before account creation. The default is 12 per configured registration window (one hour by default), independent of the per-email/IP failed-attempt counter. Successful registrations do not reset the network allowance. This uses the existing hashed security counter, not tracking or advertising telemetry, and leaves invalid form feedback intact. Set `AUTH_REGISTER_ADMISSION_ATTEMPTS` for the permitted number of valid submissions on a shared network; review false positives before changing the default. Distributed abuse requires additional controls; this is not a CAPTCHA or proof of identity.
+
 The guest homepage presents active website hosting plans, separates email add-ons
 from initial website selection, and explains account creation, plan review and
 setup. It uses the existing Critter asset, native links, scoped Light/Dark colors,
