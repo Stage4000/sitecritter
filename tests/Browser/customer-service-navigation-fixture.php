@@ -129,7 +129,7 @@ while (($line = fgets(STDIN)) !== false) {
         fflush(STDOUT);
         continue;
     }
-    if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
+    if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/126','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
         parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
         if (in_array($path, ['/billing/invoices/131', '/billing/invoices/132'], true)) {
@@ -428,6 +428,25 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/10' && in_array($query['prepaid_fixture'] ?? null, ['owned','support'], true)) {
             $data['showServiceInvoices'] = $query['prepaid_fixture'] === 'owned';
             $data['pendingRawInvoice'] = 130;
+        }
+        if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['waived','waived-support'], true)) {
+            $db = $app->db()->pdo();
+            if (!$db->query('SELECT 1 FROM invoices WHERE id=126')->fetchColumn()) {
+                $db->exec("CREATE TABLE raw_hosting_bridge_waivers(subscription_id INTEGER,first_invoice_id INTEGER,
+                        starts_at_utc TEXT,ends_at_utc TEXT,calculated_cents INTEGER,waived_cents INTEGER,currency TEXT);
+                    DELETE FROM raw_hosting_invoice_coverage WHERE subscription_id=2;
+                    INSERT INTO orders VALUES(126,1,'initial','paid','2026-10-31','USD','12.50');
+                    INSERT INTO order_items VALUES(5,126,10,1,'12.50','12.50');
+                    INSERT INTO invoices VALUES(126,1,126,'paid','12.50','USD','2026-10-31','2026-10-31');
+                    INSERT INTO payments VALUES(126,'stripe','2026-10-31',12.50);
+                    INSERT INTO raw_hosting_invoice_coverage VALUES
+                        (3,2,126,'first','2026-10-31 12:00:00','2026-11-30 12:00:00',1250,'USD');
+                    INSERT INTO raw_hosting_bridge_waivers VALUES
+                        (2,126,'2026-11-30 12:00:00','2026-12-01 00:00:00',21,21,'USD');");
+            }
+            $data['showServiceInvoices'] = $query['coverage_fixture'] === 'waived';
+            $data['rawPaidPosition'] = 'ended';
+            $data['rawPaidCoverage'] = App\Services\RawHostingCoverageSummary::latestForWebsite($db, 1, 10);
         }
         if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['owned','support'], true)) {
             $data['showServiceInvoices'] = $query['coverage_fixture'] === 'owned';
