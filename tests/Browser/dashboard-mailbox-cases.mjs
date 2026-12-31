@@ -43,9 +43,100 @@ export function registerDashboardMailboxCases({browser, fixture, origin, address
         assert.ok(!many.body.includes(address));
     });
 
-    for (const [width, scheme, js] of [[320, 'dark', false], [390, 'light', true], [768, 'dark', true], [1440, 'light', true]]) {
-        test('Dashboard mailboxes reach the right settings and inbox with the keyboard at ' + width, {timeout:30000}, async t => {
-            const call = fixture(t);
+    test('Dashboard mailboxes bind multiple approved services to the right direct customer', async t => {
+        const call = fixture(t, 'cohort');
+        const other = '/services/813/mailboxes/51/webmail';
+        const foreign = '/services/814/mailboxes/52/webmail';
+        const second = 'booking@custom.example.invalid';
+        const home = await call(dashboard);
+        assert.equal(home.status, 200);
+        assert.ok(home.body.includes('href="' + route + '"'));
+        assert.ok(home.body.includes('href="' + other + '"'));
+        assert.doesNotMatch(home.body, /desk@foreign|notes@custom|fictional-|\/fixture\/reader/);
+        const filtered = await call({...dashboard, query:{service_search:'#813'}});
+        assert.ok(filtered.body.includes(other));
+        assert.ok(!filtered.body.includes(route));
+        const larger = await call({...dashboard, control:'more-inboxes'});
+        assert.equal(larger.body.split('href="/services/11/mailboxes/').length - 1, 3);
+        assert.ok(larger.body.includes(other));
+        const neighbor = await call({...dashboard, actor:2});
+        assert.ok(neighbor.body.includes(foreign));
+        assert.doesNotMatch(neighbor.body, /booking@custom|office@custom/);
+
+        const read = (path, inbox, password, actor = 1) => call({
+            method:'POST', path, actor,
+            headers:{HTTP_ORIGIN:origin, HTTP_X_SITECRITTER_WEBMAIL:'read'},
+            form:{_csrf:'site-connection-fixture-token', view:'inbox', address:inbox, password},
+        });
+        // A working alias for the second inbox is not a separate mailbox or a login identity.
+        const alias = 'info@custom.example.invalid';
+        const aliasRoute = '/services/813/mailboxes/58/webmail';
+        assert.ok(!home.body.includes(aliasRoute));
+        for (const path of [aliasRoute, other]) {
+            const denied = await read(path, alias, 'fictional-reservations');
+            assert.equal(denied.status, 404);
+            assert.doesNotMatch(denied.body, /Reservation details|@custom/);
+        }
+        const reservations = () => read(other, second, 'fictional-reservations');
+        const list = await reservations();
+        assert.equal(list.status, 200);
+        assert.match(list.body, /Reservation details 28/);
+        assert.doesNotMatch(list.body, /Shipping labels|Courtyard photos|fictional-/);
+        const shipping = await read(foreign, 'desk@foreign.example.invalid', 'fictional-shipping', 2);
+        assert.equal(shipping.status, 200);
+        assert.match(shipping.body, /Shipping labels 28/);
+        assert.doesNotMatch(shipping.body, /Reservation details|Courtyard photos|fictional-/);
+        assert.equal((await read(other, second, 'fictional-inbox')).status, 401);
+        assert.equal((await read(other, second, 'fictional-reservations', 2)).status, 404);
+        for (const path of [foreign, aliasRoute, '/services/815/mailboxes/53/webmail', '/services/813/mailboxes/31/webmail']) {
+            const response = await call({method:'GET', path});
+            assert.equal(response.status, 404);
+            assert.doesNotMatch(response.body, /@custom|@foreign/);
+        }
+        const held = await call({...dashboard, control:'hold-second'});
+        assert.ok(held.body.includes('/services/11/mailboxes/44/webmail') && !held.body.includes(other));
+        assert.equal((await call({method:'GET', path:route})).status, 200);
+        const all = await call({method:'GET', path:service});
+        assert.equal(all.status, 200);
+        assert.ok(all.body.includes(route));
+        assert.ok(all.body.includes('/services/11/mailboxes/44/webmail'));
+        assert.doesNotMatch(all.body, /\/services\/813\/mailboxes\/51\/webmail/);
+        assert.equal((await reservations()).status, 404);
+        await call({...dashboard, control:'release-second'});
+        assert.equal((await reservations()).status, 200);
+        for (const control of ['switch', 'preview', 'mixed']) {
+            const restricted = await call({...dashboard, control});
+            assert.doesNotMatch(restricted.body, /href="[^"]+\/webmail"|booking@custom|office@custom/);
+            const denied = await call({method:'GET', path:other, control});
+            // A stale support switch is refused by the router before dispatch.
+            // Preview and mixed-role requests reach the unavailable mailbox page.
+            assert.equal(denied.status, control === 'switch' ? 403 : 404, control);
+            assert.doesNotMatch(denied.body, /booking@custom|office@custom|mail-password|Reservation details/);
+        }
+    });
+
+    test('Dashboard mailboxes reject conflicting bindings, invalid lists and untrusted hosts in full', async t => {
+        for (const reason of ['gap','duplicate','space','zero','wildcard','leading','overflow','ambiguous','wrong-host','http']) {
+            const call = fixture(t, 'cohort-' + reason);
+            const home = await call(dashboard);
+            assert.equal(home.status, 200, reason);
+            assert.doesNotMatch(home.body, /href="[^"]+\/webmail"/, reason);
+            assert.ok(home.body.includes('href="/services/813#saved-mailboxes"'), reason);
+            for (const path of [route, '/services/813/mailboxes/51/webmail']) {
+                assert.equal((await call({method:'GET', path})).status, 404, reason);
+            }
+        }
+    });
+
+    for (const [width, scheme, js, multiple = false] of [
+        [320, 'dark', false], [390, 'light', true], [768, 'dark', true], [1440, 'light', true],
+        [320, 'light', false, true], [390, 'dark', true, true], [768, 'light', true, true], [1440, 'dark', true, true],
+    ]) {
+        const scenario = multiple ? 'open a second approved service' : 'reach the right settings and inbox';
+        test('Dashboard mailboxes ' + scenario + ' with the keyboard at ' + width, {timeout:30000}, async t => {
+            const call = fixture(t, multiple ? 'cohort' : 'bound');
+            const otherService = '/services/813';
+            const otherInbox = otherService + '/mailboxes/51/webmail';
             const errors = [], posts = [];
             const page = await browser().newPage({viewport:{width, height:900}, colorScheme:scheme, javaScriptEnabled:js});
             t.after(async () => { await page.close(); assert.deepEqual(errors, []); });
@@ -60,8 +151,12 @@ export function registerDashboardMailboxCases({browser, fixture, origin, address
                 const asset = localUiResponse(assets, origin, url, request.resourceType());
                 if (asset) return intercept.fulfill(asset);
                 if (url.origin === origin && url.pathname === '/favicon.ico') return intercept.fulfill({status:204});
-                const selected = request.method() === 'GET' && url.pathname === service && url.search === '?mailbox_reference=31';
-                if (url.origin !== origin || ![dashboard.path, service, route].includes(url.pathname) || (url.search && !selected)) {
+                const allowed = multiple ? [dashboard.path, service, route, otherService, otherInbox] : [dashboard.path, service, route];
+                const selected = request.method() === 'GET' && (
+                    (url.pathname === service && url.search === '?mailbox_reference=31')
+                    || (multiple && url.pathname === otherService && url.search === '?mailbox_reference=51')
+                );
+                if (url.origin !== origin || !allowed.includes(url.pathname) || (url.search && !selected)) {
                     errors.push('Unexpected request to ' + url.pathname);
                     return intercept.abort();
                 }
@@ -78,6 +173,41 @@ export function registerDashboardMailboxCases({browser, fixture, origin, address
             const inbox = page.getByRole('link', {name:'Open webmail for ' + address});
             const group = page.getByRole('navigation', {name:'Email shortcuts for Business email'});
             await page.goto(home);
+            if (multiple) {
+                const second = page.getByRole('link', {name:'Open webmail for booking@custom.example.invalid'});
+                assert.equal(await second.getAttribute('href'), otherInbox);
+                assert.equal(await inbox.getAttribute('href'), route);
+                for (const size of ['100%', '200%']) {
+                    await page.evaluate(value => document.documentElement.style.setProperty('font-size', value, 'important'), size);
+                    assert.equal(await page.locator('.dash-inboxes').count(), 2);
+                    assert.ok(await page.locator('.dash-inboxes a').evaluateAll(links => links.length === 2
+                        && links.every(link => link.scrollWidth <= link.clientWidth + 1 && link.getBoundingClientRect().height >= 44)
+                        && document.documentElement.scrollWidth <= innerWidth + 1));
+                }
+                await second.press('Enter');
+                await page.waitForURL(origin + otherInbox);
+                assert.deepEqual(posts, []);
+                if (js) {
+                    const password = page.getByLabel('Mailbox password');
+                    await password.fill('fictional-reservations');
+                    await password.press('Enter');
+                    await page.locator('#letters').getByText('Reservation details 28').waitFor();
+                    assert.doesNotMatch(await page.locator('#letters').innerText(), /Shipping labels|Courtyard photos/);
+                    assert.equal(await password.inputValue(), '');
+                    await page.locator('#lock-mail').press('Enter');
+                    assert.doesNotMatch(await page.locator('body').textContent(), /Reservation details/);
+                    assert.deepEqual(posts, [otherInbox]);
+                } else {
+                    assert.ok(await page.getByText(/JavaScript is required/).isVisible());
+                    assert.equal(await page.getByLabel('Mailbox password').isVisible(), false);
+                }
+                await page.getByRole('link', {name:'Mailbox settings'}).press('Enter');
+                await page.waitForURL(/\/services\/813(?:\?mailbox_reference=51)?#mailbox-address-51$/);
+                assert.equal(await page.locator('#mailbox-address-51').textContent(), 'booking@custom.example.invalid');
+                assert.equal(await second.getAttribute('href'), otherInbox);
+                assert.equal(await inbox.count(), 0);
+                return;
+            }
             for (const [name, target] of [['Saved mailboxes','saved-mailboxes'], ['Connect a mail app','mail-connection']]) {
                 await group.getByRole('link', {name, exact:true}).press('Enter');
                 await page.waitForURL(origin + service + '#' + target);

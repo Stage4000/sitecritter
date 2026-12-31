@@ -11,11 +11,12 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=draft-recipients-1">
-    <script type="module" src="/assets/webmail.js?v=draft-recipients-1"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=mail-folders-1">
+    <script type="module" src="/assets/webmail.js?v=mail-folders-1"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="folder-icon" viewBox="0 0 24 24"><path d="M2 7a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/><path d="M2 11h20"/></symbol>
     <symbol id="letter" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3 6 9 7 9-7"/></symbol>
     <symbol id="box" viewBox="0 0 24 24"><path d="M3 14 6 4h12l3 10v6H3zm0 0h5l1.5 2h5l1.5-2h5"/></symbol>
     <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></symbol>
@@ -53,7 +54,7 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
             <button class="primary" id="compose" title="Write draft"><svg aria-hidden="true"><use href="#pen"/></svg><span>Write draft</span></button>
             <button id="drafts" type="button" aria-haspopup="dialog" hidden></button>
             <div class="filters">
-                <button data-view="inbox" aria-pressed="true"><svg aria-hidden="true"><use href="#box"/></svg>Inbox</button>
+                <button data-view="inbox" aria-pressed="true"><svg aria-hidden="true"><use href="#box"/></svg><span id="all-mail">Inbox</span></button>
                 <button data-view="unread" aria-pressed="false"><svg aria-hidden="true"><use href="#letter"/></svg>Unread</button>
                 <button data-view="starred" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg>Starred</button>
             </div>
@@ -61,7 +62,10 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         </nav>
         <section id="messages" aria-labelledby="view-label">
             <div class="tools">
-                <h1 id="view-label" tabindex="-1">Inbox</h1>
+                <h1 id="view-label" dir="auto" tabindex="-1">Inbox</h1>
+                <button id="folders" type="button" aria-haspopup="dialog" aria-label="Browse folders" title="Browse folders">
+                    <svg aria-hidden="true"><use href="#folder-icon"/></svg>
+                </button>
                 <button id="reload" aria-label="Refresh messages" title="Refresh"><svg aria-hidden="true"><use href="#refresh"/></svg></button>
             </div>
             <div class="search">
@@ -253,6 +257,15 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <p id="draft-help">Only in this tab. Leaving or locking the mailbox clears all drafts.</p>
     <p id="draft-limit" tabindex="-1" hidden>You have five drafts. Open one, download a copy if needed, then discard it to make room.</p>
     <ul id="draft-rows"></ul>
+</dialog>
+<dialog id="folder-picker" aria-labelledby="folder-heading" aria-describedby="folder-help">
+    <div class="tools">
+        <h2 id="folder-heading">Mail folders</h2>
+        <button id="close-folders" type="button">Close</button>
+    </div>
+    <p id="folder-help">Top-level folders on this mail server. Drafts written here stay in this tab.</p>
+    <p class="notice" role="status"></p>
+    <ul id="folder-rows"></ul>
 </dialog>
 </body>
 </html>

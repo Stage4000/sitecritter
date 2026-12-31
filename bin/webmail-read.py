@@ -1,4 +1,6 @@
 """Read one authorized mailbox request. No CLI credentials, files, or writes to IMAP."""
+import base64
+import hashlib
 import imaplib
 import json
 import re
@@ -195,8 +197,76 @@ def search_uids(client, query, term, scope, before):
     return sorted(found)
 
 
+# The browser never supplies an IMAP name. Resolve its selection from this
+# authenticated connection immediately before EXAMINE, even for a single UID.
+# Limit this view to selectable top-level folders with simple wire names.
+FOLDER = re.compile(rb'\(([^()]*)\) (NIL|"[^"\\]") (?:"([^"\\]{1,240})"|([^\s"\\{}()]{1,240}))', re.I)
+
+
+def folder_label(wire):
+    """Decode modified UTF-7 for display only. Never select a normalized name."""
+    def decode(part):
+        encoded = part[1]
+        if not encoded:
+            return "&"
+        padded = encoded + "=" * (-len(encoded) % 4)
+        text = base64.b64decode(padded, altchars=b"+,", validate=True).decode("utf-16-be")
+        if any(ord(char) < 128 for char in text):
+            raise ValueError("Invalid mailbox name")
+        return text
+
+    raw = wire.decode("ascii")
+    if not re.fullmatch(r"(?:[^&]|&[A-Za-z0-9+,]*-)+", raw):
+        raise ValueError("Unsupported mailbox name")
+    name = re.sub(r"&([A-Za-z0-9+,]*)-", decode, raw)
+    if not name or clean(name, 120) != name:
+        raise ValueError("Unsupported mailbox label")
+    return name
+
+
+def folders(client):
+    choices = {}
+    partial = False
+    for line in checked(client.list('""', '"%"')):
+        if line is None:
+            continue
+        match = FOLDER.fullmatch(line) if isinstance(line, bytes) and len(line) <= 512 else None
+        if not match:
+            partial = True
+            continue
+        flags, separator, quoted, atom = match.groups()
+        if {b"\\noselect", b"\\nonexistent"}.intersection(flags.lower().split()):
+            continue
+        wire = quoted or atom
+        if wire.upper() == b"INBOX":
+            continue
+        if separator.startswith(b'"') and separator[1:2] in wire:
+            partial = True
+            continue
+        try:
+            label = folder_label(wire)
+        except ValueError:
+            partial = True
+            continue
+        if len(choices) >= 100:
+            partial = True
+            break
+        choices[hashlib.sha256(wire).hexdigest()] = (wire.decode("ascii"), label)
+    return choices, partial
+
+
 def read_inbox(client, request):
-    checked(client.select("INBOX", readonly=True))
+    mailbox = "INBOX"
+    key = request.get("folder", "")
+    if request["view"] == "folders" or key:
+        choices, partial = folders(client)
+        if request["view"] == "folders":
+            return {"state": "ok", "partial": partial,
+                    "folders": [{"key": token, "label": name} for token, (_, name) in choices.items()]}
+        if key not in choices:
+            return {"state": "folder_changed"}
+        mailbox = '"' + choices[key][0] + '"'
+    checked(client.select(mailbox, readonly=True))
     validity = int(client.response("UIDVALIDITY")[1][0])
     if not 0 < validity <= 4294967295:
         raise ValueError("Missing mailbox identity")

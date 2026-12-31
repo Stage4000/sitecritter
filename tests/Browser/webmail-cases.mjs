@@ -6,6 +6,7 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
+import {registerWebmailFolderCases} from './webmail-folder-cases.mjs';
 import {registerDashboardMailboxCases} from './dashboard-mailbox-cases.mjs';
 
 const origin = 'https://panel.example.invalid';
@@ -112,6 +113,8 @@ async function downloadDraft(page) {
 }
 
 export function registerWebmailCases(browser) {
+    registerWebmailFolderCases({browser, visit, unlock, fixture, route, origin, address});
+
     test('Webmail directory never offers an inbox that its owner cannot open', async t => {
         const denied = [];
         for (const control of ['active', 'parent', 'domain', 'detached', 'generation', 'owner', 'mismatch', 'inactive', 'hold', 'mixed', 'switch', 'preview']) {
