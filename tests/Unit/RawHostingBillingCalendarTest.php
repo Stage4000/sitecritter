@@ -84,6 +84,20 @@ return [
         test_assert_same($schedule['first_end'], $schedule['bridge_end']);
         test_assert_same(0, $schedule['bridge_cents']);
     },
+    'Leap February uses all 29 days and keeps a 50-cent partial period payable' => static function (): void {
+        $available = new DateTimeImmutable('2028-01-31T04:00:00-08:00');
+        $first = RawHostingBillingCalendar::schedule($available, 2900);
+        test_assert_same('2028-02-29T12:00:00+00:00', $first['first_end']->format(DATE_ATOM));
+        $partial = RawHostingBillingCalendar::nextPeriod($available, $first['first_end'], 2900);
+        test_assert_same('bridge', $partial['kind']);
+        test_assert_same(50, $partial['amount_cents']);
+        test_assert_true(!RawHostingBillingCalendar::waivesPeriod($partial['kind'], $partial['amount_cents']));
+        test_assert_same('2028-03-01T00:00:00+00:00', $partial['ends_at']->format(DATE_ATOM));
+        $full = RawHostingBillingCalendar::nextPeriod($available, $partial['ends_at'], 2900);
+        test_assert_same('monthly', $full['kind']);
+        test_assert_same(2900, $full['amount_cents']);
+        test_assert_same('2028-04-01T00:00:00+00:00', $full['ends_at']->format(DATE_ATOM));
+    },
     'Month-end anniversary clamps instead of rolling into another month' => static function (): void {
         $schedule = RawHostingBillingCalendar::schedule(new DateTimeImmutable('2027-01-31T00:00:00Z'), 9000);
         test_assert_same('2027-02-28 00:00:00', $schedule['first_end']->format('Y-m-d H:i:s'));
