@@ -363,7 +363,7 @@ class CustomerController
             return new Response('Invoice summary not found.', 404, $headers);
         }
         $statement = $this->app->db()->pdo()->prepare(
-            "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.period_kind,
+            "SELECT i.id, i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.subscription_id, c.period_kind,
                     c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency,
                     CASE WHEN c.invoice_id IS NOT NULL THEN " . RawHostingCoverageSummary::RECORDED_PAYMENT_MATCH_SQL . "
                         ELSE 0 END AS coverage_paid_match
@@ -396,7 +396,7 @@ class CustomerController
         ];
         if ($paid && !empty($invoice['paid_at'])) {
             $lines[] = 'Paid: ' . $invoice['paid_at'];
-            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice),
+            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice, $this->app->db()->pdo()),
                 ...$this->savedInvoiceChargeLines($id, (int) $user['customer_id'], $invoice)];
         } elseif (!$paid) {
             $lines[] = 'No payment was collected for this invoice.';
