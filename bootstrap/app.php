@@ -109,6 +109,7 @@ $app->router()->get('/services/{id}/builder/blog-layout', [App\Controllers\BlogC
 $app->router()->post('/services/{id}/builder/blog-layout', [App\Controllers\BlogController::class, 'saveLayout']);
 $app->router()->get('/services/{id}/builder/blog-layout/preview', [App\Controllers\BlogController::class, 'previewIndex']);
 $app->router()->post('/services/{id}/builder/assets', [App\Controllers\BuilderController::class, 'uploadAsset']);
+$app->router()->post('/services/{id}/builder/imports/check', [App\Controllers\BuilderController::class, 'checkImport']);
 $app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderController::class, 'uploadImport']);
 $app->router()->post('/services/{id}/builder/imports/{importId}/cancel', [App\Controllers\BuilderImportCancellationController::class, 'cancel']);
 $app->router()->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
@@ -130,6 +131,7 @@ $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\Buil
 $app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
 $app->router()->post('/services/{id}/builder/homepage', [App\Controllers\BuilderHomepageController::class, 'store']);
 $app->router()->post('/services/{id}/builder/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
+$app->router()->post('/services/{id}/builder/listings/{page}', [App\Controllers\BuilderListingsController::class, 'draft']);
 $app->router()->get('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'editPage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'updatePage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}/revisions/restore', [App\Controllers\BuilderController::class, 'restoreRevision']);
