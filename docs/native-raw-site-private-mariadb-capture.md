@@ -26,3 +26,41 @@ before advertising raw-site backup coverage. No mail or production
 database is touched by this component proof.
 
 Contract tests: `python3 -B tests/Integration/RawSiteRecoveryDatabaseTest.py`.
+
+## Require complete schema visibility
+
+The caller must pass `read_admin(schema, statement)` to `capture_database`.
+Keep this separate from tenant dump credentials. The caller commissions
+a fully privileged metadata reader on the same pinned server and schema
+with complete object visibility, a fixed timeout within the capture
+deadline, a 32 KiB response bound, no reconnect and refusal on diagnostics.
+Return the exact batch/raw output bytes without headers. The operator
+identity string alone cannot prove the connection or grants.
+
+The component compares the full table inventory to the tenant's exact dump
+list before and after capture. It refuses missing evidence, views, changed
+tables, non-InnoDB engines, triggers, routines and events. Keep the write
+and schema freeze throughout. Two reads can miss intervening changes.
+No production metadata reader is wired to the worker by this change.
+
+## Rehearse the combined limits
+
+On an unprivileged Linux account with MariaDB client and server tools,
+PHP CLI, POSIX and Python 3, run
+
+```sh
+python3 -IB tests/Integration/RawBackupCapacityTest.py -v
+```
+
+This exercises the inventory SQL under an isolated administrator, then
+checks a synthetic 8 MiB upload with 1,024 total entries at depth 16
+alongside a real 128-table dump padded to exactly 8 MiB with a SQL comment.
+The PHP envelope and private store must return identical bytes after the
+next oversized inputs fail. Verify the upload bytes and import only that
+synthetic dump into a fresh schema. The test also refuses a one-byte
+excess and an extra file or table.
+
+These measurements do not establish a customer quota. The rehearsal
+uses the test runner's file ownership, local storage and a new database
+on the same temporary server. The native broker, offsite transfer, plan
+enforcement, alerts and full separate-host restore still need acceptance.

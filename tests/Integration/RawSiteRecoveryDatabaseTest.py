@@ -18,6 +18,9 @@ class DatabaseCaptureTest(unittest.TestCase):
                            DatabaseProfile(digest,digest,digest,digest), 'ubuntu-26.04-php8.5')
         self.inventory=b'scsite_997@localhost\tscdb997\nalpha\tBASE TABLE\tInnoDB\nzeta\tBASE TABLE\tInnoDB\n'
 
+        self.admin = (b'root@localhost\tscdb997\t0\t0\t0\n'
+                      b'616C706861\tBASE TABLE\tInnoDB\n7A657461\tBASE TABLE\tInnoDB\n')
+
     def test_exact_scope_and_dropped_account_in_both_commands(self):
         tables=subject._read_inventory(self.inventory,self.target)
         self.assertEqual(tables,(b'alpha',b'zeta'))
@@ -70,7 +73,51 @@ class DatabaseCaptureTest(unittest.TestCase):
                   patch.object(subject.relay,'verify_prepared_transport'),
                   patch.object(subject.relay,'listener_identity',side_effect=inodes),
                   self.assertRaisesRegex(subject.DatabaseCaptureRefused,'source_changed_or_unconfirmed')):
-                subject.capture_database(self.target,{})
+                subject.capture_database(self.target,{},read_admin=lambda *_: self.admin)
+
+    def test_private_inventory_binds_all_objects_before_and_after_dump(self):
+        payload = b'CREATE TABLE alpha (id int);\n'
+        def exercise(reader):
+            with (patch.object(subject.os, 'geteuid', return_value=0), patch.object(subject, '_anchor'),
+                  patch.object(subject, '_run', side_effect=[self.inventory, payload, self.inventory]),
+                  patch.object(subject.relay, 'verify_prepared_transport'),
+                  patch.object(subject.relay, 'listener_identity', return_value=(1,2))):
+                return subject.capture_database(self.target, {}, read_admin=reader)
+
+        calls = []
+        def read(name, statement):
+            calls.append(name)
+            for view in ('TRIGGERS', 'ROUTINES', 'EVENTS', 'TABLES'):
+                self.assertIn('information_schema.' + view, statement)
+            return self.admin
+        body, receipt = exercise(read)
+        self.assertEqual(['scdb997', 'scdb997'], calls)
+        self.assertEqual(payload, body)
+        self.assertEqual(2, receipt['tables'])
+        self.assertNotIn('alpha', str(receipt))
+        for invalid in (None, lambda *_: b'', lambda *_: self.inventory,
+                        lambda *_: self.admin.replace(b'scdb997', b'scdb998'),
+                        lambda *_: self.admin.replace(b'root@', b'scsite_997@'),
+                        lambda *_: self.admin + b'68696464656E\tBASE TABLE\tInnoDB\n',
+                        lambda *_: self.admin.replace(b'BASE TABLE', b'VIEW')):
+            with self.assertRaises(subject.DatabaseCaptureRefused):
+                exercise(invalid)
+        for flags in (b'1\t0\t0', b'0\t1\t0', b'0\t0\t1'):
+            sequence = iter([self.admin, self.admin.replace(b'0\t0\t0', flags)])
+            with self.assertRaisesRegex(subject.DatabaseCaptureRefused, 'incomplete_or_unsupported_schema'):
+                exercise(lambda *_: next(sequence))
+        def unavailable(*_):
+            raise RuntimeError('private operator diagnostic')
+        with self.assertRaisesRegex(subject.DatabaseCaptureRefused, '^private_inventory_unavailable$'):
+            exercise(unavailable)
+
+    def test_maximum_table_count_and_one_over(self):
+        def inventory(count):
+            return b'scsite_997@localhost\tscdb997\n' + b''.join(
+                f't{i:03d}\tBASE TABLE\tInnoDB\n'.encode() for i in range(count))
+        self.assertEqual(128, len(subject._read_inventory(inventory(128), self.target)))
+        with self.assertRaises(subject.DatabaseCaptureRefused):
+            subject._read_inventory(inventory(129), self.target)
 
     def test_nonroot_refused_before_transport(self):
         if os.geteuid() == 0:
