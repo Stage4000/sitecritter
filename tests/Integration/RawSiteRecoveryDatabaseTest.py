@@ -73,7 +73,7 @@ class DatabaseCaptureTest(unittest.TestCase):
                   patch.object(subject.relay,'verify_prepared_transport'),
                   patch.object(subject.relay,'listener_identity',side_effect=inodes),
                   self.assertRaisesRegex(subject.DatabaseCaptureRefused,'source_changed_or_unconfirmed')):
-                subject.capture_database(self.target,{},read_admin=lambda *_: self.admin)
+                subject.capture_database(self.target,{},read_admin=lambda *_, **__: self.admin)
 
     def test_private_inventory_binds_all_objects_before_and_after_dump(self):
         payload = b'CREATE TABLE alpha (id int);\n'
@@ -85,31 +85,46 @@ class DatabaseCaptureTest(unittest.TestCase):
                 return subject.capture_database(self.target, {}, read_admin=reader)
 
         calls = []
-        def read(name, statement):
-            calls.append(name)
+        def read(name, statement, *, max_bytes, deadline):
+            self.assertEqual(subject.MAX_ADMIN_INVENTORY, max_bytes)
+            self.assertGreater(deadline, time.monotonic())
+            calls.append((name, deadline))
             for view in ('TRIGGERS', 'ROUTINES', 'EVENTS', 'TABLES'):
                 self.assertIn('information_schema.' + view, statement)
             return self.admin
         body, receipt = exercise(read)
-        self.assertEqual(['scdb997', 'scdb997'], calls)
+        self.assertEqual(['scdb997', 'scdb997'], [name for name, _ in calls])
+        self.assertEqual(calls[0][1], calls[1][1], 'Both reads share the original capture deadline')
         self.assertEqual(payload, body)
         self.assertEqual(2, receipt['tables'])
         self.assertNotIn('alpha', str(receipt))
-        for invalid in (None, lambda *_: b'', lambda *_: self.inventory,
-                        lambda *_: self.admin.replace(b'scdb997', b'scdb998'),
-                        lambda *_: self.admin.replace(b'root@', b'scsite_997@'),
-                        lambda *_: self.admin + b'68696464656E\tBASE TABLE\tInnoDB\n',
-                        lambda *_: self.admin.replace(b'BASE TABLE', b'VIEW')):
+        for invalid in (None, lambda *_, **__: b'', lambda *_, **__: self.inventory,
+                        lambda *_, **__: self.admin.replace(b'scdb997', b'scdb998'),
+                        lambda *_, **__: self.admin.replace(b'root@', b'scsite_997@'),
+                        lambda *_, **__: self.admin + b'68696464656E\tBASE TABLE\tInnoDB\n',
+                        lambda *_, **__: self.admin.replace(b'BASE TABLE', b'VIEW'),
+                        lambda *_, **__: b'x' * (subject.MAX_ADMIN_INVENTORY + 1)):
             with self.assertRaises(subject.DatabaseCaptureRefused):
                 exercise(invalid)
         for flags in (b'1\t0\t0', b'0\t1\t0', b'0\t0\t1'):
             sequence = iter([self.admin, self.admin.replace(b'0\t0\t0', flags)])
             with self.assertRaisesRegex(subject.DatabaseCaptureRefused, 'incomplete_or_unsupported_schema'):
-                exercise(lambda *_: next(sequence))
-        def unavailable(*_):
+                exercise(lambda *_, **__: next(sequence))
+        def unavailable(*_, **__):
             raise RuntimeError('private operator diagnostic')
         with self.assertRaisesRegex(subject.DatabaseCaptureRefused, '^private_inventory_unavailable$'):
             exercise(unavailable)
+
+    def test_expired_metadata_read_does_not_start_or_accept_late_evidence(self):
+        tables = subject._read_inventory(self.inventory, self.target)
+        from unittest.mock import Mock
+        read = Mock(return_value=self.admin)
+        with patch.object(subject.time, 'monotonic', return_value=10), self.assertRaisesRegex(subject.DatabaseCaptureRefused, 'capture_timeout'):
+            subject._verify_scope(self.target, tables, read, 10)
+        read.assert_not_called()
+        with patch.object(subject.time, 'monotonic', side_effect=[9, 10]), self.assertRaisesRegex(subject.DatabaseCaptureRefused, 'capture_timeout'):
+            subject._verify_scope(self.target, tables, read, 10)
+        read.assert_called_once()
 
     def test_maximum_table_count_and_one_over(self):
         def inventory(count):

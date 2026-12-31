@@ -29,7 +29,11 @@ Contract tests: `python3 -B tests/Integration/RawSiteRecoveryDatabaseTest.py`.
 
 ## Require complete schema visibility
 
-The caller must pass `read_admin(schema, statement)` to `capture_database`.
+The caller must pass `read_admin(schema, statement, *, max_bytes, deadline)`
+to `capture_database`. Both inventory calls receive the same monotonic
+capture deadline and an explicit 32 KiB byte bound. The component refuses
+evidence already past that deadline or larger than the bound. The reader
+must enforce both constraints while it reads; a late return is not accepted.
 Keep this separate from tenant dump credentials. The caller commissions
 a fully privileged metadata reader on the same pinned server and schema
 with complete object visibility, a fixed timeout within the capture

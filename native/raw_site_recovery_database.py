@@ -24,6 +24,7 @@ _DROP = '/usr/bin/setpriv'
 _TOOLS = {_CLIENT, _DUMP, _DROP}
 MAX_DUMP = 8 * 1024 * 1024
 MAX_INVENTORY = 16384
+MAX_ADMIN_INVENTORY = 32768
 MAX_TABLES = 128
 _TABLE = re.compile(rb'[A-Za-z_][A-Za-z0-9_]{0,63}')
 _PIN = re.compile('[a-f0-9]{64}')
@@ -150,16 +151,20 @@ def _scope_statement(service_id):
             f"WHERE TABLE_SCHEMA='{name}' ORDER BY BINARY TABLE_NAME LIMIT {MAX_TABLES + 1};")
 
 
-def _verify_scope(target, tables, read_admin):
+def _verify_scope(target, tables, read_admin, deadline):
+    if time.monotonic() >= deadline:
+        raise DatabaseCaptureRefused('capture_timeout')
     name = f'scdb{target.service_id}'
     query = _scope_statement(target.service_id)
     expected = f'root@localhost\t{name}\t0\t0\t0\n'.encode('ascii') + b''.join(
         table.hex().upper().encode('ascii') + b'\tBASE TABLE\tInnoDB\n' for table in tables)
     try:
-        rows = read_admin(name, query)
+        rows = read_admin(name, query, max_bytes=MAX_ADMIN_INVENTORY, deadline=deadline)
     except Exception:
         raise DatabaseCaptureRefused('private_inventory_unavailable') from None
-    if type(rows) is not bytes or rows != expected:
+    if time.monotonic() >= deadline:
+        raise DatabaseCaptureRefused('capture_timeout')
+    if type(rows) is not bytes or len(rows) > MAX_ADMIN_INVENTORY or rows != expected:
         raise DatabaseCaptureRefused('incomplete_or_unsupported_schema')
 
 
@@ -169,9 +174,10 @@ def capture_database(target, executable_pins, *, read_admin=None):
     No credentials are passed to tools: the prepared Unix relay and dropped
     tenant identity supply peer authentication. The caller must independently
     pin tool bytes and custody/encrypt any returned dump. The dump is never
-    run here. read_admin(name, query) must use a separately commissioned,
-    fully privileged metadata reader on the same pinned server. Bind it to
-    the caller's deadline, refuse diagnostics and cap output at 32 KiB.
+    run here. read_admin(name, query, *, max_bytes, deadline) must use a
+    separately commissioned, fully privileged metadata reader on the same
+    pinned server. It must enforce the supplied monotonic deadline and
+    byte limit while reading, refuse diagnostics and never reconnect.
     """
     if os.geteuid() != 0 or type(target) is not Target or target.database is None or not positive(target.service_id):
         raise DatabaseCaptureRefused('protected_database_target_required')
@@ -185,9 +191,9 @@ def capture_database(target, executable_pins, *, read_admin=None):
         relay.verify_prepared_transport(target, target.database.relay_binary_sha256)
         listener = relay.listener_identity(target)
         tables = _read_inventory(_run(_inventory(target), MAX_INVENTORY, deadline), target)
-        _verify_scope(target, tables, read_admin)
+        _verify_scope(target, tables, read_admin, deadline)
         payload = _run(_dump_args(target, tables), MAX_DUMP, deadline)
-        _verify_scope(target, tables, read_admin)
+        _verify_scope(target, tables, read_admin, deadline)
         checked = _read_inventory(_run(_inventory(target), MAX_INVENTORY, deadline), target)
         relay.verify_prepared_transport(target, target.database.relay_binary_sha256)
         _anchor(io, pins)
