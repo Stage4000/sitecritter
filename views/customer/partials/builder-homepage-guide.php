@@ -61,12 +61,15 @@ $guideIdentity = implode(':', [
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
                         <input type="search" aria-label="Find a design" autocomplete="off" placeholder="Search designs or activities">
                     </label>
-                    <p class="hg-results" role="status"></p>
+                    <p class="hg-results" role="status" aria-atomic="true"></p>
                     <div class="hg-choices" role="radiogroup" aria-label="Homepage designs">
                         <?php foreach (\App\Services\BuilderPageDesigns::directory() as $guideKey => $guideDesign): ?>
-                            <button type="button" role="radio" data-design="<?= e($guideKey) ?>" aria-checked="false" title="<?= e($guideDesign['description']) ?>">
+                            <button type="button" role="radio" data-design="<?= e($guideKey) ?>"
+                                    data-terms="<?= e(\App\Services\BuilderPageDesigns::SEARCH_TERMS[$guideKey] ?? '') ?>"
+                                    aria-checked="false" title="<?= e($guideDesign['description']) ?>">
                                 <img src="/assets/builder-demos/start-<?= e($guideKey) ?>.webp" width="800" height="500" alt="" loading="lazy" decoding="async">
                                 <span><?= e($guideDesign['label']) ?></span>
+                                <small><?= e($guideDesign['title']) ?></small>
                             </button>
                         <?php endforeach; ?>
                     </div>
@@ -133,8 +136,15 @@ $guideIdentity = implode(':', [
                 </section>
             </div>
             <div class="hg-feedback" hidden>
-                <span role="alert" id="homepage-issue"></span>
-                <button type="button" data-retry>Try again</button>
+                <div>
+                    <span role="alert" id="homepage-issue"></span>
+                    <a data-check-pages hidden href="/services/<?= (int) $service['id'] ?>/builder"
+                       target="_blank" rel="noopener">Review pages in a new tab</a>
+                </div>
+                <div class="hg-actions">
+                    <button type="button" data-collect aria-haspopup="dialog" hidden>Collect edits</button>
+                    <button type="button" data-retry>Try again</button>
+                </div>
             </div>
             <footer>
                 <button type="button" data-back>Back</button>
@@ -154,6 +164,16 @@ $guideIdentity = implode(':', [
             <input type="search" autocomplete="off" placeholder="Try a price, heading or phrase" aria-label="Search page text" enterkeyhint="search">
             <span role="status"></span>
             <div class="hg-hits"></div>
+        </dialog>
+        <dialog class="hg-recovery" aria-labelledby="hg-recovery-title">
+            <header>
+                <h3 id="hg-recovery-title">Your edits</h3>
+                <button type="button" data-return>Done</button>
+            </header>
+            <p id="hg-recovery-note">Only changes to this design are included. Copy the text somewhere private before closing setup.</p>
+            <textarea readonly autocomplete="off" dir="auto" spellcheck="false" aria-label="Text to keep"
+                      aria-describedby="hg-recovery-note"></textarea>
+            <button type="button" data-select-edits>Select all text</button>
         </dialog>
         <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/homepage/prepare#design" autocomplete="off" hidden>
             <?= csrf_input() ?>
@@ -186,7 +206,7 @@ $guideIdentity = implode(':', [
             notice.hidden = true;
             start.setAttribute('aria-busy', 'true');
             try {
-                const guide = await import('/assets/builder-homepage-guide.js?v=3');
+                const guide = await import('/assets/builder-homepage-guide.js?v=5');
                 await guide.openGuide(start);
             } catch {
                 notice.textContent = 'Setup could not load. Try again or open a design directly.';

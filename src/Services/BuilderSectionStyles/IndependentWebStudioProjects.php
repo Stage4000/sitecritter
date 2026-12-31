@@ -165,6 +165,16 @@ final class IndependentWebStudioProjects
 [data-builder-block][data-layout="section-cta-web-studio-scope-call-slot"]>.shell .content-copy{grid-area:2/1}
 [data-builder-block][data-layout="section-cta-web-studio-scope-call-slot"]>.shell>a.builder-cta-button{grid-area:2/2;justify-self:end}
 }
+[data-builder-block][data-layout="section-cards-web-studio-project-type-route-cards"] h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-weight:400;letter-spacing:-.04em;line-height:1.08;text-wrap:balance;font-size:var(--sc-text-heading-size,clamp(1.4rem,1.1rem + 2.6cqi,3.8rem))}
+[data-builder-block][data-layout="section-cards-web-studio-project-type-route-cards"]:not([data-tone="tint"]):not([data-tone="dark"]){--ws-bg:#faf5ea;--ws-ink:#162337;--ws-quiet:#fffcf6;--ws-book:#faf5ea;--ws-line:#786959}
+[data-builder-block][data-layout="section-cards-web-studio-project-type-route-cards"] .builder-entry h3{font-family:var(--sc-text-heading-family,Georgia,serif);font-size:clamp(1.3rem,2.7cqi,2.15rem);line-height:1.14;font-weight:400}
+[data-builder-block][data-layout="section-cards-web-studio-project-type-route-cards"] .builder-entry h3::before{content:"";display:block;width:1.6em;border-top:3px solid var(--accent);margin-bottom:.5em}
+[data-builder-block][data-layout="section-cards-web-studio-project-type-route-cards"] .builder-structured-list>.builder-entry:not(:first-child){border-width:0 0 1px;padding-inline:0}
+@container web-studio (min-width:47em){
+[data-builder-block][data-layout="section-cards-web-studio-project-type-route-cards"] .builder-structured-list.row{column-gap:clamp(2rem,4cqi,3rem)}
+[data-builder-block][data-layout="section-cards-web-studio-project-type-route-cards"] .builder-structured-list.row:has(>.builder-entry:nth-child(3):last-child):not(:has(.builder-entry-image)){grid-template-columns:repeat(3,minmax(0,1fr));column-gap:clamp(1rem,2.4cqi,2rem)}
+[data-builder-block][data-layout="section-cards-web-studio-project-type-route-cards"] .builder-structured-list.row:has(>.builder-entry:nth-child(3):last-child):not(:has(.builder-entry-image))>.builder-entry:first-child{grid-column:auto;grid-template-columns:minmax(0,1fr);align-items:start;background:none;border-width:0 0 1px;padding-inline:0}
+}
 CSS;
     }
 }

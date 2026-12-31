@@ -12,7 +12,7 @@ $capacities = array_unique(array_column($websitePlans, 'storage'));
 sort($capacities, SORT_NUMERIC);
 ?>
 <link rel="stylesheet" href="/assets/public-showcase.css?v=7">
-<script defer src="/assets/public-showcase.js?v=section-alignment-20261230"></script>
+<script defer src="/assets/public-showcase.js?v=section-alignment-office-residency-composed-20261230"></script>
 <div class="site-home">
     <div class="container">
         <section class="site-home-hero" aria-labelledby="home-heading">
