@@ -98,6 +98,9 @@ $supportQuestion = match (true) {
             <dt>Coverage ends (exclusive)</dt><dd><?= e($hostingCoverage['endsAt']) ?></dd>
         </dl>
         <p class="mb-0">These are the dates recorded for this payment. They don’t confirm that your website is online or predict your next charge.</p>
+        <?php if (isset($hostingCoverage['waiver'])): ?>
+            <?php $waiver = $hostingCoverage['waiver']; require __DIR__ . '/partials/hosting-bridge-waiver.php'; ?>
+        <?php endif; ?>
     </section>
     <?php endif; ?>
     <?php if (isset($linkedService)): ?>

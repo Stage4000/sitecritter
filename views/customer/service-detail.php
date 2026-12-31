@@ -246,6 +246,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
             <p class="small text-muted mb-2">These dates come from the paid invoice. They do not confirm that your site is online or predict your next charge.</p>
             <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
                href="/billing/invoices/<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
+            <?php if (isset($rawPaidCoverage['waiver'])): ?>
+                <?php $waiver = $rawPaidCoverage['waiver']; require __DIR__ . '/partials/hosting-bridge-waiver.php'; ?>
+            <?php endif; ?>
             <?php if (isset($rawCurrentCoverage) && ($rawPaidPosition ?? null) === 'upcoming'): ?>
                 <h3 class="h6 mt-3 mb-2">Current recorded paid period</h3>
                 <dl class="mb-2">
