@@ -4,7 +4,7 @@ if (($template ?? null) === 'customer/invoice-details' && isset($scope) && $scop
     [$back, $currency, $dueAt, $hasServiceContext, $hostingCoverage] = $scope('back', 'currency', 'dueAt', 'hasServiceContext', 'hostingCoverage');
     [$initialService, $invoiceBrand, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceBrand', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
     [$lines, $linesLimited, $openRenewalService, $paidAt, $quotedHostingCoverage] = $scope('lines', 'linesLimited', 'openRenewalService', 'paidAt', 'quotedHostingCoverage');
-    [$paymentNeedsReview] = $scope('paymentNeedsReview');
+    [$checkoutNeedsReview, $paymentNeedsReview] = $scope('checkoutNeedsReview', 'paymentNeedsReview');
     [$recordedDifference, $renewalMessage, $renewalService, $statusLabel] = $scope('recordedDifference', 'renewalMessage', 'renewalService', 'statusLabel');
 }
 ?><?php
@@ -18,11 +18,12 @@ $linkedService = $initialService ?? $openRenewalService ?? $renewalService ?? nu
 $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) || isset($linkedService);
 $reviewService = in_array($linkedService['status'] ?? null, ['on_hold', 'suspended', 'suspending', 'terminated'], true);
 $reviewCharges = $linesLimited || isset($recordedDifference);
-$showSupport = !empty($paymentNeedsReview) || $reviewService || $reviewCharges;
+$showSupport = !empty($paymentNeedsReview) || !empty($checkoutNeedsReview) || $reviewService || $reviewCharges;
 // Keep the handoff to the invoice number and a fixed question. Do not include
 // amounts, charge descriptions, account details or provider information.
 $supportQuestion = match (true) {
     !empty($paymentNeedsReview) => 'Please check the payment status before I try again.',
+    !empty($checkoutNeedsReview) => 'Please check the earlier checkout before I try again.',
     $reviewService => 'Could you check access to the service on this invoice and let me know what to do next?',
     $reviewCharges, $lines === [] => 'Could you send a complete breakdown of the invoice total?',
     default => 'Could you help me understand the charges on this invoice?',
@@ -51,6 +52,8 @@ $supportQuestion = match (true) {
                     <p>No payment was collected for this invoice.</p>
                 <?php elseif (!empty($paymentNeedsReview)): ?>
                     <p class="site-invoice-payment-review">This invoice still shows <?= e(strtolower($statusLabel)) ?>, but payment information is already recorded. Check with support before paying again.</p>
+                <?php elseif (!empty($checkoutNeedsReview)): ?>
+                    <p class="site-invoice-payment-review">We couldn’t confirm an earlier checkout. Keep any payment confirmation and contact support before trying again.</p>
                 <?php elseif (in_array($invoiceStatus, ['unpaid', 'overdue'], true)): ?>
                     <?php if ($reviewService): ?>
                         <p class="site-invoice-payment-review">Service access may be restricted. Check the service below before paying.</p>
@@ -98,6 +101,9 @@ $supportQuestion = match (true) {
             <dt>Coverage ends (exclusive)</dt><dd><?= e($hostingCoverage['endsAt']) ?></dd>
         </dl>
         <p class="mb-0">These are the dates recorded for this payment. They don’t confirm that your website is online or predict your next charge.</p>
+        <?php if (isset($hostingCoverage['waiver'])): ?>
+            <?php $waiver = $hostingCoverage['waiver']; require __DIR__ . '/partials/hosting-bridge-waiver.php'; ?>
+        <?php endif; ?>
     </section>
     <?php endif; ?>
     <?php if (isset($linkedService)): ?>

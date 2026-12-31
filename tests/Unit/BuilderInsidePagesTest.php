@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\BuilderInsidePages;
+use App\View\BuilderSiteExamples;
 use Tests\Support\BuilderPublicationFixture;
 
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
@@ -40,9 +41,17 @@ return [
                         }
                     }
                 }
+                $edited = $draft['block_stack'];
+                $edited[0]['heading'] = 'A heading written for this site';
+                $sample = BuilderSiteExamples::editorSample($edited);
+                test_assert_same($draft['block_stack'], $sample['blocks'] ?? null);
+                test_assert_same(null, BuilderSiteExamples::editorSample([$edited[0]]));
                 $drafts[$draft['page']['slug']] = $draft;
             }
-            test_assert_same(['/about', '/services', '/project', '/contact-2'], array_keys($drafts));
+            test_assert_same([
+                '/about', '/services', '/project', '/contact-2',
+                '/workshops', '/group-orders', '/first-visit', '/trade',
+            ], array_keys($drafts));
             test_assert_same($original, $builder->websiteForCustomerService(1, 10)['website']['pages']);
             foreach ($drafts as $slug => $draft) {
                 $stack = $draft['block_stack'];
@@ -103,9 +112,11 @@ return [
         $fixture = new BuilderPublicationFixture();
         try {
             $builder = $fixture->app->builder();
+            foreach (array_keys(BuilderInsidePages::DESIGNS) as $key) {
+                test_assert_throws(fn () => $builder->previewPageDesign(2, 10, $key), RuntimeException::class);
+                test_assert_throws(fn () => $builder->createPageDraftForCustomerService(2, 10, null, $key), RuntimeException::class);
+            }
             $key = 'inside-about';
-            test_assert_throws(fn () => $builder->previewPageDesign(2, 10, $key), RuntimeException::class);
-            test_assert_throws(fn () => $builder->createPageDraftForCustomerService(2, 10, null, $key), RuntimeException::class);
             test_assert_throws(fn () => $builder->createPageDraftForCustomerService(1, 10, 5, $key), RuntimeException::class);
             foreach ([['flowers.hero,flowers.form', null], [null, 'ink']] as [$selection, $style]) {
                 test_assert_throws(fn () => $builder->previewPageDesign(1, 10, $key, $selection, $style), RuntimeException::class);

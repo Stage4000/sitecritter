@@ -15,7 +15,7 @@ if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope inst
     [$invoicesNeedingPayment, $isNewWorkspace, $keepSearch, $label, $mailbox_metrics] = $scope('invoicesNeedingPayment', 'isNewWorkspace', 'keepSearch', 'label', 'mailbox_metrics');
     [$matchedServiceCount, $matchesService, $name, $nextAction, $nextStep] = $scope('matchedServiceCount', 'matchesService', 'name', 'nextAction', 'nextStep');
     [$notification, $notifications, $otherServices, $page, $params] = $scope('notification', 'notifications', 'otherServices', 'page', 'params');
-    [$recentDesigns, $workQueues] = $scope('recentDesigns', 'workQueues');
+    [$recentDesigns, $workQueues, $webmailShortcuts] = $scope('recentDesigns', 'workQueues', 'webmailShortcuts');
     [$path, $primaryLinks, $query, $returnState, $savedSetup] = $scope('path', 'primaryLinks', 'query', 'returnState', 'savedSetup');
     [$sectionId, $sectionServices, $sectionTitle, $service, $serviceBase] = $scope('sectionId', 'sectionServices', 'sectionTitle', 'service', 'serviceBase');
     [$serviceGroups, $serviceId, $serviceParams, $serviceSearch, $serviceSearchParams] = $scope('serviceGroups', 'serviceId', 'serviceParams', 'serviceSearch', 'serviceSearchParams');
@@ -398,6 +398,10 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                         <?php endif; ?>
                                         <a class="btn btn-outline-secondary" href="<?= e($serviceBase) ?>"><?= $type === 'email_service' ? 'Connection and service details' : 'View details' ?></a>
                                     </div>
+                                    <?php if ($directOwner && $type === 'email_service' && (int) ($service['email_accounts'] ?? 0) > 0
+                                        && !\App\Services\MailboxStatusPolicy::serviceBlocksActivation($service)): ?>
+                                        <?php require __DIR__ . '/partials/dashboard-mailbox-shortcuts.php'; ?>
+                                    <?php endif; ?>
                                     <?php if ($type === 'website_hosting' && $status === 'active' && $hasWebsite): ?>
                                         <nav class="site-dashboard-content-shortcuts" aria-label="Content shortcuts for <?= e((string) ($service['name'] ?? $service['product_name'])) ?>">
                                             <span>Everyday work</span>

@@ -1,1 +1,3 @@
 bin/worker.php whitespace=cr-at-eol
+src/Services/ProvisioningService.php whitespace=cr-at-eol
+src/Services/ServiceQueryService.php whitespace=cr-at-eol

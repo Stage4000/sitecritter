@@ -44,7 +44,13 @@ $retained = $retained ?? [];
     <h2>Which page has the section?</h2>
     <p class="section-muted">Choose a saved public page. Save your latest edits in Builder first.</p>
     <?php if ($sourcePages === []): ?>
-        <p>No eligible saved pages on this page of results.</p>
+        <?php if (isset($pageBefore)): ?>
+            <p>No eligible saved pages on this page of results.</p>
+        <?php else: ?>
+            <p>Save a public draft before choosing a section. You can start with a design or a blank page.</p>
+            <a class="section-link" href="<?= e($sectionBack . '#builder-designs') ?>">Browse one-page designs</a>
+            <a class="section-link" href="<?= e($sectionBack . '/pages/create#design') ?>">Start a blank page</a>
+        <?php endif; ?>
         <a class="section-link" href="<?= e($sectionBack) ?>">Return to Builder pages</a>
     <?php else: ?>
         <ul class="section-grid" aria-label="Saved pages">

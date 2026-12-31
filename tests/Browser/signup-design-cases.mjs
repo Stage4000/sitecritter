@@ -43,7 +43,10 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
             await filter.selectOption('photo');
             assert.equal(await page.locator('[data-start-design][data-art=illustration]:visible').count(), 0);
             const search = page.getByRole('searchbox', {name: 'Search designs'});
-            for (const [query, key] of [['bakery', 'bakery'], ['Pilates', 'pilates'], ['landscaping', 'gardens']]) {
+            for (const [query, key] of [
+                ['bakery', 'bakery'], ['Pilates', 'pilates'], ['landscaping', 'gardens'],
+                ['book édITOR', 'office-hours'], ['writer chapter', 'office-hours'], ['printmaking studio', 'residency'],
+            ]) {
                 await search.fill(query);
                 const visible = page.locator('[data-start-design]:visible');
                 assert.deepEqual(await visible.evaluateAll(items => items.map(item => item.dataset.startDesign)), [key]);
@@ -166,16 +169,18 @@ export function registerPublicDesignCases({ environment, origin, register, noOve
         await keep(page).press('Enter');
         await page.waitForURL(origin + '/#website-plans');
         const suggestion = page.locator('.kept-design');
-        assert.ok(await page.getByRole('radio', {name: 'Use Builder'}).isChecked());
+        assert.ok(await page.getByRole('radio', {name: 'All plans'}).isChecked());
         assert.equal(await suggestion.locator('strong').innerText(), 'The listening room');
         assert.equal(await page.evaluate(k => sessionStorage.getItem(k), storageKey), 'vinyl');
         await page.getByRole('link', {name: 'Choose Starter'}).press('Enter');
         await page.waitForURL(origin + '/register?plan=22');
         assert.ok(await suggestion.isVisible());
-        for (const available of [false, true]) {
+        for (const plan of ['23', '22']) {
             await page.locator('.site-auth-plan summary').press('Enter');
             await page.locator('.site-auth-plan .plan-option').first().press('Enter');
-            assert.equal(await suggestion.isVisible(), available);
+            assert.equal(await page.locator('[name=plan]').inputValue(), plan);
+            assert.ok(await suggestion.isVisible());
+            assert.equal(await suggestion.locator('strong').innerText(), 'The listening room');
         }
         await noOverflow(page);
         await register(page);

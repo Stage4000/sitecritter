@@ -30,6 +30,7 @@ try {
                     $current = (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id=2')->fetchColumn();
                     $app->builder()->saveDraft(1, 10, 2, ['title' => 'Peer saved title', 'slug' => '/contact', 'access_revision' => $current], 7);
                     break;
+                case 'new-session': $_SESSION['_csrf_token'] = 'second-synthetic-session'; break;
                 case 'signed-out': $app->signedIn = null; break;
                 case 'admin': $app->signedIn = ['id' => 8, 'customer_id' => null, 'name' => 'Synthetic admin', 'roles' => ['admin']]; break;
                 case 'other-customer': $app->signedIn = ['id' => 9, 'customer_id' => 2, 'name' => 'Other customer', 'roles' => ['customer']]; break;

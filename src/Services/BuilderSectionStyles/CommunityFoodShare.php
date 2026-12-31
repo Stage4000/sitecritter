@@ -100,8 +100,15 @@ final class CommunityFoodShare
 [data-builder-block][data-layout="section-facts-neighborhood-food-donation-intake-lines"] .builder-fact-list>li:nth-child(4){border-inline-end:5px solid var(--fs-line);background:var(--fs-quiet)}
 [data-builder-block][data-layout="section-features-food-share-shift-end-checklist"] .feature-list>li:first-child{border-block-start:5px double var(--fs-line)}
 [data-builder-block][data-layout="section-features-food-share-shift-end-checklist"] .feature-list>li:nth-child(4){border-block-end:5px double var(--fs-line);background:var(--fs-quiet)}
-[data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries.row{padding:.46rem;border:1px solid var(--fs-line);background:var(--fs-quiet)}
-[data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries>details:nth-child(3){border-inline-start:5px solid var(--fs-line)}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-weight:var(--sc-text-heading-weight,400);letter-spacing:-.04em}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries.row{gap:1rem;margin-inline:0;padding:0}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries.row>details{padding:0;border:0;border-block:1px solid var(--fs-line)}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries>details:first-child{background:var(--fs-quiet)}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries>details>summary{display:flex;align-items:center;justify-content:space-between;gap:.8rem;cursor:pointer;list-style:none;padding:clamp(.8rem,2.3cqi,1.6rem);font-size:clamp(1rem,1.7cqi,1.25rem);font-weight:600;line-height:1.42}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] summary::-webkit-details-marker{display:none}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] summary::after{content:"";flex:none;inline-size:.65em;block-size:.65em;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-.14em) rotate(45deg)}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] details[open] summary::after{transform:translateY(.14em) rotate(225deg)}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] details>.content-copy{max-width:68ch;margin:0;border:0;padding:0 clamp(.8rem,2.3cqi,1.6rem) 1.5rem}
 [data-builder-block][data-layout="section-cards-community-food-share-resource-handoff"] .builder-structured-list>.builder-entry{border:1px solid var(--fs-line)}
 [data-builder-block][data-layout="section-cards-community-food-share-resource-handoff"] .builder-structured-list>.builder-entry:first-child{background:var(--fs-quiet);border-block-start:5px double var(--fs-line)}
 @container food-share (min-width:47em){
@@ -157,7 +164,7 @@ final class CommunityFoodShare
 [data-builder-block][data-layout="section-features-food-share-shift-end-checklist"] .feature-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
 [data-builder-block][data-layout="section-features-food-share-shift-end-checklist"] .feature-list>li:is(:first-child,:nth-child(4)){grid-column:1/-1}
 [data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries.row{grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries>details:first-child{grid-column:1/-1}
+[data-builder-block][data-layout="section-faq-community-meal-visit-options"] .builder-faq-entries>details:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1}
 [data-builder-block][data-layout="section-cards-community-food-share-resource-handoff"] .builder-structured-list.row{grid-template-columns:repeat(12,minmax(0,1fr))}
 [data-builder-block][data-layout="section-cards-community-food-share-resource-handoff"] .builder-structured-list>.builder-entry{grid-column:span 6}
 [data-builder-block][data-layout="section-cards-community-food-share-resource-handoff"] .builder-structured-list>.builder-entry:first-child{grid-column:span 8}

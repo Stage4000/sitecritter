@@ -58,6 +58,7 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
             <?php foreach ($designs as $designKey => $design): ?>
                 <?php $designPath = $createPath . '?design=' . rawurlencode($designKey); ?>
                 <article data-page-design="<?= e($designKey) ?>" data-art="<?= e($design['art']) ?>"
+                         data-terms="<?= e(\App\Services\BuilderPageDesigns::SEARCH_TERMS[$designKey] ?? '') ?>"
                          data-sections="<?= e(implode(' ', $design['sections'] ?? [])) ?>">
                     <a class="design-preview" href="<?= e($designPath) ?>&amp;design_preview=1" target="_blank" rel="noopener"
                        aria-label="Preview <?= e($design['title']) ?> (new tab)">
@@ -99,7 +100,7 @@ $createPath = '/services/' . (int) $service['id'] . '/builder/pages/create';
         $compareInBuilder = true;
         require dirname(__DIR__, 2) . '/public/partials/design-comparison.php';
     ?>
-    <script type="module" src="/assets/builder-design-picker.js?v=2"></script>
+    <script type="module" src="/assets/builder-design-picker.js?v=section-alignment-office-residency-composed-20261230"></script>
 </template>
 <script>
 (() => {

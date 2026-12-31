@@ -1,5 +1,7 @@
 <?php
-[$address, $service, $mailbox] = $scope('address', 'service', 'mailbox');
+[$address, $service, $mailbox, $actionContext, $canSaveDraft] =
+    $scope('address', 'service', 'mailbox', 'actionContext', 'canSaveDraft');
+$canOrganize = is_string($actionContext) && $actionContext !== '';
 if (!is_string($address) || !is_int($service) || !is_int($mailbox)) throw new LogicException('Mailbox identity required.');
 $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
 ?>
@@ -11,11 +13,12 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=draft-recipients-1">
-    <script type="module" src="/assets/webmail.js?v=draft-recipients-1"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=mail-drafts-1">
+    <script type="module" src="/assets/webmail.js?v=mail-drafts-1"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="folder-icon" viewBox="0 0 24 24"><path d="M2 7a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/><path d="M2 11h20"/></symbol>
     <symbol id="letter" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3 6 9 7 9-7"/></symbol>
     <symbol id="box" viewBox="0 0 24 24"><path d="M3 14 6 4h12l3 10v6H3zm0 0h5l1.5 2h5l1.5-2h5"/></symbol>
     <symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></symbol>
@@ -27,7 +30,7 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
 </svg>
 <header class="bar">
     <div class="brand"><i><svg aria-hidden="true"><use href="#letter"/></svg></i><strong>SiteCritter</strong> <span>Mail</span></div>
-    <a href="<?= e($back) ?>" title="Mailbox settings" aria-label="Mailbox settings">
+    <a id="mail-settings" href="<?= e($back) ?>" title="Mailbox settings" aria-label="Mailbox settings">
         <svg aria-hidden="true"><use href="#back"/></svg><span>Mailbox settings</span>
     </a>
     <button id="lock-mail" hidden aria-label="Lock mailbox" title="Lock mailbox"><svg aria-hidden="true"><use href="#lock"/></svg><span>Lock</span></button>
@@ -53,15 +56,18 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
             <button class="primary" id="compose" title="Write draft"><svg aria-hidden="true"><use href="#pen"/></svg><span>Write draft</span></button>
             <button id="drafts" type="button" aria-haspopup="dialog" hidden></button>
             <div class="filters">
-                <button data-view="inbox" aria-pressed="true"><svg aria-hidden="true"><use href="#box"/></svg>Inbox</button>
+                <button data-view="inbox" aria-pressed="true"><svg aria-hidden="true"><use href="#box"/></svg><span id="all-mail">Inbox</span></button>
                 <button data-view="unread" aria-pressed="false"><svg aria-hidden="true"><use href="#letter"/></svg>Unread</button>
                 <button data-view="starred" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg>Starred</button>
             </div>
-            <small>Read-only mailbox<br>Sending stays in your email app.</small>
+            <small><?= $canOrganize ? 'Changes sync across devices.' : 'Read-only mailbox' ?><br>Sending stays in your email app.</small>
         </nav>
         <section id="messages" aria-labelledby="view-label">
             <div class="tools">
-                <h1 id="view-label" tabindex="-1">Inbox</h1>
+                <h1 id="view-label" dir="auto" tabindex="-1">Inbox</h1>
+                <button id="folders" type="button" aria-haspopup="dialog" aria-label="Browse folders" title="Browse folders">
+                    <svg aria-hidden="true"><use href="#folder-icon"/></svg>
+                </button>
                 <button id="reload" aria-label="Refresh messages" title="Refresh"><svg aria-hidden="true"><use href="#refresh"/></svg></button>
             </div>
             <div class="search">
@@ -114,7 +120,7 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
             <div id="welcome">
                 <div class="stamp"><svg aria-hidden="true"><use href="#letter"/></svg></div>
                 <h2>Select a message</h2>
-                <p>Read without loading remote images or tracking pixels. Unread messages stay unread.</p>
+                <p>Read without loading remote images or tracking pixels. Opening mail keeps its read status.</p>
             </div>
             <article hidden>
                 <div class="letter-nav">
@@ -133,6 +139,32 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
                         <div class="initial" aria-hidden="true"></div>
                         <div><strong dir="auto"></strong><bdi></bdi><time></time></div>
                     </div>
+                    <?php if ($canOrganize): ?>
+                    <div id="organize" data-context="<?= e($actionContext) ?>">
+                        <div role="group" aria-label="Organize message">
+                            <button type="button" id="mark-message">
+                                <svg aria-hidden="true"><use href="#letter"/></svg><span></span>
+                            </button>
+                            <button type="button" id="star-message">
+                                <svg aria-hidden="true"><use href="#star"/></svg><span></span>
+                            </button>
+                            <button type="button" id="move-message" data-action="move" aria-haspopup="dialog">
+                                <svg aria-hidden="true"><use href="#folder-icon"/></svg><span>Move</span>
+                            </button>
+                        </div>
+                        <div class="notice" role="status"></div>
+                        <button id="check-messages" type="button" hidden>Refresh messages</button>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ($canSaveDraft): ?>
+                    <section id="saved-copy" hidden>
+                        <div>
+                            <h3><bdi></bdi></h3>
+                            <p>Check the recipients. The saved version stays in this folder.</p>
+                        </div>
+                        <button type="button" class="primary" id="edit-draft">Edit a copy</button>
+                    </section>
+                    <?php endif; ?>
                     <details id="message-info">
                         <summary>Message details</summary>
                         <dl></dl>
@@ -176,6 +208,21 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         </section>
     </div>
 </main>
+<?php if ($canOrganize): ?>
+<div id="mail-progress" role="status"></div>
+<dialog id="choose-destination" aria-labelledby="move-heading" aria-describedby="move-help">
+    <h2 id="move-heading" tabindex="-1" autofocus>Move message</h2>
+    <p class="move-subject"><bdi></bdi></p>
+    <label for="move-destination">Move to</label>
+    <select id="move-destination" disabled></select>
+    <p id="move-help">Moves across devices. Folder retention rules apply.</p>
+    <p class="notice" role="status"></p>
+    <div class="actions">
+        <button type="button" data-cancel>Cancel</button>
+        <button type="button" class="primary" disabled>Move<span hidden></span></button>
+    </div>
+</dialog>
+<?php endif; ?>
 <dialog id="composer" aria-labelledby="writing" aria-describedby="writing-help">
     <div class="tools">
         <div class="composer-title">
@@ -184,7 +231,7 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         </div>
         <button id="minimize">Minimize</button>
     </div>
-    <p id="writing-help">Drafts stay in this tab until you lock it or leave. Download to finish in an email app.</p>
+    <p id="writing-help"><?php if ($canSaveDraft): ?>Minimize to keep writing in this tab. Save a copy to keep it in your mailbox after locking.<?php else: ?>Drafts stay in this tab until you lock it or leave. Download to finish in an email app.<?php endif; ?></p>
     <p id="reply-source" hidden></p>
     <div id="recipients">
         <div class="address-row">
@@ -236,6 +283,14 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         </div>
         <dl></dl>
     </section>
+    <?php if ($canSaveDraft): ?>
+    <section id="mailbox-copy" aria-labelledby="copy-title">
+        <h3 id="copy-title">Mailbox draft</h3>
+        <p id="copy-help">Each copy saves only your addresses and text. Nothing is sent.</p>
+        <button type="button" aria-describedby="copy-help" id="store-copy">Save a copy</button>
+        <p role="status" id="copy-status"></p>
+    </section>
+    <?php endif; ?>
     <p role="status" class="notice"></p>
     <div class="actions">
         <button id="save-message" class="primary">
@@ -250,9 +305,18 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         <h2 id="draft-heading">Drafts</h2>
         <button id="close-drafts" type="button">Close</button>
     </div>
-    <p id="draft-help">Only in this tab. Leaving or locking the mailbox clears all drafts.</p>
+    <p id="draft-help"><?php if ($canSaveDraft): ?>Leaving or locking clears these drafts from the tab. Saved copies stay in your mailbox.<?php else: ?>Only in this tab. Leaving or locking the mailbox clears all drafts.<?php endif; ?></p>
     <p id="draft-limit" tabindex="-1" hidden>You have five drafts. Open one, download a copy if needed, then discard it to make room.</p>
     <ul id="draft-rows"></ul>
+</dialog>
+<dialog id="folder-picker" aria-labelledby="folder-heading" aria-describedby="folder-help">
+    <div class="tools">
+        <h2 id="folder-heading">Mail folders</h2>
+        <button id="close-folders" type="button">Close</button>
+    </div>
+    <p id="folder-help">Top-level folders on this mail server. <?php if ($canSaveDraft): ?>Look in your drafts folder for copies you saved.<?php else: ?>Drafts written here stay in this tab.<?php endif; ?></p>
+    <p class="notice" role="status"></p>
+    <ul id="folder-rows"></ul>
 </dialog>
 </body>
 </html>

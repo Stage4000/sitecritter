@@ -27,7 +27,7 @@ const designs = Array.from(gallery.querySelectorAll('[data-page-design]'), card 
         title: card.querySelector('h3').textContent,
         href: card.querySelector('.design-preview').href,
         edit: card.querySelector('[data-use-design]').href,
-        keywords: normalize([card.querySelector('.design-heading span').textContent,
+        keywords: normalize([card.dataset.terms, card.querySelector('.design-heading span').textContent,
             card.querySelector('h3').textContent, card.querySelector('p').textContent,
             ...labels.map(option => option.text)].join(' ')),
         pick: card.querySelector('[data-pick]'),
@@ -215,7 +215,7 @@ search.hidden = picker.hidden = false;
 update();
 
 if (dialog?.showModal && window.ResizeObserver && designs.length >= 2) {
-    const tools = await import('./design-comparison.js?v=1').catch(() => null);
+    const tools = await import('./design-comparison.js?v=section-alignment-20261230').catch(() => null);
     if (tools) {
         openPair = tools.comparison(dialog, designs);
         compare.addEventListener('click', () => openPair(...choices()));

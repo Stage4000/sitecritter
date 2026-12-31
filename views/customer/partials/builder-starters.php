@@ -1,7 +1,8 @@
 <?php
 // Whole-site replacement belongs exclusively on the Builder overview.
 $pageChooser = ($mode ?? null) === 'create';
-$replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementReview::version($website);
+$keepPages = !$pageChooser && \App\Services\BuilderReplacementReview::hasPublicationHistory($website);
+$replacementVersion = $pageChooser || $keepPages ? null : \App\Services\BuilderReplacementReview::version($website);
 ?>
 <link rel="stylesheet" href="/assets/builder-starters.css?v=complete-sites-1">
 <script src="/assets/builder-starters.js?v=confirm-3" defer></script>
@@ -27,6 +28,17 @@ $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementRevi
                 Preview sample pages in a new tab, or choose a title to start an editable draft. Your other pages stay in place.
             <?php endif; ?>
         </p>
+        <?php if ($keepPages): ?>
+            <div class="starter-loaded" data-starter-history>
+                <div>
+                    <strong>Refresh your design one page at a time</strong>
+                    <p>We keep previously published pages so your contact forms and earlier releases keep working.</p>
+                </div>
+                <?php if (($directSiteVisit ?? false) && !empty($homepageTargets)): ?>
+                    <a class="d-inline-flex align-items-center" href="#builder-homepage-switch">Change the saved homepage</a>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
         <div class="starter-search" hidden>
             <div class="starter-inputs">
                 <div class="starter-field">
@@ -98,7 +110,7 @@ $replacementVersion = $pageChooser ? null : \App\Services\BuilderReplacementRevi
                                     <?php endforeach; ?>
                                 </ul>
                             </div>
-                            <?php if (!$pageChooser): ?>
+                            <?php if (!$pageChooser && !$keepPages): ?>
                             <details class="starter-replace" name="builder-replacement">
                                 <summary><?= $website['pages'] ? 'Replace all pages' : 'Use the full design' ?><span class="visually-hidden"> with <?= e($starter['name']) ?></span></summary>
                                 <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/templates/apply" autocomplete="off">

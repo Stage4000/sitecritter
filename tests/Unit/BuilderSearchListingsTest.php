@@ -10,6 +10,156 @@ use Tests\Support\BuilderSectionLibraryFixture;
 require_once dirname(__DIR__) . '/Support/BuilderSectionLibraryFixture.php';
 
 return [
+    'listing quick edit reads and revises only the owner’s saved search text and detects stale retries' => static function (): void {
+        $fixture = new BuilderSectionLibraryFixture();
+        try {
+            $id = $fixture->source->source->contactPageId;
+            $path = '/services/10/builder/listings/' . $id;
+            $form = ['_csrf' => 'section-library-token', 'site' => '20', 'identity' => '1:1:10:20',
+                'operation' => 'read', 'attempt' => str_repeat('b', 32)];
+            $before = $fixture->snapshot();
+            $read = $fixture->dispatch('POST', $path, $form);
+            test_assert_same(200, $read['status'], $read['body']);
+            test_assert_same('private, no-store', $read['headers']['Cache-Control']);
+            test_assert_true(!str_contains($read['body'], 'Keep this existing'));
+            $original = json_decode($read['body'], true, 16, JSON_THROW_ON_ERROR)['listing'];
+            test_assert_same('/contact', $original['path']);
+            test_assert_same($before, $fixture->snapshot());
+            $save = ['operation' => 'save', 'version' => $original['version'],
+                'seo_title' => '秋の花', 'seo_description' => 'A <special> day.'] + $form;
+            foreach (['seo_title' => ["\xFE", [], str_repeat('🌸', 256), "one\ntwo"],
+                'seo_description' => [null, ['x'], "a\0b", str_repeat('界', 21846)]] as $field => $invalid) {
+                foreach ($invalid as $bad) {
+                    $response = $fixture->dispatch('POST', $path, [$field => $bad] + $save);
+                    test_assert_same(422, $response['status']);
+                    test_assert_same($field, json_decode($response['body'], true, 16, JSON_THROW_ON_ERROR)['field']);
+                }
+            }
+            test_assert_same($before, $fixture->snapshot());
+            $content = static fn () => $fixture->pdo->query('SELECT r.content_json,p.slug,p.title,p.published_revision_id
+                FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id WHERE p.id=' . $id)->fetch(PDO::FETCH_ASSOC);
+            $document = $content();
+            $result = $fixture->dispatch('POST', $path, $save + ['title' => 'Ignored', 'slug' => '/bad', 'block_stack_json' => '[]']);
+            test_assert_same(200, $result['status'], $result['body']);
+            $receipt = json_decode($result['body'], true, 16, JSON_THROW_ON_ERROR);
+            test_assert_same('saved', $receipt['outcome']);
+            test_assert_same($original['version'], $receipt['previous']);
+            test_assert_same($save['seo_title'], $receipt['listing']['title']);
+            test_assert_same($save['seo_description'], $receipt['listing']['description']);
+            test_assert_true($original['revision'] !== $receipt['listing']['revision']);
+            test_assert_same($document, $content());
+            $after = $fixture->snapshot();
+            test_assert_same($before['revisions'] + 1, $after['revisions']);
+            test_assert_same($before['audits'] + 1, $after['audits']);
+            test_assert_same($before['releases'], $after['releases']);
+            test_assert_same(409, $fixture->dispatch('POST', $path, $save)['status']);
+            $retry = ['version' => $receipt['listing']['version']] + $save;
+            $same = $fixture->dispatch('POST', $path, $retry);
+            test_assert_same('unchanged', json_decode($same['body'], true, 16, JSON_THROW_ON_ERROR)['outcome']);
+            $fixture->pdo->exec("UPDATE websites SET theme_json='{\"default_seo_title\":\"Changed elsewhere\"}' WHERE id=20");
+            test_assert_same(409, $fixture->dispatch('POST', $path, $retry)['status']);
+            test_assert_same($after, $fixture->snapshot());
+        } finally {
+            $fixture->close();
+        }
+    },
+
+    'published listing comparison uses the checked page and refuses missing, stale or unreadable selections' => static function (): void {
+        $fixture = new BuilderSectionLibraryFixture();
+        try {
+            $id = $fixture->source->source->contactPageId;
+            $path = '/services/10/builder/listings/' . $id;
+            $form = ['_csrf' => 'section-library-token', 'site' => '20', 'identity' => '1:1:10:20',
+                'operation' => 'read', 'attempt' => str_repeat('a', 32)];
+            $read = static fn () => json_decode($fixture->dispatch('POST', $path, $form)['body'], true, 16, JSON_THROW_ON_ERROR)['listing'];
+            $draft = $read();
+            test_assert_same('', $draft['selected']);
+            $compare = ['operation' => 'compare', 'version' => $draft['version']] + $form;
+            test_assert_same(404, $fixture->dispatch('POST', $path, $compare)['status']);
+            $fixture->source->publish();
+            $selected = $read();
+            test_assert_same($draft['revision'], $selected['selected']);
+            $result = $fixture->dispatch('POST', $path, ['operation' => 'save', 'version' => $selected['version'],
+                'seo_title' => 'Next title', 'seo_description' => 'Our updated description'] + $form);
+            test_assert_same(200, $result['status']);
+            test_assert_same(404, $fixture->dispatch('POST', $path, $compare)['status']);
+            $query = ['version' => $read()['version']] + $compare;
+            $before = $fixture->snapshot();
+            $current = $fixture->dispatch('POST', $path, $query);
+            test_assert_same(200, $current['status'], $current['body']);
+            $text = json_decode($current['body'], true, 16, JSON_THROW_ON_ERROR)['published'];
+            test_assert_same($selected['title'], $text['title']);
+            test_assert_same($selected['revision'], $text['revision']);
+            test_assert_same('/contact', $text['path']);
+            test_assert_true(!str_contains($current['body'], 'Keep this existing'));
+            test_assert_same($before, $fixture->snapshot());
+            $fixture->identity->actor = 2;
+            test_assert_same(404, $fixture->dispatch('POST', $path, ['identity' => '2:2:10:20'] + $query)['status']);
+            $fixture->identity->actor = 1;
+            $fixture->pdo->exec("UPDATE website_builder_releases SET payload_json='{}'");
+            test_assert_same(404, $fixture->dispatch('POST', $path, $query)['status']);
+            test_assert_same($before, $fixture->snapshot());
+        } finally {
+            $fixture->close();
+        }
+    },
+
+    'listing quick edit refuses other identities, staff, held services and private or skipped drafts' => static function (): void {
+        $fixture = new BuilderSectionLibraryFixture();
+        try {
+            $id = $fixture->source->source->contactPageId;
+            $path = '/services/10/builder/listings/' . $id;
+            $form = ['_csrf' => 'section-library-token', 'site' => '20', 'identity' => '1:1:10:20',
+                'operation' => 'read', 'attempt' => str_repeat('a', 32)];
+            $current = $fixture->dispatch('POST', $path, $form);
+            $version = json_decode($current['body'], true, 16, JSON_THROW_ON_ERROR)['listing']['version'];
+            $save = ['operation' => 'save', 'seo_title' => 'Blocked', 'seo_description' => '', 'version' => $version] + $form;
+            $before = $fixture->snapshot();
+            $deny = static function (array $override = []) use ($fixture, $path, $form, $save): void {
+                foreach ([$form, $save] as $request) {
+                    $response = $fixture->dispatch('POST', $path, $override + $request);
+                    test_assert_same(404, $response['status']);
+                    test_assert_true(!str_contains($response['body'], '/contact'));
+                }
+            };
+            test_assert_same(403, $fixture->dispatch('POST', $path, ['_csrf' => null] + $save, $form)['status']);
+            test_assert_same(422, $fixture->dispatch('POST', $path, ['version' => []] + $save)['status']);
+            $deny(['identity' => '1:1:10:99', 'site' => '99']);
+            $deny(['identity' => '1:2:10:20']);
+            $fixture->identity->actor = 3;
+            $deny(['identity' => '3:1:10:20']);
+            $fixture->identity->actor = 2;
+            $deny(['identity' => '2:2:10:20']);
+            $fixture->identity->actor = 1;
+            $_SESSION[CustomerSupportGrants::SESSION_KEY] = null;
+            $deny();
+            unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);
+            foreach ([
+                ['UPDATE services SET parent_hold_service_id=99 WHERE id=10', 'UPDATE services SET parent_hold_service_id=NULL WHERE id=10'],
+                ["UPDATE services SET status='suspended' WHERE id=10", "UPDATE services SET status='active' WHERE id=10"],
+                ['UPDATE plans SET builder_enabled=0', 'UPDATE plans SET builder_enabled=1'],
+                ['UPDATE websites SET builder_enrolled=0', 'UPDATE websites SET builder_enrolled=1'],
+                ["UPDATE customers SET status='inactive'", "UPDATE customers SET status='active'"],
+                ['UPDATE users SET is_active=0 WHERE id=1', 'UPDATE users SET is_active=1 WHERE id=1'],
+                ['INSERT INTO user_roles VALUES (1,2)', 'DELETE FROM user_roles WHERE user_id=1 AND role_id=2'],
+            ] as [$mutation, $restore]) {
+                $fixture->pdo->exec($mutation);
+                $deny();
+                $fixture->pdo->exec($restore);
+                test_assert_same(200, $fixture->dispatch('POST', $path, $form)['status']);
+            }
+            $change = $fixture->pdo->prepare('UPDATE website_page_revisions SET content_json=?
+                WHERE id=(SELECT current_revision_id FROM website_pages WHERE id=?)');
+            foreach (['{"exclude_from_search":true}', '{"page_access":{"mode":"members","offer_id":1,"offer_revision":1,"visitor_copy":"Private"}}', '{'] as $schema) {
+                $change->execute([$schema, $id]);
+                $deny();
+            }
+            test_assert_same($before, $fixture->snapshot());
+        } finally {
+            $fixture->close();
+        }
+    },
+
     'saved listings use actual defaults and ignore other sites, members and excluded title collisions' => static function (): void {
         $row = [
             'id' => 1, 'current_revision_id' => 8, 'website_id' => 3, 'title' => 'Home',
