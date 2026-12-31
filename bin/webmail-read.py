@@ -1,15 +1,19 @@
-"""Read one authorized mailbox request. No CLI credentials, files, or writes to IMAP."""
+"""One authorized IMAPS request. Read-only unless explicitly organizing a letter or appending a draft."""
+import base64
+import hashlib
 import imaplib
 import json
 import re
 import resource
+import secrets
 import signal
 import ssl
 import sys
-from datetime import timezone
+from datetime import datetime, timezone
 from email import policy
+from email.message import EmailMessage
 from email.parser import BytesParser
-from email.utils import parsedate_to_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from html.parser import HTMLParser
 
 PAGE = 25
@@ -195,8 +199,192 @@ def search_uids(client, query, term, scope, before):
     return sorted(found)
 
 
-def read_inbox(client, request):
-    checked(client.select("INBOX", readonly=True))
+# The browser never supplies an IMAP name. Resolve its selection from this
+# authenticated connection immediately before EXAMINE, even for a single UID.
+# Limit this view to selectable top-level folders with simple wire names.
+FOLDER = re.compile(rb'\(([^()]*)\) (NIL|"[^"\\]") (?:"([^"\\]{1,240})"|([^\s"\\{}()]{1,240}))', re.I)
+
+
+def folder_label(wire):
+    """Decode modified UTF-7 for display only. Never select a normalized name."""
+    def decode(part):
+        encoded = part[1]
+        if not encoded:
+            return "&"
+        padded = encoded + "=" * (-len(encoded) % 4)
+        text = base64.b64decode(padded, altchars=b"+,", validate=True).decode("utf-16-be")
+        if any(ord(char) < 128 for char in text):
+            raise ValueError("Invalid mailbox name")
+        return text
+
+    raw = wire.decode("ascii")
+    if not re.fullmatch(r"(?:[^&]|&[A-Za-z0-9+,]*-)+", raw):
+        raise ValueError("Unsupported mailbox name")
+    name = re.sub(r"&([A-Za-z0-9+,]*)-", decode, raw)
+    if not name or clean(name, 120) != name:
+        raise ValueError("Unsupported mailbox label")
+    return name
+
+
+def folders(client, drafts=None):
+    choices = {}
+    partial = False
+    for line in checked(client.list('""', '"%"')):
+        if line is None:
+            continue
+        match = FOLDER.fullmatch(line) if isinstance(line, bytes) and len(line) <= 512 else None
+        if not match:
+            partial = True
+            continue
+        flags, separator, quoted, atom = match.groups()
+        if {b"\\noselect", b"\\nonexistent"}.intersection(flags.lower().split()):
+            continue
+        wire = quoted or atom
+        if wire.upper() == b"INBOX":
+            continue
+        if separator.startswith(b'"') and separator[1:2] in wire:
+            partial = True
+            continue
+        try:
+            label = folder_label(wire)
+        except ValueError:
+            partial = True
+            continue
+        if len(choices) >= 100:
+            partial = True
+            break
+        key = hashlib.sha256(wire).hexdigest()
+        if key in choices:
+            partial = True
+        choices[key] = (wire.decode("ascii"), label)
+        roles = flags.lower().split()
+        if drafts is not None and b"\\drafts" in roles:
+            if {b"\\trash", b"\\junk", b"\\sent", b"\\all", b"\\archive"}.intersection(roles):
+                partial = True
+            drafts.append(key)
+    return choices, partial
+
+
+# Explicit, append-only saves. A server draft is a standalone message,
+# without a reply chain, attachments or any data from the letter being read.
+def draft_address(value):
+    if not isinstance(value, str) or not value.isascii() or not 3 <= len(value) <= 254:
+        return False
+    local, _, domain = value.partition("@")
+    return (0 < len(local) <= 64
+            and re.fullmatch(r"[a-zA-Z0-9!#$%&'*+/=?^_\x60{|}~-]+(?:\.[a-zA-Z0-9!#$%&'*+/=?^_\x60{|}~-]+)*", local)
+            and all(re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
+                    for label in domain.split(".")))
+
+
+def valid_draft(to, copies, subject, body):
+    if not all(isinstance(value, str) for value in (to, subject, body)):
+        return False
+    if not isinstance(copies, list) or len(copies) > 5:
+        return False
+    addresses = ([to] if to else []) + copies
+    return (all(draft_address(address) for address in addresses)
+            and len({value.lower() for value in addresses}) == len(addresses)
+            and len(subject.encode("utf-16-le")) <= 640 and clean(subject, 320) == subject
+            and len(body.encode("utf-16-le")) <= 120000 and bool(body.strip() or subject or addresses)
+            and not re.search(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]", body))
+
+
+def draft_copy(message, owner):
+    """Only offer a copy of a supported plain draft; never silently drop hidden recipients or parts."""
+    try:
+        names = [name.lower() for name in message.keys()]
+        if (message.defects or message.is_multipart() or len(names) != len(set(names))
+                or set(names) - {"subject", "from", "to", "cc", "date", "mime-version", "message-id",
+                                 "content-type", "content-transfer-encoding", "x-sitecritter-draft"}
+                or str(message["X-SiteCritter-Draft"]) != "1" or str(message["From"]) != owner
+                or message.get_content_type() != "text/plain" or message.get_content_charset() != "utf-8"
+                or message.get_filename() or str(message["Content-Transfer-Encoding"]) != "base64"):
+            return None
+        body = base64.b64decode("".join(message.get_payload().splitlines()), validate=True).decode("utf-8")
+        to = str(message.get("To", ""))
+        cc = str(message["Cc"]).split(", ") if "Cc" in message else []
+        subject = str(message["Subject"])
+        if not valid_draft(to, cc, subject, body):
+            return None
+        return {"to": to, "cc": cc, "subject": subject, "body": body}
+    except (ValueError, TypeError, AttributeError, IndexError):
+        return None
+
+
+def draft_bytes(owner, fields):
+    if not draft_address(owner) or not valid_draft(fields["to"], fields["cc"], fields["subject"], fields["body"]):
+        return None
+    mail = EmailMessage(policy=policy.SMTP)
+    mail["X-SiteCritter-Draft"] = "1"
+    mail["Date"] = format_datetime(datetime.now(timezone.utc))
+    mail["Message-ID"] = "<" + secrets.token_hex(16) + "@" + owner.partition("@")[2] + ">"
+    mail["From"] = owner
+    if fields["to"]:
+        mail["To"] = fields["to"]
+    if fields["cc"]:
+        mail["Cc"] = ", ".join(fields["cc"])
+    mail["Subject"] = fields["subject"]
+    mail.set_content(fields["body"].encode("utf-8"), maintype="text", subtype="plain", cte="base64")
+    mail.set_param("charset", "utf-8")
+    raw = mail.as_bytes()
+    # Refuse a lossy round trip before writing anything.
+    return raw if draft_copy(BytesParser(policy=policy.default).parsebytes(raw), owner) == fields else None
+
+
+def save_draft(client, request):
+    fields = {name: request[name] for name in ("to", "cc", "subject", "body")}
+    raw = draft_bytes(request["address"], fields)
+    if raw is None:
+        return {"state": "invalid_draft"}
+    if b"UIDPLUS" not in b" ".join(checked(client.capability())).upper().split():
+        return {"state": "no_drafts"}
+    # Never guess a localized folder name, create a folder, or use a
+    # client-supplied destination. A partial directory may hide ambiguity.
+    drafts = []
+    choices, partial = folders(client, drafts)
+    if partial or len(drafts) != 1:
+        return {"state": "no_drafts"}
+    key = drafts[0]
+    wire, label = choices[key]
+    name = '"' + wire + '"'
+    client.response("APPENDUID")
+    status, data = client.append(name, r"(\Draft \Seen)", None, raw)
+    if status == "NO" and data and isinstance(data[0], bytes) and data[0].upper().startswith(b"[OVERQUOTA]"):
+        return {"state": "quota"}
+    unknown = {"state": "draft_unconfirmed"}
+    receipt = client.response("APPENDUID")[1]
+    if status != "OK" or len(receipt) != 1 or not isinstance(receipt[0], bytes):
+        return unknown
+    match = re.fullmatch(rb"([1-9]\d{0,9}) ([1-9]\d{0,9})", receipt[0])
+    if not match or any(int(n) > 4294967295 for n in match.groups()):
+        return unknown
+    validity, uid = map(int, match.groups())
+    # Verify the new UID in the designated folder with a read-only fetch.
+    saved = read_inbox(client, dict(request, folder=key, validity=validity, view="inbox", uid=uid),
+                       expected_wire=raw)
+    letter = saved.get("message", {})
+    if (letter.get("draft") != {k: fields[k] for k in ("to", "cc", "subject")}
+            or letter.get("text") != fields["body"] or letter.get("uid") != uid):
+        return unknown
+    return {"state": "ok", "folder": key, "label": label, "validity": validity, "uid": uid}
+
+
+def read_inbox(client, request, *, expected_wire=None):
+    mailbox = "INBOX"
+    drafts = []
+    key = request.get("folder", "")
+    if request["view"] == "folders" or key:
+        choices, partial = folders(client, drafts)
+        if request["view"] == "folders":
+            return {"state": "ok", "partial": partial,
+                    "folders": [{"key": token, "label": name} for token, (_, name) in choices.items()]}
+        if key not in choices:
+            return {"state": "folder_changed"}
+        if partial:
+            drafts.clear()
+        mailbox = '"' + choices[key][0] + '"'
+    checked(client.select(mailbox, readonly=True))
     validity = int(client.response("UIDVALIDITY")[1][0])
     if not 0 < validity <= 4294967295:
         raise ValueError("Missing mailbox identity")
@@ -236,12 +424,25 @@ def read_inbox(client, request):
             raise ValueError("Inconsistent response")
         if uid and (size > MAX_MESSAGE or len(literal) != size):
             return {"state": "large"}
+        # A stale UID can refer to a previous save with identical text.
+        # Require this append's bytes, including the fresh Message-ID.
+        if expected_wire is not None and literal != expected_wire:
+            return {"state": "changed"}
         if not uid and len(literal) > 8192:
             raise ValueError("Header exceeds limit")
         message = BytesParser(policy=policy.default).parsebytes(literal, headersonly=not uid)
         item = metadata(message, number, flags, size)
+        if drafts == [key] and b"\\draft" in flags and b"\\deleted" not in flags:
+            item["isDraft"] = True
         if uid:
             item.update(reading(message))
+            if item.get("isDraft"):
+                copy = draft_copy(message, request["address"])
+                if copy is not None:
+                    # Keep one exact copy of the body in the bounded reply.
+                    # Reading normally trims whitespace, editing must not.
+                    item["text"] = copy.pop("body")
+                    item["draft"] = copy
         records[number] = item
     if set(expected) != set(records):
         return {"state": "changed"}
@@ -250,7 +451,103 @@ def read_inbox(client, request):
     return dict(response, items=[records[number] for number in sorted(records, reverse=True)])
 
 
-def run(request):
+# This table is the entire flag vocabulary. Never replace the flag set or
+# infer an edit from opening a message, a search, or a list response.
+FLAG_ACTIONS = {
+    "read": (b"\\seen", True),
+    "unread": (b"\\seen", False),
+    "star": (b"\\flagged", True),
+    "unstar": (b"\\flagged", False),
+}
+
+
+def message_flags(client, uid):
+    rows = checked(client.uid("FETCH", str(uid), "(UID FLAGS)"))
+    found = None
+    for row in rows:
+        if row is None:
+            continue
+        if not isinstance(row, bytes):
+            raise ValueError("Invalid flag result")
+        # Other clients may trigger untagged updates without a UID.
+        identity = re.search(rb"\bUID (\d+)\b", row, re.I)
+        if not identity or int(identity[1]) != uid:
+            continue
+        flags = re.search(rb"\bFLAGS \(([^)]*)\)", row, re.I)
+        if not flags or found is not None:
+            raise ValueError("Ambiguous flag result")
+        found = set(flags[1].lower().split())
+    return found
+
+
+def organize(client, request):
+    action = request["action"]
+    uid, validity = request["uid"], request["validity"]
+    source, destination = request["folder"], request["destination"]
+    if any(type(n) is not int or not 0 < n <= 4294967295 for n in (uid, validity)):
+        return {"state": "changed"}
+    if action == "move":
+        if destination is None or destination == source:
+            return {"state": "refused"}
+        # Server capabilities can change at authentication. Never emulate
+        # MOVE with a copy, a delete flag or a mailbox-wide expunge.
+        caps = b" ".join(checked(client.capability())).upper().split()
+        if b"MOVE" not in caps or b"UIDPLUS" not in caps:
+            return {"state": "refused"}
+    elif action not in FLAG_ACTIONS or destination is not None:
+        return {"state": "refused"}
+
+    names = {"": "INBOX"}
+    if source or destination:
+        choices, _ = folders(client)
+        names.update({key: '"' + wire + '"' for key, (wire, _) in choices.items()})
+    if source not in names or (action == "move" and destination not in names):
+        return {"state": "folder_changed"}
+    try:
+        checked(client.select(names[source], readonly=False))
+    except (imaplib.IMAP4.readonly, ValueError):
+        # Consume a refused SELECT so imaplib can send LOGOUT.
+        client.response("READ-ONLY")
+        return {"state": "refused"}
+    if client.response("UIDVALIDITY")[1] != [str(validity).encode("ascii")]:
+        return {"state": "changed"}
+    current = message_flags(client, uid)
+    if current is None or b"\\deleted" in current:
+        return {"state": "changed"}
+
+    receipt = {"state": "ok", "action": action, "uid": uid, "validity": validity,
+               "folder": source, "destination": destination}
+    if action == "move":
+        # Ignore any previous response code. A tagged OK alone can mean
+        # zero messages matched after a concurrent client moved this UID.
+        client.response("COPYUID")
+        status, _ = client.uid("MOVE", str(uid), names[destination])
+        if status != "OK":
+            return {"state": "unconfirmed"}
+        receipts = client.response("COPYUID")[1]
+        if len(receipts) != 1 or not isinstance(receipts[0], bytes):
+            return {"state": "unconfirmed"}
+        identity = re.fullmatch(rb"([1-9]\d{0,9}) ([1-9]\d{0,9}) ([1-9]\d{0,9})", receipts[0])
+        if not identity or int(identity[2]) != uid or any(int(n) > 4294967295 for n in identity.groups()):
+            return {"state": "unconfirmed"}
+        if message_flags(client, uid) is not None:
+            return {"state": "unconfirmed"}
+        return receipt
+
+    flag, wanted = FLAG_ACTIONS[action]
+    after = current
+    if (flag in current) != wanted:
+        op = "+FLAGS.SILENT" if wanted else "-FLAGS.SILENT"
+        status, _ = client.uid("STORE", str(uid), op, b"(" + flag + b")")
+        if status != "OK":
+            return {"state": "unconfirmed"}
+        after = message_flags(client, uid)
+        if after is None or b"\\deleted" in after or (flag in after) != wanted:
+            return {"state": "unconfirmed"}
+    return dict(receipt, unread=b"\\seen" not in after, starred=b"\\flagged" in after)
+
+
+def run(request, *, writing=False, saving=False):
     context = ssl.create_default_context()
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     with imaplib.IMAP4_SSL(request["host"], 993, ssl_context=context, timeout=5) as client:
@@ -258,7 +555,9 @@ def run(request):
             raise ValueError("Mailbox authentication unavailable")
         checked(client.authenticate("PLAIN", lambda _: b"\0" + request["address"].encode("ascii")
                                    + b"\0" + request["password"].encode("utf-8")))
-        return read_inbox(client, request)
+        if saving:
+            return save_draft(client, request)
+        return organize(client, request) if writing else read_inbox(client, request)
 
 
 if __name__ == "__main__":
@@ -266,7 +565,14 @@ if __name__ == "__main__":
     resource.setrlimit(resource.RLIMIT_AS, (134217728, 134217728))
     signal.alarm(9)
     try:
-        answer = run(json.loads(sys.stdin.buffer.read(4097)))
+        if sys.argv[1:] not in ([], ["--organize"], ["--save-draft"]):
+            raise ValueError("Unexpected mode")
+        saving = sys.argv[1:] == ["--save-draft"]
+        limit = 262144 if saving else 4096
+        data = sys.stdin.buffer.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("Input exceeds limit")
+        answer = run(json.loads(data), writing=sys.argv[1:] == ["--organize"], saving=saving)
         print(json.dumps(answer, ensure_ascii=False, separators=(",", ":")))
     except Exception:
         print('{"state":"offline"}')

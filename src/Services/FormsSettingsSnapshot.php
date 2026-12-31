@@ -17,7 +17,7 @@ final class FormsSettingsSnapshot
         return self::forReceipt([
             'revision' => (string) $settings['revision'],
             'values' => ['recipient' => (string) $settings['recipient'], 'enabled' => (bool) $settings['enabled']],
-            'sending_active' => (bool) $settings['platform_enabled'],
+            'sending_active' => (bool) $settings['platform_enabled'] && empty($settings['hosting_hold']),
         ], self::identity($actor, (int) $settings['customer_id'], (int) $settings['service_id'], (int) $settings['website_id']));
     }
 

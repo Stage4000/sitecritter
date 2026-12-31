@@ -44,6 +44,28 @@ final class FormsDeliveryService
             default=>'No email status recorded',
         };
     }
+    // The log transport may run a job but cannot send a customer's email.
+    // Keep worker eligibility separate from the status shown to the owner.
+    private function mailEnabled(): bool
+    {
+        return $this->app->config('forms_delivery.transport') === 'mail' && $this->platformEnabled();
+    }
+
+    /** @param array<mixed> $settings */
+    public static function inboxAlertStatus(array $settings): string
+    {
+        if (empty($settings['enabled'])) {
+            return 'off';
+        }
+        if (!is_string($settings['recipient'] ?? null) || !FormsDeliveryTransport::validAddress($settings['recipient'])) {
+            return 'address';
+        }
+        if (!empty($settings['hosting_hold']) || empty($settings['platform_enabled'])) {
+            return 'paused';
+        }
+        return 'requested';
+    }
+
     /** @return array<mixed> */
     public function settingsForCustomer(int $customerId,int $serviceId): array
     {
@@ -51,7 +73,7 @@ final class FormsDeliveryService
         $row=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>(int)$website['id']]);
         $bound=$row!==false && (int)$row['service_id']===$serviceId && (int)$row['customer_id']===$customerId;
         return ['website_id'=>(int)$website['id'],'service_id'=>$serviceId,'customer_id'=>$customerId,'recipient'=>$bound?(string)$row['recipient']:'','enabled'=>$bound&&(int)$row['enabled']===1,
-            'revision'=>(int)($row['revision']??0),'platform_enabled'=>$this->platformEnabled(),'hosting_hold'=>self::deliveryHeld($service),
+            'revision'=>(int)($row['revision']??0),'platform_enabled'=>$this->mailEnabled(),'hosting_hold'=>self::deliveryHeld($service),
             'service'=>['id'=>$serviceId,'name'=>(string)$service['name']], 'website'=>['id'=>(int)$website['id'],'name'=>(string)$website['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service)];
     }
@@ -90,7 +112,8 @@ final class FormsDeliveryService
             $currentRevision = (int)($old['revision']??0);
             $bound = $old === false || ((int)$old['service_id']===$serviceId && (int)$old['customer_id']===$customerId);
             $same = $bound && (string)($old['recipient']??'')===$recipient && ((int)($old['enabled']??0)===1)===$enabled;
-            $current = ['revision'=>(string)$currentRevision,'values'=>['recipient'=>$bound?(string)($old['recipient']??''):'','enabled'=>$bound&&(int)($old['enabled']??0)===1],'sending_active'=>$this->platformEnabled()];
+            $sending = $this->mailEnabled() && !self::deliveryHeld($site);
+            $current = ['revision'=>(string)$currentRevision,'values'=>['recipient'=>$bound?(string)($old['recipient']??''):'','enabled'=>$bound&&(int)($old['enabled']??0)===1],'sending_active'=>$sending];
             // Scoped HTTP repeats acknowledge existing values without cancelling newer alerts.
             // Internal callers retain their existing strict revision behavior.
             if ($scoped && $same && $expectedRevision <= $currentRevision) { return $current; }
@@ -103,7 +126,7 @@ final class FormsDeliveryService
             else{$this->execute('INSERT INTO form_delivery_settings(website_id,service_id,customer_id,recipient,enabled,revision,updated_at) VALUES(:id,:service,:customer,:recipient,:enabled,1,NOW())',['id'=>$id,'service'=>$serviceId,'customer'=>$customerId,'recipient'=>$recipient,'enabled'=>$enabled?1:0]);}
             $this->execute("UPDATE form_delivery_intents SET state='cancelled',updated_at=NOW() WHERE website_id=:id AND state IN ('queued','held','failed_preflight')",['id'=>$id]);
             $this->app->audit()->log($actor,'form.email_settings_saved','website',$id,['enabled'=>$enabled,'revision'=>$expectedRevision+1]);
-            return ['revision'=>(string)($expectedRevision+1),'values'=>['recipient'=>$recipient,'enabled'=>$enabled],'sending_active'=>$this->platformEnabled()];
+            return ['revision'=>(string)($expectedRevision+1),'values'=>['recipient'=>$recipient,'enabled'=>$enabled],'sending_active'=>$sending];
         }, $scoped);
     }
     /** Called only inside receipt transaction; snapshots never use billing_email. */
@@ -227,7 +250,9 @@ final class FormsDeliveryService
         if ((int) ($intent['attempts'] ?? 3) >= 3) {
             return 'attempt_limit';
         }
-        if (!$this->platformEnabled() || ($settings['hosting_hold'] ?? false) === true) {
+        // Recording a customer retry locally would consume a held alert
+        // without a delivery opportunity, leaving no future safe retry.
+        if (!$this->mailEnabled() || ($settings['hosting_hold'] ?? false) === true) {
             return 'sending_paused';
         }
         return $this->settingsMatch($intent, $settings) ? null : 'settings_changed';
