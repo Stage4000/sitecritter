@@ -1,4 +1,4 @@
-import {mountFormatting} from './builder-canvas-format.js?v=photo-stack-release-composed-20261230';
+import {mountFormatting} from './builder-canvas-format.js?v=photo-stack-format-current-20261231';
 import {storePicker} from './builder-canvas-store.js?v=1';
 import {sectionPicker} from './builder-canvas-section-picker.js?v=photo-stack-release-composed-20261230';
 import {emailDestination} from './builder-canvas-email.js?v=1';

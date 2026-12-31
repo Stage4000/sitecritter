@@ -17,7 +17,7 @@ export function registerHeroReflowTests(chromium) {
   $fixture=new Tests\Support\BuilderSectionLibraryFixture();
   $documents=new Tests\Support\BuilderFixtureDocuments();
   try {
-   $ids=['hero-invitation-running-start','hero-captioned-afterbrief','hero-product-stage','hero-cover-note','hero-practical-scene-note','hero-persistent-enquiry-margin','hero-table-medallion-masthead','hero-retreat-picture-poster','hero-studio-closing-signature',
+   $ids=['hero-campaign-poster','hero-project-brief','hero-invitation-running-start','hero-captioned-afterbrief','hero-product-stage','hero-cover-note','hero-practical-scene-note','hero-persistent-enquiry-margin','hero-table-medallion-masthead','hero-retreat-picture-poster','hero-studio-closing-signature',
     'hero-reference-companion','hero-inset-illustration','hero-picture-action-stage','hero-enquiry-triptych','hero-frontispiece-brief',
     'hero-launch-three-zone','hero-captioned-reference'];
    $requested=array_filter(explode(',',getenv('BUILDER_HERO_IDS')?:''));
@@ -28,6 +28,15 @@ export function registerHeroReflowTests(chromium) {
     foreach([false,true] as $long)foreach([false,true] as $image){
      $block=$design['content'];
      if(!$image){$block['image_url']='';$block['image_alt']='';}
+     // The service catalog's Project introduction is text-only until the owner adds a photograph.
+     if($image&&$design['id']==='hero-project-brief'){
+      $block['image_url']='/assets/builder-demos/office-hero.webp';
+      $block['image_alt']=App\Services\BuilderLibraryMedia::alternative($block['image_url']);
+     }
+     if($image&&$design['id']==='hero-campaign-poster'){
+      $block['image_url']='/assets/builder-demos/residency-hero.webp';
+      $block['image_alt']=App\Services\BuilderLibraryMedia::alternative($block['image_url']);
+     }
      if($long){
       $block['heading']='Make a considered plan for the room, the people and the life around it';
       $block['subheading']='Bring a clear question and the practical details for a useful conversation';

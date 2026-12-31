@@ -8,7 +8,7 @@ function stylesheet() {
     return styles ??= new Promise((resolve, reject) => {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/assets/builder-homepage-guide.css?v=3';
+        link.href = '/assets/builder-homepage-guide.css?v=5';
         link.onload = resolve;
         link.onerror = () => {
             styles = null;
@@ -66,6 +66,7 @@ export async function openGuide(opener) {
     const drafts = new Map();
     let step = 0;
     let current;
+    let singleMatch;
     let width = '1200';
     let debounce;
     let controller;
@@ -204,11 +205,66 @@ export async function openGuide(opener) {
         setAddress();
     }
 
+    // A failed preview or a conflict can leave changes spread over many steps.
+    // Include only the selected design and the current public destination. Never
+    // copy the form payload, saved alternate addresses or another design's edits.
+    function editedText() {
+        const draft = drafts.get(current);
+        if (!draft) return '';
+        const lines = [];
+        const add = (name, value) => lines.push(name + '\n' + (value || '(cleared)'));
+        for (const [key, input] of Object.entries(fields)) {
+            if (input.disabled || draft.initial[key] === draft.values[key]) continue;
+            const label = key === 'address' ? find('[data-address-label]').textContent
+                : Array.from(input.labels[0].childNodes).filter(node => node.nodeType === Node.TEXT_NODE)
+                    .map(node => node.textContent.trim()).join(' ');
+            if (key === 'destination') add(label, input.selectedOptions[0].textContent);
+            else if (key === 'form_phone') add(label, input.checked ? 'Yes' : 'No');
+            else add(label, input.value);
+        }
+        for (const section of draft.sections) {
+            for (const field of section.fields) {
+                if (!Object.hasOwn(draft.copy, field.key)) continue;
+                const number = draft.sections.filter(item => item.type === section.type).length > 1
+                    ? ' ' + (section.index + 1) : '';
+                const name = [section.name + number, field.group, field.label].filter(Boolean).join(' · ');
+                add(name, draft.copy[field.key]);
+            }
+        }
+        return lines.join('\n\n');
+    }
+
+    const collect = find('[data-collect]');
+    const recovery = find('.hg-recovery');
+    const writing = recovery.querySelector('textarea');
+    function selectEdits() {
+        writing.focus();
+        writing.select();
+        writing.scrollTop = 0;
+    }
+    collect.addEventListener('click', () => {
+        if (leaving) return;
+        // Keep the guide open if the owner asks for their text during the final check.
+        cancelCheck();
+        writing.value = editedText();
+        recovery.showModal();
+        selectEdits();
+    });
+    recovery.querySelector('[data-select-edits]').addEventListener('click', selectEdits);
+    recovery.querySelector('[data-return]').addEventListener('click', () => recovery.close());
+    recovery.addEventListener('close', () => {
+        writing.value = '';
+        collect.focus();
+    });
+
     function fail(message, field) {
         clearTimeout(deadline);
         viewport.setAttribute('aria-busy', 'false');
         loading.hidden = true;
         feedback.hidden = false;
+        find('.hg-actions').prepend(collect);
+        collect.hidden = !editedText();
+        find('[data-check-pages]').hidden = true;
         find('[role=alert]').textContent = message;
         const input = fieldFor(field);
         invalid = input;
@@ -223,6 +279,12 @@ export async function openGuide(opener) {
     // A previous step must never trap the owner away from an invalid field.
     function describeNext() {
         find('[data-next] span').textContent = ['Edit opening', copy.more ? 'Next section' : 'Set up contact', 'Open in Builder'][step];
+        if (step === 0 && current.hidden) {
+            find('[data-next] span').textContent = singleMatch ? 'Preview match' : 'Show my pick';
+            next.disabled = false;
+            return;
+        }
+        next.disabled = !form.elements.version.value || (step === 2 && !feedback.hidden);
         if (!invalid) return;
         const elsewhere = Boolean(invalid.closest('[hidden]'));
         next.disabled = !elsewhere;
@@ -283,10 +345,12 @@ export async function openGuide(opener) {
                 const totals = hidden ? (result.count - hidden) + ' visible · ' + hidden + ' draft only' : result.count + ' sections';
                 find('.hg-summary').textContent = current.dataset.label + ' · ' + totals;
                 form.elements.version.value = result.version;
+                find('.hg-handoff span').append(collect);
+                collect.hidden = !editedText();
                 enableTargets();
                 viewport.setAttribute('aria-busy', 'false');
                 loading.hidden = true;
-                next.disabled = false;
+                describeNext();
             }, {once: true});
             frame.srcdoc = result.html;
             viewport.append(frame);
@@ -296,19 +360,20 @@ export async function openGuide(opener) {
     }
 
     function update(delay = 0) {
+        cancelCheck();
         clearTimeout(debounce);
         clearTimeout(deadline);
         invalid = null;
-        describeNext();
         controller?.abort();
         controller = new AbortController();
-        next.disabled = true;
         form.elements.version.value = '';
+        describeNext();
         enableTargets();
         const draft = drafts.get(current);
         form.elements.personalization.value = JSON.stringify(draft?.values || {});
         form.elements.section_edits.value = draft ? JSON.stringify(draft.copy) : '';
         feedback.hidden = true;
+        collect.hidden = true;
         for (const input of all('[aria-invalid=true]')) {
             input.removeAttribute('aria-invalid');
             input.removeAttribute('aria-describedby');
@@ -325,6 +390,7 @@ export async function openGuide(opener) {
             choice.setAttribute('aria-checked', String(choice === current));
             choice.tabIndex = choice === current ? 0 : -1;
         }
+        if (search.value) filterChoices();
         form.elements.design.value = button.dataset.design;
         form.elements.design_sections.value = button.dataset.sections || '';
         form.elements.design_style.value = button.dataset.style || '';
@@ -356,19 +422,41 @@ export async function openGuide(opener) {
         });
     }
     const search = steps[0].querySelector('[type=search]');
-    search.addEventListener('input', () => {
-        const query = search.value.trim().toLowerCase();
-        let matches = 0;
-        for (const choice of choices) {
-            choice.hidden = !(choice.textContent + ' ' + choice.title + ' ' + choice.dataset.design).toLowerCase().includes(query);
-            if (!choice.hidden) ++matches;
-        }
-        const tabStop = current.hidden ? choices.find(choice => !choice.hidden) : current;
+    const fold = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+    const searchIndex = new Map(choices.map(choice => [choice, fold([
+        choice.textContent, choice.title, choice.dataset.design, choice.dataset.terms,
+    ].join(' '))]));
+
+    function filterChoices() {
+        const words = fold(search.value).trim().split(/\s+/).filter(Boolean);
+        const visible = choices.filter(choice => {
+            choice.hidden = !words.every(word => searchIndex.get(choice).includes(word));
+            return !choice.hidden;
+        });
+        singleMatch = visible.length === 1 ? visible[0] : null;
+        steps[0].toggleAttribute('data-filtering', words.length > 0);
+        steps[0].toggleAttribute('data-single', Boolean(singleMatch));
+        const tabStop = current.hidden ? visible[0] : current;
         for (const choice of choices) choice.tabIndex = choice === tabStop ? 0 : -1;
-        find('.hg-results').textContent = !query ? '' : matches ? matches + (matches === 1 ? ' design' : ' designs')
-            : 'No designs found. Try another word or clear your search.';
-    });
+        const count = visible.length;
+        const result = count ? count + (count === 1 ? ' design' : ' designs') : 'No designs found. Try another word.';
+        find('.hg-results').textContent = words.length ? result + (current.hidden
+            ? ' · Still previewing ' + current.dataset.label + '.'
+            : '') : '';
+        describeNext();
+    }
+    function restoreSelection() {
+        search.value = '';
+        filterChoices();
+        current.focus();
+    }
+    search.addEventListener('input', filterChoices);
     search.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && search.value) {
+            event.preventDefault();
+            restoreSelection();
+            return;
+        }
         if (event.key !== 'Enter') return;
         event.preventDefault();
         const match = choices.find(choice => !choice.hidden);
@@ -400,6 +488,7 @@ export async function openGuide(opener) {
     find('[data-retry]').addEventListener('click', () => update());
 
     function show(index, section = 0) {
+        cancelCheck();
         if (step === 1 && index === 0 && form.elements.version.value) {
             const draft = drafts.get(current);
             const keys = changed(draft);
@@ -425,6 +514,7 @@ export async function openGuide(opener) {
         describeNext();
         find('.hg-scroll').scrollTop = 0;
         if (step === 1) copy.focus();
+        else if (step === 0 && search.value) search.focus({preventScroll: true});
         else steps[step].querySelector('h3').focus({preventScroll: true});
         focusSection();
     }
@@ -436,6 +526,7 @@ export async function openGuide(opener) {
         });
     }
     function expanded(value) {
+        cancelCheck();
         expand.setAttribute('aria-expanded', String(value));
         expand.textContent = value ? 'Edit' : 'Expand';
         dialog.classList.toggle('expanded', value);
@@ -466,6 +557,7 @@ export async function openGuide(opener) {
     dialog.addEventListener('close', () => {
         window.removeEventListener('beforeunload', beforeLeave);
         window.removeEventListener('pageshow', resume);
+        cancelCheck();
         observer.disconnect();
         clearTimeout(debounce);
         clearTimeout(deadline);
@@ -480,7 +572,75 @@ export async function openGuide(opener) {
         if (step === 1) return show(0);
         close();
     });
+    // Final navigation replaces the document. Recheck first with the same form data so a
+    // competing first page or expired session can be explained without losing the guide.
+    let checking;
+    function cancelCheck() {
+        if (!checking) return;
+        checking.abort();
+        checking = null;
+        describeNext();
+    }
+    async function openBuilder() {
+        if (checking || leaving) return;
+        const request = new AbortController();
+        checking = request;
+        const payload = new URLSearchParams(new FormData(form));
+        payload.set('operation', 'check');
+        next.disabled = true;
+        find('[data-next] span').textContent = 'Checking…';
+        const expired = setTimeout(() => {
+            if (checking !== request) return;
+            cancelCheck();
+            failedCheck('The check took too long. Your writing is still here.');
+        }, 15000);
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST', body: payload, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+                signal: request.signal,
+            });
+            const result = await response.json();
+            if (checking !== request || !dialog.open) return;
+            if (!response.ok) {
+                if (response.status === 409) {
+                    const help = editedText() ? 'Keep this tab open to copy your writing.' : 'Review the latest pages before continuing.';
+                    failedCheck('Your website changed. ' + help, '', true);
+                } else {
+                    failedCheck(result.message || 'Couldn’t check the preview. Your writing is still here.', result.field);
+                }
+                return;
+            }
+            if (result.identity !== form.elements.identity.value || result.version !== form.elements.version.value) {
+                failedCheck('The preview changed. Try again to review your writing.');
+                return;
+            }
+            leaving = true;
+            form.requestSubmit();
+        } catch {
+            if (checking !== request || !dialog.open) return;
+            leaving = false;
+            failedCheck('Couldn’t check the preview. Your writing is still here.');
+        } finally {
+            clearTimeout(expired);
+            if (checking === request) checking = null;
+        }
+    }
+    function failedCheck(message, field, pages = false) {
+        // Keep the last reviewed draft available on every step so the owner can copy their work.
+        // The final action stays disabled until a fresh preview succeeds.
+        fail(message, field);
+        find('[data-check-pages]').hidden = !pages;
+        if (invalid) reveal(invalid);
+        else find(pages ? '[data-check-pages]' : '[data-retry]').focus();
+    }
     next.addEventListener('click', () => {
+        // Never advance into a filtered-out page, including after a late preview response.
+        if (step === 0 && current.hidden) {
+            if (!singleMatch) return restoreSelection();
+            choose(singleMatch);
+            current.focus();
+            return;
+        }
         if (invalid) {
             reveal(invalid);
             return;
@@ -488,9 +648,7 @@ export async function openGuide(opener) {
         if (!form.elements.version.value) return;
         if (step === 1 && copy.more) return show(1, copy.selected + 1);
         if (step < 2) return show(step + 1);
-        leaving = true;
-        next.disabled = true;
-        form.requestSubmit();
+        openBuilder();
     });
     document.body.append(dialog);
     dialog.showModal();

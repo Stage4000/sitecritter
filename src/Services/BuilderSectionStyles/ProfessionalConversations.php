@@ -99,6 +99,8 @@ final class ProfessionalConversations
 [data-builder-block][data-layout="section-features-editorial-preparation-notes"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem}
 [data-builder-block][data-layout="section-features-editorial-preparation-notes"] .feature-list>li{padding:2.25rem 2rem;font-size:1.25rem;line-height:1.75}
 [data-builder-block][data-layout="section-features-editorial-preparation-notes"] .feature-list>li:only-child{grid-column:1/-1;max-width:48rem}
+[data-builder-block][data-layout="section-features-editorial-preparation-notes"] .feature-list:has(>li:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.8rem,2cqi,1.5rem)}
+[data-builder-block][data-layout="section-features-editorial-preparation-notes"] .feature-list:has(>li:nth-child(3):last-child)>li{padding:1.75rem clamp(.85rem,2cqi,1.5rem);font-size:1.1rem;line-height:1.6}
 [data-builder-block][data-layout="section-features-opening-brief-checks"] .feature-list:has(>li:nth-child(2):last-child){--pc-check-end:2}
 [data-builder-block][data-layout="section-features-opening-brief-checks"] .feature-list:has(>li:nth-child(3):last-child){--pc-check-end:3}
 [data-builder-block][data-layout="section-features-opening-brief-checks"] .feature-list:has(>li:nth-child(4):last-child){--pc-check-end:4}
@@ -131,6 +133,9 @@ final class ProfessionalConversations
 [data-builder-block][data-layout="section-features-opening-brief-checks"] .feature-list>li:first-child{font-size:max(1rem,7cqi)}
 [data-builder-block][data-layout="section-features-editorial-preparation-notes"] .feature-list>li{padding-block-end:1.5rem}
 }
+[data-builder-block][data-layout="section-features-editorial-preparation-notes"] h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-weight:400;letter-spacing:-.04em;line-height:1.08;text-wrap:balance;font-size:var(--sc-text-heading-size,clamp(1.4rem,1.1rem + 2.6cqi,3.8rem))}
+[data-builder-block][data-layout="section-features-editorial-preparation-notes"]:not([data-tone="tint"]):not([data-tone="dark"]){--pc-paper:#fffdf8;--pc-ink:#142541;--pc-rule:#baac94;--pc-panel:#f5efe1}
+[data-builder-block][data-layout="section-features-editorial-preparation-notes"] .feature-list>li{border-block-start:3px double var(--pc-ink)}
 CSS;
     }
 }
