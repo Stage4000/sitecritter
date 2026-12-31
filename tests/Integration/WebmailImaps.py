@@ -9,6 +9,7 @@ import ssl
 import subprocess
 import tempfile
 from email import policy
+from email.message import EmailMessage
 from email.parser import BytesParser
 from pathlib import Path
 from unittest.mock import patch
@@ -45,12 +46,14 @@ def verify_sender_fields():
     assert reader["reply_details"](msg)["reply"] == "support@example.invalid"
 
 
-def serve(peer, context, term, fields, refusal, archive):
+def serve(peer, context, term, fields, refusal, archive, wire=None):
     with context.wrap_socket(peer, server_side=True) as secured:
         with secured.makefile("rwb", buffering=0) as stream:
             stream.write(b"* OK test only\r\n")
             searches = list(fields)
             operations = max(1, len(searches)) + (0 if refusal else 1)
+            if wire is not None:
+                operations = 1  # One UID FETCH, without a search.
             directory = [b"LIST"] if archive else []
             for expected in [b"CAPABILITY", b"AUTHENTICATE", *directory, b"EXAMINE", *([b"UID"] * operations), b"LOGOUT"]:
                 tag, command = stream.readline(1024).strip().split(b" ", 1)
@@ -78,6 +81,9 @@ def serve(peer, context, term, fields, refusal, archive):
                     stream.write(b"* SEARCH 17\r\n")
                 elif command == b"UID SEARCH UNDELETED UNSEEN":
                     stream.write(b"* SEARCH 17\r\n")
+                elif wire is not None and command == b"UID FETCH 17 (UID FLAGS RFC822.SIZE BODY.PEEK[]<0.1048576>)":
+                    stream.write(b"* 1 FETCH (UID 17 FLAGS () RFC822.SIZE %d BODY[]<0> {%d}\r\n"
+                                 % (len(wire), len(wire)) + wire + b")\r\n")
                 elif command.startswith(b"UID FETCH 17 "):
                     assert not searches
                     assert b"BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)]<0.8192>" in command
@@ -94,17 +100,22 @@ def serve(peer, context, term, fields, refusal, archive):
                 stream.write(tag + b" OK completed\r\n")
 
 
-def exchange(server, client_trust, name, term="", field="both", fields=(), refusal=None, archive=False):
+def exchange(server, client_trust, name, term="", field="both", fields=(), refusal=None, archive=False,
+             wire=None, attachment=""):
     left, right = socket.socketpair()
     left.settimeout(3)
     right.settimeout(3)
     with left, right, concurrent.futures.ThreadPoolExecutor(max_workers=1) as workers:
-        task = workers.submit(serve, right, server, term, fields, refusal, archive)
+        task = workers.submit(serve, right, server, term, fields, refusal, archive, wire)
         with patch.object(socket, "create_connection", return_value=left) as connect, \
                 patch.object(ssl, "create_default_context", return_value=client_trust):
             try:
                 key = hashlib.sha256(b"Studio Archive").hexdigest() if archive else ""
-                result = reader["run"]({**request, "host": name, "search": term, "field": field, "folder": key})
+                query = {**request, "host": name, "search": term, "field": field, "folder": key}
+                if wire is not None:
+                    query.update(uid=17, validity=43, fileContext="a" * 64, attachment=attachment,
+                                 view="attachment" if attachment else "inbox")
+                result = reader["run"](query)
             except ssl.SSLCertVerificationError:
                 if name == host:
                     raise
@@ -112,6 +123,8 @@ def exchange(server, client_trust, name, term="", field="both", fields=(), refus
             assert name == host
             task.result(timeout=5)
             assert connect.call_count == 1 and connect.call_args.args[0] == (host, 993)
+            if wire is not None:
+                return result
             if refusal:
                 assert result == {"state": "search_unavailable"}
                 return
@@ -120,6 +133,35 @@ def exchange(server, client_trust, name, term="", field="both", fields=(), refus
             assert result["items"][0]["subject"] == "Café"
             assert result["items"][0]["unread"] and result["items"][0]["uid"] == 17
             assert "synthetic only" not in json.dumps(result)
+
+
+def verify_attachments(server, trust):
+    """List and fetch in separate authenticated TLS sessions. No STORE or ordinary BODY read."""
+    letter = EmailMessage(policy=policy.SMTP)
+    letter["From"] = "Studio <team@example.invalid>"
+    letter["Subject"] = "New files"
+    letter.set_content("A private message")
+    payload = b"z" * (256 * 1024)
+    for data in (payload, payload + b"x", b"invalid\xff", b"not\x00text", b"Valid"):
+        letter.add_attachment(data, maintype="text", subtype="plain", filename="note.txt")
+    letter.add_attachment(b"html", maintype="text", subtype="html", filename="index.txt")
+    forwarded = EmailMessage()
+    forwarded.set_content("Nested")
+    forwarded.add_attachment(b"not offered", maintype="text", subtype="plain", filename="nested.txt")
+    letter.add_attachment(forwarded)
+    raw = letter.as_bytes()
+    assert len(raw) < reader["MAX_MESSAGE"]
+    opened = exchange(server, trust, host, wire=raw)["message"]
+    assert [detail["index"] for detail in opened["files"]] == [0, 4]
+    assert "content" not in opened and opened["unread"]
+    key = opened["files"][0]["key"]
+    def retrieve(wire, archive=False):
+        return exchange(server, trust, host, wire=wire, attachment=key, archive=archive)
+    reply = retrieve(raw)
+    assert reply == {"state": "ok", "validity": 43, "attachment": key, "type": "txt",
+                     "content": base64.b64encode(payload).decode("ascii")}
+    assert retrieve(raw, True) == {"state": "file_unavailable"}
+    assert retrieve(raw.replace(b"New files", b"Old files")) == {"state": "file_unavailable"}
 
 
 def verify_organization(server, trust):
@@ -345,6 +387,7 @@ with tempfile.TemporaryDirectory() as folder:
     exchange(server_context, trust, host)
     verify_organization(server_context, trust)
     verify_drafts(server_context, trust)
+    verify_attachments(server_context, trust)
     exchange(server_context, trust, host, archive=True)
     exchange(server_context, trust, host, 'Café · "studio" \\ December', fields=(b"FROM", b"SUBJECT"))
     exchange(server_context, trust, host, 'team@example.invalid', 'sender', (b"FROM",))
