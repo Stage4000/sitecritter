@@ -7,6 +7,8 @@ import socket
 import ssl
 import subprocess
 import tempfile
+from email import policy
+from email.parser import BytesParser
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +16,32 @@ reader = runpy.run_path(str(Path(__file__).resolve().parents[2] / "bin/webmail-r
 host = "inbox.example.invalid"
 request = dict(address="office@example.invalid", password="synthetic only", host=host,
                view="unread", uid=0, before=0, validity=0)
+
+
+def verify_sender_fields():
+    def parsed(headers):
+        return BytesParser(policy=policy.default).parsebytes(headers + b"\r\nBody\r\n")
+
+    valid = parsed(b"From: Studio <team@example.invalid>\r\nSubject: Example\r\n")
+    assert reader["metadata"](valid, 17, [], 100)["from"] == "team@example.invalid"
+    assert reader["reply_details"](valid)["reply"] == "team@example.invalid"
+    for value in (b"From: Studio <team@example.invalid>\r\nFrom: Other <else@example.invalid>\r\n",
+                  b"From: one@example.invalid, two@example.invalid\r\n",
+                  b"From: local\r\n",
+                  b"From: " + b"a" * 4097 + b" <team@example.invalid>\r\n"):
+        msg = parsed(value + b"Subject: Still readable\r\n")
+        result = reader["metadata"](msg, 17, [], 100)
+        assert result["from"] == "" and result["name"] == ""
+        assert result["subject"] == "Still readable"
+        assert reader["reply_details"](msg)["reply"] == ""
+        assert reader["reading"](msg)["text"] == "Body"
+
+    for reply in (b"Reply-To: local\r\n", b"Reply-To: \r\n",
+                  b"Reply-To: one@example.invalid\r\nReply-To: two@example.invalid\r\n"):
+        msg = parsed(b"From: team@example.invalid\r\n" + reply)
+        assert reader["reply_details"](msg)["reply"] == ""
+    msg = parsed(b"From: team@example.invalid\r\nReply-To: support@example.invalid\r\n")
+    assert reader["reply_details"](msg)["reply"] == "support@example.invalid"
 
 
 def serve(peer, context, term, fields, refusal):
@@ -89,6 +117,7 @@ def exchange(server, client_trust, name, term="", field="both", fields=(), refus
             assert "synthetic only" not in json.dumps(result)
 
 
+verify_sender_fields()
 with tempfile.TemporaryDirectory() as folder:
     key, cert = Path(folder, "key"), Path(folder, "cert")
     subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "ec",
