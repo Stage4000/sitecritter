@@ -21,6 +21,10 @@ try {
     $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [App\Controllers\BuilderController::class, 'previewPage']);
 
     $pdo->exec(<<<'SQL'
+        ALTER TABLE customers ADD COLUMN status TEXT DEFAULT 'active';
+        ALTER TABLE users ADD COLUMN customer_id INTEGER;
+        ALTER TABLE users ADD COLUMN is_active INTEGER;
+        INSERT INTO users (id, name, customer_id, is_active) VALUES (7, 'Synthetic customer', 1, 1);
         ALTER TABLE website_assets ADD COLUMN public_path TEXT;
         ALTER TABLE website_assets ADD COLUMN alt_text TEXT;
         ALTER TABLE domains ADD COLUMN customer_id INTEGER;
@@ -45,6 +49,10 @@ try {
             (14, 4, 'City Coffee', 'draft', 1, '{}');
         INSERT INTO domains VALUES (1,10,'fern-field.example.test',1,1), (2,9,'westpier.example.test',1,1),
             (3,8,'needleclub.example.test',1,1), (4,9,'not-yours.example.test',2,1);
+        ALTER TABLE domains ADD COLUMN registrar_provider TEXT;
+        ALTER TABLE domains ADD COLUMN registrar_status TEXT DEFAULT 'external';
+        ALTER TABLE domains ADD COLUMN expires_at TEXT;
+        ALTER TABLE domains ADD COLUMN registrar_last_error TEXT;
         SQL);
     $draft = static function (string $key): array {
         $content = App\Services\BuilderPageDesigns::page($key)['content'];
@@ -113,6 +121,33 @@ try {
                     $post['block_stack_json'] = json_encode($content['sections'], JSON_THROW_ON_ERROR);
                     $app->builder()->saveDraft(1, 10, 1, $post + ['access_revision' => '3'], 7);
                     break;
+                case 'rewrite':
+                    $pdo->exec('UPDATE website_pages SET is_published = 1, published_revision_id = 3 WHERE id = 1');
+                    $sections = [];
+                    for ($i = 1; $i <= 30; ++$i) {
+                        $sections[] = ['type' => 'content', 'heading' => "Studio $i · 上海", 'body' =>
+                            $i === 30 ? str_repeat('多', 180) : "Paper & ink for studio $i."];
+                    }
+                    $post = $draft('flowers');
+                    $post['block_stack_json'] = json_encode($sections, JSON_THROW_ON_ERROR);
+                    $app->builder()->saveDraft(1, 10, 1, $post + ['access_revision' => '3'], 7);
+                    break;
+                case 'wording':
+                case 'appearance-only':
+                    $pdo->exec('UPDATE website_pages SET is_published = 1, published_revision_id = 3 WHERE id = 1');
+                    $post = $draft('flowers');
+                    $post['accent_color'] = '#832340';
+                    if ($input['control'] === 'wording') {
+                        $sections = json_decode($post['block_stack_json'], true, 512, JSON_THROW_ON_ERROR);
+                        $sections[0]['subheading'] = 'Garden flowers for autumn weddings';
+                        $sections[3]['entries'][0]['answer'] = 'Yes. Pick up your bouquet at the studio on Friday afternoon.';
+                        $post['block_stack_json'] = json_encode($sections, JSON_THROW_ON_ERROR);
+                    }
+                    $app->builder()->saveDraft(1, 10, 1, $post + ['access_revision' => '3'], 7);
+                    break;
+                case 'withdraw':
+                    $pdo->exec('UPDATE website_pages SET is_published = 0 WHERE id = 1');
+                    break;
                 case 'versions':
                     $enquiry = App\Services\BuilderPageDesigns::page('flowers')['content'];
                     $enquiry['sections'] = array_values(array_filter($enquiry['sections'],
@@ -131,6 +166,12 @@ try {
                     break;
                 case 'revoke':
                     $pdo->exec('UPDATE services SET customer_id = 2 WHERE id = 10');
+                    break;
+                case 'mixed-role':
+                    $app->signedIn['roles'][] = 'support';
+                    break;
+                case 'actor-moved':
+                    $pdo->exec('UPDATE users SET customer_id = 2 WHERE id = 7');
                     break;
                 case 'expired-support':
                     $_SESSION['customer_support_session'] = ['mode' => 'admin_switch'];
@@ -179,15 +220,18 @@ try {
             $result = $app->render('customer/dashboard', [
                 'services' => $services, 'invoices' => [], 'subscriptions' => [], 'notifications' => [],
                 'serviceSearch' => $search, 'websiteStatus' => $status,
-                'recentDesigns' => App\Services\DashboardRecentPages::forCustomer($pdo, 1, $services, $search, $status),
+                'recentDesigns' => App\Services\DashboardRecentPages::forCustomer(
+                    $pdo, 1, $services, $search, $status, App\Controllers\SiteConnectionController::canOfferWorkspace($app->signedIn ?? [])
+                ),
             ]);
         } elseif (isset($input['save']) && $path === '/services/10/builder/pages/1') {
-            $result = $app->router()->dispatch(new App\Http\Request(
-                'POST', $path, [], $input['save'], '', ['HTTP_ACCEPT' => $input['accept']]
-            ), $app);
-            $after = $pdo->query('SELECT total_changes()')->fetchColumn();
-            echo json_encode(builder_draft_response($result) + ['writes' => $after - $changes], JSON_THROW_ON_ERROR) . "\n";
-            $changes = $after;
+            $beforeSave = $pdo->query('SELECT total_changes()')->fetchColumn();
+            parse_str($input['save'], $fields);
+            $result = $app->router()->dispatch(new App\Http\Request('POST', $path, [], $fields, $input['save'],
+                ['HTTP_ACCEPT' => $input['accept']]), $app);
+            $writes = $pdo->query('SELECT total_changes()')->fetchColumn() - $beforeSave;
+            echo json_encode(builder_draft_response($result) + ['writes' => $writes], JSON_THROW_ON_ERROR) . "\n";
+            $changes += $writes;
             continue;
         } elseif (isset($input['canvas']) && preg_match('~^/services/(9|10)/builder/canvas$~D', $path)) {
             $result = $app->router()->dispatch(new App\Http\Request('POST', $path, [], $input['canvas'], '', []), $app);

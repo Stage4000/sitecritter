@@ -906,4 +906,114 @@ export function registerStarterTextCases({test, fixture, mount, origin, publicOr
         await page.goto(publicOrigin + '/');
         assert.match(await page.title(), /Rooms at Fern Lodge/);
     });
+
+    async function checkAccommodation(page) {
+        const arrival = page.locator('main [data-layout="section-content-guesthouse-stay-overview-room-window"]');
+        const arrivals = page.locator('main .builder-faq-entries');
+        const first = arrivals.locator('details').first();
+        const question = first.locator('summary');
+        for (const [width, scale] of [[320, 200], [390, 100], [768, 100], [1200, 100]]) {
+            await page.setViewportSize({width, height: 900});
+            await page.evaluate(n => { document.documentElement.style.fontSize = n + '%'; }, scale);
+            const placement = await arrival.evaluate(root => {
+                const bounds = selector => root.querySelector(selector).getBoundingClientRect();
+                const image = bounds('.hero-image');
+                const heading = bounds('h2');
+                const before = bounds('.builder-reading-before');
+                const after = bounds('.builder-reading-after');
+                return {
+                    side: image.right <= heading.left && image.right <= before.left && image.right <= after.left,
+                    stack: image.top >= heading.bottom - 1 && before.top >= image.bottom - 1,
+                    ordered: before.top >= heading.bottom - 1 && after.top >= before.bottom - 1,
+                };
+            });
+            assert.ok(placement.ordered);
+            assert.ok(width >= 768 ? placement.side : placement.stack, JSON.stringify({width, placement}));
+            await question.press('Space');
+            await first.locator('.content-copy').waitFor();
+            assert.ok(await question.evaluate(el => el.matches(':focus') && el.getBoundingClientRect().height >= 44));
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            await question.press('Enter');
+            await first.locator('.content-copy').waitFor({state: 'hidden'});
+        }
+        const links = page.locator('main a[href="#contact"]');
+        assert.deepEqual(await links.allTextContents(), ['Check your dates', 'Ask about the garden', 'Ask about the suite']);
+        assert.equal(await page.locator('#contact form').count(), 1);
+        for (const link of await links.all()) {
+            await link.press('Enter');
+            await page.waitForURL(url => url.hash === '#contact');
+            assert.equal(await page.locator('#contact input:checked').count(), 0);
+        }
+        const photos = await page.locator('main img').evaluateAll(async images => {
+            await Promise.all(images.map(image => image.decode()));
+            return images.map(image => image.getAttribute('src'));
+        });
+        assert.equal(new Set(photos).size, 2);
+        for (const path of photos) assert.match(path, /^\/media\/[a-f0-9]{64}\.webp$/);
+        await page.setViewportSize({width: 768, height: 900});
+        await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    }
+
+    for (const [key, width, question, initial, updated] of [
+        ['residency', 320, 'What kind of work are you planning?', 'Writing', 'Poetry and prose'],
+        ['rooms', 768, 'Room preference', 'The canopy suite', 'The oak suite'],
+        ['office-hours', 1280, 'Where would you like feedback?', 'The long middle', 'Middle chapters'],
+    ]) {
+        test('Personalize carries a starter preference to the owner inbox for ' + key, async t => {
+            const {page, editor, ready, stack, writes, dialog, find, loaded, open} = await start(t, width, key);
+            const original = await stack();
+            const contact = original.findIndex(block => block.type === 'form');
+            assert.equal(original[contact].choice.required, false);
+            await open();
+            await find('block').selectOption(String(contact));
+            const label = name => dialog.getByLabel(name, {exact: true});
+            assert.equal(await label('Choice question').inputValue(), question);
+            assert.equal(await label('Answer 2').inputValue(), initial);
+            await label('Answer 2').fill(updated);
+            await loaded();
+            await find('apply').press('Enter');
+            await dialog.waitFor({state: 'detached'});
+            await ready();
+            assert.equal((await stack())[contact].choice.options[1], updated);
+            assert.deepEqual(writes(), []);
+            await editor.locator('[data-canvas-save]').press('Enter');
+            await page.waitForURL(/\/builder\/pages\/\d+#design-\d+$/);
+            await ready();
+            assert.equal((await stack())[contact].choice.options[1], updated);
+            await page.goto(origin + base + '/releases');
+            await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+            await page.getByRole('button', {name: 'Publish checked release'}).press('Enter');
+            assert.match(await page.getByRole('status').innerText(), /Checked release selected/);
+            await page.goto(publicOrigin + '/');
+            if (key === 'rooms') await checkAccommodation(page);
+            const live = page.locator('#contact');
+            const option = live.getByRole('radio', {name: updated, exact: true});
+            await option.waitFor();
+            assert.equal(await live.getByRole('radio', {name: initial, exact: true}).count(), 0);
+            for (const scale of [200, 100]) {
+                const fits = await page.evaluate(n => {
+                    document.documentElement.style.fontSize = n === 100 ? '' : n + '%';
+                    return document.documentElement.scrollWidth <= innerWidth &&
+                        [...document.querySelectorAll('#contact fieldset, #contact label')].every(el =>
+                            el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1);
+                }, scale);
+                assert.ok(fits, key + ' form at ' + scale + '%');
+            }
+            await live.locator('[name=name]').fill('Rae Archer');
+            await live.locator('[name=email]').fill('rae@example.test');
+            await option.press('Space');
+            assert.ok(await option.isChecked());
+            await live.locator('[name=message]').fill('Is Friday available?');
+            await live.locator('button').press('Enter');
+            await page.waitForURL(/forms\/submit/);
+            await page.getByText(original[contact].success_message, {exact: true}).waitFor();
+            await page.goto(origin + '/services/10/forms?q=' + encodeURIComponent(updated));
+            const message = page.getByRole('link', {name: /Rae Archer.*Read message/});
+            assert.equal(await message.count(), 1);
+            await message.press('Enter');
+            assert.equal(await page.locator('.message-choice dt').innerText(), question);
+            assert.equal(await page.locator('.message-choice dd').innerText(), updated);
+            assert.equal(await page.locator('.message-body').textContent(), 'Is Friday available?');
+        });
+    }
 }

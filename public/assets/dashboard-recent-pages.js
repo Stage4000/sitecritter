@@ -1,4 +1,4 @@
-import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=review-photos-1';
+import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=review-room-1';
 
 const root = document.querySelector('.dashboard-recent');
 const dialog = document.querySelector('.directory-dialog');
@@ -87,7 +87,39 @@ function enableRecentPages(root, dialog) {
         if (visible) showCover();
     }
 
-    refresh.addEventListener('click', () => location.reload());
+    // After a failed preview, an explicit refresh should find the same page
+    // even when another edit has changed the order of the list. Match only
+    // links in this fresh owner response. Never load a URL from history.
+    function pageKey(row) {
+        const path = row.querySelector('.btn-primary').getAttribute('href');
+        const match = /^\/services\/([1-9]\d*)\/builder\/pages\/([1-9]\d*)#design$/.exec(path);
+        return match ? match[1] + '/' + match[2] : null;
+    }
+
+    function resume() {
+        try {
+            const state = history.state;
+            if (typeof state?.scRecentRefresh !== 'string') return 0;
+            const {scRecentRefresh: selected, ...rest} = state;
+            history.replaceState(rest, '');
+            return Math.max(0, rows.findIndex(row => pageKey(row) === selected));
+        } catch {
+            return 0;
+        }
+    }
+
+    refresh.addEventListener('click', () => {
+        try {
+            const selected = pageKey(rows[current]);
+            const state = history.state;
+            if (selected && (state === null || Object.getPrototypeOf(state) === Object.prototype)) {
+                history.replaceState({...state, scRecentRefresh: selected}, '');
+            }
+        } catch {
+            // A browser may restrict history updates. Refresh still works.
+        }
+        location.reload();
+    });
     for (const control of board.querySelectorAll('[data-move]')) {
         control.addEventListener('click', () => choose((current + Number(control.dataset.move) + rows.length) % rows.length));
     }
@@ -102,7 +134,7 @@ function enableRecentPages(root, dialog) {
         board.append(row);
     }
     root.querySelector('details')?.remove();
-    choose(0);
+    choose(resume());
     board.hidden = false;
     const observer = new IntersectionObserver(entries => {
         visible = entries[entries.length - 1].isIntersecting;

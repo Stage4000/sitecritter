@@ -17,7 +17,7 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
         <link rel="stylesheet" href="/assets/builder-canvas-history.css?v=1">
     <?php endif; ?>
     <link rel="stylesheet" href="/assets/builder-canvas-library.css?v=4">
-    <link rel="stylesheet" href="/assets/builder-canvas-selection-list.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-selection-list.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-try.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-place.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-workflow.css?v=5">
@@ -28,12 +28,12 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
     <link rel="stylesheet" href="/assets/builder-canvas-gallery.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-design.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-style-match.css?v=1">
-    <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=contact-retry-focus-3">
+    <link rel="stylesheet" href="/assets/builder-canvas-contact.css?v=form-rehearsal-1">
     <link rel="stylesheet" href="/assets/builder-canvas-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-format.css?v=1">
     <link rel="stylesheet" href="/assets/builder-canvas-dock.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-setting-index.css?v=3">
-    <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=1">
+    <link rel="stylesheet" href="/assets/builder-canvas-locate.css?v=2">
     <link rel="stylesheet" href="/assets/builder-canvas-release.css?v=5">
     <link rel="stylesheet" href="/assets/builder-canvas-button-links.css?v=3">
     <link rel="stylesheet" href="/assets/builder-canvas-samples.css?v=2">
@@ -306,6 +306,18 @@ $canvasHasHistory = $sectionLibraryAllowed && $mode === 'edit' && ($access_polic
                         <span>Section link<small></small></span>
                         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>
                     </button>
+                    <?php if ($canvasHasHistory && $hasStack): ?>
+                        <a class="studio-button" data-capture-section="<?= e($sectionLibraryPath . '/capture') ?>"
+                           target="_blank" rel="noopener noreferrer" hidden>
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                                <path d="M5 3h14v18l-7-4-7 4zM8 9h8m-4-4v8"/>
+                            </svg>
+                            <span>Save to My sections<small></small></span>
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                                <path d="M6 18 18 6M7 6h11v11"/>
+                            </svg>
+                        </a>
+                    <?php endif; ?>
                 </div>
                 <div class="visual-arrange" role="group" aria-label="Selected block actions">
                     <button type="button" data-canvas-up aria-label="Move selected block up" title="Move selected block up"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>

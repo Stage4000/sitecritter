@@ -244,7 +244,14 @@ export function registerCanvasLinksCases({test, fixture, mount, origin, publicOr
         const subject = panel.locator('[data-email-subject]');
         const body = panel.locator('[data-email-body]');
         for (const input of [subject, body]) {
-            await input.fill('Hello\u0007there');
+            // Firefox strips the bell during fill. Exercise validation with
+            // exactly the same control character in each engine.
+            const invalid = 'Hello\u0007there';
+            await input.evaluate((field, value) => {
+                field.value = value;
+                field.dispatchEvent(new Event('input', {bubbles: true}));
+            }, invalid);
+            assert.equal(await input.inputValue(), invalid);
             assert.ok(await apply.isDisabled());
             assert.equal(await input.getAttribute('aria-invalid'), 'true');
             await input.clear();

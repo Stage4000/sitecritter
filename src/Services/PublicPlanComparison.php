@@ -10,6 +10,31 @@ use RuntimeException;
 final class PublicPlanComparison
 {
     /**
+     * Offer a filter only when it can narrow the current selection. All tied
+     * plans match. Missing capacity cannot support a "most storage" claim.
+     *
+     * @psalm-api Used by the public homepage and direct registration views.
+     * @param list<array{cents:int,storage:int,...}> $websites
+     * @return array{price?:int,storage?:int}
+     */
+    public static function priorities(array $websites): array
+    {
+        if (count($websites) < 2) {
+            return [];
+        }
+        $prices = array_column($websites, 'cents');
+        $storage = array_column($websites, 'storage');
+        $priorities = [];
+        if (min($prices) < max($prices)) {
+            $priorities['price'] = min($prices);
+        }
+        if (min($storage) > 0 && min($storage) < max($storage)) {
+            $priorities['storage'] = max($storage);
+        }
+        return $priorities;
+    }
+
+    /**
      * @param array<mixed> $plans
      * @return array{
      *   websites:list<array{id:int,name:string,product:string,price:string,cents:int,storage:int,builder:bool}>,

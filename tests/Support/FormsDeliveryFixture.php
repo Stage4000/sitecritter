@@ -1,10 +1,13 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/BuilderSocialLinksFixture.php';
-function forms_delivery_fixture(mixed $enabled=true, bool $bound=true):array
+function forms_delivery_fixture(mixed $enabled=true, bool $bound=true, bool $recordOnly=false):array
 {
     $fixture=new Tests\Support\BuilderSocialLinksFixture();$base=$fixture->application();
     $config=$base->config();$config['forms_delivery']=['enabled'=>$enabled,'transport'=>'mail','from_address'=>'sender@example.test'];
+    if ($recordOnly) {
+        $config['forms_delivery']['transport'] = 'log';
+    }
     if ($bound) {
         $config['forms_delivery']['outbound'] = ['domain' => 'example.test', 'ipv4' => '192.0.2.36'];
     }

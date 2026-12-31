@@ -141,6 +141,22 @@ final class HospitalityEditions
  [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"]>.shell>h2::before{content:"";display:block;width:2.2em;height:.7em;margin-bottom:.55em;background:repeating-linear-gradient(115deg,var(--hv-line) 0 .09em,transparent .1em .3em);clip-path:ellipse(50% 50%)}
  [data-builder-block][data-layout="section-pricing-cafe-counter-menu-folio"]>.shell:has(>h2)>.builder-pricing-list.row{grid-area:1/2/span 2/3;margin-block-start:0}
 }
+/* The whole row opens the answer, including the indicator. */
+[data-builder-block][data-layout="section-faq-group-table-booking-register"][data-tone="tint"]{--hv-bg:#fffaf4;--hv-pane:#f7e9df;--hv-ink:#452727;--hv-line:#a86e5d}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-size:var(--sc-text-heading-size,clamp(2rem,4.6cqi,3.75rem));font-weight:400;line-height:1.07;letter-spacing:-.038em;max-width:20ch;text-wrap:balance}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] .builder-faq-entries.row{border:0;border-block-start:1px solid var(--hv-line);background:none}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] .builder-faq-entries>details{padding:0;display:block}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] .builder-faq-entries>details[open]{background:var(--hv-pane)}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] summary{list-style:none;display:flex;gap:1rem;justify-content:space-between;align-items:center;padding:1.35rem min(1rem,4cqi);font-size:clamp(1rem,1.7cqi,1.24rem);line-height:1.45;cursor:pointer}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] summary::-webkit-details-marker{display:none}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] summary::after{content:"";flex:none;inline-size:.68em;block-size:.68em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-.22em)}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] details[open] summary::after{transform:rotate(225deg) translateY(-.17em)}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] summary:focus-visible{outline:3px solid currentColor;outline-offset:-4px}
+[data-builder-block][data-layout="section-faq-group-table-booking-register"] details>.content-copy{font-size:1rem;line-height:1.75;margin:0;padding:0 min(1rem,4cqi) 1.4rem;max-width:55ch}
+@container hospitality (min-width:57em){
+ [data-builder-block][data-layout="section-faq-group-table-booking-register"]>.shell:has(h2){display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:clamp(2rem,5cqi,5rem)}
+ [data-builder-block][data-layout="section-faq-group-table-booking-register"] h2{margin:0}
+}
 CSS;
     }
 }

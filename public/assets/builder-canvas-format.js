@@ -19,7 +19,7 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
     const lifetime = new AbortController();
     const {signal} = lifetime;
     const links = !dialog.classList.contains('visual-no-links');
-    let last, body, rejection = null;
+    let last, body, rejected;
 
     function selected() {
         if (input.value !== block.body) return null;
@@ -34,14 +34,13 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
         control('unlink').hidden = !words?.linked;
         control('clear').disabled = !words?.marked;
         const label = words?.text.length > 80 ? [...words.text].slice(0, 78).join('') + '…' : words?.text;
-        const message = words?.href || (words ? '“' + label + '”' : links ? help : 'Select words to format them.');
-        if (rejection && (!words || rejection.start !== words.start || rejection.end !== words.end
-            || rejection.body !== block.body || rejection.marks !== block.body_marks)) rejection = null;
-        // Selection events can arrive after an attempted action. Keep a rejection
-        // visible for the same selection until the words, content or action changes.
-        const feedback = rejection ? rejection.message : message;
-        if (note.textContent !== feedback) note.textContent = feedback;
-        note.title = feedback;
+        // Selection events can arrive after a rejected edit. Keep the reason
+        // visible until the selected range, body text or saved marks change.
+        if (rejected && (!words || rejected.start !== words.start || rejected.end !== words.end
+            || rejected.body !== block.body || rejected.marks !== block.body_marks)) rejected = undefined;
+        const message = rejected?.issue || words?.href || (words ? '“' + label + '”' : links ? help : 'Select words to format them.');
+        if (note.textContent !== message) note.textContent = message;
+        note.title = message;
     }
 
     function select(start, end) {
@@ -82,7 +81,7 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
     }
 
     function act(key) {
-        rejection = null;
+        rejected = undefined;
         const words = selected();
         if (!words) {
             input.focus();
@@ -117,7 +116,7 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
         }
         const issue = apply();
         if (issue) {
-            rejection = {start: words.start, end: words.end, body: block.body, marks: block.body_marks, message: issue};
+            rejected = {issue, start: words.start, end: words.end, body: block.body, marks: block.body_marks};
             state();
         }
     }

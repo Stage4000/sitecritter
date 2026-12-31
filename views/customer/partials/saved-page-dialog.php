@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="/assets/saved-page-preview.css?v=review-photos-1">
+<link rel="stylesheet" href="/assets/saved-page-preview.css?v=review-room-1">
 <dialog class="directory-dialog" aria-labelledby="directory-preview-title" aria-describedby="directory-preview-note">
     <div class="directory-preview-bar">
         <div>
@@ -19,10 +19,20 @@
                 <span>Phone</span>
             </button>
         </div>
-        <button type="button" class="btn btn-outline-secondary" data-close autofocus title="Close">
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
-            <span>Close</span>
-        </button>
+        <div class="directory-review-actions">
+            <button type="button" data-room aria-label="Hide preview tools" title="Hide preview tools" aria-expanded="true" hidden>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+                    <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+                    <path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>
+                </svg>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" data-close autofocus aria-label="Close" title="Close">
+                <span>Close</span>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="m6 6 12 12M6 18 18 6"/>
+                </svg>
+            </button>
+        </div>
     </div>
     <p role="status"></p>
     <div class="directory-lens" hidden>

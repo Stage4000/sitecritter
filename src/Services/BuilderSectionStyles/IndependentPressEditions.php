@@ -154,6 +154,15 @@ final class IndependentPressEditions
 [data-builder-block][data-layout="section-facts-publisher-review-copy-response-tabs"] .builder-fact-list>li:not(:nth-child(3)){display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:.66rem;align-items:baseline}
 [data-builder-block][data-layout="section-facts-publisher-review-copy-response-tabs"] .builder-fact-list>li:nth-child(3){box-sizing:border-box;width:100%;padding-inline-start:12%;text-align:start}
 }
+/* A concise schedule becomes a row of labelled sample cards when space allows. */
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"][data-tone="tint"]{--ip-bg:#f4f0f7;--ip-book:#fff;--ip-ink:#2e2335;--ip-quiet:#ede4f1;--ip-line:#8c7894}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] h2{font-size:var(--sc-text-heading-size,clamp(1.54rem,4cqi,3rem));line-height:1.13;letter-spacing:-.034em}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list.row{gap:clamp(.8rem,2cqi,1.55rem);border:0;background:transparent}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list.row>li{display:block;line-height:1.55;background:var(--ip-book);border:0;border-top:.55rem solid var(--accent);padding:clamp(min(1rem,4cqi),2.7cqi,1.9rem)}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list>li:nth-child(3n+2){border-top-color:#bd7443}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list>li:nth-child(3n+3){border-top-color:#21635b}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list>li strong{font-size:clamp(1.22rem,3.3cqi,2rem);line-height:1.25;letter-spacing:-.04em}
+[data-builder-block][data-layout="section-facts-bookshop-event-seat-info-gutter"] .builder-fact-list>li span{display:block;margin-top:.45rem}
 CSS;
     }
 }
