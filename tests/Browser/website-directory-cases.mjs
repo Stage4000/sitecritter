@@ -138,6 +138,19 @@ async function fits(page) {
 }
 
 export function registerDirectoryCases(browser, assertContrast) {
+    test('Customer domain dates are reachable from Websites without opening a Builder draft', async t => {
+        const {page, previews, saves} = await directory(t, browser(), {width: 320, script: false});
+        await page.goto(origin + '/websites');
+        await fits(page);
+        const link = page.getByRole('link', {name: 'Domain dates', exact: true});
+        await Promise.all([page.waitForURL(origin + '/websites?view=domains'), link.press('Enter')]);
+        await page.getByRole('heading', {name: 'Domain dates', exact: true}).waitFor();
+        assert.equal(await page.locator('.dates-row').count(), 3);
+        assert.doesNotMatch(await page.content(), /not-yours/);
+        assert.equal(await page.getByRole('link', {name: 'View record for fern-field.example.test'}).getAttribute('href'),
+            '/services/10#connected-domain-1');
+        assert.deepEqual([previews, saves], [[], []]);
+    });
     registerSavedPageCases({browser, directory, origin, fits});
     registerWordingCases({browser, directory, origin, fits});
     registerSavedReviewCases({browser, directory, origin, fits, assertContrast});
