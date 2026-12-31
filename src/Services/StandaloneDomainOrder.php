@@ -77,9 +77,16 @@ final class StandaloneDomainOrder
         if ($price === null) {
             throw new DomainException('We don’t have both annual prices for that extension. Choose a listed extension.');
         }
-        $stmt = $this->app->db()->pdo()->prepare('SELECT id FROM domains WHERE domain_name = ? LIMIT 1');
-        $stmt->execute([$name]);
-        if ($stmt->fetchColumn() !== false) {
+        $pdo = $this->app->db()->pdo();
+        if (DomainNameClaim::taken($pdo, $name, $lock)) {
+            throw new DomainException(self::UNAVAILABLE);
+        }
+        // A held or uncertain registration reserves a name before there is a
+        // domain record. Never reveal the other account or the hold to a buyer.
+        $suffix = $lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $reservation = $pdo->prepare('SELECT 1 FROM domain_registrar_operations WHERE active_domain = ? LIMIT 1' . $suffix);
+        $reservation->execute([$name]);
+        if ($reservation->fetchColumn() !== false) {
             throw new DomainException(self::UNAVAILABLE);
         }
         $check = self::registrar()->search($name);

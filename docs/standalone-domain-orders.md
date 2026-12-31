@@ -15,6 +15,12 @@ node --test tests/Browser/domain-order-journey.mjs
 
 The fixture loads the application routes, a test-only catalog and the simulated registrar. The browser follows native redirects on loopback. It uses signup, Plans, **Find a domain**, a rejected name, a new review, explicit renewal selection and confirmation, then opens the saved receipt from the directory and dashboard. Set `SC_ORDER_SHOTS` to a private directory to inspect the synthetic screens.
 
+## Existing website registrations
+
+The MariaDB test seeds a managed registration before applying migrations 117–120. It checks the original customer, service, subscription price, next invoice date, order amount, expiry and opt-out before and after a different customer's complete checkout. The original customer still sees the registration in the website domain directory. The upgrade creates no standalone contract for that name. A hosting price or a past registration charge cannot establish a future domain price.
+
+Both the short and root-dotted forms of a saved name block a second registration. Ambiguous records need an ownership review. An active registrar hold also prevents a standalone order, including one reviewed before the hold appeared. The buyer sees the same unavailable message as for other unavailable names. Retain the original records while reconciling. Moving custody, confirming renewal terms and accepting a paid registrar operation remain separate work.
+
 ## What to check
 
 - A customer without hosting can see first-year and renewal amounts before confirming. Each suffix must map to one active annual domain plan and an explicit renewal price. Migration 117 creates an empty mapping. No price is derived from a plan name, existing hosting fee, or provider estimate.

@@ -128,6 +128,17 @@ for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true
         await enter(button('Check name'), origin + '/domains/search');
         assert.match(await page.getByRole('alert').innerText(), /unavailable/);
         assert.equal(await input.inputValue(), 'taken.com');
+        const unavailable = await page.getByRole('alert').innerText();
+        await input.fill('evergreen.com');
+        await Promise.all([
+            page.waitForResponse(r => r.url() === origin + '/domains/search' && r.status() === 422),
+            button('Check name').press('Enter'),
+        ]);
+        await page.waitForLoadState('load');
+        assert.equal(await input.inputValue(), 'evergreen.com');
+        assert.equal(await page.getByRole('alert').innerText(), unavailable);
+        assert.equal(await button('Place test order').count(), 0);
+        assert.doesNotMatch(await page.locator('body').innerText(), /fixture-private-id|custody@example\.invalid|Existing owner/);
         const name = width === 1440 ? 'silverpinestudio.com' : 'studio-' + 'a'.repeat(48) + width + '.com';
         await input.fill(name);
         await button('Check name').press('Enter');

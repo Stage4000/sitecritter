@@ -36,6 +36,30 @@ function test_annual_registration(Application $application, PDO $read): void
         return $counts;
     };
     $before = $totals();
+    foreach (['evergreen.com', 'EVERGREEN.COM.'] as $alias) {
+        $result = $check($alias);
+        test_assert_same(422, $result['status'], 'Managed alias must remain unavailable');
+        test_assert_true(str_contains($result['html'], 'That name is unavailable.'));
+        test_assert_true(!str_contains($result['html'], 'fixture-private-id'));
+    }
+    // Another owner's operation can be held after a quote, before local fulfillment.
+    $pending = $review('orchard.net');
+    $read->exec("INSERT INTO domain_registrar_operations
+        (job_id,service_id,customer_id,domain_name,active_domain,context_json,context_sha256,
+         state,latest_attempt_id,created_at,updated_at)
+        VALUES (990,60,60,'orchard.net','orchard.net','{}',REPEAT('0',64),'held',991,NOW(),NOW())");
+    foreach (['held','uncertain'] as $state) {
+        $read->prepare('UPDATE domain_registrar_operations SET state=? WHERE job_id=990')->execute([$state]);
+        $result = $check('orchard.net');
+        test_assert_same(422, $result['status']);
+        test_assert_true(str_contains($result['html'], 'That name is unavailable.'));
+        test_assert_true(!str_contains($result['html'], 'custody@example.invalid'));
+        test_assert_same(409, $visit('/domains/order', $pending)['status']);
+        test_assert_same($before, $totals());
+    }
+    $read->exec("UPDATE domain_registrar_operations SET state='cancelled',active_domain=NULL WHERE job_id=990");
+    test_assert_same(200, $check('orchard.net')['status']);
+    echo "[PASS] Existing names and open registrar holds are unavailable on search and rechecked before recording.\n";
     foreach (['taken.com', 'site.bad', 'www.green.com', 'bad..com', 'a/b.com', 'https://test.net', 'xn--invalid.com'] as $name) {
         test_assert_same(422, $check($name)['status']);
     }

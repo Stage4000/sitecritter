@@ -37,6 +37,23 @@ final class AnnualDomainFixture
         $_SESSION = [];
     }
 
+    /** Existing website customer, before annual checkout or standalone links. */
+    public static function legacyOwner(PDO $db): void
+    {
+        $db->exec("INSERT INTO customers(id,name,billing_email,created_at,updated_at)
+            VALUES (60,'Existing owner','custody@example.invalid',NOW(),NOW());
+            INSERT INTO products(id,name,service_type,created_at,updated_at)
+            VALUES (60,'Legacy site','website_hosting',NOW(),NOW());
+            INSERT INTO plans(id,product_id,name,price_monthly,email_accounts,created_at,updated_at)
+            VALUES (60,60,'Existing rate',19.95,1,NOW(),NOW());
+            INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+            VALUES (60,60,60,'Existing site','website_hosting','active','paid',NOW(),NOW());
+            INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,registrar_provider,
+                registrar_domain_id,registrar_status,registrar_auto_renew,registered_at,expires_at,created_at,updated_at)
+            VALUES (60,60,60,'Evergreen.COM.',0,'dns_ready','namesilo','fixture-private-id','active',0,
+                '2027-03-31 22:00:00','2028-03-31 22:00:00',NOW(),NOW())");
+    }
+
     public function visit(string $uri, array $body = [], ?Application $app = null): array
     {
         $app ??= $this->app;

@@ -23,6 +23,7 @@ try {
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $path) {
         $pdo->exec((string) file_get_contents($path));
     }
+    AnnualDomainFixture::legacyOwner($pdo);
     $test = new AnnualDomainFixture(['dsn' => $dsn, 'user' => $user, 'pass' => $password, 'options' => $options]);
     echo "{\"ready\":true}\n";
     $expectedWebsites = [];
