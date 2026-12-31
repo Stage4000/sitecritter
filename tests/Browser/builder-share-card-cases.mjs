@@ -322,7 +322,13 @@ export function registerShareCardCases({test, fixture, mount, origin, publicOrig
             await page.setViewportSize({width, height});
             await page.evaluate(z => document.documentElement.style.fontSize = (z * 100) + '%', zoom);
             for (const layout of ['wide', 'compact', 'search', 'compare']) {
-                await find('layout="' + layout + '"').tap();
+                try {
+                    await find('layout="' + layout + '"').tap();
+                } catch (error) {
+                    // Retain the actual touch failure and report which layout/viewport hit it.
+                    t.diagnostic(`Share card touch failed: ${width}x${height}, font zoom ${zoom}x, layout ${layout}`);
+                    throw error;
+                }
                 if (layout === 'compare') assert.equal(await find('card').count(), 3);
                 else assert.equal(await find('card').getAttribute('data-share-card'), layout);
                 const bad = await modal.evaluate(node => {
