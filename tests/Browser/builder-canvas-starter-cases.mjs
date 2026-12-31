@@ -321,11 +321,18 @@ export function registerCanvasStarterCases({test, fixture, mount, origin, public
         // The refreshed Restaurant starter and the Menu inside the template
         // set both legitimately match these words. Assert the exact destinations
         // and keyboard order before opening only the intended template page.
+        assert.equal(await chooser.locator('[data-filter=""]').getAttribute('aria-pressed'), 'true');
         assert.equal(await chooser.locator('[data-starter-count]').textContent(), '2 pages');
         const matches = chooser.locator('button[data-starter-page]:visible');
         assert.deepEqual(await matches.evaluateAll(buttons => buttons.map(button => button.dataset.starterPage)), [
             base + '/pages/create?design=supper', base + '/pages/create?template_page_id=7',
         ]);
+        await chooser.locator('[data-filter=set]').click();
+        assert.equal(await chooser.locator('[data-filter=set]').getAttribute('aria-pressed'), 'true');
+        assert.equal(await chooser.locator('[data-starter-count]').textContent(), '1 page');
+        assert.deepEqual(await matches.evaluateAll(buttons => buttons.map(button => button.dataset.starterPage)), [base + '/pages/create?template_page_id=7']);
+        await chooser.locator('[data-filter=""]').click();
+        assert.equal(await chooser.locator('[data-starter-count]').textContent(), '2 pages');
         await search.press('ArrowDown');
         const restaurant = matches.first();
         assert.match(await restaurant.innerText(), /At the table/);
