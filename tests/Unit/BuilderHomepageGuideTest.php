@@ -196,6 +196,12 @@ return [
             test_assert_true(str_contains($preview['html'], 'Clay &amp; paper &lt;script&gt;'));
             test_assert_true(!str_contains($preview['html'], '<script>test</script>'));
             $open = ['operation' => 'open', 'version' => $preview['version']] + $request;
+            $check = ['operation' => 'check'] + $open;
+            $checked = homepageGuideRequest($fixture, $check);
+            test_assert_same(200, $checked['status']);
+            test_assert_same(['identity' => '1:1:10:20', 'version' => $preview['version']],
+                json_decode($checked['body'], true, flags: JSON_THROW_ON_ERROR));
+            test_assert_same($before, $fixture->snapshot());
             $opened = homepageGuideRequest($fixture, $open);
             test_assert_same(200, $opened['status']);
             test_assert_true(str_contains($opened['body'], 'action="/services/10/builder/pages"'));
@@ -212,8 +218,10 @@ return [
             foreach ([['version' => ''], ['version' => [$preview['version']]], ['version' => true],
                 ['version' => str_repeat('0', 64)], ['design_style' => ''], ['personalization' => '{}']] as $stale) {
                 test_assert_same(409, homepageGuideRequest($fixture, $stale + $open)['status']);
+                test_assert_same(409, homepageGuideRequest($fixture, $stale + $check)['status']);
             }
             $fixture->pdo->exec("UPDATE websites SET name = 'Changed in another tab' WHERE id = 20");
+            test_assert_same(409, homepageGuideRequest($fixture, $check)['status']);
             test_assert_same(409, homepageGuideRequest($fixture, $open)['status']);
             test_assert_same($before, $fixture->snapshot());
         } finally {
@@ -262,33 +270,44 @@ return [
             foreach ([null, 2, 3] as $actor) {
                 $fixture->identity->actor = $actor;
                 test_assert_same(404, homepageGuideRequest($fixture)['status']);
+                test_assert_same(404, homepageGuideRequest($fixture, ['operation' => 'check'])['status']);
             }
             $fixture->identity->actor = 1;
             foreach (['customer_support_session' => 403, 'admin_customer_preview' => 404] as $key => $blocked) {
-                $_SESSION[$key] = ['id' => 10];
-                test_assert_same($blocked, homepageGuideRequest($fixture)['status']);
-                unset($_SESSION[$key]);
+                foreach (['preview', 'check', 'open'] as $operation) {
+                    // A refused request may clear expired support state. Start each operation in that mode.
+                    $_SESSION[$key] = ['id' => 10];
+                    test_assert_same($blocked, homepageGuideRequest($fixture, ['operation' => $operation])['status']);
+                    unset($_SESSION[$key]);
+                }
             }
             test_assert_same(403, homepageGuideRequest($fixture, ['_csrf' => null], ['_csrf' => 'section-library-token'])['status']);
             test_assert_same(409, homepageGuideRequest($fixture, ['identity' => '2:1:10:20'])['status']);
+            test_assert_same(403, homepageGuideRequest($fixture, ['operation' => 'check', '_csrf' => null])['status']);
+            test_assert_same(409, homepageGuideRequest($fixture, ['operation' => 'check', 'identity' => '2:1:10:20'])['status']);
             test_assert_same(422, homepageGuideRequest($fixture, ['operation' => 'save'])['status']);
             test_assert_same(422, homepageGuideRequest($fixture, ['design' => ['bakery']])['status']);
             test_assert_same(404, homepageGuideRequest($fixture, ['design_sections' => 'bakery.form,bakery.hero'])['status']);
             $preview = json_decode(homepageGuideRequest($fixture)['body'], true, flags: JSON_THROW_ON_ERROR);
             $open = ['operation' => 'open', 'version' => $preview['version']];
+            $check = ['operation' => 'check'] + $open;
             foreach (["status = 'suspended'", "status = 'active', parent_hold_service_id = 99"] as $change) {
                 $fixture->pdo->exec("UPDATE services SET $change WHERE id = 10");
                 test_assert_same(404, homepageGuideRequest($fixture)['status']);
                 test_assert_same(404, homepageGuideRequest($fixture, $open)['status']);
+                test_assert_same(404, homepageGuideRequest($fixture, $check)['status']);
             }
             $fixture->pdo->exec("UPDATE services SET parent_hold_service_id = NULL WHERE id = 10");
             $fixture->pdo->exec("UPDATE websites SET builder_enrolled = 0 WHERE id = 20");
             test_assert_same(404, homepageGuideRequest($fixture, $open)['status']);
+            test_assert_same(404, homepageGuideRequest($fixture, $check)['status']);
             $fixture->pdo->exec("UPDATE websites SET builder_enrolled = 1 WHERE id = 20");
             test_assert_same($before, $fixture->snapshot());
             $fixture->app->builder()->createPage(1, 10, ['title' => 'Home', 'hero_heading' => 'Another tab'], 1);
             $withPage = $fixture->snapshot();
             test_assert_same(409, homepageGuideRequest($fixture)['status']);
+            test_assert_same(409, homepageGuideRequest($fixture, $check)['status']);
+            test_assert_same(409, homepageGuideRequest($fixture, $open)['status']);
             test_assert_same($withPage, $fixture->snapshot());
         } finally {
             $fixture->close();
