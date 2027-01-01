@@ -191,11 +191,11 @@
     },
     {
       "id": "section-gallery-whole-image-reader",
-      "name": "Whole-image reader",
-      "industry": "Retail and product studies",
-      "description": "A native focusable image window presents one complete image per scrolling page.",
-      "task": "Inspect each full illustration using ordinary gallery-region keyboard scrolling without thumbnail buttons or a scripted slideshow.",
-      "hierarchy": "At comfortable widths the native Photo gallery region becomes a bounded whole-image reader with vertical page snapping. Each complete image occupies one reader page, rather than the filmstrip’s peeking horizontal rail. The existing native_scroll hook supplies the focusable region; no new control or JavaScript is added. Narrow, enlarged-text and reduced-motion views use a complete linear sequence.",
+      "name": "Ceramics · process and piece",
+      "industry": "Ceramics & craft",
+      "description": "A potter’s photo essay moves from the wheel to a cobalt table setting. Visitors can compare both views or open each photograph.",
+      "task": "Explore how a piece is shaped, then see a finished collection in natural light.",
+      "hierarchy": "A narrow title column introduces a vertical sequence of complete photographs and captions. The title moves above the sequence on smaller screens.",
       "preview_rows": [
         [
           12
@@ -206,27 +206,33 @@
       ],
       "content": {
         "type": "gallery",
-        "heading": "View the whole scene before the next one",
+        "heading": "Clay to cobalt",
         "items": [
-          "/assets/builder-demos/studio-hero.webp",
-          "/assets/builder-demos/studio-detail.webp",
-          "/assets/builder-demos/advisory-hero.webp",
-          "/assets/builder-demos/advisory-detail.webp"
+          "/assets/builder-demos/stoneware-detail.webp",
+          "/assets/builder-demos/stoneware-hero.webp"
         ],
         "style": {
           "layout": "section-gallery-whole-image-reader",
           "tone": "light",
-          "spacing": "normal"
-        }
+          "spacing": "normal",
+          "expand_photos": true,
+          "compare_photos": true
+        },
+        "photo_settings": [
+          {
+            "caption": "At the wheel, a light touch draws out the rim."
+          },
+          {
+            "caption": "Blue brushwork catches the afternoon light."
+          }
+        ]
       },
       "native_scroll": true,
       "media_alternatives": {
-        "/assets/builder-demos/studio-hero.webp": "Illustrated green studio with a curved desk, computer, sofa and large window.",
-        "/assets/builder-demos/studio-detail.webp": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
-        "/assets/builder-demos/advisory-hero.webp": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
-        "/assets/builder-demos/advisory-detail.webp": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight."
+        "/assets/builder-demos/stoneware-detail.webp": "Clay-covered hands shaping the rim of a bowl on a spinning wheel.",
+        "/assets/builder-demos/stoneware-hero.webp": "A blue and white ceramic pitcher, a footed bowl and a mandarin in the sun."
       },
-      "media_alt_provenance": "Existing integrity-pinned BuilderLibraryMedia illustrations; these metadata descriptions exactly match its native alternatives. These are visual planning studies, not photographs of actual products, properties or client work."
+      "media_alt_provenance": "Approved local BuilderLibraryMedia photographs with their original descriptions."
     }
   ]
 }

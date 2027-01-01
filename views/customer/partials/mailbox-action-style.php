@@ -1,4 +1,32 @@
 <style>
+.site-service-overview:has(#forwarders) .site-service-summary {
+    container: mailbox-terms / inline-size;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@container mailbox-terms (max-width: 42rem) {
+    .site-service-summary > div { grid-column: span 2; }
+}
+@container mailbox-terms (max-width: 21rem) {
+    .site-service-summary > div { grid-column: 1 / -1; }
+}
+/* WebKit includes unwrapped long domain options in the page width. */
+:is(#business-email, #forwarders) select.form-select {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+/* Keep room for the controls when text zoom would consume the phone gutters. */
+@media (max-width: 575.98px) {
+    .site-product-panel #sitecritter-app-main > .site-service-overview:has(#forwarders) {
+        width: calc(100% - min(2.5rem, 6vw));
+    }
+    #forwarders > .card-body, #forwarders > .card-body > form.border.p-3 {
+        padding-inline: .25rem !important;
+    }
+    :is(#business-email, #forwarders) select.form-select {
+        background-position: right .35rem center;
+        padding-inline: .35rem 1.25rem;
+    }
+}
 .site-mailbox-action { align-self: start; border: 1px solid var(--dash-edge); border-radius: .6rem; min-width: 0; }
 .site-mailbox-action > summary {
     display: flex;
@@ -24,7 +52,7 @@
    enlarged text beside the desktop navigation. */
 .site-mailbox-tools { container: mailbox-actions / inline-size; }
 @container mailbox-actions (max-width: 10rem) {
-    .site-mailbox-action > summary { padding-inline: .2rem; gap: .1rem; }
+    .site-mailbox-action > summary { padding-inline: .2rem; gap: .1rem; flex-wrap: wrap; }
     .site-mailbox-action > form { padding-inline: .25rem; }
     .site-product-panel .site-mailbox .site-mailbox-action > form .btn { padding-inline: .25rem; }
     .site-mailbox-action > form .form-check { align-items: start; flex-direction: column; gap: .2rem; }
