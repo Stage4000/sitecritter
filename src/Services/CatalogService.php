@@ -273,7 +273,7 @@ class CatalogService
             default => null,
         };
         $unit = null;
-        $mailboxes = (int) ($input['email_accounts'] ?? 0);
+        $storage = CatalogQuota::storage($input['storage_gb'] ?? null);
         if ($model !== null && ($actorUserId !== null || array_key_exists('billing_unit_amount', $input))) {
             $unit = RecurringPrice::line($input['billing_unit_amount'] ?? null, $currency, 1)['unit'];
             $mailboxes = $model === RecurringPrice::EMAIL ? RecurringPrice::seats($input['email_accounts'] ?? null) : 0;
@@ -286,6 +286,7 @@ class CatalogService
             if ($model === null && array_key_exists('billing_unit_amount', $input)) {
                 throw new \RuntimeException('Website hosting uses a monthly plan price.');
             }
+            $mailboxes = CatalogQuota::includedMail($input['email_accounts'] ?? 0);
             $price = UsdAmount::decimal($input['price_monthly'] ?? null, $currency);
             $model = null;
         }
@@ -325,7 +326,7 @@ class CatalogService
                 'name' => trim((string) $input['plan_name']),
                 'price_monthly' => $price,
                 'currency' => 'USD',
-                'storage_gb' => (int) $input['storage_gb'],
+                'storage_gb' => $storage,
                 'email_accounts' => $mailboxes,
                 'builder_enabled' => $type === 'website_hosting' && !empty($input['builder_enabled']) ? 1 : 0,
             ]);

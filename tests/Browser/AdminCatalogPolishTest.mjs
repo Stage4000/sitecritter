@@ -12,18 +12,21 @@ const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS),origin='https://ad
 let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,width=390,javascript=true){
+async function environment(t,width=390,javascript=true,scale=1){
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./admin-catalog-fixture.php',import.meta.url))]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='',pending=Promise.resolve();child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');
     const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
     const context=await browser.newContext({viewport:{width,height:1000},javaScriptEnabled:javascript,colorScheme:width===390?'dark':'light'});
+    // Apply text scaling before the document focuses an invalid form, including without JavaScript.
+    const styles = scale === 1 ? bootstrap
+        : Buffer.concat([bootstrap, Buffer.from(`\n:root {font-size: ${100 * scale}% !important}`)]);
     const responses=[];
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
     // Surface fixture bootstrap errors before Chromium starts waiting for a document.
     assert.ok((await fixture({})).state, 'Catalog fixture did not return its startup state.');
     await context.route('**/*',async route=>{
         const request=route.request(),url=new URL(request.url());
-        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({body:bootstrap,contentType:'text/css'});
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({body:styles,contentType:'text/css'});
         assert.equal(url.origin,origin,'No provider or external request is allowed.');
         if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
@@ -46,6 +49,70 @@ async function canceledLeave(page,link){
 }
 async function fits(page){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
 registerCatalogHistory({environment, keyboard, fits, origin});
+for (const [width, javascript, scale] of [[320, false, 2], [390, true, 1], [768, false, 1], [1440, true, 1]]) {
+    test(`Catalog quota correction keeps the draft and saves once at ${width}px`, async t => {
+        const {page, fixture, responses} = await environment(t, width, javascript, scale);
+        await page.goto(origin + '/admin/products');
+        const before = (await fixture({})).state;
+        await keyboard(page.locator('.staff-plan-add > summary'));
+        const form = page.getByRole('form', {name: 'Create Website hosting plan', exact: true});
+        const save = form.getByRole('button', {name: 'Create website hosting plan', exact: true});
+        const storage = form.getByLabel('Storage (GB)', {exact: true});
+        const accounts = form.getByLabel('Included email accounts', {exact: true});
+        const price = form.getByLabel('Monthly hosting price (USD)', {exact: true});
+        await form.getByLabel('Product name', {exact: true}).fill('Studio hosting');
+        await form.getByLabel('Plan name', {exact: true}).fill('Quarterly exhibits');
+        await price.fill('24.50');
+        await storage.fill('0');
+        await accounts.fill('4294967296');
+        assert.ok(await storage.evaluate(el => el.validity.rangeUnderflow));
+        assert.ok(await accounts.evaluate(el => el.validity.rangeOverflow));
+        await keyboard(save);
+        assert.equal(responses.filter(r => r.method === 'POST').length, 0);
+
+        // Native number controls also accept exponents. The server requires whole decimal digits.
+        await storage.fill('1e2');
+        await accounts.fill('1e1');
+        const rejected = page.waitForResponse(r => r.request().method() === 'POST' && r.status() === 422);
+        await keyboard(save);
+        await rejected;
+        const feedback = form.getByRole('alert');
+        await feedback.waitFor();
+        await feedback.getByRole('heading', {name: 'Plan not saved', exact: true}).and(page.locator(':focus')).waitFor();
+        assert.deepEqual(responses.at(-1).state, before);
+        assert.equal(await storage.inputValue(), '1e2');
+        assert.equal(await accounts.inputValue(), '1e1');
+        assert.equal(await price.inputValue(), '24.50');
+        const box = await feedback.boundingBox();
+        assert.ok(box && box.y >= -1 && box.y < 1000, 'The correction summary must be in the viewport.');
+        if (scale > 1) {
+            assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).fontSize), '32px');
+        }
+        await fits(page);
+        await capture(page, 'quota-recovery-' + width);
+        for (const [field, value] of [[storage, '12'], [accounts, '0']]) {
+            const id = await field.getAttribute('id');
+            assert.equal(await field.getAttribute('aria-invalid'), 'true');
+            assert.equal(await field.getAttribute('aria-describedby'), id + '-error');
+            await keyboard(feedback.locator('a[href="#' + id + '"]'));
+            await page.locator('#' + id + ':focus').waitFor();
+            assert.ok(await field.evaluate(el => el === document.activeElement));
+            await field.fill(value);
+        }
+        await keyboard(save);
+        await page.getByRole('heading', {name: 'Existing plans', exact: true}).waitFor();
+        const posts = responses.filter(r => r.method === 'POST');
+        assert.deepEqual(posts.map(r => r.status), [422, 302]);
+        const saved = (await fixture({})).state;
+        assert.equal(saved.plans.length, before.plans.length + 1);
+        assert.equal(saved.audit_logs.length, before.audit_logs.length + 1);
+        const plan = saved.plans.at(-1);
+        assert.equal(plan.name, 'Quarterly exhibits');
+        assert.equal(plan.storage_gb, 12);
+        assert.equal(plan.email_accounts, 0);
+        assert.equal(plan.price_monthly, '24.50');
+    });
+}
 async function focusedRecovery(page){
     await page.waitForLoadState('load');
     const feedback=page.locator('[autofocus]');assert.equal(await feedback.count(),1,'Only the rejected form receives recovery focus.');
