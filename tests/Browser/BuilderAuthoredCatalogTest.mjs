@@ -136,6 +136,9 @@ function visibleCopy(value,key=''){
  return [];
 }
 
+artDirectionReflowIds.add('section-gallery-comparison-workboard');
+artDirectionReflowIds.add('section-gallery-whole-image-reader');
+
 function actions(block){
  const entries=block.type==='cards'?block.items:block.type==='pricing'?block.plans:[block];
  return entries.filter(entry=>entry.button?.label&&entry.button?.url).map(entry=>({label:entry.button.label,href:entry.button.url}));
