@@ -484,6 +484,21 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
             <div class="card table-card" id="domains" tabindex="-1">
                 <div class="card-body px-2 px-sm-3">
                     <h2 class="h5 mb-3">Domains</h2>
+                    <?php if ($directSiteVisit && $isWebsiteService && array_key_exists('testRegistrations', $service)): ?>
+                        <section class="mb-3" aria-labelledby="test-link-heading">
+                            <h3 class="h6" id="test-link-heading">Standalone registrations</h3>
+                            <?php if ($service['testRegistrations'] === null): ?>
+                                <p class="mb-1">We couldn’t check registration links. Review your saved domains before making changes.</p>
+                            <?php elseif ($service['testRegistrations']): ?>
+                                <p class="mb-1">Test links for setup only. Your primary address, DNS and renewal terms stay separate.</p>
+                                <?php foreach ($service['testRegistrations'] as $registration): ?>
+                                    <a class="d-flex align-items-center text-break" style="min-height:44px"
+                                       href="/domains/<?= (int) $registration['service'] ?>#website-link">Review <?= e($registration['domain']) ?></a>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            <a class="d-inline-flex align-items-center" style="min-height:44px" href="/domains#ds-saved">Choose a saved registration</a>
+                        </section>
+                    <?php endif; ?>
                     <?php if ($directSiteVisit && $isWebsiteService && array_key_exists('registrationReview', $service)): ?>
                         <a class="d-inline-flex align-items-center mb-2" style="min-height:44px" href="/websites?view=domains">Domain dates across websites</a>
                         <?php require __DIR__ . '/partials/domain-request-status.php'; ?>

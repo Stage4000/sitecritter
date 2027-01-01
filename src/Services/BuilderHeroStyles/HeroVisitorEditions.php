@@ -22,8 +22,6 @@ final class HeroVisitorEditions
 .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) .button::after{content:"";flex:0 0 .6rem;width:.6rem;height:.6rem;border-block-start:2px solid currentColor;border-inline-end:2px solid currentColor;transform:rotate(45deg)}
 .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) .button:hover{text-decoration:underline;text-underline-offset:.2em}
 .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) .button:focus-visible{outline:3px solid var(--builder-ink);outline-offset:5px}
-.hero[data-layout="hero-table-medallion-masthead"]>.shell.row>.hero-image{max-width:15rem;justify-self:center;padding:12px;border:1px solid var(--edition-rule);border-radius:50%;background:var(--edition-soft)}
-.hero[data-layout="hero-table-medallion-masthead"] .hero-image>img{aspect-ratio:1;object-fit:cover;border-radius:50%}
 .hero[data-layout="hero-table-medallion-masthead"] .lead{padding-block:12px;border-block:1px solid var(--edition-rule)}
 .hero[data-layout="hero-retreat-picture-poster"]>.shell.row>.hero-image{padding:12px;background:var(--edition-soft);border-block-end:4px solid var(--accent)}
 .hero[data-layout="hero-retreat-picture-poster"] .lead{padding-inline-start:14px;border-inline-start:3px solid var(--accent)}
@@ -74,7 +72,6 @@ final class HeroVisitorEditions
 }
 @container visitor-edition (min-width:58em){
  .hero[data-layout="hero-table-medallion-masthead"]>.shell.row{position:relative;grid-template-columns:repeat(12,minmax(0,1fr));gap:1.5rem;align-items:center;border-block:1px solid var(--edition-rule);padding-block:2rem}
- .hero[data-layout="hero-table-medallion-masthead"]>.shell.row>.hero-image{grid-column:5/9;grid-row:1;width:13rem;justify-self:center}
  .hero[data-layout="hero-table-medallion-masthead"] .lead{grid-column:2/12;grid-row:2;max-width:none;justify-self:center;padding:0;border:0;font-size:.85rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;text-align:center}
  .hero[data-layout="hero-table-medallion-masthead"] :is(h1,h2){grid-column:1/-1;grid-row:3;max-width:17ch;justify-self:center;font-size:clamp(3.5rem,8vw,7rem);text-align:center;margin-block:.5rem 1rem}
  .hero[data-layout="hero-table-medallion-masthead"] .content-copy{grid-column:2/9;grid-row:4;max-width:none;padding-inline-end:2rem}
@@ -102,6 +99,28 @@ final class HeroVisitorEditions
  .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) :is(h1,h2){font-size:clamp(1.15rem,10cqi,2.5rem);max-width:none;line-height:1.08;letter-spacing:-.04em}
  .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) .lead{font-size:1rem;letter-spacing:normal}
  .hero:is([data-layout="hero-table-medallion-masthead"],[data-layout="hero-retreat-picture-poster"],[data-layout="hero-studio-closing-signature"]) .button{padding-inline:12px;gap:12px}
+}
+/* With a photo, frame the table in an arch. Leave the drawn medallion for text-only introductions. */
+.hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image):not([data-tone="dark"]):not([data-tone="tint"]){--builder-ink:#392720;--edition-rule:#c7b7a3;color:var(--builder-ink);background:#fbf6eb}
+.hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image)>.shell.row{row-gap:clamp(1rem,2.2cqi,1.75rem);padding-inline:clamp(1.125rem,5cqi,4.5rem);align-items:center}
+.hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) :is(h1,h2){font-family:var(--sc-text-heading-family,Georgia,serif);font-size:var(--sc-text-heading-size,clamp(2.25rem,8.6cqi,5.25rem));font-weight:500;line-height:1.02;letter-spacing:-.052em;overflow-wrap:anywhere;max-width:15ch;color:inherit}
+.hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) .lead{font-size:var(--sc-text-subheading-size,.875rem);font-weight:700;letter-spacing:.08em;line-height:1.55;padding:0;border:0;overflow-wrap:anywhere;color:inherit}
+.hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) .content-copy{font-size:1.0625rem;line-height:1.63;max-width:42ch;color:inherit;overflow-wrap:anywhere}
+.hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) .button{min-block-size:3rem;border-radius:.25rem;white-space:normal;overflow-wrap:anywhere}
+.hero[data-layout="hero-table-medallion-masthead"]>.shell.row>.hero-image{position:relative;width:100%;max-width:35rem;justify-self:center;padding:clamp(.45rem,1.1cqi,.9rem);border:1px solid var(--edition-rule);background:none;border-radius:50% 50% .25rem .25rem / 36% 36% .25rem .25rem}
+.hero[data-layout="hero-table-medallion-masthead"] .hero-image>img{border-radius:50% 50% .125rem .125rem / 35% 35% .125rem .125rem;aspect-ratio:5/4;object-fit:cover}
+@container visitor-edition (max-width:22em){
+ .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) :is(h1,h2){font-size:clamp(1.15rem,10cqi,2.5rem);max-width:none;line-height:1.08;letter-spacing:-.04em;overflow-wrap:normal;word-break:normal;hyphens:manual}
+}
+@container visitor-edition (min-width:58em){
+ .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image)>.shell.row{border:0;padding-block:0;column-gap:clamp(.75rem,2cqi,1.5rem);grid-template-rows:1fr auto auto 1fr}
+ .hero[data-layout="hero-table-medallion-masthead"]>.shell.row>.hero-image{grid-column:7/-1;grid-row:1/5;justify-self:end}
+ .hero[data-layout="hero-table-medallion-masthead"] .hero-image>img{aspect-ratio:4/5}
+ .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) .lead{grid-column:1/7;grid-row:1;justify-self:start;align-self:end;text-align:start;text-transform:uppercase}
+ .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) .lead::before{content:"";display:block;width:3.5rem;height:0;border-block-start:3px double currentColor;margin-block-end:1rem}
+ .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) :is(h1,h2){grid-column:1/7;grid-row:2;justify-self:start;margin:0;text-align:start;font-size:var(--sc-text-heading-size,clamp(3rem,6.4cqi,5.75rem))}
+ .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) .content-copy{grid-column:1/7;grid-row:3;padding-inline-end:1rem}
+ .hero[data-layout="hero-table-medallion-masthead"]:has(.hero-image) .button{grid-column:1/7;grid-row:4;justify-self:start;align-self:start}
 }
 CSS;
     }

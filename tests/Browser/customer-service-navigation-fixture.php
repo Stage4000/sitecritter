@@ -120,7 +120,11 @@ while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
-    if ($path === '/websites' || preg_match('#^/services/[0-9]+/switch-website$#D', $path)) {
+    $accountPath = in_array($path, ['/account', '/account/review'], true);
+    if ($accountPath) {
+        require_once __DIR__ . '/account-review-fixture.php';
+    }
+    if ($accountPath || $path === '/websites' || preg_match('#^/services/[0-9]+/switch-website$#D', $path)) {
         $_SERVER['REQUEST_URI'] = $uri;
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $directoryQuery);
         $response = $invoiceRouter->dispatch(new App\Http\Request('GET', $path, $directoryQuery, [], '', []), $app);

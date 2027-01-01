@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Support\CsrfToken;
 use App\Support\FlashMessages;
+use App\Services\AnnualDomainOffers;
 use App\Services\BuilderEnrollmentService;
 use App\Services\BuilderLaunchSelection;
 use App\Services\CustomerDomainDirectory;
@@ -168,6 +169,7 @@ class CustomerController
         return $this->app->render('customer/dashboard', [
             'websiteGuide' => $websiteGuide,
             'can_browse_business_email' => $canBrowseBusinessEmail,
+            'domainOrdersAvailable' => $direct && ($user['roles'] ?? []) === ['customer'] && AnnualDomainOffers::enabled($this->app),
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),
@@ -248,7 +250,17 @@ class CustomerController
             ]);
         }
 
+        $domainOffers = [];
+        if (!$websitesOnly && SiteConnectionController::canOfferWorkspace($user) && ($user['roles'] ?? []) === ['customer']) {
+            try {
+                $domainOffers = (new AnnualDomainOffers($this->app))->listing();
+            } catch (\PDOException) {
+                // Unavailable domain terms must not hide independent hosting and email plans.
+            }
+        }
+
         return $this->app->render('customer/catalog', $navigation + [
+            'domainOffers' => $domainOffers,
             'plans' => $plans,
             'free_website_enrollments' => $enrollments,
             'email_parent_services' => $emailParents,
@@ -624,6 +636,11 @@ class CustomerController
             return $this->app->redirect('/dashboard');
         }
 
+        if ($service['service_type'] === 'domain_service' && $service['status'] === 'simulated'
+            && SiteConnectionController::canOfferWorkspace($user) && AnnualDomainOffers::enabled($this->app)) {
+            return $this->app->redirect('/domains/' . (int) $service['id']);
+        }
+
         $mailFeedback = $this->takeMailFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']);
         if ($mailFeedback !== null && $service['service_type'] !== 'email_service') {
             FlashMessages::add($mailFeedback['type'], $mailFeedback['message']);
@@ -654,6 +671,14 @@ class CustomerController
             $provider = $this->app->config('registrar.provider', 'simulated');
             $provider = is_string($provider) ? strtolower(trim($provider)) : '';
             $service['registrationSimulation'] = $provider === 'simulated' || $provider === '';
+            if (AnnualDomainOffers::enabled($this->app) && $user['roles'] === ['customer']) {
+                try {
+                    $service['testRegistrations'] = (new \App\Services\DomainWebsiteLinks($this->app))
+                        ->forWebsite((int) $service['id']);
+                } catch (\DomainException | RuntimeException) {
+                    $service['testRegistrations'] = null;
+                }
+            }
             $before = CustomerSupportGrants::id($request->input('requests_before'));
             $service['reviewingOlderRequests'] = $before !== null;
             $service['registrationReview'] = (new \App\Services\RegistrarOperationLedger($this->app->db()->pdo()))
