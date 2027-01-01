@@ -20,7 +20,7 @@ quick_preflight() {
     [[ ! -e /etc/apache2/sites-available/unified-hosting-platform.conf ]] || fail "existing platform Apache config requires reviewed recovery, not quickstart"
     [[ ! -e /etc/systemd/system/unified-hosting-worker.service ]] || fail "existing platform services require reviewed recovery"
     # Never adopt an unrelated system account or database installation.
-    if [[ ! -f /var/lib/unified-hosting-installer/quickstart-owned ]]; then
+    if [[ ! -f "$INSTALLER_STATE_DIR/quickstart-owned" || -L "$INSTALLER_STATE_DIR/quickstart-owned" ]]; then
         ! id unifiedhosting >/dev/null 2>&1 || fail "system account unifiedhosting already exists"
         [[ ! -d /var/lib/mysql/mysql ]] || fail "existing MariaDB installation requires the advanced reviewed path"
         [[ ! -d /etc/apache2/sites-enabled ]] || fail "existing Apache installation requires the advanced reviewed path"
@@ -34,7 +34,7 @@ collect_configuration() {
     INSTALLER_APP_NAME=SiteCritter
     INSTALLER_HOSTNAME=localhost
     INSTALLER_APP_URL=http://127.0.0.1:8080
-    INSTALLER_INSTALL_PATH=/opt/unified-hosting-platform
+    INSTALLER_INSTALL_PATH="$APP_INSTALL_PATH_DEFAULT"
     INSTALLER_SYSTEM_USER=unifiedhosting
     INSTALLER_DB_HOST=127.0.0.1
     INSTALLER_DB_PORT=3306
@@ -147,14 +147,52 @@ quick_health_check() {
     check_quickstart_login
 }
 
+# Shared with the 26.04 companion. Check only file types and presence.
+# No secret reads, status changes or ownership claims before the refusal.
+quick_check_destination() {
+    local INSTALLER_INSTALL_PATH="$APP_INSTALL_PATH_DEFAULT"
+    local path
+    for path in "$INSTALLER_STATE_DIR" "$INSTALLER_INSTALL_PATH"; do
+        [[ ! -L "$path" && ( ! -e "$path" || -d "$path" ) ]] ||
+            fail 'quickstart requires real installation and state directories. Inspect the existing paths offline.'
+    done
+    [[ ! -e "$INSTALLER_MIGRATION_MARKER" && ! -L "$INSTALLER_MIGRATION_MARKER" ]] ||
+        fail 'interrupted schema installation: reviewed recovery required'
+    local identity="$INSTALLER_STATE_DIR/initial-admin.json"
+    [[ ! -e "$identity" && ! -L "$identity" ]] ||
+        fail 'private identity already exists; inspect interrupted installation'
+    assert_fresh_installation
+    local releases="$INSTALLER_INSTALL_PATH/releases"
+    [[ ! -e "$releases" && ! -L "$releases" ]] ||
+        fail 'release staging already started. Preserve the release directory for reviewed recovery.'
+    for path in "$INSTALLER_STATE_DIR/quickstart-owned" "$INSTALLER_STATE_DIR/quickstart-db-secret"; do
+        [[ ! -L "$path" && ( ! -e "$path" || -f "$path" ) ]] ||
+            fail 'unexpected quickstart state entry. Preserve the existing state for reviewed recovery.'
+    done
+}
+
+quick_check_host() {
+    quick_preflight
+    quick_check_destination
+    log "Ubuntu $1 quickstart host prerequisites passed. Nothing was installed or started."
+    log 'Release archive verification, package availability and post-install checks have not run.'
+}
+
 quick_main() {
+    if [[ "${1:-}" == '--check-host' ]]; then
+        [[ $# -eq 1 ]] || fail 'run --check-host by itself; it does not accept installation arguments'
+        quick_check_host 24.04
+        return
+    fi
     parse_arguments "$@"
     quick_preflight
     [[ -n "$INSTALLER_ARCHIVE" ]] || fail "quickstart requires the reviewed local release archive and SHA256 (private repository is not fetched anonymously)"
     # Verify local release artifacts before any package/service/account changes.
     local_artifact_tool verify --archive="$INSTALLER_ARCHIVE" --commit="$INSTALLER_TARGET" --sha256="$INSTALLER_ARCHIVE_SHA256" --check-installer-scripts --check-quickstart
+    quick_check_destination
     ensure_state_dirs
-    [[ ! -e "$INSTALLER_MIGRATION_MARKER" ]] || fail 'interrupted schema installation: reviewed recovery required'
+    # Check again under the installer lock before taking over the last receipt.
+    quick_check_destination
     INSTALLER_STATUS_STARTED=1; trap on_error ERR INT TERM
     touch "$INSTALLER_STATE_DIR/quickstart-owned"; chmod 600 "$INSTALLER_STATE_DIR/quickstart-owned"
     stage configuration; collect_configuration
