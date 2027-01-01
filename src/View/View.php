@@ -43,6 +43,7 @@ class View
                 'support/draft' => 'Edit draft',
                 'support/unavailable' => 'Unavailable during customer support',
                 'customer/catalog' => 'Plans',
+                'customer/domain-order' => 'Domain registration',
                 'customer/profile' => 'Account settings',
                 'customer/signup-trial' => 'Website trial',
                 'customer/invoice-details' => 'Invoice details',
