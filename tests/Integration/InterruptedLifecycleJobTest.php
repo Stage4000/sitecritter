@@ -91,7 +91,36 @@ try {
     $replacePayload->execute(['{"fixture":"private-queue-value"', $malformed]);
     $replacePayload->execute(['"private-queue-value"', $scalar]);
 
-    $worker = proc_open([PHP_BINARY, dirname(__DIR__, 2) . '/bin/worker.php'],
+    // Check the actual rollback CLI against the same queue the worker will consume.
+    $target = dirname(__DIR__, 2) . '/bin/worker.php';
+    $inspect = static function (int $exit) use ($target, $fixtureDsn, $user, $password): array {
+        $process = proc_open([PHP_BINARY, __DIR__ . '/../../bin/worker-queue-compatibility.php',
+            $target, '--expect-sha256=' . hash_file('sha256', $target)],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
+            ['DB_DSN' => $fixtureDsn, 'DB_USER' => $user, 'DB_PASS' => $password]);
+        test_assert_true(is_resource($process));
+        fclose($pipes[0]);
+        $report = stream_get_contents($pipes[1]);
+        $errors = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        test_assert_same($exit, proc_close($process));
+        test_assert_same('', $errors);
+        test_assert_true(is_string($report) && !str_contains($report, 'private-queue-value'));
+        return json_decode($report, true, flags: JSON_THROW_ON_ERROR);
+    };
+    $snapshot = static fn (): array => [
+        $pdo->query('SELECT * FROM jobs ORDER BY id')->fetchAll(),
+        $pdo->query('SELECT * FROM job_attempts ORDER BY id')->fetchAll(),
+    ];
+    $beforeCheck = $snapshot();
+    $blocked = $inspect(2);
+    test_assert_same(false, $blocked['compatible']);
+    test_assert_same(0, $blocked['unsupported_queued']);
+    test_assert_same(2, $blocked['invalid_queued_payloads']);
+    test_assert_same($beforeCheck, $snapshot());
+
+    $worker = proc_open([PHP_BINARY, $target],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
         ['DB_DSN' => $fixtureDsn, 'DB_USER' => $user, 'DB_PASS' => $password]);
     test_assert_true(is_resource($worker));
@@ -144,6 +173,11 @@ try {
     }
     echo "[PASS] Malformed and scalar payloads fail once; the same worker completes the next job\n";
 
+    $clear = $inspect(0);
+    test_assert_same(true, $clear['compatible']);
+    test_assert_same(0, $clear['invalid_queued_payloads']);
+    echo "[PASS] The rollback check identifies two unusable jobs without claiming work or disclosing contents\n";
+
     $oldQueue = $app->queue();
     $peer = interrupted_app($fixtureDsn, $user, $password);
     $newQueue = $peer->queue();
@@ -171,7 +205,7 @@ try {
     $followingClaim = $oldQueue->claimNext('synthetic-rollback-worker', ['domain.verify_delegation']);
     test_assert_same($following, (int) $followingClaim['id']);
     test_assert_same(1, $followingClaim['attempts']);
-    echo "[PASS] An incompatible worker preserves both jobs; a matching worker claims publication first\nPassed: 4; Failed: 0\n";
+    echo "[PASS] An incompatible worker preserves both jobs; a matching worker claims publication first\nPassed: 5; Failed: 0\n";
 } finally {
     $server->exec('DROP DATABASE `' . $database . '`');
 }

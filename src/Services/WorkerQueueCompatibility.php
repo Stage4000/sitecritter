@@ -58,24 +58,42 @@ final class WorkerQueueCompatibility
     /**
      * @param list<string> $known
      * @param list<string> $supported
-     * @return array{compatible:bool,running:int,unsupported_queued:int,unknown_queued:int,types:array<string,int>}
+     * @return array{compatible:bool,running:int,unsupported_queued:int,unknown_queued:int,invalid_queued_payloads:int,types:array<string,int>}
      */
     public static function inspect(PDO $pdo, array $known, array $supported): array
     {
-        $result = $pdo->query("SELECT HEX(type) AS type_hex, status, COUNT(*) AS total FROM jobs
-            WHERE status IN ('queued', 'running') GROUP BY HEX(type), status");
+        // JobQueue decodes JSON into associative arrays. A scalar or malformed
+        // document costs an attempt before any handler runs. Keep the inspection
+        // and counts in one snapshot and never fetch the payload from SQL.
+        $result = $pdo->query("SELECT HEX(type) AS type_hex, HEX(status) AS status_hex, COUNT(*) AS total,
+                SUM(CASE
+                    WHEN HEX(status) <> HEX('queued') THEN 0
+                    WHEN JSON_VALID(payload_json) = 1 THEN
+                        CASE WHEN UPPER(JSON_TYPE(payload_json)) IN ('OBJECT', 'ARRAY') THEN 0 ELSE 1 END
+                    ELSE 1
+                END) AS invalid_payloads
+            FROM jobs WHERE status IN ('queued', 'running')
+            GROUP BY HEX(type), HEX(status)");
         if ($result === false) {
             throw new RuntimeException('Queue could not be read.');
         }
         $running = 0;
         $unsupported = 0;
         $unknown = 0;
+        $invalid = 0;
         $types = [];
         while (($row = $result->fetch(PDO::FETCH_ASSOC)) !== false) {
-            if ($row['status'] === 'running') {
+            $status = hex2bin((string) $row['status_hex']);
+            if ($status === 'running') {
                 $running += (int) $row['total'];
                 continue;
             }
+            if ($status !== 'queued') {
+                // A case-insensitive or padded database comparison matched a
+                // noncanonical state. Do not treat a possible claim as idle.
+                throw new RuntimeException('An active job state could not be confirmed.');
+            }
+            $invalid += (int) $row['invalid_payloads'];
             $type = hex2bin((string) $row['type_hex']);
             if (in_array($type, $supported, true)) { continue; }
             $unsupported += (int) $row['total'];
@@ -86,7 +104,13 @@ final class WorkerQueueCompatibility
             $types[$type] = ($types[$type] ?? 0) + (int) $row['total'];
         }
         ksort($types);
-        return ['compatible'=>$running === 0 && $unsupported === 0, 'running'=>$running,
-            'unsupported_queued'=>$unsupported, 'unknown_queued'=>$unknown, 'types'=>$types];
+        return [
+            'compatible' => $running === 0 && $unsupported === 0 && $invalid === 0,
+            'running' => $running,
+            'unsupported_queued' => $unsupported,
+            'unknown_queued' => $unknown,
+            'invalid_queued_payloads' => $invalid,
+            'types' => $types,
+        ];
     }
 }

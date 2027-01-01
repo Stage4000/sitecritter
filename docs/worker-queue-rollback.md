@@ -6,7 +6,21 @@ From the reviewed current release, use the same database and pass the exact revi
 
     php bin/worker-queue-compatibility.php /srv/sitecritter/releases/PREVIOUS/bin/worker.php --expect-sha256=APPROVED_SHA256
 
-A checksum mismatch exits 75 before bootstrapping the application or querying
-the database. The report still records the verified SHA-256. Exit 0 means this snapshot contains no running jobs and no queued job type missing from the target dispatch. Exit 2 means stay stopped: drain or reconcile the reported jobs using supported tooling and verify the queue again. Exit 75 means the observation failed or the target dispatch could not be read conservatively. The inventory never claims a job, retries it, reads payloads, or changes database state. It includes delayed and exhausted queued work and groups unrecognized values without printing them.
+The inventory uses one database query. It never claims a job, changes attempts
+or sends job bodies to the CLI. It includes delayed and exhausted queued work.
+Unknown job names remain private. The report identifies the verified target
+checksum and gives aggregate counts.
+
+| Exit | What to do |
+| --- | --- |
+| 0 | No running jobs, unsupported types or unreadable queued documents were observed. Continue the separate handler and release checks below. |
+| 2 | Keep workers stopped. Reconcile running jobs, unsupported types and `invalid_queued_payloads` using supported tooling. Repeat the check before restarting. |
+| 75 | The observation could not be verified. Check the approved bytes, worker dispatch, database and active states. A checksum mismatch stops before application startup. |
+
+The database checks that each queued document is valid JSON with an object
+or array at the top level. A string, number, boolean or null would cost a
+worker attempt before dispatch. An unsupported job can also have an unreadable
+document, so do not add the counts. A valid object still needs to have the
+right fields and values for the target handler.
 
 A passing result checks only literal dispatch names and the observed queue. It does not confirm payload compatibility, a stable queue after producers restart, process identity, schema rollback safety, or provider state. Check those separately before starting the matching application and worker. Do not delete or reset attempts to make this check pass.

@@ -31,12 +31,37 @@ return [
         $before = $pdo->query('SELECT * FROM jobs')->fetchAll(PDO::FETCH_ASSOC);
         $report = WorkerQueueCompatibility::inspect($pdo, $current, ['ssl.request']);
         test_assert_same(['compatible'=>false,'running'=>1,'unsupported_queued'=>2,'unknown_queued'=>1,
-            'types'=>['dns.sync_zone'=>1]], $report);
+            'invalid_queued_payloads'=>3, 'types'=>['dns.sync_zone'=>1]], $report);
         test_assert_same($before, $pdo->query('SELECT * FROM jobs')->fetchAll(PDO::FETCH_ASSOC));
         test_assert_true(!str_contains(json_encode($report, JSON_THROW_ON_ERROR), 'secret'));
         $pdo->exec("UPDATE jobs SET status='completed' WHERE type='foreign.secret' OR status='running'");
         test_assert_same(false, WorkerQueueCompatibility::inspect($pdo, $current, ['ssl.request'])['compatible']);
+        test_assert_same(false, WorkerQueueCompatibility::inspect($pdo, $current, $current)['compatible']);
+        $pdo->exec("UPDATE jobs SET payload_json='[]' WHERE status='queued'");
         test_assert_same(true, WorkerQueueCompatibility::inspect($pdo, $current, $current)['compatible']);
+    },
+    'Queue inspection accepts both worker containers and holds unreadable delayed or exhausted work' => static function (): void {
+        $db = new PDO('sqlite::memory:');
+        $db->exec("CREATE TABLE jobs(type TEXT, status TEXT COLLATE NOCASE, payload_json TEXT, attempts INT, available_at TEXT)");
+        $add = $db->prepare("INSERT INTO jobs VALUES ('ssl.request', 'queued', ?, 5, '2099-12-31')");
+        $inspect = static fn (): array => WorkerQueueCompatibility::inspect($db, ['ssl.request'], ['ssl.request']);
+        foreach (['[]', '{}', '{"private":"fixture"}', '[0,false,null]'] as $payload) {
+            $add->execute([$payload]);
+        }
+        test_assert_same(true, $inspect()['compatible']);
+        $bad = [null, '', '{', 'null', '0', 'false', '"fixture"', '"[]"', '{"fixture":}'];
+        foreach ($bad as $payload) {
+            $add->execute([$payload]);
+        }
+        $report = $inspect();
+        test_assert_same(false, $report['compatible']);
+        test_assert_same(count($bad), $report['invalid_queued_payloads']);
+        test_assert_same(0, $report['unsupported_queued']);
+        test_assert_true(!str_contains(json_encode($report, JSON_THROW_ON_ERROR), 'fixture'));
+        $db->exec("UPDATE jobs SET status='completed'");
+        test_assert_same(true, $inspect()['compatible']);
+        $db->exec("INSERT INTO jobs VALUES ('ssl.request','RUNNING','{}',1,NULL)");
+        test_assert_throws($inspect, RuntimeException::class);
     },
     'Rollback CLI validates the approved bytes before inspecting the queue' => static function (): void {
         $source = dirname(__DIR__, 2);
@@ -59,7 +84,7 @@ return [
 <?php
 file_put_contents(__DIR__ . '/queried', 'local fixture only');
 $db = new PDO('sqlite::memory:');
-$db->exec("CREATE TABLE jobs(type TEXT, status TEXT)");
+$db->exec("CREATE TABLE jobs(type TEXT, status TEXT, payload_json TEXT)");
 return new class($db) {
     public function __construct(private PDO $pdo) {}
     public function db(): self { return $this; }
