@@ -58,7 +58,7 @@ async function mount(t, fixture, width, scheme) {
                 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer',
             }});
         }
-        if (/^\/assets\/builder-demos\/(?:(?:auto|stay|advisory|table|studio|courtyard|gardens|bakery)-(?:hero|detail)|cloth-(?:stripe|check|mist)|walk-(?:river|ridge))\.webp$/.test(url.pathname) && !url.search) {
+        if (/^\/assets\/builder-demos\/(?:(?:auto|stay|advisory|table|studio|courtyard|gardens|bakery|supper)-(?:hero|detail)|cloth-(?:stripe|check|mist)|walk-(?:river|ridge))\.webp$/.test(url.pathname) && !url.search) {
             return route.fulfill({contentType: 'image/webp', body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
         }
         if (fixture.media?.has(url.pathname) && !url.search) {
@@ -347,7 +347,7 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
         assert.equal(path, '/media/' + createHash('sha256').update(bytes).digest('hex') + '.webp');
         media.set(path, bytes);
     }
-    assert.equal(media.size, 19);
+    assert.equal(media.size, 21);
     const {page} = await mount(t, {pages: {}, media}, 320, 'light');
     for (const site of sites) {
         const textiles = site.name === 'Textile Design Studio';
@@ -359,11 +359,13 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
         for (const mode of ['demo', 'release']) {
             await page.setContent(site[mode].replace('<head>', '<head><base href="' + origin + '/">'));
             const photoSet = ['Architecture Photography', 'Bread and Pastry School'].includes(site.name);
-            const illustratedSite = ['Advisory Studio', 'Guesthouse and Local Stay', 'Neighborhood Auto Repair'].includes(site.name);
+            const supper = site.name === 'Supper Club and Private Dining';
+            const illustratedSite = supper || ['Advisory Studio', 'Guesthouse and Local Stay', 'Neighborhood Auto Repair'].includes(site.name);
             const newStarter = newStarterPaths.has(site.name);
             const images = page.locator('main img');
             const expected = newStarter ? (site.path === '' ? 2 : (['about', 'menu'].includes(site.path) ? 1 : 0))
                 : photoSet ? (['', 'classes', 'courtyard'].includes(site.path) ? 2 : 0)
+                : supper ? (['', 'menu'].includes(site.path) ? 1 : 0)
                 : (illustratedSite && ['', 'services', 'stay'].includes(site.path) ? 1 : 0);
             const label = site.name + ' /' + site.path;
             assert.equal(await images.count(), expected + studies.length, label);
@@ -512,6 +514,9 @@ for (const edition of [
         contact: 'Begin with the room', action: 'Send outline', edited: 'Weaving with sea and sky'},
     {name: 'Walking Holiday Guide', title: 'A weekend on foot', routes: ['/walks', '/stay'], next: 'River path or ridge?',
         contact: 'A little planning before you arrive', action: 'Send inquiry', edited: 'A few days in the hills'},
+    {name: 'Supper Club and Private Dining', title: 'Supper at the long table', routes: ['/menu', '/gather'],
+        next: 'An evening in early summer', contact: 'Shared tables and private dining', action: 'Send dinner inquiry',
+        edited: 'Friday supper at the mill', inquiry: 'Private dinner'},
     {name: 'Architecture Photography', title: 'Where the light falls', routes: ['/courtyard', '/brief'], next: 'Inside the courtyard',
         contact: 'Tell us about the space', action: 'Send project brief', edited: 'Where the evening light falls'},
     {name: 'Bread and Pastry School', title: 'Flour on your hands.', routes: ['/classes', '/visit'], next: 'At the pastry bench',
