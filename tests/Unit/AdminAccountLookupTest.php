@@ -76,6 +76,29 @@ return [
             $fixture->close();
         }
     },
+    'missing approval storage keeps the scoped record readable and offers only a fresh check' => static function (): void {
+        $fixture = admin_account_lookup_fixture();
+        try {
+            [$status, $headers, $account] = $fixture->dispatch('GET', '/admin/customers/1', query: [
+                'invoice_service' => '10', 'return' => 'https://untrusted.example.invalid',
+            ]);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($headers['Cache-Control'], 'private, no-store'));
+            foreach (['href="#customer-approvals"', 'Approval status unavailable', 'Retry approval check',
+                'method="get" action="/admin/customers/1"', 'name="review" value="hosting"', 'name="invoice_service" value="10"',
+                'Spring portfolio'] as $expected) {
+                test_assert_true(str_contains($account, $expected), $expected);
+            }
+            foreach (['/raw-hosting-access', 'approval_receipt', 'Not approved', 'untrusted.example.invalid',
+                'customer_raw_hosting_access', 'SQLSTATE'] as $absent) {
+                test_assert_true(!str_contains($account, $absent), $absent);
+            }
+            [$foreign] = $fixture->dispatch('GET', '/admin/customers/1', query: ['invoice_service' => '12']);
+            test_assert_same(404, $foreign);
+        } finally {
+            $fixture->close();
+        }
+    },
     'support staff can review records without administrative shortcuts and customers remain outside staff pages' => static function (): void {
         $fixture = admin_account_lookup_fixture();
         try {

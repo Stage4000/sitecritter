@@ -57,6 +57,21 @@
     margin-bottom: 1.25rem;
 }
 .account-record .record-reviews a:not(.btn) { color: inherit; }
+.account-record .approval-review {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 1rem;
+    margin-block: 1rem;
+}
+.account-record .approval-review > div {
+    padding: 1rem;
+    background: var(--dash-subtle);
+    border-radius: .75rem;
+    border: 1px solid var(--dash-edge);
+}
+.account-record .approval-review p:last-child { margin-bottom: 0; }
+.account-record .record-approval button { min-height: 44px; max-width: 100%; white-space: normal; }
+.account-record .record-approval button:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
 .account-record .record-finder {
     padding: .85rem clamp(1rem, 2.4cqi, 1.6rem);
     margin-bottom: 1rem;
