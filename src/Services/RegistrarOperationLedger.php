@@ -358,8 +358,8 @@ final class RegistrarOperationLedger
                 || $domain['expires_at'] !== $payload['expected_expires_at'] || !$this->validExpiry($payload['expected_expires_at'])) { throw new RuntimeException('Registrar renewal domain changed.'); }
             $expectedExpiry = $payload['expected_expires_at'];
         } else {
-            $domain = $this->row('SELECT * FROM domains WHERE domain_name=:name', ['name' => $name]);
-            if ($domain !== false && ((int) $domain['service_id'] !== (int) $service['id'] || (int) $domain['customer_id'] !== (int) $service['customer_id'] || trim((string) ($domain['registrar_provider'] ?? '')) !== '')) {
+            $domain = DomainNameClaim::existing($this->pdo, $name, true);
+            if ($domain !== null && ((int) $domain['service_id'] !== (int) $service['id'] || (int) $domain['customer_id'] !== (int) $service['customer_id'] || trim((string) ($domain['registrar_provider'] ?? '')) !== '')) {
                 throw new RuntimeException('Registrar registration domain is already managed or foreign.');
             }
         }
