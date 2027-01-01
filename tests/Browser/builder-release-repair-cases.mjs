@@ -32,7 +32,7 @@ async function ready(t, dependencies, width, scripts, fixture = {}, start = rele
             return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/builder-visitor-paths.css', import.meta.url))});
         }
         if (url.origin === origin) {
-            if (request.method() === 'GET' && url.pathname === '/assets/builder-listing-editor.css') {
+            if (request.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-gallery-comparison.css'].includes(url.pathname)) {
                 return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
@@ -41,6 +41,10 @@ async function ready(t, dependencies, width, scripts, fixture = {}, start = rele
                 '/assets/builder-demos/cover-gardens-hero.webp',
                 '/assets/builder-demos/cover-courtyard-hero.webp',
                 '/assets/builder-demos/cover-courtyard-detail.webp',
+                '/assets/builder-demos/cover-flowers-detail.webp',
+                '/assets/builder-demos/cover-bakery-hero.webp',
+                '/assets/builder-demos/cover-pilates-detail.webp',
+                '/assets/builder-demos/cover-stoneware-hero.webp',
             ].includes(url.pathname)) {
                 return route.fulfill({contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }

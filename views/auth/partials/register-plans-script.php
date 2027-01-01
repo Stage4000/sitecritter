@@ -70,12 +70,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const budget = filters.querySelector('select');
         const all = filters.querySelector('[value="all"]');
         function filter() {
-            const type = filters.querySelector('input:checked')?.value ?? 'all';
+            const priority = filters.querySelector('input:checked');
             const limit = budget?.value ? Number(budget.value) : Infinity;
             let count = 0;
             let lowest;
             for (const offer of offers) {
-                const matches = type === 'all' || offer.dataset.builder === type;
+                const matches = !priority || priority.value === 'all'
+                    || (priority.value === 'price' ? offer.dataset.cents : offer.dataset.capacity) === priority.dataset.target;
                 const cents = Number(offer.dataset.cents);
                 if (matches && (!lowest || cents < Number(lowest.dataset.cents))) lowest = offer;
                 offer.hidden = !matches || cents > limit;
@@ -83,7 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             results.textContent = count ? count + (count === 1 ? ' plan' : ' plans') : 'No plans match both choices.';
             if (!count && lowest) {
-                const label = type === '1' ? 'Builder plans' : 'Plans without Builder';
+                const label = priority?.value === 'storage' ? 'Plans with the most storage' : 'Plans';
                 results.textContent += ' ' + label + ' start at ' + lowest.querySelector('.guide-rate').textContent + '.';
             }
             relax.hidden = count > 0;

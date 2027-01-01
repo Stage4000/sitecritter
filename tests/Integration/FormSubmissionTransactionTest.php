@@ -157,6 +157,19 @@ try {
     foreach($tables as $table){$pdo->exec('DELETE FROM '.$table);}
     echo "[PASS] Lost commit acknowledgment permits the same keyed receipt without a duplicate submission, audit or delivery\n";
     $passed++;
+    $multiline = ['form_attempt' => str_repeat('d', 32), 'message' => str_repeat("é\r\n", 2499) . '家屋'] + $firstAttempt;
+    test_assert_same('Stored receipt', $app->forms()->submit(20, 30, $tokenPost($multiline)));
+    test_assert_same('Stored receipt', $app->forms()->submit(20, 30, $tokenPost($multiline)));
+    test_assert_throws(static fn () => $app->forms()->submit(20, 30, $tokenPost([
+        'message' => $multiline['message'] . 'x',
+    ] + $multiline)), RuntimeException::class, App\Services\FormService::INPUT_LENGTH_ERROR);
+    test_assert_same([$multiline['message']], $pdo->query('SELECT submitted_message FROM website_form_submissions')->fetchAll(PDO::FETCH_COLUMN));
+    foreach ($tables as $table) {
+        test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+        $pdo->exec('DELETE FROM ' . $table);
+    }
+    echo "[PASS] Full multiline message round-trips once with original line breaks and rejects one extra character\n";
+    $passed++;
     $question = App\Services\FormChoiceQuestion::validate([
         'label' => 'Where is the job?', 'options' => ['Indoors', 'At the café', 'Outside'], 'required' => true,
     ]);

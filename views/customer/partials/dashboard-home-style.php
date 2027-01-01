@@ -170,6 +170,13 @@
     .dashboard-home .site-dashboard-snapshot dt a { align-items: center; flex-direction: row; justify-content: start; }
     .dashboard-home .site-dashboard-snapshot dd { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .55rem; }
 }
+/* Keep space for names, addresses and controls when text is enlarged.
+   Both layers of padding would otherwise scale up with the text. */
+@container dashboard-home (max-width: 23em) {
+    .dashboard-home .site-dashboard-services-card .card-body,
+    .dashboard-home .site-dashboard-service { padding-inline: clamp(8px, 3cqi, 14px); }
+    .dashboard-home .site-dashboard-service-actions .btn { padding-inline: 8px; max-inline-size: 100%; }
+}
 @container dashboard-home (max-width: 19em) {
     .dashboard-home .site-dashboard-snapshot dd { display: block; }
     .dashboard-home .site-dashboard-snapshot dt a { flex-wrap: wrap; }

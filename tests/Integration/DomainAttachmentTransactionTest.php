@@ -128,6 +128,22 @@ try {
     test_assert_same('pending_dns',$domain['status']);
     test_assert_same((int)$newJobs[1]['id'],$bindApp->domains()->queueDelegationCheck(1,$managedId,null));
     echo "[PASS] Managed attachment queues publication before its exact first delegation check without claiming DNS readiness.\n";
+
+    // Check the owner's date directory against the actual migrated column types.
+    $pdo->exec("UPDATE domains SET registrar_provider='namesilo', registrar_status='active',
+        expires_at='2028-03-30 23:59:59' WHERE id IN (1,2);
+        UPDATE domains SET registrar_provider='namesilo', registrar_status='active',
+        expires_at='2028-03-01', registrar_last_error='PRIVATE_REFRESH' WHERE id=$managedId");
+    $beforeDates = $snapshot();
+    $now = new DateTimeImmutable('2028-02-29T00:00:00Z');
+    $window = App\Services\CustomerDomainDirectory::listing($read, 1, $now, 'eXamPle', 'soon');
+    test_assert_same([1], array_column($window['records'], 'id'));
+    test_assert_same(1, $window['counts']['review']);
+    test_assert_same(1, $window['counts']['soon']);
+    test_assert_same(0, App\Services\CustomerDomainDirectory::listing($read, 1, $now, '%')['counts']['all']);
+    test_assert_same([2], array_column(App\Services\CustomerDomainDirectory::listing($read, 2, $now, '', 'soon')['records'], 'id'));
+    test_assert_same($beforeDates, $snapshot());
+    echo "[PASS] Customer date filters isolate owners and preserve saved records and queue state.\n";
 } finally {
     $server->exec('DROP DATABASE ' . $db);
 }

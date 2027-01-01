@@ -13,6 +13,7 @@ use stdClass;
 /** Saved authored content only. No publication, file copy, import or recovery operation. */
 final class BuilderContentExport
 {
+    public const FORMAT = 'sitecritter-builder-content';
     public const FILENAME = 'sitecritter-builder-content.json';
     public const MAX_PAGES = 100;
     public const MAX_BYTES = 6291456;
@@ -70,7 +71,7 @@ final class BuilderContentExport
             if ($bytes > self::MAX_BYTES) { throw new RuntimeException('Saved content exceeds the download limit.'); }
             $pages[] = $record;
         } while (($page = $query->fetch(PDO::FETCH_ASSOC)) !== false);
-        $body = $this->encode(['format' => 'sitecritter-builder-content', 'version' => 1,
+        $body = $this->encode(['format' => self::FORMAT, 'version' => 1,
             'access_rules_included' => false,
             'exclusions' => ['Access rules', 'Asset files', 'Published HTML', 'Submissions and member records',
                 'Account and provider settings', 'Backup, import and restore instructions'],

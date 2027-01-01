@@ -134,6 +134,7 @@ try {
     $router->get($base . '/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
     $router->get($base . '/releases', [BuilderPublicationController::class, 'show']);
     $router->post($base . '/releases', [BuilderPublicationController::class, 'update']);
+    $router->post($base . '/listings/{page}', [App\Controllers\BuilderListingsController::class, 'draft']);
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);

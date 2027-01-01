@@ -23,7 +23,7 @@ if (PHP_SAPI === 'cli-server') {
         exit;
     }
     // Static assets have no dependency on the fixture database or session.
-    $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
+    $assets = ['builder-import-check.js', 'app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
     array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'builder-photo-copy.js', 'media-batch-upload.js', 'builder-canvas-media-source.js', 'media-descriptions.css', 'media-descriptions-edit.js');
     array_push($assets, 'media-page-start.css', 'media-photo-page.css', 'media-photo-page.js');
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {

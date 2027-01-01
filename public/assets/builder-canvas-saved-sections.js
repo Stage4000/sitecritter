@@ -1,6 +1,6 @@
 // Keep saved content in this dialog only. Search returns labels and diagrams.
 // Read the actual block on selection and pin that exact version until Add.
-export function savedSections({panel, form, library, entries, toggle, read, check, confirming, signal}) {
+export function savedSections({panel, form, library, entries, toggle, read, check, confirming, signal, pin, review}) {
     const root = panel.querySelector('.selection-saved');
     if (!root) return null;
     const find = name => root.querySelector('[data-saved-' + name + ']');
@@ -18,6 +18,10 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
     const copies = new WeakMap();
     const privatePage = () => form.elements.namedItem('access_visibility')?.value === 'members';
     const selected = id => entries.find(entry => copies.get(entry)?.summary.id === id);
+    // A library handoff starts with one exact result, even if several entries
+    // have the same name. Never substitute a title search for a missing pin.
+    const destination = pin && pin.destination !== '0' ? form.dataset.pageId + ':' + pin.destination : null;
+    let opening = pin;
     const history = [];
     let choices = [];
     let next, request, pending, timer;
@@ -26,7 +30,9 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
         switch (error.message) {
             case 'access': return 'Check your session and access to this site. Your draft is unchanged.';
             case 'private': return 'Choose a public draft to mix saved sections.';
-            case 'stale': return 'A saved section changed or was removed. Remove the old copy from your selection and refresh My sections.';
+            case 'stale':
+                if (pin) return 'The section or page changed. Open Manage library and choose the page again. Your draft is unchanged.';
+                return 'A saved section changed or was removed. Remove the old copy from your selection and refresh My sections.';
             case 'invalid': return 'Check the sections and their photos in Manage library, then try again.';
             default: return 'Could not load saved sections. Check your connection and try again.';
         }
@@ -35,6 +41,7 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
     async function get(params, active) {
         if (privatePage()) throw new Error('private');
         const query = new URLSearchParams({format: 'json', picker, ...params});
+        if (destination && params.picks) query.set('destination', destination);
         const response = await fetch(endpoint + '?' + query, {
             mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
             headers: {Accept: 'application/json'}, signal: active,
@@ -46,6 +53,7 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
         const data = await response.json();
         active.throwIfAborted();
         if (data.ok !== true || data.picker !== picker || String(data.websiteId) !== picker.split(':')[3]
+            || (destination && params.picks && data.destination !== destination)
             || !Array.isArray(data.sections)) throw new Error('access');
         if (privatePage()) throw new Error('private');
         return data;
@@ -55,24 +63,25 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
         const picks = summaries.map(item => item.id + ':' + item.revision).join(',');
         const {sections} = await get({picks}, active);
         if (sections.length !== summaries.length) throw new Error('stale');
-        return sections.map((result, i) => {
-            const expected = summaries[i];
-            if (result.id !== expected.id || result.revision !== expected.revision || result.name !== expected.name
-                || result.blockHash !== expected.blockHash || result.block?.type !== expected.type
-                || result.block.heading !== expected.heading) throw new Error('stale');
-            if (result.sourcePageId !== expected.sourcePageId) throw new Error('stale');
-            // Only paths from public pages available when this editor opened
-            // can be used. The server checks the target again on Add.
-            const source = panel.querySelector('[data-source-picker] option[value="' + result.sourcePageId + '"]');
-            const targets = {};
-            if (source) {
-                const path = source.dataset.path.replace(/\/?$/, '/');
-                for (const [fragment, url] of Object.entries(result.targets ?? {})) {
-                    if (url === path + fragment && fragment.startsWith('#')) targets[fragment] = url;
-                }
+        return sections.map((result, i) => copyFor(result, summaries[i]));
+    }
+
+    function copyFor(result, expected) {
+        if (result.id !== expected.id || result.revision !== expected.revision || result.name !== expected.name
+            || result.blockHash !== expected.blockHash || result.block?.type !== expected.type
+            || result.block.heading !== expected.heading) throw new Error('stale');
+        if (result.sourcePageId !== expected.sourcePageId) throw new Error('stale');
+        // Only paths from public pages available when this editor opened
+        // can be used. The server checks the target again on Add.
+        const source = panel.querySelector('[data-source-picker] option[value="' + result.sourcePageId + '"]');
+        const targets = {};
+        if (source) {
+            const path = source.dataset.path.replace(/\/?$/, '/');
+            for (const [fragment, url] of Object.entries(result.targets ?? {})) {
+                if (url === path + fragment && fragment.startsWith('#')) targets[fragment] = url;
             }
-            return {block: result.block, targets};
-        });
+        }
+        return {block: result.block, targets};
     }
 
     // Resolve only on a fresh plan. Adding or removing a form or a named
@@ -161,23 +170,7 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
         try {
             const [copy] = await readCopies([summary], controller.signal);
             controller.signal.throwIfAborted();
-            const stamp = JSON.stringify(copy);
-            const {block, targets} = copy;
-            // As with single insert, preserve a link name only when available.
-            const duplicate = block.anchor && (read().blocks.some(other => other.anchor === block.anchor)
-                || entries.some(entry => entry.content.anchor === block.anchor));
-            if (duplicate) delete block.anchor;
-            const entry = library.pageCopy(block, 'My sections');
-            entry.title = summary.name;
-            if (duplicate) entry.kind += ' · Duplicate section link omitted';
-            const issue = library.choiceProblem(entry);
-            if (issue) {
-                status.textContent = issue;
-                return;
-            }
-            copies.set(entry, {summary, stamp, targets});
-            toggle(entry);
-            status.textContent = duplicate ? 'The existing section keeps its link name.' : countLabel();
+            include(copy, summary);
         } catch (error) {
             if (request !== controller) return;
             status.textContent = failure(error);
@@ -191,6 +184,27 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
                 check();
             }
         }
+    }
+
+    function include(copy, summary) {
+        const stamp = JSON.stringify(copy);
+        const {block, targets} = copy;
+        // As with single insert, preserve a link name only when available.
+        const duplicate = block.anchor && (read().blocks.some(other => other.anchor === block.anchor)
+            || entries.some(entry => entry.content.anchor === block.anchor));
+        if (duplicate) delete block.anchor;
+        const entry = library.pageCopy(block, 'My sections');
+        entry.title = summary.name;
+        if (duplicate) entry.kind += ' · Duplicate section link omitted';
+        const issue = library.choiceProblem(entry);
+        if (issue) {
+            status.textContent = issue;
+            return false;
+        }
+        copies.set(entry, {summary, stamp, targets});
+        toggle(entry);
+        status.textContent = duplicate ? 'The existing section keeps its link name.' : countLabel();
+        return true;
     }
 
     function card(summary, cue) {
@@ -226,19 +240,44 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
             : search.value.trim() ? 'No matches. Try another name or page.' : history.length ? 'No older sections.' : 'No saved sections yet.';
     }
 
+    async function openSelection(controller) {
+        const {section, revision} = opening;
+        const {sections} = await get({picks: section + ':' + revision}, controller.signal);
+        controller.signal.throwIfAborted();
+        if (sections.length !== 1 || String(sections[0].id) !== section || sections[0].revision !== revision) {
+            throw new Error('stale');
+        }
+        const {block, targets, ...summary} = sections[0];
+        const copy = copyFor(sections[0], summary);
+        const choice = card(summary);
+        choices = [choice];
+        list.append(choice.button);
+        opening = null;
+        update();
+        if (!include(copy, summary)) return;
+        // Only the initial shortcut enters Preview. A later tab switch,
+        // search or removal must never silently reselect the saved copy.
+        if (document.activeElement?.matches('[data-selection-view=saved], [data-saved-retry]')) review();
+    }
+
     function load(delay = 0, focus = false) {
         cancel();
         list.replaceChildren();
         choices = [];
         retry.hidden = newer.hidden = older.hidden = find('empty').hidden = true;
         const q = search.value.trim();
-        clear.hidden = !q;
-        status.textContent = 'Looking for sections…';
+        clear.hidden = !q && !opening;
+        clear.textContent = opening ? 'Show all sections' : 'Clear search';
+        status.textContent = opening ? 'Opening the selected section…' : 'Looking for sections…';
         list.setAttribute('aria-busy', 'true');
         timer = setTimeout(async () => {
             const controller = request = new AbortController();
             const timeout = setTimeout(() => controller.abort(), 15000);
             try {
+                if (opening) {
+                    await openSelection(controller);
+                    return;
+                }
                 const before = history.at(-1);
                 const data = await get(before ? {q, before} : {q}, controller.signal);
                 controller.signal.throwIfAborted();
@@ -267,6 +306,7 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
     }
 
     search.addEventListener('input', () => {
+        opening = null;
         history.length = 0;
         load(220);
     });
@@ -278,6 +318,7 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
         else load(0, true);
     });
     clear.addEventListener('click', () => {
+        opening = null;
         search.value = '';
         search.focus();
         history.length = 0;
@@ -286,7 +327,10 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
     older.addEventListener('click', () => { history.push(next); load(0, true); });
     newer.addEventListener('click', () => { history.pop(); load(0, true); });
     retry.addEventListener('click', () => load(0, true));
-    find('refresh').addEventListener('click', () => load());
+    find('refresh').addEventListener('click', () => {
+        opening = null;
+        load();
+    });
     signal.addEventListener('abort', cancel, {once: true});
     return {
         search, update, verify, resolveLinks,
@@ -299,7 +343,12 @@ export function savedSections({panel, form, library, entries, toggle, read, chec
             if (visible === !root.hidden) return;
             root.hidden = !visible;
             if (visible) load();
-            else cancel();
+            else {
+                // Leaving while the initial request is pending abandons the
+                // shortcut. A later visit should open the ordinary library.
+                opening = null;
+                cancel();
+            }
         },
     };
 }

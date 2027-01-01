@@ -54,9 +54,16 @@ export function registerPublicLearningCases({ environment, origin, noOverflow })
             assert.equal(await page.locator('.learning-page').evaluate(el => getComputedStyle(el).getPropertyValue('--learning-paper').trim()), theme === 'dark' ? '#202027' : '#fff');
             await verifyContrast(page);
             await capture(page, 'article-' + width + '-' + theme);
-            await page.getByRole('navigation', {name:'On this page'}).getByRole('link', {name:'Your checklist'}).focus();
+            const checklistLink = page.getByRole('navigation', {name:'On this page'}).getByRole('link', {name:'Your checklist'});
+            assert.equal(await checklistLink.getAttribute('href'), '#guide-checklist');
+            await checklistLink.focus();
+            assert.ok(await checklistLink.evaluate(el => document.activeElement === el));
             await page.keyboard.press('Enter');
+            // Native fragment navigation can finish after the keyboard action
+            // returns. Wait for this exact destination, not an arbitrary delay.
+            await page.waitForURL(origin + '/learn/first-screen#guide-checklist');
             assert.match(page.url(), /#guide-checklist$/);
+            assert.equal(await page.locator('#guide-checklist:target').count(), 1);
             await page.evaluate(() => document.documentElement.style.fontSize = '200%');
             await noOverflow(page);
             await page.getByRole('navigation', {name:'Breadcrumb'}).getByRole('link', {name:'Field notes'}).click();
