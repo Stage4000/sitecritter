@@ -487,6 +487,7 @@ export function registerCanvasFormatCases({test, fixture, mount, origin, base, p
         // A delayed native selection event must not erase the rejected-action explanation.
         await input.dispatchEvent('selectionchange');
         assert.match(await tools.locator('[data-format-note]').innerText(), /Use up to 64/);
+        assert.match(await tools.locator('[data-format-note]').getAttribute('title'), /Use up to 64/);
         assert.deepEqual(await stack(), initial);
         assert.ok(await tools.getByRole('button', {name: 'Clear formatting and links'}).isDisabled());
         await select(input, lead.trim().split('\n')[0]);

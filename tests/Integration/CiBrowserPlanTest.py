@@ -233,7 +233,7 @@ class BrowserPlanTest(unittest.TestCase):
         self.assertIn("inputs.exhaustive_builder_interactions && 'full' || 'representative'", step)
         self.assertIn('php tests/Browser/render-editor-fixtures.php', step)
         self.assertIn('npm install --ignore-scripts', step, 'Builder-only scope must have its own fixture setup.')
-        appearance = lane.split('      - name: Run appearance and customer navigation browser suites\n', 1)[1].split('      - name:', 1)[0]
+        appearance = lane.split('      - name: Run appearance and customer workspace browser suites\n', 1)[1].split('      - name:', 1)[0]
         self.assertNotIn('tests/Browser/BuilderSectionLibraryTest.mjs', appearance)
         self.assertEqual(2, lane.count('tests/Browser/BuilderSectionLibraryTest.mjs'),
                          'Preserve one standard and one compatibility invocation.')
@@ -255,6 +255,50 @@ class BrowserPlanTest(unittest.TestCase):
             body = lane.split('      - name: ' + name + '\n', 1)[1].split('      - name:', 1)[0]
             self.assertIn("inputs.lane == 'Browser Support' && inputs.run_standard_support_1_suite", body)
             self.assertIn("inputs.profile == 'compatibility'", body)
+
+    def test_standard_customer_navigation_keeps_exact_appearance_scope_on_support_two(self):
+        root = path.parents[1]
+        lane = (root / '.github/workflows/ci-run-lane.yml').read_text()
+        lint = (root / '.github/workflows/lint.yml').read_text()
+        appearance = lane.split('      - name: Run appearance and customer workspace browser suites\n', 1)[1].split('      - name:', 1)[0]
+        moved = lane.split('      - name: Run standard customer service navigation\n', 1)[1].split('      - name:', 1)[0]
+        compatibility = lane.rsplit('      - name: Run browser suites in shard A\n', 1)[1].split('      - name:', 1)[0]
+        command = 'node --test tests/Browser/CustomerServiceNavigationTest.mjs'
+        self.assertNotIn(command, appearance)
+        self.assertIn(command, moved)
+        self.assertIn(command, compatibility)
+        self.assertEqual(2, lane.count(command), 'Exactly one navigation suite per PHP profile.')
+        self.assertIn("inputs.profile == 'standard' && inputs.lane == 'Browser Support 2' && inputs.run_standard_customer_navigation", moved)
+        self.assertIn('PLAYWRIGHT_MODULE:', moved)
+        self.assertIn('FORMS_BOOTSTRAP_CSS:', moved)
+        self.assertIn('npm install --ignore-scripts', moved, 'A narrow plan can skip both SupportDesk suites.')
+        self.assertIn("default: true", lane.split('      run_standard_customer_navigation:', 1)[1].split('      run_support_2_suite:', 1)[0])
+        keys = ('*', 'standard/Browser Appearance', 'compatibility/Browser A', 'standard/Browser A')
+        selector = next(line for line in lint.splitlines() if line.startswith('      run_standard_customer_navigation:'))
+        self.assertEqual(
+            "      run_standard_customer_navigation: ${{ "
+            + " || ".join("contains(fromJSON(needs.scope.outputs.browser_plan || '[\"*\"]'), " + repr(key) + ")" for key in keys)
+            + " }}", selector,
+        )
+        run = next(line for line in lint.splitlines() if line.startswith('      run_lane:'))
+        self.assertIn("needs.scope.outputs.docs_only != 'true'", run)
+        self.assertIn("(matrix.profile == 'standard' && matrix.lane == 'Browser Support 2')", run)
+        # Existing narrow plans selecting Appearance or either A must retain
+        # navigation; low-impact unselected work still skips the browser suite.
+        for changed in (
+            b"src/Services/EmailDirectorySearch.php",
+            b"tests/Browser/CustomerServiceNavigationTest.mjs",
+            b"views/customer/partials/mailbox-directory.php",
+            b"views/customer/site-connection.php",
+            b"src/Services/StatisticsAggregate.php",
+            b"src/Services/SupportDeskAuthorization.php",
+            b"views/customer/store-products.php",
+            b"src/Application.php",
+        ):
+            with self.subTest(changed=changed):
+                self.assertTrue(set(keys).intersection(mod.classify(entry(changed))))
+        for changed in (b"tests/Unit/InvoiceTest.php", b"docs/usage.md"):
+            self.assertFalse(set(keys).intersection(mod.classify(entry(changed))))
 
     def test_paid_access_owner_and_index_suites_are_scheduled_on_both_php_profiles(self):
         lane = (path.parents[1] / '.github/workflows/ci-run-lane.yml').read_text()

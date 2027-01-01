@@ -37,11 +37,11 @@ return [
             $outage = $fetch('987654');
             $db = $app->db()->pdo();
             $db->exec("CREATE TABLE invoices (id, customer_id, order_id, status, total_amount, currency, due_at, paid_at);
-                CREATE TABLE orders (id, customer_id, order_type);
+                CREATE TABLE orders (id, customer_id, order_type, status, paid_at);
                 CREATE TABLE payments (invoice_id);
                 CREATE TABLE invoice_items (id, invoice_id, description, amount);
                 INSERT INTO invoices VALUES (987654, 9, 12, 'paid', '28.35', 'USD', '', '');
-                INSERT INTO orders VALUES (12, 9, 'initial');
+                INSERT INTO orders VALUES (12, 9, 'initial', 'paid', NULL);
                 INSERT INTO invoice_items VALUES (21, 987654, 'Other account charge', '28.35')");
             $hidden = $fetch('987654');
             test_assert_same($hidden, $fetch('123'));

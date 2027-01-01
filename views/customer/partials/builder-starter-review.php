@@ -5,6 +5,7 @@ $missing = $selection->missingCount();
 $ids = array_keys($chosen);
 $position = (int) array_search($show, $ids, true);
 $number = 0;
+$reviewCopy = [];
 ?>
 <form class="sr" method="post" action="<?= e($path) ?>" autocomplete="off" novalidate data-review>
     <?= csrf_input() ?>
@@ -17,7 +18,7 @@ $number = 0;
         <input type="hidden" name="title_<?= $id ?>" value="<?= e($option['title']) ?>">
         <input type="hidden" name="slug_<?= $id ?>" value="<?= e($option['slug']) ?>">
         <?php foreach ($option['opening'] as $part => $copy): ?>
-            <input type="hidden" name="<?= e($part . '_' . $id) ?>" value="<?= e($copy) ?>">
+            <?php $reviewCopy[$part . '_' . $id] = $copy; ?>
         <?php endforeach; ?>
         <?php if ($option['selected']): ?>
             <input type="hidden" name="take_<?= $id ?>" value="1">
@@ -25,6 +26,7 @@ $number = 0;
             <input type="hidden" name="link_<?= $id ?>" value="<?= e($option['link']) ?>">
         <?php endif; ?>
     <?php endforeach; ?>
+    <input type="hidden" name="review_copy" value="<?= e(json_encode($reviewCopy, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) ?>">
     <?php if ($update !== ''): ?>
         <div class="sr-revised" role="status">
             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="8.5"/><path d="m6 10 3 3 5-6"/></svg>
@@ -64,17 +66,7 @@ $number = 0;
                     <?php if ($plan['addresses']): ?>
                         <label for="sr-target-<?= $id ?>">Saved page for <?= e($option['sample']) ?></label>
                         <div class="sr-destination">
-                            <?php if (count($plan['addresses']) <= 50): ?>
-                                <select name="revise_link_<?= $id ?>" id="sr-target-<?= $id ?>">
-                                    <option value="">Keep <?= e($option['from']) ?></option>
-                                    <?php foreach ($plan['addresses'] as $address): ?>
-                                        <option value="<?= e($address) ?>"<?= $option['link'] === $address ? ' selected' : '' ?>><?= e($address) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            <?php else: ?>
-                                <input type="text" list="sr-addresses" name="revise_link_<?= $id ?>" value="<?= e($option['link']) ?>"
-                                       maxlength="255" autocapitalize="none" spellcheck="false" id="sr-target-<?= $id ?>">
-                            <?php endif; ?>
+                            <?php require __DIR__ . '/builder-starter-target.php'; ?>
                             <button type="submit" name="action" value="update:<?= $id ?>" class="sr-connect-action">
                                 Update links<span class="visually-hidden"> for <?= e($option['sample']) ?></span>
                             </button>
@@ -82,11 +74,6 @@ $number = 0;
                     <?php endif; ?>
                 </details>
             <?php endforeach; ?>
-            <?php if ($selection->connections && count($plan['addresses']) > 50): ?>
-                <datalist id="sr-addresses">
-                    <?php foreach ($plan['addresses'] as $address): ?><option value="<?= e($address) ?>"></option><?php endforeach; ?>
-                </datalist>
-            <?php endif; ?>
 
             <ol class="sr-list" role="list">
                 <?php foreach ($chosen as $id => $option): ?>
@@ -114,6 +101,9 @@ $number = 0;
                                                     <bdi><?= e($link['href']) ?></bdi>
                                                 </button>
                                             <?php else: ?>
+                                                <?php if ($link['kind'] === 'saved'): ?>
+                                                    <bdi class="si-saved-title"><?= e($plan['pageTitles'][$link['to']]) ?></bdi>
+                                                <?php endif; ?>
                                                 <strong><bdi><?= e($link['href']) ?></bdi></strong>
                                             <?php endif; ?>
                                             <?php if ($link['kind'] === 'check'): ?>

@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Support\CsrfToken;
 use App\Support\FlashMessages;
+use App\Services\AnnualDomainOffers;
 use App\Services\BuilderEnrollmentService;
 use App\Services\BuilderLaunchSelection;
 use App\Services\CustomerDomainDirectory;
@@ -19,6 +20,7 @@ use App\Services\DashboardServices;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\SiteHealthChecklist;
 use App\Services\DashboardWorkQueues;
+use App\Services\InvoicePaymentEvidence;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
 use App\Services\WebsiteDirectory;
@@ -168,6 +170,7 @@ class CustomerController
         return $this->app->render('customer/dashboard', [
             'websiteGuide' => $websiteGuide,
             'can_browse_business_email' => $canBrowseBusinessEmail,
+            'domainOrdersAvailable' => $direct && ($user['roles'] ?? []) === ['customer'] && AnnualDomainOffers::enabled($this->app),
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),
@@ -248,7 +251,17 @@ class CustomerController
             ]);
         }
 
+        $domainOffers = [];
+        if (!$websitesOnly && SiteConnectionController::canOfferWorkspace($user) && ($user['roles'] ?? []) === ['customer']) {
+            try {
+                $domainOffers = (new AnnualDomainOffers($this->app))->listing();
+            } catch (\PDOException) {
+                // Unavailable domain terms must not hide independent hosting and email plans.
+            }
+        }
+
         return $this->app->render('customer/catalog', $navigation + [
+            'domainOffers' => $domainOffers,
             'plans' => $plans,
             'free_website_enrollments' => $enrollments,
             'email_parent_services' => $emailParents,
@@ -555,7 +568,7 @@ class CustomerController
         $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::billedInvoiceServiceJoin() : '';
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT i.*, o.order_type,
-                    EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id) AS saved_payment' . $serviceColumns . '
+                    ' . InvoicePaymentEvidence::SAVED_PAYMENT_SQL . ' AS saved_payment' . $serviceColumns . '
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id' . $serviceJoin . '
              WHERE i.customer_id = :customer_id
@@ -624,6 +637,11 @@ class CustomerController
             return $this->app->redirect('/dashboard');
         }
 
+        if ($service['service_type'] === 'domain_service' && $service['status'] === 'simulated'
+            && SiteConnectionController::canOfferWorkspace($user) && AnnualDomainOffers::enabled($this->app)) {
+            return $this->app->redirect('/domains/' . (int) $service['id']);
+        }
+
         $mailFeedback = $this->takeMailFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']);
         if ($mailFeedback !== null && $service['service_type'] !== 'email_service') {
             FlashMessages::add($mailFeedback['type'], $mailFeedback['message']);
@@ -654,6 +672,14 @@ class CustomerController
             $provider = $this->app->config('registrar.provider', 'simulated');
             $provider = is_string($provider) ? strtolower(trim($provider)) : '';
             $service['registrationSimulation'] = $provider === 'simulated' || $provider === '';
+            if (AnnualDomainOffers::enabled($this->app) && $user['roles'] === ['customer']) {
+                try {
+                    $service['testRegistrations'] = (new \App\Services\DomainWebsiteLinks($this->app))
+                        ->forWebsite((int) $service['id']);
+                } catch (\DomainException | RuntimeException) {
+                    $service['testRegistrations'] = null;
+                }
+            }
             $before = CustomerSupportGrants::id($request->input('requests_before'));
             $service['reviewingOlderRequests'] = $before !== null;
             $service['registrationReview'] = (new \App\Services\RegistrarOperationLedger($this->app->db()->pdo()))
@@ -743,7 +769,11 @@ class CustomerController
         if (is_array($onboarding['next_step'] ?? null)) {
             $onboarding['next_step'] = $this->withHomepageChoices($onboarding['next_step']);
         }
+        $directSetupRecovery = !$this->app->auth()->inCustomerSupport() && \App\Services\PlatformSuperAdmin::isDirectSession();
         $response = $this->app->render('customer/service-detail', [
+            'directSetupRecovery' => $directSetupRecovery,
+            'publicSupportContact' => $directSetupRecovery
+                ? \App\Services\PublicSupportContact::fromConfiguration($this->app->config('public_support_email')) : null,
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
             'rawPaidPosition' => $rawPaidPosition,

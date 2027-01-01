@@ -33,7 +33,12 @@
     const refresh = find('[data-refresh]');
     const waiting = find('.sr-pending');
     function changed() {
-        const edit = inputs.find(input => input.value !== review.elements.namedItem(input.name.slice(7)).value);
+        const edit = inputs.find(input => {
+            const original = input.tagName === 'TEXTAREA'
+                ? input.defaultValue
+                : review.elements.namedItem(input.name.slice(7)).value;
+            return input.value !== original;
+        });
         const dirty = Boolean(edit);
         waiting.hidden = !dirty;
         if (dirty) {
