@@ -14,7 +14,7 @@ use Throwable;
  * Revocable per-registration preference for the simulated registrar only.
  * Never updates the registrar auto-renew flag or any shared billing mandate.
  *
- * @phpstan-type Decision array{choice:string,revision:int,at:string,expired:bool,amount:string}
+ * @phpstan-type Decision array{choice:string,revision:int,at:string,expired:bool,amount:string,terms:string}
  */
 final class StandaloneRenewalChoice
 {
@@ -22,11 +22,33 @@ final class StandaloneRenewalChoice
 
     public function __construct(private readonly Application $app) {}
 
-    /** @return Decision */
-    public function review(int $domain): array
+    /**
+     * @param array<string,mixed> $registration The saved registration shown next to the form.
+     * @return Decision
+     */
+    public function review(int $domain, array $registration): array
     {
         $owner = (new StandaloneDomainOrder($this->app))->owner();
-        return $this->current($owner['customer'], $domain, false);
+        $decision = $this->current($owner['customer'], $domain, false);
+        // The receipt and the current choice are read separately. Never mix
+        // the displayed domain or price with a newer registration.
+        if (!hash_equals($decision['terms'], self::terms($registration))) {
+            throw new DomainException(self::CHANGED);
+        }
+        return $decision;
+    }
+
+    /**
+     * The preference revision does not version the underlying annual terms.
+     * This comparison value supplies neither authority nor a price.
+     * @param array<string,mixed> $row
+     */
+    private static function terms(array $row): string
+    {
+        return hash('sha256', json_encode([
+            (string) $row['service_id'], (string) $row['order_id'], $row['domain_name'],
+            $row['expires_at'], $row['renewal_amount'],
+        ], JSON_THROW_ON_ERROR));
     }
 
     /** @return Decision */
@@ -34,7 +56,8 @@ final class StandaloneRenewalChoice
     {
         $pdo = $this->app->db()->pdo();
         $suffix = $lock ? ' FOR UPDATE' : '';
-        $stmt = $pdo->prepare("SELECT t.renewal_choice, t.accepted_at, t.renewal_amount,
+        $stmt = $pdo->prepare("SELECT t.service_id, t.order_id, t.domain_name, t.expires_at,
+                   t.renewal_choice, t.accepted_at, t.renewal_amount,
                    (t.expires_at <= UTC_TIMESTAMP()) AS expired
             FROM domain_registration_terms t
             JOIN services s ON s.id=t.service_id AND s.customer_id=t.customer_id
@@ -66,12 +89,12 @@ final class StandaloneRenewalChoice
         if (!in_array($row['renewal_choice'], ['manual', 'automatic'], true)) {
             throw new DomainException(self::CHANGED);
         }
-        return ['choice'=>$row['renewal_choice'], 'revision'=>(int) ($row['revision'] ?? 0),
+        return ['choice'=>$row['renewal_choice'], 'revision'=>(int) ($row['revision'] ?? 0), 'terms'=>self::terms($term),
             'at'=>(string) $row['accepted_at'], 'expired'=>(bool) $term['expired'],
             'amount'=>RecurringPrice::line($term['renewal_amount'], 'USD', 1)['unit']];
     }
 
-    public function change(int $domain, int $revision, string $choice): void
+    public function change(int $domain, int $revision, string $choice, string $reviewedTerms): void
     {
         if (!in_array($choice, ['manual', 'automatic'], true)) {
             throw new DomainException(self::CHANGED);
@@ -84,7 +107,8 @@ final class StandaloneRenewalChoice
         try {
             $owner = (new StandaloneDomainOrder($this->app))->owner(true);
             $current = $this->current($owner['customer'], $domain, true);
-            if ($current['revision'] !== $revision || $choice === $current['choice']
+            if (!hash_equals($current['terms'], $reviewedTerms)
+                || $current['revision'] !== $revision || $choice === $current['choice']
                 || ($choice === 'automatic' && $current['expired'])) {
                 throw new DomainException(self::CHANGED);
             }

@@ -23,8 +23,40 @@ function test_registration_renewal(
     $history = static fn (): array => $db->query("SELECT * FROM standalone_renewal_choices
         WHERE service_id=$service ORDER BY revision")->fetchAll(PDO::FETCH_ASSOC);
     $before = $invariants();
-    $on = $post + ['revision'=>'0', 'choice'=>'automatic', 'confirm'=>'yes'];
+    $reviewedTerms = static function (string $html): string {
+        test_assert_same(1, preg_match('/name="reviewed_terms" value="([a-f0-9]{64})"/', $html, $match));
+        return $match[1];
+    };
+    $opened = $visit($receipt)['html'];
+    test_assert_true(str_contains($opened, 'one more year at $22.49 USD'));
+    $terms = $reviewedTerms($opened);
+    $on = $post + ['revision'=>'0', 'choice'=>'automatic', 'confirm'=>'yes', 'reviewed_terms'=>$terms];
     $off = ['choice'=>'manual', 'revision'=>'1'] + $on;
+
+    // Even at revision zero, a confirmation is scoped to the registration
+    // and saved rate the owner actually saw. Query data cannot fill the form.
+    $otherTerms = $reviewedTerms($visit('/domains/' . $other)['html']);
+    test_assert_true($terms !== $otherTerms);
+    foreach ([$otherTerms, '', [$terms]] as $wrong) {
+        test_assert_same(409, $visit($endpoint, ['reviewed_terms'=>$wrong] + $on)['status']);
+    }
+    test_assert_same(409, $visit($endpoint . '?reviewed_terms=' . $terms, array_diff_key($on, ['reviewed_terms'=>1]))['status']);
+    $db->exec("UPDATE domain_registration_terms SET renewal_amount=49.95 WHERE service_id=$service");
+    try {
+        $changed = $visit($endpoint, $on);
+        test_assert_same(409, $changed['status']);
+        test_assert_true(str_contains($changed['html'], $receipt . '#renewal'));
+        test_assert_true(!str_contains($changed['html'], $terms));
+        $fresh = $visit($receipt)['html'];
+        test_assert_true(str_contains($fresh, 'one more year at $49.95 USD'));
+        test_assert_true($terms !== $reviewedTerms($fresh));
+        test_assert_same([], $history());
+    } finally {
+        $db->exec("UPDATE domain_registration_terms SET renewal_amount=22.49 WHERE service_id=$service");
+    }
+    test_assert_same($terms, $reviewedTerms($visit($receipt)['html']));
+    test_assert_same($before, $invariants());
+    echo "[PASS] Renewal consent rejects a changed price and another registration at the same revision. Reopening shows current terms.\n";
     test_assert_same(403, $visit($endpoint, ['_csrf'=>'bad'] + $on)['status']);
     $_SESSION['admin_customer_preview'] = true;
     test_assert_same(403, $visit($endpoint, $on)['status']);

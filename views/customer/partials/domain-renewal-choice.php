@@ -25,6 +25,7 @@
                 <form method="post" action="/domains/<?= (int) $record['service_id'] ?>/renewal">
                     <?= csrf_input() ?>
                     <input type="hidden" name="revision" value="<?= (int) $decision['revision'] ?>">
+                    <input type="hidden" name="reviewed_terms" value="<?= e($decision['terms']) ?>">
                     <input type="hidden" name="choice" value="<?= $automatic ? 'manual' : 'automatic' ?>">
                     <p class="ds-note">Simulation only. No payment or registrar request will run.</p>
                     <label class="ds-accept">
