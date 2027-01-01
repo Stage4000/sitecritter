@@ -45,7 +45,7 @@ $auditPager = static function () use ($auditPages): void {
 };
 ?>
 <div class="container py-4 site-admin site-audit">
-    <link rel="stylesheet" href="/assets/admin-audit.css?v=catalog-rates-1">
+    <link rel="stylesheet" href="/assets/admin-audit.css?v=catalog-changes-2">
     <header class="site-audit-hero">
         <div class="site-audit-hero-copy">
             <p class="site-module-eyebrow">Platform activity</p>
@@ -167,19 +167,34 @@ $auditPager = static function () use ($auditPages): void {
                             </dl>
                             <?php if (isset($entry['catalogRate'])): ?>
                                 <?php $rate = $entry['catalogRate']; ?>
-                                <dl class="site-audit-rate">
-                                    <div>
-                                        <dt>Plan #<?= (int) $rate['plan'] ?> · USD</dt>
-                                        <dd><?= e($rate['unit']) ?></dd>
-                                    </div>
-                                    <?php if ($rate['previous'] !== null): ?>
-                                        <div><dt>Previous rate</dt><dd><?= e($rate['previous']) ?></dd></div>
+                                <div class="site-audit-pricing">
+                                    <dl class="site-audit-rate">
+                                        <div>
+                                            <dt>Plan #<?= (int) $rate['plan'] ?> · USD</dt>
+                                            <dd><?= e($rate['unit']) ?></dd>
+                                        </div>
+                                        <?php if ($rate['previous'] !== null): ?>
+                                            <div><dt>Previous rate</dt><dd><?= e($rate['previous']) ?></dd></div>
+                                        <?php endif; ?>
+                                        <div>
+                                            <dt><?= $rate['initial'] ? 'Initial rate' : ($rate['previous'] === null ? 'Rate unchanged' : 'New rate') ?></dt>
+                                            <dd><?= e($rate['current']) ?></dd>
+                                        </div>
+                                    </dl>
+                                    <?php if ($rate['difference'] !== null || $rate['details'] !== []): ?>
+                                        <div class="site-audit-changes">
+                                            <?php if ($rate['difference'] !== null): ?>
+                                                <span class="site-audit-difference"><?= e($rate['difference']) ?></span>
+                                            <?php endif; ?>
+                                            <?php if ($rate['details'] !== []): ?>
+                                                <span>Edited · <?= e(implode(' · ', $rate['details'])) ?></span>
+                                            <?php endif; ?>
+                                        </div>
                                     <?php endif; ?>
-                                    <div>
-                                        <dt><?= $rate['initial'] ? 'Initial rate' : ($rate['previous'] === null ? 'Rate unchanged' : 'New rate') ?></dt>
-                                        <dd><?= e($rate['current']) ?></dd>
-                                    </div>
-                                </dl>
+                                    <?php if ($rate['registration']): ?>
+                                        <p class="mb-0 small">Renewal price was not recorded in this event.</p>
+                                    <?php endif; ?>
+                                </div>
                             <?php endif; ?>
                             <details class="site-audit-details">
                                 <summary>Event details<span class="visually-hidden"> for event #<?= e((string) $entry['id']) ?></span></summary>

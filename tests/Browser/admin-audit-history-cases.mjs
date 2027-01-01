@@ -68,6 +68,8 @@ export function registerAuditHistoryCases(getBrowser) {
         const target = origin + '/admin/audit' + (query ? '?' + query : '') + hash;
         await control.focus();
         await Promise.all([page.waitForURL(target), control.press('Enter')]);
+        // WebKit can apply native fragment focus after the no-script navigation completes.
+        await page.locator(hash + ':focus').waitFor({state: 'visible'});
         assert.equal(await page.evaluate(() => document.activeElement.id), hash.slice(1));
     }
 

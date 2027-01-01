@@ -23,8 +23,12 @@ export function registerCatalogHistory({environment, keyboard, fits, origin}) {
             assert.match(await rates.innerText(), /Business email · per inbox per month/);
             assert.deepEqual(await rates.locator('dd').allTextContents(),
                 ['Business email · per inbox per month', '$4.17', '$6.43']);
+            const difference = entries.first().locator('.site-audit-difference');
+            assert.equal(await difference.innerText(), 'Up $2.26');
+            assert.equal(await entries.nth(2).locator('.site-audit-difference').count(), 0);
             await page.evaluate(size => document.documentElement.style.fontSize = size * 100 + '%', scale);
             await fits(page);
+            assert.ok(await difference.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
             assert.deepEqual(await rates.locator('dt,dd').evaluateAll(items => items.filter(el =>
                 el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > innerWidth + 1
             ).map(el => el.textContent)), []);

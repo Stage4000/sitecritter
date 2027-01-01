@@ -7,6 +7,23 @@ use function Tests\Support\adminAuditHistoryFixture;
 require_once dirname(__DIR__) . '/Support/AdminAuditHistoryFixture.php';
 
 return [
+    'catalog history uses only saved fields and computes per-unit changes in whole cents' => static function (): void {
+        $event = ['plan_id'=>9, 'service_type'=>'domain_service', 'billing_model'=>'domain_annual',
+            'rate_usd'=>'17.88', 'rate_before_usd'=>'18.99', 'changed_fields'=>['description','price','product_name'],
+            'description'=>'PRIVATE_DESCRIPTION', 'renewal_amount'=>'PRIVATE_RENEWAL'];
+        $change = \App\Services\CatalogRateHistory::fromEvent('catalog.product_updated', $event);
+        test_assert_same('Domain · per year of registration', $change['unit']);
+        test_assert_same('Down $1.11', $change['difference']);
+        test_assert_same(['Product name', 'Description'], $change['details']);
+        test_assert_true(!str_contains(json_encode($change, JSON_THROW_ON_ERROR), 'PRIVATE_'));
+        $website = ['service_type'=>'website_hosting', 'billing_model'=>null, 'rate_usd'=>'0.01', 'rate_before_usd'=>'0.00'] + $event;
+        $increase = \App\Services\CatalogRateHistory::fromEvent('catalog.product_updated', $website);
+        test_assert_same('Up $0.01', $increase['difference']);
+        $legacy = \App\Services\CatalogRateHistory::fromEvent('catalog.product_created',
+            ['plan_id'=>9, 'service_type'=>'website_hosting', 'billing_model'=>null, 'rate_usd'=>'0.00']);
+        test_assert_same(null, $legacy['difference']);
+        test_assert_same([], $legacy['details']);
+    },
     'Audit history combines filters before paging and preserves DNS privacy across both directions' => static function (): void {
         $fixture = adminAuditHistoryFixture();
         try {
@@ -109,6 +126,9 @@ return [
                       ['billing_model'=>'email_per_inbox_month','rate_usd'=>'0.00']] as $bad) {
                 $save($created, 'product', $bad + $event);
             }
+            foreach ([['description', 'description'], ['PRIVATE_FIELD'], [['description']], [1], ['plan_name', null]] as $badFields) {
+                $save($updated, 'product', $event + ['rate_before_usd'=>'18.10', 'changed_fields'=>$badFields]);
+            }
             $fixture->pdo->exec('PRAGMA query_only=ON');
             $filters = ['q'=>'catalog.product'];
             $entries = $fixture->app->audit()->history($filters)['entries'];
@@ -116,6 +136,8 @@ return [
             test_assert_same(3, count($rates));
             test_assert_same(['$0.00','$18.10','$18.10'], array_column($rates, 'current'));
             test_assert_same(null, $rates[1]['previous']);
+            test_assert_same(['Plan name'], $rates[1]['details']);
+            test_assert_same(null, $rates[1]['difference']);
             test_assert_same('Business email · flat monthly rate', $rates[1]['unit']);
             test_assert_true(!str_contains(json_encode($entries, JSON_THROW_ON_ERROR), 'PRIVATE_'));
             [$status, $headers, $html] = $fixture->dispatch('GET', '/admin/audit', [], $filters);
