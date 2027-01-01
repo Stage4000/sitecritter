@@ -801,7 +801,7 @@
                 if (trial.hasAttribute('aria-busy')) return;
                 trial.setAttribute('aria-busy', 'true');
                 try {
-                    const {openPhotoComparison} = await import('/assets/builder-gallery-comparison.js?v=1');
+                    const {openPhotoComparison} = await import('/assets/builder-gallery-comparison.js?v=comparison-focus-20270101');
                     if (!trial.isConnected || !enabled.checked || !trial.getClientRects().length) return;
                     // Use only alternatives already rendered for this exact block
                     // and URL. A decorative override remains deliberately empty.
@@ -2206,7 +2206,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=photo-compare-composed-20270101'), loadBodyText(), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=comparison-focus-20270101'), loadBodyText(), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

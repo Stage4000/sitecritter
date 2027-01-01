@@ -212,7 +212,7 @@ export function openWebsitePreview(options) {
             let receives = false;
             doc.addEventListener('comparison-probe', () => { receives = true; }, {once: true});
             doc.dispatchEvent(new Event('comparison-probe'));
-            if (receives) import('./builder-gallery-comparison.js?v=1').then(({connectPhotoComparisons}) => {
+            if (receives) import('./builder-gallery-comparison.js?v=comparison-focus-20270101').then(({connectPhotoComparisons}) => {
                 if (doc.defaultView) connectPhotoComparisons(doc);
             }).catch(() => { note.textContent = 'Comparison unavailable. View each photo in the gallery.'; });
         }
