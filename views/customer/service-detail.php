@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/service-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$app, $builderSelection] = $scope('app', 'builderSelection');
+    [$app, $builderSelection, $publicSupportContact, $directSetupRecovery] = $scope('app', 'builderSelection', 'publicSupportContact', 'directSetupRecovery');
     [$activeCertificateRecords, $activity, $activityBase, $activityCategoryInput, $activityLink] = $scope('activeCertificateRecords', 'activity', 'activityBase', 'activityCategoryInput', 'activityLink');
     [$activityPageInput, $amount, $authUser, $backLabel, $backPath] = $scope('activityPageInput', 'amount', 'authUser', 'backLabel', 'backPath');
     [$backup, $backupByRestore, $backupCount, $backupHistory, $backupHistoryPath] = $scope('backup', 'backupByRestore', 'backupCount', 'backupHistory', 'backupHistoryPath');
@@ -249,7 +249,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
             <?php $periodNote = match ($rawPaidPosition ?? null) {
                 'upcoming' => 'This paid period has not started yet.',
                 'current' => 'The date now falls within this paid period.',
-                'ended' => 'This recorded paid period has ended.',
+                'ended' => isset($rawPaidCoverage['waiver'])
+                    ? 'This paid period was followed by a partial month at no charge.'
+                    : 'This recorded paid period has ended.',
                 default => null,
             }; ?>
             <?php if ($periodNote !== null): ?><p class="mb-2"><?= e($periodNote) ?></p><?php endif; ?>
@@ -262,6 +264,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                href="/billing/invoices/<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
             <?php if (isset($rawPaidCoverage['waiver'])): ?>
                 <?php $waiver = $rawPaidCoverage['waiver']; require __DIR__ . '/partials/hosting-bridge-waiver.php'; ?>
+            <?php elseif (($service['status'] ?? null) === 'active' && in_array($service['billing_status'] ?? null, ['paid', 'current'], true)): ?>
+                <?php $firstMonth = \App\View\FirstHostingMonth::fromReceipt($rawPaidCoverage); ?>
+                <?php if ($firstMonth !== null) { require __DIR__ . '/partials/first-hosting-month.php'; } ?>
             <?php endif; ?>
             <?php if (isset($rawCurrentCoverage) && ($rawPaidPosition ?? null) === 'upcoming'): ?>
                 <h3 class="h6 mt-3 mb-2">Current recorded paid period</h3>
@@ -484,6 +489,21 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
             <div class="card table-card" id="domains" tabindex="-1">
                 <div class="card-body px-2 px-sm-3">
                     <h2 class="h5 mb-3">Domains</h2>
+                    <?php if ($directSiteVisit && $isWebsiteService && array_key_exists('testRegistrations', $service)): ?>
+                        <section class="mb-3" aria-labelledby="test-link-heading">
+                            <h3 class="h6" id="test-link-heading">Standalone registrations</h3>
+                            <?php if ($service['testRegistrations'] === null): ?>
+                                <p class="mb-1">We couldn’t check registration links. Review your saved domains before making changes.</p>
+                            <?php elseif ($service['testRegistrations']): ?>
+                                <p class="mb-1">Test links for setup only. Your primary address, DNS and renewal terms stay separate.</p>
+                                <?php foreach ($service['testRegistrations'] as $registration): ?>
+                                    <a class="d-flex align-items-center text-break" style="min-height:44px"
+                                       href="/domains/<?= (int) $registration['service'] ?>#website-link">Review <?= e($registration['domain']) ?></a>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            <a class="d-inline-flex align-items-center" style="min-height:44px" href="/domains#ds-saved">Choose a saved registration</a>
+                        </section>
+                    <?php endif; ?>
                     <?php if ($directSiteVisit && $isWebsiteService && array_key_exists('registrationReview', $service)): ?>
                         <a class="d-inline-flex align-items-center mb-2" style="min-height:44px" href="/websites?view=domains">Domain dates across websites</a>
                         <?php require __DIR__ . '/partials/domain-request-status.php'; ?>

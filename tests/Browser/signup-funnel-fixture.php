@@ -17,6 +17,11 @@ $pilotRuntime = new class implements App\Hosting\HostingRuntimeAdapter {
     }
 };
 $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
+    'public_support_email'=>match ($argv[1] ?? '') {
+        'public-contact', 'public-contact-reset-down' => 'help+access@example.invalid',
+        'invalid-public-contact' => 'help@example.invalid?subject=SYNTHETIC-PRIVATE',
+        default => '',
+    },
     'paths'=>['views'=>dirname(__DIR__,2).'/views','storage'=>$root],
     'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
     'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20,
@@ -102,6 +107,9 @@ if (($argv[2] ?? '') === 'unbound') {
 }
 $resetService=new App\Services\AccountPasswordRecovery($pdo,$resetSender,'https://signup.example.test',true,null,
     static function(int $id) use (&$resetJobs): int {$resetJobs[]=$id;return $id;},str_repeat('ab',32));
+if (($argv[1] ?? '') === 'public-contact-reset-down') {
+    $pdo->exec('ALTER TABLE account_password_resets RENAME TO synthetic_unavailable_resets');
+}
 $resetController=new App\Controllers\PasswordRecoveryController($app,$resetService);
 foreach(['/forgot-password'=>['showRequest','request'],'/reset-password'=>['showReset','reset']] as $path=>[$get,$post]) {
     $app->router()->get($path,static fn($r)=>$resetController->{$get}($r));

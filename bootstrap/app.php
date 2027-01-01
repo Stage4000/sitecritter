@@ -63,6 +63,7 @@ $app->router()->get('/services/{id}/media/picker', [App\Controllers\MediaControl
 $app->router()->post('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
 $app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);
 $app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
+$app->router()->get('/account/review', [App\Controllers\AccountReviewController::class, 'show']);
 $app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
 $app->router()->get('/support/services/{id}', [App\Controllers\CustomerSupportController::class, 'service']);
 $app->router()->get('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);
@@ -70,6 +71,12 @@ $app->router()->post('/support/services/{id}/pages/{pageId}', [App\Controllers\C
 $app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $request, App\Application $app) =>
     (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
+$app->router()->get('/domains', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->get('/domains/{id}', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->post('/domains/search', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->post('/domains/order', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->post('/domains/{id}/website', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->post('/domains/{id}/renewal', [App\Controllers\DomainOrderController::class, 'handle']);
 $app->router()->get('/trials/{id}', [App\Controllers\SignupTrialController::class, 'show']);
 $app->router()->post('/trials/{id}', [App\Controllers\SignupTrialController::class, 'accept']);
 $app->router()->post('/trials/{id}/cancel', [App\Controllers\SignupTrialController::class, 'cancel']);

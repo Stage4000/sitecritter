@@ -184,15 +184,34 @@ test('Photo queue reviews local files and descriptions, then opens each confirme
     assert.equal(await rows.count(), 0);
 });
 
+// Replaying multipart requests through route.fetch() can omit the file in
+// WebKit. Let the browser send the original FormData. Observe the real receipt
+// before the queue sees it, so a second file cannot race a fixture change.
+async function afterPickerResponse(page, origin, observe) {
+    await page.exposeFunction('observePickerResponse', observe);
+    await page.evaluate(endpoint => {
+        const send = window.fetch.bind(window);
+        window.fetch = async (resource, options) => {
+            const response = await send(resource, options);
+            if (options?.method === 'POST' && response.url === endpoint) {
+                const receipt = await response.clone().json();
+                if (await window.observePickerResponse(response.status, receipt) === 'interrupt') {
+                    throw new TypeError('Synthetic response lost after upload');
+                }
+            }
+            return response;
+        };
+    }, origin + media + '/picker');
+}
+
 test('Photo queue stops on a lost response and retries only the unconfirmed files without duplicating storage', async t => {
     const {page, control, origin, dialog, rows, apply, choose, receipt} = await workspace(t, 390);
     const sent = [];
-    await page.route(origin + media + '/picker', async route => {
-        const response = await route.fetch();
-        const data = await response.json();
-        sent.push([data.asset.original_name, data.reused]);
-        if (sent.length === 2) return route.abort();
-        return route.fulfill({response});
+    const statuses = [];
+    await afterPickerResponse(page, origin, (status, data) => {
+        statuses.push(status);
+        sent.push([data.asset?.original_name, data.reused]);
+        if (sent.length === 2) return 'interrupt';
     });
     await choose.setInputFiles(photos);
     await apply.click();
@@ -204,6 +223,7 @@ test('Photo queue stops on a lost response and retries only the unconfirmed file
     await capture(page, 'retry');
     await apply.press('Enter');
     await dialog.getByText('Done').waitFor();
+    assert.deepEqual(statuses, [200, 200, 200, 200]);
     assert.deepEqual(sent, [[samples[0][1], false], [samples[1][1], false], [samples[1][1], true], [samples[2][1], false]]);
     const state = await control({op: 'state'});
     for (const count of [state.assets.length, state.files.length, state.audits, state.events]) assert.equal(count, 3);
@@ -355,18 +375,15 @@ for (const camera of [false, true]) test(camera
 test('Photo queue stops at a real storage limit and keeps later files local', async t => {
     const {page, control, origin, dialog, rows, apply, choose} = await workspace(t, 390);
     const responses = [];
-    await page.route(origin + media + '/picker', async route => {
-        const result = await route.fetch();
-        responses.push(result.status());
+    await afterPickerResponse(page, origin, async status => {
+        responses.push(status);
         if (responses.length === 1) await control({op: 'quota', full: true});
-        await route.fulfill({response: result});
     });
     await choose.setInputFiles(photos);
     await apply.press('Enter');
     await dialog.getByText('Retry and continue').waitFor();
     assert.equal(responses.length, 2);
-    assert.equal(responses[0], 200);
-    assert.ok(responses[1] >= 400);
+    assert.deepEqual(responses, [200, 422]);
     assert.equal((await control({op: 'state'})).assets.length, 1);
     assert.match(await rows.nth(1).locator('.queue-state').innerText(), /storage|limit|space/i);
     assert.equal(await rows.nth(1).locator('[data-queue-earlier]').isDisabled(), true);
@@ -528,11 +545,9 @@ test('Photo queue rechecks access between files and leaves unfinished single upl
     await description.fill('Keep my single upload.');
     await open.press('Enter');
     const responses = [];
-    await page.route(origin + media + '/picker', async route => {
-        const result = await route.fetch();
-        responses.push(result.status());
+    await afterPickerResponse(page, origin, async status => {
+        responses.push(status);
         if (responses.length === 1) await control({op: 'enrollment', enabled: false});
-        await route.fulfill({response: result});
     });
     await choose.setInputFiles(photos);
     await apply.press('Enter');

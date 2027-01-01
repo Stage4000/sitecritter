@@ -87,9 +87,9 @@ return [
             BuilderStarterLibrary::install($app);
             $website = $app->builder()->websiteForCustomerService(1, 10)['website'];
             $choices = array_column($website['available_templates'], null, 'name');
-            test_assert_count(21, $choices);
+            test_assert_count(22, $choices);
             $layouts = [];
-            foreach (['Listening Room', 'Pottery Workshop', 'Seasonal Florist', 'Architecture Photography', 'Bread and Pastry School'] as $name) {
+            foreach (['Listening Room', 'Pottery Workshop', 'Seasonal Florist', 'Architecture Photography', 'Bread and Pastry School', 'Pre-purchase Car Inspection'] as $name) {
                 $choice = $choices[$name];
                 test_assert_count(3, $choice['page_options']);
                 $template = $app->templates()->templateWithPages((int) $choice['id']);
@@ -114,7 +114,7 @@ return [
                     }
                 }
             }
-            test_assert_count(5, array_unique($layouts));
+            test_assert_count(6, array_unique($layouts));
         } finally {
             $fixture->cleanup();
         }
@@ -167,6 +167,12 @@ return [
             $pdo = $app->db()->pdo();
             BuilderStarterSchema::prepare($pdo);
             $app->templates()->seedDefaults();
+            $garage = array_column(BuilderStarterLibrary::definitions(), null, 'name')['Neighborhood Auto Repair'];
+            $garageId = $app->templates()->createTemplate($garage, null);
+            $repair = $app->templates()->templateWithPages($garageId);
+            $home = (int) $repair['pages'][0]['id'];
+            $preview = $app->builder()->templatePreview($repair, $home);
+            test_assert_true(str_contains($preview, 'Repairs on your terms'));
             $existing = $app->templates()->createTemplate(BuilderStarterLibrary::definitions()[0], null);
             $pdo->exec("UPDATE templates SET is_active = 0 WHERE id = $existing;
                 UPDATE template_pages SET title = 'Studio edit' WHERE template_id = $existing");
@@ -174,12 +180,17 @@ return [
             $pages = $read('website_pages');
             $original = $read('template_pages');
             BuilderStarterLibrary::install($app);
-            test_assert_count(20, $app->templates()->activeTemplates());
+            test_assert_count(21, $app->templates()->activeTemplates());
             $choices = $app->templates()->homepageChoices();
-            test_assert_count(20, $choices);
+            test_assert_count(21, $choices);
             test_assert_true(!in_array($existing, array_column($choices, 'template_id'), true));
             test_assert_true(!str_contains(json_encode($choices, JSON_THROW_ON_ERROR), 'Studio edit'));
             test_assert_same($original, array_slice($read('template_pages'), 0, count($original)));
+            test_assert_same($repair, $app->templates()->templateWithPages($garageId));
+            test_assert_same($preview, $app->builder()->templatePreview($app->templates()->templateWithPages($garageId), $home));
+            $names = array_column($app->templates()->activeTemplates(), 'id', 'name');
+            test_assert_same($garageId, (int) $names['Neighborhood Auto Repair']);
+            test_assert_true((int) $names['Pre-purchase Car Inspection'] !== $garageId);
             $snapshot = array_map($read, ['templates', 'template_pages', 'audit_logs']);
             BuilderStarterLibrary::install($app);
             test_assert_same($snapshot, array_map($read, ['templates', 'template_pages', 'audit_logs']));

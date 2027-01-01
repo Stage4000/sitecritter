@@ -151,7 +151,11 @@ export function registerCatalogBudgetCases({environment, origin, register, check
         assert.equal(await seats.count(), 0);
         assert.deepEqual(await totals(), ['$31.25 / month', '$32.00 / month']);
         await fixture({control:'remove-plan'});
-        await page.reload();
+        // Validate the fresh catalog document and its remaining plan, rather
+        // than waiting on unrelated decorative image loads in this fixture.
+        const refreshed = await page.reload({waitUntil:'domcontentloaded'});
+        assert.ok(refreshed?.ok(), 'The reloaded catalog must return a successful document');
+        await page.locator('#plan-23').waitFor({state:'visible'});
         assert.equal(await page.locator('[data-signup-choice]').count(), 0);
         assert.equal(await page.locator('#plan-22').count(), 0);
         await open();

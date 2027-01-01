@@ -533,3 +533,80 @@
     .media-uses-identity img { max-width: 100%; width: 100%; }
     .media-uses-results { padding: 1.2rem; }
 }
+
+/* The allowance covers every saved image, including photos outside a search. */
+.media-space {
+    margin-block: .8rem;
+    border: 1px solid var(--media-edge);
+    border-radius: .9rem;
+    scroll-margin-top: 5rem;
+    container-type: inline-size;
+}
+.media-space summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .9rem;
+    padding: .75rem 1rem;
+    border-radius: inherit;
+    list-style: none;
+    font-size: .94rem;
+}
+.media-space summary::-webkit-details-marker { display: none; }
+.media-space summary:hover { background: var(--media-well); }
+.media-space[open] summary > svg { transform: rotate(180deg); }
+.media-space-title { display: flex; align-items: center; gap: .6rem; margin-inline-end: auto; }
+.media-space svg { color: var(--media-accent); flex: none; }
+.media-space meter { width: min(25%, 12rem); height: .65rem; border: 0; background: var(--media-well); border-radius: 1rem; }
+.media-space meter::-webkit-meter-bar { height: .65rem; background: var(--media-well); border: 0; }
+.media-space meter::-webkit-meter-optimum-value { background: var(--media-accent); border-radius: 1rem; }
+.media-space meter::-moz-meter-bar { background: var(--media-accent); border-radius: 1rem; }
+.media-space-value, .media-space dd { font-variant-numeric: tabular-nums; }
+.media-space-low .media-space-value, .media-space-body a { color: var(--media-accent); }
+.media-space-body { padding: .85rem 1rem 0; border-top: 1px solid var(--media-edge); }
+.media-space-body p { max-width: 75ch; margin-block: 0; font-size: .94rem; }
+.media-space dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; margin-block: 1rem; }
+.media-space dt, .media-space small { display: block; font-size: .88rem; color: var(--media-muted); font-weight: 500; }
+.media-space dd { margin: .15rem 0 0; font-weight: 700; }
+.media-space-body a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
+.media-workspace .media-space-note { font-size: .94rem; margin-block: .6rem; padding-inline-start: .75rem; border-inline-start: .2rem solid var(--media-accent); }
+@container (max-width: 29rem) {
+    .media-space summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .4rem; padding: .6rem min(5cqi, .85rem); }
+    .media-space meter { display: none; }
+    .media-space-title { gap: .4rem; }
+    .media-space-value { grid-area: 2 / 1 / 3 / -1; font-size: .9rem; }
+    .media-space-body { padding-inline: min(5cqi, 1rem); }
+}
+@container (min-width: 16rem) and (max-width: 29rem) {
+    .media-space:not(.media-space-low) summary { grid-template-columns: auto minmax(0, 1fr) auto; font-size: .9rem; padding: .45rem .65rem; }
+    .media-space:not(.media-space-low) .media-space-value { grid-area: auto; text-align: end; }
+}
+@container (max-width: 22rem) {
+    .media-space-title svg { display: none; }
+}
+@container (max-width: 12rem) {
+    .media-space small { font-size: .8rem; }
+}
+.media-workspace .media-space-advice:not([hidden]) { display: block; color: var(--media-accent); font-size: .9rem; font-weight: 650; }
+.media-workspace .media-batch-footer > div { flex: 1 1 14rem; min-width: 0; }
+
+/* Keep both upload choices and the first photo in reach with wider system fonts. */
+@media (max-width: 25rem) {
+    .media-workspace .media-actions { column-gap: .45rem; }
+    .media-workspace .media-actions:has(.media-batch:not([hidden])) :is([data-batch-open], .media-upload:not([open])),
+    .media-workspace .media-actions:has(.photo-page-start) > :is(a.photo-page-start, form, .media-review) {
+        flex: 1 1 max(7.65rem, 47%);
+        min-width: 0;
+    }
+    .media-workspace .media-actions :is([data-batch-open], .media-upload summary, .photo-page-start, .media-review) {
+        justify-content: center;
+        text-align: center;
+        font-size: .88rem;
+        padding-inline: .4rem;
+        line-height: 1.35;
+    }
+    .media-workspace .media-actions .photo-page-start { width: 100%; padding-block: .3rem; }
+}
+@media (max-width: 22rem) {
+    .media-workspace .media-actions [data-batch-open] svg, .media-workspace .media-upload summary::before { display: none; }
+}

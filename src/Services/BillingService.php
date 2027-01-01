@@ -1495,6 +1495,37 @@ class BillingService
 
     }
 
+    /**
+     * Called only under the current invoice and order locks, in settlement order.
+     * A payment trace is reason to stop collection, never to declare settlement.
+     * The invoice lock also serializes the audit marker across competing sweeps.
+     */
+    private function collectionNeedsReview(PDO $pdo, int $invoiceId, bool $paidMarker, string $lock): bool
+    {
+        if (!$paidMarker) {
+            $payment = $pdo->prepare('SELECT id FROM payments WHERE invoice_id=? LIMIT 1' . $lock);
+            $payment->execute([$invoiceId]);
+            if ($payment->fetchColumn() === false) {
+                return false;
+            }
+        }
+
+        $action = 'billing.collection_review';
+        $prior = $pdo->prepare("SELECT id FROM audit_logs WHERE entity_type='invoice' AND entity_id=? AND action=? LIMIT 1" . $lock);
+        $prior->execute([$invoiceId, $action]);
+        if ($prior->fetchColumn() === false) {
+            $alert = $this->app->alerts()->create(
+                'billing_collection_review',
+                'Check payment records before collection',
+                'Payment evidence disagrees with an open invoice. Review the matching audit entry before taking action.',
+                'warning',
+                sendEmail: false
+            );
+            $this->app->audit()->log(null, $action, 'invoice', $invoiceId, ['operator_alert_id'=>$alert]);
+        }
+        return true;
+    }
+
     private function markInvoicesOverdue(): void
     {
         $pdo = $this->app->db()->pdo();
@@ -1504,9 +1535,10 @@ class BillingService
         }
         if ($driver === 'mysql') {
             $engines = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
-                AND TABLE_NAME IN ('invoices','orders','order_items','services','service_events','notifications','jobs')");
+                AND TABLE_NAME IN ('invoices','orders','order_items','services','service_events','notifications','jobs',
+                    'payments','operator_alerts','audit_logs')");
             $tables = $engines === false ? [] : $engines->fetchAll(PDO::FETCH_COLUMN);
-            if (count($tables) !== 7 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+            if (count($tables) !== 10 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
                 throw new RuntimeException('Invoice collection requires transactional InnoDB tables.');
             }
         }
@@ -1532,13 +1564,16 @@ class BillingService
             // every exact service by ID. Read the current rows after waiting.
             $invoice = $pdo->prepare("SELECT i.order_id, i.customer_id AS invoice_customer_id,
                 o.customer_id AS order_customer_id, i.status, o.status AS order_status,
+                (i.paid_at IS NOT NULL OR o.paid_at IS NOT NULL OR o.status='paid') AS paid_marker,
                 CASE WHEN i.due_at < NOW() THEN 1 ELSE 0 END AS due
                 FROM invoices i JOIN orders o ON o.id=i.order_id WHERE i.id=?" . $lock);
             $invoice->execute([$invoiceId]);
             $bound = $invoice->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($bound) || $bound['status'] !== 'unpaid' || !in_array($bound['order_status'], ['pending', 'unpaid'], true)
+            if (!is_array($bound) || $bound['status'] !== 'unpaid'
                 || (int) $bound['due'] !== 1 || (int) $bound['invoice_customer_id'] < 1
-                || (int) $bound['invoice_customer_id'] !== (int) $bound['order_customer_id']) {
+                || (int) $bound['invoice_customer_id'] !== (int) $bound['order_customer_id']
+                || $this->collectionNeedsReview($pdo, $invoiceId, (bool) $bound['paid_marker'], $lock)
+                || !in_array($bound['order_status'], ['pending', 'unpaid'], true)) {
                 if (!$pdo->commit()) { throw new RuntimeException('Invoice collection commit could not be confirmed.'); }
                 return;
             }
@@ -1664,15 +1699,17 @@ class BillingService
         if (!$pdo->beginTransaction()) { throw new RuntimeException('Billing suspension admission could not start.'); }
         try {
             // Payment uses the same invoice/order-before-service lock order.
-            $invoice = $pdo->prepare("SELECT i.order_id FROM invoices i
-                JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+            $invoice = $pdo->prepare("SELECT i.order_id, o.status AS order_status,
+                    (i.paid_at IS NOT NULL OR o.paid_at IS NOT NULL OR o.status='paid') AS paid_marker
+                FROM invoices i JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
                 WHERE i.id=:invoice AND i.customer_id=:customer AND i.status='overdue'
                   AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
                 FOR UPDATE");
             $invoice->execute(['invoice'=>$invoiceId,'customer'=>$customerId]);
-            // PDO returns false when there is no qualifying invoice; real order IDs are positive.
-            $orderId = (int) $invoice->fetchColumn();
-            if ($orderId < 1) {
+            $bound = $invoice->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($bound) || (int) $bound['order_id'] < 1
+                || $this->collectionNeedsReview($pdo, $invoiceId, (bool) $bound['paid_marker'], ' FOR UPDATE')
+                || !in_array($bound['order_status'], ['pending', 'unpaid', 'overdue'], true)) {
                 if (!$pdo->commit()) { throw new RuntimeException('Billing suspension decision could not be confirmed.'); }
                 return false;
             }
@@ -1682,7 +1719,7 @@ class BillingService
                   AND (s.suspension_reason IS NULL OR s.suspension_reason='')
                   AND (s.status='active' OR (s.status='runtime_ready' AND s.service_type='website_hosting'))
                 LIMIT 1 FOR UPDATE");
-            $locked->execute(['order_id'=>$orderId,'service'=>$serviceId,'customer'=>$customerId]);
+            $locked->execute(['order_id'=>$bound['order_id'],'service'=>$serviceId,'customer'=>$customerId]);
             if ($locked->fetchColumn() === false) {
                 if (!$pdo->commit()) { throw new RuntimeException('Billing suspension decision could not be confirmed.'); }
                 return false;
@@ -1708,9 +1745,10 @@ class BillingService
             throw new RuntimeException('Billing suspension requires an independent transactional database.');
         }
         $engines = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
-            AND TABLE_NAME IN ('invoices','orders','order_items','services','service_events','jobs')");
+            AND TABLE_NAME IN ('invoices','orders','order_items','services','service_events','jobs',
+                'payments','operator_alerts','audit_logs')");
         $tables = $engines === false ? [] : $engines->fetchAll(PDO::FETCH_COLUMN);
-        if (count($tables) !== 6 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+        if (count($tables) !== 9 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
             throw new RuntimeException('Billing suspension requires transactional InnoDB tables.');
         }
     }

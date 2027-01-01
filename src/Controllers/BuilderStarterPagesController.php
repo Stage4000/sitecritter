@@ -166,14 +166,33 @@ final class BuilderStarterPagesController
     private static function fields(Request $request, bool $editing = false): ?array
     {
         $fields = [];
-        $pattern = $editing ? '/\Arevise_((?:slug|title|link|headline|intro)_[1-9][0-9]{0,18})\z/'
-            : '/\A(hide|(?:take|slug|title|link|headline|intro)_[1-9][0-9]{0,18})\z/';
+        $pattern = $editing ? '/\Arevise_((?:slug|title|link|headline|subhead|intro|button)_[1-9][0-9]{0,18})\z/'
+            : '/\A(hide|(?:take|slug|title|link|headline|subhead|intro|button)_[1-9][0-9]{0,18})\z/';
+        // Keep even a 100-page review below the native form variable limit.
+        // Only the prior text travels together. It has the same allowlist and
+        // version check as the individual fields from the chooser.
+        /** @var mixed */
+        $snapshot = $request->bodyInput('review_copy');
+        if (!$editing && $snapshot !== null) {
+            if (!is_string($snapshot) || strlen($snapshot) > 600000) return null;
+            /** @var mixed */
+            $opening = json_decode($snapshot, true, 2);
+            if (!is_array($opening) || count($opening) > 400) return null;
+            foreach ($opening as $name => $prior) {
+                if (!is_string($name) || !preg_match('/\A(?:headline|subhead|intro|button)_[1-9][0-9]{0,18}\z/', $name)
+                    || !is_string($prior) || strlen($prior) > 4096) {
+                    return null;
+                }
+                $fields[$name] = str_replace(["\r\n", "\r"], "\n", $prior);
+            }
+        }
         foreach (array_keys($request->all()) as $key) {
             if (!is_string($key) || !preg_match($pattern, $key, $match)) {
                 continue;
             }
             $value = $request->bodyInput($key);
-            $copy = str_starts_with($match[1], 'headline_') || str_starts_with($match[1], 'intro_');
+            if (isset($fields[$match[1]])) return null;
+            $copy = preg_match('/\A(?:headline|subhead|intro|button)_/', $match[1]) === 1;
             if (!is_string($value) || strlen($value) > ($copy ? 4096 : 1024) || !mb_check_encoding($value, 'UTF-8')
                 || (($key === 'hide' || str_starts_with($key, 'take_')) && $value !== '1')) {
                 return null;

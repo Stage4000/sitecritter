@@ -27,7 +27,8 @@ async function environment(t,width,javascript,theme,withJournal=false) {
         assert.equal(url.origin,origin,'No collector, provider or external request.');
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp'});
-        assert.match(url.pathname,/^\/admin\/alerts(?:\/[1-9][0-9]*(?:\/(?:triage|acknowledge))?)?$/);
+        if (url.pathname === '/admin/audit') assert.equal(request.method(), 'GET');
+        else assert.match(url.pathname,/^\/admin\/alerts(?:\/[1-9][0-9]*(?:\/(?:triage|acknowledge))?)?$/);
         if(request.method()==='POST')posts.push(new URLSearchParams(request.postData()).get('action'));
         const result=await fixture({method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||''});responses.push(result);
         if(result.headers.Location)return route.fulfill({status:200,contentType:'text/html',headers:{refresh:'0; url='+new URL(result.headers.Location,origin).href},body:''});
@@ -52,6 +53,43 @@ async function capture(page,name,width,theme) {
     if(process.env.OPERATOR_ALERT_SCREENSHOTS){mkdirSync(process.env.OPERATOR_ALERT_SCREENSHOTS,{recursive:true});const stem=name+'-'+width+'-'+theme;await page.screenshot({path:resolve(process.env.OPERATOR_ALERT_SCREENSHOTS,stem+'.png'),fullPage:true});writeFileSync(resolve(process.env.OPERATOR_ALERT_SCREENSHOTS,stem+'.html'),await page.content());}
 }
 const currentState=page=>page.getByRole('region',{name:'Current recorded state',exact:true});
+
+for (const [width, javascript, theme] of [[320, false, 'light'], [1440, true, 'dark']]) {
+    test('Collection review connects a redacted alert to its audit event at ' + width, async t => {
+        const {page, fixture, responses, posts} = await environment(t, width, javascript, theme);
+        await fixture({collectionReview: true});
+        await page.goto(origin + queue);
+        const alert = page.getByRole('link', {name: 'Alert #601', exact: true});
+        assert.match(await alert.locator('xpath=ancestor::li').innerText(), /Payment review/);
+        await activate(page, alert);
+        if (width === 320) await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.match(await currentState(page).innerText(), /Collection stopped/);
+        const handoff = page.getByRole('region', {name: 'Match the invoice'});
+        assert.match(await handoff.innerText(), /Operator alert ID #601/);
+        assert.doesNotMatch(await page.locator('.operator-alerts').innerText(), /#315|#316/);
+        await capture(page, 'collection', width, theme);
+        await activate(page, handoff.getByRole('link', {name: 'Review collection events'}));
+        assert.equal(responses.at(-1).status, 200);
+        assert.equal(new URL(page.url()).pathname, '/admin/audit');
+        assert.equal(new URL(page.url()).searchParams.get('q'), 'billing.collection_review');
+        assert.equal(new URL(page.url()).searchParams.get('entity'), 'invoice');
+        const entry = page.locator('.site-audit-details');
+        assert.equal(await entry.count(), 1);
+        await entry.locator('summary').press('Enter');
+        assert.match(await entry.innerText(), /Operator alert ID\s*#601/);
+        assert.match(await entry.innerText(), /billing\.collection_review/);
+        assert.match(await page.locator('main').innerText(), /Invoice #315/);
+        assert.doesNotMatch(await page.locator('main').innerText(), /#316|PRIVATE_CONTEXT_SECRET/);
+        await fits(page);
+        assert.deepEqual(posts, []);
+        assert.deepEqual(responses.at(-1).events, []);
+        for (const path of [queue + '/601', '/admin/audit' + new URL(page.url()).search]) {
+            const denied = await fixture({path, actor: 3});
+            assert.equal(denied.status, 403);
+            assert.doesNotMatch(denied.body, /#315|#601|PRIVATE_CONTEXT_SECRET/);
+        }
+    });
+}
 
 for(const [width,javascript,theme] of [[390,false,'light'],[1440,true,'dark']])test('recorded alerts filter page review acknowledge resolve and reopen at '+width+'px '+theme+' JS '+javascript,{timeout:60000},async t=>{
     const{page,fixture,responses}=await environment(t,width,javascript,theme);await fixture({seedMany:true});await page.goto(origin+queue);

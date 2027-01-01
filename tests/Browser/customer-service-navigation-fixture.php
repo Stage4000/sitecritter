@@ -120,7 +120,11 @@ while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
-    if ($path === '/websites' || preg_match('#^/services/[0-9]+/switch-website$#D', $path)) {
+    $accountPath = in_array($path, ['/account', '/account/review'], true);
+    if ($accountPath) {
+        require_once __DIR__ . '/account-review-fixture.php';
+    }
+    if ($accountPath || $path === '/websites' || preg_match('#^/services/[0-9]+/switch-website$#D', $path)) {
         $_SERVER['REQUEST_URI'] = $uri;
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $directoryQuery);
         $response = $invoiceRouter->dispatch(new App\Http\Request('GET', $path, $directoryQuery, [], '', []), $app);
@@ -305,6 +309,21 @@ while (($line = fgets(STDIN)) !== false) {
                 'current_period_ends_at'=>'2026-12-15 00:00:00', 'next_invoice_at'=>'2026-12-15 00:00:00',
                 'current_amount'=>'19.00', 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
             ]];
+        }
+        if (($query['subscription_fixture'] ?? null) === 'builder-month') {
+            $firstSubscription = [
+                'product_name'=>'Studio hosting', 'plan_name'=>'Porcelain', 'status'=>'active',
+                'service_status'=>'active', 'billing_status'=>'current', 'service_id'=>10, 'service_name'=>'First website',
+                'last_invoice_id'=>126, 'bound_last_invoice_id'=>126, 'billing_model'=>'builder_month_from_ready',
+                'billing_quantity'=>1, 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
+                'activated_at'=>'2026-10-31 12:00:00', 'current_period_starts_at'=>'2026-10-31 12:00:00',
+                'current_period_ends_at'=>'2026-11-30 12:00:00', 'next_invoice_at'=>'2026-11-30 12:00:00',
+            ];
+            $data['subscriptions'] = [
+                ['current_amount'=>'12.50', 'billing_unit_amount'=>'12.50'] + $firstSubscription,
+                ['current_amount'=>'30.00', 'billing_unit_amount'=>'30.00', 'service_id'=>13, 'service_name'=>'Harbor Studio',
+                    'last_invoice_id'=>135, 'bound_last_invoice_id'=>135] + $firstSubscription,
+            ];
         }
         $websiteStates = ($input['websiteStates'] ?? false) === true;
         if ($websiteStates) {

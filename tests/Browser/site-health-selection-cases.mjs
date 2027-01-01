@@ -56,6 +56,27 @@ async function openChecklist(browser, mode, width, colorScheme, jsEnabled = widt
     return page;
 }
 
+test('The service-detail controller supplies public help only to the direct owner with failed setup', async t => {
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+    t.after(() => browser.close());
+    for (const mode of ['failed-support-owner', 'failed-support-missing', 'failed-support-assisted']) {
+        const page = await openChecklist(browser, mode, 320, 'dark', false);
+        const website = page.locator('#website');
+        const contact = website.getByRole('link', { name: 'Email SiteCritter support' });
+        if (mode === 'failed-support-owner') {
+            assert.equal(await contact.getAttribute('href'), 'mailto:help%2Bsetup@example.invalid');
+            assert.equal(await website.locator('textarea[readonly]').inputValue(), 'Please check website service #10. Setup could not finish. What should I do next?');
+            assert.equal(await website.locator('form').count(), 0);
+        } else {
+            assert.equal(await contact.count(), 0);
+            if (mode === 'failed-support-missing') assert.match(await website.innerText(), /No public support email is listed here/);
+            else assert.equal(await website.locator('#website-setup-note').count(), 0);
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.close();
+    }
+});
+
 test('Owners can compare drafts by keyboard without confusing selection with public delivery', async t => {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
     t.after(() => browser.close());

@@ -143,6 +143,26 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
         $page = $base . '/pages/1';
         test_assert_same($page, $created['headers']['Location']);
         test_assert_true(str_contains($visit($page . '/preview')['body'], $blocks[0]['heading']));
+        if ($design === 'surf') {
+            // Use the identity supplied by the signed-in Builder, including after new intake stops.
+            $desk = $visit($base)['body'];
+            test_assert_true(str_contains($desk, 'Review prices'));
+            test_assert_same(1, preg_match('~name="identity" value="(2:1:1:1)"~', $desk, $identity));
+            $prices = $token + ['identity' => $identity[1], 'review' => 'prices'];
+            $response = $visit($base . '/find', $prices);
+            test_assert_true(str_contains($response['headers']['Cache-Control'], 'no-store'));
+            test_assert_true(str_contains($response['body'], 'Group lesson'));
+            test_assert_true(str_contains($response['body'], 'per surfer'));
+            test_assert_true(str_contains($response['body'], '<bdi>$60</bdi>'));
+            test_assert_true(str_contains($response['body'], $page . '#design-2-find-1-plans.0.price-0-3'));
+            $other = $visit($base . '/find', ['identity' => '2:1:1:2'] + $prices, 404);
+            test_assert_true(!str_contains($other['body'], 'Group lesson'));
+            $session(1);
+            $admin = $visit($base . '/find', $prices, 403);
+            test_assert_true(!str_contains($admin['body'], 'Group lesson'));
+            $session(2);
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+        }
         if ($design === 'flowers') {
             // Cross the real router with the links rendered inside the canvas.
             // Intake is still held. Existing sites retain everyday content access.

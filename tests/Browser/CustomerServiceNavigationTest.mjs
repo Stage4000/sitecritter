@@ -2980,3 +2980,68 @@ for(const [width,scale,theme] of [[320,'200%','dark'],[390,'200%','light'],[320,
  assert.equal(await page.locator('#invoice-130').getByRole('link',{name:'Review charges for invoice #130'}).getAttribute('href'),'/billing/invoices/130');
  await fits(page);
 });
+
+for (const [width, scale, theme, javascript] of [[320,'200%','dark',false], [390,'100%','light',true],
+    [768,'200%','light',true], [1440,'100%','dark',false]]) {
+    test('First hosting month distinguishes the free interval from a payable half dollar at ' + width, async t => {
+        const {page} = await environment(t, {width, theme, javascript, invoiceHistory:true});
+        const resize = async () => {
+            await page.evaluate(size => {document.documentElement.style.fontSize = size;}, scale);
+            // Force layout first. Firefox with scripts off cannot always
+            // settle a page-owned FontFaceSet promise in the test context.
+            await page.waitForFunction(() => {
+                document.documentElement.getBoundingClientRect();
+                return document.fonts.status === 'loaded';
+            });
+            await fits(page);
+        };
+        await page.goto(origin + '/dashboard?subscription_fixture=builder-month#subscriptions');
+        const records = page.locator('.site-billing-subscription');
+        assert.equal(await records.count(), 2);
+        const first = records.filter({hasText: 'First website'});
+        const second = records.filter({hasText: 'Harbor Studio'});
+        assert.doesNotMatch(await first.innerText(), /Next invoice date on record/);
+        assert.match(await first.innerText(), /\$0\.00 for the partial month/);
+        assert.match(await second.innerText(), /\$0\.50 for the partial month/);
+        const breakdown = first.locator('details');
+        await breakdown.locator('summary').press('Enter');
+        await second.locator('details > summary').press('Enter');
+        await resize();
+        assert.match(await breakdown.innerText(), /\$0\.21.*below.*\$0\.50.*nothing carries over/is);
+        assert.doesNotMatch(await second.innerText(), /below|free|\$12\.50|\$0\.21/i);
+        assert.match(await second.innerText(), /\$30\.00.*on the first/is);
+        assert.deepEqual(await breakdown.locator('time').evaluateAll(list => list.map(t => t.dateTime)),
+            ['2026-11-30T12:00:00Z', '2026-12-01T00:00:00Z']);
+        assert.equal(await records.locator('form,button').count(), 0);
+        const splitWords = await records.locator('details[open]').evaluateAll(areas => {
+            const broken = [];
+            for (const area of areas) {
+                const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+                while (walker.nextNode()) {
+                    const text = walker.currentNode;
+                    for (const match of text.textContent.matchAll(/[A-Za-z]{4,}/g)) {
+                        const range = document.createRange();
+                        range.setStart(text, match.index);
+                        range.setEnd(text, match.index + match[0].length);
+                        if (new Set(Array.from(range.getClientRects(), r => Math.round(r.top))).size > 1) {
+                            broken.push(match[0]);
+                        }
+                    }
+                }
+            }
+            return broken;
+        });
+        assert.deepEqual(splitWords, []);
+        if (process.env.FIRST_MONTH_SHOTS) {
+            mkdirSync(process.env.FIRST_MONTH_SHOTS, {recursive: true});
+            await first.screenshot({path: process.env.FIRST_MONTH_SHOTS + '/overview-' + width + '.png'});
+        }
+        await follow(page, first.getByRole('link', {name:'Open billed service #10'}), origin + '/services/10');
+        await page.goto(origin + '/services/10?coverage_fixture=waived');
+        const receipt = page.getByRole('region', {name:'Latest paid hosting period'});
+        await resize();
+        assert.match(await receipt.innerText(), /followed by a partial month at no charge/i);
+        assert.equal(await receipt.locator('details').count(), 0, 'A verified waiver replaces the estimate');
+        assert.match(await receipt.innerText(), /\$0\.00 USD due/);
+    });
+}
