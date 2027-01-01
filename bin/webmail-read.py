@@ -15,6 +15,7 @@ from email.message import EmailMessage
 from email.parser import BytesParser
 from email.utils import format_datetime, parsedate_to_datetime
 from html.parser import HTMLParser
+from typing import NamedTuple, Optional
 
 PAGE = 25
 MAX_MESSAGE = 1_048_576
@@ -259,7 +260,7 @@ def search_uids(client, query, term, scope, before):
 
 # The browser never supplies an IMAP name. Resolve its selection from this
 # authenticated connection immediately before EXAMINE, even for a single UID.
-# Limit this view to selectable top-level folders with simple wire names.
+# Only simple quoted or atom names can be used as exact mailbox arguments.
 FOLDER = re.compile(rb'\(([^()]*)\) (NIL|"[^"\\]") (?:"([^"\\]{1,240})"|([^\s"\\{}()]{1,240}))', re.I)
 
 
@@ -284,10 +285,20 @@ def folder_label(wire):
     return name
 
 
-def folders(client, drafts=None):
-    choices = {}
+class Folder(NamedTuple):
+    roles: set
+    delimiter: Optional[bytes]
+    label: str
+    depth: int
+
+
+def folder_entries(lines):
+    # LIST order is not hierarchical. Resolve parents only after the full
+    # directory is known, including nonselectable containers and duplicates.
+    entries = {}
+    seen = set()
     partial = False
-    for line in checked(client.list('""', '"%"')):
+    for line in lines:
         if line is None:
             continue
         match = FOLDER.fullmatch(line) if isinstance(line, bytes) and len(line) <= 512 else None
@@ -295,29 +306,65 @@ def folders(client, drafts=None):
             partial = True
             continue
         flags, separator, quoted, atom = match.groups()
-        if {b"\\noselect", b"\\nonexistent"}.intersection(flags.lower().split()):
-            continue
         wire = quoted or atom
-        if wire.upper() == b"INBOX":
-            continue
-        if separator.startswith(b'"') and separator[1:2] in wire:
+        if wire in seen:
+            entries.pop(wire, None)
             partial = True
             continue
+        seen.add(wire)
+        delimiter = separator[1:2] if separator.startswith(b'"') else None
+        parts = wire.split(delimiter) if delimiter else [wire]
         try:
+            if len(parts) > 1 and (delimiter not in (b"/", b".") or len(parts) > 8):
+                raise ValueError("Unsupported hierarchy")
             label = folder_label(wire)
+            if any(not part or part != part.strip() for part in parts):
+                raise ValueError("Invalid path component")
         except ValueError:
+            partial = True
+            continue
+        entries[wire] = Folder(set(flags.lower().split()), delimiter, label, len(parts))
+    return entries, partial
+
+
+def listed_parents(entries, wire, delimiter):
+    while delimiter and delimiter in wire:
+        wire = wire.rsplit(delimiter, 1)[0]
+        parent = entries.get(wire)
+        if not parent or parent.delimiter != delimiter:
+            return False
+        if {b"\\nonexistent", b"\\noinferiors", b"\\hasnochildren"}.intersection(parent.roles):
+            return False
+    return True
+
+
+def folders(client, drafts=None):
+    lines = checked(client.list('""', '"*"'))
+    overflow = len(lines) > 512
+    if overflow:
+        # Avoid losing the top-level choices on unusually large accounts.
+        lines = checked(client.list('""', '"%"'))
+    entries, partial = folder_entries(lines[:512])
+    partial |= overflow
+    choices = {}
+    # Preserve top-level slots and server order within each depth.
+    for wire, entry in sorted(entries.items(), key=lambda pair: pair[1].depth):
+        if wire.upper() == b"INBOX":
+            continue
+        roles, delimiter, label, depth = entry
+        if {b"\\noselect", b"\\nonexistent"}.intersection(roles):
+            continue
+        if not listed_parents(entries, wire, delimiter):
             partial = True
             continue
         if len(choices) >= 100:
             partial = True
             break
         key = hashlib.sha256(wire).hexdigest()
-        if key in choices:
-            partial = True
         choices[key] = (wire.decode("ascii"), label)
-        roles = flags.lower().split()
         if drafts is not None and b"\\drafts" in roles:
-            if {b"\\trash", b"\\junk", b"\\sent", b"\\all", b"\\archive"}.intersection(roles):
+            # Browsing a child must never grant it automatic APPEND.
+            if depth != 1 or {b"\\trash", b"\\junk", b"\\sent", b"\\all", b"\\archive"}.intersection(roles):
                 partial = True
             drafts.append(key)
     return choices, partial

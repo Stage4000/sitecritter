@@ -215,7 +215,13 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
     <dl class="site-service-summary mb-4" aria-label="Service summary">
         <div><dt>Status</dt><dd><span class="<?= e(status_class($status)) ?>"><?= e($statusLabel) ?></span></dd></div>
         <div><dt>Billing</dt><dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', (string) $service['billing_status']))) ?></span></dd></div>
-        <div><dt>Storage allowance</dt><dd><?= e((string) $service['storage_gb']) ?> GB</dd></div>
+        <div><dt>Storage allowance</dt><dd>
+            <?php if ($isEmailService && ($service['purchased_mailbox_slots'] ?? null) !== null): ?>
+                <?= number_format(\App\Services\MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox
+            <?php else: ?>
+                <?= e((string) $service['storage_gb']) ?> GB
+            <?php endif; ?>
+        </dd></div>
         <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
     </dl>
 
@@ -672,6 +678,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 </div>
             </div>
 
+            <?php if ($isEmailService) { require __DIR__ . '/partials/mailbox-action-style.php'; } ?>
             <div class="card table-card mt-4" id="business-email" tabindex="-1">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -879,7 +886,6 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                 ? \App\Services\WebmailAccess::directory($app, $service, $emailDirectory['mailboxes'])
                                 : [];
                             ?>
-                            <?php require __DIR__ . '/partials/mailbox-action-style.php'; ?>
                             <?php foreach ($emailDirectory['mailboxes'] as $mailbox): ?>
                                 <?php
                                 $mailboxTarget = $mailbox['status'] === 'suspended' ? 'active' : 'suspended';
@@ -1237,6 +1243,20 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
 </div>
 <script data-service-guidance>
 (() => {
+    // A native menu may shorten the domain. Mirror its current choice as
+    // wrapping text, including when the browser restores a saved form.
+    for (const label of document.querySelectorAll('[data-mail-domain-name]')) {
+        const select = label.previousElementSibling;
+        const name = label.querySelector('bdi');
+        if (!(select instanceof HTMLSelectElement) || !name) continue;
+        const update = () => {
+            name.textContent = select.value ? select.selectedOptions[0].textContent : '';
+            label.hidden = !select.value;
+        };
+        select.addEventListener('change', update);
+        window.addEventListener('pageshow', update);
+        update();
+    }
     const revealLinkedGuidance = () => {
         let id;
         try { id = decodeURIComponent(window.location.hash.slice(1)); }

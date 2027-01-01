@@ -42,6 +42,20 @@ export function registerMailboxActionCases(browserProvider) {
   for(const [m,query] of [['owner',''],['held',''],['fixed',''],['available',''],['owner','?mailbox_reference=31&mailbox_search=office']]){
    mode=m;await page.goto(origin+'/services/11'+query);await page.evaluate(theme=>document.documentElement.dataset.bsTheme=theme,theme);
    assert.doesNotMatch(await page.content(),/PRIVATE_|private@foreign/);
+   const terms=page.locator('.site-service-summary');
+   const storage=await terms.locator('dd').nth(2).innerText();
+   assert.equal(storage,mode==='fixed'?'1,024 MB per inbox':'10 GB');
+   const breaks=await terms.evaluate(root=>{
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),split=[];
+    let node;
+    while(node=walker.nextNode())for(const match of node.textContent.matchAll(/[\w,]+/g)){
+     const range=document.createRange();
+     range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+     if(new Set([...range.getClientRects()].filter(r=>r.width).map(r=>Math.round(r.top))).size>1)split.push(match[0]);
+    }
+    return split;
+   });
+   assert.deepEqual(breaks,[]);
    const cards=page.locator('.site-mailbox');
    assert.equal(await cards.count(),query?1:4);
    for(const card of await cards.all()){
@@ -93,7 +107,19 @@ export function registerMailboxActionCases(browserProvider) {
       assert.ok((await action.boundingBox()).height>=44);
     }
     if(scale===1||width===768){
-      assert.equal(await card.locator('.site-mailbox-action > summary').first().evaluate(e=>parseFloat(getComputedStyle(e).paddingInlineStart)),13.6*scale);
+      // WebKit serializes 0.85rem at 200% as 27.200001px. Compare the
+      // exact browser values against an independent 0.85rem reference.
+      const padding=await card.locator('.site-mailbox-action > summary').first().evaluate(el=>{
+       const reference=document.createElement('span');
+       reference.style.paddingInlineStart='0.85rem';
+       document.body.append(reference);
+       try {
+        return {actual:getComputedStyle(el).paddingInlineStart,expected:getComputedStyle(reference).paddingInlineStart,
+         font:parseFloat(getComputedStyle(document.documentElement).fontSize)};
+       } finally { reference.remove(); }
+      });
+      assert.equal(padding.font,16*scale);
+      assert.equal(padding.actual,padding.expected);
       assert.equal(await card.locator('.site-mailbox-action > form').first().evaluate(e=>parseFloat(getComputedStyle(e).paddingInlineStart)),16*scale);
     }
     if(query)assert.equal(await page.getByRole('link',{name:'Back to filtered mailboxes',exact:true}).getAttribute('href'),'/services/11?mailbox_search=office#saved-mailboxes');

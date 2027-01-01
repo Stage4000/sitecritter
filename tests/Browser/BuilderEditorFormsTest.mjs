@@ -47,6 +47,9 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
         if (url.pathname.endsWith('/preview')) {
             return route.fulfill({ contentType: 'text/html', body: '<p>Synthetic saved preview</p>' });
         }
+        if (url.pathname === '/assets/builder-gallery-comparison.css' && request.method() === 'GET') {
+            return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/builder-gallery-comparison.css', import.meta.url))});
+        }
         if (url.pathname === '/assets/app.css') {
             return route.fulfill({ contentType: 'text/css', body: '' });
         }
