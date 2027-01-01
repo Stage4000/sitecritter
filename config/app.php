@@ -85,6 +85,7 @@ return [
         'default_per_page' => max(3, (int) env('PIXABAY_DEFAULT_PER_PAGE', '12')),
     ],
     'registrar' => [
+        'order_rehearsal' => env('DOMAIN_ORDER_REHEARSAL', '0') === '1',
         'provider' => env('REGISTRAR_PROVIDER', 'simulated'),
         'api_key' => env('REGISTRAR_API_KEY', ''),
         'api_secret' => env('REGISTRAR_API_SECRET', ''),
