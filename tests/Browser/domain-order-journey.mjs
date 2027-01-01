@@ -120,8 +120,31 @@ for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true
         await page.locator('[name="email"]').fill('orders' + width + '@example.invalid');
         await page.locator('[name="password"]').fill(randomUUID());
         await enter(button('Create account'), /\/catalog(?:\?|$)/);
+        await shot('catalog');
+        for (const [id, suffix, registration, renewal] of [[94, 'com', '18.99', '22.49'], [95, 'net', '21.50', '24.95']]) {
+            const card = page.locator('#plan-' + id);
+            const copy = (await card.innerText()).replace(/\s+/g, ' ');
+            assert.ok(copy.includes('First year $' + registration + ' USD'), copy);
+            assert.ok(copy.includes('Annual renewal $' + renewal + ' USD'), copy);
+            assert.ok(!copy.includes('$' + registration + ' / year'), copy);
+            assert.equal(await card.locator('form').count(), 0);
+            const find = card.getByRole('link', {name:'Find a domain ending in .' + suffix, exact:true});
+            assert.ok((await find.boundingBox()).height >= 44);
+            assert.ok(await card.locator('dt, dd, a').evaluateAll(cells => cells.every(cell => {
+                const box = cell.getBoundingClientRect();
+                return box.left >= 0 && box.right <= document.documentElement.clientWidth + 1
+                    && cell.scrollWidth <= cell.clientWidth + 1;
+            })));
+        }
         assert.match(await page.locator('#plan-94').innerText(), /\$22\.49 USD/);
-        await enter(page.locator('#plan-94').getByRole('link',{name:'Find a domain'}), origin + '/domains');
+        await enter(link('Find a domain ending in .net'), origin + '/domains?ending=net');
+        const example = page.getByLabel('Domain name', {exact:true});
+        assert.equal(await example.getAttribute('placeholder'), 'studio.net');
+        assert.equal(await example.inputValue(), '');
+        assert.match(await page.locator('#ds-ending').innerText(), /ending in .net/);
+        await shot('net');
+        await enter(page.locator('.domain-shop').getByRole('link', {name:'Plans', exact:true}), origin + '/catalog');
+        await enter(page.locator('#plan-94').getByRole('link',{name:'Find a domain'}), origin + '/domains?ending=com');
         await shot('search');
         const input = page.getByLabel('Domain name', {exact:true});
         await input.fill('taken.com');

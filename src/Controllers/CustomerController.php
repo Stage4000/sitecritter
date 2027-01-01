@@ -252,16 +252,19 @@ class CustomerController
         }
 
         $domainOffers = [];
+        $domainPricesUnavailable = false;
         if (!$websitesOnly && SiteConnectionController::canOfferWorkspace($user) && ($user['roles'] ?? []) === ['customer']) {
             try {
                 $domainOffers = (new AnnualDomainOffers($this->app))->listing();
             } catch (\PDOException) {
                 // Unavailable domain terms must not hide independent hosting and email plans.
+                $domainPricesUnavailable = true;
             }
         }
 
         return $this->app->render('customer/catalog', $navigation + [
             'domainOffers' => $domainOffers,
+            'domainPricesUnavailable' => $domainPricesUnavailable,
             'plans' => $plans,
             'free_website_enrollments' => $enrollments,
             'email_parent_services' => $emailParents,
