@@ -74,4 +74,55 @@ final class ServiceDecisionPages
 }
 CSS;
     }
+
+    public static function comparison(): string
+    {
+        return <<<'CSS'
+/* Full photographs with a title rail and a pottery-wheel motif. */
+[data-layout="section-gallery-whole-image-reader"]:has([data-compare-photos]) h2 {
+    font-size:clamp(2.25rem,6cqw,5.5rem); line-height:1.02; letter-spacing:-.055em;
+    text-wrap:balance; margin:0; overflow-wrap:anywhere;
+}
+[data-layout="section-gallery-whole-image-reader"] .gallery-grid[data-compare-photos] {
+    display:grid; grid-template-columns:minmax(0,1fr); height:auto; gap:2rem; border:none;
+    overflow:visible; margin:1.5rem 0 0; counter-reset:plate;
+}
+[data-layout="section-gallery-whole-image-reader"] [data-compare-photos] > .gallery-card {
+    counter-increment:plate; padding:0; height:auto; min-height:0;
+}
+[data-layout="section-gallery-whole-image-reader"] [data-compare-photos] > .gallery-card img {
+    height:auto; aspect-ratio:3 / 2; max-height:68svh;
+}
+[data-layout="section-gallery-whole-image-reader"] [data-compare-photos] .gallery-card > .gallery-caption {
+    margin:.85em 0 0; padding:.8em 0 .4em; border-top:1px solid currentColor; font-size:1rem;
+}
+[data-layout="section-gallery-whole-image-reader"] [data-compare-photos] .gallery-caption::before {
+    content:counter(plate,decimal-leading-zero); margin-inline-end:1rem;
+    font:600 .82em/1 ui-monospace,monospace; font-variant-numeric:tabular-nums;
+}
+[data-layout="section-gallery-whole-image-reader"]:has([data-compare-photos]) { container:ceramics / inline-size; }
+@container ceramics (min-width:55rem) {
+    [data-layout="section-gallery-whole-image-reader"] > .shell:has([data-compare-photos]) {
+        display:grid; grid-template-columns:minmax(0,3fr) minmax(0,7fr); gap:1.75rem clamp(1.5rem,4cqw,4rem);
+        grid-template-rows:auto 1fr; align-items:start;
+    }
+    [data-layout="section-gallery-whole-image-reader"]:has([data-compare-photos]) h2::before {
+        content:""; display:block; width:clamp(5rem,10cqw,9rem); aspect-ratio:1; border-radius:50%;
+        background:repeating-radial-gradient(circle at center,currentColor 0 1px,transparent 1.5px 8%);
+        margin-bottom:clamp(1.5rem,4cqw,4rem);
+    }
+    [data-layout="section-gallery-whole-image-reader"] .gallery-grid[data-compare-photos] {
+        grid-column:2; grid-row:1 / span 2; margin:0;
+    }
+    main [data-builder-block][data-layout="section-gallery-whole-image-reader"] button.sc-compare-open {
+        grid-column:1; grid-row:2; margin:0;
+    }
+    @media screen and (min-height:40rem) and (prefers-reduced-motion:no-preference) {
+        [data-layout="section-gallery-whole-image-reader"] .gallery-grid[data-compare-photos] {
+            overflow-y:auto; max-height:min(76svh,43rem); scroll-snap-type:y proximity; padding-inline-end:.5em;
+        }
+    }
+}
+CSS;
+    }
 }
