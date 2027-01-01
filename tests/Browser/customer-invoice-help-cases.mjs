@@ -6,6 +6,34 @@ export function registerInvoiceHelpCases({ test, environment, origin, fit, captu
     const copy = page => page.getByRole('button', { name: 'Copy message' });
     const dashboard = origin + '/dashboard#invoices';
 
+    for (const [width, theme, javascript] of [[320, 'dark', false], [390, 'light', true], [768, 'dark', true], [1440, 'light', false]]) {
+        test(`Renewal grace connects the dashboard, access dates and service history at ${width}px`, async t => {
+            const { page } = await environment(t, { width, theme, javascript, invoiceRecords: true });
+            await page.goto(dashboard);
+            await page.getByRole('link', { name: 'Review charges for invoice #132', exact: true }).press('Enter');
+            await page.waitForURL(origin + '/billing/invoices/132');
+            if (width === 320) {
+                await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+                assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).fontSize), '32px');
+            }
+            const window = page.getByRole('region', { name: 'When access could change' });
+            assert.match(await window.innerText(), /7-day grace period/);
+            assert.equal(await window.locator('time').getAttribute('datetime'), '2026-12-17');
+            assert.match(await window.innerText(), /Website access and any linked inboxes/);
+            assert.equal(await page.locator('main form').count(), 0);
+            await fit(page);
+            await capture(page, 'invoice-grace', width, theme);
+            await history(page).press('Enter');
+            await page.waitForURL(origin + '/dashboard?invoice_service=10#invoices');
+            await page.locator('#invoice-132').waitFor();
+            for (const path of ['132?invoice_fixture=held', '132?payment_review=record', '131']) {
+                await page.goto(origin + '/billing/invoices/' + path);
+                await page.getByRole('heading', { name: 'Invoice #' + path.slice(0,3), exact: true }).waitFor();
+                assert.equal(await window.count(), 0);
+            }
+        });
+    }
+
     for (const [width, theme] of [[320, 'dark'], [1440, 'light']]) {
         test(`Invoice help keeps an unconfirmed checkout on hold through review at ${width}px`, async t => {
             const { page, requests } = await environment(t, {

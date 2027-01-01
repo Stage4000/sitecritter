@@ -26,7 +26,10 @@ class AuthController
         sanitize_old_input();
         if (($signedIn = $this->signedInDestination($request, true)) !== null) return $signedIn;
         $context = $this->signupContext($request);
-        return $this->app->render('auth/login', $context + ['support_return' => $this->supportReturn($request)]);
+        return $this->app->render('auth/login', $context + [
+            'support_return' => $this->supportReturn($request),
+            'publicSupportContact' => \App\Services\PublicSupportContact::fromConfiguration($this->app->config('public_support_email')),
+        ]);
     }
 
     /** @psalm-api HTTP route registered in bootstrap/app.php. */

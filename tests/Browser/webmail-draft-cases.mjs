@@ -159,6 +159,21 @@ export function registerWebmailDraftCases({browser, visit, unlock, fixture, rout
         await save.press('Enter');
         await status.filter({hasText: /Save not confirmed/}).waitFor();
         await page.keyboard.press('Escape');
+        // Leaving can offer a local text copy while the mailbox write is still
+        // uncertain. The local notice must never replace that warning.
+        await page.locator('#mail-settings').press('Enter');
+        const leave = page.locator('#leave-mail');
+        await leave.waitFor();
+        assert.match(await leave.innerText(), /already saved in your mailbox/);
+        assert.equal(await leave.locator('#writing-copy-status').textContent(), '');
+        assert.equal(await status.textContent(), '', 'Minimizing clears the composer surface');
+        assert.match(await leave.innerText(), /Save not confirmed/);
+        assert.doesNotMatch(await leave.innerText(), /Lost receipt|Déjà vu/);
+        await leave.getByRole('button', {name: 'Download draft text'}).press('Enter');
+        await leave.locator('#writing-copy-status').filter({hasText: 'Check your file'}).waitFor();
+        assert.match(await leave.innerText(), /Save not confirmed/);
+        assert.equal(requests.filter(r => r.path === path).length, 2);
+        await page.keyboard.press('Escape');
         await page.locator('#drafts').press('Enter');
         assert.match(await status.innerText(), /Save not confirmed/);
         assert.equal(await save.getAttribute('aria-disabled'), 'true');

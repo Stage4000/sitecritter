@@ -63,6 +63,7 @@ $app->router()->get('/services/{id}/media/picker', [App\Controllers\MediaControl
 $app->router()->post('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
 $app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);
 $app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
+$app->router()->get('/account/review', [App\Controllers\AccountReviewController::class, 'show']);
 $app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
 $app->router()->get('/support/services/{id}', [App\Controllers\CustomerSupportController::class, 'service']);
 $app->router()->get('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);

@@ -53,7 +53,7 @@ final class RawHostingCoverageSummary
     /**
      * The latest verified paid period for one directly authorized customer website.
      * Never present an unpaid frozen quote or mutable subscription dates as paid coverage.
-     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null
+     * @return array{invoiceId:int,label:string,startsAt:string,endsAt:string,firstMonthCents?:int,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null
      */
     public static function latestForWebsite(PDO $pdo, int $customerId, int $serviceId): ?array
     {
@@ -73,13 +73,16 @@ final class RawHostingCoverageSummary
     /** @param array{invoiceId:int,label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}} $period */
     public static function position(array $period, DateTimeImmutable $now): ?string
     {
-        if (!str_ends_with($period['startsAt'], ' UTC') || !str_ends_with($period['endsAt'], ' UTC')) {
-            return null;
-        }
-        $start = self::utc(substr($period['startsAt'], 0, -4));
-        $end = self::utc(substr($period['endsAt'], 0, -4));
+        $start = self::recordedTime($period['startsAt']);
+        $end = self::recordedTime($period['endsAt']);
         if ($start === null || $end === null || $start >= $end) { return null; }
         return $now < $start ? 'upcoming' : ($now < $end ? 'current' : 'ended');
+    }
+
+    /** Parse only the UTC format printed on these receipts, including fractional seconds. */
+    public static function recordedTime(mixed $value): ?DateTimeImmutable
+    {
+        return is_string($value) && str_ends_with($value, ' UTC') ? self::utc(substr($value, 0, -4)) : null;
     }
 
     /** The exact paid upfront invoice, without asserting a period has begun. */
@@ -145,7 +148,8 @@ final class RawHostingCoverageSummary
                 WHERE i.id=? AND i.customer_id=? AND s.id=?
                   AND i.status IN ('unpaid','overdue') AND i.paid_at IS NULL AND i.currency='USD'
                   AND c.period_kind IN ('bridge','monthly') AND c.currency=i.currency
-                  AND o.order_type='renewal' AND o.status='pending' AND o.paid_at IS NULL
+                  AND o.order_type='renewal' AND o.paid_at IS NULL
+                  AND (o.status='pending' OR (i.status='overdue' AND o.status='overdue'))
                   AND o.currency=i.currency AND o.total_amount=i.total_amount
                   AND oi.quantity=1 AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount
                   AND s.service_type='website_hosting' AND sub.currency=i.currency
@@ -179,7 +183,7 @@ final class RawHostingCoverageSummary
         }
     }
 
-    /** @return array{invoiceId:int,label:string,startsAt:string,endsAt:string,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null */
+    /** @return array{invoiceId:int,label:string,startsAt:string,endsAt:string,firstMonthCents?:int,waiver?:array{startsAt:string,endsAt:string,amount:string}}|null */
     private static function read(PDO $pdo, int $customerId, int $id, bool $byInvoice, ?string $at = null): ?array
     {
         if ($customerId < 1 || $id < 1) {
@@ -226,7 +230,13 @@ final class RawHostingCoverageSummary
         }
         $invoiceId = CustomerSupportGrants::id($invoice['id'] ?? null);
         $period = self::period($invoice, $pdo);
-        return $period === null || $invoiceId === null ? null : ['invoiceId'=>$invoiceId] + $period;
+        if ($period === null || $invoiceId === null) { return null; }
+        // Only the website overview needs the original price. period() has
+        // already matched these cents to the order, payment and frozen line.
+        if (!$byInvoice && $at === null && $invoice['period_kind'] === 'first') {
+            $period['firstMonthCents'] = (int) $invoice['coverage_cents'];
+        }
+        return ['invoiceId'=>$invoiceId] + $period;
     }
 
     /** @param array<mixed> $invoice

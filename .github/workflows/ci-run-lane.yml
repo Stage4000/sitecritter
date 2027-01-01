@@ -30,6 +30,10 @@ on:
         description: Run the Builder section library on the former standard Appearance scope.
         type: boolean
         default: false
+      run_standard_customer_navigation:
+        description: Keep the standard customer navigation suite on its original Appearance scope.
+        type: boolean
+        default: true
       run_support_2_suite:
         description: Run shard 2 support tests when selected independently of PHP validation.
         type: boolean
@@ -243,6 +247,10 @@ jobs:
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
+      - name: Verify isolated webmail submission receipts
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        run: python3 -B tests/Integration/WebmailSubmissionReceiptTest.py
+
       - name: Verify website connection DNS and HTTPS in an isolated namespace
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: |
@@ -306,6 +314,12 @@ jobs:
           python3 tests/Integration/DevReleaseAuditTest.py
           PYTHONDONTWRITEBYTECODE=1 python3 tests/Integration/BindReloadHelperTest.py
 
+      - name: Verify isolated webmail and gateway queue fixtures
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        run: |
+          python3 -B tests/Integration/WebmailImaps.py
+          python3 -B tests/Integration/GatewayQueueAdmissionFixture.py
+
       - name: Verify quickstart wizard with synthetic credentials only
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/QuickstartWizardAcceptance.py
@@ -368,7 +382,7 @@ jobs:
           node --test tests/Browser/PaidMemberWorkspaceTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
 
-      - name: Run appearance and customer navigation browser suites
+      - name: Run appearance and customer workspace browser suites
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser Appearance')
         env:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
@@ -392,7 +406,6 @@ jobs:
           node --test tests/Browser/StaffAppearanceTest.mjs
           node --test tests/Browser/PanelFieldLabelsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
-          node --test tests/Browser/CustomerServiceNavigationTest.mjs
           node --test tests/Browser/CustomerProductPolishTest.mjs tests/Browser/AdminDashboardPolishTest.mjs
           node --test tests/Browser/BlogWorkspacePolishTest.mjs tests/Browser/StoreWorkspacePolishTest.mjs tests/Browser/AdminCatalogPolishTest.mjs
 
@@ -456,6 +469,20 @@ jobs:
             npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           fi
           SUPPORT_BROWSER_SHARD=3 node --test tests/Browser/SupportDeskTest.mjs
+
+      # This standalone fixture is the longest appearance command. Keep its
+      # original scope, but run it on the existing PHP/static and Support lane.
+      - name: Run standard customer service navigation
+        if: inputs.profile == 'standard' && inputs.lane == 'Browser Support 2' && inputs.run_standard_customer_navigation
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          if [[ ! -s "$PLAYWRIGHT_MODULE" || ! -s "$FORMS_BOOTSTRAP_CSS" ]]; then
+            npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          fi
+          node --test tests/Browser/CustomerServiceNavigationTest.mjs
 
       - name: Run standard Builder authoring and release
         if: inputs.profile == 'standard' && inputs.lane == 'Browser Support 3' && inputs.browser_full_a
