@@ -52,4 +52,25 @@ return [
             test_assert_same(null, FirstHostingMonth::fromReceipt($change + $first));
         }
     },
+    'A $15 plan with exactly 49.5 cents left never shows a free month on the receipt' => static function (): void {
+        foreach (['400000' => 50, '400001' => 49] as $fraction => $expected) {
+            $firstMonth = FirstHostingMonth::fromReceipt([
+                'firstMonthCents' => 1500,
+                'startsAt' => "2027-01-31 01:49:26.$fraction UTC",
+                'endsAt' => "2027-02-28 01:49:26.$fraction UTC",
+            ]);
+            test_assert_true($firstMonth !== null);
+            test_assert_same($expected, $firstMonth->partialCents);
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/partials/first-hosting-month.php';
+                $html = (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+            test_assert_true(str_contains($html, $expected === 50 ? 'Est. $0.50' : 'Est. $0.00'));
+            test_assert_same($expected === 49, str_contains($html, 'nothing carries over'));
+            test_assert_true(str_contains($html, '$15.00 on the first of each month.'));
+        }
+    },
 ];

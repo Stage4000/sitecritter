@@ -2907,11 +2907,20 @@ test('the full saved service workspace keeps native backup status inside its enl
  assert.doesNotMatch(await panel.innerHTML(),/Synthetic private backup diagnostic/);
 });
 
+async function waitForBillingFonts(page) {
+    // Force layout first. Firefox with scripts off cannot always
+    // settle a page-owned FontFaceSet promise in the test context.
+    await page.waitForFunction(() => {
+        document.documentElement.getBoundingClientRect();
+        return document.fonts.status === 'loaded';
+    });
+}
+
 for(const [width,scale,theme] of [[320,'200%','dark'],[390,'200%','light'],[320,'100%','light'],[390,'100%','dark'],[768,'200%','dark'],[1200,'100%','light']])test('Saved subscription card keeps plan and service status words readable at '+width+'px '+scale,async t=>{
  const {page}=await environment(t,{width,theme,javascript:false,invoiceHistory:true});
  await page.goto(origin+'/dashboard?subscription_fixture=1#subscriptions');
  await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale);
- await page.evaluate(()=>document.fonts.ready);
+ await waitForBillingFonts(page);
  const subscription=page.locator('.site-billing-subscription');
  assert.equal(await subscription.count(),1);
  assert.match(await subscription.innerText(),/Studio subscription/);
@@ -2959,12 +2968,7 @@ for (const [width, scale, theme, javascript] of [[320,'200%','dark',false], [390
         const {page} = await environment(t, {width, theme, javascript, invoiceHistory:true});
         const resize = async () => {
             await page.evaluate(size => {document.documentElement.style.fontSize = size;}, scale);
-            // Force layout first. Firefox with scripts off cannot always
-            // settle a page-owned FontFaceSet promise in the test context.
-            await page.waitForFunction(() => {
-                document.documentElement.getBoundingClientRect();
-                return document.fonts.status === 'loaded';
-            });
+            await waitForBillingFonts(page);
             await fits(page);
         };
         await page.goto(origin + '/dashboard?subscription_fixture=builder-month#subscriptions');
@@ -3009,8 +3013,17 @@ for (const [width, scale, theme, javascript] of [[320,'200%','dark',false], [390
             await first.screenshot({path: process.env.FIRST_MONTH_SHOTS + '/overview-' + width + '.png'});
         }
         await follow(page, first.getByRole('link', {name:'Open billed service #10'}), origin + '/services/10');
-        await page.goto(origin + '/services/10?coverage_fixture=waived');
         const receipt = page.getByRole('region', {name:'Latest paid hosting period'});
+        await page.goto(origin + '/services/10?coverage_fixture=half-cent');
+        const estimate = receipt.locator('details summary');
+        await resize();
+        assert.equal((await estimate.innerText()).trim(), 'Est. $0.50 for the partial month');
+        await estimate.press('Enter');
+        assert.match(await receipt.innerText(), /\$15\.00 on the first of each month/);
+        assert.doesNotMatch(await receipt.innerText(), /nothing carries over/);
+        await fits(page);
+
+        await page.goto(origin + '/services/10?coverage_fixture=waived');
         await resize();
         assert.match(await receipt.innerText(), /followed by a partial month at no charge/i);
         assert.equal(await receipt.locator('details').count(), 0, 'A verified waiver replaces the estimate');

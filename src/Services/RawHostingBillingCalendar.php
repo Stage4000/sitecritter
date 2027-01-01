@@ -37,18 +37,10 @@ final class RawHostingBillingCalendar
             $bridgeEnd = $firstEnd;
         }
 
-        // The bridge is a fraction of its own calendar month, not a fixed
-        // 30-day month. Round once at the invoice line to the nearest cent.
-        $monthEnd = $firstEnd->modify('first day of next month')->setTime(0, 0);
-        $monthStart = $monthEnd->modify('-1 month');
-        $monthSeconds = (float) $monthEnd->format('U.u') - (float) $monthStart->format('U.u');
-        $bridgeSeconds = (float) $bridgeEnd->format('U.u') - (float) $firstEnd->format('U.u');
-        $bridgeCents = (int) round($monthlyCents * $bridgeSeconds / $monthSeconds, 0, PHP_ROUND_HALF_UP);
-
         return [
             'first_end' => $firstEnd,
             'bridge_end' => $bridgeEnd,
-            'bridge_cents' => $bridgeCents,
+            'bridge_cents' => self::partialCents($firstEnd, $bridgeEnd, $monthlyCents),
         ];
     }
 
@@ -82,6 +74,30 @@ final class RawHostingBillingCalendar
             'ends_at' => $edge->modify('first day of next month'),
             'amount_cents' => $monthlyCents,
         ];
+    }
+
+    /**
+     * Prorate in UTC calendar time, preserving every microsecond of a receipt.
+     * Round half up once, after accounting for the whole interval.
+     */
+    private static function partialCents(DateTimeImmutable $start, DateTimeImmutable $end, int $monthlyCents): int
+    {
+        $monthSeconds = (int) $start->format('t') * 86400;
+        $monthMicros = $monthSeconds * 1_000_000;
+        // The next billing boundary is exactly midnight.
+        $remaining = ($end->getTimestamp() - $start->getTimestamp()) * 1_000_000 - (int) $start->format('u');
+
+        // Multiplying cents by a month of microseconds can overflow even at
+        // supported prices. Remove whole cents per microsecond first, then
+        // split the interval into seconds and the trailing fraction. The
+        // largest intermediate product is below 31 days in µs × 31 days in s.
+        $wholeCents = intdiv($monthlyCents, $monthMicros) * $remaining;
+        $rate = $monthlyCents % $monthMicros;
+        $weightedSeconds = $rate * intdiv($remaining, 1_000_000);
+        $wholeCents += intdiv($weightedSeconds, $monthSeconds);
+        $fraction = ($weightedSeconds % $monthSeconds) * 1_000_000 + $rate * ($remaining % 1_000_000);
+
+        return $wholeCents + intdiv($fraction + intdiv($monthMicros, 2), $monthMicros);
     }
 
     private static function addCalendarMonth(DateTimeImmutable $start): DateTimeImmutable
