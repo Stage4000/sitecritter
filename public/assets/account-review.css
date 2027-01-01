@@ -1,0 +1,134 @@
+.site-product-panel #sitecritter-app-main > .account-review {
+    width: min(100%, 73rem);
+    padding-inline: clamp(1rem, 3vw, 2rem);
+}
+.account-review {
+    container: review / inline-size;
+    margin-inline: auto;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    color: var(--dash-ink);
+}
+.account-review :is(a, h2, h3) {
+    scroll-margin-block: 6rem;
+}
+.account-review a {
+    color: var(--dash-action);
+    display: inline-block;
+    max-inline-size: 100%;
+    min-block-size: 2.75rem;
+    padding-block: .625rem;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+.account-review a:hover { text-decoration-thickness: .14em; }
+.account-review a:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+    border-radius: .25rem;
+}
+.account-review :is(header, article, aside section) {
+    background: var(--dash-surface);
+    border: 1px solid var(--dash-edge);
+    border-radius: 1.125rem;
+    padding: clamp(1rem, 3cqi, 1.65rem);
+}
+.account-review .review-map { display: none; }
+.account-review header {
+    background: linear-gradient(125deg, var(--dash-next), var(--dash-surface) 78%);
+    margin-bottom: 1.75rem;
+    border-inline-start: .3rem solid var(--dash-action);
+}
+.account-review .review-caption {
+    color: var(--dash-action);
+    font-size: .8125rem;
+    font-weight: 750;
+    letter-spacing: .075em;
+    text-transform: uppercase;
+}
+.account-review p { margin: 0; max-width: 62ch; }
+.account-review p + p { margin-block-start: .85rem; }
+.account-review :is(h1, h2, h3) {
+    font-weight: 720;
+    text-wrap: balance;
+    line-height: 1.18;
+    color: var(--dash-ink);
+}
+.account-review h1 { font-size: clamp(1.65rem, 5cqi, 2.5rem); margin-block: .4rem .75rem; }
+.account-review h2 { font-size: 1.3rem; margin-block: 0 .75rem; }
+.account-review h2 span { color: var(--dash-muted); margin-inline-start: .3rem; }
+.account-review h3 { font-size: 1.18rem; margin: 0; }
+.account-review :is(.review-note, dt) { font-size: .9375rem; color: var(--dash-muted); }
+.account-review dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: 1.125rem;
+    padding-block-start: 1.2rem;
+    border-top: 1px solid var(--dash-edge);
+    margin: 1.25rem 0 0;
+}
+.account-review dl div { display: flex; flex-direction: column-reverse; justify-content: end; }
+.account-review dd { margin: 0; line-height: 1.15; font-size: 1.6rem; font-weight: 700; }
+.account-review :is(.review-layout, aside) { display: grid; align-items: start; gap: 1.25rem; }
+.account-review :is(aside, .review-services, article, section) { min-inline-size: 0; }
+.account-review article { margin-block-start: 1rem; }
+.account-review .review-warning {
+    width: fit-content;
+    font-weight: 650;
+    background: var(--dash-warning-paper);
+    color: var(--dash-warning-ink);
+    padding: .25rem .6rem;
+    border-radius: .4rem;
+}
+.account-review .review-impact {
+    background: var(--dash-subtle);
+    padding: .8rem 1rem;
+    border-radius: .75rem;
+    margin-block-start: .4rem;
+}
+.account-review :is(.review-links, li) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    align-items: center;
+}
+.account-review nav { margin-block: .5rem; }
+.account-review > nav a:first-child { margin-inline-end: auto; }
+.account-review article .review-links { margin-block: .35rem; }
+.account-review article .review-links a {
+    background: var(--dash-subtle);
+    color: var(--dash-ink);
+    border-radius: .625rem;
+    padding-inline: .8rem;
+    text-decoration: none;
+}
+.account-review article .review-links a:hover { text-decoration: underline; }
+.account-review .review-links { row-gap: .4rem; }
+.account-review ul { margin: .8rem 0 0; padding: 0; }
+.account-review li { border-top: 1px solid var(--dash-edge); padding-block: .25rem .65rem; }
+.account-review li strong { margin-inline-start: auto; }
+.account-review li span { flex-basis: 100%; }
+@container review (min-width: 50rem) {
+    .account-review .review-map { display: block; width: 10.5rem; float: right; color: var(--dash-action); margin: .7rem 1rem 1rem 2rem; }
+    .account-review dl { clear: both; }
+    .account-review .review-layout { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 2rem; }
+}
+@container review (min-width: 15rem) and (max-width: 22rem) {
+    .account-review dl { gap: 1rem .6rem; grid-template-columns: 1fr 1fr; }
+    .account-review li strong { margin: 0; }
+}
+
+/* Leave room for whole labels when a narrow screen and enlarged text coincide. */
+@media (max-width: 30rem) {
+    .site-product-panel #sitecritter-app-main > .account-review { padding-inline: 12px; }
+}
+@container review (max-width: 15rem) {
+    .account-review :is(header, article, aside section, .review-impact) {
+        padding-inline: 10px;
+        border-radius: .55rem;
+    }
+    .account-review h1 { font-size: 1.25rem; }
+    .account-review h2 { font-size: 1.125rem; }
+    .account-review article .review-links a { padding-inline: 10px; }
+}
