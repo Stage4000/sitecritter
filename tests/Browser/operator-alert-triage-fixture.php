@@ -40,6 +40,11 @@ try {
             }
             file_put_contents($journal['file'], substr($data, 0, -1).str_repeat(' ', $bytes - strlen($data))."\n");
         }
+        if (!empty($input['collectionReview'])) {
+            $fixture->insertAlert(601, 'open', 'warning', 'billing_collection_review', null);
+            $fixture->app->audit()->log(null, 'billing.collection_review', 'invoice', 315, ['operator_alert_id'=>601]);
+            $fixture->app->audit()->log(null, 'billing.other', 'invoice', 316, ['operator_alert_id'=>602]);
+        }
         if(!empty($input['seedMany'])) {for($id=200;$id<230;$id++) {$fixture->insertAlert($id);}}
         if(isset($input['commitFault'])) {
             if(!$fixture->pdo instanceof \Tests\Support\OperatorAlertQueuePdo) {throw new RuntimeException('Outcome-capable fixture required.');}

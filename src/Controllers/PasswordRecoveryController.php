@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AccountPasswordRecovery;
+use App\Services\PublicSupportContact;
 use App\Support\CsrfToken;
 use App\Support\FlashMessages;
 
@@ -20,7 +21,10 @@ final class PasswordRecoveryController
     /** @psalm-api Registered GET /forgot-password route. */
     public function showRequest(Request $_request): Response
     {
-        return $this->private($this->app->render('auth/forgot-password', ['recovery_available' => $this->service()->canRequest()]));
+        return $this->private($this->app->render('auth/forgot-password', [
+            'recovery_available' => $this->service()->canRequest(),
+            'publicSupportContact' => PublicSupportContact::fromConfiguration($this->app->config('public_support_email')),
+        ]));
     }
 
     /** @psalm-api Registered POST /forgot-password route. */
@@ -103,12 +107,14 @@ final class PasswordRecoveryController
 
     private function resetUnavailable(bool $changeUnconfirmed = false): Response
     {
+        $contact = PublicSupportContact::fromConfiguration($this->app->config('public_support_email'));
         return $this->private($this->app->render('auth/reset-password', [
             'reset_valid' => false,
             'reset_unavailable' => true,
+            'publicSupportContact' => $contact,
             'reset_error' => $changeUnconfirmed
                 ? 'We couldn’t confirm your password change. Try signing in with the new password. If that doesn’t work, reopen the link from your email later.'
-                : 'We can’t check your link right now. Reopen the link from your email later. If this continues, contact support.',
+                : 'We can’t check your link right now. Reopen the link from your email later.',
         ], 503));
     }
 

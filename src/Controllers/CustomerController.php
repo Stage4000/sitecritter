@@ -20,6 +20,7 @@ use App\Services\DashboardServices;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\SiteHealthChecklist;
 use App\Services\DashboardWorkQueues;
+use App\Services\InvoicePaymentEvidence;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
 use App\Services\WebsiteDirectory;
@@ -567,7 +568,7 @@ class CustomerController
         $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::billedInvoiceServiceJoin() : '';
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT i.*, o.order_type,
-                    EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id) AS saved_payment' . $serviceColumns . '
+                    ' . InvoicePaymentEvidence::SAVED_PAYMENT_SQL . ' AS saved_payment' . $serviceColumns . '
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id' . $serviceJoin . '
              WHERE i.customer_id = :customer_id
@@ -768,7 +769,11 @@ class CustomerController
         if (is_array($onboarding['next_step'] ?? null)) {
             $onboarding['next_step'] = $this->withHomepageChoices($onboarding['next_step']);
         }
+        $directSetupRecovery = !$this->app->auth()->inCustomerSupport() && \App\Services\PlatformSuperAdmin::isDirectSession();
         $response = $this->app->render('customer/service-detail', [
+            'directSetupRecovery' => $directSetupRecovery,
+            'publicSupportContact' => $directSetupRecovery
+                ? \App\Services\PublicSupportContact::fromConfiguration($this->app->config('public_support_email')) : null,
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
             'rawPaidPosition' => $rawPaidPosition,

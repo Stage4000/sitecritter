@@ -109,9 +109,31 @@ export function homepageGuideCases({getBrowser, root, origin}) {
             await dialog.getByRole('button', {name: 'Select all text'}).press('Enter');
             assert.ok(await text.evaluate(el => document.activeElement === el
                 && el.selectionStart === 0 && el.selectionEnd === el.value.length));
+            await text.press('Escape');
+            await dialog.waitFor({state: 'hidden'});
+            assert.ok(await collect.evaluate(el => el === document.activeElement));
+            assert.equal(await guide.locator('.hg-recovery textarea').inputValue(), '');
+            await page.keyboard.press('Enter');
+            assert.match(await text.inputValue(), /Package 1 · Price\n\$193$/);
+
+            // Take the next keyboard focus stop between Done and the queued
+            // close event, even on a browser that normally processes it first.
+            const retry = guide.getByRole('button', {name: 'Try again'});
+            const closing = await done.evaluateHandle(button => {
+                const panel = button.closest('dialog');
+                const control = panel.parentElement.querySelector('[data-retry]');
+                button.addEventListener('click', () => {
+                    if (!panel.open) control.focus();
+                }, {once: true});
+                return {closed: new Promise(resolve => panel.addEventListener('close', () => resolve(), {once: true}))};
+            });
             await done.press('Enter');
             await dialog.waitFor({state: 'hidden'});
-            await guide.getByRole('button', {name: 'Try again'}).press('Enter');
+            await closing.evaluate(state => state.closed);
+            await closing.dispose();
+            assert.ok(await retry.evaluate(el => el === document.activeElement), 'Keep focus on retry after Done');
+            assert.equal(await guide.locator('.hg-recovery textarea').inputValue(), '');
+            await retry.press('Enter');
             await next.waitFor();
             assert.equal(await price.inputValue(), '$193');
             assert.ok(await collect.isHidden());

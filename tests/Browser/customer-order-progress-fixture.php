@@ -41,7 +41,7 @@ while (($line = fgets(STDIN)) !== false) {
         throw new RuntimeException('Only the dashboard and public samples are available in this fixture.');
     }
     [$status, $state] = match ($scenario) {
-        'due', 'review', 'offline', 'long' => ['unpaid','awaiting_payment'],
+        'due', 'review', 'offline', 'long', 'builder-order', 'inbox-order', 'wrong-rate', 'foreign', 'duplicate' => ['unpaid','awaiting_payment'],
         'evidence' => ['overdue','awaiting_payment'],
         'queued' => ['paid','queued'],
         'preparing' => ['paid','provisioning'],
@@ -80,6 +80,29 @@ while (($line = fgets(STDIN)) !== false) {
         'invoiceHistoryPageInput'=>$query['invoice_history_page'] ?? null,
         'checkoutReturn'=>array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]),
     ];
+    if (in_array($scenario, ['builder-order', 'inbox-order', 'wrong-rate', 'foreign', 'duplicate'], true)) {
+        $mail = $scenario === 'inbox-order';
+        $data['services'][0]['customer_id'] = 1;
+        if ($mail) {
+            $data['services'][0]['service_type'] = 'email_service';
+            $data['services'][0]['parent_service_id'] = 12;
+            $data['services'][0]['email_accounts'] = 4;
+            $data['services'][0]['name'] = $data['invoices'][0]['billed_service_name'] = 'Studio mail';
+        }
+        $data['invoices'][0]['customer_id'] = 1;
+        $rate = $scenario === 'wrong-rate' ? '18.00' : '12.00';
+        $data['subscriptions'][] = [
+            'id'=>32, 'customer_id'=>$scenario === 'foreign' ? 2 : 1, 'service_id'=>15, 'status'=>'pending_activation',
+            'service_name'=>$data['services'][0]['name'], 'service_status'=>'awaiting_payment', 'billing_status'=>'unpaid',
+            'plan_name'=>'Studio plan', 'product_name'=>$mail ? 'Business email' : 'Builder',
+            'current_amount'=>$rate, 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
+            'billing_model'=>$mail ? App\Services\RecurringPrice::EMAIL : App\Services\BuilderWorkspaceOrder::MODEL,
+            'billing_quantity'=>$mail ? 4 : 1, 'billing_unit_amount'=>$mail ? '3.00' : $rate,
+        ];
+        if ($scenario === 'duplicate') {
+            $data['subscriptions'][] = ['id'=>33] + $data['subscriptions'][0];
+        }
+    }
     $content = $app->view()->renderStandalone('customer/dashboard', $data);
     $html = $app->view()->renderStandalone('layouts/app', $data + ['content'=>$content, 'platformDisplayName'=>'SiteCritter']);
     echo json_encode(['html'=>$html], JSON_THROW_ON_ERROR) . "\n";

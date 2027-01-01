@@ -25,7 +25,12 @@ $service = [
     'mail_settings'=>['hostname'=>'mail.example.test','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'SSL/TLS'],
     'dns_nameservers'=>['ns1.example.test','ns2.example.test'],
 ];
-if ($mode === 'failed-setup') {
+if (in_array($mode, ['failed-setup', 'failed-setup-contact', 'failed-setup-invalid-contact'], true)) {
+    $publicSupportContact = App\Services\PublicSupportContact::fromConfiguration(match ($mode) {
+        'failed-setup-contact' => 'help+setup@example.invalid',
+        'failed-setup-invalid-contact' => 'help@example.invalid?subject=SYNTHETIC-PRIVATE',
+        default => null,
+    });
     $service['status'] = 'provisioning_failed';
     $service['domains'] = [];
 } elseif ($mode === 'no-primary') {

@@ -33,10 +33,27 @@ final class WebsiteMedia
         string $defaultDescription = '',
         ?int $after = null,
         ?int $imageId = null,
+        bool $includeStorage = false,
     ): array {
         $pdo = $this->app->db()->pdo();
-        PaidAccessActor::requireCurrent($pdo, $actor, $customer, '');
-        $site = $this->owned($customer, $service);
+        $readStorage = $includeStorage && PlatformSuperAdmin::isDirectSession();
+        $storage = null;
+        if ($readStorage && ($pdo->inTransaction() || !$pdo->beginTransaction())) {
+            throw new RuntimeException('Media needs its own storage snapshot.');
+        }
+        try {
+            PaidAccessActor::requireCurrent($pdo, $actor, $customer, '');
+            $site = $this->owned($customer, $service);
+            if ($readStorage) {
+                try {
+                    $storage = WebsiteImageStorageAllowance::snapshot($pdo, (int) $site['id'], $site['storage_gb']);
+                } catch (RuntimeException) {
+                    // Missing quota evidence must never imply free space or block access to saved images.
+                }
+            }
+        } finally {
+            if ($readStorage && $pdo->inTransaction()) { $pdo->rollBack(); }
+        }
         if (strlen($search) > 120 || preg_match('//u', $search) !== 1
             || preg_match('/[\x00-\x1F\x7F]/', $search)) {
             throw new DomainException('Use a shorter image name or description to search.');
@@ -94,6 +111,7 @@ final class WebsiteMedia
         }
         return ['service' => ['id' => $service, 'name' => $site['service_name'], 'service_type' => 'website_hosting'],
             'website' => ['id' => (int) $site['id'], 'name' => $site['name']], 'canEdit' => true,
+            'showImageStorage' => $readStorage, 'imageStorage' => $storage,
             'assets' => $assets, 'search' => $search, 'photoPagesAvailable' => BuilderPhotoPage::activeService($site),
             'defaultDescription' => $defaultDescription, 'imageId' => $imageId,
             'nextBefore' => $rows !== [] && ($after !== null || $more) ? (int) $rows[count($rows) - 1]['id'] : null,
