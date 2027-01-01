@@ -26,9 +26,41 @@ final class AnnualDomainOffers
     /** @return array<int, Offer> Indexed by the catalog plan. */
     public function listing(): array
     {
-        if (!self::enabled($this->app)) {
-            return [];
+        return self::enabled($this->app) ? $this->savedRates() : [];
+    }
+
+    /**
+     * Add context to the editor's registration rate even when sales are held.
+     * A saved renewal is neither a checkout quote nor a customer's contract.
+     *
+     * @param list<array<string, mixed>> $plans
+     * @return list<array<string, mixed>>
+     */
+    public function withRenewalNotes(array $plans): array
+    {
+        try {
+            $rates = $this->savedRates();
+        } catch (\PDOException) {
+            // Keep the rest of the catalog and any rejected draft available.
+            return $plans;
         }
+
+        foreach ($plans as $index => $plan) {
+            $rate = $rates[(int) $plan['id']] ?? null;
+            // The catalog and suffix table were read separately. Never pair
+            // a newer registration rate with an older catalog row.
+            if ($rate !== null && $plan['service_type'] === 'domain_service'
+                && $plan['billing_model'] === RecurringPrice::DOMAIN
+                && $rate['registration'] === $plan['billing_unit_amount']) {
+                $plans[$index]['domain_renewal'] = ['suffix' => $rate['suffix'], 'amount' => $rate['renewal']];
+            }
+        }
+        return $plans;
+    }
+
+    /** @return array<int, Offer> */
+    private function savedRates(): array
+    {
         $offers = [];
         $statement = $this->app->db()->pdo()->prepare(self::SELECT . ' ORDER BY a.suffix');
         $statement->execute();
