@@ -1,4 +1,5 @@
 import {test,before,after} from 'node:test';
+import {registerCatalogHistory} from './catalog-rate-history-cases.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
@@ -44,6 +45,7 @@ async function canceledLeave(page,link){
     await Promise.all([dialog,keyboard(link)]);
 }
 async function fits(page){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);}
+registerCatalogHistory({environment, keyboard, fits, origin});
 async function focusedRecovery(page){
     await page.waitForLoadState('load');
     const feedback=page.locator('[autofocus]');assert.equal(await feedback.count(),1,'Only the rejected form receives recovery focus.');
@@ -401,6 +403,11 @@ for (const width of [320, 390, 768, 1200, 1440]) test(`saved plan terms and limi
         const text = await row.innerText();
         assert.match(text, pricing);
         assert.match(text, features);
+        if (name === 'Team inbox') {
+            assert.match(text, /1,024 MB per inbox/);
+            assert.doesNotMatch(text, /15 GB storage/);
+        }
+        if (name === 'Mail essentials') assert.match(text, /10 GB storage/);
         if (name === 'Standard domain') assert.doesNotMatch(text, /GB storage|email accounts/);
         assert.ok((await row.locator('.staff-plan-editor > summary').boundingBox()).height >= 44);
     }
@@ -478,6 +485,10 @@ for (const javascript of [false, true]) test(`native service selection keeps dra
     await hosting.press('ArrowRight');
     assert.ok(await email.isChecked());
     const form = page.getByRole('form', {name:'Create Business email plan'});
+    const reference = form.getByLabel('Catalog reference (GB)', {exact: true});
+    assert.equal(await reference.inputValue(), '10');
+    assert.match(await page.locator('#' + await reference.getAttribute('aria-describedby')).innerText(), /1,024 MB per inbox/);
+    await reference.fill('26');
     await form.getByLabel('Product name').fill('Studio mail');
     await form.getByLabel('Plan name').fill('Dedicated inbox');
     await form.getByLabel('Price per inbox per month (USD)').fill('1e2');
@@ -493,6 +504,7 @@ for (const javascript of [false, true]) test(`native service selection keeps dra
     assert.ok(await email.isChecked());
     assert.equal(await form.getByLabel('Price per inbox per month (USD)').inputValue(), '1e2');
     assert.equal(await form.getByLabel('Maximum inboxes per order').inputValue(), '17');
+    assert.equal(await reference.inputValue(), '26');
     assert.deepEqual(responses.at(-1).state, before);
     await form.getByLabel('Price per inbox per month (USD)').fill('3.25');
     await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && r.status() === 200), keyboard(submit)]);
@@ -501,6 +513,10 @@ for (const javascript of [false, true]) test(`native service selection keeps dra
     assert.equal(saved.billing_model, 'email_per_inbox_month');
     assert.equal(saved.billing_unit_amount, '3.25');
     assert.equal(saved.email_accounts, 17);
+    assert.equal(saved.storage_gb, 26);
+    const row = page.getByRole('listitem').filter({has: page.getByRole('heading', {name:'Dedicated inbox'})});
+    assert.match(await row.innerText(), /1,024 MB per inbox/);
+    assert.doesNotMatch(await row.innerText(), /26 GB storage/);
     assert.equal(saved.price_monthly, '0.00');
     assert.equal(await page.locator('.staff-plan-tools').isVisible(), javascript);
     await fits(page);
