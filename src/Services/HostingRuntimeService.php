@@ -169,7 +169,7 @@ class HostingRuntimeService
         $query = $pdo->prepare('SELECT * FROM job_attempts WHERE job_id = :id ORDER BY id DESC LIMIT 1' . $lock);
         $query->execute(['id' => $jobId]);
         $running = $query->fetch(\PDO::FETCH_ASSOC);
-        if (!$running || (int) $running['id'] !== $attempt->attemptId || ($running['status'] !== 'running' && !($review && $running['status'] === 'held'))
+        if ($running === false || $running === [] || (int) $running['id'] !== $attempt->attemptId || ($running['status'] !== 'running' && !($review && $running['status'] === 'held'))
             || (int) $running['attempt_number'] !== (int) $job['attempts']
             || $running['payload_json'] !== $job['payload_json']) {
             throw new HostingIntentChanged('Hosting runtime claimed attempt is missing, mismatched or superseded.');

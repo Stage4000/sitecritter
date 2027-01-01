@@ -26,7 +26,7 @@ final class InterruptedLifecycleReview
             FROM jobs j JOIN job_attempts a ON a.job_id=j.id WHERE j.id=? ORDER BY a.id DESC LIMIT 1' . $lock);
         $query->execute([$jobId]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
-        if (!$row || $jobId < 1 || !in_array($row['type'], self::TYPES, true) || $row['status'] !== 'running'
+        if ($row === false || $row === [] || $jobId < 1 || !in_array($row['type'], self::TYPES, true) || $row['status'] !== 'running'
             || !in_array($row['attempt_status'], ['running', 'held'], true) || (int) $row['attempt_id'] < 1
             || ($attemptId !== null && $attemptId !== (int) $row['attempt_id'])
             || (int) $row['attempt_number'] !== (int) $row['attempts'] || (int) $row['attempts'] < 1
@@ -44,9 +44,9 @@ final class InterruptedLifecycleReview
         $query = $pdo->prepare('SELECT * FROM services WHERE id=?' . $lock);
         $query->execute([(int) $id]);
         $service = $query->fetch(PDO::FETCH_ASSOC);
-        if (!$service) { throw new RuntimeException('Service unavailable.'); }
+        if ($service === false || $service === []) { throw new RuntimeException('Service unavailable.'); }
         LifecycleJobBinding::assertMatches(['payload' => $payload], $service);
-        $operation = substr((string) $row['type'], 8);
+        $operation = substr($row['type'], 8);
         $current = true;
         try {
             $app->hostingRuntime()->assertRecoveryIntent($service, $operation, $jobId, $locked,
