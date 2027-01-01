@@ -62,6 +62,13 @@ try {
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(3,1,NOW())");
     $app->router()->post('/admin/products/{id}/edit', [AdminController::class, 'updateProduct']);
     $app->router()->post('/admin/products/{id}/remove-from-sale', [AdminController::class, 'removeProductFromSale']);
+    $app->router()->get('/admin/audit', [AdminController::class, 'audit']);
+    $audit = static function (array $filters = []) use ($app): array {
+        $request = new Request('GET', '/admin/audit', $filters + ['q' => 'catalog.product'], [], '', []);
+        $response = $app->router()->dispatch($request, $app);
+        return [(new ReflectionProperty(Response::class, 'status'))->getValue($response),
+            (new ReflectionProperty(Response::class, 'body'))->getValue($response)];
+    };
     $offer = ['product_name'=>'Fixture first', 'plan_name'=>'Fixture plan', 'description'=>'Original description','storage_gb'=>7,'email_accounts'=>5,'builder_enabled'=>'1'];
     $app->catalog()->createProductWithPlan($offer + ['service_type'=>'website_hosting','price_monthly'=>'19.00'], 1);
     $hostPlan = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
@@ -83,10 +90,12 @@ try {
     foreach ([null,2,3] as $nonOwner) {
         catalog_identity($app, $nonOwner);
         test_assert_same(403, catalog_request($app, $path, $input)['status']);
+        test_assert_same(403, $audit()[0]);
     }
     catalog_identity($app, 1);
     $_SESSION['admin_customer_preview'] = ['id'=>1];
     test_assert_same(403, catalog_request($app, $path, $input)['status']);
+    test_assert_same(403, $audit()[0]);
     unset($_SESSION['admin_customer_preview']);
     test_assert_same(403,catalog_request($app,$path,array_replace($input,['_csrf'=>['synthetic-catalog-csrf']]))['status']);
     test_assert_same($before,catalog_counts($pdo));
@@ -128,6 +137,14 @@ try {
     test_assert_same(7,(int)$after['storage_gb']);
     test_assert_same($before['audit_logs']+1,catalog_counts($pdo)['audit_logs']);
     $audited = catalog_counts($pdo);
+    [$status, $history] = $audit();
+    test_assert_same(200, $status);
+    foreach (['$19.00', 'Website hosting · per month', 'Business email · per inbox per month',
+              'Domain · per year', '$17.88', 'Previous rate', '$4.17', 'New rate', '$6.43'] as $label) {
+        test_assert_true(str_contains($history, $label), 'Missing recorded catalog rate ' . $label);
+    }
+    test_assert_true(!str_contains($history, 'Edited &amp;') && !str_contains($history, 'Fixture renamed'));
+    test_assert_same($audited, catalog_counts($pdo));
     $stale=catalog_request($app,$path,array_replace($input,['price'=>'8.99']));
     test_assert_same(409,$stale['status']);
     test_assert_true(str_contains($stale['body'],'Your draft is kept below'));
@@ -148,6 +165,9 @@ try {
     catalog_request($app,'/admin/products/'.$domain.'/edit',array_replace($input,['price'=>'23.00','edit_version'=>App\Services\CatalogService::productEditVersion($annual)]));
     test_assert_same('domain_annual',$row($domain)['billing_model']);
     test_assert_same('23.00',$row($domain)['billing_unit_amount']);
+    $domainHistory = $audit(['entity'=>'product', 'entity_id'=>(string) $annual['product_id']])[1];
+    test_assert_true(str_contains($domainHistory, '$17.88') && str_contains($domainHistory, '$23.00'));
+    test_assert_true(!str_contains($domainHistory, '$6.43'));
     test_assert_same('0.00',$row($domain)['price_monthly']);
     echo "[PASS] Stale form refused, supported fields only, existing invoices and renewal snapshots unchanged, annual rate remains annual\n";
 
@@ -179,6 +199,12 @@ try {
     test_assert_true(!isset($visible[$plan], $visible[$sibling]) && isset($visible[$hostPlan]));
     test_assert_true(!isset($visible[$plan]) && !isset($visible[$sibling]));
     $after = catalog_counts($pdo);
+    $removedHistory = $audit(['entity'=>'product', 'entity_id'=>(string) $pid])[1];
+    test_assert_true(str_contains($removedHistory, 'Product removed from sale'));
+    test_assert_true(str_contains($removedHistory, '$4.17') && str_contains($removedHistory, '$6.43'));
+    test_assert_true(!str_contains($removedHistory, '$8.99') && !str_contains($removedHistory, '$23.00'));
+    test_assert_same($after, catalog_counts($pdo));
+    echo "[PASS] Catalog audit shows the saved units and previous rates after removal, without unrelated or rejected values.\n";
     $before['audit_logs']++;
     test_assert_same($before, $after);
     catalog_request($app, $removePath, $post);
@@ -313,4 +339,4 @@ CHILD;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE '.chr(96).$database.chr(96));
 }
-echo "Passed: 5; Failed: 0\n";
+echo "Passed: 6; Failed: 0\n";

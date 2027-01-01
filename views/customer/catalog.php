@@ -14,6 +14,7 @@ if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instan
 }
 
 use App\Services\FreeWebsiteSignup;
+use App\Services\MailboxSeatReservation;
 use App\Services\PublicPlanComparison;
 use App\Services\RecurringPrice;
 use App\Services\UsdAmount;
@@ -335,7 +336,11 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                         <?php endif; ?>
                         <?php if (!$compareWebsites && !$isDomain): ?>
                             <ul>
-                                <li><?= e((string) $plan['storage_gb']) ?> GB storage</li>
+                                <?php if ($perInbox): ?>
+                                    <li><?= number_format(MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox</li>
+                                <?php else: ?>
+                                    <li><?= e((string) $plan['storage_gb']) ?> GB storage</li>
+                                <?php endif; ?>
                                 <?php if ($isEmail): ?>
                                     <?php if ($perInbox && $rateReady): ?>
                                         <li>Up to <?= $inboxLimit ?> <?= $inboxLimit === 1 ? 'inbox' : 'inboxes' ?></li>

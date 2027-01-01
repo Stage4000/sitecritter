@@ -1,6 +1,7 @@
 <style>
 #business-email:has(.site-mailbox, .site-mailbox-storage-review) { container: mailbox-panel / inline-size; }
-@container mailbox-panel (max-width: 10rem) {
+/* Three nested gutters need space for full words at enlarged text. */
+@container mailbox-panel (max-width: 13rem) {
     #business-email > .card-body { padding-inline: 8px; }
     .site-mailbox.p-3, .site-mailbox-storage-review.p-3 { padding-inline: 8px !important; }
     .site-mailbox .alert[aria-label="Recorded mailbox capacity"], .site-mailbox-storage-review .btn { padding-inline: 8px; }
