@@ -34,16 +34,26 @@ final class OperatorAlertQueueService
      * Keep the dashboard on the same triage state and redaction rules as the queue.
      * No receipt data, free text or actor identifiers belong in a dashboard row.
      *
-     * @return array{open:int,alerts:list<array<string,mixed>>}
+     * @return array{open:int,unresolved:array{critical:int,error:int,warning:int},alerts:list<array<string,mixed>>}
      */
     public function overview(int $actor): array
     {
         $this->authority($actor);
         $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
-        $open = $this->query('SELECT COUNT(*)' . self::FROM . ' WHERE ' . self::stateSql($mysql) . "='open'", [])
-            ->fetchColumn();
-        if (!is_numeric($open)) {
-            throw new OperatorAlertConflict('The open alert count is unavailable.');
+        // Count across the queue in the same read as the open metric. An
+        // acknowledged failure can outlive every row in the recent preview.
+        $state = self::stateSql($mysql);
+        $severity = self::severitySql($mysql);
+        $counts = $this->query("SELECT
+                COUNT(CASE WHEN $state='open' THEN 1 END) AS open_count,
+                COUNT(CASE WHEN $severity='critical' THEN 1 END) AS critical_count,
+                COUNT(CASE WHEN $severity='error' THEN 1 END) AS error_count,
+                COUNT(CASE WHEN $severity='warning' THEN 1 END) AS warning_count"
+            . self::FROM . " WHERE $state IN ('open','acknowledged')", [])->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($counts) || !is_numeric($counts['open_count'] ?? null)
+            || !is_numeric($counts['critical_count'] ?? null) || !is_numeric($counts['error_count'] ?? null)
+            || !is_numeric($counts['warning_count'] ?? null)) {
+            throw new OperatorAlertConflict('Alert counts are unavailable.');
         }
 
         /** @var list<array<mixed>> $rows */
@@ -56,7 +66,20 @@ final class OperatorAlertQueueService
         foreach ($alerts as $alert) {
             $recent[] = array_intersect_key($alert, $fields) + ['jobLabel' => self::jobLabel($alert, $types)];
         }
-        return ['open' => (int) $open, 'alerts' => $recent];
+        return [
+            'open' => (int) $counts['open_count'],
+            'unresolved' => [
+                'critical' => (int) $counts['critical_count'],
+                'error' => (int) $counts['error_count'],
+                'warning' => (int) $counts['warning_count'],
+            ],
+            'alerts' => $recent,
+        ];
+    }
+
+    private static function severitySql(bool $mysql): string
+    {
+        return $mysql ? 'BINARY oa.severity' : 'oa.severity COLLATE BINARY';
     }
 
     private static function stateSql(bool $mysql): string
@@ -101,7 +124,7 @@ final class OperatorAlertQueueService
         if ($filters['state'] === 'unresolved') { $where[] = $state . " IN ('open','acknowledged')"; }
         elseif ($filters['state'] !== 'all') { $where[] = $state . '=:state'; $params['state'] = $filters['state']; }
         if ($filters['severity'] !== 'all') {
-            $where[] = ($mysql ? 'BINARY oa.severity' : 'oa.severity COLLATE BINARY') . '=:severity';
+            $where[] = self::severitySql($mysql) . '=:severity';
             $params['severity'] = $filters['severity'];
         }
         if ($filters['source'] !== 'all') {

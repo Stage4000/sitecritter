@@ -2,6 +2,8 @@
 
 The administration alert queue at /admin/alerts lists existing operator-alert records beyond the eight recent records on the overview. The default unresolved view includes open and acknowledged records. Filters cover review state, severity, recorded source, alert or job number, and recent recording windows. Filters apply before the fixed 25-record descending-ID page limit, and detail/back/pagination links preserve their canonical context.
 
+The dashboard keeps the open count separate from unresolved work. Under Recent operator alerts, Critical, Errors and Warnings link to the matching open and acknowledged records across **all** pages. Only severity groups with matches appear. Recent activity filters still search the eight-row preview. The full queue also includes informational alerts and records with an unknown severity. Counts reflect the time the dashboard loaded. Acknowledging an alert leaves it in these links until resolution.
+
 This is recorded-alert triage, not a new error collector or the whole central error-capture workstream. It does not activate platform or hosted-site ingestion, browser collectors, cross-page recurrence aggregation, raw exports, retention changes, external delivery, automatic remediation or provider actions.
 
 Every read and decision requires a direct session, a current active administrator role, and owner or delegated full-panel authority. Mutations repeat those checks under transaction locks. Ordinary administrators without that authority, support sessions, customer previews, customers, inactive users and revoked delegates cannot read the queue or record decisions.

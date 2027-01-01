@@ -42,6 +42,7 @@ try{
 
     $overview = $s->overview(2);
     test_assert_same(8, $overview['open']);
+    test_assert_same(['critical' => 0, 'error' => 8, 'warning' => 1], $overview['unresolved']);
     test_assert_same(range(108, 101), array_column($overview['alerts'], 'id'));
     test_assert_same(false, $overview['alerts'][0]['jobAvailable']);
     test_assert_same('Service setup', $overview['alerts'][1]['jobLabel']);
@@ -86,9 +87,13 @@ try{
     test_assert_same($first,$other->act(1,100,'acknowledge',0,$a['fingerprint'],null,true));test_assert_true($committed===$state());
     $pass('two missing-head reviews produce only one committed head decision and bound replay emits no duplicate');
 
+    test_assert_same(7, $s->overview(2)['open']);
+    test_assert_same(8, $s->overview(2)['unresolved']['error']);
     $ack=$pdo->query('SELECT acknowledged_at,acknowledged_by_user_id FROM operator_alerts WHERE id=100')->fetch(PDO::FETCH_ASSOC);
     $resolved=$act('resolve',100,2,'fixed');test_assert_same('resolved',$resolved['status']);test_assert_same('acknowledged',$pdo->query('SELECT status FROM operator_alerts WHERE id=100')->fetchColumn());
+    test_assert_same(7, $s->overview(2)['unresolved']['error']);
     $act('reopen',100,1,'needs_review');$act('acknowledge',100,2);
+    test_assert_same(8, $s->overview(1)['unresolved']['error']);
     test_assert_same($ack,$pdo->query('SELECT acknowledged_at,acknowledged_by_user_id FROM operator_alerts WHERE id=100')->fetch(PDO::FETCH_ASSOC));
     test_assert_same(['acknowledge','reopen','resolve','acknowledge'],array_column($other->detail(1,100)['history'],'action'));
     $legacy=$pdo->query('SELECT acknowledged_at,acknowledged_by_user_id FROM operator_alerts WHERE id=108')->fetch(PDO::FETCH_ASSOC);
