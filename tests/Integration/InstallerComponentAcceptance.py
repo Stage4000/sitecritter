@@ -38,7 +38,7 @@ def clean_env(**extra):
     return {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), **extra}
 
 
-class BootstrapComponents(unittest.TestCase):
+class BootstrapFixture(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='sitecritter-shell-component-')
         self.addCleanup(self.temporary.cleanup)
@@ -134,6 +134,8 @@ stage download
 download_release
 '''
 
+
+class BootstrapComponents(BootstrapFixture):
     def test_sender_prompts_only_for_explicit_mail_and_never_assumes_inbound_ip(self):
         setup = r'''
 INSTALLER_MAIL_FROM_ADDRESS='notice@panel.example.test'
@@ -498,6 +500,55 @@ complete_installation
         self.assertNotIn(FIXTURE_CANARY, result.stdout + result.stderr)
 
 
+class StatusComponents(BootstrapFixture):
+    def read_progress(self, expected_exit):
+        path = self.root / 'state/status.json'
+        before = path.read_bytes()
+        result = subprocess.run([PHP, SOURCE / 'bin/install-status.php', path], env=clean_env(),
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, expected_exit, result.stderr)
+        self.assertEqual(result.stderr, '')
+        self.assertIn('Target version: ' + TARGET, result.stdout)
+        self.assertIn('Update automation: blocked pending recovery acceptance', result.stdout)
+        self.assertNotIn('SYNTHETIC-MUST-NOT-APPEAR', result.stdout)
+        self.assertEqual(path.read_bytes(), before)
+        return result.stdout
+
+    def test_release_and_identity_failures_are_readable_before_activation(self):
+        for stage, number in [('download', 6), ('release', 6), ('identity', 7)]:
+            with self.subTest(stage=stage):
+                self.run_case(self.arm('stage ' + stage + '\nfalse'), success=False)
+                output = self.read_progress(1)
+                self.assertIn('Install: failed', output)
+                self.assertIn(f'Stage {number}/16: {stage}', output)
+                self.assertIn('Rollback: not started', output)
+                self.assertFalse((self.root / 'app/current').exists())
+
+    def test_runtime_probe_failure_preserves_the_interrupted_target_and_recovery_advice(self):
+        self.run_case(self.arm(r'''
+configure_database() { :; }
+activate_release() { :; }
+enable_runtime_services() { :; }
+reject_probe() { fail 'SYNTHETIC-MUST-NOT-APPEAR'; }
+prepare_application_database
+run_runtime_acceptance reject_probe
+'''), success=False)
+        output = self.read_progress(1)
+        self.assertIn('Install: failed', output)
+        self.assertIn('Stage 15/16: acceptance', output)
+        self.assertIn('Rollback: manual recovery required', output)
+        self.assertIn('migration-pending', output)
+        self.assertEqual((self.root / 'state/migration-pending').read_text().strip(), TARGET)
+        self.assertFalse((self.root / 'state/runtime-accepted').exists())
+
+    def test_running_receipt_survives_writer_exit_without_claiming_liveness(self):
+        self.run_case('stage identity')
+        output = self.read_progress(0)
+        self.assertIn('Install: running', output)
+        self.assertIn('last recorded state', output)
+        self.assertNotIn('Install: completed', output)
+
+
 class HealthComponents(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='sitecritter-health-component-')
@@ -762,6 +813,8 @@ if __name__ == '__main__':
     if options.require_mariadb and not (os.environ.get('MIGRATION_TEST_ALLOW_CREATE') == '1' and os.environ.get('MIGRATION_TEST_DSN')): parser.error('Explicit disposable MariaDB fixture required.')
     suite = unittest.TestSuite()
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BootstrapComponents))
-    if not options.shell_only: suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(HealthComponents))
+    if not options.shell_only:
+        suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(StatusComponents))
+        suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(HealthComponents))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)

@@ -10,7 +10,26 @@ use RuntimeException;
 /** Public installer status deliberately excludes configuration and command output. */
 final class InstallProgress
 {
-    private const STAGES = ['preflight', 'configuration', 'packages', 'system_user', 'directories', 'download', 'maintenance', 'configuration_files', 'database', 'migrations', 'health_check', 'activation', 'services', 'complete'];
+    /** @return array<string, int> Stage name from the receipt to its one-based position. */
+    private static function stageNumbers(bool $install): array
+    {
+        // Historical update receipts use the original 14 stages. Only fresh
+        // installs collect the initial identity and run a final acceptance probe.
+        $stages = [
+            'preflight', 'configuration', 'packages', 'system_user', 'directories', 'download',
+            ...($install ? ['identity'] : []),
+            'maintenance', 'configuration_files', 'database', 'migrations', 'health_check',
+            'activation', 'services',
+            ...($install ? ['acceptance'] : []),
+            'complete',
+        ];
+        $numbers = array_combine($stages, range(1, count($stages)));
+        if ($install) {
+            // Both quickstart scripts call the bootstrap download step "release".
+            $numbers['release'] = $numbers['download'];
+        }
+        return $numbers;
+    }
 
     /** @return array<string, string> */
     public function read(string $path): array
@@ -24,7 +43,7 @@ final class InstallProgress
         if (!is_array($input)) { throw new RuntimeException('Installer status is invalid.'); }
         $rules = [
             'mode' => ['install', 'update'],
-            'stage' => self::STAGES,
+            'stage' => array_keys(self::stageNumbers(($input['mode'] ?? null) === 'install')),
             'state' => ['running', 'failed', 'completed'],
             'rollback' => ['not_started', 'manual_recovery_required', 'not_available'],
         ];
@@ -71,11 +90,18 @@ final class InstallProgress
     /** @param array<string, string> $status */
     public function render(array $status): string
     {
-        $stage = array_search($status['stage'], self::STAGES, true);
-        return sprintf("%s: %s\nCurrent version: %s\nTarget version: %s\nStage %d/%d: %s\nRollback: %s\nUpdated: %s\n",
+        $numbers = self::stageNumbers($status['mode'] === 'install');
+        $text = sprintf("%s: %s\nCurrent version: %s\nTarget version: %s\nStage %d/%d: %s\nRollback: %s\nUpdated: %s\n",
             ucfirst($status['mode']), $status['state'], $status['current_version'], $status['target_version'],
-            (int) $stage + 1, count(self::STAGES), str_replace('_', ' ', $status['stage']),
+            $numbers[$status['stage']], $numbers['complete'], str_replace('_', ' ', $status['stage']),
             str_replace('_', ' ', $status['rollback']), $status['updated_at'])
             . "Recovery evidence: not recorded\nDatabase rollback: not demonstrated\nCode rollback: not demonstrated\nUpdate automation: blocked pending recovery acceptance\n";
+        if ($status['state'] === 'running') {
+            $text .= "This is the last recorded state. Confirm the installer is still running before intervening.\n";
+        }
+        if ($status['rollback'] === 'manual_recovery_required') {
+            $text .= "If interrupted, preserve the installer state, any migration-pending marker and the shared data. Review recovery before any retry.\n";
+        }
+        return $text;
     }
 }

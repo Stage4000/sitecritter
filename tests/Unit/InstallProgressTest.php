@@ -14,6 +14,49 @@ function installer_progress_fixture(callable $test): void
 }
 
 $tests = [
+    'Fresh installer progress follows both entry points through final acceptance' => static function (): void {
+        installer_progress_fixture(static function ($path, $status, $progress): void {
+            $status['mode'] = 'install';
+            $status['current_version'] = 'none';
+            foreach (['download', 'release'] as $artifact) {
+                $stages = [
+                    'preflight', 'configuration', 'packages', 'system_user', 'directories', $artifact,
+                    'identity', 'maintenance', 'configuration_files', 'database', 'migrations', 'health_check',
+                    'activation', 'services', 'acceptance', 'complete',
+                ];
+                foreach ($stages as $index => $stage) {
+                    $status['stage'] = $stage;
+                    $status['state'] = $stage === 'complete' ? 'completed' : 'running';
+                    $status['rollback'] = match (true) {
+                        $stage === 'complete' => 'not_available',
+                        $index < 9 => 'not_started',
+                        default => 'manual_recovery_required',
+                    };
+                    file_put_contents($path, json_encode($status, JSON_THROW_ON_ERROR));
+                    $text = $progress->render($progress->read($path));
+                    test_assert_true(str_contains($text, 'Stage ' . ($index + 1) . '/16: ' . str_replace('_', ' ', $stage)));
+                    test_assert_same($stage !== 'complete', str_contains($text, 'last recorded state'));
+                }
+            }
+        });
+    },
+    'New installer stage names do not broaden historical updates or permit early completion' => static function (): void {
+        installer_progress_fixture(static function ($path, $status, $progress): void {
+            foreach (['release', 'identity', 'acceptance'] as $stage) {
+                $status['stage'] = $stage;
+                file_put_contents($path, json_encode($status, JSON_THROW_ON_ERROR));
+                test_assert_throws(static fn () => $progress->read($path), RuntimeException::class, 'invalid field');
+                $early = array_replace($status, ['mode' => 'install', 'current_version' => 'none',
+                    'state' => 'completed', 'rollback' => 'not_available']);
+                file_put_contents($path, json_encode($early, JSON_THROW_ON_ERROR));
+                test_assert_throws(static fn () => $progress->read($path), RuntimeException::class, 'inconsistent completion');
+            }
+            $status['mode'] = 'install';
+            $status['stage'] = 'unknown';
+            file_put_contents($path, json_encode($status, JSON_THROW_ON_ERROR));
+            test_assert_throws(static fn () => $progress->read($path), RuntimeException::class, 'invalid field');
+        });
+    },
     'Installer status cannot promote material integrity into restore or update acceptance' => static function(): void {
         installer_progress_fixture(static function($path,$status,$progress): void {
             file_put_contents($path,json_encode($status,JSON_THROW_ON_ERROR));
