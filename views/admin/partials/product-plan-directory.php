@@ -86,6 +86,7 @@ use App\Services\UsdAmount;
                         $model === null && $unit === null => $serviceType === 'website_hosting' ? 'monthly' : 'legacy',
                         default => 'review',
                     };
+                    $renewal = !empty($canEditProducts) && $billing === 'annual' ? ($plan['domain_renewal'] ?? null) : null;
                     $amount = $model === null ? $plan['price_monthly'] : $unit;
                     $inboxLimit = null;
                     try {
@@ -105,7 +106,7 @@ use App\Services\UsdAmount;
                         'approval' => 'Free by approval',
                         'monthly' => 'per month',
                         'inbox' => 'per inbox / month',
-                        'annual' => 'per year',
+                        'annual' => $renewal !== null ? 'registration · first year' : 'per year',
                         'legacy' => 'Legacy flat / month',
                         default => 'Check saved terms',
                     };
@@ -137,8 +138,15 @@ use App\Services\UsdAmount;
                             </div>
                             <div class="staff-plan-detail">
                                 <?php if ($serviceType === 'domain_service'): ?>
-                                    <strong>Catalog only</strong>
-                                    <span>Register or renew in domain tools</span>
+                                    <?php if ($renewal !== null): ?>
+                                        <strong>.<?= e($renewal['suffix']) ?> renewal</strong>
+                                        <span><?= format_money($renewal['amount']) ?> per year</span>
+                                        <span>Saved terms only</span>
+                                    <?php else: ?>
+                                        <strong>Catalog only</strong>
+                                        <span><?= $billing === 'annual' && !empty($canEditProducts)
+                                            ? 'Renewal price unconfirmed' : 'Register or renew in domain tools' ?></span>
+                                    <?php endif; ?>
                                 <?php elseif ($serviceType === 'website_hosting' || $serviceType === 'email_service'): ?>
                                     <?php if ($serviceType === 'email_service' && $model === RecurringPrice::EMAIL): ?>
                                         <span><?= number_format(MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox</span>
@@ -199,12 +207,22 @@ use App\Services\UsdAmount;
                                         </label>
                                         <label class="form-label"><?= e(match ($model) {
                                             RecurringPrice::EMAIL => 'Price per inbox per month (USD)',
-                                            RecurringPrice::DOMAIN => 'Catalog rate per year (USD)',
+                                            RecurringPrice::DOMAIN => $renewal !== null ? 'First-year registration (USD)' : 'Catalog rate per year (USD)',
                                             default => 'Flat price per month (USD)',
                                         }) ?>
-                                            <input class="form-control" name="price" type="<?= AdminCatalogDraft::numberType($editPrice) ?>" inputmode="decimal" min="0" step="0.01" max="99999999.99" value="<?= e($editPrice) ?>" required>
+                                            <input class="form-control" name="price"<?= $model === RecurringPrice::DOMAIN ? ' aria-describedby="domain-rate-' . $planId . '"' : '' ?> type="<?= AdminCatalogDraft::numberType($editPrice) ?>" inputmode="decimal" min="0" step="0.01" max="99999999.99" value="<?= e($editPrice) ?>" required>
                                         </label>
                                         <div class="staff-plan-wide">
+                                            <?php if ($model === RecurringPrice::DOMAIN): ?>
+                                                <p id="domain-rate-<?= $planId ?>" class="form-text">
+                                                    <?php if ($renewal !== null): ?>
+                                                        The .<?= e($renewal['suffix']) ?> renewal stays at <?= format_money($renewal['amount']) ?> USD per year.
+                                                    <?php else: ?>
+                                                        A separate renewal price could not be verified for this plan.
+                                                    <?php endif; ?>
+                                                    Saving this rate does not change renewals or enable domain sales.
+                                                </p>
+                                            <?php endif; ?>
                                             <?php if ($free): ?><p class="form-text">Keep the price at $0.00. Create a separate plan for paid hosting.</p><?php endif; ?>
                                             <p class="form-text">The product name and description apply to all its plans. Price changes apply only to new orders. Existing subscription prices and billing terms are unchanged.</p>
                                             <?php if (!$editPaused): ?>
