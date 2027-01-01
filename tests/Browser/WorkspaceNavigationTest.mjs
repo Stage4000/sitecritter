@@ -59,7 +59,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
             '/assets/media-photo-queue.css', '/assets/builder-release-address.js', '/assets/builder-release-choices.js',
             '/assets/builder-design-picker.js', '/assets/design-comparison.js',
             '/assets/builder-page-copy.css', '/assets/builder-page-copy.js', '/assets/builder-page-address.js',
-            '/assets/design-comparison.css', '/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
+            '/assets/design-comparison.css', '/assets/builder-gallery-comparison.css', '/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
             return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         }
