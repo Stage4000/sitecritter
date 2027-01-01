@@ -90,6 +90,58 @@ return [
             rmdir($root);
         }
     },
+    'Tree planning and insufficient space never expose names, issue receipts or create a destination' => static function (): void {
+        $root = str_replace('\\', '/', sys_get_temp_dir()) . '/sitecritter tree budget ' . bin2hex(random_bytes(6));
+        mkdir($root . '/source', 0700, true);
+        $source = $root . '/source';
+        $archive = $root . '/archive';
+        $restored = $root . '/restored';
+        file_put_contents($source . '/private-name.txt', 'private contents');
+        try {
+            [$code, $output] = file_tree_cli(['plan-capture-tree', $source, $archive, '--keep-free-bytes=1024']);
+            test_assert_same(0, $code, $output);
+            $plan = json_decode($output, true, 16, JSON_THROW_ON_ERROR);
+            test_assert_same('capture-tree', $plan['operation']);
+            test_assert_same('byte_budget_met', $plan['status']);
+            test_assert_same(1024, $plan['keep_free_bytes']);
+            test_assert_same(16, $plan['file_bytes']);
+            test_assert_same(0, $plan['shortfall_bytes']);
+            test_assert_true(!file_exists($archive) && !isset($plan['manifest_sha256']));
+            foreach ([$root, 'private-name.txt', 'private contents'] as $secret) {
+                test_assert_true(!str_contains($output, $secret));
+            }
+            foreach (['-1', '+3', '', '2.5', '01', '1e9', ' 1', (string) PHP_INT_MAX, str_repeat('9', 40)] as $invalid) {
+                [$code, $output] = file_tree_cli(['capture-tree', $source, $archive, '--keep-free-bytes=' . $invalid]);
+                test_assert_same(1, $code);
+                test_assert_true(!file_exists($archive) && !str_contains($output, $root));
+            }
+            [$code, $output] = file_tree_cli(['capture-tree', $source, $archive, '--keep-free-bytes=1024']);
+            test_assert_same(0, $code, $output);
+            $digest = json_decode($output, true, 16, JSON_THROW_ON_ERROR)['manifest_sha256'];
+            $before = scandir($root);
+            $args = [$archive, $digest, $restored, '--keep-free-bytes=' . (PHP_INT_MAX - 1073741824)];
+            [$code, $output] = file_tree_cli(['plan-restore-tree', ...$args]);
+            test_assert_same(2, $code, $output);
+            $plan = json_decode($output, true, 16, JSON_THROW_ON_ERROR);
+            test_assert_same('insufficient_space', $plan['status']);
+            test_assert_same('restore-tree', $plan['operation']);
+            test_assert_same($plan['required_free_bytes'] - $plan['available_bytes'], $plan['shortfall_bytes']);
+            test_assert_true($plan['shortfall_bytes'] > 0 && !str_contains($output, $digest));
+            [$code, $output] = file_tree_cli(['restore-tree', ...$args]);
+            test_assert_same(1, $code);
+            test_assert_true(str_contains($output, 'plan-restore-tree') && !str_contains($output, $root));
+            test_assert_same($before, scandir($root));
+            file_put_contents($archive . '/blobs/00000000.bin', 'damaged contents');
+            [$code, $output] = file_tree_cli(['plan-restore-tree', $archive, $digest, $restored]);
+            test_assert_same(1, $code);
+            test_assert_true(!str_contains($output, $digest) && !str_contains($output, 'damaged contents'));
+            test_assert_true(!file_exists($restored));
+        } finally {
+            $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($entries as $entry) { if ($entry->isDir()) { rmdir($entry->getPathname()); } else { unlink($entry->getPathname()); } }
+            rmdir($root);
+        }
+    },
     'Recovery CLI rejects malformed tree operation without exposing caller data' => static function (): void {
         [$code, $output] = file_tree_cli(['restore-tree', 'synthetic-private-path', 'bad-digest']);
         test_assert_same(1, $code);
