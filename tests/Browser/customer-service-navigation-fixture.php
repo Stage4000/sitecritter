@@ -360,6 +360,16 @@ while (($line = fgets(STDIN)) !== false) {
                 $data['stripe_checkout_enabled'] = true;
                 $data['checkoutReview'] = App\Services\StripeCheckoutReview::forInvoices($app->db()->pdo(), 1, $data['invoices']);
             }
+            if (($query['subscription_fixture'] ?? '') === 'renewal') {
+                // An open renewal does not replace the last settled invoice on the subscription.
+                $data['subscriptions'] = [[
+                    'product_name'=>'Studio hosting', 'plan_name'=>'Small business', 'status'=>'active',
+                    'service_status'=>'active', 'service_id'=>10, 'service_name'=>'First website',
+                    'last_invoice_id'=>125, 'bound_last_invoice_id'=>125, 'current_amount'=>'12.50',
+                    'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
+                    'current_period_ends_at'=>'2027-01-01 00:00:00', 'next_invoice_at'=>'2027-01-01 00:00:00',
+                ]];
+            }
             $data['invoiceServiceInput'] = $query['invoice_service'] ?? null;
             $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
         }

@@ -6,6 +6,48 @@ final class DashboardInvoiceFilter
 {
     public const OPTIONS = [''=>'All invoices', 'needs_payment'=>'Needs payment', 'paid'=>'Paid', 'waived'=>'Payment waived'];
 
+    /**
+     * Summarize the full authorized list once. A history filter must not hide
+     * a newer, open invoice from its subscription or the account reminder.
+     *
+     * @psalm-api Used by the customer dashboard.
+     * @param array<mixed> $invoices
+     * @param array<mixed> $checkoutReview
+     * @return array{count:int,review:int,byService:array<int,int>}
+     */
+    public static function openSummary(array $invoices, array $checkoutReview): array
+    {
+        $count = $review = 0;
+        $byService = [];
+        foreach ($invoices as $invoice) {
+            if (!is_array($invoice) || !in_array($invoice['status'] ?? null, ['unpaid', 'overdue'], true)) {
+                continue;
+            }
+            ++$count;
+            if (self::requiresReview($invoice, $checkoutReview)) {
+                ++$review;
+            }
+            // Use only the existing unambiguous customer and order join.
+            $service = CustomerSupportGrants::id($invoice['billed_service_id'] ?? null);
+            if ($service !== null) {
+                $byService[$service] = ($byService[$service] ?? 0) + 1;
+            }
+        }
+        return compact('count', 'review', 'byService');
+    }
+
+    /**
+     * @param array<mixed> $invoice
+     * @param array<mixed> $checkoutReview
+     */
+    public static function requiresReview(array $invoice, array $checkoutReview): bool
+    {
+        $id = CustomerSupportGrants::id($invoice['id'] ?? null);
+        return ($id !== null && !empty($checkoutReview[$id])) || InvoicePaymentEvidence::needsReview(
+            $invoice['status'] ?? null, $invoice['paid_at'] ?? null, $invoice['saved_payment'] ?? null
+        );
+    }
+
     /** @param array<mixed> $invoices
      * @return array{rows:array<mixed>,type:string,search:string,dueFrom:string,dueThrough:string,service:string,notice:string}
      */
