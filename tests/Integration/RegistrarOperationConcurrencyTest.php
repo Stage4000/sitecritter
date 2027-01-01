@@ -171,4 +171,25 @@ $run('Retained registrar triage pages exact saved rows and withholds an orphan o
     test_assert_same($before,$pdo->query($select)->fetchAll(PDO::FETCH_ASSOC));
     test_assert_same([], $app->messages->notifications);
 });
+$run('Website owners page only verified open registrar requests for the selected service', static function ($app, PDO $pdo): void {
+    $ledger = new RegistrarOperationLedger($pdo);
+    for ($id = 1; $id <= 7; ++$id) {
+        $hold = $ledger->hold(registrar_ledger_claim($app, registrar_ledger_payload('domain.register', "hold-$id.example.invalid")));
+        if ($id === 3) $ledger->review($hold['operation_id'], 1, 10, 'cancel-unexecuted', str_repeat('c', 64));
+        if ($id === 7) $ledger->review($hold['operation_id'], 1, 10, 'quarantine', str_repeat('b', 64));
+    }
+    $ledger->hold(registrar_ledger_claim($app, registrar_ledger_payload('domain.register', 'other.invalid', 2)));
+    $first = $ledger->customerRequests(2, 1);
+    test_assert_same(array_map(static fn ($i) => "hold-$i.example.invalid", [7,6,5,4,2]), array_column($first['items'], 'name'));
+    test_assert_same([true, false, false, false, false], array_column($first['items'], 'uncertain'));
+    test_assert_same(2, $first['nextBefore']);
+    $next = $ledger->customerRequests(2, 1, $first['nextBefore']);
+    test_assert_same(['hold-1.example.invalid'], array_column($next['items'], 'name'));
+    test_assert_same(null, $next['nextBefore']);
+    test_assert_same(['items' => [], 'nextBefore' => null], $ledger->customerRequests(3, 1));
+    $pdo->exec('DELETE FROM jobs WHERE id=1');
+    test_assert_same(null, $ledger->customerRequests(2, 1, $first['nextBefore']));
+    test_assert_same($first, $ledger->customerRequests(2, 1));
+    test_assert_same([], $app->messages->notifications);
+});
 echo 'Passed: ' . $passed . "; Failed: 0 (real disposable MariaDB ledger locks; no registrar calls or account/grant creation)\n";

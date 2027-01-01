@@ -70,6 +70,15 @@ return [
         ];
         // A single comparable price without a mail offer needs no calculator.
         $alone = $renderPlanCatalog($offers);
+        $terms = $alone->evaluate('normalize-space(//*[@id="plan-1-order-help"])');
+        test_assert_true(str_contains($terms, 'Your full month starts when Builder is ready to edit.'));
+        $single = $renderPlanCatalog([$offers[0]]);
+        $paid = $single->evaluate('normalize-space(//*[@id="plan-1"])');
+        test_assert_true(str_contains($paid, 'Start with a template or a blank page'));
+        test_assert_true(!str_contains($paid, 'Enable Builder'));
+        test_assert_true(str_contains($terms, 'Under $0.50 is free and never carries over.'));
+        test_assert_true(str_contains($terms, 'Then $15.05 is due on the first of each month.'));
+        test_assert_same(0, $alone->query('//article[@id="plan-4" or @id="plan-5"]//*[contains(text(),"when Builder is ready")]')->length);
         test_assert_same(0, $alone->query('//*[@id="catalog-budget"] | //script[@src="/assets/catalog-budget.js"]')->length);
 
         $catalog = $renderPlanCatalog(array_merge($offers, [
@@ -115,6 +124,14 @@ return [
         test_assert_same(1, $catalog->query('//a[starts-with(@href, "/trials/")]')->length);
         test_assert_same(1, $catalog->query('//article[@id="plan-4"]//a[@href="/trials/4" and not(ancestor::details)]')->length);
         test_assert_true(str_contains($catalog->evaluate('normalize-space(//*[@id="plan-5-facts"])'), '$12.50 / month Storage 5 GB Visual Builder Not included'));
+        $terms = $catalog->evaluate('normalize-space(//*[@id="plan-5-order-help"])');
+        test_assert_true(str_contains($terms, 'Pay $12.50 up front.'));
+        test_assert_true(str_contains($terms, 'Your full month starts when we verify your site is usable.'));
+        test_assert_true(str_contains($terms, 'Under $0.50 is free and never carries over.'));
+        test_assert_true(str_contains($terms, 'At $0.50 or more, you pay the exact prorated amount.'));
+        test_assert_true(str_contains($terms, '$12.50 is due on the first of each month.'));
+        test_assert_same(2, $catalog->query('//article[(@id="plan-4" or @id="plan-5") and contains(., "Partial month.")]')->length);
+        test_assert_same(0, $catalog->query('//article[@id!="plan-4" and @id!="plan-5" and contains(., "Partial month.")]')->length);
     },
     'flat email billing and unavailable inbox rates have distinct setup guidance' => static function (): void {
         $email_parent_services = [['id' => 18, 'name' => 'Live website', 'plan_name' => 'Starter']];

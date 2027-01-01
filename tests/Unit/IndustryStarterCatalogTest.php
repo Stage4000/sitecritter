@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Installer\BuilderStarterLibrary;
+use App\Services\AdvisoryStarter;
+use App\Services\AutoRepairStarter;
 use App\Services\BuilderBlockStack;
 use App\Services\BuilderLibraryMedia;
 use App\Services\BuilderReleaseAssets;
 use App\Services\IndustryStarterCatalog;
+use App\Services\TemplatePreviewContent;
 use Tests\Support\BuilderPublicationFixture;
 use Tests\Support\BuilderStarterSchema;
 
@@ -14,6 +18,56 @@ require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderStarterSchema.php';
 
 return [
+    'existing service starters keep their own local preview after a catalog upgrade without trusting a partial match' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $app = $fixture->app;
+            BuilderStarterSchema::prepare($app->db()->pdo());
+            $definitions = array_column(IndustryStarterCatalog::definitions(), null, 'name');
+            $originals = ['Neighborhood Auto Repair' => AutoRepairStarter::originalPages(), 'Advisory Studio' => AdvisoryStarter::originalPages()];
+            $saved = [];
+            foreach ($originals as $name => $pages) {
+                $entry = $definitions[$name];
+                $entry['template_pages_json'] = json_encode($pages, JSON_THROW_ON_ERROR);
+                $id = $app->templates()->createTemplate($entry, null);
+                $saved[$name] = $app->templates()->templateWithPages($id);
+            }
+            BuilderStarterLibrary::install($app);
+            foreach ($saved as $name => $template) {
+                $id = (int) $template['id'];
+                test_assert_same($template, $app->templates()->templateWithPages($id));
+                $urls = [];
+                foreach ($template['pages'] as $page) {
+                    $urls[$page['id']] = '/templates/' . $id . '/preview?page=' . $page['id'];
+                }
+                foreach ($template['pages'] as $index => $page) {
+                    $source = $originals[$name][$index]['content']['sections'][0];
+                    $html = $app->builder()->templatePreview($template, (int) $page['id']);
+                    test_assert_true(str_contains($html, e($source['heading'])));
+                    test_assert_true(str_contains($html, e($source['button']['label'])));
+                    test_assert_true(!str_contains($html, '<script') && !str_contains($html, '<form'));
+                    if ($index === 0) {
+                        test_assert_true(str_contains($html, 'href="' . $urls[$template['pages'][1]['id']] . '"'));
+                    }
+                }
+
+                $home = (int) $template['pages'][0]['id'];
+                $new = json_decode($definitions[$name]['template_pages_json'], true, 512, JSON_THROW_ON_ERROR);
+                $mixed = $template;
+                $mixed['pages'][1]['content'] = $new[1]['content'];
+                test_assert_same(null, TemplatePreviewContent::starter($mixed, $urls, $home));
+                $modified = $template;
+                $modified['pages'][2]['content']['sections'][0]['heading'] = 'PRIVATE_OWNER_EDIT';
+                test_assert_same(null, TemplatePreviewContent::starter($modified, $urls, $home));
+                test_assert_true(!str_contains($app->builder()->templatePreview($modified, (int) $template['pages'][2]['id']), 'PRIVATE_OWNER_EDIT'));
+                $template['theme']['accent'] = '#225566';
+                test_assert_same(null, TemplatePreviewContent::starter($template, $urls, $home));
+            }
+            test_assert_same(null, $fixture->publication->selected(1, 10));
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'optional industry starters use complete internal navigation and render every page as a draft' => static function (): void {
         $fixture = new BuilderPublicationFixture();
         try {

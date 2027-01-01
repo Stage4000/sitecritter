@@ -8,10 +8,26 @@ Save and Review saved settings have 44px targets. Review opens a separate tab so
 checking an uncertain save does not discard the current edits.
 
 The form binds the user, customer, service and website identity and a revision of
-its ten public values. A save locks current website ownership, plan entitlement
+its public values, including the reusable text styles. A save locks current website ownership, plan entitlement
 and enrollment inside the settings transaction, refreshes the actor check there,
 and compares that revision. A different saved state returns a public comparison
-for a second explicit save. An identical lost-response retry is a verified no-op.
+for a second explicit save.
+
+In the enhanced form a conflict shows changes beside Save. When this tab
+knows the original revision, it keeps newer saved values in unedited fields.
+It preserves conflicting edits, including typing during the request. The
+owner can choose a saved value or undo that choice before saving. There is
+no automatic retry. Choosing a value or undoing a choice stays local until Save.
+A native form cannot establish which fields the owner edited. It shows
+differences against the submitted draft and keeps that draft for review.
+The server checks the revision on every subsequent save.
+
+If a save fails validation, each unchanged rejected field has its own error
+message. Review buttons beside Save take the owner directly to those fields,
+opening the text style controls when necessary. Retrying clears obsolete
+messages while retaining the original help text.
+
+An identical lost-response retry is a verified no-op.
 The acknowledgement is captured inside the write transaction, so it cannot adopt
 an unrelated later revision. Metadata, service event and value-free audit commit
 or roll back together. MySQL settings transactions pin and verify the service,

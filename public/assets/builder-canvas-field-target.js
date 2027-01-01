@@ -42,7 +42,9 @@ function entryTarget(block, entry, control) {
     return selector ? item.querySelector(selector) : null;
 }
 
-function fieldTarget(block, control, content) {
+// The text picker can look ahead to another item in this block. The
+// inspector still has to reveal it before locateContent can activate it.
+export function fieldTarget(block, control, content) {
     if (control.hasAttribute('data-choice-option')) {
         return block.querySelectorAll('.contact-choice label')[Number(control.dataset.choiceOption)];
     }

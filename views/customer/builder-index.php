@@ -8,6 +8,7 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
     [$authUser, $available_google_fonts, $blockingPages, $builderPageQuality, $builderPageRows] = $scope('authUser', 'available_google_fonts', 'blockingPages', 'builderPageQuality', 'builderPageRows');
     [$builder_starter_pages_allowed] = $scope('builder_starter_pages_allowed');
     [$builderPageSearch, $builderPagesUrl, $builderVisiblePages, $builder_content_export_allowed, $builder_project_export_allowed] = $scope('builderPageSearch', 'builderPagesUrl', 'builderVisiblePages', 'builder_content_export_allowed', 'builder_project_export_allowed');
+    [$showImportHistory, $showImportForm] = $scope('showImportHistory', 'showImportForm');
     [$builderChangesOnly, $checkedPublicationHeld, $builderReleaseChoices] = $scope('builderChangesOnly', 'checkedPublicationHeld', 'builderReleaseChoices');
     [$canEdit, $candidateSlug, $caption, $errors, $field] = $scope('canEdit', 'candidateSlug', 'caption', 'errors', 'field');
     [$fontInput, $homepageCandidate, $homepageMarkers, $homepageTarget, $homepageTargets] = $scope('fontInput', 'homepageCandidate', 'homepageMarkers', 'homepageTarget', 'homepageTargets');
@@ -29,6 +30,8 @@ if (($template ?? null) === 'customer/builder-index' && isset($scope) && $scope 
 }
 $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null);
 $listingOwner = BuilderSearchListings::owner($authUser ?? null, $service, $website);
+$recentImports = $directSiteVisit ? ($website['import_jobs'] ?? []) : [];
+$importHistoryUrl = '/services/' . (int) $service['id'] . '/builder?imports=history#builder-import-history';
 $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
 ?><div class="container py-4 site-workspace site-builder-overview">
     <?php
@@ -84,6 +87,14 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
             <?php if ($directSiteVisit): ?>
             <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
             <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
+            <?php endif; ?>
+            <?php if ($recentImports): ?>
+                <a href="<?= e($importHistoryUrl) ?>">Import history<?php
+                    $recentState = match ($recentImports[0]['status'] ?? '') {
+                        'queued' => 'Queued', 'processing' => 'Processing', 'failed' => 'Needs attention',
+                        'partial' => 'Review pages', default => '',
+                    };
+                    if ($recentState !== ''): ?> · <?= e($recentState) ?><?php endif; ?></a>
             <?php endif; ?>
             <a href="#builder-tools" data-open-site-tools>Site tools</a>
             <?php if (isset($recentDraft)): ?>
@@ -689,12 +700,12 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
         </div>
     </section>
 
-    <details class="builder-tools-panel"<?= !empty($settings_unsaved) || !empty($settings_errors) ? ' open' : '' ?>><summary id="builder-tools">Site tools: settings, media and starters</summary>
+    <details class="builder-tools-panel"<?= !empty($settings_unsaved) || !empty($settings_errors) || ($directSiteVisit && (!empty($showImportHistory) || !empty($showImportForm))) ? ' open' : '' ?>><summary id="builder-tools">Site tools: settings, media and starters</summary>
         <?php require __DIR__ . '/partials/builder-content-export.php'; ?>
     <p class="text-body-secondary">These tools update saved drafts or site settings. Review publication separately.</p>
     <div class="row g-4">
         <div class="col-lg-5" style="flex:1 1 20rem">
-            <div class="card table-card mb-4">
+            <div class="card table-card mb-4 builder-site-options">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site settings</h2>
                     <?php $settingsInput = (array) ($settings_input ?? []); $settingsErrors = (array) ($settings_errors ?? []); ?>
@@ -710,9 +721,16 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                         $settingsScope = ($authUser['id'] ?? 0) . ':' . ($service['customer_id'] ?? $authUser['customer_id'] ?? 0) . ':' . $settingsSnapshot['identity'];
                     ?>
                     <div id="builder-settings-feedback" class="alert site-notice" hidden></div>
-                    <details id="builder-settings-comparison"<?= isset($settings_comparison) ? ' open' : ' hidden' ?>>
-                        <summary>Currently saved settings</summary>
-                        <dl><?php foreach (($settings_comparison['values'] ?? []) as $field => $value): ?><dt><?= e(ucfirst(str_replace('_', ' ', $field))) ?></dt><dd class="text-break" style="white-space:pre-wrap"><?= e($value) ?></dd><?php endforeach; ?></dl>
+                    <details id="builder-settings-comparison" class="border rounded-3 my-3"<?= isset($settings_comparison) ? ' open' : ' hidden' ?>>
+                        <summary class="fw-semibold py-2" style="min-height:44px">Currently saved settings</summary>
+                        <p class="small text-body-secondary mt-2">Another tab saved changes. Review before saving again.</p>
+                        <dl class="mb-0">
+                            <?php foreach (($settings_comparison['values'] ?? []) as $field => $value): ?>
+                                <?php if (($settingsInput[$field] ?? null) === $value) continue; ?>
+                                <dt class="pt-3 border-top"><?= e(ucfirst(str_replace('_', ' ', $field))) ?></dt>
+                                <dd class="text-break" style="white-space:pre-wrap"><?= $value === '' ? 'Empty' : e($value) ?></dd>
+                            <?php endforeach; ?>
+                        </dl>
                     </details>
                     <form id="builder-site-settings" data-unsaved="<?= !empty($settings_unsaved) ? 'true' : 'false' ?>" data-settings-snapshot="<?= e(json_encode($settingsSnapshot, JSON_THROW_ON_ERROR)) ?>" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/settings">
                         <?= csrf_input() ?>
@@ -794,7 +812,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                             <?php if (isset($settingsErrors['social_links'])): ?><div class="invalid-feedback d-block" id="settings-social-links-error"><?= e((string) $settingsErrors['social_links']) ?></div><?php endif; ?>
                         </div>
                         <p id="builder-settings-status" class="small text-muted" role="status"><?= !empty($settings_unsaved) ? 'Unsaved settings changes. Save before leaving this page.' : 'No unsaved settings changes.' ?></p>
-                        <div class="d-grid d-sm-flex gap-2">
+                        <div class="d-grid d-sm-flex flex-wrap gap-2">
                             <button class="btn btn-primary" type="submit" style="min-height:44px">Save settings</button>
                             <a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder" target="_blank" rel="noopener noreferrer">Review saved settings</a>
                         </div>
@@ -803,6 +821,19 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                 </div>
             </div>
 
+        </div>
+
+        <div class="col-lg-7" style="flex:1 1 20rem">
+            <div class="card table-card mb-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-2">Start with blocks</h2>
+                    <p class="text-muted">Create a page, choose structured blocks, then edit the text, images, and style.</p>
+                    <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create#design">Build a page with blocks</a>
+                    <?php if ($website['available_templates']): ?>
+                        <a class="btn btn-outline-primary" href="#builder-starters" data-open-starters>Browse page starters</a>
+                    <?php endif; ?>
+                </div>
+            </div>
             <?php if ($directSiteVisit && !empty($support_widget_enabled)) { require __DIR__ . '/builder-support-widget.php'; } ?>
             <div class="card table-card" id="builder-media">
                 <div class="card-body">
@@ -815,66 +846,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                     <?php endif; ?>
                 </div>
             </div>
-
             <?php if ($directSiteVisit): ?>
-            <div class="card table-card mt-4">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Site import</h2>
-                    <?php if ($checkedPublicationHeld): ?>
-                        <p>Imports are paused while the <a href="#publishing-setup">publishing setup</a> needs review.</p>
-                    <?php elseif (!empty($website['checked_release_binding'])): ?>
-                        <p class="mb-3">Imports are unavailable on this site because it uses reviewed releases. To bring in pages from another site, use a separate empty Builder site before it uses reviewed releases. Previous import reports remain below.</p>
-                    <?php else: ?>
-                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports" enctype="multipart/form-data" class="mb-4">
-                        <?= csrf_input() ?>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-import-file">Upload site export</label>
-                            <input class="form-control" id="builder-import-file" type="file" name="import_file" accept=".json,.html,.htm,.zip" required aria-describedby="builder-import-file-help">
-                            <div class="form-text" id="builder-import-file-help">
-                                <p class="mb-2"><strong>HTML ZIP:</strong> Export the site's HTML with index.html or index.htm at the top level or inside one shared export folder. Use an empty, unpublished Builder site. Page text and nested URLs become drafts; review links and re-create unsupported features before publishing.</p>
-                                <p class="mb-2"><strong>Other supported files:</strong> Compatible Builder JSON (alone or in a ZIP) and single HTML files can replace existing Builder drafts.</p>
-                                <p class="mb-2"><strong>File limits:</strong> Up to 1 MB for HTML, 4 MB for JSON, or 32 MB for ZIP. A ZIP can contain up to 100 HTML or JSON files, each up to 1 MB and 8 MB combined when unpacked. Smaller server upload limits may apply.</p>
-                                <p class="mb-0"><strong>Not accepted here:</strong> Site.pro Backup/Restore archives are not HTML exports. Use an HTML export, or ask support about migration if you only have a backup. Editable .sitecritter project files need a separate importer.</p>
-                            </div>
-                        </div>
-                        <button class="btn btn-outline-primary" type="submit">Queue import</button>
-                    </form>
-                    <?php endif; ?>
-                    <div class="vstack gap-3">
-                        <h3 class="h6 mb-0" id="builder-import-history">Import history</h3>
-                        <?php if (!$website['import_jobs']): ?>
-                            <p class="text-muted mb-0">No imports uploaded yet.</p>
-                        <?php endif; ?>
-                        <?php foreach ($website['import_jobs'] as $job): ?>
-                            <div class="border rounded p-3 bg-body-tertiary">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($job['original_filename']) ?></div>
-                                        <div class="small text-muted">Stage <?= e($job['stage']) ?></div>
-                                    </div>
-                                    <span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span>
-                                </div>
-                                <div class="small text-muted mb-2">Pages imported: <?= e((string) $job['imported_pages']) ?></div>
-                                <?php if (!empty($job['report']['unsupported_or_missing'])): ?>
-                                    <div class="small text-muted mb-2">Unsupported: <?= e(implode('; ', $job['report']['unsupported_or_missing'])) ?></div>
-                                <?php endif; ?>
-                                <?php if ($job['last_error']): ?>
-                                    <div class="small text-danger"><?= e($job['last_error']) ?></div>
-                                <?php endif; ?>
-                                <?php if (!empty($builder_content_export_allowed) && $job['status'] === 'queued'): ?>
-                                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports/<?= (int) $job['id'] ?>/cancel">
-                                        <?= csrf_input() ?>
-                                        <button type="submit" class="btn btn-outline-secondary btn-sm" aria-label="Cancel queued import: <?= e((string) $job['original_filename']) ?>">Cancel queued import</button>
-                                    </form>
-                                <?php elseif ($job['status'] === 'cancelled'): ?>
-                                    <p class="small text-muted mb-0">This upload was cancelled before processing. The record stays here for reference.</p>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
-
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Recent inbox messages</h2>
@@ -893,20 +865,30 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
             </div>
             <?php endif; ?>
         </div>
+    </div>
 
-        <div class="col-lg-7" style="flex:1 1 20rem">
-            <div class="card table-card mb-4">
-                <div class="card-body">
-                    <h2 class="h5 mb-2">Start with blocks</h2>
-                    <p class="text-muted">Create a page, choose structured blocks, then edit the text, images, and style.</p>
-                    <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create#design">Build a page with blocks</a>
-                    <?php if ($website['available_templates']): ?>
-                        <a class="btn btn-outline-primary" href="#builder-starters" data-open-starters>Browse page starters</a>
+    <?php if ($directSiteVisit): ?>
+        <section class="card table-card mt-4 builder-import" aria-labelledby="builder-import">
+            <div class="card-body import-panels">
+                <div>
+                    <h2 class="h5" id="builder-import" tabindex="-1">
+                        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+                        </svg>
+                        Site import
+                    </h2>
+                    <?php if ($checkedPublicationHeld): ?>
+                        <p>Imports are paused while the <a href="#publishing-setup">publishing setup</a> needs review.</p>
+                    <?php elseif (!empty($website['checked_release_binding'])): ?>
+                        <p class="mb-3">Imports are unavailable on this site because it uses reviewed releases. To bring in pages from another site, use a separate empty Builder site before it uses reviewed releases. Previous import reports remain available.</p>
+                    <?php else: ?>
+                        <?php require __DIR__ . '/partials/builder-import-form.php'; ?>
                     <?php endif; ?>
                 </div>
+                <?php require __DIR__ . '/partials/builder-import-history.php'; ?>
             </div>
-        </div>
-    </div>
+        </section>
+    <?php endif; ?>
     </details>
 </div>
 
@@ -1112,5 +1094,5 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
     })();
 </script>
 
-<script src="/assets/settings-save.js?v=7" defer></script>
+<script src="/assets/settings-save.js?v=8" defer></script>
 <script src="/assets/builder-font-catalog.js?v=2" defer></script>

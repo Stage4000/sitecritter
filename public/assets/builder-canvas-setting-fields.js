@@ -80,7 +80,7 @@ export function available(fields, control) {
         && !control.closest('[hidden]:not([data-panel-body], [data-editor-entry])');
 }
 
-export function blockSettings(fields) {
+export function blockSettings(fields, {writing = false} = {}) {
     const controls = fields.querySelectorAll([
         '.studio-field input:not([type=hidden])', '.studio-field textarea',
         '.studio-field:not([data-studio-uploads]) select', '.studio-check input',
@@ -96,7 +96,9 @@ export function blockSettings(fields) {
         const title = item.title.trim().replace(/ \(optional\)$/i, '');
         const value = item.value?.trim() || '';
         const synonyms = aliases.filter(([match]) => match.test(title)).map(([, words]) => words);
-        const terms = normalize([view, group, title, value, ...synonyms].join(' '));
+        // A card's title is also its group name. Searching for the words
+        // on the page should not turn every other field into a false match.
+        const terms = normalize((writing ? [title, value] : [view, group, title, value, ...synonyms]).join(' '));
         entries.push({...item, title, value, group, view, terms});
     }
     return entries;

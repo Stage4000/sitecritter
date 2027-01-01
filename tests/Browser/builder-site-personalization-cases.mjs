@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {listingDeskCases} from './builder-listing-desk-cases.mjs';
+import {serviceStarterCases} from './builder-service-starter-cases.mjs';
 import {publish, registerBuilderOwner} from './builder-starter-journey.mjs';
 
 async function reveal(locator) {
@@ -18,6 +20,8 @@ async function install(page, name) {
 }
 
 export function sitePersonalizationCases({getBrowser, root, origin}) {
+    listingDeskCases({getBrowser, root, origin, install});
+    serviceStarterCases({getBrowser, root, origin, install, reveal});
     test('Site personalization follows the installed florist through checked publication', {timeout: 60000}, async t => {
         const {page, call, base} = await registerBuilderOwner(t, getBrowser(), root, origin, 'Hedgerow');
         await install(page, 'Seasonal Florist');
@@ -327,6 +331,7 @@ export function sitePersonalizationCases({getBrowser, root, origin}) {
         await reveal(manager);
         assert.equal(await manager.locator('[data-listing-row]').count(), 3);
         assert.equal(await manager.locator('.listing-tools').isVisible(), false);
+        assert.equal(await manager.getByRole('button', {name: /Quick edit/}).count(), 0);
         const target = manager.getByRole('link', {name: 'Edit listing for Arrangements'});
         await target.press('Enter');
         const title = page.getByLabel('SEO title', {exact: true});

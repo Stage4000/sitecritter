@@ -27,13 +27,61 @@ registerCatalogBudgetCases({ environment, origin, register, checkFit: page => no
 
 async function environment(t,{width=390,theme='light',javascript=true,pilot='',outbound=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot,outbound]);
- const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');
- assert.equal(JSON.parse((await lines.next()).value).ready,true);
- let pending=Promise.resolve();
- const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
- const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:javascript?(theme==='light'?'dark':'light'):theme});
+ // Own the fixture before the first await. An absent handshake, a rejected
+ // context or a failed page close must fail this case and release PHP.
+ const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
+ let stderr='',context,pending=Promise.resolve();
+ child.stderr.on('data',bytes=>stderr+=bytes);
+ const completed=once(child,'close');
+ async function bounded(task,stage) {
+  let timer;
+  try {
+   return await Promise.race([task,new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error('Signup fixture stalled during '+stage)),5000);
+   })]);
+  } finally {
+   clearTimeout(timer);
+  }
+ }
+ t.after(async()=>{
+  try {
+   if(context) {
+    try {
+     for(const page of context.pages())await bounded(page.close(),'page close');
+     await bounded(context.unrouteAll({behavior:'wait'}),'route drain');
+    } finally {
+     await bounded(context.close(),'context close');
+    }
+   }
+  } finally {
+   await pending;
+   child.stdin.end();
+   try {
+    const [code]=await bounded(completed,'PHP exit');
+    assert.equal(code,0,stderr);
+   } finally {
+    if(child.exitCode===null&&child.signalCode===null)child.kill();
+   }
+  }
+ });
+ async function response(stage) {
+  const line=await bounded(lines.next(),stage);
+  assert.equal(line.done,false,stderr);
+  return JSON.parse(line.value);
+ }
+ assert.equal((await response('startup')).ready,true);
+ const fixture=input=>{
+  const next=pending.then(()=>{
+   child.stdin.write(JSON.stringify(input)+'\n');
+   return response(input.control?'fixture control':'request');
+  });
+  pending=next.catch(()=>{});
+  return next;
+ };
+ context=await bounded(browser.newContext({
+  viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:javascript?(theme==='light'?'dark':'light'):theme,
+ }),'context creation');
  if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
- t.after(async()=>{for(const p of context.pages())await p.close();await context.unrouteAll({behavior:'wait'});await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);});
  const requests=[],responses=[];
  await context.route('**/*',async route=>{
   const request=route.request(),url=new URL(request.url());
@@ -69,7 +117,7 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot='',o
   }
   return route.fulfill({status:r.status,headers:{'Content-Type':'text/html; charset=utf-8',...r.headers},body:r.body});
  });
- const page=await context.newPage();page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
+ const page=await bounded(context.newPage(),'page creation');page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
  return {page,fixture,requests,responses};
 }
 async function register(page,email='new@example.invalid') {
@@ -154,6 +202,10 @@ for(const width of [390,768,1440])for(const theme of ['light','dark'])test(`home
  const chosen=page.locator('#plan-22');
  assert.match(await chosen.locator('.site-catalog-order-impact').innerText(),/generates an invoice for this plan.*No payment is taken now.*setup starts after payment is confirmed/s);
  assert.equal(await chosen.getByRole('button',{name:'Create order'}).getAttribute('aria-describedby'),'plan-22-order-help');
+ const billing=chosen.locator('#plan-22-order-help');
+ assert.match(await billing.innerText(),/Your full month starts when Builder is ready to edit\. You decide when to publish\./);
+ assert.match(await billing.innerText(),/Under \$0\.50 is free and never carries over.*At \$0\.50 or more/s);
+ assert.equal(await billing.getByRole('listitem').count(),3);
  const catalogGuide=page.locator('.site-catalog-guide');
  await catalogGuide.evaluate(img=>img.decode());
  assert.equal(await catalogGuide.evaluate(img=>img.naturalWidth>=1024),true);
@@ -303,10 +355,22 @@ test('approved raw hosting explains invoice and setup without Builder or public 
  assert.equal(await card.getByRole('heading',{name:'Raw web hosting'}).isVisible(),true);
  assert.match(await card.innerText(),/Private hosting pilot/);
  assert.match(await card.innerText(),/without converting it to Builder/);
+ assert.match(await card.innerText(),/platform owner manages your approved custom site/);
  assert.match(await card.innerText(),/Creating the invoice does not charge you or make your site public/);
  assert.match(await card.innerText(),/Verified payment queues setup/);
  const order=card.getByRole('button',{name:'Create raw hosting invoice',exact:true});
  assert.equal(await order.getAttribute('aria-describedby'),'plan-28-order-help');
+ const terms=card.locator('#plan-28-order-help');
+ assert.ok(await terms.isVisible());
+ assert.equal(await terms.getByRole('listitem').count(),3);
+ assert.match(await terms.innerText(),/Pay \$12\.50 up front.*starts when we verify your site is usable.*last day/s);
+ assert.match(await terms.innerText(),/UTC.*round once to cents.*Under \$0\.50 is free and never carries over.*At \$0\.50 or more.*exact prorated amount/s);
+ assert.match(await terms.innerText(),/\$12\.50 is due on the first of each month/);
+ assert.equal(await card.getByText('Partial month.',{exact:true}).count(),1);
+ assert.equal(await page.locator('#plan-22').getByText('Partial month.',{exact:true}).count(),1);
+ assert.equal(await page.locator('#plan-24').getByText('Partial month.',{exact:true}).count(),0);
+ await order.focus();
+ assert.ok(await order.evaluate(el=>el===document.activeElement));
  assert.equal(await order.evaluate(el=>el.form.getAttribute('action')),'/orders');
  assert.equal(await card.locator('[name=plan_id]').inputValue(),'28');
  await noOverflow(page);
@@ -330,9 +394,12 @@ test('an approved account cannot order the pilot while payment confirmation is u
 });
 
 for (const [width, javascript] of [[320, false], [1440, true]]) {
-    for (const [pilot, removed] of [['builder-only', false], ['builder-only', true], ['no-runtime', false]]) {
+    for (const [pilot, removed] of [
+        ['builder-only', false], ['builder-only', true], ['no-runtime', false],
+        ['full-runtime', false], ['full-runtime', true],
+    ]) {
         test(`Ordinary hosting held from discovery through catalog at ${width}px, ${pilot}, retired plan ${removed}`, async t => {
-            const available = pilot === 'builder-only' && !removed;
+            const available = pilot !== 'no-runtime' && !removed;
             const {page, fixture, requests, responses} = await environment(t, {width, javascript, pilot});
             await fixture({control: 'website-inventory'});
             // The no-runtime case keeps both plans active. Neither can be ordered.
@@ -345,7 +412,13 @@ for (const [width, javascript] of [[320, false], [1440, true]]) {
             await noOverflow(page);
             if (available) {
                 assert.match(await home.locator('h1').innerText(), /Block by block/);
-                assert.match(await home.locator('.site-home-start').innerText(), /enable Builder on your new empty website/);
+                assert.match(await home.locator('.site-home-start').innerText(), /start with a template or a blank page/);
+                assert.match(await home.locator('.site-home-start').innerText(), /first paid month starts when your workspace is ready/);
+                await home.getByText('Do I need to manage a server?', {exact: true}).press('Enter');
+                const hosting = home.locator('details').filter({hasText: 'Do I need to manage a server?'});
+                assert.match(await hosting.innerText(), /manages the website files and database/);
+                assert.match(await hosting.innerText(), /separate approval and is managed by the platform owner/);
+                await noOverflow(page);
                 await home.getByRole('link', {name: 'Explore website plans'}).press('Enter');
                 await home.getByRole('link', {name: 'Choose Starter'}).press('Enter');
                 await page.waitForURL(origin + '/register?plan=22');
@@ -899,13 +972,17 @@ for (const [width, theme] of [[320, 'light'], [768, 'dark'], [1440, 'light']]) {
   assert.equal(requests.length, 1);
   await page.getByRole('link', {name:'See Builder plans'}).press('Enter');
   await page.waitForURL(origin + '/#website-plans');
-  assert.equal(await page.locator('.site-home-plan:visible').count(), 1);
-  assert.equal(await page.locator('.site-home-plan:visible a').getAttribute('href'), '/register?plan=22');
-  const builderType = page.getByRole('radio', {name: 'Use Builder'});
-  assert.equal(await builderType.isChecked(), true);
-  await builderType.press('ArrowLeft');
-  assert.equal(await page.getByRole('radio', {name: 'All plans'}).isChecked(), true);
-  assert.equal(await page.locator('.site-home-plan:visible').count(), 2);
+  const plans = page.locator('.site-home-plan:visible');
+  const all = page.getByRole('radio', {name: 'All plans'});
+  assert.ok(await all.isChecked());
+  assert.equal(await plans.count(), 2);
+  assert.equal(await plans.locator('[href="/register?plan=22"]').count(), 1);
+  await all.press('ArrowRight');
+  assert.ok(await page.getByRole('radio', {name: 'Lowest price'}).isChecked());
+  assert.equal(await plans.locator('a').getAttribute('href'), '/register?plan=22');
+  await page.keyboard.press('ArrowLeft');
+  assert.ok(await all.isChecked());
+  assert.equal(await plans.count(), 2);
   await noOverflow(page);
  });
 }
@@ -979,7 +1056,7 @@ for (const width of [320, 768, 1440]) test('Compare hosting needs, recover an em
     await capacity.selectOption('25');
     assert.equal(await visible.count(), 1);
     assert.equal(await visible.getByRole('heading').innerText(), 'Your own site');
-    await intent('Use Builder').press('Space');
+    await intent('Lowest price').press('Space');
     assert.equal(await visible.count(), 0);
     const reset = page.getByRole('button', {name: 'Show all website plans'});
     assert.ok(await reset.isVisible());
@@ -989,12 +1066,14 @@ for (const width of [320, 768, 1440]) test('Compare hosting needs, recover an em
     assert.equal(await capacity.inputValue(), '0');
     assert.equal(await count.inputValue(), '3');
     assert.deepEqual(await totals.allTextContents(), ['With email · $24.51 / month', 'With email · $32.51 / month']);
-    await intent('Bring a site').press('Space');
+    await intent('Most storage').press('Space');
     assert.equal(await visible.count(), 1);
     assert.equal(await visible.locator('a').getAttribute('href'), '/register?plan=23');
     await capacity.selectOption('25');
     await page.getByRole('link', {name:'See Builder plans'}).press('Enter');
-    assert.ok(await intent('Use Builder').isChecked());
+    assert.ok(await intent('All plans').isChecked());
+    assert.equal(await visible.count(), 2);
+    await intent('Lowest price').press('Space');
     assert.equal(await capacity.inputValue(), '0');
     assert.equal(await visible.locator('a').getAttribute('href'), '/register?plan=22');
     assert.equal(await totals.innerText(), 'With email · $24.51 / month');
@@ -1009,16 +1088,20 @@ for (const width of [320, 768, 1440]) test('Compare hosting needs, recover an em
     assert.equal(await page.locator('[name=plan]').inputValue(), '22');
 });
 
-test('flat monthly email, approval-only hosting and a catalog without Builder', async t => {
+test('flat monthly email and approval access stay separate from an unavailable legacy plan', async t => {
  const {page, fixture} = await environment(t);
- for (const control of ['approval-plan','flat-mail','no-builder']) await fixture({control});
+ for (const control of ['approval-plan','flat-mail']) await fixture({control});
  await page.goto(origin);
  assert.equal(await page.locator('.home-approval a').getAttribute('href'), '/login');
  assert.doesNotMatch(await page.content(), /Private team name|plan=29|Raw web hosting|plan=28/);
- assert.equal(await page.locator('.home-studio,.home-plan-intent').count(), 0);
  await page.locator('[data-mail-offer]').selectOption('24');
  assert.equal(await page.locator('[data-inbox-count]').isVisible(), false);
  assert.deepEqual(await page.locator('.home-plan-total').allTextContents(), ['With email · $24.00 / month', 'With email · $32.00 / month']);
+ await fixture({control:'no-builder'});
+ await page.goto(origin);
+ assert.equal(await page.locator('.home-approval a').getAttribute('href'), '/login');
+ assert.equal(await page.locator('.home-studio,.home-plan-intent,[data-mail-offer],.site-home-plan').count(), 0);
+ assert.doesNotMatch(await page.content(), /Private team name|Your own site|plan=2[2389]/);
 });
 
 test('without scripts the design is a static example and plan links stay usable', async t => {
@@ -1152,7 +1235,7 @@ for(const theme of ['light','dark']) for(const javascript of [true,false]) test(
   await measure('fresh');
   assert.equal(await page.getByRole('link',{name:'Choose Starter',exact:true}).getAttribute('href'),'/register?plan=22');
   assert.equal(await page.getByRole('link',{name:'Choose Your own site',exact:true}).getAttribute('href'),'/register?plan=23');
-  assert.equal(await page.locator('link[href="/assets/public-showcase.css?v=7"]').count(),1);
+  assert.equal(await page.locator('link[href="/assets/public-showcase.css?v=8"]').count(),1);
   if(!javascript){assert.equal(await page.locator('.home-price-tools').isVisible(),false);assert.equal(requests.length,1);continue;}
   const offer=page.getByRole('combobox',{name:'Email estimate',exact:true}),count=page.getByLabel('Inboxes',{exact:true}),capacity=page.getByRole('combobox',{name:'Min. storage',exact:true});
   const visible=page.locator('.site-home-plan:visible'),totals=visible.locator('.home-plan-total');
@@ -1167,7 +1250,7 @@ for(const theme of ['light','dark']) for(const javascript of [true,false]) test(
   assert.equal(await visible.getByRole('link').getAttribute('href'),'/register?plan=23');
   assert.equal(await totals.innerText(),'With email · $32.51 / month');
   await measure('single-match');
-  await page.getByRole('radio',{name:'Use Builder',exact:true}).press('Space');
+  await page.getByRole('radio',{name:'Lowest price',exact:true}).press('Space');
   assert.equal(await visible.count(),0);
   await measure('empty');
   await page.getByRole('button',{name:'Show all website plans'}).press('Enter');
