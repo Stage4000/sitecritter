@@ -18,6 +18,10 @@ Only the claimed customer job can create a workspace for this contract. It check
 
 The first payment covers one calendar month in UTC with the shorter-month adjustment. The existing coverage and waiver tables also record these orders. The normal renewal sweep processes the new Builder contracts independently of the private pilot switch. A gap to the first of the month uses the same prorate and waiver rule below. An already aligned anniversary skips that step. Renewal settlement preserves the quoted dates, even when paid late.
 
+On **Dashboard → Subscriptions**, an active first Builder month with matching dates, bound invoice and intact terms shows how billing moves to the first of the month. The anniversary is a calculation boundary. It can pass without an invoice. For example, a November 30 noon anniversary on a $12.50 plan leaves half a day in a 30-day month. That works out to $0.21, so the estimate shows $0.00. At $30.00 per month the same interval costs exactly $0.50.
+
+The **service page** uses the verified first receipt for both Builder and pilot hosting. A recorded free period replaces the estimate with the exact waiver. For a balance or proof of payment, open the invoice. These read-only summaries never create a renewal or change coverage. Removing the presentation changes leaves all original receipts and scheduled work in place.
+
 For recovery, reconcile the observed runtime, job attempt, event and original payment before retrying the original job. Never delete a conflicting website or file to force enrollment. A failed acceptance transaction leaves no new workspace or billing dates. A completed retry preserves the original dates and the owner's work.
 
 Use a consistent release for HTTP, workers and schedulers before accepting orders. For a rollback, pause new sales and affected jobs, preserve all receipts and reconcile open invoices. Keep a compatible processor for accepted orders. Older code can start the subscription too early or fail to recognize the new contract. No adapter, domain binding, pilot access or sales switch is installed by this change.

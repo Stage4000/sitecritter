@@ -49,6 +49,7 @@ return static function (array $config, callable $seed, callable $transport): voi
         $db->exec("INSERT INTO user_roles(user_id,role_id,created_at) VALUES($owner,$role,NOW())");
         $_SESSION = ['auth_user_id'=>$owner, 'auth_generation'=>(int) $db->query("SELECT auth_generation FROM users WHERE id=$owner")->fetchColumn()];
         $app->router()->get('/services/{id}', [\App\Controllers\CustomerController::class, 'serviceDetail']);
+        $app->router()->get('/dashboard', [\App\Controllers\CustomerController::class, 'dashboard']);
         $app->router()->get('/services/{id}/builder', [\App\Controllers\BuilderController::class, 'index']);
         $app->router()->get('/billing/invoices/{id}', [\App\Controllers\CustomerInvoiceDetailsController::class, 'details']);
         $read = static function (string $path, int $expected = 200) use ($app): string {
@@ -130,6 +131,8 @@ return static function (array $config, callable $seed, callable $transport): voi
         test_assert_same('failed', $subscription()['service_status']);
         $failure = $read("/services/$service");
         test_assert_true(str_contains($failure, 'Setup stopped before Builder was ready.'));
+        test_assert_true(!str_contains($failure, 'for the partial month'));
+        test_assert_true(!str_contains($read('/dashboard'), 'for the partial month'));
         test_assert_true(str_contains($failure, 'id="website-setup-message"'));
         test_assert_true(str_contains($read("/billing/invoices/$invoice"), 'Setup needs attention.'));
         test_assert_same(0, $count('websites'));
@@ -181,6 +184,15 @@ return static function (array $config, callable $seed, callable $transport): voi
         $app->templates()->seedDefaults();
         $overview = $read("/services/$service");
         test_assert_true(str_contains($overview, 'Latest paid hosting period'));
+        foreach ([$overview, $read('/dashboard')] as $record) {
+            test_assert_true(str_contains($record, 'Est. $2.91 for the partial month'));
+            test_assert_true(str_contains($record, '2026-12-30T23:59:00Z'));
+            test_assert_true(str_contains($record, '2027-01-01T00:00:00Z'));
+            test_assert_true(str_contains($record, '$90.00 on the first of each month.'));
+            test_assert_true(!str_contains($record, '$150.00 on the first'));
+        }
+        test_assert_same($ready, $subscription());
+        test_assert_same(1, $count('invoices'));
         test_assert_true(!str_contains($overview, 'Your first month starts when you can edit'));
         test_assert_true(str_contains($read("/billing/invoices/$invoice"), 'First prepaid period'));
         $workspace = $read("/services/$service/builder");
@@ -243,6 +255,8 @@ return static function (array $config, callable $seed, callable $transport): voi
         $checkout->startStripeCheckoutForCustomer(1, $bridge, $owner);
         RawHostingPaidOrderFixture::settle($app, $bridge, 1, 'paid', 291);
         test_assert_same('2027-01-01 00:00:00', $subscription()['next_invoice_at']);
+        test_assert_true(!str_contains($read('/dashboard'), 'for the partial month'));
+        test_assert_true(!str_contains($read("/services/$service"), 'for the partial month'));
         $sweep('2027-01-02 10:00:01');
         $sweep('2027-01-02 10:00:02');
         test_assert_same(3, $count('invoices'));
@@ -268,6 +282,16 @@ return static function (array $config, callable $seed, callable $transport): voi
         $app->provisioning()->handle($job);
         test_assert_true($app->queue()->complete((int) $job['id'], (int) $job['attempt_id']));
         $read("/services/$other", 302);
+        $secondTerms = static function () use ($app, $other): ?\App\View\FirstHostingMonth {
+            $rows = array_values(array_filter($app->billing()->listSubscriptionsForCustomer(2),
+                static fn (array $sub): bool => (int) $sub['service_id'] === $other));
+            test_assert_same(1, count($rows));
+            return \App\View\FirstHostingMonth::fromSubscription($rows[0]);
+        };
+        $estimate = $secondTerms();
+        test_assert_true($estimate?->freePartialMonth() === true);
+        test_assert_same(0, $estimate?->partialCents);
+        test_assert_true(!str_contains($read('/dashboard'), 'Est. $0.00 for the partial month'));
         $starter = $app->builder()->websiteForCustomerService(2, $other)['website'];
         test_assert_same([], $starter['pages']);
         test_assert_true(count($starter['available_templates']) > 0);
@@ -284,6 +308,11 @@ return static function (array $config, callable $seed, callable $transport): voi
         test_assert_same(1, $count("raw_hosting_bridge_waivers WHERE first_invoice_id=$starterInvoice
             AND calculated_cents=0 AND waived_cents=0 AND ends_at_utc='2027-03-01 00:00:00'"));
         test_assert_same(1, $count("service_events WHERE service_id=$other AND event_type='renewal_bridge_waived'"));
+        test_assert_same(null, $secondTerms());
+        $freePeriod = RawHostingCoverageSummary::latestForWebsite($db, 2, $other);
+        test_assert_same('$0.00', $freePeriod['waiver']['amount'] ?? null);
+        test_assert_same(null, \App\View\FirstHostingMonth::fromReceipt($freePeriod ?? []));
+        test_assert_same(null, RawHostingCoverageSummary::latestForWebsite($db, 1, $other));
         $sweep('2027-03-01 00:00:00');
         $sweep('2027-03-01 00:00:01');
         test_assert_same(2, $count('invoices WHERE customer_id=2'));

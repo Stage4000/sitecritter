@@ -300,6 +300,21 @@ while (($line = fgets(STDIN)) !== false) {
                 'current_amount'=>'19.00', 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
             ]];
         }
+        if (($query['subscription_fixture'] ?? null) === 'builder-month') {
+            $firstSubscription = [
+                'product_name'=>'Studio hosting', 'plan_name'=>'Porcelain', 'status'=>'active',
+                'service_status'=>'active', 'billing_status'=>'current', 'service_id'=>10, 'service_name'=>'First website',
+                'last_invoice_id'=>126, 'bound_last_invoice_id'=>126, 'billing_model'=>'builder_month_from_ready',
+                'billing_quantity'=>1, 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
+                'activated_at'=>'2026-10-31 12:00:00', 'current_period_starts_at'=>'2026-10-31 12:00:00',
+                'current_period_ends_at'=>'2026-11-30 12:00:00', 'next_invoice_at'=>'2026-11-30 12:00:00',
+            ];
+            $data['subscriptions'] = [
+                ['current_amount'=>'12.50', 'billing_unit_amount'=>'12.50'] + $firstSubscription,
+                ['current_amount'=>'30.00', 'billing_unit_amount'=>'30.00', 'service_id'=>13, 'service_name'=>'Harbor Studio',
+                    'last_invoice_id'=>135, 'bound_last_invoice_id'=>135] + $firstSubscription,
+            ];
+        }
         $websiteStates = ($input['websiteStates'] ?? false) === true;
         if ($websiteStates) {
             $data['services'][] = array_replace($website, ['id' => 30, 'name' => 'Paused website',

@@ -249,7 +249,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
             <?php $periodNote = match ($rawPaidPosition ?? null) {
                 'upcoming' => 'This paid period has not started yet.',
                 'current' => 'The date now falls within this paid period.',
-                'ended' => 'This recorded paid period has ended.',
+                'ended' => isset($rawPaidCoverage['waiver'])
+                    ? 'This paid period was followed by a partial month at no charge.'
+                    : 'This recorded paid period has ended.',
                 default => null,
             }; ?>
             <?php if ($periodNote !== null): ?><p class="mb-2"><?= e($periodNote) ?></p><?php endif; ?>
@@ -262,6 +264,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                href="/billing/invoices/<?= (int) $rawPaidCoverage['invoiceId'] ?>">View invoice #<?= (int) $rawPaidCoverage['invoiceId'] ?></a></div>
             <?php if (isset($rawPaidCoverage['waiver'])): ?>
                 <?php $waiver = $rawPaidCoverage['waiver']; require __DIR__ . '/partials/hosting-bridge-waiver.php'; ?>
+            <?php elseif (($service['status'] ?? null) === 'active' && in_array($service['billing_status'] ?? null, ['paid', 'current'], true)): ?>
+                <?php $firstMonth = \App\View\FirstHostingMonth::fromReceipt($rawPaidCoverage); ?>
+                <?php if ($firstMonth !== null) { require __DIR__ . '/partials/first-hosting-month.php'; } ?>
             <?php endif; ?>
             <?php if (isset($rawCurrentCoverage) && ($rawPaidPosition ?? null) === 'upcoming'): ?>
                 <h3 class="h6 mt-3 mb-2">Current recorded paid period</h3>
