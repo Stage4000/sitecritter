@@ -45,6 +45,7 @@ class View
                 'customer/catalog' => 'Plans',
                 'customer/domain-order' => 'Domain registration',
                 'customer/profile' => 'Account settings',
+                'customer/account-review' => 'Service and data review',
                 'customer/signup-trial' => 'Website trial',
                 'customer/invoice-details' => 'Invoice details',
                 'customer/builder-import-check' => 'Site import check',

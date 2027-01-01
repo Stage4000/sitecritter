@@ -50,6 +50,146 @@ export function registerSavedTextCases({test, fixture, mount, origin, base, publ
         await page.goto(origin + base);
         return {call, saved, page, requests, searches};
     }
+    const review = async (page, name = 'Review prices') => {
+        if (name === 'Review prices') {
+            const button = await page.getByRole('button', {name, exact: true}).boundingBox();
+            const find = await page.getByRole('button', {name: 'Find', exact: true}).boundingBox();
+            assert.ok(button.height >= 44 && button.y >= find.y + find.height + 6, 'Separate the price shortcut from text search.');
+        }
+        const [response] = await Promise.all([
+            page.waitForResponse(r => r.request().method() === 'POST' && r.url() === origin + route),
+            page.waitForEvent('domcontentloaded'),
+            page.getByRole('button', {name, exact: true}).press('Enter'),
+        ]);
+        assert.equal(response.status(), 200);
+        assert.match(response.headers()['cache-control'], /private, no-store/);
+        assert.equal(response.headers()['referrer-policy'], 'no-referrer');
+        await page.getByRole('heading', {name: 'Review prices', exact: true}).waitFor();
+        assert.equal(await page.locator('[data-find-on-page]').count(), 0);
+        assert.equal(new URL(page.url()).search, '');
+    };
+
+    test('Price review selects the exact repeated price, retains its terms and keeps saving separate from release', async t => {
+        const plans = [
+            {heading: 'Studio tour', price: '€40', unit: 'per group'},
+            {heading: 'Printing class', price: '🎨 €40', unit: 'per person', badge: 'Saturday', features: ['Materials included']},
+        ];
+        const {page, call, searches} = await start(t, {blocks: [
+            {type: 'pricing', heading: 'Staff only', plans: [{heading: 'Private price', price: '¥2600'}], draft_only: true},
+            {type: 'pricing', heading: 'Workshop', plans},
+            {type: 'content', heading: 'Another €40 in prose'},
+        ]});
+        await review(page);
+        assert.deepEqual(Object.keys(searches[0]).sort(), ['_csrf', 'identity', 'review']);
+        assert.equal(await rows(page).count(), 2);
+        assert.doesNotMatch(await page.locator('body').innerText(), /Private price|¥2600|Another €40|Materials included/);
+        const second = rows(page).nth(1);
+        assert.match(await second.innerText(), /Printing class.*🎨 €40.*per person/s);
+        assert.match(await second.getAttribute('href'), /#design-2-find-\d+-plans\.1\.price-0-6$/);
+        const tab = await newTab(page, second);
+        await ready(tab);
+        assert.deepEqual(await selected(tab), ['🎨 €40', '🎨 €40']);
+        await tab.keyboard.insertText('€48');
+        await tab.keyboard.press('Tab');
+        const prices = async () => (await stack(tab))[1].plans.map(p => p.price);
+        assert.deepEqual(await prices(), ['€40', '€48']);
+        await tab.locator('[data-canvas-undo]').press('Enter');
+        assert.deepEqual(await prices(), ['€40', '🎨 €40']);
+        await tab.locator('[data-canvas-redo]').press('Enter');
+        await review(page, 'Refresh prices');
+        assert.match(await second.innerText(), /🎨 €40/);
+        await tab.locator('[data-canvas-save]').press('Enter');
+        await tab.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        await review(page, 'Refresh prices');
+        assert.match(await second.innerText(), /€48.*per person/s);
+        await tab.reload();
+        assert.deepEqual(await prices(), ['€40', '€48']);
+        const saved = (await stack(tab))[1].plans[1];
+        for (const key of ['heading', 'badge', 'unit', 'features']) assert.deepEqual(saved[key], plans[1][key]);
+        assert.equal((await call({path: base})).selectedId, null);
+    });
+
+    test('Price review works without scripts, keeps zero and incomplete cards legible, and never posts the search field', async t => {
+        const {page, requests} = await start(t, {width: 320, js: false, blocks: [
+            {type: 'pricing', plans: [
+                {heading: '0', price: '0'},
+                {heading: 'Garden <em>tour</em>', price: ''},
+                {heading: '', price: 'Request a quote'},
+                {heading: 'Garden'.repeat(20), price: 'X'.repeat(60)},
+            ]},
+        ]});
+        await field(page).fill('unsubmitted');
+        await review(page);
+        assert.equal(await rows(page).count(), 4);
+        assert.deepEqual(await rows(page).first().locator('bdi').allTextContents(), ['0', '0']);
+        assert.equal(await rows(page).locator('em').count(), 0);
+        assert.match(await rows(page).nth(1).innerText(), /Garden <em>tour<\/em>.*Add a price/s);
+        assert.match(await rows(page).nth(1).getAttribute('href'), /plans\.1\.heading-0-20$/);
+        assert.match(await rows(page).nth(2).innerText(), /Request a quote.*Add a name/s);
+        const issue = page.getByRole('link', {name: '2 incomplete cards · Go to first'});
+        await issue.press('Enter');
+        await page.waitForURL(/#first-incomplete-price$/);
+        assert.ok(await rows(page).nth(1).evaluate(el => el.matches(':target')));
+        assert.doesNotMatch(await page.locator('body').innerText(), /unsubmitted/);
+        for (const scale of [100, 200]) {
+            await page.evaluate(size => {document.documentElement.style.fontSize = size + '%';}, scale);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        }
+        const tab = await newTab(page, rows(page).first());
+        assert.ok(await tab.locator('#builder-editor-form').isVisible());
+        assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), [route]);
+    });
+
+    test('Price review continues past a full group without losing the next price or reading a new revision', async t => {
+        const blocks = Array.from({length: 5}, (_, i) => ({
+            type: 'pricing',
+            plans: Array.from({length: 6}, (_, j) => ({heading: 'Course ' + (6 * i + j + 1), price: '$15'})),
+        }));
+        const {page, call, searches} = await start(t, {blocks, width: 768, js: false});
+        await review(page);
+        assert.equal(await rows(page).count(), 24);
+        await review(page, 'Continue review');
+        assert.equal(await rows(page).count(), 6);
+        assert.equal(await rows(page).first().locator('strong bdi').innerText(), 'Course 25');
+        assert.equal(await rows(page).last().locator('strong bdi').innerText(), 'Course 30');
+        assert.equal(await page.getByRole('button', {name: 'Continue review'}).count(), 0);
+        const continuation = searches[1];
+        assert.match(continuation.cursor, /^prices:1:\d+:24$/);
+        await seed(call);
+        const stale = await call({path: route, method: 'POST', form: continuation});
+        assert.equal(stale.status, 409);
+        assert.doesNotMatch(stale.body, /Course 25|Doors open/);
+    });
+
+    test('Price review protects empty, stale and unauthorized saved drafts', async t => {
+        const {page, call, searches} = await start(t, {width: 390});
+        await review(page);
+        assert.ok(await page.getByText('No saved pricing cards').isVisible());
+        assert.equal(await page.getByRole('link', {name: 'Go to pages'}).getAttribute('href'), base + '#builder-pages-heading');
+        await seed(call, [{type: 'pricing', plans: [{heading: 'Private lesson', price: 'CHF 110'}]}]);
+        await review(page, 'Refresh prices');
+        assert.match(await rows(page).innerText(), /CHF 110/);
+        await seed(call);
+        const stale = await newTab(page, rows(page));
+        await stale.locator('[data-canvas-error]').waitFor();
+        assert.equal(await stale.locator('dialog.visual-editor[open]').count(), 0);
+        await seed(call, [{type: 'pricing', plans: [{heading: 'Private lesson', price: 'CHF 110'}]}]);
+        const form = searches[0];
+        for (const [override, status] of [[{identity: '1:1:10:21'}, 404], [{_csrf: 'expired'}, 403],
+            [{review: 'private'}, 404], [{photos: 'all'}, 404], [{cursor: ['invalid']}, 404],
+            [{cursor: '1:1:1'}, 422], [{cursor: 'prices:1:1:1'}, 409]]) {
+            const answer = await call({path: route, method: 'POST', form: {...form, ...override}});
+            assert.equal(answer.status, status);
+            assert.doesNotMatch(answer.body, /CHF 110|Private lesson/);
+            assert.match(answer.headers['Cache-Control'], /no-store/);
+        }
+        for (const state of [{control: 'revoke_role'}, {actor: null}]) {
+            const denied = await call({...state, path: route, method: 'POST', form});
+            assert.equal(denied.status, 403);
+            assert.doesNotMatch(denied.body, /CHF 110|Private lesson/);
+        }
+    });
+
     async function search(page, phrase) {
         await field(page).fill(phrase);
         const [response] = await Promise.all([

@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'auth/forgot-password' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$recovery_available] = $scope('recovery_available');
+    [$recovery_available, $publicSupportContact] = $scope('recovery_available', 'publicSupportContact');
 }
 require __DIR__ . '/partials/entry-style.php';
 ?>
@@ -20,9 +20,12 @@ require __DIR__ . '/partials/entry-style.php';
                 </div>
                 <button class="btn site-auth-submit w-100" type="submit">Send reset link</button>
             </form>
-            <p class="entry-delivery"><strong>Waiting for a link?</strong> Check your spam folder and the spelling of your email address. Contact support if you still need help.</p>
+            <p class="entry-delivery"><strong>Waiting for a link?</strong> Check your spam folder and the spelling of your email address.</p>
         <?php else: ?>
-            <p class="site-auth-intro">Email recovery is unavailable right now. Please contact SiteCritter support for help signing in.</p>
+            <p class="site-auth-intro">Email recovery is unavailable right now. <?= isset($publicSupportContact) ? 'You can contact SiteCritter for help signing in.' : 'No public support email is listed here. You can return to sign in if you know your password.' ?></p>
+        <?php endif; ?>
+        <?php if (isset($publicSupportContact)): ?>
+            <p class="entry-delivery text-break"><strong>Get help:</strong> <a href="<?= e($publicSupportContact['href']) ?>"><?= e($publicSupportContact['address']) ?></a>. Don’t share your password or reset link.</p>
         <?php endif; ?>
         <p class="site-auth-alternate"><a href="/login">Back to sign in</a></p>
     </section>

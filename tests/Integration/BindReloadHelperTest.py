@@ -45,6 +45,23 @@ class BindReloadHelperTest(unittest.TestCase):
         self.assertEqual(status, 64)
         self.assertIsNone(command)
 
+    def test_rejects_invalid_dns_labels_before_reload(self):
+        for payload in (b"a" * 64 + b".invalid", b"zone-.invalid", b"zone.-invalid", b"zone.invalid-"):
+            with self.subTest(payload=payload):
+                status, command, errors = self.exercise(payload)
+                self.assertEqual(status, 64)
+                self.assertIsNone(command)
+                self.assertIn("Invalid BIND reload", errors)
+
+    def test_accepts_label_and_full_name_length_boundaries(self):
+        longest = b".".join([b"a" * 63, b"b" * 63, b"c" * 63, b"d" * 61])
+        self.assertEqual(len(longest), 253)
+        for payload in (b"z", b"a" * 63 + b".invalid", longest, b"xn--bcher-kva.invalid"):
+            with self.subTest(payload=payload):
+                status, command, _ = self.exercise(payload)
+                self.assertEqual(status, 69)
+                self.assertEqual(command.args, ("/usr/sbin/rndc", ["/usr/sbin/rndc", "reload", payload.decode("ascii")]))
+
 
 if __name__ == "__main__":
     unittest.main()

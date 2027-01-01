@@ -4,6 +4,56 @@ export function registerOrderProgressCases({ test, environment, origin, fit }) {
     const ordered = origin + '/dashboard?invoice_search=%23204#invoice-204';
     const returned = state => origin + '/dashboard?checkout_invoice=204&payment=' + state + '#invoice-204';
 
+    for (const width of [320, 390, 768, 1440]) {
+        test('Initial checkout explains the saved month before payment at ' + width, async t => {
+            const {page, fixture} = await environment(t, {
+                width, order: true, javascript: width !== 320, theme: width === 390 || width === 768 ? 'dark' : 'light',
+            });
+            await fixture({scenario: 'builder-order'});
+            await page.goto(ordered);
+            const invoice = page.locator('#invoice-204');
+            if (width === 320) await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            assert.match(await invoice.innerText(), /Your first month starts when you can edit your site in Builder/);
+            const terms = invoice.locator('details').filter({hasText: 'How renewals work'});
+            await terms.locator('summary').press('Enter');
+            const copy = await terms.innerText();
+            assert.match(copy, /last day/);
+            assert.match(copy, /UTC/);
+            assert.match(copy, /under \$0\.50 is free/i);
+            assert.match(copy, /never carries over/);
+            assert.match(copy, /\$0\.50 or more/);
+            assert.match(copy, /\$12\.00.*first of each month/);
+            await fit(page);
+            assert.ok(await terms.evaluate(el => el.scrollWidth <= el.clientWidth));
+            await page.keyboard.press('Tab');
+            const pay = invoice.getByRole('button', {name: 'Pay with Stripe'});
+            assert.ok(await pay.evaluate(el => el === document.activeElement && el.form.elements.invoice_id.value === '204'));
+            if (process.env.SC_PAYMENT_REVIEW) await invoice.screenshot({path: process.env.SC_PAYMENT_REVIEW + '/' + width + '.png'});
+            await page.goto(origin + '/dashboard');
+            assert.equal(await terms.count(), 1);
+            assert.equal(await page.locator('#invoice-205').getByText('How renewals work').count(), 0);
+            await fixture({scenario: 'inbox-order'});
+            await page.goto(ordered);
+            assert.match(await invoice.innerText(), /4 inboxes at \$3\.00 each/);
+            assert.match(await invoice.innerText(), /\$12\.00 a month/);
+            assert.equal(await terms.count(), 0);
+            await fit(page);
+        });
+    }
+
+    test('Initial checkout omits unverified or outdated schedules without changing the payment decision', async t => {
+        const {page, fixture} = await environment(t, {width: 390, order: true});
+        await page.goto(ordered);
+        for (const scenario of ['due', 'foreign', 'wrong-rate', 'duplicate', 'review', 'evidence', 'offline', 'waived']) {
+            await fixture({scenario});
+            await page.reload();
+            const invoice = page.locator('#invoice-204');
+            assert.doesNotMatch(await invoice.innerText(), /How renewals work|Your first month starts/);
+            const payable = ['due', 'foreign', 'wrong-rate', 'duplicate'].includes(scenario);
+            assert.equal(await invoice.locator('form[action="/billing/checkout"]').count(), Number(payable), scenario);
+        }
+    });
+
     test('Order progress opens the single saved checkout with the right invoice and unchanged charge links', async t => {
         const { page } = await environment(t, { width: 1440, order: true });
         await page.goto(ordered);

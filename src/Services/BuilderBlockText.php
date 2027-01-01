@@ -43,6 +43,60 @@ final class BuilderBlockText
      */
     public static function fields(mixed $json): \Generator
     {
+        foreach (self::blocks($json) as [$block, $kind, $section]) {
+            foreach (self::labels($kind, $section) as $path => $label) {
+                $text = self::read($section, $path);
+                if (is_string($text) && trim($text) !== '') {
+                    yield [
+                        'block' => $block, 'kind' => $kind, 'path' => $path,
+                        'label' => $label, 'text' => str_replace(["\r\n", "\r"], "\n", $text),
+                    ];
+                }
+            }
+        }
+    }
+
+    /**
+     * Keep package positions, even when an earlier card has no name or price.
+     * A missing value cannot be selected. Open its adjacent field instead.
+     * @return \Generator<int, array{block:int,kind:string,path:string,label:string,text:string,card:array{name:string,price:string,note:string}}>
+     */
+    public static function prices(mixed $json): \Generator
+    {
+        foreach (self::blocks($json) as [$block, $kind, $section]) {
+            if ($kind !== 'pricing') continue;
+            $plans = $section['plans'] ?? [];
+            if (!is_array($plans) || !array_is_list($plans) || count($plans) > 6) {
+                throw new BuilderPageValidationException(['page' => 'Unreadable pricing cards.']);
+            }
+            foreach ($plans as $i => $plan) {
+                if (!is_array($plan)) throw new BuilderPageValidationException(['page' => 'Unreadable pricing card.']);
+                $name = self::plain($plan['heading'] ?? '', 240);
+                $price = self::plain($plan['price'] ?? '', 120);
+                $note = self::plain($plan['unit'] ?? '', 120);
+                if ($price === '' && $name === '') continue;
+                $key = $price !== '' ? 'price' : 'heading';
+                yield [
+                    'block' => $block, 'kind' => $kind, 'path' => "plans.$i.$key", 'label' => 'Package ' . ($i + 1),
+                    'text' => $price !== '' ? $price : $name,
+                    'card' => ['name' => $name, 'price' => $price, 'note' => $note],
+                ];
+            }
+        }
+    }
+
+    private static function plain(mixed $text, int $limit): string
+    {
+        if (!is_string($text) || strlen($text) > $limit
+            || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $text)) {
+            throw new BuilderPageValidationException(['page' => 'Unreadable pricing card.']);
+        }
+        return str_replace(["\r\n", "\r"], "\n", trim($text));
+    }
+
+    /** @return \Generator<int, array{int,string,array<mixed>}> */
+    private static function blocks(mixed $json): \Generator
+    {
         $schema = BuilderPageHistory::schema($json);
         $sections = $schema['sections'];
         if (count($sections) > BuilderBlockStack::MAX_BLOCKS) {
@@ -69,15 +123,7 @@ final class BuilderBlockText
             }
             // Classic editors fill in missing block types, even on very short pages.
             $position = $classic ? (int) array_search($kind, $order, true) : $i;
-            foreach (self::labels($kind, $section) as $path => $label) {
-                $text = self::read($section, $path);
-                if (is_string($text) && trim($text) !== '') {
-                    yield [
-                        'block' => $position + 1, 'kind' => $kind, 'path' => $path,
-                        'label' => $label, 'text' => str_replace(["\r\n", "\r"], "\n", $text),
-                    ];
-                }
-            }
+            yield [$position + 1, $kind, $section];
         }
     }
 

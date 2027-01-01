@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BuilderPageDesigns;
 use App\Services\PublicPlanComparison;
 use App\Services\PublicLearningLibrary;
+use App\Services\PublicSupportContact;
 
 class HomeController
 {
@@ -29,6 +30,7 @@ class HomeController
 
         return $this->app->render('home', [
             'comparison' => PublicPlanComparison::fromPlans($this->app->catalog()->listPlans()),
+            'publicSupportContact' => PublicSupportContact::fromConfiguration($this->app->config('public_support_email')),
         ]);
     }
 
