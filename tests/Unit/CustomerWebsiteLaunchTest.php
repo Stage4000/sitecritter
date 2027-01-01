@@ -9,7 +9,8 @@ $launchDomain = [
     'dns_target' => '192.0.2.8', 'delegation_checked_at' => null, 'delegation_error' => null,
     'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null,
 ];
-$renderLaunch = static function (array $changes, bool $showServiceInvoices = true, ?array $connectedDomains = null) use ($launchDomain): DOMXPath {
+$renderLaunch = static function (array $changes, bool $showServiceInvoices = true, ?array $connectedDomains = null, mixed $publicContact = null) use ($launchDomain): DOMXPath {
+    $publicSupportContact = \App\Services\PublicSupportContact::fromConfiguration($publicContact);
     $service = $changes + [
         'id' => 71, 'customer_id' => 7, 'name' => 'Orchard', 'service_type' => 'website_hosting',
         'product_name' => 'Website hosting', 'status' => 'active', 'billing_status' => 'paid',
@@ -102,6 +103,29 @@ return [
         } finally {
             $_SESSION = $session;
         }
+    },
+    'failed setup exposes only an explicitly published address in the direct customer recovery flow' => static function () use ($renderLaunch): void {
+        $previous = $_SESSION ?? [];
+        try {
+            $_SESSION = [];
+            $service = ['status' => 'provisioning_failed', 'domains' => [], 'name' => 'Private owner account'];
+            $view = $renderLaunch($service, true, null, 'help+setup@example.invalid');
+            test_assert_same(1, $view->query('//*[@id="website"]//a[@href="mailto:help%2Bsetup@example.invalid"]')->length);
+            test_assert_same(0, $view->query('//*[@id="website"]//a[contains(@href,"?subject=") or contains(@href,"Private owner account") or contains(@href,"%2371")]')->length);
+            test_assert_true(str_contains($view->evaluate('string(//*[@id="website"])'), 'Share the message below only if you choose to contact support.'));
+            foreach ([null, 'help@example.invalid?subject=SYNTHETIC-PRIVATE'] as $bad) {
+                $missing = $renderLaunch($service, true, null, $bad);
+                test_assert_same(0, $missing->query('//*[@id="website"]//a[starts-with(@href,"mailto:")]')->length);
+                test_assert_true(str_contains($missing->evaluate('string(//*[@id="website"])'), 'No public support email is listed here.'));
+            }
+            $held = $renderLaunch(['parent_hold_service_id' => 9] + $service, true, null, 'help+setup@example.invalid');
+            test_assert_same(0, $held->query('//*[@id="website"]//a[starts-with(@href,"mailto:")]')->length);
+            foreach (['customer_support_session', 'admin_customer_preview'] as $key) {
+                $_SESSION = [$key => ['id' => 19]];
+                $assisted = $renderLaunch($service, false, null, 'help+setup@example.invalid');
+                test_assert_same(0, $assisted->query('//*[@id="website"]//a[starts-with(@href,"mailto:")]')->length);
+            }
+        } finally { $_SESSION = $previous; }
     },
     'website setup leads with one actionable status before the service facts and saved checklist' => static function () use ($renderLaunch): void {
         foreach ([

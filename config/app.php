@@ -33,6 +33,7 @@ return [
     'statistics_pilot_timezone' => env('STATISTICS_PILOT_TIMEZONE', 'UTC'),
     'support_builder_enabled' => env('SUPPORT_BUILDER_WIDGETS_ENABLED', '0') === '1',
     'support_public_origin' => env('SUPPORT_PUBLIC_ORIGIN', ''),
+    'public_support_email' => env('PUBLIC_SUPPORT_EMAIL', ''),
     'billing' => [
         'initial_invoice_waivers_enabled' => env('BILLING_INITIAL_INVOICE_WAIVERS_ENABLED', '0') === '1',
         'invoice_due_days' => (int) env('BILLING_INVOICE_DUE_DAYS', '1'),

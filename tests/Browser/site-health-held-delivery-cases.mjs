@@ -52,8 +52,8 @@ for (const width of [390, 1280]) {
     });
 }
 
-for (const javaScriptEnabled of [false, true]) {
-    test(`Failed website setup at 320px preserves tools and refreshes without a new order (JS ${javaScriptEnabled})`, async t => {
+for (const [javaScriptEnabled, contactConfigured] of [[false, false], [false, true], [true, true]]) {
+    test(`Failed website setup at 320px preserves tools and refreshes without a new order (JS ${javaScriptEnabled}, contact ${contactConfigured})`, async t => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
         t.after(() => browser.close());
         const page = await browser.newPage({ viewport: { width: 320, height: 800 }, javaScriptEnabled });
@@ -76,7 +76,8 @@ for (const javaScriptEnabled of [false, true]) {
             }
             if (url.pathname.startsWith('/assets/')) return route.fulfill({ status: 404 });
             visits.push(url.pathname + url.search);
-            const mode = visits.length === 1 ? 'failed-setup' : 'owner';
+            const mode = visits.length === 1
+                ? (contactConfigured ? 'failed-setup-contact' : 'failed-setup-invalid-contact') : 'owner';
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fixture, mode], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
             assert.equal(result.stderr, '');
@@ -85,6 +86,17 @@ for (const javaScriptEnabled of [false, true]) {
         });
         await page.goto('https://health.example.test/services/51#website');
         const website = page.locator('#website');
+        const help = website.getByRole('link', {name: 'Email SiteCritter support'});
+        if (contactConfigured) {
+            assert.equal(await help.getAttribute('href'), 'mailto:help%2Bsetup@example.invalid');
+            await help.focus();
+            assert.ok(await help.evaluate(el => document.activeElement === el));
+            assert.match(await website.innerText(), /Share the message below only if you choose to contact support/);
+        } else {
+            assert.equal(await help.count(), 0);
+            assert.match(await website.innerText(), /No public support email is listed here/);
+            assert.doesNotMatch(await website.innerText(), /SYNTHETIC-PRIVATE/);
+        }
         await website.getByText('Support message', { exact: true }).press('Enter');
         const message = website.getByLabel('Message for support');
         assert.equal(await message.inputValue(), 'Please check website service #51. Setup could not finish. What should I do next?');
