@@ -53,12 +53,7 @@ class DomainService
                 throw new RuntimeException('Website hosting plan not found.');
             }
 
-            $existing = $pdo->prepare(
-                'SELECT id FROM domains WHERE domain_name = :domain_name LIMIT 1'
-            );
-            $existing->execute(['domain_name' => $domainName]);
-
-            if ($existing->fetchColumn()) {
+            if (DomainNameClaim::taken($pdo, $domainName)) {
                 throw new RuntimeException('That domain is already attached in this system.');
             }
 
@@ -978,13 +973,7 @@ class DomainService
      */
     private function findDomainByName(string $domainName): ?array
     {
-        $statement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM domains WHERE domain_name = :domain_name LIMIT 1'
-        );
-        $statement->execute(['domain_name' => $domainName]);
-        $domain = $statement->fetch(\PDO::FETCH_ASSOC);
-
-        return $domain === false || $domain === [] ? null : $domain;
+        return DomainNameClaim::existing($this->app->db()->pdo(), $domainName);
     }
 
     /**
