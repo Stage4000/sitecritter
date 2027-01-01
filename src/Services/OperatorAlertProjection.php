@@ -65,13 +65,16 @@ final class OperatorAlertProjection
             $binding[$field] = $hasHead ? $row[$field] : null;
         }
         $source = $row['source'] === 'job_queue' ? 'job_queue' : 'other';
+        $collection = $row['source'] === 'billing_collection_review';
         return ['id' => $id, 'status' => $state, 'revision' => $revision,
             'fingerprint' => hash('sha256', json_encode($binding, JSON_THROW_ON_ERROR)),
-            'source' => $source, 'sourceLabel' => $source === 'job_queue' ? 'Job processing' : 'Other recorded source',
+            'source' => $source, 'sourceLabel' => $collection ? 'Payment review' : ($source === 'job_queue' ? 'Job processing' : 'Other recorded source'),
+            'isCollectionReview' => $collection,
             'isStripeReconciliation' => $row['source'] === 'billing_stripe_reconciliation',
             'severity' => in_array($row['severity'], ['info', 'warning', 'error', 'critical'], true) ? $row['severity'] : 'unknown',
             'summary' => match ($row['source']) {
                 'job_queue' => self::JOB_SUMMARY,
+                'billing_collection_review' => 'Collection stopped for an open invoice with a payment record. Check the amount and payment status before taking action.',
                 'billing_stripe_reconciliation' => 'An additional Stripe payment needs reconciliation. A super admin can match this alert ID in the audit log.',
                 default => self::OTHER_SUMMARY,
             },

@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerOrderProgressCases } from './customer-order-progress-cases.mjs';
+import { registerAccountReviewCases } from './account-review-cases.mjs';
 import { registerInvoiceHelpCases } from './customer-invoice-help-cases.mjs';
 import { registerWorkQueueCases } from './customer-work-queues-cases.mjs';
 
@@ -89,6 +90,7 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
 }
 
 registerOrderProgressCases({ test, environment, origin, fit });
+registerAccountReviewCases({ test, environment, origin, fit, capture });
 registerInvoiceHelpCases({ test, environment, origin, fit, capture });
 registerWorkQueueCases({ test, environment, origin, fit, capture });
 

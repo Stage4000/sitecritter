@@ -830,6 +830,61 @@ test('mismatched recovery details stay local, can be corrected, and submit exact
  assert.equal(await page.getByRole('link',{name:'Request another link'}).getAttribute('href'),'/forgot-password');
 });
 
+for (const [width, javascript, theme] of [[320, false, 'light'], [1440, true, 'dark']]) {
+ test(`Published support contact connects presales and unavailable recovery at ${width}px without sending mail`, {timeout: 25000}, async t => {
+  const {page,requests,responses}=await environment(t,{width,javascript,theme,pilot:'public-contact',outbound:'unbound'});
+  const email='help+access@example.invalid', href='mailto:help%2Baccess@example.invalid';
+  await page.goto(origin+'/');
+  const jump=page.getByRole('navigation',{name:'Learn about SiteCritter'}).getByRole('link',{name:'Contact',exact:true});
+  assert.equal(await jump.getAttribute('href'),'#home-contact');
+  await jump.press('Enter');
+  const contact=page.getByRole('region',{name:'Questions before you get started?'});
+  assert.equal(await contact.getByRole('link',{name:email,exact:true}).getAttribute('href'),href);
+  assert.match(await contact.innerText(),/does not place an order or create an account/);
+  await noOverflow(page);
+  await page.goto(origin+'/login');
+  assert.equal(await page.getByRole('link',{name:email,exact:true}).getAttribute('href'),href);
+  await page.getByRole('link',{name:'Forgot your password?'}).press('Enter');
+  await page.waitForURL(origin+'/forgot-password');
+  assert.match(await page.locator('.site-auth-intro').innerText(),/Email recovery is unavailable right now/);
+  assert.equal(await page.getByRole('link',{name:email,exact:true}).getAttribute('href'),href);
+  assert.equal(await page.getByRole('textbox').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Send reset link'}).count(),0);
+  if(javascript) await page.addStyleTag({content:'html {font-size:200%}'});
+  await noOverflow(page);
+  assert.ok(requests.every(x=>x.method==='GET'));
+  assert.ok(responses.every(x=>x.state.invoices===0&&x.state.jobs===0&&x.state.services===1));
+ });
+}
+test('Unavailable reset offers public support without retaining the link or collecting credentials', {timeout: 25000}, async t => {
+ const {page,requests,responses}=await environment(t,{width:320,javascript:false,pilot:'public-contact-reset-down',outbound:'unbound'});
+ const token='ae'.repeat(32);
+ const response=await page.goto(origin+'/reset-password?token='+token);
+ assert.equal(response.status(),503);
+ await page.getByRole('heading',{name:'Password reset unavailable'}).waitFor();
+ assert.equal(await page.getByRole('link',{name:'help+access@example.invalid',exact:true}).getAttribute('href'),'mailto:help%2Baccess@example.invalid');
+ assert.equal(await page.locator('.site-auth-card form,.site-auth-card input').count(),0);
+ assert.equal(await page.locator('input[name=token],input[type=password]').count(),0);
+ assert.doesNotMatch(await page.content(),new RegExp(token));
+ assert.equal(await page.getByRole('link',{name:'Back to sign in'}).getAttribute('href'),'/login');
+ await noOverflow(page);
+ assert.ok(requests.every(x=>x.method==='GET'));
+ assert.ok(responses.every(x=>x.state.invoices===0&&x.state.jobs===0&&x.state.services===1));
+});
+test('Missing and malformed support contact values never create a mail link or copy config text', {timeout: 25000}, async t => {
+ for(const pilot of ['', 'invalid-public-contact']){
+  const {page}=await environment(t,{javascript:false,width:320,pilot,outbound:'unbound'});
+  await page.goto(origin+'/');
+  assert.equal(await page.locator('#home-contact').count(),0);
+  assert.equal(await page.getByRole('navigation',{name:'Learn about SiteCritter'}).getByRole('link',{name:'Contact',exact:true}).count(),0);
+  await page.goto(origin+'/forgot-password');
+  assert.match(await page.locator('.site-auth-intro').innerText(),/No public support email is listed here/);
+  assert.equal(await page.locator('a[href^="mailto:"]').count(),0);
+  assert.doesNotMatch(await page.content(),/SYNTHETIC-PRIVATE/);
+  assert.equal(await page.getByRole('button',{name:'Send reset link'}).count(),0);
+ }
+});
+
 for (const [width, javascript] of [[320, false], [1200, true]]) {
  test(`password recovery explains missing sender setup at ${width}px`, async t => {
   const {page} = await environment(t, {width, theme:'dark', javascript, outbound:'unbound'});

@@ -3,7 +3,7 @@
     $scope('address', 'service', 'mailbox', 'actionContext', 'canSaveDraft', 'canDownload');
 $canOrganize = is_string($actionContext) && $actionContext !== '';
 if (!is_string($address) || !is_int($service) || !is_int($mailbox)) throw new LogicException('Mailbox identity required.');
-$back = '/services/' . $service . '#mailbox-address-' . $mailbox;
+$back = '/services/' . $service . '?mailbox_reference=' . $mailbox . '#mailbox-address-' . $mailbox;
 ?>
 <!doctype html>
 <html lang="en">
@@ -13,8 +13,8 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
-    <link rel="stylesheet" href="/assets/webmail.css?v=mail-folders-2">
-    <script type="module" src="/assets/webmail.js?v=draft-receipt-1"></script>
+    <link rel="stylesheet" href="/assets/webmail.css?v=review-folders-return-1">
+    <script type="module" src="/assets/webmail.js?v=review-draft-receipt-2"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -207,7 +207,11 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
                         <?php endif; ?>
                     </details>
                     <p id="reply-note" hidden></p>
-                    <button id="reply" aria-describedby="reply-note">Draft reply</button>
+                    <div class="letter-drafts" role="group" aria-label="Write from this message">
+                        <button id="reply" aria-describedby="reply-note">Draft reply</button>
+                        <button id="group-reply" aria-haspopup="dialog" hidden>Reply all</button>
+                        <button id="forward-text" aria-haspopup="dialog" hidden>Forward text</button>
+                    </div>
                 </div>
             </article>
         </section>
@@ -306,6 +310,16 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         <button id="discard">Discard</button>
     </div>
 </dialog>
+<dialog id="draft-review" aria-labelledby="draft-review-title" aria-describedby="draft-review-help">
+    <div class="tools">
+        <h2 id="draft-review-title" tabindex="-1" autofocus></h2>
+        <button type="button" id="close-draft-review">Cancel</button>
+    </div>
+    <p id="draft-review-help"></p>
+    <dl id="draft-audience"></dl>
+    <p id="draft-review-note"></p>
+    <button type="button" id="create-reviewed-draft" class="primary"></button>
+</dialog>
 <dialog id="draft-picker" aria-labelledby="draft-heading" aria-describedby="draft-help">
     <div class="tools">
         <h2 id="draft-heading">Drafts</h2>
@@ -329,6 +343,21 @@ $back = '/services/' . $service . '#mailbox-address-' . $mailbox;
         <p id="folder-count" role="status"></p>
     </div>
     <ul id="folder-rows"></ul>
+</dialog>
+
+<dialog id="leave-mail" aria-labelledby="leave-title" aria-describedby="leave-help">
+    <h2 id="leave-title">Leave webmail?</h2>
+    <p id="leave-help">Leaving for mailbox settings clears the drafts in this tab. <?= $canSaveDraft ? 'Copies already saved in your mailbox stay there.' : 'Review your drafts to keep a copy for your email app.' ?> <strong id="leave-uncertain"></strong></p>
+    <button type="button" id="review-drafts" class="primary" autofocus>Review drafts</button>
+    <div id="writing-copy" hidden>
+        <button type="button" id="keep-text" aria-describedby="copy-details">Download draft text</button>
+        <p id="copy-details">Saves subjects and messages in one text file on this device. Recipient fields are left out.</p>
+        <p id="writing-copy-status" role="status"></p>
+    </div>
+    <div class="actions">
+        <button type="button" id="stay-mail">Stay in webmail</button>
+        <button type="button" id="leave-confirm">Clear drafts and leave</button>
+    </div>
 </dialog>
 </body>
 </html>

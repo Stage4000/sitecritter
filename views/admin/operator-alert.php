@@ -80,6 +80,15 @@ $decisions=$alert['status']==='resolved'?['reopen']:($alert['status']==='acknowl
                     </div>
                 <?php endif; ?>
             </section>
+            <?php if (!empty($alert['isCollectionReview'])): ?>
+                <section class="card card-body mb-4" aria-labelledby="collection-review-heading">
+                    <h2 class="h5" id="collection-review-heading">Match the invoice</h2>
+                    <p>Open the collection events and look in Event details for <strong>Operator alert ID #<?= (int) $alert['id'] ?></strong>.
+                        Check that invoice against the payment records before requesting another payment or suspending service.</p>
+                    <p>Resolving this alert records your review. It does not change the balance or service access.</p>
+                    <a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="/admin/audit?q=billing.collection_review&amp;entity=invoice#audit-results">Review collection events</a>
+                </section>
+            <?php endif; ?>
             <?php if (($alert['isStripeReconciliation'] ?? false) === true): ?>
                 <section class="card card-body mb-4" aria-labelledby="stripe-evidence-heading">
                     <h2 class="h5" id="stripe-evidence-heading">Saved Stripe reconciliation evidence</h2>

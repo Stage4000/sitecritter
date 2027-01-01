@@ -24,7 +24,12 @@ try {
         'dns'=>['authoritative_mode'=>'disabled'],
     ]);
     $pdo = $app->db()->pdo();
+    require __DIR__ . '/domain-upgrade-cases.php';
+    $legacy = null;
     foreach (glob(dirname(__DIR__,2).'/migrations/*.sql') ?: [] as $migration) {
+        if (basename($migration) === '117_annual_domain_offers.sql') {
+            $legacy = seed_managed_domain_before_upgrade($pdo);
+        }
         $sql = file_get_contents($migration);
         test_assert_true(is_string($sql));
         $pdo->exec($sql);
@@ -48,6 +53,8 @@ try {
         }
         return $all;
     };
+    test_assert_true(is_array($legacy));
+    test_managed_domain_upgrade($read, $legacy);
     $initial = $snapshot();
     test_assert_throws(static fn()=>$app->domains()->attachPrimaryDomain(2,1,'wrong-owner.example.invalid',null),
         RuntimeException::class,'Service not found.');
@@ -144,6 +151,13 @@ try {
     test_assert_same([2], array_column(App\Services\CustomerDomainDirectory::listing($read, 2, $now, '', 'soon')['records'], 'id'));
     test_assert_same($beforeDates, $snapshot());
     echo "[PASS] Customer date filters isolate owners and preserve saved records and queue state.\n";
+
+    require __DIR__ . '/domain-order-cases.php';
+    test_annual_registration($app, $read);
+    test_assert_same($legacy, managed_domain_snapshot($read));
+    test_assert_throws(static fn()=>$app->domains()->attachPrimaryDomain(1,1,'evergreen.com',null),
+        RuntimeException::class,'already attached');
+    test_assert_same($legacy, managed_domain_snapshot($read));
 } finally {
     $server->exec('DROP DATABASE ' . $db);
 }

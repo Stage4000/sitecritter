@@ -1,6 +1,7 @@
+import {reviewDrafts} from './webmail-review.js?v=1';
 import {messageFiles} from './webmail-files.js?v=1';
 import {messageFind} from './webmail-find.js?v=1';
-import {draftRecipients} from './webmail-recipients.js?v=1';
+import {draftRecipients} from './webmail-recipients.js?v=2';
 import {mailboxDrafts} from './webmail-drafts.js?v=2';
 import {messageActions} from './webmail-organize.js?v=1';
 
@@ -63,6 +64,8 @@ let source;
 
 const saved = mailboxDrafts({composer, fields, recipients, request, expire: expired, edit: editSavedCopy});
 const progress = $('#mail-progress');
+const review = reviewDrafts(mail.dataset.address, () => Boolean(secret) && !expired(),
+    startReviewedDraft, $('#subject').maxLength, $('#body').maxLength);
 const files = messageFiles($('#attachments'), request, notice);
 const actions = messageActions({
     request, cancel: cancelRead, expire: expired, applied: applyChange,
@@ -98,6 +101,7 @@ function cancelRead() {
 }
 
 function clearLetter() {
+    review.clear();
     actions?.clear();
     saved?.clearLetter();
     originalIdentity = null;
@@ -153,11 +157,76 @@ function resetDraft() {
     }
 }
 
+const settings = $('#mail-settings');
+const leave = $('#leave-mail');
+
+settings.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!secret || expired() || !drafts.length) return;
+    event.preventDefault();
+    $('#leave-title').textContent = drafts.length === 1 ? 'One draft in this tab' : drafts.length + ' drafts in this tab';
+    $('#review-drafts').textContent = drafts.length === 1 ? 'Review draft' : 'Review drafts';
+    $('#writing-copy').hidden = !writtenDrafts().length;
+    $('#writing-copy-status').textContent = '';
+    $('#leave-uncertain').textContent = drafts.some(draft => draft.saveState?.unknown)
+        ? 'Save not confirmed. Check the drafts folder before saving again. Keep a local copy before leaving.'
+        : '';
+    leave.showModal();
+});
+$('#stay-mail').addEventListener('click', () => leave.close());
+$('#review-drafts').addEventListener('click', () => {
+    leave.close();
+    chooseDraft();
+});
+$('#leave-confirm').addEventListener('click', () => {
+    if (!leave.open || !secret || expired()) return;
+    lock();
+    location.assign(settings.href);
+});
+
+const downloads = new Set();
+
+function releaseCopy(url) {
+    if (downloads.delete(url)) URL.revokeObjectURL(url);
+}
+
+function downloadCopy(name, file) {
+    const url = URL.createObjectURL(file);
+    downloads.add(url);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => releaseCopy(url), 30000);
+}
+
+function writtenDrafts() {
+    return drafts.filter(({values: [, subject, message]}) => subject || message);
+}
+
+// A draft can be worth keeping before it has a valid recipient. Only copy
+// the two writing fields. A text file is never an email or a message thread.
+$('#keep-text').addEventListener('click', () => {
+    if (!leave.open || !secret || expired()) return;
+    const notes = writtenDrafts().map(({values: [, subject, message]}, index) =>
+        ['Draft ' + (index + 1), subject, '', message].join('\n'));
+    if (!notes.length) return;
+    downloadCopy('draft-writing.txt', new Blob([notes.join('\n\n────────\n\n')], {type: 'text/plain;charset=utf-8'}));
+    $('#writing-copy-status').textContent = 'Text prepared for download. Check your file before leaving.';
+});
+
 function lock(message = '', error = false) {
     clearTimeout(timeout);
     clearDraftWarning();
     expires = 0;
     secret = password.value = '';
+    for (const url of downloads) releaseCopy(url);
+    leave.close();
+    $('#writing-copy').hidden = true;
+    $('#writing-copy-status').textContent = '';
+    $('#leave-uncertain').textContent = '';
+    $('#leave-title').textContent = 'Leave webmail?';
+    $('#review-drafts').textContent = 'Review drafts';
     search = initialSearch;
     rememberSource(null);
     resetFilter();
@@ -346,8 +415,7 @@ function readerButton(id, adjacent, page) {
     else button.removeAttribute('aria-description');
 }
 
-// Use only the opened letter. Recipient headers are informational and never
-// become reply targets, mailbox search parameters or automatic links.
+// Reading the header list must never change a reply, start a search or create a link.
 function showDetails(message) {
     const fields = $('#message-info dl');
     function add(label, values) {
@@ -408,6 +476,7 @@ function showMessage(item, button) {
             : 'No readable text. Open the original in your email app.');
         find.enable(Boolean(message.text));
         showDetails(message);
+        review.show(message);
         actions?.show(message, folder, validity);
         $('#shortened').hidden = !message.shortened;
         files.show(message.attachments, message.attachmentCount, message.files, {
@@ -899,6 +968,18 @@ function write(message, subject) {
     showComposer(reply && !reply.different ? $('#body') : $('#to'));
 }
 
+// A reviewed group or forward starts a separate draft. Keep the existing
+// one-to-one reply and its conversation headers private to that reply.
+function startReviewedDraft({to, copies, subject, body}) {
+    if (!secret || expired() || composer.open || draftPicker.open || workspace.hidden || workspace.inert) return;
+    if (drafts.length >= draftLimit) return chooseDraft(true);
+    $('#to').value = to;
+    $('#subject').value = subject;
+    $('#body').value = body;
+    recipients.restore(copies);
+    showComposer($('#to'));
+}
+
 function editSavedCopy(copy) {
     if (!secret || expired() || composer.open || draftPicker.open) return;
     if (drafts.length >= draftLimit) return chooseDraft(true);
@@ -979,11 +1060,6 @@ $('#save-message').addEventListener('click', () => {
         'Subject: ' + encoded, ...thread, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8',
         'Content-Transfer-Encoding: base64', '', ...base64(body.value.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g), '',
     ];
-    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], {type: 'message/rfc822'}));
-    const link = document.createElement('a');
-    link.download = 'draft.eml';
-    link.href = url;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    downloadCopy('draft.eml', new Blob([lines.join('\r\n')], {type: 'message/rfc822'}));
     notice($('#composer .notice'), 'Draft prepared for download. It has not been sent.');
 });

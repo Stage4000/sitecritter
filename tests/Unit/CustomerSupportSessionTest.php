@@ -135,6 +135,8 @@ $fixture = static function (callable $exercise): void {
           (102,81,1,'{"sections":[{"type":"hero","heading":"Private other customer"}]}',NULL);
         CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
         INSERT INTO orders VALUES (1,100,'initial'),(2,200,'initial'),(3,200,'initial');
+        ALTER TABLE orders ADD COLUMN status TEXT;
+        ALTER TABLE orders ADD COLUMN paid_at TEXT;
         CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER);
         CREATE TABLE payments (invoice_id INTEGER NOT NULL);
         INSERT INTO invoices VALUES (91,1,100),(92,2,200),(93,3,100);

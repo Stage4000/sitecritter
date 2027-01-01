@@ -20,6 +20,14 @@ $pdo->exec("ALTER TABLE dns_zones ADD COLUMN domain_id INTEGER;
 $pdo->prepare('UPDATE mailboxes SET password_hash=? WHERE id=31')->execute([
     password_hash('fictional-inbox', PASSWORD_BCRYPT, ['cost' => 4]),
 ]);
+if (($argv[2] ?? '') === 'paged') {
+    // Twelve newer records put the authorized address beyond the first page.
+    $insert = $pdo->prepare("INSERT INTO mailboxes (id, service_id, domain_id, email_address, display_name, status,
+        responder_enabled, responder_subject, responder_message) VALUES (?, 11, 30, ?, 'Archive', 'suspended', 0, '', '')");
+    for ($id = 100; $id < 112; $id++) {
+        $insert->execute([$id, 'archive' . $id . '@custom.example.invalid']);
+    }
+}
 $root = sys_get_temp_dir() . '/mail-reader-' . bin2hex(random_bytes(8));
 mkdir($root, 0700);
 $config = [
@@ -87,6 +95,8 @@ $pdo->exec("ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;
     ALTER TABLE websites ADD COLUMN publish_status TEXT;
     ALTER TABLE websites ADD COLUMN published_at TEXT;
     ALTER TABLE subscriptions ADD COLUMN last_invoice_id INTEGER;
+    ALTER TABLE orders ADD COLUMN status TEXT;
+    ALTER TABLE orders ADD COLUMN paid_at TEXT;
     ALTER TABLE mail_forwarders ADD COLUMN status TEXT DEFAULT 'active';
     CREATE TABLE import_jobs(id INTEGER,website_id INTEGER);
     CREATE TABLE website_pages(id INTEGER,website_id INTEGER,title TEXT,slug TEXT,is_homepage INTEGER,updated_at TEXT);

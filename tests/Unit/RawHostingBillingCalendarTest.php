@@ -35,7 +35,7 @@ return [
         $before=$db->query('SELECT total_changes()')->fetchColumn();
         $show=static fn(int $customer,int $service):?array=>App\Services\RawHostingCoverageSummary::latestForWebsite($db,$customer,$service);
         test_assert_same(['invoiceId'=>41,'label'=>'First prepaid period','startsAt'=>'2026-10-31 12:00:00.123456 UTC',
-            'endsAt'=>'2026-11-30 12:00:00.123456 UTC'],$show(1,11));
+            'endsAt'=>'2026-11-30 12:00:00.123456 UTC','firstMonthCents'=>2490],$show(1,11));
         test_assert_same(null,$show(2,11));test_assert_same(null,$show(1,13));
         test_assert_same($before,$db->query('SELECT total_changes()')->fetchColumn());
         $db->exec("UPDATE invoices SET status='paid',paid_at='2026-11-30' WHERE id=42;

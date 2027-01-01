@@ -105,6 +105,28 @@ try {
                         CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);');
                     $app->templates()->seedDefaults();
                     break;
+                case 'large_design':
+                    // A boundary fixture for the form transport. Never part of the design catalog.
+                    $more = $pdo->prepare("INSERT INTO template_pages(template_id,title,slug,seo_title,seo_description,is_homepage,sort_order,content_json)
+                        SELECT p.template_id, ?, ?, ?, p.seo_description, 0, ?, p.content_json
+                        FROM template_pages p JOIN templates t ON t.id=p.template_id
+                        WHERE t.name='Restaurant and Cafe Launch' AND p.slug='/menu'");
+                    for ($i = 4; $i <= 100; ++$i) {
+                        $more->execute(["Evening $i", "/evening-$i", "Evening $i", $i]);
+                    }
+                    break;
+                case 'saved_destinations':
+                    for ($i = 1; $i <= 51; $i++) {
+                        $app->builder()->createPage(1, 10, [
+                            'title' => match ($i) {
+                                1 => str_repeat('Longtitle', 23),
+                                48, 49 => 'Café & 茶 <Terrace>',
+                                default => "Workshop $i",
+                            },
+                            'slug' => "/p$i",
+                        ], 1);
+                    }
+                    break;
                 case 'empty_pages':$pdo->exec('DELETE FROM website_page_revisions;DELETE FROM website_pages');break;
                 case 'missing_destination':$app->destination='missing';break;
                 case 'foreign_destination':$app->destination='foreign';break;
