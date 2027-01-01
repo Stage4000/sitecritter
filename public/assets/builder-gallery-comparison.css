@@ -1,0 +1,120 @@
+/* The launch button inherits the page palette. A neutral surface keeps the
+   two originals against the same background, independent of site colors. */
+main [data-builder-block] button.sc-compare-open {
+    display:flex; align-items:center; justify-content:center; gap:.65em;
+    grid-column:1/-1; width:fit-content; max-width:100%; min-height:44px; margin:1.25rem auto 0;
+    border:1px solid currentColor; border-radius:2rem; padding:.65em 1.25em; box-sizing:border-box;
+    background:transparent; color:inherit; font:inherit; font-weight:600; cursor:pointer; overflow-wrap:anywhere;
+}
+main [data-builder-block] button.sc-compare-open::before {
+    content:""; width:1.15em; height:.95em; flex:none; border:1.5px solid; border-radius:3px;
+    background:linear-gradient(to right,currentColor 45%,transparent 45%);
+}
+@media (max-width:35rem) {
+    main [data-builder-block] button.sc-compare-open { padding-inline:.6em; gap:.35em; }
+    main [data-builder-block] button.sc-compare-open::before { display:none; }
+}
+main [data-builder-block] button.sc-compare-open:hover { background:color-mix(in srgb,currentColor 8%,transparent); }
+main [data-builder-block] button.sc-compare-open:focus-visible { outline:3px solid currentColor; outline-offset:4px; }
+
+html:has(dialog.sc-compare[open]) { overflow:hidden; }
+dialog.sc-compare::backdrop { background:#090a0ee8; }
+dialog.sc-compare[open] {
+    position:fixed; inset:0; display:block; margin:auto; padding:0; width:min(70rem,96vw);
+    height:fit-content; max-width:96vw; max-height:94vh; max-height:94dvh; overflow:auto; overscroll-behavior:contain;
+    border:1px solid #42454c; border-radius:1.1rem; background:#181a1f; color:#fafafa; color-scheme:dark;
+    font:400 1rem/1.45 system-ui,sans-serif; text-align:left; direction:ltr; overflow-wrap:anywhere;
+    box-shadow:0 1rem 5rem #0004; container-type:inline-size;
+}
+.sc-compare *, dialog.sc-compare { box-sizing:border-box; }
+.sc-compare [hidden] { display:none !important; }
+.sc-compare :is(button,select) {
+    display:block; min-width:0; width:auto; max-width:100%; min-height:44px; margin:0; padding:.55em 1em;
+    border:1px solid #646872; border-radius:2em; background:#22252b; color:inherit;
+    font:inherit; font-size:.9375em; line-height:1.35; cursor:pointer; text-align:center;
+}
+.sc-compare button:disabled { opacity:.55; cursor:default; }
+.sc-compare :is(button,select):hover { background:#343841; }
+.sc-compare button[aria-pressed="true"] { background:white; color:#17191d; border-color:white; }
+.sc-compare :is(button,select):focus-visible { outline:3px solid white; outline-offset:2px; }
+.sc-pair-bar {
+    display:flex; align-items:center; justify-content:space-between; gap:.75rem;
+    padding:.65rem clamp(.75rem,3vw,1.5rem); background:#181a1f;
+}
+.sc-pair-bar strong { min-width:0; line-height:1.25; text-wrap:balance; }
+.sc-pair-bar button { width:44px; height:44px; flex:none; padding:0; font-size:1.4rem; line-height:1; border-radius:50%; }
+.sc-pair-stage {
+    position:relative; overflow:hidden; isolation:isolate; display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr)); background:#0b0c0e;
+    width:100%; aspect-ratio:var(--ratio,1.5); grid-template-rows:minmax(0,1fr);
+    max-height:54vh; max-height:54dvh; min-height:min(34cqw,13rem);
+}
+.sc-pair-picture { min-width:0; min-height:0; grid-area:1/1/2/3; background:#0b0c0e; }
+.sc-pair-picture img { display:block; width:100%; height:100%; object-fit:contain; border:0; border-radius:0; }
+.sc-pair-stage:not([data-separate]) .sc-pair-picture:nth-child(2) { clip-path:inset(0 0 0 var(--divider)); }
+.sc-pair-stage[data-separate] { gap:2px; background:#656770; }
+.sc-pair-stage[data-separate] .sc-pair-picture { grid-area:auto; }
+.sc-compare input.sc-pair-slider {
+    position:absolute; inset:0; width:100%; height:100%; padding:0; margin:0; cursor:ew-resize;
+    opacity:0; direction:ltr; touch-action:pan-y; z-index:1;
+}
+.sc-pair-edge {
+    position:absolute; display:grid; place-items:center; inset-block:0; width:2px; background:white;
+    left:clamp(0px,calc(var(--divider) - 1px),100% - 2px); box-shadow:0 0 3px #0009;
+    pointer-events:none; font-size:0;
+}
+.sc-pair-edge::before {
+    content:"‹  ›"; position:absolute; left:50%; transform:translateX(-50%); display:grid; place-items:center;
+    width:46px; height:46px; border-radius:50%; background:white; color:#121418; font:600 22px/1 system-ui;
+    box-shadow:0 2px 12px #0005; white-space:pre;
+}
+.sc-pair-stage:has(.sc-pair-slider:focus-visible) { outline:3px solid white; outline-offset:-4px; }
+.sc-pair-slider:focus-visible + .sc-pair-edge::before { outline:3px solid #151619; box-shadow:0 0 0 6px white; }
+.sc-pair-controls {
+    display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.7rem; margin:.8rem .6rem;
+}
+.sc-pair-modes {
+    display:flex; flex-wrap:wrap; align-items:stretch; background:#101216; padding:3px; border-radius:1.7rem;
+    border:1px solid #4e535b; max-width:100%;
+}
+.sc-pair-modes button { flex:1 0 auto; padding:.55em .95em; background:none; border-color:transparent; font-weight:550; }
+.sc-pair-controls .sc-pair-swap { width:46px; height:46px; padding:0; border-radius:50%; font:500 1.45rem/1 system-ui; }
+.sc-pair-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-top:1px solid #41434a; }
+.sc-pair-choice { display:grid; align-content:start; gap:.5rem; padding:clamp(.8rem,2.5cqw,1.5rem); min-width:0; }
+.sc-pair-choice + .sc-pair-choice { border-inline-start:1px solid #41434a; }
+.sc-pair-choice select {
+    /* Keep a native picker and one visible, wrapping copy of the caption. */
+    position:absolute; inset:0; width:100%; height:100%; opacity:0; font-size:1rem;
+}
+.sc-pair-pick { position:relative; padding-right:3.5rem; min-height:54px; align-content:center; }
+.sc-pair-pick::after {
+    content:""; position:absolute; top:calc(50% - .4rem); right:1.4rem;
+    width:.6rem; height:.6rem; transform:rotate(45deg);
+    border:solid currentColor; border-width:0 2px 2px 0; pointer-events:none;
+}
+.sc-pair-pick:hover { background:#25282e; }
+.sc-pair-pick:focus-within { outline:3px solid white; outline-offset:-4px; }
+.sc-pair-label { font:650 .75em/1.3 system-ui; letter-spacing:.11em; text-transform:uppercase; color:#c7cbd4; }
+.sc-pair-status { text-align:center; padding:.5rem; }
+.sc-pair-status + button { margin:auto; }
+.sc-pair-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0; }
+@container (max-width:33rem) {
+    .sc-pair-details { display:block; }
+    .sc-pair-choice + .sc-pair-choice { border-inline:0; border-top:1px solid #41434a; }
+}
+@container (max-width:21rem) {
+    .sc-pair-controls { gap:.35rem; margin-inline:.25rem; }
+    .sc-pair-modes button { padding-inline:.6em; }
+}
+@container (max-width:19rem) {
+    .sc-pair-pick { padding-right:2.25rem; }
+    .sc-pair-pick::after { right:.75rem; }
+    .sc-pair-bar button, .sc-pair-controls .sc-pair-swap { font-size:1.3rem; }
+}
+@media (forced-colors:active) {
+    .sc-pair-edge, .sc-pair-edge::before { background:CanvasText; color:Canvas; forced-color-adjust:none; }
+    .sc-compare button[aria-pressed=true] { border:3px double Highlight; }
+}
+@media print {
+    dialog.sc-compare[open], main [data-builder-block] button.sc-compare-open { display:none; }
+}
