@@ -216,6 +216,8 @@ try {
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM notifications')->fetchColumn());
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     $passed[] = 'Profile workflow retains no draft or credential session data and emits only value-free audit without communications or provider jobs';
+
+    require __DIR__ . '/account-review-cases.php';
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');

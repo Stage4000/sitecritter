@@ -81,6 +81,17 @@ return [
         $url = $billing->startStripeCheckoutForCustomer(1,1,null);
         test_assert_same($url,$billing->startStripeCheckoutForCustomer(1,1,null));
         $attempt = $pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetchAll();
+        // A paid marker can arrive between opening the session and returning
+        // to it. Even a GET of the old provider session must wait for review.
+        foreach (["status='paid'", "paid_at='2026-12-12 09:00:00'"] as $marker) {
+            $pdo->exec("UPDATE orders SET $marker WHERE id=1");
+            test_assert_throws(static fn ()=>$billing->startStripeCheckoutForCustomer(1,1,null),RuntimeException::class,
+                'Check with support before paying again.');
+            test_assert_same(['POST','GET'],$received);
+            test_assert_same($attempt,$pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetchAll());
+            test_assert_same(false,$pdo->inTransaction());
+            $pdo->exec("UPDATE orders SET status='unpaid',paid_at=NULL WHERE id=1");
+        }
         foreach (['pmc_DifferentFixture',''] as $after) {
             $app->pilot = $after;
             test_assert_throws(static fn ()=>$billing->startStripeCheckoutForCustomer(1,1,null),RuntimeException::class,'must be reconciled');

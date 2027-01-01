@@ -144,7 +144,7 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             return url.pathname + url.search;
         }));
         // The photo-page feature and copy repair must arrive in one cache generation.
-        for (const expected of ['/assets/media-batch-upload.js?v=photo-stack-release-composed-20261230', '/assets/media-photo-queue.js?v=photo-stack-release-composed-20261230']) {
+        for (const expected of ['/assets/media-batch-upload.js?v=media-space-20261231', '/assets/media-photo-queue.js?v=media-space-20261231']) {
             assert.deepEqual([...new Set(graph.filter(url => url.split('?')[0] === expected.split('?')[0]))], [expected]);
         }
         const before = await control({op: 'state'});

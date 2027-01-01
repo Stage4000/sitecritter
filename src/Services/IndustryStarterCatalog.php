@@ -41,6 +41,9 @@ final class IndustryStarterCatalog
             'Bread and Pastry School' => ['baking classes',
                 'Introduce the teaching kitchen, compare bread and pastry classes and help visitors choose a date.',
                 BreadSchoolStarter::ACCENT, BreadSchoolStarter::pages(...)],
+            'Pre-purchase Car Inspection' => ['automotive inspection',
+                'Walk buyers through a sample inspection, explain its limits and collect workshop requests.',
+                InspectionStarter::ACCENT, InspectionStarter::pages(...)],
         ];
     }
 

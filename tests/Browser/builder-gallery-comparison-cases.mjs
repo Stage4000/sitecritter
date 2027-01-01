@@ -81,7 +81,9 @@ export function registerGalleryComparisonCases({test, open, gallery, first, seco
             assert.ok(await pair.locator('img').evaluateAll(list =>
                 list.length === 2 && list.every(img => img.src.startsWith('blob:') && img.naturalWidth)));
             await range.press('Escape');
-            await pair.waitFor({state: 'detached'});
+            // A closed dialog drops out of the role locator before its queued
+            // close event removes the range input. Wait for actual DOM cleanup.
+            await review.locator('dialog.sc-compare').waitFor({state: 'detached'});
             assert.ok(await focused(trigger(review)));
         }
         assert.equal(await review.locator('script, form, input:not([inert]), textarea:not([inert])').count(), 0);
@@ -223,7 +225,9 @@ export function registerGalleryComparisonCases({test, open, gallery, first, seco
             assert.deepEqual(await panel.locator('img').evaluateAll(images => images.map(image => image.src)), originals.slice(0, 2));
             if (count === 2) assert.equal(await panel.locator('.sc-pair-caption').first().textContent(), text);
             await panel.getByRole('button', {name: 'Close comparison'}).press('Space');
-            await panel.waitFor({state: 'detached'});
+            // The native close event removes the dialog and restores focus later.
+            // Complete that lifecycle before pressing Enter on the next gallery.
+            await page.locator('dialog.sc-compare').waitFor({state: 'detached'});
             assert.ok(await focused(trigger(section)));
         }
     });

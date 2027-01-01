@@ -35,6 +35,14 @@ async function ready(t, dependencies, width, scripts, fixture = {}, start = rele
             if (request.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-gallery-comparison.css'].includes(url.pathname)) {
                 return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
+            // The release review can open a native editor in a new tab. Serve
+            // only its three shipped, same-origin modules (including the one
+            // transitive import), while retaining the unexpected-request check.
+            if (request.method() === 'GET' && request.resourceType() === 'script' && url.search === '?v=1' && [
+                '/assets/builder-page-copy.js', '/assets/builder-page-address.js', '/assets/builder-listing-editor.js',
+            ].includes(url.pathname)) {
+                return route.fulfill({contentType: 'application/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+            }
             if (request.method() === 'GET' && url.pathname === '/assets/builder-canvas-local-photos.js') {
                 return route.fulfill({contentType: 'application/javascript', body: readFileSync(new URL('../../public/assets/builder-canvas-local-photos.js', import.meta.url))});
             }

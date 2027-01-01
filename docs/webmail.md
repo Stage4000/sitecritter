@@ -18,6 +18,8 @@ To roll back, remove the list setting and restore only the previously approved s
 
 ## Mailbox settings
 
+**Mailbox settings** opens the exact address on its own email service even if you started on a later directory page. **Show all mailboxes** returns to the full directory. The link carries the service and mailbox numbers only.
+
 Only direct customers can get a webmail shortcut. For an explicitly bound service the directory checks the visible page in a single read. The directory uses the same tenant, parent website, domain, provisioning and address checks as recipient lookup, plus the mailbox session generation. A missing or failed lookup leaves settings available and withholds the shortcut. Opening or reading mail always checks current authority separately. The directory never retrieves a password hash or a stored mailbox path.
 
 ## Reading folders
@@ -84,13 +86,27 @@ Leave `WEBMAIL_DRAFT_SERVICE_IDS` empty by default. An approved private test can
 
 **Add Cc** adds one visible copy at a time. Type one address in To and up to five in Cc. Everyone can see the whole list, including every copy. Review the full addresses above Download draft. Edit recipients returns to the first address. Remove any unused copy with the button beside its label. Downloads require plain ASCII addresses of up to 254 characters and reject duplicates ignoring case. This check cannot verify who owns an address.
 
-Starting a reply never copies the original To or Cc list. Adding Cc closes the original message preview and leaves conversation headers out of the file. Removing all copies before minimizing restores the normal reply if To is unchanged. Minimizing with a copy makes this a separate draft, even if you remove that copy later.
+**Draft reply** never copies the original To or Cc list. Adding Cc closes the original message preview and leaves conversation headers out of the file. Removing all copies before minimizing restores the normal reply if To is unchanged. Minimizing with a copy makes this a separate draft, even if you remove that copy later.
 
 **Draft reply** returns to the reply for that message. Two messages with the same sender and subject keep separate replies. Changing the recipient removes the conversation headers from the download. Minimizing with a changed recipient keeps the text as a separate message.
+
+### Review a group or forward the text
+
+**Reply all** opens an address review first. Check each To and Cc address. Cancel or press Escape to leave your drafts untouched. **Create group draft** fills in the sender and the other visible recipients. It excludes the signed-in mailbox and repeated addresses. A private reply stays separate. The group starts with no message text, files or conversation headers.
+
+This action needs a single sender whose reply address matches, complete visible To and Cc lists, the mailbox itself on one of those lists and between one and five other recipients. If those checks fail, use your email app to check the original addresses. An alias does not establish that the mailbox was visibly addressed. No Bcc or private delivery address is used.
+
+**Forward text** starts a separate draft only after confirmation. It copies the subject and the displayed plain text, without recipient fields, attachments or thread headers. You enter the recipient. Review any quoted addresses or private information inside the text itself. Partial and oversized messages cannot be forwarded here.
+
+Both actions prepare drafts. Neither sends mail or creates a Sent copy.
+
+### Leaving and locking
 
 If you have a draft open or minimized, the tab warns you in the last minute before the ten-minute idle lock. Use the keyboard or tap the reminder to continue. The reminder does not extend the deadline. A sleeping or background tab may go straight to the lock screen when you return.
 
 Download prepares an unsent message on your device. It does not send it or save it to a mail server. Locking, leaving the page or losing mailbox access clears every in-tab draft. A temporary service interruption leaves drafts in the unlocked tab. Access refusals and rate limits lock the tab even if the server returns an error page. A downloaded file remains on your device.
+
+Following **Mailbox settings** in this tab with minimized drafts offers a chance to review them first. If you have writing to keep, **Download draft text** saves just the subjects and message bodies of your drafts in one local text file. This works before you have entered a recipient. It omits recipient fields, reply metadata and the original message. The file may contain private text you typed. Only keep it on a trusted device. Escape stays in webmail. **Clear drafts and leave** locks the mailbox and returns to settings. Closing or reloading the tab, using the browser’s Back button or selecting **Lock** still clears drafts immediately.
 
 ## Continue reading
 

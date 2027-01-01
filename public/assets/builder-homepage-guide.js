@@ -251,10 +251,17 @@ export async function openGuide(opener) {
         selectEdits();
     });
     recovery.querySelector('[data-select-edits]').addEventListener('click', selectEdits);
-    recovery.querySelector('[data-return]').addEventListener('click', () => recovery.close());
-    recovery.addEventListener('close', () => {
+    // The browser queues 'close'. Waiting for it can steal focus from Retry or
+    // erase the next copy if the owner immediately reopens the dialog.
+    function dismissEdits() {
         writing.value = '';
+        recovery.close();
         collect.focus();
+    }
+    recovery.querySelector('[data-return]').addEventListener('click', dismissEdits);
+    recovery.addEventListener('cancel', event => {
+        event.preventDefault();
+        dismissEdits();
     });
 
     function fail(message, field) {

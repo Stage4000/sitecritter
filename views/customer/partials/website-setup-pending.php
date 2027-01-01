@@ -18,7 +18,7 @@ $setupStage = match ($setupStatus) {
 };
 $setupServiceId = \App\Services\PlatformSuperAdmin::id($service['id'] ?? null);
 $directWebsite = ($service['service_type'] ?? null) === 'website_hosting' && $setupServiceId !== null
-    && empty($inCustomerSupport) && \App\Services\PlatformSuperAdmin::isDirectSession();
+    && ($directSetupRecovery ?? (empty($inCustomerSupport) && \App\Services\PlatformSuperAdmin::isDirectSession()));
 if ($directWebsite && !empty($websiteSetupFailed)) {
     require __DIR__ . '/website-setup-recovery.php';
     return;

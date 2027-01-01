@@ -428,7 +428,13 @@ export function registerMenuCases(options) {
         for (const [width, height] of [[320,568], [390,844], [768,980], [1200,740], [1440,950], [568,320]]) {
             await page.setViewportSize({width, height});
             await page.emulateMedia({forcedColors: width === 768 ? 'active' : 'none'});
+            // Selecting a link intentionally scrolls focus to its row. On a
+            // short viewport the jump control is not sticky; bring it back
+            // into view before the next native selection, as a user would.
+            await jump.scrollIntoViewIfNeeded();
             await jump.selectOption('1');
+            assert.ok(await label(1).evaluate(el => el === document.activeElement));
+            await jump.scrollIntoViewIfNeeded();
             await jump.selectOption('11');
             assert.ok(await label(11).evaluate(el => el === document.activeElement));
             assert.equal(await jump.inputValue(), '');

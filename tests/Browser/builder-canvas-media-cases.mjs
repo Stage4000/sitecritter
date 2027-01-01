@@ -67,7 +67,13 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
         await button(picker, 'Forest cabin').waitFor();
         await page.keyboard.press('p');
         const viewer = picker.getByRole('dialog', {name:'Forest cabin'});
-        await button(viewer, 'Select image').press('Space');
+        // Preview selection is disabled until the image loads; Space must reach it,
+        // not the preview's initially focused Close button.
+        const select = button(viewer, 'Select image').and(viewer.locator('button:enabled'));
+        await select.waitFor();
+        await select.focus();
+        assert.ok(await select.evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Space');
         assert.equal(await viewer.count(), 0);
         assert.deepEqual(await stack(), original);
         assert.deepEqual(writes(), []);

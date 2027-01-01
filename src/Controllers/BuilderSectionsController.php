@@ -82,6 +82,52 @@ final class BuilderSectionsController
         }
     }
 
+    private function pricesUnavailable(): Response
+    {
+        return $this->app->render('customer/builder-find', [
+            'notice' => 'Price review is unavailable for this website.',
+        ], 404)->withHeaders(self::HEADERS);
+    }
+
+    /** @param array<mixed> $user */
+    private function reviewPrices(Request $request, array $user, string $identity): Response
+    {
+        try {
+            $service = $this->id($request->route('id'));
+            $actor = $this->id($user['id'] ?? null);
+            $customer = $this->id($user['customer_id'] ?? null);
+            $cursor = $this->scalar($request->bodyInput('cursor') ?? '');
+        } catch (BuilderSectionValidationException) {
+            return $this->pricesUnavailable();
+        }
+
+        try {
+            if ($request->bodyInput('review') !== 'prices' || $request->bodyInput('photos') !== null) {
+                throw new DomainException('Unknown review.');
+            }
+            $result = (new \App\Services\BuilderSavedPrices($this->app))->prices(
+                $actor, $customer, $service, $identity, $cursor
+            );
+        } catch (DomainException) {
+            return $this->pricesUnavailable();
+        } catch (BuilderPageValidationException $exception) {
+            return $this->app->render('customer/builder-find', [
+                'builderPath' => '/services/' . $service . '/builder',
+                'notice' => $exception->conflict ? 'A saved page changed. Open Review prices again to check the latest amounts.'
+                    : 'Open Review prices again to start at the first page.',
+            ], $exception->conflict ? 409 : 422)->withHeaders(self::HEADERS);
+        } catch (\PDOException) {
+            return $this->app->render('customer/builder-find', [
+                'notice' => 'Price review is temporarily unavailable. Return to Builder and try again later.',
+            ], 503)->withHeaders(self::HEADERS);
+        }
+
+        return $this->app->render('customer/builder-find', [
+            'builderPath' => '/services/' . $service . '/builder', 'identity' => $identity,
+            'result' => $result, 'continued' => $cursor !== '', 'prices' => true,
+        ])->withHeaders(self::HEADERS);
+    }
+
     /** @psalm-api A search can contain private copy. Use the POST body only. */
     public function findText(Request $request): Response
     {
@@ -92,6 +138,9 @@ final class BuilderSectionsController
         if ($user === null || !$this->direct($user) || !\App\Services\PlatformSuperAdmin::isDirectSession()
             || !is_string($token) || !CsrfToken::verify($token) || !is_string($identity)) {
             return $this->findUnavailable(403, $photoReview);
+        }
+        if ($request->bodyInput('review') !== null) {
+            return $this->reviewPrices($request, $user, $identity);
         }
         try {
             $service = $this->id($request->route('id'));
