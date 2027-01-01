@@ -190,6 +190,32 @@ try {
     test_assert_same('19.99', $pdo->query("SELECT price_monthly FROM plans WHERE id=$plan")->fetchColumn());
     echo "[PASS] Real customer purchase ignores submitted price and currency and copies the trusted exact plan amount through every invoice record\n";
 
+    // Reopen the order through its actual redirect after a catalog change.
+    // Only render the form. Neither Stripe nor a worker is invoked.
+    $review = new Application(array_replace($app->config(), [
+        'stripe'=>['secret_key'=>'synthetic-checkout', 'webhook_secret'=>'synthetic-receipts'],
+    ]), new Tests\Support\BuilderOfferRuntime());
+    $review->router()->get('/dashboard', [CustomerController::class, 'dashboard']);
+    $destination = $response['headers']['Location'];
+    parse_str((string) parse_url($destination, PHP_URL_QUERY), $query);
+    $openOrder = static function () use ($review, $query): string {
+        $response = $review->router()->dispatch(new Request('GET', '/dashboard', $query, [], '', []), $review);
+        test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
+        return (new ReflectionProperty(Response::class, 'body'))->getValue($response);
+    };
+    $before = catalog_counts($pdo);
+    $pdo->exec("UPDATE plans SET price_monthly=42.50 WHERE id=$plan");
+    $saved = $openOrder();
+    test_assert_true(str_contains($saved, 'Your first month starts when you can edit your site in Builder.'));
+    test_assert_true(str_contains($saved, '$19.99 is due on the first of each month.'));
+    test_assert_true(!str_contains($saved, '$42.50 is due'));
+    test_assert_same(1, substr_count($saved, 'action="/billing/checkout"'));
+    test_assert_same($before, catalog_counts($pdo));
+    $pdo->exec("UPDATE subscriptions SET billing_unit_amount=42.50");
+    test_assert_true(!str_contains($openOrder(), 'How renewals work'));
+    $pdo->exec("UPDATE subscriptions SET billing_unit_amount=19.99; UPDATE plans SET price_monthly=19.99 WHERE id=$plan");
+    echo "[PASS] Initial dashboard checkout keeps the purchased rate after repricing and omits inconsistent terms\n";
+
     $before = catalog_counts($pdo);
     foreach ([['0.00', 'USD'], ['1000000.00', 'USD'], ['-1.00', 'USD'], ['19.99', 'JPY']] as [$price, $currency]) {
         $pdo->exec("UPDATE plans SET price_monthly=$price,currency='$currency' WHERE id=$plan");
@@ -358,4 +384,4 @@ CHILD;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 8; Failed: 0\n";
+echo "Passed: 9; Failed: 0\n";
