@@ -215,14 +215,28 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
     <dl class="site-service-summary mb-4" aria-label="Service summary">
         <div><dt>Status</dt><dd><span class="<?= e(status_class($status)) ?>"><?= e($statusLabel) ?></span></dd></div>
         <div><dt>Billing</dt><dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', (string) $service['billing_status']))) ?></span></dd></div>
-        <div><dt>Storage allowance</dt><dd><?= e((string) $service['storage_gb']) ?> GB</dd></div>
+        <div><dt>Storage allowance</dt><dd>
+            <?php if ($isEmailService && ($service['purchased_mailbox_slots'] ?? null) !== null): ?>
+                <?= number_format(\App\Services\MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox
+            <?php else: ?>
+                <?= e((string) $service['storage_gb']) ?> GB
+            <?php endif; ?>
+        </dd></div>
         <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
     </dl>
 
     <?php if (isset($pendingRawInvoice) && !empty($showServiceInvoices)): ?>
         <section class="card card-body mb-4" aria-labelledby="raw-paid-awaiting-coverage">
-            <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">First hosting period hasn’t started</h2>
-            <p class="mb-2">Your upfront invoice is paid. The first hosting period starts once SiteCritter confirms public access. There’s no new payment due for this invoice.</p>
+            <?php if (($service['builder_prepaid_marker_count'] ?? 0) === 1): ?>
+                <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">Paid · Your first month hasn’t started</h2>
+                <p class="mb-2">Your first month starts when you can edit your website in Builder. You can publish later. There’s nothing more to pay for setup.</p>
+                <?php if (!empty($websiteSetupFailed)): ?>
+                    <p class="mb-2">Setup stopped before Builder was ready. Ask support to check this invoice before trying again.</p>
+                <?php endif; ?>
+            <?php else: ?>
+                <h2 id="raw-paid-awaiting-coverage" class="h5 mb-2">First hosting period hasn’t started</h2>
+                <p class="mb-2">Your upfront invoice is paid. The first hosting period starts once SiteCritter confirms public access. There’s no new payment due for this invoice.</p>
+            <?php endif; ?>
             <div><a class="site-link d-inline-flex align-items-center" style="min-height:44px"
                href="/billing/invoices/<?= (int) $pendingRawInvoice ?>">View paid invoice #<?= (int) $pendingRawInvoice ?></a></div>
         </section>
@@ -406,9 +420,21 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                 ? 'Attaching a different domain you own makes it primary. Your existing domains stay listed on this service.'
                                 : 'Use a domain you already own at another registrar.' ?></p>
                         </form>
+                        <?php $registrarUnavailable = array_key_exists('registrationReview', $service)
+                            && $service['registrationReview'] === null && empty($service['registrationSimulation']); ?>
                         <details class="site-service-registration border rounded p-3 bg-white" id="domain-registration">
-                            <summary class="fw-semibold">Register through platform registrar<span class="d-block small text-muted fw-normal">Register a new domain to use as the primary address for this website.</span></summary>
+                            <summary class="fw-semibold">Request a new domain<span class="d-block small text-muted fw-normal">Check a name for this website. A search doesn’t reserve it.</span></summary>
                             <div class="mt-3">
+                            <p class="small" id="registration-scope">
+                                <?php if (!empty($service['registrationSimulation'])): ?>
+                                    This is a simulation. Searches and registration requests use sample results. No real domain will be purchased.
+                                <?php else: ?>
+                                    Registration is paused for review. A request won’t buy the domain. Check existing requests in Domains before submitting again.
+                                <?php endif; ?>
+                            </p>
+                            <?php if (!empty($service['registrationReview']['items'])): ?>
+                                <p><a href="#domain-requests">Review open requests first</a></p>
+                            <?php endif; ?>
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/search" class="mb-3">
                                 <?= csrf_input() ?>
                                 <label class="form-label" for="check-domain-name">Domain to check</label>
@@ -417,6 +443,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                     <button class="btn btn-outline-secondary" type="submit">Search</button>
                                 </div>
                             </form>
+                            <?php if ($registrarUnavailable): ?>
+                                <p class="mb-0">Registration requests are paused until previous requests can be checked. <a href="#domain-requests">See how to get help</a></p>
+                            <?php else: ?>
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/register">
                                 <?= csrf_input() ?>
                                 <div class="site-service-fields">
@@ -433,8 +462,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                         </select>
                                     </div>
                                 </div>
-                                <button class="btn btn-primary w-100 mt-3" type="submit">Queue domain registration</button>
+                                <button class="btn btn-primary w-100 mt-3" type="submit" aria-describedby="registration-scope"><?= !empty($service['registrationSimulation']) ? 'Simulate registration' : 'Request registration review' ?></button>
                             </form>
+                            <?php endif; ?>
                             </div>
                         </details>
                         <?php endif; ?>
@@ -452,8 +482,12 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
             </div>
 
             <div class="card table-card" id="domains" tabindex="-1">
-                <div class="card-body">
+                <div class="card-body px-2 px-sm-3">
                     <h2 class="h5 mb-3">Domains</h2>
+                    <?php if ($directSiteVisit && $isWebsiteService && array_key_exists('registrationReview', $service)): ?>
+                        <a class="d-inline-flex align-items-center mb-2" style="min-height:44px" href="/websites?view=domains">Domain dates across websites</a>
+                        <?php require __DIR__ . '/partials/domain-request-status.php'; ?>
+                    <?php endif; ?>
                     <?php if ($hasSavedWebsiteDomains && $primaryTlsDomain === null): ?>
                         <section class="alert alert-warning mb-3" aria-labelledby="primary-domain-review-heading">
                             <h3 class="h6" id="primary-domain-review-heading">Review the primary domain</h3>
@@ -611,15 +645,26 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                             <?= csrf_input() ?>
                                             <button class="btn btn-outline-secondary btn-sm" type="submit">Sync registrar</button>
                                         </form>
-                                        <?php if (\App\Services\DomainRenewalNotice::hasUsableRenewalRecord($domain)): ?>
-                                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/renew" class="m-0 d-flex gap-2">
+                                        <?php if (!empty($registrarUnavailable) && $domain['registrar_provider'] === 'namesilo'): ?>
+                                            <p class="small mb-0">Renewal requests are paused. <a href="#domain-requests">Check with support</a> before trying again.</p>
+                                        <?php elseif (in_array($domain['domain_name'], array_column($service['registrationReview']['items'] ?? [], 'name'), true)): ?>
+                                            <p class="small mb-0"><a href="#domain-requests">Review the open request</a> before requesting another term.</p>
+                                        <?php elseif (\App\Services\DomainRenewalNotice::hasUsableRenewalRecord($domain)): ?>
+                                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/renew" class="m-0">
                                                 <?= csrf_input() ?>
-                                                <select class="form-select form-select-sm" name="years" aria-label="Years to renew <?= e($domain['domain_name']) ?>">
-                                                    <option value="1">1y</option>
-                                                    <option value="2">2y</option>
-                                                    <option value="3">3y</option>
-                                                </select>
-                                                <button class="btn btn-outline-success btn-sm" type="submit">Renew</button>
+                                                <div class="d-flex flex-wrap gap-2">
+                                                    <select class="form-select form-select-sm" name="years" style="width:auto" aria-label="Years to renew <?= e($domain['domain_name']) ?>">
+                                                        <option value="1">1y</option>
+                                                        <option value="2">2y</option>
+                                                        <option value="3">3y</option>
+                                                    </select>
+                                                    <button class="btn btn-outline-secondary btn-sm" type="submit" aria-describedby="renewal-scope-<?= (int) $domain['id'] ?>">Renew</button>
+                                                </div>
+                                                <p class="small mb-0 mt-1" id="renewal-scope-<?= (int) $domain['id'] ?>">
+                                                    <?= $domain['registrar_provider'] === 'simulated'
+                                                        ? 'Simulation only. This won’t extend a real registration.'
+                                                        : 'Queues a review only. Check open requests before renewing. A request does not extend the term.' ?>
+                                                </p>
                                             </form>
                                         <?php else: ?>
                                             <p class="small mb-0">Renewal requests are paused until the saved registrar status and expiry are confirmed.</p>
@@ -633,6 +678,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 </div>
             </div>
 
+            <?php if ($isEmailService) { require __DIR__ . '/partials/mailbox-action-style.php'; } ?>
             <div class="card table-card mt-4" id="business-email" tabindex="-1">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -840,7 +886,6 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                 ? \App\Services\WebmailAccess::directory($app, $service, $emailDirectory['mailboxes'])
                                 : [];
                             ?>
-                            <?php require __DIR__ . '/partials/mailbox-action-style.php'; ?>
                             <?php foreach ($emailDirectory['mailboxes'] as $mailbox): ?>
                                 <?php
                                 $mailboxTarget = $mailbox['status'] === 'suspended' ? 'active' : 'suspended';
@@ -1198,6 +1243,20 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
 </div>
 <script data-service-guidance>
 (() => {
+    // A native menu may shorten the domain. Mirror its current choice as
+    // wrapping text, including when the browser restores a saved form.
+    for (const label of document.querySelectorAll('[data-mail-domain-name]')) {
+        const select = label.previousElementSibling;
+        const name = label.querySelector('bdi');
+        if (!(select instanceof HTMLSelectElement) || !name) continue;
+        const update = () => {
+            name.textContent = select.value ? select.selectedOptions[0].textContent : '';
+            label.hidden = !select.value;
+        };
+        select.addEventListener('change', update);
+        window.addEventListener('pageshow', update);
+        update();
+    }
     const revealLinkedGuidance = () => {
         let id;
         try { id = decodeURIComponent(window.location.hash.slice(1)); }

@@ -59,7 +59,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
             '/assets/media-photo-queue.css', '/assets/builder-release-address.js', '/assets/builder-release-choices.js',
             '/assets/builder-design-picker.js', '/assets/design-comparison.js',
             '/assets/builder-page-copy.css', '/assets/builder-page-copy.js', '/assets/builder-page-address.js',
-            '/assets/design-comparison.css', '/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
+            '/assets/design-comparison.css', '/assets/builder-gallery-comparison.css', '/assets/store-product-card.css', '/assets/store-product-card.js'].includes(url.pathname)) {
             return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         }
@@ -94,6 +94,10 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         }
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
+        if (req.method() === 'GET' && ['/assets/store-destinations.css', '/assets/store-destinations.js'].includes(url.pathname)) {
+            return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        }
         if (url.pathname === '/assets/store-quote-options.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-quote-options.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/store-draft-list.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/store-draft-list.css', import.meta.url), 'utf8') });
         if (blocks && /^\/assets\/builder-[a-z0-9-]+\.(?:js|css)$/.test(url.pathname)) {

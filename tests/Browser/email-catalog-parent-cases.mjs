@@ -41,6 +41,9 @@ export function registerEmailCatalogParentCases(browserProvider) {
    mode=m;await page.goto(origin+'/catalog'+query);await page.evaluate(theme=>document.documentElement.dataset.bsTheme=theme,theme);
    const card=page.locator('#plan-2'),select=card.getByLabel('Website hosting service',{exact:true}),quantity=card.getByLabel('Number of inboxes',{exact:true}),estimate=card.locator('[data-inbox-monthly-estimate]');
    assert.doesNotMatch(await page.content(),/PRIVATE_FOREIGN_HOSTING|Unavailable workshop/);
+   const terms=await card.locator('ul').innerText();
+   assert.match(terms,/1,024 MB per inbox/);
+   assert.doesNotMatch(terms,/GB storage/);
    assert.equal(await select.inputValue(),selected);
    const expectedOptions=mode==='none'?['']:mode==='single'?['11']:selected?['41','11']:['','41','11'];
    assert.deepEqual(await select.locator('option').evaluateAll(options=>options.map(o=>o.value)),expectedOptions);

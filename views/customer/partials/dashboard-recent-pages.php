@@ -119,5 +119,5 @@ $canInspect = array_column($recentPages, 'revision') !== [];
 
 <?php if ($canInspect): ?>
     <?php $previewHomepage = false; require __DIR__ . '/saved-page-dialog.php'; ?>
-    <script type="module" src="/assets/dashboard-recent-pages.js?v=review-room-1"></script>
+    <script type="module" src="/assets/dashboard-recent-pages.js?v=review-painted-section-20261231"></script>
 <?php endif; ?>

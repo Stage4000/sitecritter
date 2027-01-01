@@ -10,7 +10,14 @@ final class AnswerContact
 .builder-faq[data-layout="section-faq-question-chapters"] h2 { margin:0;font-size:1.125em;line-height:1.6;letter-spacing:0; }
 .builder-faq[data-layout="section-faq-question-chapters"] .builder-faq-entries { display:block;margin:1.5rem 0 0;padding:0;min-width:0; }
 .builder-faq[data-layout="section-faq-question-chapters"] .builder-faq-entries > details { display:block;width:100%;max-width:100%;min-width:0;margin:0;padding:0;border:0;border-block-start:1px solid currentColor;border-radius:0;overflow:visible; }
-.builder-faq[data-layout="section-faq-question-chapters"] summary { min-height:44px;margin:0;padding:1.25rem .25rem;list-style-position:inside;font-size:1.65em;line-height:1.4;letter-spacing:-.015em;overflow-wrap:anywhere; }
+.builder-faq[data-layout="section-faq-question-chapters"] summary { min-height:48px;margin:0;padding:1.35rem .25rem;list-style:none;font-size:clamp(1.18rem,2.65cqi,1.7rem);line-height:1.32;letter-spacing:-.02em;overflow-wrap:anywhere;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:min(1.25rem,4cqi); }
+.builder-faq[data-layout="section-faq-question-chapters"] summary::-webkit-details-marker { display:none; }
+.builder-faq[data-layout="section-faq-question-chapters"] summary::after { content:"";flex:none;width:1.4em;height:1.4em;border:1px solid currentColor;border-radius:50%;background:linear-gradient(currentColor 0 0) center/.62em 2px no-repeat,linear-gradient(currentColor 0 0) center/2px .62em no-repeat; }
+.builder-faq[data-layout="section-faq-question-chapters"] details[open] summary::after { background-size:.62em 2px,0 0; }
+@media (forced-colors:active) {
+ .builder-faq[data-layout="section-faq-question-chapters"] summary { display:list-item;list-style:revert;list-style-position:inside; }
+ .builder-faq[data-layout="section-faq-question-chapters"] summary::after { display:none; }
+}
 .builder-faq[data-layout="section-faq-question-chapters"] .content-copy { max-width:70ch;margin:0 0 1.75rem auto;padding:.5rem .25rem 1rem;line-height:1.8;overflow-wrap:anywhere; }
 .builder-faq[data-layout="section-faq-question-chapters"] summary:focus-visible { outline:3px solid var(--builder-ink,currentColor);outline-offset:3px; }
 [data-builder-block][data-layout="section-form-title-reading-margin"] { container-type:inline-size;container-name:answer-contact; }

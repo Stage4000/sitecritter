@@ -6,6 +6,10 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {localUiResponse, snapshotUiAssets} from './screenshot-local-assets.mjs';
+import {registerWebmailFileCases} from './webmail-file-cases.mjs';
+import {registerWebmailDraftCases} from './webmail-draft-cases.mjs';
+import {registerWebmailActionCases} from './webmail-action-cases.mjs';
+import {registerWebmailFolderCases} from './webmail-folder-cases.mjs';
 import {registerDashboardMailboxCases} from './dashboard-mailbox-cases.mjs';
 
 const origin = 'https://panel.example.invalid';
@@ -48,8 +52,8 @@ function request(changes = {}) {
     };
 }
 
-async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled = true) {
-    const call = fixture(t);
+async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled = true, mode = 'bound') {
+    const call = fixture(t, mode);
     const page = await browser.newPage({viewport: {width, height: 900}, colorScheme, javaScriptEnabled});
     const errors = [], requests = [];
     t.after(async () => {
@@ -67,7 +71,7 @@ async function visit(t, browser, width, colorScheme = 'light', javaScriptEnabled
         const asset = localUiResponse(assets, origin, url, req.resourceType());
         if (asset) return intercepted.fulfill(asset);
         if (url.origin === origin && url.pathname === '/favicon.ico') return intercepted.fulfill({status: 204});
-        if (url.origin !== origin || !['/services/11', route].includes(url.pathname) || url.search) {
+        if (url.origin !== origin || !['/services/11', route, route + '/organize', route + '/drafts'].includes(url.pathname) || url.search) {
             errors.push('Unexpected network destination');
             return intercepted.abort();
         }
@@ -112,6 +116,11 @@ async function downloadDraft(page) {
 }
 
 export function registerWebmailCases(browser) {
+    registerWebmailDraftCases({browser, visit, unlock, fixture, route, origin, request});
+    registerWebmailFileCases({browser, visit, unlock, fixture, route, request});
+    registerWebmailActionCases({browser, visit, unlock, fixture, route, origin, address, request});
+    registerWebmailFolderCases({browser, visit, unlock, fixture, route, origin, address});
+
     test('Webmail directory never offers an inbox that its owner cannot open', async t => {
         const denied = [];
         for (const control of ['active', 'parent', 'domain', 'detached', 'generation', 'owner', 'mismatch', 'inactive', 'hold', 'mixed', 'switch', 'preview']) {

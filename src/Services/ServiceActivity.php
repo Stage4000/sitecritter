@@ -22,6 +22,7 @@ final class ServiceActivity
         'billing'=>'Billing', 'mail'=>'Email', 'other'=>'Other updates',
     ];
     private const EXACT_TYPES = [
+        'builder_hosting_prepaid'=>'billing', 'builder_coverage_started'=>'billing',
         'raw_hosting_prepaid'=>'billing', 'template_applied'=>'pages', 'asset_uploaded'=>'pages',
         'form_submission_received'=>'forms',
     ];

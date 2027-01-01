@@ -15,6 +15,8 @@ use RuntimeException;
  */
 final class NativeMailboxDeliveryLookup
 {
+    public const DIRECTORY_LIMIT = 50;
+
     private const IDENTITY = 'm.id AS mailbox_id, m.email_address, m.local_part, m.quota_mb,
         e.id AS email_service_id, e.customer_id, d.id AS domain_id, d.domain_name';
 
@@ -98,18 +100,61 @@ final class NativeMailboxDeliveryLookup
      */
     public function directoryRecipients(int $customer, int $service, array $mailboxes): array
     {
-        if ($customer < 1 || $service < 1 || !$mailboxes || count($mailboxes) > 50) {
+        if ($customer < 1 || $service < 1 || !$mailboxes || count($mailboxes) > self::DIRECTORY_LIMIT) {
             return [];
         }
+        $marks = implode(',', array_fill(0, count($mailboxes), '?'));
+        $rows = $this->checkedDirectory(
+            'SELECT ' . self::IDENTITY . ', m.native_session_generation ' . self::ELIGIBLE
+                . " AND e.customer_id = ? AND e.id = ? AND m.id IN ($marks)",
+            $customer,
+            [$service, ...$mailboxes]
+        );
+        $addresses = [];
+        foreach ($rows[$service] ?? [] as $id => $address) {
+            if (in_array($id, $mailboxes, true)) {
+                $addresses[$id] = $address;
+            }
+        }
+        return $addresses;
+    }
+
+    /**
+     * Bound the result independently for each service so that a busy inbox
+     * directory cannot displace every shortcut for a different purchase.
+     *
+     * @param list<int> $services
+     * @return array<int,array<int,string>>
+     */
+    public function dashboardRecipients(int $customer, array $services): array
+    {
+        if ($customer < 1 || !$services || count($services) > self::DIRECTORY_LIMIT) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($services), '?'));
+        $rows = $this->checkedDirectory(
+            'SELECT * FROM (SELECT ' . self::IDENTITY . ', m.native_session_generation,
+                ROW_NUMBER() OVER (PARTITION BY e.id ORDER BY m.id DESC) AS recent_position '
+                . self::ELIGIBLE . " AND e.customer_id = ? AND e.id IN ($marks)
+             ) inboxes WHERE recent_position <= 12 ORDER BY email_service_id, recent_position",
+            $customer,
+            $services
+        );
+        return array_intersect_key($rows, array_flip($services));
+    }
+
+    /**
+     * Only canonical, currently provisioned identities can be displayed.
+     * @param list<int> $ids
+     * @return array<int,array<int,string>>
+     */
+    private function checkedDirectory(string $sql, int $customer, array $ids): array
+    {
         if ($this->primary->inTransaction()) {
             throw new RuntimeException('Mailbox directory requires a fresh primary statement.');
         }
-        $marks = implode(',', array_fill(0, count($mailboxes), '?'));
-        $statement = $this->primary->prepare(
-            'SELECT ' . self::IDENTITY . ', m.native_session_generation ' . self::ELIGIBLE
-            . " AND e.customer_id = ? AND e.id = ? AND m.id IN ($marks)"
-        );
-        if ($statement === false || !$statement->execute([$customer, $service, ...$mailboxes])) {
+        $statement = $this->primary->prepare($sql);
+        if ($statement === false || !$statement->execute([$customer, ...$ids])) {
             throw new RuntimeException('Mailbox directory unavailable.');
         }
         $addresses = [];
@@ -119,9 +164,8 @@ final class NativeMailboxDeliveryLookup
             }
             $parts = self::addressParts($row['email_address']);
             $identity = $parts === null ? null : self::identity($row, $parts, true);
-            if (isset($identity['sessionGeneration']) && $identity['serviceId'] === $service
-                && $identity['customerId'] === $customer && in_array($identity['mailboxId'], $mailboxes, true)) {
-                $addresses[$identity['mailboxId']] = $identity['recipient'];
+            if (isset($identity['sessionGeneration']) && $identity['customerId'] === $customer) {
+                $addresses[$identity['serviceId']][$identity['mailboxId']] = $identity['recipient'];
             }
         }
         $state = $statement->errorCode();

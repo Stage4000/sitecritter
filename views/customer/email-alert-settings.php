@@ -39,7 +39,10 @@ $sourceMessagePath = $sourceMessagePath ?? null;
             <span>Applies only when alerts are requested and sending is active.</span>
         </div>
     </section>
-    <p class="settings-notice" data-sending-inactive<?= $platform_enabled ? ' hidden' : '' ?>><strong>Email sending is not active on this platform.</strong> You can save your preferences now; no alert emails are sent while sending is off.</p>
+    <p class="settings-notice" data-sending-inactive<?= !empty($settingsSnapshot['sending_active']) ? ' hidden' : '' ?>>
+        <strong><?= $platform_enabled ? 'Email alerts are paused for this website.' : 'Email sending is not active on this platform.' ?></strong>
+        You can save your preferences now. Check Website messages for new inquiries while sending is paused.
+    </p>
     <div class="settings-notice" data-settings-interruption role="alert"<?= $notice === '' || $recipientInvalid ? ' hidden' : '' ?>>
         <strong>Your edits are not confirmed saved.</strong>
         <p><?= $recipientInvalid ? '' : e($notice) ?></p>

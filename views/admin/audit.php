@@ -45,7 +45,7 @@ $auditPager = static function () use ($auditPages): void {
 };
 ?>
 <div class="container py-4 site-admin site-audit">
-    <link rel="stylesheet" href="/assets/admin-audit.css?v=dates-20261225">
+    <link rel="stylesheet" href="/assets/admin-audit.css?v=catalog-rates-1">
     <header class="site-audit-hero">
         <div class="site-audit-hero-copy">
             <p class="site-module-eyebrow">Platform activity</p>
@@ -102,7 +102,13 @@ $auditPager = static function () use ($auditPages): void {
 
         <div class="site-audit-feed-heading" id="audit-results" tabindex="-1">
             <div>
-                <h2 id="site-audit-feed-title"><?= $auditErrors !== [] ? 'Check your filters' : ($auditFilters === [] ? 'All events' : 'Matching events') ?></h2>
+                <?php if (($auditFilters['q'] ?? '') === 'catalog.product' && $auditErrors === []): ?>
+                    <h2 id="site-audit-feed-title">Catalog history</h2>
+                    <p>Saved rates apply to new orders. Earlier events may have no price on record.</p>
+                    <a href="/admin/products" class="site-audit-clear">Back to products</a>
+                <?php else: ?>
+                    <h2 id="site-audit-feed-title"><?= $auditErrors !== [] ? 'Check your filters' : ($auditFilters === [] ? 'All events' : 'Matching events') ?></h2>
+                <?php endif; ?>
                 <?php if ($entries !== []): ?>
                     <p role="status"><?= $entryCount ?> shown · Newest first</p>
                 <?php endif; ?>
@@ -159,6 +165,22 @@ $auditPager = static function () use ($auditPages): void {
                                 <div><dt>Entity</dt><dd><?= e($entityType) ?><?= $entityId === null ? '' : ' #' . e((string) $entityId) ?></dd></div>
                                 <div><dt>Recorded</dt><dd><?= e((string) $entry['created_at']) ?></dd></div>
                             </dl>
+                            <?php if (isset($entry['catalogRate'])): ?>
+                                <?php $rate = $entry['catalogRate']; ?>
+                                <dl class="site-audit-rate">
+                                    <div>
+                                        <dt>Plan #<?= (int) $rate['plan'] ?> · USD</dt>
+                                        <dd><?= e($rate['unit']) ?></dd>
+                                    </div>
+                                    <?php if ($rate['previous'] !== null): ?>
+                                        <div><dt>Previous rate</dt><dd><?= e($rate['previous']) ?></dd></div>
+                                    <?php endif; ?>
+                                    <div>
+                                        <dt><?= $rate['initial'] ? 'Initial rate' : ($rate['previous'] === null ? 'Rate unchanged' : 'New rate') ?></dt>
+                                        <dd><?= e($rate['current']) ?></dd>
+                                    </div>
+                                </dl>
+                            <?php endif; ?>
                             <details class="site-audit-details">
                                 <summary>Event details<span class="visually-hidden"> for event #<?= e((string) $entry['id']) ?></span></summary>
                                 <div class="site-audit-details-body">

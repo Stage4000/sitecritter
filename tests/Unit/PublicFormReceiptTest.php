@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 
-function public_receipt_response(string|RuntimeException $outcome): array
+/** @param array<string,mixed> $body */
+function public_receipt_response(string|RuntimeException $outcome, array $body = ['message'=>'PRIVATE-USER-TEXT']): array
 {
     $forms = new class($outcome) extends App\Services\FormService {
         public int $calls=0;
@@ -19,7 +20,7 @@ function public_receipt_response(string|RuntimeException $outcome): array
         public function __construct(private readonly App\Services\FormService $fake) {parent::__construct([]);}
         public function forms(): App\Services\FormService {return $this->fake;}
     };
-    $response=(new App\Controllers\PublicFormController($app))->submit(new App\Http\Request('POST','/forms/submit/20/30',[],['message'=>'PRIVATE-USER-TEXT'],'', ['HTTP_REFERER'=>'https://malicious.example'],[],['websiteId'=>'20','pageId'=>'30']));
+    $response=(new App\Controllers\PublicFormController($app))->submit(new App\Http\Request('POST','/forms/submit/20/30',[],$body,'', ['HTTP_REFERER'=>'https://malicious.example'],[],['websiteId'=>'20','pageId'=>'30']));
     test_assert_same(1,$forms->calls);
     return ['status'=>(new ReflectionProperty($response,'status'))->getValue($response),'body'=>(new ReflectionProperty($response,'body'))->getValue($response),
         'headers'=>(new ReflectionProperty($response,'headers'))->getValue($response)];
@@ -57,6 +58,31 @@ return [
         foreach(['Name, email, and message are required.','Enter a valid email address.'] as $error) {
             $response=public_receipt_response(new RuntimeException($error));test_assert_same(422,$response['status']);
             test_assert_true(str_contains($response['body'],$error) && str_contains($response['body'],'Return to the form to make the correction'));
+        }
+    },
+    'A required field receipt names only the missing fields and never repeats what the visitor wrote' => static function (): void {
+        $required = new RuntimeException('Name, email, and message are required.');
+        $valid = ['name' => 'PRIVATE-VISITOR', 'email' => 'private@example.invalid', 'message' => '<PRIVATE-MESSAGE>'];
+        foreach ([
+            [['name' => " \t"], ['Name']],
+            [['email' => ''], ['Email']],
+            [['message' => "\r\n "], ['Message']],
+            [['email' => '', 'name' => null, 'message' => '  '], ['Name', 'Email', 'Message']],
+        ] as [$changes, $fields]) {
+            $response = public_receipt_response($required, $changes + $valid);
+            test_assert_same(422, $response['status']);
+            test_assert_same('private, no-store', $response['headers']['Cache-Control']);
+            $html = $response['body'];
+            test_assert_true(str_contains($html, 'What to fix'));
+            preg_match_all('~<li><strong>([^<]+)</strong>~', $html, $labels);
+            test_assert_same($fields, $labels[1]);
+            test_assert_true(!str_contains($html, 'PRIVATE-VISITOR') && !str_contains($html, 'PRIVATE-MESSAGE')
+                && !str_contains($html, 'private@example.invalid'));
+        }
+        foreach (['Thanks', new RuntimeException('Provider offline'), new App\Services\FormRequestLimitReached(7),
+            new RuntimeException(App\Services\FormService::UNEXPECTED_FIELD_ERROR)] as $other) {
+            $response = public_receipt_response($other, []);
+            test_assert_true(!str_contains($response['body'], 'What to fix'));
         }
     },
     'A form replaced during submission reports the confirmed absence of a saved receipt' => static function (): void {
