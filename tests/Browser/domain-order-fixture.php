@@ -29,6 +29,14 @@ try {
     $expectedWebsites = [];
     while (($input = fgets(STDIN)) !== false) {
         $request = json_decode($input, true, flags: JSON_THROW_ON_ERROR);
+        if (($request['catalogEditor'] ?? false) === true) {
+            $test->signInCatalogAdmin();
+            $pdo->exec("INSERT INTO plans(product_id,name,price_monthly,billing_model,billing_unit_amount,
+                storage_gb,builder_enabled,email_accounts,created_at,updated_at) VALUES
+                (94,'Studio annual',0,'domain_annual',18.99,0,0,0,NOW(),NOW())");
+            echo json_encode(['planId' => (int) $pdo->lastInsertId()], JSON_THROW_ON_ERROR) . "\n";
+            continue;
+        }
         if (($request['newAccount'] ?? false) === true) {
             $_SESSION = [];
             $test->app->auth()->refreshUser();

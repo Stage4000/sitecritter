@@ -130,6 +130,9 @@ class AuditService
                     $entry['catalogRate'] = $rate;
                 }
             }
+            if ($entry['entity_type'] === 'plan' && $entry['action'] === 'catalog.product_renewal_saved') {
+                $fields += self::annualRateFields($data);
+            }
             // entries() has already validated the exact zone for these two action codes.
             if (in_array($entry['action'], ['dns.authoritative_synced', 'dns.authoritative_unconfirmed'], true)
                 && is_string($data['zone'] ?? null)) {
@@ -317,5 +320,31 @@ class AuditService
         unset($entry);
 
         return $entries;
+    }
+
+    /**
+     * Only show the canonical USD values and extension recorded by the editor.
+     * @param array<mixed> $data
+     * @return array<string,string>
+     */
+    private static function annualRateFields(array $data): array
+    {
+        if (!is_string($data['suffix'] ?? null) || !preg_match('/\A[a-z]{2,63}\z/', $data['suffix'])
+            || !array_key_exists('previous_renewal_usd', $data)) {
+            return [];
+        }
+        $fields = ['Extension' => '.' . $data['suffix']];
+        foreach (['registration_usd' => 'First year', 'previous_renewal_usd' => 'Previous renewal',
+                  'renewal_usd' => 'New annual renewal'] as $key => $label) {
+            if ($key === 'previous_renewal_usd' && $data[$key] === null) {
+                $fields[$label] = 'Not set';
+            } elseif (is_string($data[$key] ?? null) && $data[$key] !== '0.00'
+                && preg_match('/\A(?:0|[1-9][0-9]{0,5})\.[0-9]{2}\z/', $data[$key])) {
+                $fields[$label] = '$' . $data[$key] . ' USD';
+            } else {
+                return [];
+            }
+        }
+        return $fields;
     }
 }

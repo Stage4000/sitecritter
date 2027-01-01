@@ -147,6 +147,10 @@ use App\Services\UsdAmount;
                                         <span><?= $billing === 'annual' && !empty($canEditProducts)
                                             ? 'Renewal price unconfirmed' : 'Register or renew in domain tools' ?></span>
                                     <?php endif; ?>
+                                    <?php if ($billing === 'annual' && !empty($canEditProducts) && $planId > 0): ?>
+                                        <a class="d-inline-flex align-items-center text-break" style="min-height:44px"
+                                           href="/admin/products/<?= $planId ?>/renewal">Manage renewal<span class="visually-hidden"> for <?= e($plan['name']) ?> · Plan #<?= $planId ?></span></a>
+                                    <?php endif; ?>
                                 <?php elseif ($serviceType === 'website_hosting' || $serviceType === 'email_service'): ?>
                                     <?php if ($serviceType === 'email_service' && $model === RecurringPrice::EMAIL): ?>
                                         <span><?= number_format(MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox</span>

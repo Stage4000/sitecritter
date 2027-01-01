@@ -550,6 +550,7 @@ class Application
             \App\Controllers\AdminCertificateExpiryController::class => new \App\Controllers\AdminCertificateExpiryController($this),
             \App\Controllers\AdminFreeWebsiteEnrollmentController::class => new \App\Controllers\AdminFreeWebsiteEnrollmentController($this),
             \App\Controllers\AdminSignupTrialOffersController::class => new \App\Controllers\AdminSignupTrialOffersController($this),
+            \App\Controllers\AdminDomainRateController::class => new \App\Controllers\AdminDomainRateController($this),
             \App\Controllers\AdminCustomerController::class => new \App\Controllers\AdminCustomerController($this),
             \App\Controllers\AdminCustomerPreviewController::class => new \App\Controllers\AdminCustomerPreviewController($this),
             \App\Controllers\AdminRawHostingAccessController::class => new \App\Controllers\AdminRawHostingAccessController($this),

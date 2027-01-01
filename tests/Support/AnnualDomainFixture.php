@@ -94,6 +94,22 @@ final class AnnualDomainFixture
         return ['host'=>$host,'site'=>(int) $pdo->lastInsertId()];
     }
 
+    /** Add a separate catalog editor to this disposable database. */
+    public function signInCatalogAdmin(): int
+    {
+        $db = $this->app->db()->pdo();
+        $db->exec("INSERT INTO roles(name) VALUES ('admin')");
+        $admin = (int) $db->lastInsertId();
+        $db->exec("INSERT INTO users(name,email,password_hash,is_active,created_at,updated_at)
+            VALUES ('Pricing owner','price-owner@example.invalid','unused',1,NOW(),NOW())");
+        $actor = (int) $db->lastInsertId();
+        $db->exec("INSERT INTO user_roles(user_id,role_id,created_at) VALUES ($actor,$admin,NOW());
+            UPDATE platform_owner SET user_id=$actor, bound_at=NOW() WHERE singleton=1");
+        $_SESSION = ['auth_user_id' => $actor];
+        $this->app->auth()->refreshUser();
+        return $actor;
+    }
+
     public function register(string $name): array
     {
         $_SESSION = [];
