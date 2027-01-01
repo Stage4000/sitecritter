@@ -116,6 +116,62 @@ try {
     test_assert_same([$free=>['started'=>true,'service_id'=>(int)$prior['id']]],$grant->enrollmentStates(1));
     test_assert_true($grant->grantedTo($prior));
     test_assert_same((int) $prior['id'], $held->start(1, $free, 2));
+    // Follow the real enrollment redirect. Losing an adapter between dispatch and
+    // claim must not leave the owner waiting forever or enable a second order.
+    $offline = new Application($app->config());
+    $offline->router()->get('/services/{id}', [CustomerController::class, 'serviceDetail']);
+    $servicePath = explode('#', $r[1]['Location'])[0];
+    $setupPage = static fn(): Response => $offline->router()->dispatch(
+        new Request('GET', $servicePath, [], [], '', ['REMOTE_ADDR' => '192.0.2.70']), $offline
+    );
+    $checkSetup = static function (int $expected = 200) use ($setupPage): string {
+        $response = $setupPage();
+        test_assert_same($expected, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
+        return (string) (new ReflectionProperty(Response::class, 'body'))->getValue($response);
+    };
+    test_assert_true(str_contains($checkSetup(), 'Your website is queued for setup'));
+    $pdo->exec('UPDATE jobs SET max_attempts=2');
+    foreach ([true, false] as $retry) {
+        $job = $offline->queue()->claimNext('SYNTHETIC-WORKER-PRIVATE');
+        test_assert_same('service.provision', $job['type']);
+        try {
+            $offline->provisioning()->handle($job);
+            throw new LogicException('Unconfigured hosting must refuse preparation.');
+        } catch (RuntimeException $error) {
+            test_assert_true(str_contains($error->getMessage(), 'runtime adapter'));
+            test_assert_true($offline->queue()->fail((int) $job['id'], $error, $retry, (int) $job['attempt_id']));
+        }
+        $html = $checkSetup();
+        test_assert_true(!str_contains($html, 'SYNTHETIC-WORKER-PRIVATE'));
+        test_assert_true(!str_contains($html, 'runtime adapter'));
+        test_assert_same(!$retry, str_contains($html, 'id="website-setup-message"'));
+        test_assert_same($retry, str_contains($html, 'Another setup attempt is queued'));
+        if ($retry) {
+            $pdo->exec("UPDATE jobs SET available_at=NOW() WHERE status='queued'");
+        }
+    }
+    test_assert_true(str_contains($html, 'Automatic setup stopped'));
+    test_assert_true(!str_contains($html, 'Your website is being prepared'));
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM provisioning_steps')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM websites')->fetchColumn());
+    test_assert_same($prior, $pdo->query('SELECT * FROM services WHERE id='.(int) $prior['id'])->fetch(PDO::FETCH_ASSOC));
+    $customer = $offline->auth()->refreshUser();
+    $role(1);
+    $assisted = $offline->auth()->renderInCustomerSupport($customer, $setupPage);
+    test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($assisted));
+    $assistedBody = (string) (new ReflectionProperty(Response::class, 'body'))->getValue($assisted);
+    test_assert_true(!str_contains($assistedBody, 'website-setup-message'));
+    test_assert_true(!str_contains($assistedBody, 'Automatic setup stopped'));
+    test_assert_true(str_contains($assistedBody, 'Website setup is pending'));
+    $role(3);
+    test_assert_true(!str_contains($checkSetup(302), 'website-setup-message'));
+    $role(2);
+    test_assert_same($r[1]['Location'], $dispatch($free)[1]['Location']);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    $pdo->beginTransaction();
+    $app->queue()->dispatch('service.provision', ['service_id' => (int) $prior['id'], 'expected_customer_id' => 1]);
+    test_assert_same(App\Services\WebsiteSetupProgress::Waiting, App\Services\WebsiteSetupProgress::forOwner($pdo, $prior, 1));
+    $pdo->rollBack();
     $consumedCatalog = $catalog();
     test_assert_true(str_contains($consumedCatalog,'href="/services/'.(int)$prior['id'].'#website"'));
     test_assert_true(!str_contains($consumedCatalog,'action="/orders/free-website"'));

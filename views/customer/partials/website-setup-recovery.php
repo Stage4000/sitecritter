@@ -3,9 +3,20 @@
 .site-setup-recovery > * { min-width: 0; overflow-wrap: anywhere; }
 .site-setup-note { padding: .25rem 1rem; background: var(--dash-next); border: 1px solid var(--dash-edge); border-radius: .875rem; }
 .site-setup-note summary { padding-block: .75rem; font-weight: 650; }
+.site-setup-note[open] summary { margin-bottom: .5rem; }
 .site-setup-note summary::marker { color: var(--dash-action); }
 .site-setup-note textarea { resize: vertical; min-height: 7rem; font-size: 1rem; }
 .site-setup-note .btn { min-height: 44px; }
+@container launch (max-width: 20rem) {
+    .site-setup-note {
+        padding-inline: 0;
+        border: 0;
+        border-block-start: 1px solid var(--dash-edge);
+        background: transparent;
+        border-radius: 0;
+    }
+    .site-setup-note textarea { padding-inline: .25rem; min-height: 10rem; field-sizing: content; }
+}
 @container launch (min-width: 46rem) {
     .site-setup-recovery { grid-template-columns: minmax(0, 1fr) minmax(19rem, 42%); }
 }
@@ -13,6 +24,9 @@
 <div class="site-setup-recovery">
     <div>
         <h2><?= e($setupTitle) ?></h2>
+        <?php if ($setupProgress === \App\Services\WebsiteSetupProgress::Stopped): ?>
+            <p>Automatic setup stopped before your website was ready. The saved service status still shows <?= $setupStatus === 'queued' ? 'Queued' : 'Provisioning' ?>. Keep your current domain settings.</p>
+        <?php endif; ?>
         <p>Website service <strong>#<?= $setupServiceId ?></strong> needs support. You don’t need to place another order.</p>
         <div class="site-launch-links">
             <a class="btn btn-primary" href="#service-activity">View service activity</a>

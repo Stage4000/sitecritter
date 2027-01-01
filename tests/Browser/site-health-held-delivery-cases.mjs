@@ -120,3 +120,68 @@ for (const [javaScriptEnabled, contactConfigured] of [[false, false], [false, tr
         assert.deepEqual(visits, ['/services/51', '/services/51']);
     });
 }
+
+// Exercise the same native refresh through a retry, an exhausted claim and a
+// subsequently queued request. The service record itself stays queued throughout.
+for (const [width, scale, theme, javaScriptEnabled] of [
+    [320, 2, 'dark', false], [390, 1, 'light', true], [768, 2, 'light', false], [1440, 1, 'dark', true],
+]) {
+    test(`Website setup follows saved attempts at ${width}px without repeating an order`, async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width, height: 940 }, javaScriptEnabled, colorScheme: theme });
+        const script = fileURLToPath(new URL('./custom-website-operations-fixture.php', import.meta.url));
+        const css = [process.env.FORMS_BOOTSTRAP_CSS, new URL('../../public/assets/app.css', import.meta.url),
+            new URL('../../public/assets/panel-product.css', import.meta.url)].map(file => readFileSync(file, 'utf8')).join('\n');
+        const states = ['retry', 'stopped', 'waiting', 'unconfirmed'];
+        const destination = 'https://health.example.test/services/51';
+        await page.route('**/*', async route => {
+            const request = route.request();
+            assert.equal(request.method(), 'GET');
+            const url = new URL(request.url());
+            assert.equal(url.origin, 'https://health.example.test');
+            if (url.pathname === '/assets/website-setup-recovery.js') {
+                return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/website-setup-recovery.js', import.meta.url)) });
+            }
+            if (url.pathname.startsWith('/assets/')) return route.fulfill({ status: 404 });
+            assert.equal(url.href, destination);
+            assert.ok(states.length > 0);
+            const result = spawnSync(process.env.PHP_BINARY || 'php', [script, 'attempt-' + states.shift()], { encoding: 'utf8' });
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(result.stderr, '');
+            return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en" data-bs-theme="${theme}">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <style>${css}html{font-size:${scale * 100}%}
+                main{margin-inline:auto;width:calc(100% - 2.5rem)}</style><main>${result.stdout}</main></html>` });
+        });
+
+        await page.goto(destination + '#website');
+        const overview = page.locator('#website');
+        const expectStep = async (name, action) => {
+            await overview.getByRole('heading', { name, exact: true }).waitFor();
+            assert.equal(await overview.locator('form, a[href^="/orders"]').count(), 0);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            if (action) await overview.getByRole('link', { name: action, exact: true }).press('Enter');
+        };
+        await expectStep('Another setup attempt is queued', 'Check progress');
+        await expectStep('Website setup needs attention');
+        assert.match(await overview.innerText(), /Automatic setup stopped/);
+        assert.doesNotMatch(await overview.innerText(), /In progress|being prepared/);
+        await overview.getByText('Support message', { exact: true }).press('Enter');
+        const message = overview.getByLabel('Message for support');
+        assert.match(await message.inputValue(), /service #51/);
+        const brokenWords = await message.evaluate(el => {
+            const style = getComputedStyle(el);
+            const available = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            const measure = document.createElement('canvas').getContext('2d');
+            measure.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            return el.value.split(/\s+/).filter(word => measure.measureText(word).width > available);
+        });
+        assert.deepEqual(brokenWords, [], 'The support message should fit ordinary words at the chosen text size');
+        await overview.getByRole('link', {name:'Check status'}).press('Enter');
+        await expectStep('Your website is queued for setup', 'Check progress');
+        await expectStep('Waiting for a setup update');
+        assert.equal(await page.locator('#website-setup-note').count(), 0);
+        assert.deepEqual(states, []);
+    });
+}
