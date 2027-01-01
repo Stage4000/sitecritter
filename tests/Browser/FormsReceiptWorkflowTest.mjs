@@ -72,6 +72,9 @@ async function environment(t, { width, javascript, colorScheme, unbound }) {
         }
 
         const url = new URL(request.url());
+        if (url.origin === platformOrigin && url.pathname === '/assets/builder-gallery-comparison.css' && request.method() === 'GET') {
+            return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/builder-gallery-comparison.css', import.meta.url)) });
+        }
         if (url.origin === platformOrigin && /^\/assets\/scenes\/sitecritter-workshop-red-v2-(?:512|1024|1536)\.webp$/.test(url.pathname) && request.method() === 'GET') {
             return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)) });
         }

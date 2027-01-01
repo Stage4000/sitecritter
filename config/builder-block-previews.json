@@ -403,7 +403,7 @@
     },
     {
       "file": "block-layouts-3.webp",
-      "sha256": "8907f194cb46afa5b44dd8cc359c4a73ceafda52afd47aa302e3bb6f163bc9cc",
+      "sha256": "e6dc1c0ea07b3975557c648d82d0554d099ca6678fc3f2460959bd22c70a739e",
       "designs": [
         [
           "section-gallery-facing-context-spreads",
@@ -443,7 +443,7 @@
         ],
         [
           "section-gallery-comparison-workboard",
-          "0f9e0b56845c96132c4833d9c3c60007e6644648534f485d0a54e3b9ee07290b"
+          "c71228e1ac1d86f505af6a307eb979f5954620ff94be009d04127ba46bdd6e91"
         ],
         [
           "section-testimonials-attached-source-notes",
@@ -471,7 +471,7 @@
         ],
         [
           "section-gallery-whole-image-reader",
-          "7449a58566c41bcf5162e4e307f903fb947ecadace9c4942a1c2be60bbf5b951"
+          "5e945514a2217a7f872eb858af0ddc6af1564aba1641c35d2503e2f11ef67bce"
         ],
         [
           "section-faq-question-chapters",
