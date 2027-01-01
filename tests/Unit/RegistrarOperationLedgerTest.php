@@ -7,6 +7,21 @@ require_once dirname(__DIR__) . '/Support/RegistrarLedgerFixture.php';
 use App\Services\RegistrarOperationLedger;
 
 return [
+    'A rooted registration blocks a new hold even beside an exact same-site spelling' => static function (): void {
+        foreach ([false, true] as $ambiguous) {
+            [$app, $pdo] = registrar_ledger_fixture();
+            if ($ambiguous) {
+                $pdo->exec("INSERT INTO domains (service_id,customer_id,domain_name) VALUES (1,2,'synthetic-example.invalid')");
+            }
+            $pdo->exec("INSERT INTO domains (service_id,customer_id,domain_name) VALUES (2,3,'Synthetic-Example.INVALID.')");
+            $before = $pdo->query('SELECT * FROM domains ORDER BY id')->fetchAll();
+            $job = registrar_ledger_claim($app);
+            test_assert_throws(static fn() => (new RegistrarOperationLedger($pdo))->hold($job), RuntimeException::class, 'already attached');
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM domain_registrar_operations')->fetchColumn());
+            test_assert_same($before, $pdo->query('SELECT * FROM domains ORDER BY id')->fetchAll());
+            test_assert_same(false, $pdo->inTransaction());
+        }
+    },
     'Review refuses a coherent same-customer operation rebind after the unlocked service lookup' => static function (): void {
         foreach (['quarantine', 'cancel-unexecuted'] as $action) {
             [$app, $pdo] = registrar_ledger_fixture();$ledger = new RegistrarOperationLedger($pdo);$held = $ledger->hold(registrar_ledger_claim($app));
