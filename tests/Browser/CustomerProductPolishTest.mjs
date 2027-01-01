@@ -312,7 +312,12 @@ for (const [width, theme, javascript] of [[320, 'dark', false], [390, 'light', t
         await review.dblclick();
         assert.equal(await starter.getByRole('button', { name: 'Create order for Starter' }).isVisible(), true);
         assert.equal(await own.getByRole('button').count(), 0);
-        await own.locator('summary').press('Enter');
+        // Navigate through both open and closed rows, without moving focus directly to the target.
+        await first.press('Tab');
+        assert.equal(await starter.getByRole('button').evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Tab');
+        assert.equal(await own.locator('summary').evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Enter');
         const order = own.getByRole('button', { name: 'Create order for Your own site' });
         await page.keyboard.press('Tab');
         assert.equal(await order.evaluate(el => el === document.activeElement), true);
@@ -322,12 +327,18 @@ for (const [width, theme, javascript] of [[320, 'dark', false], [390, 'light', t
         // Stop the deliberate native submit in the browser before the read-only fixture.
         const key = await own.locator('[name=purchase_request_key]').inputValue();
         assert.match(key, /^[a-f0-9]{32}$/);
-        await page.route(origin + '/orders', route => route.fulfill({ status: 204 }));
+        const reviewed = await own.locator('[name=reviewed_offer]').inputValue();
+        assert.match(reviewed, /^[a-f0-9]{64}$/);
+        assert.notEqual(reviewed, await starter.locator('[name=reviewed_offer]').inputValue());
+        await page.route(origin + '/orders', route => route.fulfill({
+            status: 200, contentType: 'text/html', body: '<!doctype html><title>Order request captured</title>',
+        }));
         const [response] = await Promise.all([page.waitForResponse(origin + '/orders'), page.keyboard.press('Enter')]);
+        assert.equal(response.status(), 200);
         const request = response.request();
         assert.equal(request.method(), 'POST');
         assert.deepEqual([...new URLSearchParams(request.postData())], [
-            ['_csrf', 'synthetic-signup-csrf'], ['plan_id', '23'], ['purchase_request_key', key],
+            ['_csrf', 'synthetic-signup-csrf'], ['plan_id', '23'], ['purchase_request_key', key], ['reviewed_offer', reviewed],
         ]);
     });
 }

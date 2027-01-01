@@ -149,6 +149,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
 .site-catalog .catalog-checkout > p:last-child { margin-bottom: 0; }
 .site-catalog .catalog-checkout .form-label { font-size: .92rem; font-weight: 650; }
 .site-catalog .catalog-checkout :is(input, select, button) { min-height: 44px; min-width: 0; max-width: 100%; }
+.site-catalog :is(.budget-fields, .catalog-checkout) select { max-inline-size: 100%; overflow: clip; text-overflow: ellipsis; }
 .site-catalog .catalog-checkout .btn { font-weight: 650; border-radius: .6rem; }
 .site-catalog .catalog-checkout .btn:disabled { color: var(--dash-muted); background: var(--dash-subtle); border-color: var(--dash-edge); opacity: 1; }
 .site-catalog .catalog-checkout [role="status"] { color: var(--dash-ink); font-weight: 700; }
@@ -412,6 +413,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                             <input type="hidden" name="plan_id" value="<?= e((string) $plan['id']) ?>">
                             <?php if (!$freeWebsiteSignup): ?>
                                 <input type="hidden" name="purchase_request_key" value="<?= e(bin2hex(random_bytes(16))) ?>">
+                                <input type="hidden" name="reviewed_offer" value="<?= e(\App\Services\CatalogOrderReceipt::offerVersion($plan)) ?>">
                             <?php endif; ?>
                             <?php if ($isEmail): ?>
                                 <?php if (!$canConfigureEmail): ?>

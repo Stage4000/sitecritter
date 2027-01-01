@@ -326,11 +326,13 @@ class CustomerController
             $parent = $parentInput !== null ? (int) $parentInput : null;
             $inboxQuantity = $request->bodyInput('inbox_quantity');
             $requestKey = $request->bodyInput('purchase_request_key');
-            if ($requestKey !== null && !is_string($requestKey)) {
+            $reviewedOffer = $request->bodyInput('reviewed_offer');
+            if (($requestKey !== null && !is_string($requestKey))
+                || ($reviewedOffer !== null && (!is_string($reviewedOffer) || $requestKey === null))) {
                 throw new RuntimeException('This order form is not valid. Reload the plans page.');
             }
             $invoiceId = $requestKey !== null
-                ? $billing->createOrderOnce($customerId, $planId, $actor, $parent, $inboxQuantity, $requestKey)
+                ? $billing->createOrderOnce($customerId, $planId, $actor, $parent, $inboxQuantity, $requestKey, $reviewedOffer)
                 : ($inboxQuantity === null
                     ? $billing->createOrderFromPlan($customerId, $planId, $actor, $parent)
                     : $billing->createOrderWithInboxQuantity($customerId, $planId, $actor, $parent, $inboxQuantity));

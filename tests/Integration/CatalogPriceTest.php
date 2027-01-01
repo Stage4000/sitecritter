@@ -379,6 +379,74 @@ CHILD;
     test_assert_same('19.99', $pdo->query("SELECT total_amount FROM invoices WHERE id=$invoice")->fetchColumn());
     echo "[PASS] Ordinary hosting needs runtime capabilities for a new order and preserves committed receipts after a hold\n";
 
+
+    // Exercise the actual form across two requests. Plan edits between GET and
+    // POST precede both of the transaction's existing admission reads.
+    $pdo->exec("UPDATE plans SET builder_enabled=1 WHERE id=$plan");
+    catalog_identity($app, 2);
+    $_SESSION['_csrf_token'] = 'synthetic-catalog-csrf';
+    $app->router()->get('/catalog', [CustomerController::class, 'catalog']);
+    $reviewedOrder = static function (int $id, string $displayed) use ($app): array {
+        $response = $app->router()->dispatch(new Request('GET', '/catalog', [], [], '', ['REMOTE_ADDR'=>'192.0.2.99']), $app);
+        test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
+        $doc = new DOMDocument();
+        $doc->loadHTML('<?xml encoding="UTF-8">'.(new ReflectionProperty(Response::class, 'body'))->getValue($response),
+            LIBXML_NOERROR | LIBXML_NOWARNING);
+        $query = new DOMXPath($doc);
+        $card = $query->query("//*[@id='plan-$id']")->item(0);
+        test_assert_true($card instanceof DOMElement && str_contains($card->textContent, $displayed));
+        $fields = [];
+        foreach ($query->query(".//form[@action='/orders']//input[@type='hidden']", $card) as $input) {
+            $fields[$input->getAttribute('name')] = $input->getAttribute('value');
+        }
+        test_assert_same((string) $id, $fields['plan_id']);
+        return $fields;
+    };
+    $original = $reviewedOrder($plan, '$19.99');
+    test_assert_same(1, preg_match('/^[a-f0-9]{64}$/D', $original['reviewed_offer']));
+    $rejectChange = static function (array $fields) use ($app, $pdo): void {
+        consume_flashes();
+        $before = catalog_counts($pdo);
+        $denied = catalog_request($app, '/orders', $fields);
+        test_assert_same('/catalog', $denied['headers']['Location']);
+        test_assert_same($before, catalog_counts($pdo));
+        test_assert_same(false, $pdo->inTransaction());
+        test_assert_true(str_contains(consume_flashes()[0]['message'], 'No order was created'));
+    };
+    $pdo->exec("UPDATE plans SET storage_gb=5 WHERE id=$plan");
+    $rejectChange($original);
+    $pdo->exec("UPDATE plans SET storage_gb=10, price_monthly=23.95 WHERE id=$plan");
+    $rejectChange($original);
+    $current = $reviewedOrder($plan, '$23.95');
+    test_assert_true($original['reviewed_offer'] !== $current['reviewed_offer']);
+    $rejectChange(array_replace($current, ['reviewed_offer' => str_repeat('0', 64)]));
+    $placed = catalog_request($app, '/orders', $current);
+    test_assert_same(303, $placed['status']);
+    $freshInvoice = (int) $pdo->query('SELECT MAX(id) FROM invoices')->fetchColumn();
+    test_assert_same('23.95', $pdo->query("SELECT total_amount FROM invoices WHERE id=$freshInvoice")->fetchColumn());
+    $parent = (int) $pdo->query('SELECT MAX(id) FROM services')->fetchColumn();
+    $pdo->exec("UPDATE plans SET price_monthly=19.99 WHERE id=$plan");
+    $after = catalog_counts($pdo);
+    test_assert_same($placed['headers']['Location'], catalog_request($app, '/orders', $current)['headers']['Location']);
+    test_assert_same($after, catalog_counts($pdo));
+    test_assert_same('23.95', $pdo->query("SELECT total_amount FROM invoices WHERE id=$freshInvoice")->fetchColumn());
+
+    $pdo->exec("UPDATE services SET status='active' WHERE id=$parent");
+    $app->catalog()->createProductWithPlan([
+        'service_type' => 'email_service', 'product_name' => 'Synthetic inboxes', 'plan_name' => 'Per inbox',
+        'description' => 'Disposable', 'storage_gb' => 5, 'email_accounts' => 10, 'billing_unit_amount' => '1.00',
+    ], 1);
+    $email = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
+    $seats = ['parent_service_id' => (string) $parent, 'inbox_quantity' => '3'];
+    $inboxes = $reviewedOrder($email, '$1.00') + $seats;
+    $pdo->exec("UPDATE plans SET email_accounts=6 WHERE id=$email");
+    $rejectChange($inboxes);
+    $pdo->exec("UPDATE plans SET email_accounts=10, billing_unit_amount=1.25 WHERE id=$email");
+    $rejectChange($inboxes);
+    $mail = $reviewedOrder($email, '$1.25') + $seats;
+    test_assert_same(303, catalog_request($app, '/orders', $mail)['status']);
+    test_assert_same('3.75', $pdo->query('SELECT total_amount FROM invoices ORDER BY id DESC LIMIT 1')->fetchColumn());
+    echo "[PASS] Updated prices and allowances require a fresh catalog review while completed receipts replay unchanged\n";
 } finally {
     $_SESSION = $previous;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
