@@ -60,6 +60,9 @@ try {
     if ($mode === 'held') {
         $pdo->exec("UPDATE services SET suspension_reason = 'Private fixture reason'");
     }
+    if (in_array($mode, ['failed-support-owner', 'failed-support-missing', 'failed-support-assisted'], true)) {
+        $pdo->exec("UPDATE services SET status = 'provisioning_failed' WHERE id = 10");
+    }
     if ($mode === 'pending') {
         $pdo->exec("UPDATE websites SET publish_status = 'publishing';
             ALTER TABLE certificates ADD COLUMN status TEXT;
@@ -72,7 +75,11 @@ try {
     }
 
     // SQLite cannot run the session lookup's MariaDB GROUP_CONCAT syntax.
-    $app = new class($fixture->app->config()) extends Application {
+    $configuration = $fixture->app->config();
+    if (in_array($mode, ['failed-support-owner', 'failed-support-assisted'], true)) {
+        $configuration['public_support_email'] = 'help+setup@example.invalid';
+    }
+    $app = new class($configuration) extends Application {
         private ?AuthService $identity = null;
         public function auth(): AuthService
         {
@@ -80,7 +87,8 @@ try {
                 public function user(): ?array
                 {
                     return ['roles' => ['customer'], 'id' => 1, 'customer_id' => 1,
-                        'name' => 'Synthetic owner', 'email' => 'owner@example.invalid'];
+                        'name' => 'Synthetic owner', 'customer_name' => 'Synthetic customer',
+                        'email' => 'owner@example.invalid'];
                 }
             };
         }
@@ -88,7 +96,7 @@ try {
     $render = static fn (): Response => (new CustomerController($app))->serviceDetail(
         new Request('GET', '/services/10', [], [], '', [], [], ['id' => '10'])
     );
-    $response = $mode === 'support'
+    $response = in_array($mode, ['support', 'failed-support-assisted'], true)
         ? $app->auth()->renderInCustomerSupport($app->auth()->user(), $render)
         : $render();
     test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
