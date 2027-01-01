@@ -2517,6 +2517,14 @@ CSS;
         if (str_contains($sectionsHtml, 'data-fit-photos=""') || $enlarge) {
             $blocksCss .= BuilderGalleryView::styles();
         }
+        if (str_contains($sectionsHtml, ' data-compare-photos=""')) {
+            $blocksCss .= BuilderGalleryComparison::layoutStyles($sectionsHtml);
+            if (!$preview && !$canvas && !$canvasPage && !$demo) {
+                $comparison = BuilderGalleryComparison::assets();
+                $blocksCss .= $comparison['css'];
+                $viewer .= $comparison['script'];
+            }
+        }
         if (str_contains($sectionsHtml, 'class="gallery-caption"')) {
             $blocksCss .= <<<'CSS'
             .gallery-grid > .gallery-card:has(> .gallery-caption) {
@@ -2848,6 +2856,9 @@ HTML;
         }
         $headingHtml = $heading !== '' ? '<h2' . BuilderTextTypography::attribute($section, 'heading', $styleText) . '>' . $heading . '</h2>' : '';
         $mode = $fit ? ' data-fit-photos=""' : '';
+        if (($style['compare_photos'] ?? null) === true && count($images) >= 2) {
+            $mode .= ' data-compare-photos=""';
+        }
         $group = !$canvas && $expand && $heading !== '' ? ' role="group" aria-label="' . $heading . '"' : '';
         $itemsHtml = $items !== '' ? '<div class="gallery-grid"' . $mode . '>' . $items . '</div>' . $viewer : '';
 
