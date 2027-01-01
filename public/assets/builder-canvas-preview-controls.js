@@ -21,12 +21,28 @@ export function protectedSelection(frame, reveal) {
         '.builder-price-card h3', '.builder-price-card .content-copy', '.builder-price-value',
         '.builder-price-unit', '.builder-price-badge', 'img', '.gallery-caption', '.canvas-image-note',
     ];
-    for (const target of doc.querySelectorAll('[data-canvas-block] :is(' + content.join(',') + ')')) {
-        if (target.closest('form, button, a, summary, [inert]') || target.hasAttribute('tabindex')) continue;
+    const selector = ':is(' + content.join(',') + ')';
+    function register(target) {
+        if (!target.matches?.(selector) || !target.closest('[data-canvas-block]')
+            || target.closest('form, button, a, summary, [inert]') || target.hasAttribute('tabindex')) return;
         target.tabIndex = -1;
         target.setAttribute('data-canvas-pick', '');
         targets.add(target);
     }
+    doc.querySelectorAll('[data-canvas-block] ' + selector).forEach(register);
+    // A decoded image or an error note can replace a gallery target after
+    // this frame is displayed. Register it in the same parent-owned selection
+    // loop instead of installing a second, competing gallery focus handler.
+    const changes = new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+            register(node);
+            node.querySelectorAll?.(selector).forEach(register);
+        }
+    });
+    for (const block of doc.querySelectorAll('[data-canvas-block]')) {
+        changes.observe(block, {childList: true, subtree: true});
+    }
+    frame.addEventListener('canvas-dispose', () => changes.disconnect(), {once: true});
     let previous;
     return () => {
         const target = document.activeElement === frame && doc.activeElement;

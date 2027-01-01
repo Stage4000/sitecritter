@@ -567,10 +567,12 @@
         const thumbnails = node('div', 'studio-images');
         const controls = node('details', 'studio-media-controls');
         const multi = block.type === 'gallery';
+        let refreshComparison;
         if (multi && (!block.items || block.items.some(value => !value))) galleryItems(block, (block.items || []).filter(Boolean));
         let replacing = null;
         controls.append(node('summary', '', multi ? 'Add images or edit their URLs' : 'Edit image'));
         const render = () => {
+            refreshComparison?.();
             thumbnails.replaceChildren();
             const photos = multi ? (block.items || []) : [block.image_url];
             photos.filter(Boolean).forEach((path, index) => {
@@ -791,6 +793,51 @@
             const enlarge = preference('expand_photos', 'Let visitors enlarge photos');
             enlarge.querySelector('input').setAttribute('aria-description', 'Opens the original, including areas outside the crop.');
             options.append(fit, crop, enlarge, node('small', '', 'Enlarged photos include areas outside the crop.'));
+            const compare = preference('compare_photos', 'Let visitors compare photos');
+            const enabled = compare.querySelector('input');
+            const help = node('small');
+            help.setAttribute('role', 'status');
+            const trial = button('Try comparison', async () => {
+                if (trial.hasAttribute('aria-busy')) return;
+                trial.setAttribute('aria-busy', 'true');
+                try {
+                    const {openPhotoComparison} = await import('/assets/builder-gallery-comparison.js?v=1');
+                    if (!trial.isConnected || !enabled.checked || !trial.getClientRects().length) return;
+                    // Use only alternatives already rendered for this exact block
+                    // and URL. A decorative override remains deliberately empty.
+                    const doc = trial.closest('dialog')?.querySelector('[data-canvas-preview][aria-busy=false] iframe')?.contentDocument;
+                    const grid = doc?.querySelector('[data-canvas-block="' + stack.indexOf(block) + '"] .gallery-grid');
+                    const photos = localPhotos(grid?.querySelectorAll('.gallery-card'));
+                    openPhotoComparison(trial, photos, block.heading);
+                } catch {
+                    help.textContent = 'Comparison unavailable. Try again. Your gallery is unchanged.';
+                } finally {
+                    trial.removeAttribute('aria-busy');
+                }
+            });
+            trial.setAttribute('aria-haspopup', 'dialog');
+            function localPhotos(cards) {
+                const photos = [];
+                block.items?.forEach((path, index) => {
+                    const src = sameOriginImage(path);
+                    if (!src || photos.some(photo => photo.src === src)) return;
+                    const settings = block.photo_settings?.[index];
+                    const image = cards?.[index]?.querySelector('img');
+                    const alt = settings?.alt ?? (image && sameOriginImage(image.src) === src ? image.alt : '');
+                    photos.push({src, number: index + 1, caption: settings?.caption || '', alt});
+                });
+                return photos;
+            }
+            refreshComparison = () => {
+                help.hidden = !enabled.checked;
+                trial.hidden = !enabled.checked || localPhotos().length < 2;
+                help.textContent = trial.hidden
+                    ? 'Use two different uploaded or sample photos to show Compare photos. Linked images stay in the gallery.'
+                    : 'Compare full originals, including areas outside the crop. Linked images stay in the gallery.';
+            };
+            enabled.addEventListener('change', refreshComparison);
+            refreshComparison();
+            options.append(compare, help, trial);
             target.append(options);
         }
         mediaBindings.set(target, {block, moveImage, replaceAt, replaceImage, removeImage, beginPick, descriptionInput,
@@ -2159,7 +2206,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=protected-photos-20261231'), loadBodyText(), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=photo-compare-composed-20270101'), loadBodyText(), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);

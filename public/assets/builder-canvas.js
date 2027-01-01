@@ -1,9 +1,9 @@
-import {canEditPreview, previewControls, protectedSelection} from './builder-canvas-preview-controls.js?v=photo-contact-checked-20261231';
+import {canEditPreview, previewControls, protectedSelection} from './builder-canvas-preview-controls.js?v=photo-compare-composed-20270101';
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
 import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=inside-pages-writing-format-composed-20261230';
 import {createInspector} from './builder-canvas-inspector.js?v=photo-contact-checked-20261231';
-import {connectFormTest} from './builder-canvas-form-test.js?v=photo-contact-checked-20261231';
+import {connectFormTest} from './builder-canvas-form-test.js?v=photo-compare-composed-20270101';
 import {connectInquiries} from './builder-canvas-inquiries.js?v=photo-contact-checked-20261231';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
@@ -29,7 +29,7 @@ import {connectBlockSelection} from './builder-canvas-selection-list.js?v=photo-
 import {connectBlockPlacement} from './builder-canvas-place.js?v=photo-contact-checked-20261231';
 import {connectPageHistory} from './builder-canvas-history.js?v=photo-contact-checked-20261231';
 import {sectionLinks} from './builder-canvas-section-links.js?v=3';
-import {connectReleasePanel} from './builder-canvas-release.js?v=photo-contact-checked-20261231';
+import {connectReleasePanel} from './builder-canvas-release.js?v=photo-compare-composed-20270101';
 import {connectStarterText} from './builder-canvas-samples.js?v=photo-contact-checked-20261231';
 import {connectImageReview} from './builder-canvas-image-review.js?v=photo-contact-checked-20261231';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=photo-contact-checked-20261231';
@@ -176,10 +176,11 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         dialog, fields, preview, picker, resize, signal, writable: inline.writable,
         protectedSelection: frame => protectedSelection(frame, (source, target) => {
             if (source !== activeFrame || source.inert || renderedStack !== payload.value || inline.active || moving ||
-                dialog.querySelector('dialog[open]')) return;
+                picker.disabled || dialog.querySelector('dialog[open]')) return;
             const block = target.closest('[data-canvas-block]');
             const id = Number(block?.dataset.canvasBlock);
             if (!Number.isInteger(id) || !read().blocks[id]) return;
+            showPage(false);
             if (index !== id) inspect(id, false);
             tools.hide();
             revealSetting(propertyFor(target));

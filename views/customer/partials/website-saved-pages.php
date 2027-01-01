@@ -201,6 +201,6 @@ if (array_key_exists('comparison', $library)) {
     </section>
     <?php if ($library['pages']): ?>
         <?php $previewHomepage = false; require __DIR__ . '/saved-page-dialog.php'; ?>
-        <script type="module" src="/assets/website-directory.js?v=protected-photos-20261231"></script>
+        <script type="module" src="/assets/website-directory.js?v=photo-compare-composed-20270101"></script>
     <?php endif; ?>
 </div>

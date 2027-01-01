@@ -80,7 +80,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   }
   if(url.origin==='https://platform.example.test'&&(url.pathname.startsWith('/assets/scenes/')||url.pathname==='/assets/sitecritter-guide-mascot.webp'))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
-  if (url.origin === 'https://platform.example.test' && req.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-listing-editor.js'].includes(url.pathname)) {
+  if (url.origin === 'https://platform.example.test' && req.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-listing-editor.js', '/assets/builder-gallery-comparison.css'].includes(url.pathname)) {
    return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
     body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
   }

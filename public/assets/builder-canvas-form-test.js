@@ -1,4 +1,4 @@
-import {canEditPreview} from './builder-canvas-preview-controls.js?v=photo-contact-checked-20261231';
+import {canEditPreview} from './builder-canvas-preview-controls.js?v=photo-compare-composed-20270101';
 import {previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Compare the displayed options before combining a sample answer with the

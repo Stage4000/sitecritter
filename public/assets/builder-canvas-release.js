@@ -234,7 +234,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         update();
         let failed = false;
         try {
-            const {openWebsitePreview} = await import('./builder-website-preview.js?v=photo-contact-checked-20261231');
+            const {openWebsitePreview} = await import('./builder-website-preview.js?v=photo-compare-composed-20270101');
             if (websiteLoad !== operation || !panel.open || signal.aborted || base !== destination()) return;
             openWebsitePreview({
                 root: panel, trigger: website, base, signal,

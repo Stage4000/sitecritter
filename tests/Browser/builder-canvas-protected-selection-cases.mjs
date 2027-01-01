@@ -70,6 +70,33 @@ export function registerProtectedSelectionCases({test, open, samples, origin, pu
         assert.equal(await page.locator('main h3[tabindex], main img[tabindex], [data-canvas-inline], [data-canvas-pick], .visual-writing-field').count(), 0);
     });
 
+    test('Protected gallery selection follows a late replacement image note without changing the draft', async t => {
+        const {editor, stack, writes} = await open(t, [{
+            type: 'gallery', heading: 'Our rooms',
+            items: ['/assets/builder-demos/stay-detail.webp', '/assets/builder-demos/stay-hero.webp'],
+        }], 390, false, true);
+        const before = await stack();
+        const holder = editor.locator('[data-canvas-preview] iframe:visible');
+        const frame = editor.frameLocator('[data-canvas-preview] iframe:visible');
+        assert.equal(await holder.getAttribute('title'), 'Block preview');
+        await frame.locator('.gallery-card img').nth(1).focus();
+        await editor.locator('[data-visual-photo="1"][aria-pressed=true]:focus').waitFor();
+        // The real local-image loader can replace a failed image after the
+        // selection loop is already tracking this frame.
+        await frame.locator('.gallery-card img').first().evaluate(image => {
+            const note = image.ownerDocument.createElement('span');
+            note.className = 'canvas-image-note';
+            note.textContent = 'Image unavailable';
+            image.replaceWith(note);
+        });
+        const note = frame.locator('.gallery-card .canvas-image-note[tabindex="-1"]');
+        await note.waitFor();
+        await note.focus();
+        await editor.locator('[data-visual-photo="0"][aria-pressed=true]:focus').waitFor();
+        assert.deepEqual(await stack(), before);
+        assert.deepEqual(writes(), []);
+    });
+
     test('Protected selection maps focus to editable fields and leaves navigation and draft state alone', async t => {
         const blocks = samples.map(([type, key, , item]) =>
             ({type, [key]: [item, item]}));
