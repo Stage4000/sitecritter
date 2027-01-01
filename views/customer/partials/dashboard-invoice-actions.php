@@ -64,6 +64,23 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
             <details class="order-retry"><summary>I still need to pay</summary>
                 <p>Only start checkout if you did not submit a payment.</p>
         <?php endif; ?>
+        <?php $terms = $initialOrderTerms[(int) $invoice['id']] ?? null; ?>
+        <?php if ($terms !== null): ?>
+            <div class="small text-start bg-body-tertiary rounded p-2 mb-2 text-break">
+                <?php if ($terms->unit !== null): ?>
+                    <strong><?= $terms->inboxes ?> <?= $terms->inboxes === 1 ? 'inbox' : 'inboxes' ?> at <?= e(format_money($terms->unit)) ?> each</strong>
+                    <div><?= e(format_money($terms->monthly)) ?> a month for this email service.</div>
+                <?php else: ?>
+                    <strong>Your first month starts when you can edit your site in Builder.</strong>
+                    <details>
+                        <summary class="fw-semibold py-2" style="min-height:44px">How renewals work</summary>
+                        <p class="mb-2">You pay for one full month up front. If that date doesn’t exist next month, we use the last day.</p>
+                        <p class="mb-2">For any gap until the first, we use the actual length of that month in UTC and round the prorated price once to cents. Under $0.50 is free and never carries over. At $0.50 or more you pay that amount.</p>
+                        <p class="mb-0">Then <?= e(format_money($terms->monthly)) ?> is due on the first of each month.</p>
+                    </details>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
         <form method="post" action="/billing/checkout" class="m-0">
             <?= csrf_input() ?>
             <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">

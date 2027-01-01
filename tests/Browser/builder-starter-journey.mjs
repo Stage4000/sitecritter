@@ -121,6 +121,43 @@ export async function publish(page, call, origin) {
         page.getByRole('button', {name: 'Publish checked release', exact: true}).click()]);
 }
 
+async function reviewDinnerMenu(page, origin) {
+    await page.goto(origin + '/services/10/builder');
+    await page.getByRole('button', {name: 'Review prices', exact: true}).press('Enter');
+    const prices = page.locator('.builder-price-pair > span > bdi');
+    await prices.first().waitFor();
+    assert.deepEqual(await prices.allTextContents(), ['$12', '$24', '$9']);
+    const menu = page.getByRole('article', {name: 'Menu', exact: true});
+    const [tab] = await Promise.all([
+        page.waitForEvent('popup'),
+        menu.getByRole('link', {name: /Roast fennel/}).press('Enter'),
+    ]);
+    try {
+        tab.setDefaultTimeout(8500);
+        const editor = tab.getByRole('dialog', {name: 'Visual editor'});
+        const amount = editor.getByLabel('Package 2 price', {exact: true});
+        await amount.waitFor();
+        assert.equal(await tab.evaluate(() => window.opener), null);
+        assert.ok(await amount.evaluate(el => el.matches(':focus') && el.value.slice(el.selectionStart, el.selectionEnd) === '$24'));
+        const preview = editor.frameLocator('[data-canvas-preview][aria-busy=false] iframe:visible');
+        const dish = preview.locator('.builder-price-card').filter({hasText: 'Roast fennel'});
+        await tab.keyboard.insertText('$28');
+        await tab.keyboard.press('Tab');
+        await dish.getByText('$28', {exact: true}).waitFor();
+        await editor.locator('[data-canvas-undo]').press('Enter');
+        await dish.getByText('$24', {exact: true}).waitFor();
+        await editor.locator('[data-canvas-redo]').press('Enter');
+        await dish.getByText('$28', {exact: true}).waitFor();
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+    } finally {
+        await tab.close();
+    }
+    await page.getByRole('button', {name: 'Refresh prices'}).press('Enter');
+    await page.locator('.builder-price-pair').getByText('$28', {exact: true}).waitFor();
+    assert.deepEqual(await prices.allTextContents(), ['$12', '$28', '$9']);
+}
+
 export async function portfolioJourney(t, browser, root, origin, edition) {
     const {name, title, next, contact, action, edited} = edition;
     const {page, workspace, call} = await chooseStarter(t, browser, root, origin, 'Daylight Studio', name, async (page, design) => {
@@ -155,6 +192,7 @@ export async function portfolioJourney(t, browser, root, origin, edition) {
     await workspace.locator('[data-canvas-save-state][data-state=saved]').waitFor();
     await page.reload();
     await liveTitle(edited);
+    if (edition.inquiry) await reviewDinnerMenu(page, origin);
     await publish(page, call, origin);
     await page.getByRole('status').filter({hasText: /Checked release selected/}).waitFor();
 
@@ -185,6 +223,12 @@ export async function portfolioJourney(t, browser, root, origin, edition) {
         await visitor.goto(host + '/');
         for (const label of [edited, next, contact]) {
             await visitor.getByRole('heading', {name: label, exact: true}).waitFor();
+            if (edition.inquiry && label === next) {
+                assert.deepEqual(await visitor.locator('.builder-price-value').allTextContents(), ['$12', '$28', '$9']);
+                const faq = visitor.locator('summary').filter({hasText: 'Does sending a request save my place?'});
+                await faq.press('Enter');
+                assert.ok(await visitor.getByText('A request starts a conversation.', {exact: false}).isVisible());
+            }
             assert.equal(await visitor.locator('.preview-banner').count(), 0);
             assert.equal(await visitor.locator('a[href*="/templates/"]').count(), 0);
             for (const image of await visitor.locator('main img').all()) {
@@ -198,7 +242,38 @@ export async function portfolioJourney(t, browser, root, origin, edition) {
             await visitor.locator('main .hero a').press('Enter');
         }
         await visitor.waitForURL(/#contact$/);
-        await visitor.getByRole('button', {name: action, exact: true}).focus();
+        const submit = visitor.getByRole('button', {name: action, exact: true});
+        await submit.focus();
+        if (edition.inquiry) {
+            const writes = [];
+            await visitor.route(origin + '/forms/submit/20/*', async route => {
+                const req = route.request(), url = new URL(req.url());
+                if (req.method() !== 'POST' || url.search || !/^\/forms\/submit\/20\/\d+$/.test(url.pathname)) {
+                    traffic.push(req.url());
+                    return route.abort();
+                }
+                const response = await call({visitor: true, path: url.pathname, form: Object.fromEntries(new URLSearchParams(req.postData()))});
+                writes.push([response.status, response.headers['Cache-Control']]);
+                return route.fulfill({status: response.status, headers: response.headers, body: Buffer.from(response.body, 'base64')});
+            });
+            const form = visitor.locator('#contact form');
+            assert.equal(await form.locator('input:checked').count(), 0);
+            await form.getByLabel('Name', {exact: true}).fill('Morgan Field');
+            await form.getByLabel('Email', {exact: true}).fill('gather@example.invalid');
+            await form.getByRole('radio', {name: edition.inquiry, exact: true}).press('Space');
+            await form.locator('textarea').fill('Is the long table available next Friday?');
+            await submit.press('Enter');
+            await visitor.getByRole('heading', {name: 'Message received'}).waitFor();
+            assert.deepEqual(writes, [[200, 'private, no-store']]);
+            assert.match(await visitor.locator('body').innerText(), /No seats have been reserved/);
+            assert.doesNotMatch(await visitor.locator('body').innerText(), /gather@example|available next Friday/);
+            await page.goto(origin + '/services/10/forms');
+            const receipt = page.getByRole('link', {name: /Morgan Field.*Read message/});
+            assert.equal(await receipt.count(), 1);
+            await receipt.press('Enter');
+            assert.equal(await page.locator('.message-choice dd').innerText(), edition.inquiry);
+            assert.equal(await page.locator('.message-body').innerText(), 'Is the long table available next Friday?');
+        }
         assert.deepEqual(redirects, edition.routes);
         assert.deepEqual(traffic, []);
     } finally {

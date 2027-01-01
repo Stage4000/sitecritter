@@ -4,7 +4,7 @@ if (($template ?? null) === 'customer/invoice-details' && isset($scope) && $scop
     [$back, $currency, $dueAt, $hasServiceContext, $hostingCoverage] = $scope('back', 'currency', 'dueAt', 'hasServiceContext', 'hostingCoverage');
     [$initialService, $invoiceBrand, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceBrand', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
     [$lines, $linesLimited, $openRenewalService, $paidAt, $quotedHostingCoverage] = $scope('lines', 'linesLimited', 'openRenewalService', 'paidAt', 'quotedHostingCoverage');
-    [$checkoutNeedsReview, $paymentNeedsReview] = $scope('checkoutNeedsReview', 'paymentNeedsReview');
+    [$checkoutNeedsReview, $paymentNeedsReview, $renewalWindow] = $scope('checkoutNeedsReview', 'paymentNeedsReview', 'renewalWindow');
     [$recordedDifference, $renewalMessage, $renewalService, $statusLabel] = $scope('recordedDifference', 'renewalMessage', 'renewalService', 'statusLabel');
 }
 ?><?php
@@ -30,7 +30,7 @@ $supportQuestion = match (true) {
 };
 ?>
 <div class="site-workspace site-invoice">
-    <link rel="stylesheet" href="/assets/invoice-details.css?v=invoice-help-20261226">
+    <link rel="stylesheet" href="/assets/invoice-details.css?v=renewal-access-1">
     <div class="site-invoice-actions">
         <a class="site-workspace-home" href="<?= e($back) ?>">Back to this invoice on the dashboard</a>
         <button class="btn btn-outline-secondary" id="print-invoice" type="button" hidden>
@@ -124,7 +124,36 @@ $supportQuestion = match (true) {
                 default => 'Payment is recorded. Open the service to see its latest saved setup status.',
             }) ?></p>
         <?php elseif (isset($openRenewalService)): ?>
-            <p>This renewal invoice is linked to the service below. Payment has not been recorded.</p>
+            <p>Payment has not been recorded for this renewal.</p>
+            <?php if (isset($renewalWindow)): ?>
+                <section class="invoice-window" aria-labelledby="invoice-window-title">
+                    <h3 id="invoice-window-title">When access could change</h3>
+                    <dl>
+                        <div>
+                            <dt>Payment due</dt>
+                            <dd><?= e($renewalWindow['due']) ?></dd>
+                        </div>
+                        <div>
+                            <dt>Earliest suspension</dt>
+                            <dd><time datetime="<?= e($renewalWindow['datetime']) ?>"><?= e($renewalWindow['from']) ?></time></dd>
+                        </div>
+                    </dl>
+                    <p class="invoice-window-note">
+                        <?php if ($renewalWindow['days'] === 0): ?>
+                            No grace period applies.
+                        <?php else: ?>
+                            <?= (int) $renewalWindow['days'] ?>-day grace period after the due date.
+                        <?php endif; ?>
+                    </p>
+                    <p>
+                        <?php if ($openRenewalService['accessType'] === 'website_hosting'): ?>
+                            Website access and any linked inboxes could pause if this invoice stays overdue.
+                        <?php else: ?>
+                            Email access could pause if this invoice stays overdue.
+                        <?php endif; ?>
+                    </p>
+                </section>
+            <?php endif; ?>
             <?php if ($openRenewalService['status'] === 'on_hold'): ?>
                 <p>A service hold is recorded. Review the service’s current status before paying.</p>
             <?php elseif (in_array($openRenewalService['status'], ['suspended','suspending','terminated'], true)): ?>

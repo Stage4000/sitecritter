@@ -100,6 +100,24 @@ return [
                 test_assert_true(str_contains($html, $headline));
                 test_assert_true(str_contains($html, '&lt;spring&gt; &amp; tea.'));
                 test_assert_true(!str_contains($html, '<spring>'));
+                $custom = $changed + ["subhead_$menu" => 'Evening menu', "button_$menu" => 'Find a seat'];
+                $revised = $model->plan(1, 10, 1, $template, $custom);
+                test_assert_same([], $revised['errors']);
+                $hero = $revised['drafts'][0]['schema']['sections'][0];
+                test_assert_same('Evening menu', $hero['subheading']);
+                test_assert_same(['label' => 'Find a seat', 'url' => '/visit/book'], $hero['button']);
+                test_assert_same('Find a seat', $revised['options'][$menu]['links'][0]['label']);
+                test_assert_true($edited['version'] !== $revised['version']);
+                foreach ([["button_$menu", '  '], ["button_$menu", str_repeat('春', 41)],
+                    ["subhead_$menu", str_repeat('茶', 267)], ["subhead_$menu", "hi\x07"]] as [$key, $value]) {
+                    $bad = $model->plan(1, 10, 1, $template, array_replace($custom, [$key => $value]));
+                    test_assert_true(isset($bad['errors'][$key]));
+                    test_assert_same([], $bad['drafts']);
+                }
+                test_assert_throws(
+                    static fn () => $site->app->builder()->addStarterPages(1, 10, 1, $template, $custom, $edited['version']),
+                    BuilderPageValidationException::class
+                );
                 foreach ([[$title, '  '], [$title, str_repeat('春', 101)], [$intro, str_repeat('e', 801)], [$intro, "ab\x07c"]] as [$key, $bad]) {
                     $invalid = $model->plan(1, 10, 1, $template, $fields + [$key => $bad]);
                     test_assert_true(isset($invalid['errors'][$key]));

@@ -158,7 +158,7 @@ final class WebsiteMediaFixture
         $directory = $this->root . '/uploads/service-' . $service;
         if (!is_dir($directory)) { mkdir($directory, 0700, true); }
         $stored = bin2hex(random_bytes(12)) . '.png';
-        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII=', true);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', true);
         file_put_contents($directory . '/' . $stored, $bytes);
         $path = '/uploads/service-' . $service . '/' . $stored;
         $pdo = $this->source->db()->pdo();
