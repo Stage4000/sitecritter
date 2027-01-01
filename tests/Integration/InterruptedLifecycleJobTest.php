@@ -75,6 +75,7 @@ try {
         }
         return $stdout;
     };
+    $runCli([], 2);
     $ids = ["--job=$id", '--attempt=' . $job['attempt_id']];
     $review = json_decode($runCli(['--review', ...$ids], 0), true, 512, JSON_THROW_ON_ERROR);
     test_assert_same(false, $review['held']);

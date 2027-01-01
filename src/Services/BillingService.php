@@ -576,7 +576,7 @@ class BillingService
         }
         // Correlate the first sandbox settlement without retaining the event body.
         // This is evidence only. The signed session still controls settlement and replay.
-        $eventId = $event['id'] ?? null;
+        $eventId = isset($event['id']) && is_string($event['id']) ? $event['id'] : null;
         $sandboxEventHash = $liveMode === false && is_string($eventId)
             && preg_match('/\Aevt_[A-Za-z0-9_]{1,240}\z/D', $eventId)
             ? hash('sha256', $eventId) : null;
