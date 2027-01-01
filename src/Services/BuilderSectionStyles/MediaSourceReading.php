@@ -44,4 +44,61 @@ final class MediaSourceReading
 }
 CSS;
     }
+
+    public static function comparison(): string
+    {
+        return <<<'CSS'
+/* Paired views. Saved boards without comparison retain their original geometry. */
+[data-layout="section-gallery-comparison-workboard"]:has([data-compare-photos]) h2 {
+    display:flex; align-items:center; justify-content:space-between; gap:.55em;
+    margin:0; padding:.35em 0 .5em; border-top:1px solid currentColor;
+    font-size:clamp(2rem,5.5cqw,4.6rem); line-height:1.06; letter-spacing:-.045em;
+    overflow-wrap:anywhere; text-wrap:balance;
+}
+[data-layout="section-gallery-comparison-workboard"]:has([data-compare-photos]) h2::after {
+    content:""; flex:none; width:1.42em; height:.93em;
+    background:repeating-linear-gradient(90deg,currentColor 0 .06em,transparent .06em .13em);
+    border-radius:1em 1em 0 0;
+}
+[data-layout="section-gallery-comparison-workboard"] .gallery-grid[data-compare-photos] {
+    grid-template-columns:minmax(0,1fr); gap:1.5rem; counter-reset:garden-view;
+    overflow:visible; max-block-size:none; padding:0; margin:0; border:0;
+}
+[data-layout="section-gallery-comparison-workboard"] [data-compare-photos] > .gallery-card {
+    counter-increment:garden-view; align-self:start; scroll-snap-align:start;
+}
+[data-layout="section-gallery-comparison-workboard"] [data-compare-photos] > .gallery-card img {
+    aspect-ratio:3 / 2; object-fit:contain;
+}
+[data-layout="section-gallery-comparison-workboard"] [data-compare-photos] .gallery-card > .gallery-caption {
+    display:flex; align-items:baseline; margin:.7em 0 0; padding:0 0 .75em; gap:.9em;
+    font-size:1rem; border-bottom:1px solid color-mix(in srgb,currentColor 30%,transparent);
+}
+[data-layout="section-gallery-comparison-workboard"] [data-compare-photos] .gallery-caption::before {
+    content:counter(garden-view,decimal-leading-zero); flex:none;
+    font:600 .78em/1.3 ui-monospace,monospace; font-variant-numeric:tabular-nums;
+}
+@container (max-width:25rem) {
+    [data-layout="section-gallery-comparison-workboard"]:has([data-compare-photos]) h2 { display:block; }
+    [data-layout="section-gallery-comparison-workboard"]:has([data-compare-photos]) h2::after { display:none; }
+    [data-layout="section-gallery-comparison-workboard"] [data-compare-photos] .gallery-card > .gallery-caption { display:block; }
+    [data-layout="section-gallery-comparison-workboard"] [data-compare-photos] .gallery-caption::before { margin-right:.8em; }
+}
+@container (min-width:44rem) {
+    [data-builder-block][data-layout="section-gallery-comparison-workboard"] .gallery-grid[data-compare-photos]:has(> .gallery-card) {
+        grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.8rem clamp(1rem,2cqw,2.5rem);
+        padding:0; border:0; max-block-size:none; overflow:visible;
+    }
+    [data-layout="section-gallery-comparison-workboard"] [data-compare-photos] > .gallery-card:nth-child(odd):last-child {
+        grid-column:1/-1;
+    }
+    @media screen and (min-height:42rem) and (prefers-reduced-motion:no-preference) {
+        [data-builder-block][data-layout="section-gallery-comparison-workboard"] .gallery-grid[data-compare-photos]:has(> .gallery-card:nth-child(4)) {
+            max-block-size:min(41rem,74svh); padding-inline-end:.5rem;
+            overflow:auto; scroll-snap-type:y proximity; scroll-padding:0;
+        }
+    }
+}
+CSS;
+    }
 }

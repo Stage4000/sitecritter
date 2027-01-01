@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {registerGalleryViewCases} from './builder-gallery-view-cases.mjs';
+import {registerGalleryComparisonCases} from './builder-gallery-comparison-cases.mjs';
 import {registerPhotoCopyCases} from './builder-photo-copy-cases.mjs';
 import {registerCanvasMediaCases} from './builder-canvas-media-cases.mjs';
 
@@ -49,6 +50,7 @@ export function registerCanvasGalleryCases({test, fixture, mount, origin, public
 
     registerGalleryViewCases({test, open, gallery, mount, first, second, base, origin, publicOrigin});
     registerCanvasMediaCases({test, open, origin, publicOrigin, base});
+    registerGalleryComparisonCases({test, open, gallery, first, second, sample, mount, origin, publicOrigin, base});
     registerPhotoCopyCases({test, open, origin});
 
     test('Gallery captions, decorative images, focus and keyboard order survive undo, saving and checked publication', async t => {
