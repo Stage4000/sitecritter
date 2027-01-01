@@ -332,14 +332,15 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
     });
     assert.equal(run.status, 0, run.stderr);
     const {sites, media: attachments} = JSON.parse(run.stdout);
-    assert.equal(sites.length, 39);
-    assert.equal(new Set(sites.map(site => site.name)).size, 13);
+    assert.equal(sites.length, 42);
+    assert.equal(new Set(sites.map(site => site.name)).size, 14);
     const newStarterPaths = new Map([
-        ['Local Services Starter', ['', 'about', 'contact']],
-        ['Restaurant and Cafe Launch', ['', 'menu', 'reservations']],
+        ['Local Services Starter', {'': 2, about: 1, contact: 0}],
+        ['Restaurant and Cafe Launch', {'': 2, menu: 1, reservations: 0}],
+        ['Pre-purchase Car Inspection', {'': 1, inspection: 1, appointment: 0}],
     ]);
-    for (const [name, paths] of newStarterPaths) {
-        assert.deepEqual(sites.filter(site => site.name === name).map(site => site.path), paths);
+    for (const [name, photos] of newStarterPaths) {
+        assert.deepEqual(sites.filter(site => site.name === name).map(site => site.path), Object.keys(photos));
     }
     const media = new Map();
     for (const [path, encoded] of Object.entries(attachments)) {
@@ -363,7 +364,7 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
             const illustratedSite = supper || ['Advisory Studio', 'Guesthouse and Local Stay', 'Neighborhood Auto Repair'].includes(site.name);
             const newStarter = newStarterPaths.has(site.name);
             const images = page.locator('main img');
-            const expected = newStarter ? (site.path === '' ? 2 : (['about', 'menu'].includes(site.path) ? 1 : 0))
+            const expected = newStarter ? newStarterPaths.get(site.name)[site.path]
                 : photoSet ? (['', 'classes', 'courtyard'].includes(site.path) ? 2 : 0)
                 : supper ? (['', 'menu'].includes(site.path) ? 1 : 0)
                 : (illustratedSite && ['', 'services', 'stay'].includes(site.path) ? 1 : 0);
@@ -441,6 +442,13 @@ test('editable industry starters fit phones, tablets and desktops in demo and ch
                 const label = [site.name, site.path || 'home', mode, width].join('-');
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, label);
                 assert.equal(await page.locator('h1').count(), 1, label);
+                if (width === 1200) {
+                    const menu = await page.locator('header nav .links a').evaluateAll(links => ({
+                        rows: new Set(links.map(a => a.getBoundingClientRect().top)).size,
+                        targets: links.every(a => a.offsetWidth >= 44 && a.offsetHeight >= 44),
+                    }));
+                    assert.deepEqual(menu, {rows: 1, targets: true}, label);
+                }
                 if (width === 320 && (photoSet || newStarter || textiles || walking)) {
                     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
                     const overflow = await page.locator('main, main [data-builder-block], main a, main h1, main h2, main h3, main button')
@@ -521,6 +529,8 @@ for (const edition of [
         contact: 'Tell us about the space', action: 'Send project brief', edited: 'Where the evening light falls'},
     {name: 'Bread and Pastry School', title: 'Flour on your hands.', routes: ['/classes', '/visit'], next: 'At the pastry bench',
         contact: 'Pull up a stool', action: 'Send class inquiry', edited: 'Bread school at the old mill'},
+    {name: 'Pre-purchase Car Inspection', title: 'See past the paint.', routes: ['/inspection', '/appointment'], next: 'Inside the inspection',
+        contact: 'Tell us about the car', action: 'Send inspection request', edited: 'Look closer before buying a car'},
 ]) {
     test('A new owner previews, edits and publishes ' + edition.name, async t => {
         await portfolioJourney(t, browser, root, origin, edition);

@@ -20,6 +20,14 @@ $pdo->exec("ALTER TABLE dns_zones ADD COLUMN domain_id INTEGER;
 $pdo->prepare('UPDATE mailboxes SET password_hash=? WHERE id=31')->execute([
     password_hash('fictional-inbox', PASSWORD_BCRYPT, ['cost' => 4]),
 ]);
+if (($argv[2] ?? '') === 'paged') {
+    // Twelve newer records put the authorized address beyond the first page.
+    $insert = $pdo->prepare("INSERT INTO mailboxes (id, service_id, domain_id, email_address, display_name, status,
+        responder_enabled, responder_subject, responder_message) VALUES (?, 11, 30, ?, 'Archive', 'suspended', 0, '', '')");
+    for ($id = 100; $id < 112; $id++) {
+        $insert->execute([$id, 'archive' . $id . '@custom.example.invalid']);
+    }
+}
 $root = sys_get_temp_dir() . '/mail-reader-' . bin2hex(random_bytes(8));
 mkdir($root, 0700);
 $config = [

@@ -67,7 +67,9 @@ HTML;
         .sc-original :focus-visible { outline:2px solid currentColor; outline-offset:3px; }
         .sc-original .brand { font-size:1.15rem; letter-spacing:-.025em; }
         .sc-original .links { max-width:100%; gap:.2rem 1.35rem; }
-        .sc-original .links a { font-weight:600; }
+        /* The inline row needs the full tap width during intrinsic sizing.
+           A percentage minimum can resolve to zero until after the row wraps. */
+        .sc-original .links a { min-width:44px; font-weight:600; }
         .sc-original .links a:is([aria-current],:hover) {
             text-decoration:underline; text-underline-offset:.32em; text-decoration-thickness:2px;
         }

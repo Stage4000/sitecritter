@@ -145,6 +145,17 @@ class SyntheticInbox:
                 mail["Cc"] = "Partners <partners@example.invalid>"
                 mail["Bcc"] = "hidden-recipient@example.invalid"
                 mail["Delivered-To"] = "private-envelope@example.invalid"
+            if number == 27:
+                mail["To"] = "office@custom.example.invalid, other@example.invalid"
+            if number == 24:
+                # Delivered to this inbox, but the mailbox is not visibly addressed.
+                mail["To"] = "other@example.invalid, client@example.invalid"
+            if number == 22:
+                mail["To"] = "office@custom.example.invalid, " + ", ".join(
+                    f"guest{i}@example.invalid" for i in range(6))
+            if number == 21:
+                mail["To"] = "Office@custom.example.invalid, friend@example.invalid"
+                mail["Cc"] = "FRIEND@example.invalid, studio@example.invalid, desk@example.invalid"
             if number == 19:
                 mail["To"] = ", ".join(f"review{i}@example.invalid" for i in range(11))
                 mail["Cc"] = "staff@example.invalid"
