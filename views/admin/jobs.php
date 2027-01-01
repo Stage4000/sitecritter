@@ -11,7 +11,7 @@ $failedCount = count(array_keys(array_column($jobs, 'status'), 'failed', true));
 ?><div class="container site-admin site-job-directory"
        data-job-queue="<?= e(($jobStatus ?? '') ?: 'all') ?>"
        data-job-reference="<?= e((string) ($jobReference ?? '')) ?>">
-    <link rel="stylesheet" href="/assets/job-directory.css?v=inspection-20261214">
+    <link rel="stylesheet" href="/assets/job-directory.css?v=maintenance-review-1">
     <script src="/assets/job-directory.js" defer></script>
     <section class="site-job-search card" aria-labelledby="job-queue-heading">
         <header class="site-job-hero">
@@ -46,26 +46,57 @@ $failedCount = count(array_keys(array_column($jobs, 'status'), 'failed', true));
         </form>
     </section>
 
-    <?php if (is_array($scheduledSweeps ?? null)): ?>
-        <details class="site-job-sweeps card">
-            <summary>Scheduled maintenance</summary>
-            <div class="site-job-sweeps-body">
-                <p>These are the last saved scheduled jobs. They do not confirm the scheduler is running or that DNS, billing, or other services changed. Manually queued jobs are not included.</p>
-                <ul>
-                    <?php foreach ($scheduledSweeps as $sweep): ?>
-                        <li>
-                            <div class="site-job-sweep-heading">
-                                <strong><?= e($sweep['label']) ?></strong>
-                                <span class="badge text-bg-light border"><?= e($sweep['status']) ?></span>
-                            </div>
-                            <?php if ($sweep['updated'] !== null): ?><span class="site-job-sweep-time">Updated <?= e($sweep['updated']) ?></span><?php endif; ?>
-                            <?php if ($sweep['note'] !== null): ?><p><?= e($sweep['note']) ?></p><?php endif; ?>
-                            <?php if ($sweep['id'] !== null): ?><a href="/admin/jobs/<?= (int) $sweep['id'] ?>">Inspect sweep #<?= (int) $sweep['id'] ?></a><?php endif; ?>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            </div>
-        </details>
+    <?php if (is_array($scheduledSweeps ?? null)):
+        $reviewCount = count(array_keys(array_column($scheduledSweeps, 'review'), true, true));
+        $missingLabels = [];
+        $recordedSweeps = [];
+        foreach ($scheduledSweeps as $sweep) {
+            if ($sweep['status'] === 'Not recorded') {
+                $missingLabels[] = $sweep['label'];
+            } else {
+                $recordedSweeps[] = $sweep;
+            }
+        }
+    ?>
+        <div class="site-job-maintenance card">
+            <p id="job-maintenance-summary">
+                <?php if ($reviewCount > 0): ?><strong><?= $reviewCount ?> to review</strong><?php endif; ?>
+                <span><?= count($recordedSweeps) ?> of <?= count($scheduledSweeps) ?> tasks with a queue record</span>
+            </p>
+            <details class="site-job-sweeps">
+                <summary aria-describedby="job-maintenance-summary">Scheduled maintenance</summary>
+                <div class="site-job-sweeps-body">
+                    <?php if ($recordedSweeps !== []): ?>
+                        <ul>
+                            <?php foreach ($recordedSweeps as $sweep): ?>
+                                <li<?= !empty($sweep['review']) ? ' class="needs-review"' : '' ?>>
+                                    <div class="site-job-sweep-heading">
+                                        <strong><?= e($sweep['label']) ?></strong>
+                                        <span class="<?= e(status_class(strtolower($sweep['status']))) ?>"><?= e($sweep['status']) ?></span>
+                                    </div>
+                                    <?php if ($sweep['updated'] !== null): ?><span class="site-job-sweep-time">Updated <?= e($sweep['updated']) ?></span><?php endif; ?>
+                                    <?php if ($sweep['note'] !== null): ?><p><?= e($sweep['note']) ?></p><?php endif; ?>
+                                    <?php if ($sweep['id'] !== null): ?><a href="/admin/jobs/<?= (int) $sweep['id'] ?>">Inspect sweep #<?= (int) $sweep['id'] ?></a><?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                    <?php if ($missingLabels !== []): ?>
+                        <div class="site-job-missing-sweeps">
+                            <h2>Not recorded</h2>
+                            <p><?= e(implode(' · ', $missingLabels)) ?></p>
+                            <p>The last 50 jobs for each of these tasks contain no scheduled entry.</p>
+                        </div>
+                    <?php endif; ?>
+                    <p>These are the last saved scheduled jobs. They do not confirm the scheduler is running or that DNS, billing, or other services changed. Manually queued jobs are not included.</p>
+                </div>
+            </details>
+        </div>
+    <?php elseif (!$filterSet && empty($jobNotice)): ?>
+        <section class="site-job-maintenance card" aria-labelledby="job-maintenance-unavailable">
+            <h2 id="job-maintenance-unavailable">Scheduled maintenance unavailable</h2>
+            <p>We couldn’t read the scheduled jobs. You can still search jobs or <a href="/admin/jobs">check again</a>.</p>
+        </section>
     <?php endif; ?>
 
     <section class="site-job-results card" aria-labelledby="site-job-results-title">
@@ -128,7 +159,12 @@ $failedCount = count(array_keys(array_column($jobs, 'status'), 'failed', true));
                                 <?php if ($task !== null): ?><small><?= e($job['type']) ?></small><?php endif; ?>
                             </td>
                             <td role="cell" data-label="Status"><span class="<?= e(status_class($job['status'])) ?>"><?= e(ucfirst($job['status'])) ?></span></td>
-                            <td role="cell" data-label="Attempts"><?= e((string) $job['attempts']) ?> / <?= e((string) $job['max_attempts']) ?></td>
+                            <td role="cell" data-label="Attempts">
+                                <?= e((string) $job['attempts']) ?> / <?= e((string) $job['max_attempts']) ?>
+                                <?php if (\App\Services\JobPresentation::atAttemptLimit($job['status'], (int) $job['attempts'], (int) $job['max_attempts'])): ?>
+                                    <small class="site-job-limit">Attempt limit reached</small>
+                                <?php endif; ?>
+                            </td>
                             <td role="cell" data-label="Worker"><?= e((string) $job['reserved_by']) ?: 'Unassigned' ?></td>
                             <td role="cell" data-label="Updated"><?= e((string) ($job['updated_at'] ?? '')) ?: 'Not recorded' ?></td>
                         </tr>

@@ -6,13 +6,14 @@ if (($template ?? null) === 'admin/job-detail' && isset($scope) && $scope instan
 }
 
 $id = (int) $job['id'];
+$queuedAtLimit = \App\Services\JobPresentation::atAttemptLimit($job['status'], (int) $job['attempts'], (int) $job['max_attempts']);
 $task = \App\Services\JobPresentation::label($job['type']);
 $attempts = $job['attempts_log'] ?? [];
 $steps = $job['provisioning_steps'] ?? [];
 $failedSteps = count(array_keys(array_column($steps, 'status'), 'Failed', true));
 $failedAttempts = count(array_intersect(array_column($attempts, 'status'), ['failed', 'requeued']));
 ?><div class="container site-admin site-job-detail" data-job-record="<?= $id ?>">
-    <link rel="stylesheet" href="/assets/job-directory.css?v=inspection-20261214">
+    <link rel="stylesheet" href="/assets/job-directory.css?v=maintenance-review-1">
     <script src="/assets/job-directory.js" defer></script>
     <header class="job-record-heading">
         <div>
@@ -24,6 +25,21 @@ $failedAttempts = count(array_intersect(array_column($attempts, 'status'), ['fai
         </div>
         <a class="btn btn-outline-secondary" href="/admin/jobs#job-<?= $id ?>" data-job-back>Back to jobs</a>
     </header>
+
+    <?php if ($queuedAtLimit): ?>
+        <section class="job-next-check" aria-labelledby="job-limit-title">
+            <div>
+                <p class="site-module-eyebrow">Attempt limit reached</p>
+                <h2 id="job-limit-title">The worker cannot pick up this queued job</h2>
+                <p>Confirm what already happened before scheduling more work.</p>
+            </div>
+            <?php if ($attempts === []): ?>
+                <a class="btn btn-outline-secondary" href="/admin#admin-operator-alerts">Review recent alerts</a>
+            <?php else: ?>
+                <a class="btn btn-outline-secondary" href="#job-attempt-log">Review attempts</a>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
 
     <?php if ($job['status'] === 'failed' && empty($registrarIntent)):
         $target = \App\Services\JobPresentation::failureTarget((int) $job['attempts'], $attempts[0] ?? null, $steps[0] ?? null);
@@ -150,7 +166,7 @@ $failedAttempts = count(array_intersect(array_column($attempts, 'status'), ['fai
             <h2 id="job-attempt-log" tabindex="-1">Attempt log</h2>
             <p class="job-context">Up to 50 latest attempts. Private error details are withheld.</p>
             <?php if ($attempts === []): ?>
-                <p>No attempts have been recorded.</p>
+                <p><?= $queuedAtLimit && (int) $job['attempts'] > 0 ? 'The attempt count is saved, but individual entries are unavailable.' : 'No attempts have been recorded.' ?></p>
             <?php else: ?>
                 <?php if ($failedAttempts > 0 && $failedAttempts < count($attempts)): ?>
                     <label class="job-history-filter form-check-label">

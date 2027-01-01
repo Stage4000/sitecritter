@@ -35,6 +35,24 @@ function adminMaintenanceSweepFixture(Tests\Support\SiteConnectionFixture $fixtu
     $write->execute(['dns.reconcile_sweep','queued','{"trigger":"system-scheduler"}',$then,'2099-12-09 10:00:00',null,4]);
 }
 
+/** Give the private job dispatcher a mix of scheduled, manual and delayed work. */
+function adminMaintenanceReviewFixture(): Tests\Support\SiteConnectionFixture
+{
+    $fixture = adminJobInspectionFixture();
+    $write = $fixture->pdo->prepare("UPDATE jobs SET type=?,status=?,attempts=?,max_attempts=3,
+        updated_at=?,available_at=?,reserved_at=?,payload_json=? WHERE id=?");
+    $then = '2001-01-01 00:00:00';
+    $scheduled = '{"trigger":"system-scheduler","other":"PRIVATE_SCHEDULER_DETAIL"}';
+    $fixture->pdo->exec("INSERT INTO job_attempts VALUES
+        (5,56,3,'requeued','worker-02','PRIVATE_WORKER_DETAILS','2001-01-01 00:00:00','2001-01-01 00:00:02')");
+    $write->execute(['backup.daily_sweep','queued',3,$then,$then,null,$scheduled,56]);
+    $write->execute(['billing.renewal_sweep','completed',1,$then,$then,null,$scheduled,55]);
+    $write->execute(['ssl.renewal_sweep','running',3,$then,$then,$then,$scheduled,54]);
+    $write->execute(['dns.reconcile_sweep','queued',0,$then,'2099-12-07 10:00:00',null,$scheduled,53]);
+    $write->execute(['backup.daily_sweep','completed',1,$then,$then,null,'{"trigger":"staff-manual"}',57]);
+    return $fixture;
+}
+
 /** Real admin routes with repeated tasks, incomplete evidence and deliberately private diagnostics. */
 function adminJobInspectionFixture(): Tests\Support\SiteConnectionFixture
 {
@@ -175,6 +193,72 @@ return [
             test_assert_true(!str_contains($html,'PRIVATE_SCHEDULER_DETAIL'));
             test_assert_true(!str_contains($html,'PRIVATE_INVALID_PAYLOAD'));
             test_assert_same($before,$fixture->rows('jobs'));
+        } finally { $fixture->close(); }
+    },
+    'Scheduled maintenance separates exhausted attempts from running or deliberately delayed work' => static function (): void {
+        $fixture = adminMaintenanceReviewFixture();
+        try {
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            $before = $fixture->rows('jobs');
+            $sweeps = (new App\Services\ScheduledSweepStatus())->recent($fixture->pdo);
+            test_assert_same(56, $sweeps[0]['id']);
+            test_assert_same('Queued', $sweeps[0]['status']);
+            test_assert_same(true, $sweeps[0]['review']);
+            test_assert_true(!str_contains($sweeps[0]['note'], 'Eligible'));
+            $records = array_column($sweeps, null, 'id');
+            test_assert_same(false, $records[53]['review']);
+            test_assert_same('Running', $records[54]['status']);
+            test_assert_true(str_contains($records[54]['note'], 'Running for at least'));
+            test_assert_true(str_contains($records[55]['note'], 'Last completion'));
+            test_assert_same(['backup.daily_sweep'], $fixture->app->queue()->pendingTypes(['backup.daily_sweep']));
+            foreach (['/admin/jobs', '/admin/jobs/56'] as $path) {
+                [$status, $headers, $html] = $fixture->dispatch('GET', $path);
+                test_assert_same(200, $status);
+                test_assert_true(str_contains($headers['Cache-Control'], 'private, no-store'));
+                test_assert_true(str_contains($html, 'Attempt limit reached'));
+                test_assert_true(!str_contains($html, 'PRIVATE_'));
+            }
+            [, , $filtered] = $fixture->dispatch('GET', '/admin/jobs', query: ['job_status'=>'queued']);
+            test_assert_true(str_contains($filtered, 'Attempt limit reached'));
+            test_assert_true(!str_contains($filtered, 'Scheduled maintenance'));
+            [, , $running] = $fixture->dispatch('GET', '/admin/jobs/54');
+            test_assert_true(!str_contains($running, 'Attempt limit reached'));
+            foreach ([null, 1, 5] as $actor) {
+                $fixture->actor = $actor;
+                foreach (['/admin/jobs', '/admin/jobs/56'] as $path) {
+                    [$status, , $denied] = $fixture->dispatch('GET', $path);
+                    test_assert_same($actor === null ? 302 : 403, $status);
+                    test_assert_true(!str_contains($denied, 'Attempt limit reached'));
+                }
+            }
+            test_assert_same($before, $fixture->rows('jobs'));
+        } finally { $fixture->close(); }
+    },
+    'A queued job without retained attempts links to alert history instead of an empty log' => static function (): void {
+        $fixture = adminJobInspectionFixture();
+        try {
+            $fixture->pdo->exec('UPDATE jobs SET attempts=max_attempts WHERE id=56');
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            [$status, , $html] = $fixture->dispatch('GET', '/admin/jobs/56');
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($html, 'Review recent alerts'));
+            test_assert_true(str_contains($html, 'individual entries are unavailable'));
+            test_assert_true(!str_contains($html, 'Review attempts'));
+        } finally { $fixture->close(); }
+    },
+    'Unavailable scheduled evidence keeps ordinary searches usable without implying zero runs' => static function (): void {
+        $fixture = adminJobsReviewFixture();
+        try {
+            $fixture->pdo->exec('ALTER TABLE jobs DROP COLUMN reserved_at');
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            [$status, , $html] = $fixture->dispatch('GET', '/admin/jobs');
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($html, 'Scheduled maintenance unavailable'));
+            test_assert_true(!str_contains($html, 'tasks with a queue record'));
+            test_assert_true(str_contains($html, 'Job #60'));
+            [, , $filtered] = $fixture->dispatch('GET', '/admin/jobs', query: ['job'=>'#1']);
+            test_assert_true(str_contains($filtered, 'Job #1'));
+            test_assert_true(!str_contains($filtered, 'Scheduled maintenance unavailable'));
         } finally { $fixture->close(); }
     },
     'Admin jobs find older exact references and show only bounded safe metadata' => static function (): void {
