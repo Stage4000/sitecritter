@@ -567,10 +567,12 @@
         const thumbnails = node('div', 'studio-images');
         const controls = node('details', 'studio-media-controls');
         const multi = block.type === 'gallery';
+        let refreshComparison;
         if (multi && (!block.items || block.items.some(value => !value))) galleryItems(block, (block.items || []).filter(Boolean));
         let replacing = null;
         controls.append(node('summary', '', multi ? 'Add images or edit their URLs' : 'Edit image'));
         const render = () => {
+            refreshComparison?.();
             thumbnails.replaceChildren();
             const photos = multi ? (block.items || []) : [block.image_url];
             photos.filter(Boolean).forEach((path, index) => {
@@ -791,6 +793,51 @@
             const enlarge = preference('expand_photos', 'Let visitors enlarge photos');
             enlarge.querySelector('input').setAttribute('aria-description', 'Opens the original, including areas outside the crop.');
             options.append(fit, crop, enlarge, node('small', '', 'Enlarged photos include areas outside the crop.'));
+            const compare = preference('compare_photos', 'Let visitors compare photos');
+            const enabled = compare.querySelector('input');
+            const help = node('small');
+            help.setAttribute('role', 'status');
+            const trial = button('Try comparison', async () => {
+                if (trial.hasAttribute('aria-busy')) return;
+                trial.setAttribute('aria-busy', 'true');
+                try {
+                    const {openPhotoComparison} = await import('/assets/builder-gallery-comparison.js?v=1');
+                    if (!trial.isConnected || !enabled.checked || !trial.getClientRects().length) return;
+                    // Use only alternatives already rendered for this exact block
+                    // and URL. A decorative override remains deliberately empty.
+                    const doc = trial.closest('dialog')?.querySelector('[data-canvas-preview][aria-busy=false] iframe')?.contentDocument;
+                    const grid = doc?.querySelector('[data-canvas-block="' + stack.indexOf(block) + '"] .gallery-grid');
+                    const photos = localPhotos(grid?.querySelectorAll('.gallery-card'));
+                    openPhotoComparison(trial, photos, block.heading);
+                } catch {
+                    help.textContent = 'Comparison unavailable. Try again. Your gallery is unchanged.';
+                } finally {
+                    trial.removeAttribute('aria-busy');
+                }
+            });
+            trial.setAttribute('aria-haspopup', 'dialog');
+            function localPhotos(cards) {
+                const photos = [];
+                block.items?.forEach((path, index) => {
+                    const src = sameOriginImage(path);
+                    if (!src || photos.some(photo => photo.src === src)) return;
+                    const settings = block.photo_settings?.[index];
+                    const image = cards?.[index]?.querySelector('img');
+                    const alt = settings?.alt ?? (image && sameOriginImage(image.src) === src ? image.alt : '');
+                    photos.push({src, number: index + 1, caption: settings?.caption || '', alt});
+                });
+                return photos;
+            }
+            refreshComparison = () => {
+                help.hidden = !enabled.checked;
+                trial.hidden = !enabled.checked || localPhotos().length < 2;
+                help.textContent = trial.hidden
+                    ? 'Use two different uploaded or sample photos to show Compare photos. Linked images stay in the gallery.'
+                    : 'Compare full originals, including areas outside the crop. Linked images stay in the gallery.';
+            };
+            enabled.addEventListener('change', refreshComparison);
+            refreshComparison();
+            options.append(compare, help, trial);
             target.append(options);
         }
         mediaBindings.set(target, {block, moveImage, replaceAt, replaceImage, removeImage, beginPick, descriptionInput,
@@ -2102,6 +2149,37 @@
         setStatus(names[block.type] + ' restored at position ' + (target + 1) + '.' +
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
+    const recovery = {
+        names,
+        problem(next, removed = []) {
+            const previous = history[historyIndex];
+            const bytes = JSON.stringify({stack: next, removedBlocks: withRemovals(removed)}).length * 2;
+            if (!previous || previous.value !== blockState() || previous.bytes + bytes > historyByteLimit) {
+                return 'This change is too large to undo safely. Try a smaller change.';
+            }
+            // BuilderPageSubmission counts UTF-8 values across
+            // the page, including metadata outside the stack.
+            const fields = Object.fromEntries(new FormData(form));
+            fields.content_mode = 'blocks';
+            fields.block_stack_json = JSON.stringify(next);
+            delete fields._csrf;
+            delete fields.draft_request_id;
+            const encoder = new TextEncoder();
+            const total = Object.values(fields).reduce((n, field) => n + encoder.encode(field).length, 0);
+            if (total > pageLimit) {
+                return 'This would make the page too large to save. Shorten the page or add fewer blocks.';
+            }
+            return '';
+        },
+        apply(next, focus, removed = []) {
+            sectionGeneration++;
+            if (removed.length) removedBlocks.splice(0, removedBlocks.length, ...withRemovals(removed));
+            stack = next;
+            activeBlock = stack[focus];
+            sync();
+            draw();
+        },
+    };
     const contentLink = document.querySelector('[data-builder-content-link]');
     const designTarget = /^#design(?:-([1-9]|[12][0-9]|30)(?:-(link|review|samples)-([1-9]\d{0,18})(?:-photo-([1-9]\d?)|-words-([1-9]\d?))?)?)?$/;
     if (canPreview) {
@@ -2128,7 +2206,7 @@
             unavailable.hidden = true;
             try {
                 const [{openCanvas}] = await Promise.all([
-                    import('/assets/builder-canvas.js?v=format-release-explanation-20261230'), loadBodyText(), ...styles.map(loadStyle),
+                    import('/assets/builder-canvas.js?v=compare-protected-20261231'), loadBodyText(), ...styles.map(loadStyle),
                 ]);
                 if (!studio.isConnected) return;
                 if (!palette.hidden) setPalette(false);
@@ -2141,6 +2219,8 @@
                     reviewTextLink: launch && location.hash === requested[0] && requested[5] ? Number(requested[5]) : null,
                     textTarget: launch && textTarget && location.hash === requested[0] ? textTarget : null,
                     siteTarget: launch && siteTarget && location.hash === requested[0] ? siteTarget : null,
+                    reuse: launch && reuse && !compareHistory && location.hash === reuse[0]
+                        ? {section: reuse[1], revision: reuse[2], destination: reuse[3]} : null,
                     read: () => ({
                         index: Math.max(0, stack.indexOf(activeBlock)),
                         labels: stack.map(outlineText),
@@ -2156,37 +2236,7 @@
                     }),
                     select(index) { activeBlock = stack[index] || null; },
                     move, restoreHistory,
-                    recovery: {
-                        names,
-                        problem(next, removed = []) {
-                            const previous = history[historyIndex];
-                            const bytes = JSON.stringify({stack: next, removedBlocks: withRemovals(removed)}).length * 2;
-                            if (!previous || previous.value !== blockState() || previous.bytes + bytes > historyByteLimit) {
-                                return 'This change is too large to undo safely. Try a smaller change.';
-                            }
-                            // BuilderPageSubmission counts UTF-8 values across
-                            // the page, including metadata outside the stack.
-                            const fields = Object.fromEntries(new FormData(form));
-                            fields.content_mode = 'blocks';
-                            fields.block_stack_json = JSON.stringify(next);
-                            delete fields._csrf;
-                            delete fields.draft_request_id;
-                            const encoder = new TextEncoder();
-                            const total = Object.values(fields).reduce((n, field) => n + encoder.encode(field).length, 0);
-                            if (total > pageLimit) {
-                                return 'This would make the page too large to save. Shorten the page or add fewer blocks.';
-                            }
-                            return '';
-                        },
-                        apply(next, focus, removed = []) {
-                            sectionGeneration++;
-                            if (removed.length) removedBlocks.splice(0, removedBlocks.length, ...withRemovals(removed));
-                            stack = next;
-                            activeBlock = stack[focus];
-                            sync();
-                            draw();
-                        },
-                    },
+                    recovery,
                     applyStyle(style) {
                         if (!activeBlock) return;
                         activeBlock.style = style;
@@ -2316,6 +2366,7 @@
             } finally {
                 textTarget = null;
                 siteTarget = null;
+                reuse = null;
                 canvasButton.disabled = false;
             }
         };
@@ -2338,13 +2389,22 @@
     const site = studio.dataset.sectionLibrary && pageVisibility?.value !== 'members'
         && /^#design-site-(header|footer|styles|icon)$/.exec(location.hash);
     let siteTarget = site?.[1];
-    const requested = match ? [match[0], match[1], 'find', match[2]] : site ? [site[0]] : designTarget.exec(location.hash);
+    // Only identifiers cross from My sections. The editor reads the authorized
+    // snapshot and reviews a proposal before the owner explicitly adds it.
+    let reuse = /^#design-use-([1-9]\d{0,18})-([1-9]\d{0,18})-(0|[1-9]\d{0,18})$/.exec(location.hash);
+    const requested = reuse ? [reuse[0]] : match ? [match[0], match[1], 'find', match[2]]
+        : site ? [site[0]] : designTarget.exec(location.hash);
     let textTarget = match && {path: match[3], start: Number(match[4]), end: Number(match[5]), options: match[6]};
     // A link repair or website preview can refer to another block after a reorder.
     const fromPreview = requested?.[2] === 'review';
     const fromRelease = requested?.[2] === 'samples';
     const requestedBlock = requested?.[1] && stack[Number(requested[1]) - 1];
-    const staleTarget = requested?.[2] && (requested[3] !== form.elements.namedItem('access_revision')?.value
+    const staleTarget = reuse ? (!studio.dataset.sectionLibrary || pageVisibility?.value === 'members'
+        || !canvasTemplate?.content.querySelector('[data-block-selection]')?.content.querySelector('[data-select-saved]')
+        || stack.length >= blockLimit || (reuse[3] === '0'
+            ? form.dataset.pageId !== '0' || stack.length !== 0
+            : form.dataset.pageId === '0' || reuse[3] !== form.elements.namedItem('access_revision')?.value))
+        : requested?.[2] && (requested[3] !== form.elements.namedItem('access_revision')?.value
         || !requestedBlock || (fromPreview && requestedBlock.draft_only)
         || ((match || requested[5]) && (requestedBlock.draft_only || !studio.dataset.sectionLibrary || pageVisibility?.value === 'members')));
     const launch = canPreview && requested && (!requested[4] || fromPreview)
@@ -2361,19 +2421,46 @@
     form.classList.add('is-using-stack');
     studio.hidden = false;
     contentLink?.setAttribute('href', canPreview ? '#design' : '#block-studio');
+    if (/^#rescue-[0-9a-f]{32}$/.test(location.hash)) {
+        const key = location.hash.slice(8);
+        window.history.replaceState(window.history.state, '', location.pathname + location.search);
+        // Both deferred scripts must have installed their ordinary save guards.
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const {receiveWriting} = await import('./builder-writing-rescue.js?v=1');
+                await receiveWriting({form, key, recovery, read: () => stack,
+                    focus: index => {
+                        focusCard(index);
+                        setStatus('Writing added to this tab. Review the changes or undo before saving.');
+                    }});
+            } catch {
+                const notice = node('p', 'alert alert-warning',
+                    'Could not compare tabs. Keep the original tab open and use Review changes there to copy your writing.');
+                notice.tabIndex = -1;
+                studio.before(notice);
+                notice.focus();
+            }
+        }, {once:true});
+    }
     if (launch) canvasButton.click();
     if (canPreview && staleTarget) {
         const message = studio.querySelector('[data-canvas-error]');
-        message.textContent = match ? 'This search result is out of date. Search the latest saved text again. '
+        message.textContent = reuse ? 'This page changed or can’t accept the saved section. Your draft is unchanged. '
+            : match ? 'This search result is out of date. Search the latest saved text again. '
             : fromRelease ? 'The page changed after this release review. '
             : fromPreview ? 'The page changed after this preview. ' : 'The page changed after the link check. ';
         const review = form.querySelector('[data-preview-review]');
-        if (match && studio.dataset.sectionLibrary) {
+        if (reuse && studio.dataset.sectionLibrary) {
+            const back = document.createElement('a');
+            back.href = studio.dataset.sectionLibrary + '/' + reuse[1];
+            back.textContent = 'Choose another page';
+            message.append(back);
+        } else if (match && studio.dataset.sectionLibrary) {
             const search = document.createElement('a');
             search.href = studio.dataset.sectionLibrary.replace(/\/sections$/, '') + '#builder-word-query';
             search.textContent = 'Back to search';
             message.append(search);
-        } else if (!match && review && !review.hidden) {
+        } else if (!reuse && !match && review && !review.hidden) {
             const back = document.createElement('a');
             back.href = review.href + (fromPreview || fromRelease ? '' : '#saved-link-checks');
             back.textContent = fromPreview || fromRelease ? 'Review the latest saved website' : 'Review the latest saved links';

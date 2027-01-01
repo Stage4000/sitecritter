@@ -12,7 +12,7 @@ use RuntimeException;
  */
 final class BuilderInsidePages
 {
-    public const DESIGNS = [
+    public const STUDIO = [
         'inside-about' => [
             'title' => 'About', 'alternative' => 'About the studio', 'slug' => '/about', 'cover' => 'gardens-detail',
             'description' => 'An origin story, working principles and a personal invitation.',
@@ -31,6 +31,31 @@ final class BuilderInsidePages
         ],
     ];
 
+    public const CUSTOMER_GUIDES = [
+        'inside-workshops' => [
+            'title' => 'Workshops', 'alternative' => 'Flower workshops', 'slug' => '/workshops', 'cover' => 'flowers-detail',
+            'description' => 'Walk through a flower class and collect questions before anyone commits.',
+            'studio' => 'Flower school', 'accent' => '#8d3249',
+        ],
+        'inside-orders' => [
+            'title' => 'Group orders', 'alternative' => 'Bakery boxes', 'slug' => '/group-orders', 'cover' => 'bakery-hero',
+            'description' => 'Help a host plan breakfast and ask about a pickup. No checkout needed.',
+            'studio' => 'Neighbourhood bakery', 'accent' => '#933d23',
+        ],
+        'inside-visit' => [
+            'title' => 'First visit', 'alternative' => 'Your first class', 'slug' => '/first-visit', 'cover' => 'pilates-detail',
+            'description' => 'Show the Pilates room, explain the first class and answer practical questions.',
+            'studio' => 'Pilates studio', 'accent' => '#244887',
+        ],
+        'inside-trade' => [
+            'title' => 'Trade', 'alternative' => 'Trade inquiries', 'slug' => '/trade', 'cover' => 'stoneware-hero',
+            'description' => 'Introduce made-to-order ceramics and invite a brief from a shop or restaurant.',
+            'studio' => 'Ceramics workshop', 'accent' => '#244079',
+        ],
+    ];
+
+    public const DESIGNS = self::STUDIO + self::CUSTOMER_GUIDES;
+
     /**
      * @param array{pages:array<mixed>,theme:array<mixed>,...} $website
      * @return array{id:int,template_name:string,title:string,slug:string,content:array<mixed>}
@@ -41,24 +66,38 @@ final class BuilderInsidePages
         if ($website['pages'] === []) {
             throw new RuntimeException('Save a first page before adding an inside page.');
         }
+        return [
+            'id' => 0,
+            'template_name' => ($design['studio'] ?? 'Garden studio') . ' · ' . $design['title'],
+            'title' => self::draftTitle($design['title'], $design['alternative'], $website),
+            'slug' => $design['slug'],
+            'content' => [
+                'version' => BuilderBlockStack::VERSION,
+                'theme' => ['accent' => $design['accent'] ?? '#265443'],
+                'sections' => self::blocks($key),
+            ],
+        ];
+    }
+
+    /**
+     * The editor and first release review compare only these built-in examples.
+     * They never read another page to learn the sample text.
+     * @return list<array<mixed>>
+     */
+    public static function blocks(string $key): array
+    {
         $sections = match ($key) {
             'inside-about' => self::about(),
             'inside-services' => self::services(),
             'inside-project' => self::project(),
             'inside-contact' => self::contact(),
+            'inside-workshops' => self::workshops(),
+            'inside-orders' => self::orders(),
+            'inside-visit' => self::visit(),
+            'inside-trade' => self::trade(),
+            default => throw new RuntimeException('That page design is unavailable.'),
         };
-
-        return [
-            'id' => 0,
-            'template_name' => 'Garden studio · ' . $design['title'],
-            'title' => self::draftTitle($design['title'], $design['alternative'], $website),
-            'slug' => $design['slug'],
-            'content' => [
-                'version' => BuilderBlockStack::VERSION,
-                'theme' => ['accent' => '#265443'],
-                'sections' => BuilderBlockStack::parse(json_encode($sections, JSON_THROW_ON_ERROR), [], ''),
-            ],
-        ];
+        return BuilderBlockStack::parse(json_encode($sections, JSON_THROW_ON_ERROR), [], '');
     }
 
     /**
@@ -237,6 +276,175 @@ final class BuilderInsidePages
                     ['question' => 'Does this book a visit?', 'answer' => 'This is an inquiry. Any visit, fee and date would be agreed separately.'],
                 ],
             ],
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    private static function workshops(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-picture-caption-opening'],
+                'subheading' => 'An evening at the flower bench',
+                'heading' => 'A handful of spring',
+                'body' => 'Learn to spiral stems in one hand, tie a ribbon with the other and take a little of the garden home.',
+                'button' => ['label' => 'Ask about the next class', 'url' => '#contact'],
+            ] + self::photo('flowers-detail'),
+            [
+                'type' => 'facts',
+                'style' => ['layout' => 'section-facts-workshop-evening-clockboard', 'tone' => 'tint'],
+                'heading' => 'How the evening unfolds',
+                'facts' => [
+                    ['label' => 'Meet at the stem bar and choose a palette', 'value' => '6:00 pm'],
+                    ['label' => 'Watch the first spiral, then try it yourself', 'value' => '6:20 pm'],
+                    ['label' => 'Tie, wrap and photograph your bouquet', 'value' => '7:30 pm'],
+                ],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-workshop-picture-interlude', 'spacing' => 'roomy'],
+                'heading' => 'One colour to begin',
+                'body' => "Start with the coral of a poppy. Hold it against a pale rose, then try a dark ranunculus. Notice which pairing makes the coral sing.\n\nThe stems at the bench follow the season. The exercise works with whatever is in the buckets.",
+            ] + self::photo('flowers-hero'),
+            self::inquiry('section-form-workshop-access-request-mat', 'Join us at the bench',
+                'Ask about dates, materials, access or a private class. A message does not reserve a place.',
+                'Which evenings work for you, and how many people would like to come?') + [
+                    'choice' => [
+                        'label' => 'What interests you?',
+                        'options' => ['An open class', 'A private group', 'A gift for someone'],
+                        'required' => false,
+                    ],
+                ],
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    private static function orders(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-table-medallion-masthead', 'tone' => 'dark'],
+                'subheading' => 'Breakfast for a crowd',
+                'heading' => 'Pass the pastry box.',
+                'body' => 'A team breakfast, a morning after the wedding or a long table of neighbours. Start with how many people you want to feed.',
+                'button' => ['label' => 'Plan a pickup', 'url' => '#contact'],
+            ] + self::photo('bakery-hero'),
+            [
+                'type' => 'cards',
+                'style' => ['layout' => 'section-cards-market-kitchen-order-two-level-plates'],
+                'heading' => 'What goes on the table?',
+                'items' => [
+                    [
+                        'heading' => 'A basket to share',
+                        'body' => 'Thick slices of country sourdough for a slow start. Ask for whole loaves if you prefer to cut them at the table.',
+                    ] + self::photo('bakery-detail'),
+                    [
+                        'heading' => 'Something for each plate',
+                        'body' => 'Individual pastries filled with custard and seasonal fruit. Tell us how many seats to plan for.',
+                    ] + self::photo('bakery-hero'),
+                ],
+            ],
+            [
+                'type' => 'features',
+                'style' => ['layout' => 'section-features-shared-kitchen-preparation-plates', 'tone' => 'tint'],
+                'heading' => 'Before you send a note',
+                'items' => [
+                    'Pick a day and a rough collection time.',
+                    'Count the places at the table, including the hosts.',
+                    'Ask about ingredients and preparation before deciding.',
+                ],
+            ],
+            self::inquiry('section-form-special-order-ruled-request', 'Tell us about breakfast',
+                'Ask about availability, the total price and a collection time. Your request does not place an order.',
+                'What day, what time and how many people?') + [
+                    'choice' => [
+                        'label' => 'What should we plan for?',
+                        'options' => ['Bread', 'Pastries', 'A mix of both'],
+                        'required' => false,
+                    ],
+                ],
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    private static function visit(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-practical-scene-note'],
+                'subheading' => 'Your first Pilates class',
+                'heading' => 'Find your mat.',
+                'body' => 'A row of blue mats, light from the tall windows and a quiet moment to settle in. Here’s a look around before you arrive.',
+                'button' => ['label' => 'Ask a question', 'url' => '#contact'],
+            ] + self::photo('pilates-detail'),
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-movement-studio-first-class-room-intro', 'tone' => 'tint'],
+                'heading' => 'From the front row',
+                'body' => "Choose a spot where you can see the teacher. There’s a little space between the mats for an arm to reach out to either side.\n\nIf a cue is unfamiliar, pause and watch the movement once before joining in.",
+            ] + self::photo('pilates-hero'),
+            [
+                'type' => 'faq',
+                'style' => ['layout' => 'section-faq-movement-class-first-visit-prep-questions'],
+                'heading' => 'Packing your bag',
+                'entries' => [
+                    ['question' => 'Do I need my own mat?', 'answer' => 'Check what’s provided for your class before you travel. If you have a favourite mat, ask about bringing it along.'],
+                    ['question' => 'What should I wear?', 'answer' => 'Choose something you can sit, reach and move in. Check the class notes for any sock requirements.'],
+                    ['question' => 'How do I find the room?', 'answer' => 'Ask for the entrance nearest the studio or for details of the route from the street to the mat.'],
+                ],
+            ],
+            self::inquiry('section-form-movement-studio-class-enquiry-pane', 'Before you arrive',
+                'Ask about the timetable, equipment or getting into the building. Please leave private health details out of this form.',
+                'Which class are you considering and what would you like to know?') + [
+                    'choice' => [
+                        'label' => 'What can we help with?',
+                        'options' => ['Choosing a class', 'What to bring', 'Finding the room'],
+                        'required' => false,
+                    ],
+                ],
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    private static function trade(): array
+    {
+        return [
+            [
+                'type' => 'hero',
+                'style' => ['layout' => 'hero-product-stage'],
+                'subheading' => 'Stoneware for shops and kitchens',
+                'heading' => 'From wheel to shelf',
+                'body' => 'A jug for every table, a stack of bowls for the pass or a small run for a shop window. Start with one piece and the place it will live.',
+                'button' => ['label' => 'Share a trade brief', 'url' => '#contact'],
+            ] + self::photo('stoneware-hero'),
+            [
+                'type' => 'process',
+                'style' => ['layout' => 'section-process-makers-market-foldout', 'tone' => 'dark'],
+                'heading' => 'Building a run',
+                'steps' => [
+                    ['heading' => 'Name the piece', 'body' => 'Send a rough size, a quantity and a sketch in words of how you’ll use it.'],
+                    ['heading' => 'Agree on a sample', 'body' => 'Discuss glaze, dimensions and the cost of a trial piece before committing to a batch.'],
+                    ['heading' => 'Set the kiln schedule', 'body' => 'Confirm the finish, total price and delivery window together before making begins.'],
+                ],
+            ],
+            [
+                'type' => 'content',
+                'style' => ['layout' => 'section-content-maker-materials-captioned-register', 'spacing' => 'roomy'],
+                'heading' => 'The curve of the rim',
+                'body' => "The last pass of a thumb gives each bowl its edge. One lip turns out a little more than its neighbour.\n\nIf the pieces need to stack on a particular shelf, include the clear height and depth in your brief.",
+            ] + self::photo('stoneware-detail'),
+            self::inquiry('section-form-print-project-first-quote-reading-lane', 'A brief for the potter',
+                'Tell us what you have in mind. A quote, sample or production slot needs a separate agreement.',
+                'Which pieces, how many, and when would you need them?') + [
+                    'choice' => [
+                        'label' => 'Where will the pieces go?',
+                        'options' => ['Shop', 'Restaurant or café', 'Another space'],
+                        'required' => false,
+                    ],
+                ],
         ];
     }
 

@@ -183,6 +183,10 @@ if (($template ?? null) === 'customer/builder-page-form' && isset($scope) && $sc
         <?php if (!empty($guided_homepage)): ?>data-prepared-homepage="true"<?php endif; ?>
         <?php if (isset($photo_page_count)): ?>data-prepared-photos="true"<?php endif; ?>
         data-inline-draft="<?= $mode === 'edit' ? 'true' : 'false' ?>"
+        <?php if ($mode === 'edit' && empty($draft_unsaved) && !isset($access_policy)
+            && ($writingOwner = \App\View\BuilderTextSearch::identity($authUser ?? null, $service, $website)) !== null): ?>
+            data-writing-owner="<?= e($writingOwner) ?>"
+        <?php endif; ?>
         data-draft-paused="<?= !empty($draft_inline_paused) ? 'true' : 'false' ?>"
         data-service-id="<?= e((string) $service['id']) ?>"
         data-page-id="<?= e((string) ($page['id'] ?? 0)) ?>"
@@ -902,6 +906,11 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
                             </div>
                         </div>
                         <p class="form-text mt-3 mb-0">Published forms send submissions to this website’s Messages inbox. You can fill in the preview without sending anything.</p>
+                        <?php if ($sectionLibraryAllowed && \App\View\SiteNavigationView::isDirectVisit($authUser ?? null)): ?>
+                            <p class="form-text mb-0">Email alerts are optional.
+                                <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/forms/email-settings" target="_blank" rel="noopener noreferrer">Review email alerts in a new tab</a>
+                            </p>
+                        <?php endif; ?>
                         <button class="btn btn-outline-primary mt-2" style="min-height:44px" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                     </div>
                 </div>
@@ -1555,4 +1564,7 @@ $editingHome = $fixedHome !== null && $fixedHome['id'] === (int) ($page['id'] ??
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
-<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-writing-9" defer></script><?php endif; ?>
+<?php if ($mode === 'edit'): ?>
+    <?php require __DIR__ . '/partials/builder-writing-rescue.php'; ?>
+    <script src="/assets/builder-draft-save.js?v=compare-writing-1" defer></script>
+<?php endif; ?>

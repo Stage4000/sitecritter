@@ -13,6 +13,34 @@ function inline_builder_values($app): array
         'access_revision' => (string) $app->db()->pdo()->query('SELECT current_revision_id FROM website_pages WHERE id=2')->fetchColumn()];
 }
 return [
+    'writing recovery belongs only to the clean direct customer editor' => static function (): void {
+        with_builder_draft_controller(static function ($app): void {
+            $visit = static fn (): array => builder_draft_request($app, '/services/10/builder/pages/2', [], 'GET');
+            $seen = static fn (array $response): bool => str_contains($response['body'], 'data-writing-owner=');
+            $owner = $app->signedIn;
+            $editor = $visit();
+            test_assert_same(200, $editor['status']);
+            test_assert_true($seen($editor));
+            test_assert_same(false, $seen(builder_draft_request($app, '/services/10/builder/pages/2', [
+                '_csrf' => 'synthetic-browser-token', 'title' => 'Retained changes', 'slug' => '/contact', 'access_revision' => '0',
+            ])));
+            foreach (['admin_switch', 'consent'] as $mode) {
+                $app->signedIn = $owner + ['support_mode' => $mode];
+                test_assert_same(false, $seen($visit()));
+            }
+            $app->signedIn = $owner;
+            foreach (['admin_customer_preview', \App\Services\CustomerSupportGrants::SESSION_KEY] as $key) {
+                $_SESSION[$key] = ['fixture' => true];
+                test_assert_same(false, $seen($visit()));
+                unset($_SESSION[$key]);
+            }
+            $app->signedIn = ['id' => 9, 'customer_id' => 2, 'name' => 'Another customer', 'roles' => ['customer']];
+            $outside = $visit();
+            test_assert_same(302, $outside['status']);
+            test_assert_same('/services/10/builder', $outside['headers']['Location']);
+            test_assert_same(false, $seen($outside));
+        });
+    },
     'native Builder save explains a lost session without retaining an unauthorized submission' => static function (): void {
         foreach (['/services/10/builder/pages', '/services/10/builder/pages/2'] as $path) {
             with_builder_draft_controller(static function ($app) use ($path): void {

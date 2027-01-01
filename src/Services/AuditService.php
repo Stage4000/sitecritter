@@ -124,6 +124,12 @@ class AuditService
                     $fields[ucfirst(str_replace(['_id', '_'], [' ID', ' '], $key))] = '#' . $number;
                 }
             }
+            if ($entry['entity_type'] === 'product' && is_string($entry['action'])) {
+                $rate = CatalogRateHistory::fromEvent($entry['action'], $data);
+                if ($rate !== null) {
+                    $entry['catalogRate'] = $rate;
+                }
+            }
             // entries() has already validated the exact zone for these two action codes.
             if (in_array($entry['action'], ['dns.authoritative_synced', 'dns.authoritative_unconfirmed'], true)
                 && is_string($data['zone'] ?? null)) {

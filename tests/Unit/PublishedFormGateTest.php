@@ -86,6 +86,35 @@ return [
             $fixture->cleanup();
         }
     },
+    'Multiline message length follows textarea line endings while replay compares exact stored text' => static function (): void {
+        [$fixture, $app, $pdo, $request] = published_form_fixture();
+        try {
+            $submit = static function (array $fields) use ($fixture, $app, $request): string {
+                $post = new App\Http\Request('POST', '/forms/submit', [], array_replace($request->all(), $fields), '', []);
+                return $app->forms()->submit(20, $fixture->contactPageId, $post);
+            };
+            $atLimit = str_repeat("花\r\n", 2499) . '雪月';
+            $token = str_repeat('a', 32);
+            $input = ['message' => $atLimit, 'form_attempt' => $token];
+            test_assert_same('Published thank-you', $submit($input));
+            test_assert_same('Published thank-you', $submit($input));
+            test_assert_throws(static fn () => $submit([
+                'message' => str_replace("\r\n", "\n", $atLimit), 'form_attempt' => $token,
+            ]), RuntimeException::class, App\Services\FormService::ATTEMPT_COLLISION_ERROR);
+            foreach ([$atLimit . '星', str_repeat('x', 4999) . "\ry", str_repeat('x', 4999) . "\ny"] as $overLimit) {
+                test_assert_throws(static fn () => $submit(['message' => $overLimit]),
+                    RuntimeException::class, App\Services\FormService::INPUT_LENGTH_ERROR);
+            }
+            test_assert_throws(static fn () => $submit(['name' => str_repeat('a', 253) . "\r\nb"]),
+                RuntimeException::class, App\Services\FormService::INPUT_LENGTH_ERROR);
+            test_assert_same([$atLimit], $pdo->query('SELECT submitted_message FROM website_form_submissions')->fetchAll(PDO::FETCH_COLUMN));
+            test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='form_submission_received'")->fetchColumn());
+            test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='form.submitted'")->fetchColumn());
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM form_delivery_intents')->fetchColumn());
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'New messages store contact details without retaining network metadata' => static function (): void {
         [$fixture, $app, $pdo, $request] = published_form_fixture();
         try {

@@ -81,6 +81,52 @@ final class BuilderSectionsController
         }
     }
 
+    private function pricesUnavailable(): Response
+    {
+        return $this->app->render('customer/builder-find', [
+            'notice' => 'Price review is unavailable for this website.',
+        ], 404)->withHeaders(self::HEADERS);
+    }
+
+    /** @param array<mixed> $user */
+    private function reviewPrices(Request $request, array $user, string $identity): Response
+    {
+        try {
+            $service = $this->id($request->route('id'));
+            $actor = $this->id($user['id'] ?? null);
+            $customer = $this->id($user['customer_id'] ?? null);
+            $cursor = $this->scalar($request->bodyInput('cursor') ?? '');
+        } catch (BuilderSectionValidationException) {
+            return $this->pricesUnavailable();
+        }
+
+        try {
+            if ($request->bodyInput('review') !== 'prices' || $request->bodyInput('photos') !== null) {
+                throw new DomainException('Unknown review.');
+            }
+            $result = (new \App\Services\BuilderSavedPrices($this->app))->prices(
+                $actor, $customer, $service, $identity, $cursor
+            );
+        } catch (DomainException) {
+            return $this->pricesUnavailable();
+        } catch (BuilderPageValidationException $exception) {
+            return $this->app->render('customer/builder-find', [
+                'builderPath' => '/services/' . $service . '/builder',
+                'notice' => $exception->conflict ? 'A saved page changed. Open Review prices again to check the latest amounts.'
+                    : 'Open Review prices again to start at the first page.',
+            ], $exception->conflict ? 409 : 422)->withHeaders(self::HEADERS);
+        } catch (\PDOException) {
+            return $this->app->render('customer/builder-find', [
+                'notice' => 'Price review is temporarily unavailable. Return to Builder and try again later.',
+            ], 503)->withHeaders(self::HEADERS);
+        }
+
+        return $this->app->render('customer/builder-find', [
+            'builderPath' => '/services/' . $service . '/builder', 'identity' => $identity,
+            'result' => $result, 'continued' => $cursor !== '', 'prices' => true,
+        ])->withHeaders(self::HEADERS);
+    }
+
     /** @psalm-api A search can contain private copy. Use the POST body only. */
     public function findText(Request $request): Response
     {
@@ -90,6 +136,9 @@ final class BuilderSectionsController
         if ($user === null || !$this->direct($user) || !\App\Services\PlatformSuperAdmin::isDirectSession()
             || !is_string($token) || !CsrfToken::verify($token) || !is_string($identity)) {
             return $this->findUnavailable(403);
+        }
+        if ($request->bodyInput('review') !== null) {
+            return $this->reviewPrices($request, $user, $identity);
         }
         try {
             $service = $this->id($request->route('id'));
@@ -459,11 +508,23 @@ final class BuilderSectionsController
                 $picker = $request->input('picker');
                 $before = $this->optionalId($request->input('before'));
                 $cues = null;
+                $destination = $request->input('destination');
+                $page = $revision = null;
+                if ($destination !== null) {
+                    if ($pins === null || !is_string($destination)
+                        || !preg_match('/\A([1-9]\d{0,18}):([1-9]\d{0,18})\z/D', $destination, $parts)) {
+                        throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
+                    }
+                    $page = $this->id($parts[1]);
+                    $revision = $this->id($parts[2]);
+                }
                 if ($pins !== null) {
                     if (!$json || !is_string($picker) || $search !== '' || $before !== null) {
                         throw new BuilderSectionValidationException(BuilderSectionValidationReason::ReferenceRequired);
                     }
-                    $context = $model->selection($customer, $service, $actor, $this->selectionRevisions($pins), $authorize);
+                    $context = $model->selection(
+                        $customer, $service, $actor, $this->selectionRevisions($pins), $authorize, $page, $revision
+                    );
                 } else {
                     $context = $model->workspace($customer, $service, $actor, $search, $before, $authorize);
                     $cues = $context['sectionCues'];
@@ -477,6 +538,7 @@ final class BuilderSectionsController
                         $expected = implode(':', [$actor, $customer, $service, $website]);
                         if ($picker !== $expected) throw BuilderSectionAccessChanged::libraryAccessChanged();
                         $data['picker'] = $expected;
+                        if ($destination !== null) $data['destination'] = $destination;
                         if ($cues !== null) $data['cues'] = $cues;
                     }
                     return $this->json($data);
@@ -495,7 +557,31 @@ final class BuilderSectionsController
                         $this->scalar(($input['source_hash']??null)),$this->scalar(($input['name']??null)),$key,($input['confirm']??null)==='1',$authorize);
                     return $this->app->redirect($base.'/receipts/'.$key,303)->withHeaders(self::HEADERS);
                 }
-                $context=$model->captureContext($customer,$service,$actor,$this->optionalId($request->input('page')),$this->optionalId($request->input('position'),0),$this->optionalId($request->input('page_before')),$authorize);
+                $sourceId = $this->optionalId($request->input('page'));
+                try {
+                    $context = $model->captureContext(
+                        $customer, $service, $actor, $sourceId, $this->optionalId($request->input('position'), 0),
+                        $this->optionalId($request->input('page_before')), $authorize
+                    );
+                    // The inspector refers to a specific block in a saved revision.
+                    // Never offer to capture another block now occupying that slot.
+                    if ($request->input('from_revision') !== null) {
+                        $source = $context['source'] ?? null;
+                        $expected = $this->id($request->input('from_revision'));
+                        if (!is_array($source) || ($source['currentRevisionId'] ?? null) !== $expected
+                            || !isset($context['candidate'])) {
+                            throw new BuilderSectionConflict(BuilderSectionConflictReason::PreviewSourceChanged);
+                        }
+                    }
+                } catch (BuilderSectionConflict $error) {
+                    if ($json || $sourceId === null || $request->input('from_revision') === null) {
+                        throw $error;
+                    }
+                    // Make a new choice from the page, never reuse an old position.
+                    return $this->unavailable($base, 409, 'The saved page changed. Check its blocks before choosing one to save.', recovery: [
+                        'href' => $base . '/capture?page=' . $sourceId, 'label' => 'Review blocks on this page',
+                    ]);
+                }
                 if($request->input('format')==='preview') {
                     /** @var mixed $source */
                     $source = $context['source'] ?? null;
@@ -533,6 +619,23 @@ final class BuilderSectionsController
                     throw new DomainException('This library entry or website is unavailable.');
                 }
                 return $this->previewResponse($this->app->builder()->sectionPreviewHtml($customer,$service,$block));
+            }
+            if ($request->input('place') !== null) {
+                $title = $request->input('title', '');
+                if (!is_string($title)) {
+                    throw new BuilderSectionValidationException(BuilderSectionValidationReason::PageTitleInvalid);
+                }
+                try {
+                    $context = $model->destinations(
+                        $customer, $service, $actor, $id, $this->id($request->input('place')),
+                        trim($title), $this->optionalId($request->input('before')), $authorize
+                    );
+                } catch (BuilderSectionConflict) {
+                    return $this->unavailable($base, 409, 'The library entry changed. Review the latest version before choosing a page.', recovery: [
+                        'href' => $base . '/' . $id, 'label' => 'Review current section',
+                    ]);
+                }
+                return $this->page('builder-section-detail', $context, $base);
             }
             return $this->page('builder-section-detail',$model->manage($customer,$service,$actor,$id,$authorize),$base);
         }catch(BuilderSectionAccessChanged $error) {
@@ -619,10 +722,13 @@ final class BuilderSectionsController
         return $this->app->render('customer/'.$view,$context+['basePath'=>$base,'notice'=>'','retained'=>[],'operationKey'=>bin2hex(random_bytes(32)),
             'deleteOperationKey'=>bin2hex(random_bytes(32)),'mode'=>'normal'],$status)->withHeaders(self::HEADERS);
     }
-    /** @param array<mixed> $retained */
-    private function unavailable(string $base,int $status,string $notice,array $retained=[]):Response
+    /** @param array<mixed> $retained
+     * @param array{href:string,label:string}|null $recovery */
+    private function unavailable(string $base, int $status, string $notice, array $retained = [], ?array $recovery = null): Response
     {
-        return $this->app->render('customer/builder-sections-unavailable',['basePath'=>$base,'backUrl'=>$base,'notice'=>$notice,'retained'=>$retained],$status)->withHeaders(self::HEADERS);
+        return $this->app->render('customer/builder-sections-unavailable', [
+            'basePath' => $base, 'backUrl' => $base, 'notice' => $notice, 'retained' => $retained, 'recovery' => $recovery,
+        ], $status)->withHeaders(self::HEADERS);
     }
     /** @param array<mixed> $data */
     private function json(array $data,int $status=200):Response

@@ -487,7 +487,12 @@ function reviewPage(dialog, stage, paper, frame, editor) {
         const bounds = paper.getBoundingClientRect();
         const x = (event.clientX - bounds.left) / scale;
         const y = (event.clientY - bounds.top) / scale;
-        const index = blocks.findIndex(block => {
+        // A painted control may extend over an adjacent section. Prefer the
+        // section that owns the real topmost hit, just as photoAt respects
+        // image stacking. Keep the existing vertical fallback for blank paper.
+        const hitBlock = doc.elementFromPoint(x, y)?.closest('main > section[data-builder-block]');
+        const hitIndex = blocks.indexOf(hitBlock);
+        const index = hitIndex >= 0 ? hitIndex : blocks.findIndex(block => {
             const rect = block.getBoundingClientRect();
             return y >= rect.top && y < rect.bottom;
         });
@@ -515,6 +520,34 @@ function reviewPage(dialog, stage, paper, frame, editor) {
     // Fast drags can end between two coalesced pointer moves.
     paper.addEventListener('pointerup', pan, {signal});
     paper.addEventListener('lostpointercapture', () => { drag = undefined; }, {signal});
+
+    // Give the existing paper more room without creating a second frame or
+    // dropping the selected section when the new height clamps scrollTop.
+    const room = dialog.querySelector('[data-room]');
+    function setMode(show) {
+        dialog.toggleAttribute('data-reading', !show);
+        room.setAttribute('aria-expanded', String(show));
+        room.title = show ? 'Hide preview tools' : 'Show preview tools';
+        room.setAttribute('aria-label', room.title);
+    }
+    function showTools(show) {
+        setMode(show);
+        dialog.scrollTop = 0;
+        // Rebuilding the section picker here would drop the chosen photo.
+        if (pinned) showSelection(snapped);
+    }
+    room.hidden = false;
+    room.addEventListener('click', () => showTools(dialog.hasAttribute('data-reading')), {signal});
+    dialog.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.isComposing || !dialog.hasAttribute('data-reading')) return;
+        event.preventDefault();
+        showTools(true);
+        room.focus();
+    }, {signal});
+    signal.addEventListener('abort', () => {
+        setMode(true);
+        room.hidden = true;
+    }, {once: true});
 
     const resizer = new ResizeObserver(resizePreview);
     resizePreview();

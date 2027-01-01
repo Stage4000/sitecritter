@@ -144,7 +144,7 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             return url.pathname + url.search;
         }));
         // The photo-page feature and copy repair must arrive in one cache generation.
-        for (const expected of ['/assets/media-batch-upload.js?v=pause-before-close-20261230', '/assets/media-photo-queue.js?v=5']) {
+        for (const expected of ['/assets/media-batch-upload.js?v=media-space-20261231', '/assets/media-photo-queue.js?v=media-space-20261231']) {
             assert.deepEqual([...new Set(graph.filter(url => url.split('?')[0] === expected.split('?')[0]))], [expected]);
         }
         const before = await control({op: 'state'});
@@ -177,6 +177,10 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
             await page.evaluate(() => {
                 const append = FormData.prototype.append;
                 window.reviewedPhotos = [];
+                const decode = window.createImageBitmap.bind(window);
+                window.createImageBitmap = (file, ...options) => file instanceof File && file.name === 'Workshop-web.jpg'
+                    ? new Promise((resolve, reject) => { window.releasePreparedThumbnail = () => decode(file, ...options).then(resolve, reject); })
+                    : decode(file, ...options);
                 FormData.prototype.append = function (...args) {
                     if (args[0] === 'asset' && args[1] instanceof File) window.reviewedPhotos.push(args[1]);
                     return append.apply(this, args);
@@ -203,31 +207,22 @@ export function registerCameraCases({workspace, photos, samples, media, capture}
                     .evaluateAll(items => items.filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className || el.tagName));
                 assert.deepEqual(overflow, [], 'Resize controls fit at ' + zoom * 100 + '%');
             }
-            // The encoded dimensions are available before the optional thumbnail.
-            // Keep that decode pending explicitly so this case exercises the real
-            // preparation boundary, not a coincidental fast image decode.
-            await page.evaluate(() => {
-                const decode = window.createImageBitmap;
-                window.createImageBitmap = async function (source, ...args) {
-                    if (source instanceof File && source.name === 'Workshop-web.jpg') {
-                        await new Promise(resolve => { window.releaseCopyThumbnail = resolve; });
-                    }
-                    return decode.call(this, source, ...args);
-                };
-            });
             await action.press('Enter');
             const name = 'Workshop-web.jpg';
             const row = rows.last();
             await row.locator('.queue-meta').filter({hasText: pixels}).waitFor();
-            await page.waitForFunction(() => typeof window.releaseCopyThumbnail === 'function');
-            assert.match(await dialog.locator('.queue-notice').innerText(), /Preparing copy/);
-            assert.ok(await row.locator('.queue-camera').isVisible());
-            assert.ok(await row.locator('input').isDisabled());
-            assert.equal(sent.length, 0);
-            assert.deepEqual(await control({op: 'state'}), before);
-            await page.evaluate(() => window.releaseCopyThumbnail());
-            // The prepare button is already hidden while preparing. The live
-            // completion announcement identifies the actual completed state.
+            await page.waitForFunction(() => typeof window.releasePreparedThumbnail === 'function');
+            // The verified copy is already selected while its optional thumbnail
+            // decodes. No upload or server mutation may occur before completion.
+            try {
+                assert.ok(await row.locator('.queue-camera').isHidden());
+                assert.ok(await apply.isDisabled());
+                assert.equal(sent.length, 0);
+                assert.deepEqual(await control({op: 'state'}), before);
+            } finally {
+                await page.evaluate(() => window.releasePreparedThumbnail());
+            }
+            await dialog.getByRole('button', {name: 'Stop preparing'}).waitFor({state: 'hidden'});
             await dialog.locator('.queue-notice').filter({hasText: 'Review the copies and descriptions before uploading.'}).waitFor();
             await action.waitFor({state: 'hidden'});
             assert.equal(await row.locator('.queue-name').innerText(), name);

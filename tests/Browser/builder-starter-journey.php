@@ -106,7 +106,7 @@ try {
         ALTER TABLE certificates ADD COLUMN expires_at TEXT;
         ALTER TABLE certificates ADD COLUMN last_error TEXT;
         CREATE TABLE invoices (id INTEGER PRIMARY KEY, customer_id INTEGER, order_id INTEGER);
-        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT);
         CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
         CREATE TABLE payments (invoice_id INTEGER);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, last_invoice_id INTEGER);
@@ -122,6 +122,7 @@ try {
     $base = '/services/{id}/builder';
     $router->get($base, [BuilderController::class, 'index']);
     $router->get($base . '/pages/create', [BuilderController::class, 'createPage']);
+    $router->post($base . '/find', [App\Controllers\BuilderSectionsController::class, 'findText']);
     $router->post($base . '/canvas', [App\Controllers\BuilderSectionsController::class, 'canvas']);
     $router->post($base . '/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
     $router->post($base . '/pages', [BuilderController::class, 'storePage']);
@@ -132,6 +133,7 @@ try {
     $router->get($base . '/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
     $router->get($base . '/releases', [BuilderPublicationController::class, 'show']);
     $router->post($base . '/releases', [BuilderPublicationController::class, 'update']);
+    $router->post($base . '/listings/{page}', [App\Controllers\BuilderListingsController::class, 'draft']);
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);

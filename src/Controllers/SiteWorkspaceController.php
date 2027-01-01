@@ -551,6 +551,9 @@ final class SiteWorkspaceController
                     );
                 }
             }
+            if (!$detail && $customerOnly) {
+                $context['inboxAlertState'] = \App\Services\FormsDeliveryService::inboxAlertStatus($context['delivery_settings']);
+            }
             $context['canBrowseForms'] = $customerOnly && !empty($context['canEdit']);
             if ($context['canBrowseForms']) {
                 $customer = (int) $user['customer_id'];

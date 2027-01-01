@@ -20,6 +20,12 @@ spec.loader.exec_module(gateway)
 LOOPBACK = '127.0.0.1'
 
 
+def gateway_client_context(cafile=None):
+    context = ssl.create_default_context(cafile=cafile)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 class Bundle(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
@@ -35,6 +41,12 @@ class Bundle(unittest.TestCase):
         for name, value in (self.values | changes).items():
             command.extend(['--' + name.replace('_', '-'), value])
         return subprocess.run(command, text=True, capture_output=True, timeout=5)
+
+    def test_gateway_client_requires_modern_tls_and_verified_peer(self):
+        context = gateway_client_context()
+        self.assertEqual(ssl.TLSVersion.TLSv1_2, context.minimum_version)
+        self.assertEqual(ssl.CERT_REQUIRED, context.verify_mode)
+        self.assertTrue(context.check_hostname)
 
     def test_shared_gateway_defaults_to_loopback_only(self):
         result = self.render()
@@ -144,7 +156,7 @@ class Loopback(unittest.TestCase):
                 config.extend([f'<VirtualHost {LOOPBACK}:{port}>', 'RemoteIPProxyProtocol On',
                                f'ServerName {name}', f'DocumentRoot "{directory}"'])
                 if port == tls:
-                    config.extend(['SSLEngine on', f'SSLCertificateFile "{root}/public.pem"',
+                    config.extend(['SSLEngine on', 'SSLProtocol -all +TLSv1.2 +TLSv1.3', f'SSLCertificateFile "{root}/public.pem"',
                                    f'SSLCertificateKeyFile "{root}/private.pem"'])
                 access = 'granted' if name in names[1:3] else 'denied'
                 config.extend([f'<Directory "{directory}">', f'Require all {access}',
@@ -158,7 +170,7 @@ class Loopback(unittest.TestCase):
                        .replace('    user haproxy\n    group haproxy\n', ''))
         subprocess.run([haproxy, '-c', '-f', str(cfg)], check=True, stdout=log, stderr=log)
         self.start([haproxy, '-db', '-f', str(cfg)], http, log)
-        context = ssl.create_default_context(cafile=str(root / 'public.pem'))
+        context = gateway_client_context(cafile=str(root / 'public.pem'))
         for port in (http, https):
             for name in (*names, 'alpine.test'):
                 with self.subTest(name=name, port=port):

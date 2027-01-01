@@ -30,11 +30,21 @@ function builder_fixture_app(string $database, string $dsn, string $user, string
         'paths' => ['uploads' => '/synthetic-unused-uploads']]);
 }
 
+// Boot and connect each actual worker before holding the row. This excludes
+// interpreter/connection startup contention from the database race barrier.
+function await_builder_race_start(PDO $pdo): void
+{
+    $pdo->exec('SET SESSION innodb_lock_wait_timeout = 30');
+    echo 'ready:' . $pdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
+    fflush(STDOUT);
+    test_assert_same("GO\n", fgets(STDIN), 'Missing explicit race-start signal.');
+}
+
 if (($argv[1] ?? '') === '--draft-race-worker') {
     [$database, $action, $page, $version, $slug] = array_slice($argv, 2);
     test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
     $app = builder_fixture_app($database, $dsn, $user, $password);
-    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
+    await_builder_race_start($app->db()->pdo());
     $input = ['title' => 'Competing ' . $action, 'slug' => $slug, 'access_revision' => $version];
     try {
         if ($action === 'create') {
@@ -56,11 +66,24 @@ if (($argv[1] ?? '') === '--draft-race-worker') {
     exit(0);
 }
 
+if (($argv[1] ?? '') === '--listing-race-worker') {
+    [$database, $author, $page, $version] = array_slice($argv, 2);
+    test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
+    $app = builder_fixture_app($database, $dsn, $user, $password);
+    await_builder_race_start($app->db()->pdo());
+    $result = (new App\Services\BuilderListingDrafts($app))->listing((int) $author, 1, 10, 20, (int) $page, [
+        'version' => $version, 'seo_title' => 'Studio ' . $author, 'seo_description' => 'Seasonal projects',
+    ]);
+    test_assert_same(false, $app->db()->pdo()->inTransaction());
+    echo $result['outcome'] . "\n";
+    exit(0);
+}
+
 if (($argv[1] ?? '') === '--settings-race-worker') {
     [$database, $version, $name] = array_slice($argv, 2);
     test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
     $app = builder_fixture_app($database, $dsn, $user, $password);
-    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
+    await_builder_race_start($app->db()->pdo());
     try {
         $receipt = $app->builder()->updateWebsiteSettings(1, 10, ['website_name'=>$name], null, $version);
         test_assert_same($name, $receipt['values']['website_name']);
@@ -73,7 +96,7 @@ if (in_array($argv[1] ?? '', ['--header-race-worker', '--footer-race-worker', '-
     [$database, $version, $design] = array_slice($argv, 2);
     test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
     $app = builder_fixture_app($database, $dsn, $user, $password);
-    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
+    await_builder_race_start($app->db()->pdo());
     $result = (new BuilderSiteDesignEditor($app))->save(1, 1, 10, '1:1:10:20', $version,
         match ($argv[1]) {
             '--footer-race-worker' => BuilderFooterEdit::fromRequest($design),
@@ -91,33 +114,52 @@ function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array
     $waitingFor = match ($mode) {
         'draft' => 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE',
         'settings' => 'SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s%FOR UPDATE',
+        'listing' => 'SELECT w.id, w.theme_json FROM websites w%JOIN services s%FOR UPDATE',
         'header', 'footer', 'styles' => 'SELECT w.id, w.service_id, w.name, w.theme_json%FROM websites w JOIN services s%FOR UPDATE',
     };
     $workers = [];
-    $pdo->beginTransaction();
     try {
-        $pdo->query('SELECT id FROM websites WHERE id = 20 FOR UPDATE')->closeCursor();
         foreach ($requests as $request) {
             $process = proc_open([PHP_BINARY, __FILE__, '--' . $mode . '-race-worker', $database, ...$request],
                 [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
             test_assert_true(is_resource($process), 'Could not start builder race worker.');
-            fclose($pipes[0]);
-            $workers[] = [$process, $pipes[1], $pipes[2]];
+            $workers[] = [$process, $pipes[0], $pipes[1], $pipes[2]];
         }
-        $check = $observer->prepare("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = ? AND INFO LIKE ?");
-        $deadline = microtime(true) + 8;
+        $ids = [];
+        foreach ($workers as [$process, $input, $output, $error]) {
+            stream_set_timeout($output, 20);
+            $ready = fgets($output);
+            test_assert_true(is_string($ready) && preg_match('/\Aready:([1-9]\d*)\n\z/D', $ready, $match) === 1,
+                'Race worker did not report a database connection before the barrier.');
+            $ids[] = (int) $match[1];
+        }
+        test_assert_same(count($requests), count(array_unique($ids)), 'Each worker must use its own database connection.');
+        $pdo->beginTransaction();
+        $pdo->query('SELECT id FROM websites WHERE id = 20 FOR UPDATE')->closeCursor();
+        if ($mode === 'listing') {
+            // A reader of the common role catalog must not block unrelated authors.
+            $pdo->query("SELECT id FROM roles WHERE name IN ('customer','support','support_agent') LOCK IN SHARE MODE")->closeCursor();
+        }
+        foreach ($workers as $index => [$process, $input, $output, $error]) {
+            test_assert_same(3, fwrite($input, "GO\n"), 'Could not start a connected race worker.');
+            fclose($input);
+            $workers[$index][1] = null;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $check = $observer->prepare("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = ? AND INFO LIKE ? AND ID IN ($placeholders)");
+        $deadline = microtime(true) + 20;
         do {
-            $check->execute([$database, $waitingFor]);
+            $check->execute([$database, $waitingFor, ...$ids]);
             $waiting = (int) $check->fetchColumn();
             $check->closeCursor();
             if ($waiting === count($requests)) { break; }
             usleep(20_000);
         } while (microtime(true) < $deadline);
-        test_assert_same(count($requests), $waiting, 'Each worker must reach the held website row before release.');
+        test_assert_same(count($requests), $waiting, 'Each connected ' . $mode . ' worker must reach the held website row before release.');
         $pdo->commit();
 
         $outcomes = [];
-        foreach ($workers as $index => [$process, $output, $error]) {
+        foreach ($workers as $index => [$process, $input, $output, $error]) {
             $result = trim((string) stream_get_contents($output));
             $details = (string) stream_get_contents($error);
             fclose($output);
@@ -130,8 +172,9 @@ function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array
         return $outcomes;
     } finally {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
-        foreach ($workers as [$process, $output, $error]) {
+        foreach ($workers as [$process, $input, $output, $error]) {
             proc_terminate($process);
+            if (is_resource($input)) fclose($input);
             fclose($output);
             fclose($error);
             proc_close($process);
@@ -262,6 +305,53 @@ try {
     test_assert_same($pdo->query('SELECT content_json FROM website_page_revisions WHERE id = ' . $older)->fetchColumn(),
         $pdo->query('SELECT r.content_json FROM website_pages p JOIN website_page_revisions r ON r.id = p.current_revision_id WHERE p.id = ' . $page)->fetchColumn());
     echo "[PASS] Two simultaneous draft restores append exactly one new design revision and one audit record\n"; $passed++;
+
+    $pdo->exec("INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
+        VALUES (2, 1, 'Second draft author', 'second@example.invalid', 'fixture', NOW(), NOW());
+        INSERT IGNORE INTO roles (name) VALUES ('customer'),('support'),('support_agent');
+        INSERT INTO user_roles (user_id,role_id,created_at) SELECT u.id,r.id,NOW() FROM users u JOIN roles r ON r.name='customer' WHERE u.id IN (1,2)");
+    $listings = new App\Services\BuilderListingDrafts($app);
+    $staffMapping = $pdo->prepare('INSERT INTO user_roles (user_id, role_id, created_at)
+        SELECT 2, id, NOW() FROM roles WHERE name = ?');
+    $removeMapping = $pdo->prepare('DELETE FROM user_roles WHERE user_id = 2 AND role_id IN
+        (SELECT id FROM roles WHERE name = ?)');
+    foreach (['support', 'support_agent'] as $staffRole) {
+        $staffMapping->execute([$staffRole]);
+        test_assert_throws(static fn () => $listings->listing(2, 1, 10, 20, $page, null), DomainException::class);
+        test_assert_same(false, $pdo->inTransaction());
+        $removeMapping->execute([$staffRole]);
+    }
+    $listing = $listings->listing(1, 1, 10, 20, $page, null)['listing'];
+    $before = $draftWrites();
+    $content = static fn () => $pdo->query('SELECT p.slug,p.title,p.published_revision_id,r.content_json
+        FROM website_pages p JOIN website_page_revisions r ON r.id=p.current_revision_id WHERE p.id=' . $page)->fetch(PDO::FETCH_ASSOC);
+    $originalContent = $content();
+    test_assert_same(['conflict', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        ['1', (string) $page, $listing['version']], ['2', (string) $page, $listing['version']],
+    ], 'listing'));
+    test_assert_same(array_map(static fn (int $count): int => $count + 1, $before), $draftWrites());
+    test_assert_same($originalContent, $content());
+    $winner = $listings->listing(1, 1, 10, 20, $page, null)['listing'];
+    test_assert_true(in_array($winner['title'], ['Studio 1', 'Studio 2'], true));
+    test_assert_true($winner['revision'] !== $listing['revision']);
+    test_assert_throws(static fn () => $app->builder()->saveDraft(1, 10, $page, [
+        'title' => $winner['name'], 'slug' => $winner['path'], 'access_revision' => $listing['revision'],
+    ], 1), BuilderPageValidationException::class);
+    echo "[PASS] Concurrent listing edits allow one writer, preserve blocks and invalidate stale full editors\n"; $passed++;
+
+    $before = $draftWrites();
+    $pdo->exec("CREATE TRIGGER reject_listing BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic listing failure'");
+    try {
+        test_assert_throws(static fn () => $listings->listing(1, 1, 10, 20, $page, [
+            'version' => $winner['version'], 'seo_title' => 'No partial write', 'seo_description' => '',
+        ]), PDOException::class, 'Synthetic listing failure');
+        test_assert_same(false, $pdo->inTransaction());
+    } finally {
+        $pdo->exec('DROP TRIGGER reject_listing');
+    }
+    test_assert_same($winner, $listings->listing(1, 1, 10, 20, $page, null)['listing']);
+    test_assert_same($before, $draftWrites());
+    echo "[PASS] Listing audit failure rolls back search text, revision and service event together\n"; $passed++;
 
     $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
     $headers = new BuilderSiteDesignEditor($app);

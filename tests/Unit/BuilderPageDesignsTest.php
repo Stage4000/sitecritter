@@ -24,7 +24,7 @@ return [
             $revision = $fixture->publish();
             $before = $builder->websiteForCustomerService(1, 10)['website'];
             $choices = $before['template_page_options'];
-            test_assert_count(63, $choices);
+            test_assert_count(66, $choices);
             $seen = [];
             foreach ($choices as $choice) {
                 $id = (int) $choice['page_id'];
@@ -40,7 +40,7 @@ return [
                 }
                 $seen[$id] = $choice['template_id'];
             }
-            test_assert_count(21, array_unique($seen));
+            test_assert_count(22, array_unique($seen));
             $id = array_key_first($seen);
             test_assert_throws(fn () => $builder->previewTemplatePage(2, 10, $id), RuntimeException::class);
             test_assert_throws(fn () => $builder->previewTemplatePage(1, 10, 0), RuntimeException::class);
@@ -129,7 +129,7 @@ return [
                 $fixture->cleanup();
             }
         }
-        test_assert_same(92, count($seen));
+        test_assert_same(94, count($seen));
         test_assert_same(count($seen), count(BuilderPageDesigns::choices()));
     },
     'A customized starting point uses only the selected blocks in the current site and writes no draft' => static function (): void {

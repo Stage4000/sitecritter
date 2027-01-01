@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'auth/reset-password' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$reset_error, $reset_token, $reset_unavailable, $reset_valid] = $scope('reset_error', 'reset_token', 'reset_unavailable', 'reset_valid');
+    [$reset_error, $reset_token, $reset_unavailable, $reset_valid, $publicSupportContact] = $scope('reset_error', 'reset_token', 'reset_unavailable', 'reset_valid', 'publicSupportContact');
 }
 require __DIR__ . '/partials/entry-style.php';
 ?>
@@ -12,6 +12,11 @@ require __DIR__ . '/partials/entry-style.php';
             <p class="alert site-notice site-notice--danger" role="alert"><?= e($reset_error) ?></p>
         <?php endif; ?></div>
         <?php if (!empty($reset_unavailable)): ?>
+            <?php if (isset($publicSupportContact)): ?>
+                <p class="entry-delivery text-break"><strong>Get help:</strong> <a href="<?= e($publicSupportContact['href']) ?>"><?= e($publicSupportContact['address']) ?></a>. Don’t share your password or reset link.</p>
+            <?php else: ?>
+                <p class="entry-delivery">No public support email is listed here.</p>
+            <?php endif; ?>
             <a class="btn site-auth-submit w-100" href="/login">Back to sign in</a>
         <?php elseif ($reset_valid): ?>
             <p class="site-auth-intro">After saving, sign in again on each device.</p>

@@ -6,6 +6,7 @@ namespace App\View;
 
 use App\Installer\BuilderStarterLibrary;
 use App\Services\BuilderBlockStack;
+use App\Services\BuilderInsidePages;
 use App\Services\BuilderPageAccess;
 use RuntimeException;
 
@@ -224,6 +225,13 @@ final class BuilderSiteExamples
         if ($examples === null) {
             $examples = [];
             // Pure catalog definitions, never the installer or a database lookup.
+            foreach (BuilderInsidePages::DESIGNS as $key => $design) {
+                $examples[] = [
+                    'source' => ($design['studio'] ?? 'Garden studio') . ' · ' . $design['title'],
+                    'blocks' => BuilderInsidePages::blocks($key),
+                    'seo_title' => '', 'seo_description' => '',
+                ];
+            }
             foreach (BuilderStarterLibrary::definitions() as $design) {
                 /** @var list<array{title:string,seo_title:string,seo_description:string,content:array{sections:list<array<mixed>>}}> $pages */
                 $pages = json_decode($design['template_pages_json'], true, flags: JSON_THROW_ON_ERROR);

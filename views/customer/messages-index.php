@@ -5,7 +5,7 @@ if (($template ?? null) === 'customer/messages-index' && isset($scope) && $scope
     [$authUser, $batchInbox, $before, $canBatch, $canChangeInbox] = $scope('authUser', 'batchInbox', 'before', 'canBatch', 'canChangeInbox');
     [$canEdit, $canExportMessages, $clearDates, $clearPage, $clearSearch] = $scope('canEdit', 'canExportMessages', 'clearDates', 'clearPage', 'clearSearch');
     [$canBrowseForms, $formPageStart, $formSources, $sourceForm] = $scope('canBrowseForms', 'formPageStart', 'formSources', 'sourceForm');
-    [$canPreviewRetention, $directMessageOwner] = $scope('canPreviewRetention', 'directMessageOwner');
+    [$canPreviewRetention, $directMessageOwner, $inboxAlertState] = $scope('canPreviewRetention', 'directMessageOwner', 'inboxAlertState');
     [$cursor, $filterDatesActive, $folder, $folderCounts, $inboxFilterCount] = $scope('cursor', 'filterDatesActive', 'folder', 'folderCounts', 'inboxFilterCount');
     [$item, $message, $messageArchiveView, $messageAttention, $messageDates] = $scope('item', 'message', 'messageArchiveView', 'messageAttention', 'messageDates');
     [$messageFolder, $messageFolderStart, $messageListQuery, $messageListUrl, $messageNotice] = $scope('messageFolder', 'messageFolderStart', 'messageListQuery', 'messageListUrl', 'messageNotice');
@@ -76,6 +76,21 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
 ?>
 <div class="site-workspace site-messages site-inbox">
     <style>
+        .site-messages .inbox-alert-link {
+            display: inline-flex;
+            align-items: center;
+            gap: .6rem;
+            max-inline-size: 100%;
+            min-block-size: 44px;
+            padding-block: .5rem;
+            color: var(--dash-action);
+            font-size: .9rem;
+            font-weight: 650;
+            text-underline-offset: .2em;
+            overflow-wrap: anywhere;
+        }
+        .site-messages .inbox-alert-link svg { flex: none; }
+        .site-messages .inbox-alert-link:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
         .site-messages .site-message-tools-dialog {
             inline-size: min(32rem, calc(100vw - 2rem));
             max-block-size: min(85vh, 48rem);
@@ -122,6 +137,18 @@ $retentionCutoff = $inboxFilterCount === 1 && empty($messageNotice)
             </div>
             <h1>Website messages</h1>
             <p class="site-module-description">Form submissions are saved here even when email alerts are off.</p>
+            <?php if (!empty($directMessageOwner) && !empty($inboxAlertState)): ?>
+                <a class="inbox-alert-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg>
+                    <span><?= e(match ($inboxAlertState) {
+                        'off' => 'Email alerts off',
+                        'paused' => 'Email alerts paused',
+                        'address' => 'Check your email alert address',
+                        'requested' => 'Email alerts requested',
+                        default => 'Email alerts',
+                    }) ?><span class="visually-hidden"> · Review settings</span></span>
+                </a>
+            <?php endif; ?>
         </div>
         <?php if (!empty($canChangeInbox) || !empty($canEdit)): ?>
         <details class="site-module-tools">

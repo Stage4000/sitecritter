@@ -1,6 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/media-index' && isset($scope) && $scope instanceof \App\View\ViewScope) {
+    [$showImageStorage, $imageStorage] = $scope('showImageStorage', 'imageStorage');
     [$canStartPhotoPage] = $scope('canStartPhotoPage');
     [$afterImages, $defaultDescription, $imageId, $previousAfter, $searchError] = $scope('afterImages', 'defaultDescription', 'imageId', 'previousAfter', 'searchError');
     [$asset, $assets, $authUser, $beforeImages, $block] = $scope('asset', 'assets', 'authUser', 'beforeImages', 'block');
@@ -180,6 +181,7 @@ if ($builderImageUsage !== null) {
     <?php if ($nativeProduct !== null): ?>
         <p>Choose a photo for <strong><?= e($nativeProduct['name']) ?></strong>. This opens its saved product draft in this tab. Save that draft to keep the photo. Save any product text before opening Media.</p>
     <?php endif; ?>
+    <?php if (!empty($showImageStorage)) { require __DIR__ . '/partials/media-storage.php'; } ?>
     <div class="media-actions">
     <?php if (!$picker && $nativeProduct === null): ?>
         <div class="media-batch" hidden>
@@ -212,7 +214,10 @@ if ($builderImageUsage !== null) {
                     </div>
                     <?php require __DIR__ . '/partials/media-photo-queue.php'; ?>
                     <div class="media-batch-footer">
-                        <span data-batch-status role="status"></span>
+                        <div>
+                            <span data-batch-status role="status"></span>
+                            <span class="media-space-advice" data-queue-space role="status" hidden></span>
+                        </div>
                         <button type="button" class="btn btn-primary" data-batch-apply disabled>Upload photos</button>
                     </div>
                 </dialog>
@@ -226,8 +231,9 @@ if ($builderImageUsage !== null) {
             <?php if ($nativeProduct !== null): ?><input type="hidden" name="native_product" value="<?= e((string) $nativeProduct['id']) ?>"><?php endif; ?>
             <p class="media-public-note"><strong>Website images are public files.</strong> Only upload images you have permission to share. Keep private documents and personal records out of this library.</p>
             <label for="media-file">Image file</label>
-            <input class="form-control" id="media-file" type="file" name="asset" accept="image/jpeg,image/png,image/gif,image/webp" required aria-describedby="media-file-help media-upload-feedback">
+            <input class="form-control" id="media-file" type="file" name="asset" accept="image/jpeg,image/png,image/gif,image/webp" required aria-describedby="media-file-help media-upload-feedback media-space-file">
             <small id="media-file-help">JPG, PNG, GIF or WebP, up to 2 MB. Images stay in this website’s library.</small>
+            <small class="media-space-advice" id="media-space-file" role="status" hidden></small>
             <figure class="media-upload-preview" data-media-upload-preview hidden>
                 <canvas aria-hidden="true" data-media-upload-image></canvas>
                 <figcaption data-media-upload-caption></figcaption>
@@ -445,9 +451,9 @@ if ($builderImageUsage !== null) {
         </dialog>
     <?php endif; ?>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css?v=camera-1">
-<script src="/assets/media-picker.js?v=camera-1" defer></script>
+<link rel="stylesheet" href="/assets/media-library.css?v=space-1">
+<script src="/assets/media-picker.js?v=space-1" defer></script>
 <?php if (!$picker && $nativeProduct === null): ?>
     <link rel="stylesheet" href="/assets/media-photo-queue.css?v=4">
-    <script type="module" src="/assets/media-batch-upload.js?v=pause-before-close-20261230"></script>
+    <script type="module" src="/assets/media-batch-upload.js?v=media-space-20261231"></script>
 <?php endif; ?>

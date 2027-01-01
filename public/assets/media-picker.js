@@ -270,6 +270,38 @@
     const uploadSummary = upload?.querySelector('summary');
     const uploadForm = upload?.querySelector('[data-media-upload]');
     const fileField = uploadForm?.querySelector('input[type="file"]');
+    const space = library.querySelector('#image-storage[data-space-left]');
+    const room = Number(space?.dataset.spaceLeft);
+    if (fileField && Number.isSafeInteger(room) && room >= 0) {
+        // Estimates are advisory. The server can reuse an exact match even
+        // with zero remaining space, and another tab may change the total.
+        let remaining = room;
+        const advise = (label, bytes, message) => {
+            if (!label) return;
+            const show = bytes > 0 && (remaining === null || bytes > remaining);
+            const text = !show ? '' : remaining === null
+                ? 'Check the latest space in Media before adding new files.' : message;
+            if (label.textContent !== text) label.textContent = text;
+            label.hidden = !show;
+        };
+        const reviewSpace = () => {
+            const bytes = fileField.files?.[0]?.size;
+            advise(uploadForm.querySelector('#media-space-file'), bytes <= 2097152 ? bytes : 0,
+                'This image may not fit. Try a smaller file or reuse an existing photo.');
+        };
+        fileField.addEventListener('change', reviewSpace);
+        reviewSpace();
+        library.addEventListener('media-queue-space', ({detail}) => {
+            // A missing receipt may represent a committed upload. Stop
+            // estimating until the customer opens a fresh snapshot.
+            if (detail.failed) remaining = null;
+            else if (remaining !== null) remaining = Math.max(0, room - detail.addedBytes);
+            if (detail.addedBytes || detail.failed) space.querySelector('[data-space-earlier]').hidden = false;
+            reviewSpace();
+            advise(library.querySelector('[data-queue-space]'), detail.running ? 0 : detail.pendingBytes,
+                'These photos may not fit. Remove some or reuse saved photos.');
+        });
+    }
     const preview = uploadForm?.querySelector('[data-media-upload-preview]');
     const previewCanvas = preview?.querySelector('[data-media-upload-image]');
     const previewCaption = preview?.querySelector('[data-media-upload-caption]');
@@ -423,7 +455,13 @@
                 header.append(title, close);
                 dialog.append(header, uploadForm);
                 upload.after(dialog);
-                dialog.addEventListener('close', () => uploadSummary.focus());
+                dialog.addEventListener('close', () => {
+                    // The close event is queued. Keep a newer keyboard choice
+                    // (such as the batch picker) or a reopened dialog focused.
+                    if (!dialog.open && (document.activeElement === document.body || dialog.contains(document.activeElement))) {
+                        uploadSummary.focus();
+                    }
+                });
             }
             try { dialog.showModal(); }
             catch (_) { upload.append(uploadForm); dialog.remove(); dialog = null; return; }

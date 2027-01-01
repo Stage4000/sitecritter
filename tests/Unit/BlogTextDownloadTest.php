@@ -59,7 +59,16 @@ return [
                 $auth->fresh=$user;test_assert_same(404,$field($get('/services/10/articles/'.$id.'/download'),'status'));
             }
             $auth->fresh=['id'=>1,'customer_id'=>1,'roles'=>['admin']];test_assert_same('/admin',$field($get('/services/10/articles/'.$id.'/download'),'headers')['Location']);
+            $blocked = $get('/services/10/articles/'.$id.'/download', ['format' => 'json']);
+            test_assert_same(404, $field($blocked, 'status'));
+            test_assert_same(null, $field($blocked, 'headers')['Location'] ?? null);
             $auth->fresh=null;test_assert_same('/login',$field($get('/services/10/articles/'.$id.'/download'),'headers')['Location']);
+            $expired = $get('/services/10/articles/'.$id.'/download', ['format' => 'json']);
+            test_assert_same(401, $field($expired, 'status'));
+            test_assert_same(null, $field($expired, 'headers')['Location'] ?? null);
+            test_assert_same(null, $field($expired, 'headers')['Content-Disposition'] ?? null);
+            test_assert_same('private, no-store', $field($expired, 'headers')['Cache-Control']);
+            test_assert_true(!str_contains($field($expired, 'body'), 'Current saved title'));
             test_assert_same($changes,$db->query('SELECT total_changes()')->fetchColumn());
         }finally{$fixture->cleanup();}
     },

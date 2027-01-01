@@ -1,5 +1,5 @@
 import {mediaSource} from './builder-canvas-media-source.js?v=1';
-import {photoQueue} from './media-photo-queue.js?v=5';
+import {photoQueue} from './media-photo-queue.js?v=media-space-20261231';
 
 const workspace = document.querySelector('[data-media-library]');
 const batch = workspace?.querySelector('.media-batch');
@@ -24,10 +24,15 @@ function enable(source) {
     photos.className = 'media-batch-thumbs';
     receipt.append(message, latest, photos);
     let dialog, queue, apply, summary, confirmed = [], state = {};
+    // Spans multiple queues on the same page. Receipt details stay in Media.
+    let addedBytes = 0;
     batch.hidden = false;
 
     function update(next) {
         state = next;
+        workspace.dispatchEvent(new CustomEvent('media-queue-space', {detail: {
+            pendingBytes: state.pendingBytes, addedBytes, failed: state.failed, running: state.running,
+        }}));
         if (pageForm) pageForm.hidden = state.running || state.pending > 0 || !confirmed.length;
         open.querySelector('span').textContent = state.pending ? 'Review queue' : 'Upload photos';
         hint.hidden = !state.pending;
@@ -95,7 +100,8 @@ function enable(source) {
             capacity: () => 12 - confirmed.length,
             current: () => dialog.open && form.isConnected && form.dataset.serviceId === workspace.dataset.serviceId,
             changed: update,
-            saved(result) {
+            saved(result, bytes) {
+                addedBytes += bytes;
                 confirmed.push(result);
                 showReceipt();
                 return result.reused ? 'Already in Media' : 'Saved to Media';

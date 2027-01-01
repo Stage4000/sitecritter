@@ -10,6 +10,8 @@ use App\Services\CustomerSupportGrants;
 use App\Services\InvoicePaymentEvidence;
 use App\Services\PlatformSuperAdmin;
 use App\Services\RawHostingCoverageSummary;
+use App\Services\RenewalGraceWindow;
+use App\Services\StripeCheckoutReview;
 use PDO;
 use Throwable;
 
@@ -79,7 +81,7 @@ final class CustomerInvoiceDetailsController
             // Keep ownership, invoice metadata, and recorded invoice lines in one
             // statement. Do not infer charges from current plans or service names.
             $query = $this->app->db()->pdo()->prepare('SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, o.order_type,
-                    EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id) AS saved_payment,
+                    ' . InvoicePaymentEvidence::SAVED_PAYMENT_SQL . ' AS saved_payment,
                     item.id AS item_id, item.description, item.amount
                 FROM invoices i
                 INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
@@ -106,14 +108,25 @@ final class CustomerInvoiceDetailsController
             }
             $header = $records[0];
             $paymentNeedsReview = InvoicePaymentEvidence::needsReview($header['status'], $header['paid_at'], $header['saved_payment']);
-            $linkedRenewal = !$paymentNeedsReview && $header['order_type'] === 'renewal' && in_array($header['status'], ['paid','unpaid','overdue'], true)
-                ? $this->latestRenewalService($invoice, $customer, $header['status']) : null;
+            // Carry the same review hold as the dashboard. An interrupted
+            // checkout is neither a saved payment nor evidence of nonpayment.
+            $checkoutNeedsReview = !$paymentNeedsReview && in_array($header['status'], ['unpaid', 'overdue'], true)
+                && isset(StripeCheckoutReview::display($this->app->db()->pdo(), $customer, [
+                    ['id' => $invoice, 'status' => $header['status']],
+                ])[$invoice]);
+            $linkedRenewal = !$paymentNeedsReview && !$checkoutNeedsReview
+                && $header['order_type'] === 'renewal' && in_array($header['status'], ['paid','unpaid','overdue'], true)
+                ? $this->latestRenewalService($invoice, $customer, $header['status'], $header['due_at']) : null;
+            $window = isset($linkedRenewal['accessType'])
+                ? RenewalGraceWindow::describe($header['due_at'], max(0, (int) $this->app->config('billing.suspension_grace_days', 7)))
+                : null;
             return $this->app->render('customer/invoice-details', [
                 'hostingCoverage'=>$header['status'] === 'paid'
                     ? RawHostingCoverageSummary::forInvoice($this->app->db()->pdo(), $customer, $invoice) : null,
                 'quotedHostingCoverage'=>$linkedRenewal !== null && in_array($header['status'], ['unpaid','overdue'], true)
                     ? RawHostingCoverageSummary::openRenewalForInvoice($this->app->db()->pdo(), $customer, $invoice, $linkedRenewal['id']) : null,
                 'invoiceBrand'=>(new PlatformSuperAdmin($this->app))->configuredDisplayName() ?? 'SiteCritter',
+                'renewalWindow'=>$window,
                 'invoiceNumber'=>$invoice,
                 'invoiceStatus'=>$header['status'],
                 'invoiceTotal'=>(string) $header['total_amount'],
@@ -121,6 +134,7 @@ final class CustomerInvoiceDetailsController
                 'dueAt'=>$header['due_at'],
                 'paidAt'=>$header['paid_at'] ?? '',
                 'paymentNeedsReview'=>$paymentNeedsReview,
+                'checkoutNeedsReview'=>$checkoutNeedsReview,
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
                 'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),
@@ -200,22 +214,29 @@ final class CustomerInvoiceDetailsController
         }
     }
 
-    /** @return array{id:int,status:string,billing:string}|null */
-    private function latestRenewalService(int $invoice, int $customer, string $status): ?array
+    /** @return array{id:int,status:string,billing:string,accessType?:string}|null */
+    private function latestRenewalService(int $invoice, int $customer, string $status, string $dueAt): ?array
     {
         try {
             // Paid renewals must be the last settled invoice. New renewals may
             // not be recorded there until settlement, so require one open invoice.
             $settlement = $status === 'paid'
                 ? ' AND sub.last_invoice_id=i.id'
-                : " AND i.paid_at IS NULL AND o.status='pending'
+                : " AND i.paid_at IS NULL AND o.paid_at IS NULL
+                    AND (o.status='pending' OR (i.status='overdue' AND o.status='overdue'))
                     AND NOT EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id)
                     AND (sub.last_invoice_id IS NULL OR i.id>=sub.last_invoice_id)
                     AND NOT EXISTS(SELECT 1 FROM invoices other
                         JOIN orders other_order ON other_order.id=other.order_id AND other_order.customer_id=other.customer_id
                         JOIN order_items other_item ON other_item.order_id=other_order.id AND other_item.service_id=s.id
                         WHERE other.customer_id=i.customer_id AND other.id<>i.id AND other.status IN ('unpaid','overdue'))";
-            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.billing_status," . self::SERVICE_DISPLAY_STATUS . "
+            // Collection marks both records overdue in the same transaction.
+            // Keep access guidance separate from the exact invoice and its link.
+            $access = $status === 'paid' ? 'NULL' : "CASE
+                WHEN s.parent_hold_service_id IS NULL AND (s.suspension_reason IS NULL OR s.suspension_reason='')
+                    AND (s.status='active' OR (s.status='runtime_ready' AND s.service_type='website_hosting'))
+                THEN s.service_type END";
+            $query = $this->app->db()->pdo()->prepare("SELECT s.id,s.billing_status,i.due_at,$access AS access_type," . self::SERVICE_DISPLAY_STATUS . "
                 FROM invoices i
                 JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id AND o.order_type='renewal'
                 JOIN services s ON s.id=(SELECT CASE WHEN COUNT(*)=1 THEN MIN(item.service_id) ELSE NULL END
@@ -228,7 +249,11 @@ final class CustomerInvoiceDetailsController
             $row = $rows[0];
             $id = CustomerSupportGrants::id($row['id'] ?? null);
             if ($id === null || !is_string($row['status'] ?? null) || !is_string($row['billing_status'] ?? null)) { return null; }
-            return ['id'=>$id,'status'=>$row['status'],'billing'=>$row['billing_status']];
+            $service = ['id'=>$id,'status'=>$row['status'],'billing'=>$row['billing_status']];
+            if ($row['due_at'] === $dueAt && in_array($row['access_type'], ['website_hosting','email_service'], true)) {
+                $service['accessType'] = $row['access_type'];
+            }
+            return $service;
         } catch (Throwable) {
             // A service lookup failure must not hide the recorded invoice.
             return null;

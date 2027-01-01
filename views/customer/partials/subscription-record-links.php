@@ -15,10 +15,15 @@ $subscriptionUtc = static fn (DateTimeImmutable $date): DateTimeImmutable => $da
     <?php if ($subscriptionEnd !== null): ?><time datetime="<?= e($subscriptionUtc($subscriptionEnd)->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($subscriptionUtc($subscriptionEnd)->format('Y-m-d H:i') . ' UTC') ?></time>
     <?php else: ?>Not recorded<?php endif; ?>
 </div>
-<div class="small text-muted">Next invoice date on record:
-    <?php if ($subscriptionCanShowSchedule && $subscriptionNext !== null): ?><time datetime="<?= e($subscriptionUtc($subscriptionNext)->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($subscriptionUtc($subscriptionNext)->format('Y-m-d H:i') . ' UTC') ?></time>
-    <?php else: ?>Not scheduled<?php endif; ?>
-</div>
+<?php $firstMonth = empty($inCustomerSupport) ? \App\View\FirstHostingMonth::fromSubscription($subscription) : null; ?>
+<?php if ($firstMonth !== null): ?>
+    <?php require __DIR__ . '/first-hosting-month.php'; ?>
+<?php else: ?>
+    <div class="small text-muted">Next invoice date on record:
+        <?php if ($subscriptionCanShowSchedule && $subscriptionNext !== null): ?><time datetime="<?= e($subscriptionUtc($subscriptionNext)->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($subscriptionUtc($subscriptionNext)->format('Y-m-d H:i') . ' UTC') ?></time>
+        <?php else: ?>Not scheduled<?php endif; ?>
+    </div>
+<?php endif; ?>
 <?php if ($subscriptionService !== null || $subscriptionInvoice !== null): ?>
     <div class="d-flex flex-wrap gap-2 mt-2">
         <?php if ($subscriptionService !== null): ?>

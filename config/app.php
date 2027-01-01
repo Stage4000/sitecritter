@@ -33,6 +33,7 @@ return [
     'statistics_pilot_timezone' => env('STATISTICS_PILOT_TIMEZONE', 'UTC'),
     'support_builder_enabled' => env('SUPPORT_BUILDER_WIDGETS_ENABLED', '0') === '1',
     'support_public_origin' => env('SUPPORT_PUBLIC_ORIGIN', ''),
+    'public_support_email' => env('PUBLIC_SUPPORT_EMAIL', ''),
     'billing' => [
         'initial_invoice_waivers_enabled' => env('BILLING_INITIAL_INVOICE_WAIVERS_ENABLED', '0') === '1',
         'invoice_due_days' => (int) env('BILLING_INVOICE_DUE_DAYS', '1'),
@@ -85,6 +86,7 @@ return [
         'default_per_page' => max(3, (int) env('PIXABAY_DEFAULT_PER_PAGE', '12')),
     ],
     'registrar' => [
+        'order_rehearsal' => env('DOMAIN_ORDER_REHEARSAL', '0') === '1',
         'provider' => env('REGISTRAR_PROVIDER', 'simulated'),
         'api_key' => env('REGISTRAR_API_KEY', ''),
         'api_secret' => env('REGISTRAR_API_SECRET', ''),
@@ -94,6 +96,10 @@ return [
         'host' => env('MAIL_HOST', 'mail.example.test'),
         // Independent, operator-reviewed binding. Never infer permission from mail app instructions.
         'webmail_service_id' => env('WEBMAIL_SERVICE_ID', ''),
+        'webmail_service_ids' => env('WEBMAIL_SERVICE_IDS', ''),
+        'webmail_action_service_ids' => env('WEBMAIL_ACTION_SERVICE_IDS', ''),
+        'webmail_draft_service_ids' => env('WEBMAIL_DRAFT_SERVICE_IDS', ''),
+        'webmail_download_service_ids' => env('WEBMAIL_DOWNLOAD_SERVICE_IDS', ''),
         'webmail_imaps_host' => env('WEBMAIL_IMAPS_HOST', ''),
         'native_session_rotation_service' => (int) env('MAIL_NATIVE_SESSION_ROTATION_SERVICE_ID', '0'),
         'ip' => env('MAIL_IP', '203.0.113.25'),

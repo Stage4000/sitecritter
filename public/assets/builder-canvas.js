@@ -1,16 +1,17 @@
-import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=4';
+import {canEditPreview, previewControls, watchLazyImages} from './builder-canvas-preview-controls.js?v=protected-controls-20261231';
 import {bodyPhrases} from './builder-body-text.js?v=1';
 import {createInsertButton, insertStyles} from './builder-canvas-position.js?v=1';
-import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=4';
-import {createInspector} from './builder-canvas-inspector.js?v=format-release-explanation-20261230';
-import {connectFormTest} from './builder-canvas-form-test.js?v=contact-retry-focus-3';
+import {createCanvasTextEditor, canvasTextStyles} from './builder-canvas-text.js?v=inside-pages-writing-format-composed-20261230';
+import {createInspector} from './builder-canvas-inspector.js?v=camera-format-composed-20261230';
+import {connectFormTest} from './builder-canvas-form-test.js?v=protected-controls-20261231';
 import {contactControl} from './builder-canvas-contact.js?v=2';
 import {bindFileDrop, canvasFileTarget, dropStyles} from './builder-canvas-file-drop.js?v=1';
-import {createCanvasTools} from './builder-canvas-tools.js?v=12';
+import {createCanvasTools} from './builder-canvas-tools.js?v=starter-result-keyboard-20261230';
 import {tryBlock} from './builder-canvas-try.js?v=4';
 import {createBlockMover} from './builder-canvas-move.js?v=3';
-import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=5';
+import {connectLocator, locateStyles} from './builder-canvas-locate.js?v=6';
 import {connectCanvasSelection} from './builder-canvas-selection.js?v=4';
+import {connectGallerySelection} from './builder-canvas-gallery-selection.js?v=1';
 import {createPageSettings} from './builder-canvas-page.js?v=12';
 import {connectOrganizer} from './builder-canvas-organize.js?v=5';
 import {connectStyleMatch} from './builder-canvas-style-match.js?v=2';
@@ -20,23 +21,24 @@ import {textFields} from './builder-canvas-find-text.js?v=6';
 import {revealMatch} from './builder-canvas-match.js?v=3';
 import {createRenderer, previewFrame, fitPreview, localImages} from './builder-canvas-preview.js?v=6';
 import {connectPagePreview} from './builder-canvas-page-preview.js?v=device-focus-5';
-import {connectSiteDesign} from './builder-canvas-site.js?v=palette-site-title-3';
+import {connectSiteDesign} from './builder-canvas-site.js?v=camera-main-20261230';
 import {connectCanvasSave} from './builder-canvas-save.js?v=7';
 import {connectMobileDock} from './builder-canvas-dock.js?v=1';
-import {connectBlockSelection} from './builder-canvas-selection-list.js?v=2';
+import {connectSectionCapture} from './builder-canvas-section-capture.js?v=1';
+import {connectBlockSelection} from './builder-canvas-selection-list.js?v=3';
 import {connectBlockPlacement} from './builder-canvas-place.js?v=1';
 import {connectPageHistory} from './builder-canvas-history.js?v=6';
 import {sectionLinks} from './builder-canvas-section-links.js?v=3';
-import {connectReleasePanel} from './builder-canvas-release.js?v=gallery-body-links-address-3';
+import {connectReleasePanel} from './builder-canvas-release.js?v=compare-protected-20261231';
 import {connectStarterText} from './builder-canvas-samples.js?v=5';
-import {connectImageReview} from './builder-canvas-image-review.js?v=10';
+import {connectImageReview} from './builder-canvas-image-review.js?v=camera-main-20261230';
 import {connectButtonReview} from './builder-canvas-button-links.js?v=2';
 import {connectCanvasFinder} from './builder-canvas-finder.js?v=4';
 import {browseLayouts} from './builder-canvas-layouts.js?v=4';
 
 // The page form owns all edits. The canvas is a disposable view, never a second
 // draft. The full-page preview additionally shows the site's navigation.
-export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, paragraphs, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null, reviewTextLink = null, textTarget = null, siteTarget = null}) {
+export function openCanvas({form, list, payload, template, sameOriginImage, read, select, move, restoreHistory, recovery, library, layouts, mediaBindings, paragraphs, spacingSteps, rememberUpload, hasUploads, applyStyle, finish, compareHistory = false, reviewTarget = null, reviewPhoto = null, reviewTextLink = null, textTarget = null, siteTarget = null, reuse = null}) {
     const dialog = template.content.querySelector('dialog').cloneNode(true);
     const find = selector => dialog.querySelector(selector);
     const picker = find('#visual-section');
@@ -150,13 +152,24 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         },
     }, {paragraphs, problem: recovery.problem});
     const selection = connectCanvasSelection({dialog, fields, frame: () => activeFrame, index: () => index, signal});
-    const locator = connectLocator({dialog, fields, preview, picker, resize, signal});
     const inline = createCanvasTextEditor({
         paragraphs,
         save: () => saving.save(),
         onActiveChange(active, dirty) {
             saving.editing(active && dirty);
             protectInteraction(active);
+        },
+    });
+    const locator = connectLocator({
+        dialog, fields, preview, picker, resize, signal, writable: inline.writable,
+        write(frame, block, target, control) {
+            if (frame !== activeFrame || frame.inert || preview.getAttribute('aria-busy') !== 'false'
+                || renderedStack !== payload.value || block.dataset.canvasBlock !== String(index)
+                || !fields.contains(control) || !block.contains(target)) return null;
+            // The locator already resolved the exact source field, including
+            // its original item index. Do not synthesize a click in the frame.
+            if (!inline.begin(target, block, control, insertion ? null : preview)) return null;
+            return inline.editor;
         },
     });
     const saving = connectCanvasSave({
@@ -256,7 +269,8 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         tools.hide();
         mover?.cancel();
     }
-    connectBlockSelection({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem});
+    const capture = connectSectionCapture({dialog, form, saving, signal, read});
+    const openSavedSection = connectBlockSelection({dialog, form, library, read, render, payload, signal, saving, problem: recovery.problem});
     connectBlockPlacement({dialog, form, library, read, previewDocument, payload, signal, saving, problem: recovery.problem, onTry});
     const draftTools = {
         dialog, form, render, read, payload, signal, saving, prepare, recovery,
@@ -365,6 +379,7 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         const state = read();
         const block = state.blocks[index];
         const count = state.blocks.length;
+        capture?.(state);
         const option = picker.options[index];
         if (block && option && option.textContent !== state.labels[index]) option.textContent = state.labels[index];
         find('[data-block-count]').textContent = count ? (index + 1) + ' / ' + count : '0 / 30';
@@ -443,6 +458,12 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
             const next = index + delta;
             if (!insertion && read().blocks[next]) inspect(next);
         },
+        write() {
+            if (insertion || !previewDocument() || renderedStack !== payload.value) return;
+            showPage(false);
+            tools.hide();
+            inspector.pickText(locator);
+        },
         photo() {
             if (insertion || !read().blocks[index]) return;
             showPage(false);
@@ -473,14 +494,14 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         else if (scroll) selected.scrollIntoView({block: 'start'});
         insertion?.align();
         mover?.sync();
-        if (insertion) fallback.hide();
-        else fallback.show(index, read().blocks, Boolean(photoSummary()));
         inspector.paintSelection(target);
         selection.sync();
-        locator.track(activeFrame, selected);
+        locator.track(activeFrame, selected, Boolean(insertion));
+        if (insertion) fallback.hide();
+        else fallback.show(index, read().blocks, Boolean(photoSummary()), inspector.canPickText(locator));
         if (!retry.hidden || preview.getAttribute('aria-busy') === 'true') return;
         const acceptsPhoto = ['hero', 'content', 'cards', 'testimonials', 'gallery'].includes(block.kind);
-        const hint = !insertion ? 'Preview only. Edit blocks in settings.'
+        const hint = !insertion ? 'Preview only. Edit with the controls below.'
             : acceptsPhoto && matchMedia('(pointer:fine)').matches
             ? 'Click text to edit. Drop a photo to preview it.'
             : 'Select text to edit. Use settings for other changes.';
@@ -718,6 +739,16 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
                 el.removeAttribute('action');
             });
             const insert = interactive ? bindPreview(frame, doc) : null;
+            if (!interactive) connectGallerySelection(frame, target => {
+                if (previewDocument() !== doc || renderedStack !== payload.value || inline.active || moving ||
+                    picker.disabled || dialog.querySelector('dialog[open]')) return;
+                const id = Number(target.closest('[data-canvas-block]')?.dataset.canvasBlock);
+                if (!Number.isInteger(id) || read().blocks[id]?.kind !== 'gallery') return;
+                showPage(false);
+                if (index !== id) inspect(id, false);
+                tools.hide();
+                revealSetting(propertyFor(target));
+            });
             if (!scroll && activeFrame) {
                 for (const question of activeFrame.contentDocument.querySelectorAll('details[open] summary[data-canvas-entry]')) {
                     const block = question.closest('[data-canvas-block]').dataset.canvasBlock;
@@ -940,7 +971,10 @@ export function openCanvas({form, list, payload, template, sameOriginImage, read
         // Use the actual page setup opener so closing the dialog returns to
         // its keyboard control, including on phones with a collapsed dock.
         const siteOpener = siteTarget && find('[data-visual-page] [data-site-' + siteTarget + ']');
-        if (siteOpener && !compareHistory) {
+        if (reuse && openSavedSection && !add.disabled) {
+            tools.openLibrary();
+            openSavedSection(reuse);
+        } else if (siteOpener && !compareHistory) {
             showPage(true, false);
             siteOpener.focus();
             siteOpener.click();

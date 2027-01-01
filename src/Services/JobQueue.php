@@ -159,7 +159,9 @@ class JobQueue
         return $this->finishAttempt($jobId, $attemptId, $description, $retryable, $errorMessage instanceof RestoreExecutionDeferred);
     }
 
-    /** Unknown effects stay reserved for reconciliation. No attempt budget is refunded. */
+    /** Unknown effects stay reserved for reconciliation. No attempt budget is refunded.
+     * @psalm-api Called only by the dedicated operator CLI.
+     */
     public function recoverInterrupted(
         int $jobId, int $attemptId, bool $workersStopped, string $effect, string $evidenceSha256, string $reviewSha256
     ): string {
@@ -178,7 +180,7 @@ class JobQueue
             $pdo, $jobId, $attemptId, $effect, $evidenceSha256, $reviewSha256
         ): string {
             $job = $this->lockJob($pdo, $jobId);
-            if (!$job) {
+            if ($job === false) {
                 throw new RuntimeException('The specified attempt is no longer current.');
             }
             $review = InterruptedLifecycleReview::read($this->app, $jobId, $attemptId, true);

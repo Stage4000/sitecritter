@@ -9,8 +9,10 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Support\CsrfToken;
 use App\Support\FlashMessages;
+use App\Services\AnnualDomainOffers;
 use App\Services\BuilderEnrollmentService;
 use App\Services\BuilderLaunchSelection;
+use App\Services\CustomerDomainDirectory;
 use App\Services\CustomerSupportGrants;
 use App\Services\DashboardRecentPages;
 use App\Services\DashboardServiceSearch;
@@ -18,6 +20,7 @@ use App\Services\DashboardServices;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\SiteHealthChecklist;
 use App\Services\DashboardWorkQueues;
+use App\Services\InvoicePaymentEvidence;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
 use App\Services\WebsiteDirectory;
@@ -42,17 +45,41 @@ class CustomerController
         if ($this->app->auth()->inCustomerSupport()) {
             return $this->app->redirect('/dashboard');
         }
-        $directory = WebsiteDirectory::find($this->app->db()->pdo(), (int) $user['customer_id'], $request);
+        $actor = SiteConnectionController::canOfferWorkspace($user) ? (int) $user['id'] : null;
+        if ($request->route('id') === null && $request->input('view') === 'domains') {
+            if ($actor === null) {
+                return new Response('Domain list unavailable.', 403, ['Cache-Control' => 'private, no-store']);
+            }
+            return $this->domainDirectory((int) $user['customer_id'], $request);
+        }
+        $directory = WebsiteDirectory::find($this->app->db()->pdo(), (int) $user['customer_id'], $request, $actor);
         if ($directory === null) {
             return new Response('Website unavailable.', 404, ['Cache-Control' => 'private, no-store']);
         }
-        $data = ['directory' => $directory];
+        $data = ['directory' => $directory, 'showDomainDates' => $actor !== null];
         if (!isset($directory['page_library']) && !isset($directory['source'])) {
             $data['websiteGuide'] = WebsitePlanGuide::forCustomer($this->app->catalog(), (int) $user['customer_id']);
         }
         $body = $this->app->view()->renderStandalone('customer/websites', $data);
 
         return new Response(DefaultLayout::renderContent($this->app, $body), 200, [
+            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    private function domainDirectory(int $customerId, Request $request): Response
+    {
+        try {
+            $dates = CustomerDomainDirectory::listing(
+                $this->app->db()->pdo(), $customerId, new \DateTimeImmutable(),
+                $request->input('q'), $request->input('show'), $request->input('page')
+            );
+        } catch (RuntimeException) {
+            $dates = null;
+        }
+        $body = $this->app->view()->renderStandalone('customer/domain-dates', ['dates' => $dates]);
+
+        return new Response(DefaultLayout::renderContent($this->app, $body), $dates === null ? 503 : 200, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store',
         ]);
     }
@@ -143,6 +170,7 @@ class CustomerController
         return $this->app->render('customer/dashboard', [
             'websiteGuide' => $websiteGuide,
             'can_browse_business_email' => $canBrowseBusinessEmail,
+            'domainOrdersAvailable' => $direct && ($user['roles'] ?? []) === ['customer'] && AnnualDomainOffers::enabled($this->app),
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),
@@ -154,12 +182,16 @@ class CustomerController
             'serviceSearch' => $serviceSearch,
             'websiteStatus' => $websiteStatus,
             'workQueues' => DashboardWorkQueues::forCustomer($pdo, $user, $services, $serviceSearch, $websiteStatus),
-            'recentDesigns' => DashboardRecentPages::forCustomer($pdo, (int) $user['customer_id'], $services, $serviceSearch, $websiteStatus),
+            'recentDesigns' => DashboardRecentPages::forCustomer(
+                $pdo, (int) $user['customer_id'], $services, $serviceSearch, $websiteStatus,
+                SiteConnectionController::canOfferWorkspace($user)
+            ),
             'services' => $services,
             'invoices' => $invoices,
             'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
+            'webmailShortcuts' => \App\Services\WebmailAccess::dashboard($this->app, $services, $serviceSearch),
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
             'stripe_checkout_enabled' => $this->app->billing()->stripeCheckoutEnabled(),
             'dashboard_onboarding' => $this->withHomepageChoices($this->app->onboarding()->dashboardSummary($services)),
@@ -219,7 +251,17 @@ class CustomerController
             ]);
         }
 
+        $domainOffers = [];
+        if (!$websitesOnly && SiteConnectionController::canOfferWorkspace($user) && ($user['roles'] ?? []) === ['customer']) {
+            try {
+                $domainOffers = (new AnnualDomainOffers($this->app))->listing();
+            } catch (\PDOException) {
+                // Unavailable domain terms must not hide independent hosting and email plans.
+            }
+        }
+
         return $this->app->render('customer/catalog', $navigation + [
+            'domainOffers' => $domainOffers,
             'plans' => $plans,
             'free_website_enrollments' => $enrollments,
             'email_parent_services' => $emailParents,
@@ -359,7 +401,7 @@ class CustomerController
             return new Response('Invoice summary not found.', 404, $headers);
         }
         $statement = $this->app->db()->pdo()->prepare(
-            "SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.period_kind,
+            "SELECT i.id, i.status, i.total_amount, i.currency, i.due_at, i.paid_at, c.subscription_id, c.period_kind,
                     c.starts_at_utc, c.ends_at_utc, c.amount_cents AS coverage_cents, c.currency AS coverage_currency,
                     CASE WHEN c.invoice_id IS NOT NULL THEN " . RawHostingCoverageSummary::RECORDED_PAYMENT_MATCH_SQL . "
                         ELSE 0 END AS coverage_paid_match
@@ -392,7 +434,7 @@ class CustomerController
         ];
         if ($paid && !empty($invoice['paid_at'])) {
             $lines[] = 'Paid: ' . $invoice['paid_at'];
-            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice),
+            $lines = [...$lines, ...RawHostingCoverageSummary::lines($invoice, $this->app->db()->pdo()),
                 ...$this->savedInvoiceChargeLines($id, (int) $user['customer_id'], $invoice)];
         } elseif (!$paid) {
             $lines[] = 'No payment was collected for this invoice.';
@@ -526,7 +568,7 @@ class CustomerController
         $serviceJoin = $includeBilledService ? \App\Services\ServiceQueryService::billedInvoiceServiceJoin() : '';
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT i.*, o.order_type,
-                    EXISTS(SELECT 1 FROM payments p WHERE p.invoice_id=i.id) AS saved_payment' . $serviceColumns . '
+                    ' . InvoicePaymentEvidence::SAVED_PAYMENT_SQL . ' AS saved_payment' . $serviceColumns . '
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id' . $serviceJoin . '
              WHERE i.customer_id = :customer_id
@@ -595,6 +637,11 @@ class CustomerController
             return $this->app->redirect('/dashboard');
         }
 
+        if ($service['service_type'] === 'domain_service' && $service['status'] === 'simulated'
+            && SiteConnectionController::canOfferWorkspace($user) && AnnualDomainOffers::enabled($this->app)) {
+            return $this->app->redirect('/domains/' . (int) $service['id']);
+        }
+
         $mailFeedback = $this->takeMailFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']);
         if ($mailFeedback !== null && $service['service_type'] !== 'email_service') {
             FlashMessages::add($mailFeedback['type'], $mailFeedback['message']);
@@ -617,6 +664,27 @@ class CustomerController
         $directCustomer = !$this->app->auth()->inCustomerSupport()
             && SiteConnectionController::canOfferWorkspace($user);
         $service['connection_workspace_available'] = $directCustomer;
+        if ($directCustomer && $service['service_type'] === 'website_hosting'
+            && (int) ($service['customer_id'] ?? 0) === (int) $user['customer_id']) {
+            // This is a display hint only. Reading a service must not load
+            // registrar credentials or perform a live availability lookup.
+            /** @var mixed $provider */
+            $provider = $this->app->config('registrar.provider', 'simulated');
+            $provider = is_string($provider) ? strtolower(trim($provider)) : '';
+            $service['registrationSimulation'] = $provider === 'simulated' || $provider === '';
+            if (AnnualDomainOffers::enabled($this->app) && $user['roles'] === ['customer']) {
+                try {
+                    $service['testRegistrations'] = (new \App\Services\DomainWebsiteLinks($this->app))
+                        ->forWebsite((int) $service['id']);
+                } catch (\DomainException | RuntimeException) {
+                    $service['testRegistrations'] = null;
+                }
+            }
+            $before = CustomerSupportGrants::id($request->input('requests_before'));
+            $service['reviewingOlderRequests'] = $before !== null;
+            $service['registrationReview'] = (new \App\Services\RegistrarOperationLedger($this->app->db()->pdo()))
+                ->customerRequests((int) $user['customer_id'], (int) $service['id'], $before);
+        }
         $builderSelection = $directCustomer
             ? BuilderLaunchSelection::read($this->app, (int) $user['customer_id'], $service)
             : null;
@@ -658,9 +726,11 @@ class CustomerController
         if ($showServiceInvoices && \App\Services\PlatformSuperAdmin::isDirectSession()
             && !$this->app->auth()->hasRole('admin')
             && $service['service_type'] === 'website_hosting') {
-            // Only raw prepaid websites need a second billing lookup. The
-            // scoped ledger query also rechecks this marker before displaying anything.
-            if (\App\Services\ServiceActivity::hasRawPrepayment($service)) {
+            // Only a single, unambiguous receipt warrants the extra lookup.
+            // These hints never grant access. Recheck owner and ledger in SQL.
+            $builderPrepaid = ($service['builder_prepaid_marker_count'] ?? 0) === 1
+                && ($service['raw_prepaid_marker_count'] ?? 0) === 0;
+            if ($builderPrepaid || \App\Services\ServiceActivity::hasRawPrepayment($service)) {
                 $rawPaidCoverage = RawHostingCoverageSummary::latestForWebsite(
                     $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
                 if ($rawPaidCoverage !== null) {
@@ -680,7 +750,7 @@ class CustomerController
                 }
                 if ($rawPaidCoverage === null) {
                     $pendingRawInvoice = RawHostingCoverageSummary::pendingInitialInvoiceForWebsite(
-                        $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id']);
+                        $this->app->db()->pdo(), (int)$user['customer_id'], (int)$service['id'], $builderPrepaid);
                 }
             }
         }
@@ -699,7 +769,11 @@ class CustomerController
         if (is_array($onboarding['next_step'] ?? null)) {
             $onboarding['next_step'] = $this->withHomepageChoices($onboarding['next_step']);
         }
+        $directSetupRecovery = !$this->app->auth()->inCustomerSupport() && \App\Services\PlatformSuperAdmin::isDirectSession();
         $response = $this->app->render('customer/service-detail', [
+            'directSetupRecovery' => $directSetupRecovery,
+            'publicSupportContact' => $directSetupRecovery
+                ? \App\Services\PublicSupportContact::fromConfiguration($this->app->config('public_support_email')) : null,
             'serviceActivity' => $serviceActivity,
             'rawPaidCoverage' => $rawPaidCoverage,
             'rawPaidPosition' => $rawPaidPosition,
@@ -927,7 +1001,7 @@ class CustomerController
             return $this->app->redirect('/services/' . $serviceId);
         }
 
-        FlashMessages::add('success', 'Domain registration has been queued.');
+        FlashMessages::add('info', 'Registration request queued. This does not confirm a purchase or reserve the name. Check Domains before trying again.');
 
         return $this->app->redirect('/services/' . $serviceId);
     }
@@ -969,7 +1043,7 @@ class CustomerController
             return $this->app->redirect('/services/' . $serviceId);
         }
 
-        FlashMessages::add('success', 'Domain renewal has been queued.');
+        FlashMessages::add('info', 'Renewal request queued. This does not confirm a new expiry date. Check Domains before trying again.');
 
         return $this->app->redirect('/services/' . $serviceId);
     }
