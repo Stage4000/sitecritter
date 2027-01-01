@@ -10,6 +10,9 @@ $site = $library['site'];
 $layout = $directory['layout'];
 $filtered = $search !== '' || $version !== 'all';
 $heading = $search !== '' ? 'Results for “' . $search . '”' : ($version === 'all' ? 'All pages' : WebsitePageLibrary::VERSIONS[$version]);
+if ($search !== '' && $version !== 'all') {
+    $heading .= ' · ' . WebsitePageLibrary::VERSIONS[$version];
+}
 if ($site !== null) {
     $heading .= ' · Website #' . $site;
 }
@@ -18,9 +21,13 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
     $params = array_diff_assoc($params, ['layout' => 'cards', 'site' => null, 'q' => '', 'version' => 'all']);
     return '/websites?' . http_build_query(['view' => 'pages'] + $params, '', '&', PHP_QUERY_RFC3986) . ($focusResults ? '#website-results' : '');
 };
+if (array_key_exists('comparison', $library)) {
+    require __DIR__ . '/website-page-comparison.php';
+    return;
+}
 ?>
 <div class="container site-workspace site-directory directory-library py-3">
-    <link rel="stylesheet" href="/assets/website-directory.css?v=review-photos-1">
+    <link rel="stylesheet" href="/assets/website-directory.css?v=wording-1">
     <div class="library-intro">
         <a class="directory-back" href="/websites">
             <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10H3m6 6-6-6 6-6"/></svg>
@@ -56,19 +63,27 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
         <?php endif; ?>
         <div class="directory-controls">
             <div>
-                <label for="directory-search">Find a page</label>
+                <div class="library-query-label">
+                    <label for="directory-search">Find a page</label>
+                    <span id="library-search-hint">Title, path, site or domain</span>
+                </div>
                 <div class="directory-query">
                     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="2" fill="none"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-                    <input class="form-control" type="search" id="directory-search" name="q" maxlength="120" value="<?= e($search) ?>" placeholder="Title, path, site or domain">
+                    <input class="form-control" type="search" id="directory-search" name="q" maxlength="120" value="<?= e($search) ?>" aria-describedby="library-search-hint">
                 </div>
             </div>
             <div>
                 <label for="library-version">Page version</label>
-                <select class="form-select" name="version" id="library-version">
+                <div class="library-choice">
+                    <select class="form-select" name="version" id="library-version">
+                        <?php foreach (WebsitePageLibrary::VERSIONS as $key => $label): ?>
+                            <option value="<?= e($key) ?>"<?= $key === $version ? ' selected' : '' ?>><?= e($label) ?></option>
+                        <?php endforeach; ?>
+                    </select>
                     <?php foreach (WebsitePageLibrary::VERSIONS as $key => $label): ?>
-                        <option value="<?= e($key) ?>"<?= $key === $version ? ' selected' : '' ?>><?= e($label) ?></option>
+                        <span class="form-select" data-version="<?= e($key) ?>" aria-hidden="true"><?= e($label) ?></span>
                     <?php endforeach; ?>
-                </select>
+                </div>
             </div>
             <button type="submit" class="btn btn-primary">Search</button>
         </div>
@@ -93,6 +108,9 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
                     <a class="btn btn-outline-secondary" href="<?= e($directoryUrl()) ?>">Reload first page</a>
                 <?php elseif ($filtered): ?>
                     <p>No saved pages match. Try a different title or change the page version.</p>
+                    <?php if ($search !== '' && $version !== 'all'): ?>
+                        <a href="<?= e($directoryUrl(['version' => 'all'])) ?>">Search all versions</a>
+                    <?php endif; ?>
                     <?php if ($site !== null): ?>
                         <a class="btn btn-primary" href="<?= e($directoryUrl(['q' => '', 'version' => 'all'])) ?>">Show all pages for website #<?= $site ?></a>
                     <?php endif; ?>
@@ -140,7 +158,7 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
                                         <time datetime="<?= e($saved['saved']->format(DATE_ATOM)) ?>"><?= e($saved['saved']->format('M j, Y')) ?></time>
                                     <?php endif; ?>
                                 </div>
-                                <h3 id="saved-page-<?= $id ?>"><bdi><?= e($saved['title']) ?></bdi></h3>
+                                <h3 id="saved-page-<?= $id ?>" tabindex="-1"><bdi><?= e($saved['title']) ?></bdi></h3>
                                 <p dir="ltr"><?php if ($saved['home']): ?><span class="visually-hidden">Homepage · </span><?php endif; ?><?= e($saved['domain'] . $saved['path']) ?></p>
                                 <div class="library-website">
                                     <span id="saved-site-<?= $id ?>"><bdi><?= e($saved['site']) ?></bdi> #<?= $service ?></span>
@@ -148,6 +166,18 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
                                         <a href="<?= e($directoryUrl(['site' => $service], focusResults: false)) ?>">Only this site<span class="visually-hidden"> · <?= e($saved['site']) ?> #<?= $service ?></span></a>
                                     <?php endif; ?>
                                 </div>
+                                <?php if ($library['can_compare'] && $saved['version'] === BuilderPageVersion::Changed):
+                                    $compare = $directoryUrl($directory['position'] + [
+                                        'compare' => $id, 'saved' => $saved['revision'], 'published' => $saved['published'],
+                                    ], focusResults: false);
+                                ?>
+                                    <a class="library-compare" href="<?= e($compare) ?>">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+                                            <path d="M3 7h17m-5-5 5 5-5 5M21 17H4m5-5-5 5 5 5"/>
+                                        </svg>
+                                        Compare wording<span class="visually-hidden"> · <?= e($title) ?></span>
+                                    </a>
+                                <?php endif; ?>
                             </div>
                             <div class="directory-links">
                                 <a class="btn btn-outline-secondary" href="<?= e($builder) ?>/releases">Publish review<span class="visually-hidden"> · <?= e($saved['site']) ?> #<?= $service ?></span></a>
@@ -171,6 +201,6 @@ $directoryUrl = static function (array $changes = [], bool $focusResults = true)
     </section>
     <?php if ($library['pages']): ?>
         <?php $previewHomepage = false; require __DIR__ . '/saved-page-dialog.php'; ?>
-        <script type="module" src="/assets/website-directory.js?v=review-photos-1"></script>
+        <script type="module" src="/assets/website-directory.js?v=review-painted-section-20261231"></script>
     <?php endif; ?>
 </div>

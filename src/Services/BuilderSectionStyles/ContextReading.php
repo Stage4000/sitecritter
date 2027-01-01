@@ -99,6 +99,18 @@ final class ContextReading
         grid-row:1;
     }
 }
+/* Give the picture its own column and keep the courses in reading order. */
+[data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))){background:var(--note-paper);--builder-ink:var(--note-ink);--muted:var(--note-ink);color:var(--note-ink)}
+[data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))) .builder-block-copy:has(>.hero-image) h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-size:var(--sc-text-heading-size,clamp(2rem,4.8cqi,3.65rem));font-weight:400;line-height:1.09;letter-spacing:-.036em;max-width:16ch;text-wrap:balance}
+[data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))) .hero-image img{max-height:none;aspect-ratio:6/5;object-fit:cover;border-radius:0 min(7rem,17cqi) 0 0}
+[data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))) .hero-image+.content-copy :is(.builder-reading-before,.builder-reading-after){display:block;padding:0;margin:0;border:0}
+[data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))) .hero-image+.content-copy p{max-width:52ch;margin:0;padding:1.1rem 0;border:0;border-block-start:1px solid var(--note-rule)}
+@container context-reading (min-width:48em) {
+ [data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))) .builder-block-copy:has(>.hero-image){display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);column-gap:clamp(2.2rem,6cqi,5rem);align-items:center}
+ [data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))) .builder-block-copy:has(>.hero-image) h2{grid-area:1/2;align-self:end}
+ [data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))) .hero-image{grid-column:1;grid-row:1/3;margin:0;padding:0;border:0}
+ [data-builder-block][data-layout="section-content-menu-field-notes"]:has(.hero-image):not(:has(.content-copy p:nth-child(3))) .content-copy{grid-area:2/2;align-self:start}
+}
 CSS;
  }
 }

@@ -52,7 +52,8 @@ export function registerCanvasTextCases({test, fixture, mount, origin, base}) {
         assert.equal(await preview.locator('iframe:visible').getAttribute('sandbox'), 'allow-same-origin');
         assert.ok(await controls.evaluate(bar => {
             const buttons = [...bar.querySelectorAll('button')].filter(button => button.getClientRects().length);
-            return buttons.length === 4 && bar.scrollWidth <= bar.clientWidth + 1
+            return buttons.length === 5 && buttons.some(button => button.getAttribute('aria-label') === 'Choose text to edit')
+                && bar.scrollWidth <= bar.clientWidth + 1
                 && buttons.every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44);
         }));
         for (const scale of [150, 200]) {

@@ -16,6 +16,7 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
  t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await complete)[0],0,stderr);assert.equal(stderr,'');assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);});
  await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
  if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
+ if(request.method()==='GET'&&url.pathname==='/assets/builder-gallery-comparison.css')return route.fulfill({contentType:'text/css',body:readFileSync(resolve(root,'public','.'+url.pathname))});
  if(['/assets/builder-release-pages.css','/assets/builder-release-pages.js','/assets/builder-release-choices.js',
   '/assets/builder-website-preview.css','/assets/builder-website-preview.js','/assets/builder-website-document.js','/assets/builder-site-icon.js','/assets/builder-website-devices.js','/assets/builder-website-blocks.js','/assets/builder-website-links.js','/assets/builder-canvas-preview-controls.js','/assets/builder-canvas-preview.js'].includes(url.pathname)){
   return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(resolve(root,'public','.'+url.pathname))});
@@ -35,6 +36,16 @@ async function environment(t,width=390,theme='light',javascript=false,syntheticC
    body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
  }
  if(libraryPaths.includes(url.pathname)||/^\/assets\/builder-demos\/block-layouts-[1-9]\d*\.webp$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(resolve(root,'public','.'+url.pathname))});
+ // Firefox preloads native page styles even with scripts disabled. Serve
+ // only the local editor assets requested on this path.
+ if(!javascript && request.method() === 'GET' && [
+  '/assets/builder-layout-comparison.css', '/assets/builder-canvas-store.css', '/assets/media-photo-queue.css',
+  '/assets/builder-canvas-inspect.css', '/assets/builder-canvas-footer.css', '/assets/builder-canvas-history-text.css',
+  '/assets/builder-canvas-framing.css', '/assets/builder-canvas-web-photo.css', '/assets/scenes/sitecritter-guide-red-v2-512.webp',
+ ].includes(url.pathname)) {
+  return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
+   body: readFileSync(resolve(root, 'public', '.' + url.pathname))});
+ }
  if (request.method() === 'GET' && url.pathname === '/assets/builder-visitor-paths.css') {
      return route.fulfill({contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/builder-visitor-paths.css'))});
  }

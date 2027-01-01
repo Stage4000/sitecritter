@@ -3,11 +3,11 @@
   "designs": [
     {
       "id": "section-gallery-comparison-workboard",
-      "name": "Illustration comparison workboard",
-      "industry": "Design and planning",
-      "description": "A bounded native workboard lets the reader pan across and down complete setting-and-detail illustrations.",
-      "task": "Inspect the whole setting and closer details for two illustrated planning contexts while keeping their shared spatial arrangement.",
-      "hierarchy": "Two context/detail pairs share one two-dimensional comparison surface. Each complete illustration fits within the viewing window; ordinary horizontal and vertical scrolling reveals adjacent material. This is a shared comparison board, not a one-axis filmstrip, snapped image page or independent thumbnail grid. Small or enlarged-text views use the full linear sequence.",
+      "name": "Garden architecture · paired views",
+      "industry": "Landscape design & interiors",
+      "description": "A photo comparison board pairs a courtyard with its living room, then a garden path with a planting detail.",
+      "task": "Compare interiors and exteriors side by side, or drag a divider to study the sight lines.",
+      "hierarchy": "Two columns frame paired views on wider screens. The caption on each numbered photograph stays with its image as the board scrolls. Phones use a single reading column.",
       "native_scroll": true,
       "preview_rows": [
         [
@@ -19,27 +19,43 @@
           6
         ]
       ],
-      "media_alt_provenance": "Exact alternatives from the integrity-pinned BuilderLibraryMedia illustrations. These are concept illustrations, not photographs of client work.",
+      "media_alt_provenance": "Approved local BuilderLibraryMedia photographs with their original descriptions.",
       "media_alternatives": {
-        "/assets/builder-demos/studio-hero.webp": "Illustrated green studio with a curved desk, computer, sofa and large window.",
-        "/assets/builder-demos/studio-detail.webp": "Illustrated desk with fabric swatches, a notebook, color samples and a brass lamp.",
-        "/assets/builder-demos/advisory-hero.webp": "Illustrated meeting room with an oval table, laptop, chairs and blank cards pinned to a blue wall.",
-        "/assets/builder-demos/advisory-detail.webp": "Illustrated open notebook and fountain pen beside tiles showing a target, bar chart and chess knight."
+        "/assets/builder-demos/courtyard-hero.webp": "An olive tree shading a terracotta house beside a long, narrow pool.",
+        "/assets/builder-demos/courtyard-detail.webp": "Sliding glass doors open from a sunlit living room to the pool and an olive tree.",
+        "/assets/builder-demos/gardens-hero.webp": "Stepping stones through flowering borders leading to a pair of terracotta chairs.",
+        "/assets/builder-demos/gardens-detail.webp": "Gloved hands settling a purple salvia into the soil."
       },
       "content": {
         "type": "gallery",
-        "heading": "Compare scene studies and their details",
+        "heading": "Open to the garden",
         "items": [
-          "/assets/builder-demos/studio-hero.webp",
-          "/assets/builder-demos/studio-detail.webp",
-          "/assets/builder-demos/advisory-hero.webp",
-          "/assets/builder-demos/advisory-detail.webp"
+          "/assets/builder-demos/courtyard-hero.webp",
+          "/assets/builder-demos/courtyard-detail.webp",
+          "/assets/builder-demos/gardens-hero.webp",
+          "/assets/builder-demos/gardens-detail.webp"
         ],
         "style": {
           "layout": "section-gallery-comparison-workboard",
           "tone": "light",
-          "spacing": "normal"
-        }
+          "spacing": "normal",
+          "expand_photos": true,
+          "compare_photos": true
+        },
+        "photo_settings": [
+          {
+            "caption": "Outside, an olive tree shades the edge of the pool."
+          },
+          {
+            "caption": "Inside, the same canopy frames the room."
+          },
+          {
+            "caption": "Stepping stones lead to a seat among the grasses."
+          },
+          {
+            "caption": "Salvia brings a streak of violet to the border."
+          }
+        ]
       }
     },
     {

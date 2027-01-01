@@ -5,10 +5,24 @@ require_once dirname(__DIR__).'/Support/AdminCatalogFixture.php';
 set_error_handler(static function(int $level,string $message,string $file,int $line):never{throw new ErrorException($message,0,$level,$file,$line);});
 $fixture=new Tests\Support\AdminCatalogFixture();
 try {
+    $fixture->app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
     $fixture->app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $request, App\Application $app) =>
         (new App\Controllers\TemplatePreviewController($app))->show($request));
     while (($line=fgets(STDIN))!==false) {
         $input=json_decode($line,true,512,JSON_THROW_ON_ERROR);
+        if (($input['control'] ?? '') === 'rate-history') {
+            // Creation uses the real catalog service. MariaDB tests cover the transactional edit.
+            $fixture->app->catalog()->createProductWithPlan([
+                'service_type' => 'email_service', 'product_name' => 'Studio mail', 'plan_name' => 'Mail',
+                'email_accounts' => '5', 'billing_unit_amount' => '4.17',
+            ] + Tests\Support\AdminCatalogFixture::product(), 1);
+            $fixture->pdo->prepare("INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,context_json,created_at)
+                VALUES (1,'catalog.product_updated','product',2,?,NOW())")->execute([json_encode([
+                    'plan_id'=>2, 'service_type'=>'email_service', 'billing_model'=>'email_per_inbox_month',
+                    'rate_before_usd'=>'4.17', 'rate_usd'=>'6.43', 'changed_fields'=>['price'], 'note'=>'PRIVATE_NOTE',
+                ], JSON_THROW_ON_ERROR)]);
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+        }
         if (($input['control'] ?? '') === 'plan-directory') {
             // Include a shared product, a legacy flat rate and an approval-only plan.
             $fixture->pdo->exec(<<<'SQL'

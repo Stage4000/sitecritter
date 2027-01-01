@@ -307,6 +307,40 @@ return [
             $pdo->exec("UPDATE raw_hosting_invoice_coverage SET period_kind='monthly',ends_at_utc='2027-01-20 15:00:00'; UPDATE invoices SET status='overdue' WHERE id=210");
             [,,$monthly]=$send('/billing/invoices/210');
             test_assert_true(str_contains($monthly,'Monthly renewal') && str_contains($monthly,'Overdue'));
+
+            $pdo->exec("ALTER TABLE invoices ADD COLUMN stripe_checkout_exposure INTEGER DEFAULT 0;
+                CREATE TABLE invoice_stripe_checkout_attempts(invoice_id INTEGER PRIMARY KEY, customer_id INTEGER,
+                    session_id TEXT, started_epoch INTEGER);
+                UPDATE invoices SET stripe_checkout_exposure=1 WHERE id=210");
+            $attempt = $pdo->prepare('INSERT INTO invoice_stripe_checkout_attempts VALUES (210, ?, ?, ?)');
+            foreach ([
+                [1, null, 1, true],
+                [1, null, time() + 3600, true],
+                [1, '', time(), true],
+                [2, 'PRIVATE_OTHER_CUSTOMER', time(), true],
+                [1, null, time(), false],
+                [1, 'PRIVATE_ATTACHED_SESSION', time(), false],
+            ] as [$owner, $session, $time, $review]) {
+                $attempt->execute([$owner, $session, $time]);
+                $saved = $pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetchAll(PDO::FETCH_ASSOC);
+                [$status,,$detail] = $send('/billing/invoices/210');
+                test_assert_same(200, $status);
+                test_assert_same($review, str_contains($detail, 'couldn’t confirm an earlier checkout'));
+                test_assert_same(!$review, str_contains($detail, 'Monthly renewal'));
+                test_assert_true(!str_contains($detail, 'PRIVATE_') && !str_contains($detail, '<form'));
+                test_assert_same($saved, $pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetchAll(PDO::FETCH_ASSOC));
+                $pdo->exec('DELETE FROM invoice_stripe_checkout_attempts');
+            }
+            [,,$missing] = $send('/billing/invoices/210');
+            test_assert_true(str_contains($missing, 'Please check the earlier checkout before I try again.'));
+            test_assert_true(!str_contains($missing, 'available payment options'));
+            test_assert_true(!str_contains($missing, 'Payment has not been recorded'));
+            test_assert_true(!str_contains($send('/billing/invoices/201')[2], 'earlier checkout'));
+            $pdo->exec('INSERT INTO payments VALUES(210)');
+            [,,$recorded] = $send('/billing/invoices/210');
+            test_assert_true(str_contains($recorded, 'payment information is already recorded'));
+            test_assert_true(!str_contains($recorded, 'earlier checkout'));
+            $pdo->exec('DELETE FROM payments WHERE invoice_id=210');
             $app->actor = ['id'=>8,'customer_id'=>2,'roles'=>['customer']];
             test_assert_same(404,$send('/billing/invoices/210')[0]);
             $app->actor = ['id'=>7,'customer_id'=>1,'roles'=>['customer']];

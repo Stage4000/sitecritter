@@ -29,17 +29,24 @@ $directory = BuilderPageDesigns::directory();
 $preferences = [
     'bakery' => 'Sunday', 'pilates' => 'Morning flow', 'gardens' => 'Planting plan',
     'portraits' => 'Room to roam', 'stoneware' => 'Loop jug', 'courtyard' => 'Private appointment',
+    'residency' => 'Writing', 'rooms' => 'The canopy suite', 'office-hours' => 'The long middle',
 ];
 foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
     $database = 'sc_starter_' . bin2hex(random_bytes(8));
     $server->exec("CREATE DATABASE `$database`");
+    $scratch = sys_get_temp_dir() . '/' . $database;
+    $createdScratch = false;
     try {
+        // Isolate network admission counters as well as the data for each new tenant.
+        $createdScratch = mkdir($scratch, 0700);
+        test_assert_true($createdScratch, 'Expected a fresh private starter directory.');
         $app = new Application([
             'name' => 'SiteCritter', 'url' => 'https://platform.example.test',
             'paths' => [
                 'root' => $root, 'views' => $root . '/views',
-                'uploads' => sys_get_temp_dir() . '/' . $database . '/uploads',
-                'sites' => sys_get_temp_dir() . '/' . $database . '/sites',
+                'storage' => $scratch,
+                'uploads' => $scratch . '/uploads',
+                'sites' => $scratch . '/sites',
             ],
             'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password, 'options' => $options],
             'builder' => ['release_bindings' => [1 => [
@@ -363,5 +370,19 @@ foreach (['flowers', 'vinyl', 'surf', ...array_keys($preferences)] as $design) {
         echo "[PASS] $design from signup through publication, exact media, retry and inbox review\n";
     } finally {
         $server->exec("DROP DATABASE `$database`");
+        if ($createdScratch && is_dir($scratch) && !is_link($scratch)) {
+            $entries = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($scratch, FilesystemIterator::SKIP_DOTS),
+                RecursiveIteratorIterator::CHILD_FIRST
+            );
+            foreach ($entries as $entry) {
+                if ($entry->isLink() || !$entry->isDir()) {
+                    unlink($entry->getPathname());
+                } else {
+                    rmdir($entry->getPathname());
+                }
+            }
+            rmdir($scratch);
+        }
     }
 }

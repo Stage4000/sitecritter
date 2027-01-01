@@ -288,11 +288,13 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         assert.equal(await shortlist.isDisabled(), true);
         await gallery.getByRole('button', {name: 'Photography'}).press('Enter');
         assert.deepEqual(await shown.evaluateAll(cards => cards.map(card => card.dataset.pageDesign)), [
-            'flowers', 'vinyl', 'surf', 'bakery', 'pilates', 'gardens', 'portraits', 'stoneware', 'courtyard',
+            'flowers', 'vinyl', 'surf', 'office-hours', 'residency', 'bakery', 'pilates', 'gardens', 'portraits', 'stoneware', 'courtyard',
         ]);
         await pick('The listening room').press('Space');
         await gallery.getByRole('button', {name: 'Illustrations'}).press('Space');
-        assert.equal(await shown.count(), 10, 'all illustrated layouts remain available');
+        assert.deepEqual(await shown.evaluateAll(cards => cards.map(card => card.dataset.pageDesign)), [
+            'supper', 'stay', 'studio', 'workshop', 'advisory', 'gather', 'rooms', 'materials',
+        ]);
         await pick('Inside the studio').press('Enter');
         await shortlist.press('Enter');
         assert.equal(await shown.count(), 2);
@@ -333,12 +335,19 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
     });
 
     for (const [key, heading, accent] of [
+        ['supper', 'Gather round for Friday supper', '#a53820'],
+        ['workshop', 'Service for the daily drive', '#934409'],
         ['flowers', 'Flowers for a garden ceremony', '#923635'],
         ['vinyl', 'This month in the record shop', '#a73511'],
         ['surf', 'First waves at East Beach', '#006679'],
+        ['office-hours', 'Reading a first chapter together', '#3642a5'],
+        ['residency', 'Two weeks to work on paper', '#186456'],
         ['bakery', 'Sunday bread at the market', '#a12b24'],
         ['pilates', 'Mat classes in the courtyard', '#1c46ad'],
         ['gardens', 'A path through Mill Lane', '#355737'],
+        ['advisory', 'What should we test next?', '#2046a0'],
+        ['gather', 'Dinner under the fig tree', '#9d3a50'],
+        ['materials', 'Make your first colour board', '#753891'],
         ['portraits', 'Sunday sessions for two dogs', '#1a43be'],
         ['stoneware', 'Our summer firing', '#233899'],
         ['courtyard', 'See the house this weekend', '#a23d20'],
@@ -412,6 +421,17 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                     }
                 }
             }
+            if (key === 'office-hours' || key === 'residency') {
+                const published = await page.locator('main img').evaluateAll(images =>
+                    images.map(image => [image.naturalWidth, image.naturalHeight, image.alt, image.getAttribute('src')]));
+                assert.deepEqual(published, key === 'office-hours' ? [
+                    [1536, 1024, 'An indigo typewriter with cream paper and two red pencils on a writer’s desk.', '/media/067d035669b66d0b5fccf8f5ce12f1354f5c35171a6ea021fe118028842ef956.webp'],
+                    [1536, 1024, 'Two chairs and a round table with manuscript pages beside a wall of blue bookshelves.', '/media/c49d06c27d011d7e8b7309a4e4998d2bc8094074ca23ca6b29e3f955228a5d7a.webp'],
+                ] : [
+                    [1536, 1024, 'Rust-red timber cabin with a lit studio window and an open door among tall evergreens.', '/media/87c5f0b127c96326766e49e1aeaa0527ec13857efe61f98cb19ccd2cdbb2582c.webp'],
+                    [1536, 1024, 'A hand-carved printing block, roller and red and green prints on the workbench by the window.', '/media/1ca927c8825a41bd0f68e47b627c83a321989cd6767c9949f2cf1e97a14f5ce5.webp'],
+                ]);
+            }
             if (key === 'vinyl') {
                 const bounds = await page.locator('.builder-fact-list').evaluate(list => ({
                     content: list.lastElementChild.getBoundingClientRect().width,
@@ -421,6 +441,16 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
             }
             assert.equal(await page.locator('main img[src*="builder-demos"]').count(), 0);
             assert.equal(new Set(await page.locator('main img').evaluateAll(images => images.map(img => img.src))).size, 2);
+            if (key === 'supper' || key === 'workshop') {
+                await submitVisitRequest(page, key);
+                assert.deepEqual(unexpected, []);
+                assert.deepEqual(errors, []);
+            }
+            if (key === 'gather' || key === 'materials') {
+                await checkEventInquiry(page, key, requests);
+                assert.deepEqual(unexpected, []);
+                assert.deepEqual(errors, []);
+            }
         });
     }
 
@@ -467,8 +497,13 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                 if (keys[i] === 'rooms') {
                     const prices = await frame.locator('.builder-price-card').evaluateAll(cards => cards.map(card => {
                         const rect = card.getBoundingClientRect();
-                        return {left: rect.left, top: rect.top, width: rect.width, bottom: rect.bottom,
-                            list: card.parentElement.clientWidth, price: card.querySelector('.builder-price-value').getBoundingClientRect().top};
+                        const list = card.parentElement;
+                        return {
+                            left: rect.left, top: rect.top, width: rect.width, bottom: rect.bottom, right: rect.right,
+                            list: list.clientWidth, edge: list.getBoundingClientRect().left,
+                            gap: parseFloat(getComputedStyle(list).columnGap),
+                            price: card.querySelector('.builder-price-value').getBoundingClientRect().top,
+                        };
                     }));
                     assert.equal(prices.length, 2);
                     const [garden, suite] = prices;
@@ -480,8 +515,18 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                         assert.ok(garden.bottom <= suite.top);
                         assert.equal(garden.left, suite.left);
                     }
-                    assert.ok(Math.max(garden.width, suite.width) >= garden.list - 2 ||
-                        Math.abs(garden.width + suite.width - garden.list) <= 2);
+                    assert.ok(Math.abs(garden.left - garden.edge) <= 1);
+                    assert.ok(Math.abs(suite.right - garden.edge - garden.list) <= 1);
+                    if (garden.top === suite.top) {
+                        // Only the authored gutter may separate the two equal columns.
+                        assert.ok(garden.gap >= 12 && garden.gap <= 24);
+                        assert.ok(Math.abs(suite.left - garden.right - garden.gap) <= 1);
+                        assert.ok(Math.abs(garden.width - suite.width) <= 1);
+                        assert.ok(Math.abs(garden.width + garden.gap + suite.width - garden.list) <= 2);
+                    } else {
+                        assert.ok(garden.bottom <= suite.top);
+                        for (const card of prices) assert.ok(Math.abs(card.width - garden.list) <= 1);
+                    }
                 }
             }
         }
@@ -525,14 +570,109 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
         return {alt: result.alt, text: result.text};
     }
 
+    async function submitVisitRequest(page, key) {
+        const dinner = key === 'supper';
+        const label = dinner ? 'What are you planning?' : 'How can the workshop help?';
+        const answer = dinner ? 'A group dinner' : 'Discuss an estimate';
+        const body = dinner ? 'Seven guests on Friday at 6 pm.' : '2019 hatchback, 40,000 miles. Is Thursday possible?';
+        const form = page.locator('#contact form');
+        if (dinner) {
+            const first = page.locator('#section-supper-faq details').first();
+            const summary = first.locator('summary');
+            const [hit, row] = await Promise.all([summary.boundingBox(), first.boundingBox()]);
+            assert.ok(hit.width >= row.width - 3 && hit.height >= row.height - 3 && hit.height >= 44);
+            await summary.press('Enter');
+            assert.match(await first.innerText(), /shared plates/);
+        } else {
+            const services = page.locator('#section-workshop-cards');
+            await services.getByRole('heading', {name:'A repair estimate'}).waitFor();
+            const links = services.getByRole('link');
+            assert.deepEqual(await links.allTextContents(), ['Plan a service', 'Describe a change', 'Ask for an estimate']);
+            await links.last().press('Enter');
+            assert.equal(new URL(page.url()).hash, '#contact');
+        }
+        for (const width of [320, 768, 1200]) {
+            await page.setViewportSize({width, height:810});
+            await page.evaluate(zoom => document.documentElement.style.fontSize = zoom, width === 320 ? '200%' : '100%');
+            assert.ok(await page.locator('main').evaluate(main => document.documentElement.scrollWidth <= innerWidth
+                && [...main.querySelectorAll('summary, label, button, li, .contact-choice, .builder-structured-list, h2, h3')]
+                    .every(el => el.clientWidth === 0 || el.scrollWidth <= el.clientWidth + 1)), key + ' overflows at ' + width);
+        }
+        await page.setViewportSize({width:390, height:840});
+        const option = form.getByRole('radio', {name:answer, exact:true});
+        assert.equal(await option.isChecked(), false);
+        if (dinner) {
+            assert.equal(await option.evaluate(el => getComputedStyle(el.closest('label'), '::after').content), 'none');
+            assert.ok(await form.locator('.message-limit').evaluate(el =>
+                parseFloat(getComputedStyle(el).fontSize) < parseFloat(getComputedStyle(el.parentElement).fontSize)));
+        }
+        await form.locator('[name=name]').fill('Kim Linden');
+        await form.locator('[name=email]').fill('kim@example.test');
+        await option.press('Space');
+        assert.ok(await option.isChecked());
+        await form.getByRole('textbox', {name:dinner ? 'Date, time and guests' : 'Vehicle and visit details'}).fill(body);
+        await form.getByRole('button', {name:dinner ? 'Send table request' : 'Request a visit'}).press('Enter');
+        await page.waitForURL(/forms\/submit/);
+        assert.equal(await page.locator('.site-note').textContent(), dinner
+            ? 'We received your request. Your table still needs to be confirmed.'
+            : 'We received your request. Please wait for an appointment confirmation before visiting.');
+        await page.goto(origin + '/services/10/forms');
+        const entry = page.getByRole('link', {name:/Kim Linden.*Read message/});
+        assert.equal(await entry.count(), 1);
+        assert.match(await entry.innerText(), /Email notifications were off/);
+        await entry.press('Enter');
+        assert.equal(await page.locator('.message-choice dt').textContent(), label);
+        assert.equal(await page.locator('.message-choice dd').textContent(), answer);
+        assert.equal(await page.locator('.message-body').textContent(), body);
+    }
+
+    async function checkEventInquiry(page, key, requests) {
+        const dinner = key === 'gather';
+        const requestText = dinner ? 'Is the garden room free on Friday for twelve?' : 'Two places on the first Saturday in April.';
+        await page.setViewportSize({width:320, height:850});
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        if (dinner) {
+            const question = page.locator('main details').filter({hasText:'When is the room reserved?'});
+            await question.locator('summary').press('Space');
+            assert.ok(await question.evaluate(item => item.open));
+            assert.match(await question.innerText(), /written confirmation/);
+        }
+        const form = page.locator('#contact form');
+        const material = 'A fabric or paint sample';
+        if (!dinner) {
+            const answer = form.getByRole('radio', {name:material, exact:true});
+            await answer.press('Space');
+            assert.ok(await answer.isChecked());
+        }
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.ok(await form.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await form.locator('[name=name]').fill('Robin Harper');
+        await form.locator('[name=email]').fill('robin@example.test');
+        await form.locator('[name=message]').fill(requestText);
+        await form.locator('button').press('Enter');
+        await page.getByRole('heading', {name:'Message received'}).waitFor();
+        assert.match(await page.locator('.site-note').innerText(), dinner ? /wait for written confirmation/ : /wait for confirmation/);
+        assert.equal(requests.filter(r => r.method === 'POST' && r.path.startsWith('/forms/submit/')).length, 1);
+        await page.goto(origin + '/services/10/forms');
+        const saved = page.getByRole('link', {name:/Robin Harper.*Read message/});
+        assert.equal(await saved.count(), 1);
+        await saved.press('Enter');
+        await page.locator('.message-body').filter({hasText:requestText}).waitFor();
+        if (!dinner) assert.equal(await page.locator('.message-choice dd').innerText(), material);
+    }
+
     async function editAndPublish({page, call, before, requests, unexpected, errors}, heading, accent, key) {
         assert.equal(await page.locator('#builder-page-slug').inputValue(), '/');
         assert.equal(await page.locator('#is_homepage').isChecked(), true);
         assert.equal(await page.locator('#page-accent').inputValue(), accent);
         const expectedHero = {
+            supper: 'Come hungry. Stay late.', workshop: 'Let’s talk about your car.',
             flowers: 'Let it grow wild.', vinyl: 'Side A, then side B.', surf: 'Your first wave.',
             studio: 'Rooms with a point of view.', bakery: 'Warm from the oven.',
+            'office-hours': 'Read it with an editor.', residency: 'Two weeks in the woods.',
             pilates: 'Room to move.', gardens: 'A garden to linger in.',
+            advisory: 'Bring one hard decision.',
+            gather: 'The room is yours.', materials: 'Mix a room in colour.',
             portraits: 'All ears.', stoneware: 'Blue on clay.', courtyard: 'Under the olive tree.',
         }[key];
         const editor = page.locator('dialog.visual-editor[open]');
@@ -617,7 +757,9 @@ export function registerDesignCases({test, fixture, mount, origin, publicOrigin,
                 await page.screenshot({path: resolve(evidence, key + '-published-' + width + '.png'), fullPage: true});
             }
         }
-        await page.locator('a[href="#contact"]').press('Enter');
+        const actions = page.locator('main a[href="#contact"]');
+        assert.equal(await actions.count(), key === 'workshop' ? 4 : 1);
+        await page.locator('main .hero a[href="#contact"]').press('Enter');
         assert.equal(new URL(page.url()).hash, '#contact');
         assert.match(await page.locator('#contact form').getAttribute('action'), /^https:\/\/platform\.example\.test\/forms\/submit\/20\/\d+$/);
         assert.equal(await page.locator('main img').count(), 2);

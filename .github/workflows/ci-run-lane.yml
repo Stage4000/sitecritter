@@ -64,10 +64,10 @@ jobs:
     if: inputs.run_lane
     name: ${{ inputs.profile }}
     runs-on: ubuntu-24.04
-    # Both complete standard Builder authoring shards can take over 25 minutes
-    # after fixture and browser setup. Preserve the smaller cap for every other
-    # lane and for runs that do not include the full Builder suite.
-    timeout-minutes: ${{ inputs.profile == 'standard' && inputs.browser_full_a && contains(fromJSON('["Browser Support 3","Browser Appearance"]'), inputs.lane) && 35 || 25 }}
+    # Complete standard Builder authoring shards and the compatibility B 2
+    # lane can exceed 25 minutes after fixture and browser setup. Preserve the
+    # smaller cap elsewhere; the required aggregate still demands lane success.
+    timeout-minutes: ${{ ((inputs.profile == 'standard' && inputs.browser_full_a && contains(fromJSON('["Browser Support 3","Browser Appearance"]'), inputs.lane)) || (inputs.profile == 'compatibility' && inputs.lane == 'Browser B 2')) && 35 || 25 }}
     services:
       mariadb:
         image: ${{ inputs.lane == 'Backend' && (inputs.profile == 'standard' && 'mariadb:11.4' || inputs.profile == 'compatibility' && 'mariadb:11.8') || '' }}

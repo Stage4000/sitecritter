@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderStarterSchema.php';
 
 /** Real template seed/apply/preview over the existing owned SQLite fixture. */
 function builder_starter_catalog_fixture(): array
@@ -19,8 +21,52 @@ function builder_starter_catalog_fixture(): array
 }
 
 return [
+    'A whole design cannot discard the revisions a selected or withdrawn release needs' => static function (): void {
+        $fixture = new Tests\Support\BuilderPublicationFixture();
+        try {
+            $app = $fixture->app;
+            $pdo = $app->db()->pdo();
+            Tests\Support\BuilderStarterSchema::prepare($pdo);
+            $app->templates()->seedDefaults();
+            $template = (int) $app->templates()->activeTemplates()[0]['id'];
+            $builder = $app->builder();
+            $current = static fn (): array => $builder->websiteForCustomerService(1, 10)['website'];
+            $session = static fn (): string => App\Services\BuilderReplacementReview::version($current());
+            $beforeRelease = $session();
+            $selected = $fixture->publish();
+            $protect = static function () use ($builder, $template, $pdo, $current, $session): void {
+                $snapshot = static fn (): array => [
+                    $current()['pages'], $current()['theme_json'],
+                    $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn(),
+                    $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn(),
+                    $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn(),
+                ];
+                $before = $snapshot();
+                foreach ([$session(), null] as $approval) {
+                    test_assert_throws(static fn () => $builder->applyTemplate(1, 10, $template, 1, $approval),
+                        RuntimeException::class, 'Add pages');
+                    test_assert_true(!$pdo->inTransaction());
+                    test_assert_same($before, $snapshot());
+                }
+            };
+
+            test_assert_throws(static fn () => $builder->applyTemplate(1, 10, $template, 1, $beforeRelease),
+                RuntimeException::class, 'Nothing was replaced');
+            $protect();
+            test_assert_same($selected, $fixture->publication->selected(1, 10)['id']);
+            $fixture->publication->withdraw(1, 10, 1, $fixture->revision());
+            test_assert_same(null, $fixture->publication->selected(1, 10));
+            $protect();
+            $fixture->publication->rollback(1, 10, 1, $fixture->revision(), $selected);
+            test_assert_same($selected, $fixture->publication->selected(1, 10)['id']);
+        } finally {
+            $fixture->cleanup();
+        }
+    },
     'Replacement review refuses unreadable page lists without issuing an approval' => static function (): void {
         foreach ([[], ['pages' => [null]]] as $invalid) {
+            test_assert_throws(static fn () => App\Services\BuilderReplacementReview::hasPublicationHistory($invalid),
+                RuntimeException::class, 'unavailable for template replacement');
             test_assert_throws(static fn () => App\Services\BuilderReplacementReview::version($invalid),
                 RuntimeException::class, 'unavailable for template replacement');
         }

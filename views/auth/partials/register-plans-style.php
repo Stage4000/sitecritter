@@ -112,7 +112,10 @@ html:has(.register-guide dialog[open]) { overflow: hidden; }
     min-height: 44px;
     display: grid;
     place-items: center;
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    overflow-wrap: anywhere;
     padding: .5em;
     border-radius: .6rem;
     font-weight: 600;

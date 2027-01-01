@@ -17,10 +17,10 @@ export function registerCanvasFormatCases({test, fixture, mount, origin, base, p
         assert.equal(saved.status, 302);
     }
 
-    async function start(t, blocks, width = 1440) {
+    async function start(t, blocks, width = 1440, restrictPreview = false) {
         const call = fixture(t);
         await seed(call, blocks);
-        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500});
+        const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 500, restrictPreview});
         const page = await context.newPage();
         page.setDefaultTimeout(8500);
         const errors = [];
@@ -187,6 +187,78 @@ export function registerCanvasFormatCases({test, fixture, mount, origin, base, p
         assert.deepEqual(await stack(), initial);
         assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth));
         assert.deepEqual(writes(), []);
+    });
+
+    test('Restricted writing keeps linked emphasis through typing, cancellation, undo and checked delivery', async t => {
+        const {page, editor, frame, stack, live, step, writes, ready} = await start(t, [marked], 320, true);
+        const initial = await stack();
+        const shortcut = editor.getByRole('button', {name: 'Choose text to edit'});
+        const search = editor.getByRole('searchbox', {name: 'Find text in this block'});
+        const copy = editor.getByRole('textbox', {name: 'Body text on page', exact: true});
+        const link = frame.locator('.hero .content-copy a');
+        const edit = async () => {
+            await shortcut.press('Enter');
+            await search.fill('workshop dates');
+            await search.press('Enter');
+            await copy.waitFor();
+        };
+        assert.equal(await live.getAttribute('sandbox'), 'allow-same-origin');
+        await edit();
+        await copy.fill('Cancel this replacement');
+        assert.equal(await link.count(), 0);
+        await copy.press('Escape');
+        assert.equal(await link.locator('strong').textContent(), 'workshop dates');
+        assert.deepEqual(await stack(), initial);
+        await edit();
+        await copy.press('Control+Home');
+        await copy.pressSequentially('New ');
+        await copy.press('Control+End');
+        await copy.pressSequentially(' Today.');
+        assert.equal(await link.locator('strong').textContent(), 'workshop dates');
+        assert.equal(await frame.locator('a[href], form[action], script').count(), 0);
+        assert.deepEqual(await stack(), initial);
+        assert.deepEqual(writes(), []);
+        for (const [width, height, scale] of [[320, 700, 200], [640, 360, 150], [390, 844, 100]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(percent => { document.documentElement.style.fontSize = percent + '%'; }, scale);
+            await page.waitForFunction(() => {
+                const bar = document.querySelector('.visual-writing');
+                const buttons = [...bar.querySelectorAll('button')];
+                return buttons.length === 3 && bar.scrollWidth <= bar.clientWidth + 1 && buttons.every(button => {
+                    const box = button.getBoundingClientRect();
+                    const caption = button.querySelector('span');
+                    const icon = button.querySelector('svg');
+                    return box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
+                        (caption.offsetWidth > 0 || icon.getBoundingClientRect().width >= 18) &&
+                        button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+                });
+            });
+            assert.equal(await copy.inputValue(), 'New ' + hero.body + ' Today.');
+        }
+        await copy.press('Control+Enter');
+        await ready();
+        const edited = await stack();
+        assert.equal(edited[0].body, 'New ' + hero.body + ' Today.');
+        assert.deepEqual(edited[0].body_marks, [{...marked.body_marks[0], start: 13}]);
+        await step('undo');
+        assert.deepEqual(await stack(), initial);
+        await step('redo');
+        assert.deepEqual(await stack(), edited);
+        await editor.locator('[data-canvas-save]').press('Enter');
+        await editor.locator('[data-canvas-save-state][data-state=saved]').waitFor();
+        await page.reload();
+        await ready();
+        assert.deepEqual(await stack(), edited);
+        await page.goto(origin + base + '/releases');
+        await page.getByRole('checkbox', {name: 'I approve selecting this reviewed release.'}).check();
+        await page.getByRole('button', {name: 'Publish checked release'}).click();
+        await page.getByRole('status').waitFor();
+        await page.goto(publicOrigin + '/');
+        const visitor = page.locator('.hero .content-copy a');
+        assert.equal(await visitor.getAttribute('href'), '/contact');
+        assert.equal(await visitor.locator('strong').textContent(), 'workshop dates');
+        assert.equal(await page.locator('.hero .content-copy').textContent(), edited[0].body);
+        assert.equal(await page.locator('[data-canvas-writing], .visual-writing-field').count(), 0);
     });
 
     test('Body formatting follows edits on either side of a link, with local cancellation and one block undo', async t => {
@@ -412,10 +484,14 @@ export function registerCanvasFormatCases({test, fixture, mount, origin, base, p
         assert.equal(await input.evaluate(el => el.selectionStart), marks.at(-1).start);
         await select(input, 'finish');
         await tools.getByRole('button', {name: 'Italic', exact: true}).press('Enter');
+        // A delayed native selection event must not erase the rejected-action explanation.
+        await input.dispatchEvent('selectionchange');
         assert.match(await tools.locator('[data-format-note]').innerText(), /Use up to 64/);
         assert.deepEqual(await stack(), initial);
         assert.ok(await tools.getByRole('button', {name: 'Clear formatting and links'}).isDisabled());
         await select(input, lead.trim().split('\n')[0]);
+        await input.dispatchEvent('selectionchange');
+        assert.doesNotMatch(await tools.locator('[data-format-note]').innerText(), /Use up to 64/);
         await input.press('Control+b');
         await ready();
         assert.deepEqual(await stack(), initial);
