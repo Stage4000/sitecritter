@@ -34,3 +34,22 @@ update. Verify the archive separately, rehearse database and shared-file restore
 in a disposable target, and keep the existing installer update block in force.
 See [offline upgrade recovery material](offline-upgrade-recovery.md) and the
 [development release audit](development-release-audit.md).
+
+### Confirm raw hosting approval storage
+
+After matching the ledger, run `php bin/install-healthcheck.php` with the
+reviewed release and the quiesced database. For a
+[rollback inventory](appliance-installation.md#migration-receipts-and-code-rollback),
+supply the verified candidate migration directory to that command.
+
+On MariaDB, `schema:raw_hosting_approval` checks the transactional tables,
+one grant per customer and the customer and approver references introduced
+by migration 087. From migration 104 it also checks the unsigned revision
+counter and its initial value. This uses schema metadata only.
+
+A failure exits 1 even when `schema_migrations` is `ok`. Keep services stopped
+and compare the restore with the reviewed migrations. Preserve grants,
+revisions and receipts. Never reset a revision or rerun DDL to clear the
+check. A pass still requires separate reconciliation of restored data,
+a synthetic grant and revocation through the admin interface, and operator
+acceptance of the release.

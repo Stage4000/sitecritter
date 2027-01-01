@@ -82,6 +82,17 @@ if ($database !== null) {
         }
     }
     $failed = $failed || $checks['schema_migrations'] !== 'ok';
+    if ($checks['schema_migrations'] === 'ok') {
+        try {
+            $approval = App\Installer\RawHostingApprovalSchema::check($database, $expected);
+        } catch (Throwable) {
+            $approval = 'failed: approval schema metadata is unavailable';
+        }
+        if ($approval !== null) {
+            $checks['schema:raw_hosting_approval'] = $approval;
+            $failed = $failed || $approval !== 'ok';
+        }
+    }
 }
 
 $paths = [
