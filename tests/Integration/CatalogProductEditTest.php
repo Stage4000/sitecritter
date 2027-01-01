@@ -207,14 +207,41 @@ try {
     echo "[PASS] Stale form refused, supported fields only, existing invoices and renewal snapshots unchanged, annual rate remains annual\n";
 
     $product = $row($plan);
+    $pid = (int) $product['product_id'];
+    $removePath = '/admin/products/'.$pid.'/remove-from-sale';
+    $reviewRemoval = static function () use ($directory, $removePath): array {
+        $dom = new DOMDocument();
+        test_assert_true($dom->loadHTML($directory(), LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING));
+        $form = (new DOMXPath($dom))->query("//form[@action='$removePath']//input[@name='removal_version']");
+        test_assert_same(1, $form->length);
+        return ['_csrf'=>'synthetic-catalog-csrf', 'confirm_remove'=>'1',
+            'removal_version'=>$form->item(0)->getAttribute('value')];
+    };
+    $onePlan = $reviewRemoval();
     $pdo->exec("INSERT INTO plans (product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,created_at,updated_at)
         SELECT product_id,'Sibling plan',price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,NOW(),NOW() FROM plans WHERE id=$plan");
     $sibling = (int) $pdo->lastInsertId();
     test_assert_same((int) $product['product_id'], (int) $row($sibling)['product_id']);
-    $pid = (int) $product['product_id'];
-    $removePath = '/admin/products/'.$pid.'/remove-from-sale';
-    $post = ['_csrf'=>'synthetic-catalog-csrf', 'confirm_remove'=>'1',
-        'removal_version'=>App\Services\CatalogService::productRemovalVersion($product)];
+    $before = catalog_counts($pdo);
+    test_assert_same(303, catalog_request($app, $removePath, $onePlan)['status']);
+    test_assert_same(1, (int) $pdo->query("SELECT is_active FROM products WHERE id=$pid")->fetchColumn(),
+        'A confirmation prepared before a sibling was added must leave the product on sale.');
+    test_assert_same($before, catalog_counts($pdo));
+    $post = $reviewRemoval();
+    $pdo->exec("UPDATE plans SET name='Revised & <unpublished>' WHERE id=$sibling");
+    test_assert_same(303, catalog_request($app, $removePath, $post)['status']);
+    test_assert_same(1, (int) $pdo->query("SELECT is_active FROM products WHERE id=$pid")->fetchColumn());
+    test_assert_true(str_contains($directory(), 'Revised &amp; &lt;unpublished&gt;'));
+    $pdo->exec("UPDATE plans SET name='Sibling plan', raw_hosting_pilot=1 WHERE id=$sibling");
+    $partial = $directory();
+    test_assert_true(!str_contains($partial, 'Sibling plan') && !str_contains($partial, $removePath));
+    test_assert_true(str_contains($partial, 'Removal is unavailable'));
+    test_assert_same(303, catalog_request($app, $removePath, $post)['status']);
+    test_assert_same(1, (int) $pdo->query("SELECT is_active FROM products WHERE id=$pid")->fetchColumn());
+    test_assert_same($before, catalog_counts($pdo));
+    $pdo->exec("UPDATE plans SET raw_hosting_pilot=0 WHERE id=$sibling");
+    test_assert_same($post, $reviewRemoval());
+    echo "[PASS] Product withdrawal requires the saved set of plans and refuses incomplete or stale reviews\n";
     catalog_identity($app, 3);
     test_assert_same(403, catalog_request($app, $removePath, $post)['status']);
     catalog_identity($app, 1);
@@ -230,6 +257,9 @@ try {
     test_assert_same($before, catalog_counts($pdo));
     test_assert_same('6.43', $row($plan)['billing_unit_amount']);
     test_assert_same(303, catalog_request($app, $removePath, $post)['status']);
+    $receipt = $pdo->query("SELECT context_json FROM audit_logs WHERE entity_type='product'
+        AND entity_id=$pid AND action='catalog.product_removed_from_sale'")->fetchColumn();
+    test_assert_same(['plan_ids'=>[$plan, $sibling]], json_decode($receipt, true, flags: JSON_THROW_ON_ERROR));
     $visible = array_column($app->catalog()->listPlans(), null, 'id');
     test_assert_true(!isset($visible[$plan], $visible[$sibling]) && isset($visible[$hostPlan]));
     test_assert_true(!isset($visible[$plan]) && !isset($visible[$sibling]));
@@ -314,7 +344,7 @@ CHILD;
         $app->catalog()->createProductWithPlan($offer + ['service_type'=>'website_hosting','price_monthly'=>'16.73'],1);
         $racePlan=(int)$pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
         $raceProduct=$row($racePlan); $racePid=(int)$raceProduct['product_id'];
-        $raceVersion=App\Services\CatalogService::productRemovalVersion($raceProduct);
+        $raceVersion=App\Services\CatalogService::productRemovalVersion($raceProduct, [$raceProduct]);
         $ordersBefore=catalog_counts($pdo)['orders'];
         $where=$first==='remove' ? "ON products FOR EACH ROW BEGIN IF OLD.id=$racePid AND NEW.is_active=0" : "ON orders FOR EACH ROW BEGIN IF NEW.customer_id=1";
         $event=$first==='remove' ? 'UPDATE' : 'INSERT';
@@ -374,4 +404,4 @@ CHILD;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE '.chr(96).$database.chr(96));
 }
-echo "Passed: 6; Failed: 0\n";
+echo "Passed: 7; Failed: 0\n";

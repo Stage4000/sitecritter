@@ -61,8 +61,20 @@ class CatalogService
     public function plansForManagement(bool $reviewDomainRates = false): array
     {
         $policy = new RawHostingPurchasePolicy($this->app);
-        $plans = array_values(array_filter($this->activePlans(),
-            static fn (array $plan): bool => !$policy->restricted($plan)));
+        $plans = [];
+        $incomplete = [];
+        foreach ($this->activePlans() as $plan) {
+            if ($policy->restricted($plan)) {
+                $incomplete[(int) $plan['product_id']] = true;
+            } else {
+                $plans[] = $plan;
+            }
+        }
+        foreach ($plans as $index => $plan) {
+            if (isset($incomplete[(int) $plan['product_id']])) {
+                $plans[$index]['removal_unavailable'] = true;
+            }
+        }
         if (!$reviewDomainRates || !in_array(RecurringPrice::DOMAIN, array_column($plans, 'billing_model'), true)) {
             return $plans;
         }
@@ -193,12 +205,23 @@ class CatalogService
         }
     }
 
-    /** @param array<mixed> $product */
-    public static function productRemovalVersion(array $product): string
+    /**
+     * Bind the confirmation to the saved plan names and IDs shown to the owner.
+     * Price sorting in the directory can differ from the database lock order.
+     *
+     * @param array<mixed> $product
+     * @param list<array<mixed>> $plans
+     */
+    public static function productRemovalVersion(array $product, array $plans): string
     {
+        $names = [];
+        foreach ($plans as $plan) {
+            $names[(int) $plan['id']] = (string) $plan['name'];
+        }
+        ksort($names, SORT_NUMERIC);
         return hash('sha256', serialize([
             (string) $product['product_id'], (string) $product['product_name'],
-            (string) ($product['product_description'] ?? ''), (string) $product['service_type'],
+            (string) ($product['product_description'] ?? ''), (string) $product['service_type'], $names,
         ]));
     }
 
@@ -226,8 +249,22 @@ class CatalogService
                 FROM products WHERE id = ? AND is_active = 1 FOR UPDATE');
             $query->execute([$productId]);
             $product = $query->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($product) || !hash_equals(self::productRemovalVersion($product), $version)) {
+            if (!is_array($product)) {
                 throw new \RuntimeException('This product changed or is already removed. Reload the catalog before trying again.');
+            }
+            $query = $pdo->prepare('SELECT id, name, raw_hosting_pilot FROM plans
+                WHERE product_id = ? AND is_active = 1 ORDER BY id FOR UPDATE');
+            $query->execute([$productId]);
+            $plans = [];
+            $policy = new RawHostingPurchasePolicy($this->app);
+            while (($plan = $query->fetch(PDO::FETCH_ASSOC)) !== false) {
+                if ($policy->restricted($plan)) {
+                    throw new \RuntimeException('This product includes plans outside the directory. Removal is unavailable.');
+                }
+                $plans[] = $plan;
+            }
+            if ($plans === [] || !hash_equals(self::productRemovalVersion($product, $plans), $version)) {
+                throw new \RuntimeException('The plans available for removal changed. Review the current plans before trying again.');
             }
             $query = $pdo->prepare('UPDATE products SET is_active = 0, updated_at = NOW() WHERE id = ? AND is_active = 1');
             $query->execute([$productId]);
@@ -235,7 +272,9 @@ class CatalogService
                 throw new \RuntimeException('The product could not be removed.');
             }
             // Preserve product, plan, order, service and recurring snapshots.
-            $this->app->audit()->log($actorId, 'catalog.product_removed_from_sale', 'product', $productId, []);
+            $this->app->audit()->log($actorId, 'catalog.product_removed_from_sale', 'product', $productId, [
+                'plan_ids' => array_map('intval', array_column($plans, 'id')),
+            ]);
             if (!$pdo->commit()) {
                 throw new \RuntimeException('The change could not be confirmed. Reload the catalog before retrying.');
             }
