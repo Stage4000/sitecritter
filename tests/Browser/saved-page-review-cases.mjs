@@ -301,8 +301,24 @@ export function registerSavedReviewCases({browser, directory, origin, fits, asse
         assert.ok(button.y < image.y + image.height && button.y >= image.y);
         await page.mouse.click(image.x + image.width / 2, image.y + image.height / 2);
         assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4-photo-1');
-        const target = await hero.locator('a[href="#contact"]').boundingBox();
-        await page.mouse.click(target.x + target.width / 2, target.y + 2);
+        const link = hero.locator('a[href="#contact"]');
+        const target = await link.boundingBox();
+        assert.ok(await link.evaluate(el => {const r=el.getBoundingClientRect();return el.contains(el.ownerDocument.elementFromPoint(r.left+r.width/2,r.top+r.height/2));}));
+        await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+        assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4');
+        // A visible CTA can extend past its section border at some responsive
+        // sizes. Reproduce the overlap deterministically inside this fixture.
+        await link.evaluate(el => {
+            const section=el.closest('section[data-builder-block]');
+            const next=section.nextElementSibling.getBoundingClientRect(),r=el.getBoundingClientRect();
+            section.style.position='relative'; section.style.zIndex='10'; section.style.overflow='visible';
+            for(let n=el.parentElement;n&&n!==section;n=n.parentElement)n.style.overflow='visible';
+            el.style.position='relative'; el.style.zIndex='20'; el.style.transform='translateY('+(next.top+8-r.top)+'px)';
+        });
+        const exposed = await link.evaluate(el => {const r=el.getBoundingClientRect();const hit=el.ownerDocument.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {hit:el.contains(hit),y:r.top+r.height/2,heroBottom:el.closest('section[data-builder-block]').getBoundingClientRect().bottom};});
+        assert.ok(exposed.hit && exposed.y>=exposed.heroBottom,'visible CTA overlaps following section');
+        const overlap = await link.boundingBox();
+        await page.mouse.click(overlap.x+overlap.width/2,overlap.y+overlap.height/2);
         assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4');
         assert.equal(page.url(), origin + '/dashboard');
         assert.deepEqual(previews, before);
