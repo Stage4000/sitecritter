@@ -68,7 +68,7 @@ final class IndependentGuestStays
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form label>span{color:inherit;font-weight:735}
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form :is(input,textarea){width:100%;min-width:0;min-height:46px;box-sizing:border-box;padding:.55rem;border:1px solid var(--gs-line);border-radius:0;background:var(--gs-bg);color:var(--gs-ink)}
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form textarea{min-height:8rem;resize:vertical}
-[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form>button{justify-self:stretch;justify-content:center;border-block-end:4px double var(--gs-line)}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form>button:focus-visible{outline:3px solid var(--gs-ink);outline-offset:3px}
 [data-builder-block][data-layout="section-gallery-guesthouse-room-and-arrival-scene-strip"]>.shell>.gallery-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:.59rem;margin:0;padding:.53rem;border:1px solid var(--gs-line);background:var(--gs-quiet)}
 [data-builder-block][data-layout="section-gallery-guesthouse-room-and-arrival-scene-strip"] .gallery-grid>.gallery-card{padding:.37rem;border:1px solid var(--gs-line)}
 [data-builder-block][data-layout="section-testimonials-guesthouse-check-in-feedback-cards"] .builder-structured-list.row{gap:.65rem}
@@ -117,7 +117,16 @@ final class IndependentGuestStays
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]>.shell>.contact-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.63rem;min-width:0;width:100%;max-width:none;padding:0}
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]>.shell>.contact-shell>div{padding:.65rem;border-inline-start:5px solid var(--gs-line);background:var(--gs-quiet);min-width:0}
 [data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form{border-block-start:1px solid var(--gs-line)}
-[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form>button{justify-self:start}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-form>button{justify-self:start;min-height:3rem;padding:.85rem 1.35rem;font-size:1rem;border-radius:.2rem;background:var(--gs-ink);color:var(--gs-book);border:0}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-size:var(--sc-text-heading-size,clamp(1.5rem,4.4cqi,3rem));font-weight:500;line-height:1.11}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"] .contact-shell>div .content-copy{line-height:1.65;color:inherit}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]#contact .contact-choice{background:var(--gs-quiet);color:var(--gs-ink);border:0;border-radius:.25rem}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]#contact .contact-choice label{border-radius:.2rem;background:var(--gs-book);color:var(--gs-ink);border-color:var(--gs-line)}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]#contact .contact-choice legend span{color:inherit}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]#contact .contact-choice input[type="radio"]{accent-color:var(--gs-ink)}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]#contact .contact-choice label:hover{border-color:currentColor}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]#contact .contact-choice label:has(:checked){outline:2px solid var(--gs-line);outline-offset:1px}
+[data-builder-block][data-layout="section-form-guesthouse-access-route-enquiry"]#contact .contact-choice label:has(:focus-visible){outline:3px solid var(--gs-ink);outline-offset:3px}
 [data-builder-block][data-layout="section-gallery-guesthouse-room-and-arrival-scene-strip"]>.shell>.gallery-grid{padding:.58rem;border-block:5px double var(--gs-line)}
 [data-builder-block][data-layout="section-gallery-guesthouse-room-and-arrival-scene-strip"] .gallery-grid>.gallery-card:is(:first-child,:nth-child(2)){background:var(--gs-bg);padding:.5rem}
 [data-builder-block][data-layout="section-testimonials-guesthouse-check-in-feedback-cards"] .builder-structured-list>.builder-entry{border:1px solid var(--gs-line)}

@@ -596,11 +596,14 @@ try {
         new \App\Services\StripeService('synthetic-key', 'whsec_disposable_settlement', static function (): never {
             throw new LogicException('Checkout unexpectedly contacted its synthetic transport.');
         }));
-    foreach (['date', 'row'] as $evidence) {
+    foreach (['date', 'row', 'order_date', 'order_status'] as $evidence) {
         $service = settlement_suspended_service($pdo);
         $conflictingInvoice = settlement_renewal($pdo, $service, 1);
         if ($evidence === 'date') {
             $pdo->exec("UPDATE invoices SET paid_at=NOW() WHERE id=$conflictingInvoice");
+        } elseif ($evidence === 'order_date' || $evidence === 'order_status') {
+            $assignment = $evidence === 'order_date' ? 'paid_at=NOW()' : "status='paid'";
+            $pdo->exec("UPDATE orders SET $assignment WHERE id=(SELECT order_id FROM invoices WHERE id=$conflictingInvoice)");
         } else {
             $pdo->exec("INSERT INTO payments(invoice_id,amount,gateway,reference,paid_at,created_at)
                 VALUES ($conflictingInvoice,90,'stripe','cs_saved_payment_evidence',NOW(),NOW())");

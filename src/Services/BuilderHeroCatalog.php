@@ -113,8 +113,38 @@ final class BuilderHeroCatalog
         return str_replace('class="hero-image"', 'class="hero-image col-md-5"', $html);
     }
 
-    public static function css(): string
+    /**
+     * Keep each provider intact and in cascade order. Some layouts have
+     * multiple providers. EditorialHeaders also owns shared illustration
+     * rules. Keep the complete sheet for the interactive canvas and fall
+     * back to it if a future layout has no recognized selector.
+     *
+     * @param list<string> $layouts
+     */
+    public static function css(array $layouts = []): string
     {
-        return EditorialHeaders::css() . MediaHeroes::css() . CampaignHeroes::css() . HeroCampaignArtDirection::css() . HeroSceneExpansion::css() . HeroDecisionScenes::css() . HeroOpenings::css() . HeroEntryways::css() . HeroReadingJoins::css() . HeroProposalStatement::css() . CoverageHeroes::css() . HeroVisualDirectionReview::css() . HospitalityHeroPolish::css() . HeroEnquiryPerspectives::css() . HeroVisitorEditions::css();
+        $shared = EditorialHeaders::css();
+        $families = [
+            MediaHeroes::css(), CampaignHeroes::css(), HeroCampaignArtDirection::css(),
+            HeroSceneExpansion::css(), HeroDecisionScenes::css(), HeroOpenings::css(),
+            HeroEntryways::css(), HeroReadingJoins::css(), HeroProposalStatement::css(),
+            CoverageHeroes::css(), HeroVisualDirectionReview::css(), HospitalityHeroPolish::css(),
+            HeroEnquiryPerspectives::css(), HeroVisitorEditions::css(),
+        ];
+        if (!$layouts) return $shared . implode('', $families);
+
+        $wanted = [];
+        foreach (array_unique($layouts) as $layout) {
+            $selector = '[data-layout="' . $layout . '"]';
+            $found = str_contains($shared, $selector);
+            foreach ($families as $index => $sheet) {
+                if (str_contains($sheet, $selector)) {
+                    $wanted[$index] = true;
+                    $found = true;
+                }
+            }
+            if (!$found) return $shared . implode('', $families);
+        }
+        return $shared . implode('', array_intersect_key($families, $wanted));
     }
 }

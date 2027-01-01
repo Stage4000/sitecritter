@@ -6,7 +6,7 @@ if ($searchIdentity === null) return;
 $recentDraft = BuilderTextSearch::latest($website);
 $searchBase = '/services/' . (int) $service['id'] . '/builder';
 ?>
-<link rel="stylesheet" href="/assets/builder-find.css?v=saved-text-1">
+<link rel="stylesheet" href="/assets/builder-find.css?v=saved-prices-2">
 <script defer src="/assets/builder-find.js?v=saved-text-1"></script>
 <section class="builder-continue" aria-label="Work on saved pages">
     <?php if ($recentDraft !== null): ?>
