@@ -121,6 +121,7 @@ export function registerStarterPagesCases({environment, origin, base}) {
         await chooser.getByRole('checkbox', {name: /^Menu/}).press('Space');
         await chooser.getByText('Link to saved pages instead', {exact: true}).press('Enter');
         const mapping = chooser.getByLabel('Buttons to Reservations (/reservations)');
+        assert.equal(await mapping.locator('option[value="/contact"]').textContent(), 'Contact · /contact');
         await mapping.selectOption('/contact');
         await checkFit(page);
         await chooser.getByRole('button', {name: /Review pages/}).press('Enter');
@@ -145,6 +146,97 @@ export function registerStarterPagesCases({environment, origin, base}) {
         assert.equal(blocks[0].button.url, '/contact');
         assert.equal(blocks.at(-1).button.url, '/contact');
     });
+
+    for (const [width, js] of [[320, true], [768, false]]) {
+        test('Starter pages find saved destinations by title and preserve exact addresses at ' + width + 'px', async t => {
+            const env = await environment(t, width, js ? 'dark' : 'light', js);
+            const {page, fixture, posts} = env;
+            const title = 'Café & 茶 <Terrace>';
+            await fixture({control: 'saved_destinations', path: base});
+            const {before, chooser, path} = await open(env);
+            assert.ok(before.pages.length > 50);
+            await chooser.getByRole('checkbox', {name: /^Menu/}).press('Space');
+            await chooser.getByText('Link to saved pages instead').press('Enter');
+            const field = chooser.getByLabel('Buttons to Reservations (/reservations)');
+            const find = chooser.getByRole('button', {name: 'Find page for Reservations'});
+            const dialog = chooser.getByRole('dialog', {name: 'Find a saved page'});
+            const search = dialog.getByLabel('Search by title or address');
+            const results = dialog.getByRole('listitem');
+            const targets = chooser.locator('#si-addresses option');
+            assert.equal(await targets.count(), before.pages.length);
+            assert.equal(await targets.evaluateAll(options => options.find(o => o.value === '/p48').label), title);
+            if (js) {
+                await find.press('Enter');
+                assert.ok(await search.evaluate(el => el === document.activeElement));
+                assert.equal(await results.count(), 12);
+                await checkFit(page);
+                await dialog.getByRole('button', {name: 'Show more pages'}).press('Enter');
+                assert.equal(await results.count(), 24);
+                assert.ok(await results.nth(12).evaluate(el => el.contains(document.activeElement)));
+                await search.fill('Nobody here');
+                await dialog.getByText(/No saved pages found/).waitFor();
+                assert.equal(await results.count(), 0);
+                await search.press('Escape');
+                await dialog.waitFor({state: 'hidden'});
+                assert.equal(await field.inputValue(), '');
+                assert.ok(await find.evaluate(el => el === document.activeElement));
+                await find.press('Enter');
+                await search.fill('CAFE\u0301 茶');
+                assert.equal(await results.count(), 2);
+                assert.equal(await results.first().locator('small').textContent(), '/p48');
+                assert.equal(await dialog.locator('terrace').count(), 0);
+                await checkFit(page);
+                await dialog.getByRole('button', {name: title + ' /p48'}).press('Enter');
+                assert.ok(await field.evaluate(el => el === document.activeElement));
+            } else {
+                assert.equal(await find.count(), 0);
+                await field.fill('/p48');
+            }
+            assert.equal(await field.inputValue(), '/p48');
+            assert.equal(posts.length, 0);
+            await chooser.getByRole('button', {name: /Review pages/}).press('Enter');
+            const review = chooser.locator('[data-review]');
+            await review.waitFor();
+            assert.deepEqual(await review.locator('.si-saved-title').allTextContents(), [title, title]);
+            const links = review.frameLocator('.sr-window iframe').locator('main a');
+            await links.first().waitFor({state: 'attached'});
+            assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => a.getAttribute('href'))), ['/p48', '/p48']);
+            await review.locator('.sr-connect summary').press('Enter');
+            const selected = review.getByLabel('Saved page for Reservations');
+            if (js) {
+                await find.press('Enter');
+                await search.fill('/p4');
+                assert.equal(await dialog.locator('[aria-current=true] small').textContent(), '/p48');
+                await dialog.getByRole('button', {name: title + ' /p49'}).press('Enter');
+                assert.equal(await review.locator('[data-add]').isVisible(), false);
+                await review.locator('[data-update]').waitFor();
+            } else {
+                await selected.fill('/p49');
+            }
+            assert.equal(await selected.inputValue(), '/p49');
+            await review.getByRole('button', {name: 'Update links for Reservations'}).press('Enter');
+            await review.locator('.sr-links strong').filter({hasText: '/p49'}).first().waitFor();
+            await checkFit(page);
+            for (const post of posts) {
+                assert.deepEqual(post.pages, before.pages);
+                assert.equal(post.audits, before.audits);
+            }
+            for (const actor of [2, 3]) {
+                const other = await fixture({path, actor});
+                assert.equal(other.status, 404);
+                assert.doesNotMatch(Buffer.from(other.bodyBase64, 'base64').toString(), /Café|p48|Terrace/);
+            }
+            await fixture({path, actor: 1});
+            await review.getByRole('button', {name: 'Add 1 draft and edit'}).press('Enter');
+            await page.waitForURL(new RegExp(base + '/pages/[0-9]+#design$'));
+            const saved = await fixture({path: base});
+            assert.equal(saved.pages.length, before.pages.length + 1);
+            assert.equal(saved.releaseCount, before.releaseCount);
+            for (const old of before.pages) assert.deepEqual(saved.pages.find(p => p.id === old.id), old);
+            const blocks = JSON.parse(saved.pages.find(p => p.slug === '/menu').current_content_json).sections;
+            assert.deepEqual([blocks[0].button.url, blocks.at(-1).button.url], ['/p49', '/p49']);
+        });
+    }
 
     test('Starter pages reject stale, replayed, forged and foreign reviews without writing a subset', async t => {
         const env = await environment(t, 390, 'dark', false);

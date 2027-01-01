@@ -23,24 +23,84 @@ final readonly class WebmailReader
         int $uid,
         int $validity,
         #[\SensitiveParameter] array $search,
+        string $folder = '',
+        string $attachment = '',
+    ): array {
+        return $this->request($access, $password, null, [
+            'folder' => $folder, 'view' => $view, 'before' => $before, 'uid' => $uid, 'validity' => $validity,
+            'search' => $search['term'], 'field' => $search['field'],
+            'fileContext' => $uid > 0 ? $access->downloadContext() : '', 'attachment' => $attachment,
+        ]);
+    }
+
+    /** @return array<string,mixed> */
+    public function organize(
+        WebmailAccess $access,
+        #[\SensitiveParameter] string $password,
+        string $action,
+        int $uid,
+        int $validity,
+        string $folder,
+        ?string $destination,
+    ): array {
+        if (!$access->canOrganize) throw new RuntimeException('Mailbox actions unavailable.');
+        return $this->request($access, $password, '--organize', [
+            'action' => $action, 'uid' => $uid, 'validity' => $validity,
+            'folder' => $folder, 'destination' => $destination,
+        ]);
+    }
+
+    /**
+     * @param list<string> $copies
+     * @return array<string,mixed>
+     */
+    public function saveDraft(
+        WebmailAccess $access,
+        #[\SensitiveParameter] string $password,
+        #[\SensitiveParameter] string $to,
+        #[\SensitiveParameter] array $copies,
+        #[\SensitiveParameter] string $subject,
+        #[\SensitiveParameter] string $body,
+    ): array {
+        if (!$access->canSaveDraft) throw new RuntimeException('Mailbox drafts unavailable.');
+        return $this->request($access, $password, '--save-draft', [
+            'to' => $to, 'cc' => $copies, 'subject' => $subject, 'body' => $body,
+        ]);
+    }
+
+    /**
+     * @param '--organize'|'--save-draft'|null $mode
+     * @param array<string,int|string|list<string>|null> $data
+     * @return array<string,mixed>
+     */
+    private function request(
+        WebmailAccess $access,
+        #[\SensitiveParameter] string $password,
+        ?string $mode,
+        #[\SensitiveParameter] array $data,
     ): array {
         $input = json_encode([
             'host' => $access->host, 'address' => $access->address, 'password' => $password,
-            'view' => $view, 'before' => $before, 'uid' => $uid, 'validity' => $validity,
-            'search' => $search['term'], 'field' => $search['field'],
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if (strlen($input) > 4096 || !function_exists('proc_open')) {
+        ] + $data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($input) > ($mode === '--save-draft' ? 262144 : 4096) || !function_exists('proc_open')) {
             throw new RuntimeException('Mailbox reader unavailable.');
         }
-        $process = @proc_open(['/usr/bin/python3', '-I', '-B', $this->helper],
+        $command = ['/usr/bin/python3', '-I', '-B', $this->helper];
+        if ($mode !== null) $command[] = $mode;
+        $process = @proc_open($command,
             [['pipe', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'a']], $pipes, '/', [], ['bypass_shell' => true]);
         if (!is_resource($process)) {
             throw new RuntimeException('Mailbox reader unavailable.');
         }
         $closed = false;
         try {
-            if (@fwrite($pipes[0], $input) !== strlen($input)) {
-                throw new RuntimeException('Mailbox request incomplete.');
+            // A UTF-8 message can exceed one pipe buffer. The helper reads
+            // to EOF under its own hard deadline before issuing an IMAP call.
+            $written = 0;
+            while ($written < strlen($input)) {
+                $count = @fwrite($pipes[0], substr($input, $written, 16384));
+                if ($count === false || $count === 0) throw new RuntimeException('Mailbox request incomplete.');
+                $written += $count;
             }
             fclose($pipes[0]);
             $output = '';

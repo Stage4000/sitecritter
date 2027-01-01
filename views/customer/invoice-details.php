@@ -4,7 +4,7 @@ if (($template ?? null) === 'customer/invoice-details' && isset($scope) && $scop
     [$back, $currency, $dueAt, $hasServiceContext, $hostingCoverage] = $scope('back', 'currency', 'dueAt', 'hasServiceContext', 'hostingCoverage');
     [$initialService, $invoiceBrand, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceBrand', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
     [$lines, $linesLimited, $openRenewalService, $paidAt, $quotedHostingCoverage] = $scope('lines', 'linesLimited', 'openRenewalService', 'paidAt', 'quotedHostingCoverage');
-    [$paymentNeedsReview] = $scope('paymentNeedsReview');
+    [$checkoutNeedsReview, $paymentNeedsReview, $renewalWindow] = $scope('checkoutNeedsReview', 'paymentNeedsReview', 'renewalWindow');
     [$recordedDifference, $renewalMessage, $renewalService, $statusLabel] = $scope('recordedDifference', 'renewalMessage', 'renewalService', 'statusLabel');
 }
 ?><?php
@@ -18,18 +18,19 @@ $linkedService = $initialService ?? $openRenewalService ?? $renewalService ?? nu
 $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) || isset($linkedService);
 $reviewService = in_array($linkedService['status'] ?? null, ['on_hold', 'suspended', 'suspending', 'terminated'], true);
 $reviewCharges = $linesLimited || isset($recordedDifference);
-$showSupport = !empty($paymentNeedsReview) || $reviewService || $reviewCharges;
+$showSupport = !empty($paymentNeedsReview) || !empty($checkoutNeedsReview) || $reviewService || $reviewCharges;
 // Keep the handoff to the invoice number and a fixed question. Do not include
 // amounts, charge descriptions, account details or provider information.
 $supportQuestion = match (true) {
     !empty($paymentNeedsReview) => 'Please check the payment status before I try again.',
+    !empty($checkoutNeedsReview) => 'Please check the earlier checkout before I try again.',
     $reviewService => 'Could you check access to the service on this invoice and let me know what to do next?',
     $reviewCharges, $lines === [] => 'Could you send a complete breakdown of the invoice total?',
     default => 'Could you help me understand the charges on this invoice?',
 };
 ?>
 <div class="site-workspace site-invoice">
-    <link rel="stylesheet" href="/assets/invoice-details.css?v=invoice-help-20261226">
+    <link rel="stylesheet" href="/assets/invoice-details.css?v=renewal-access-1">
     <div class="site-invoice-actions">
         <a class="site-workspace-home" href="<?= e($back) ?>">Back to this invoice on the dashboard</a>
         <button class="btn btn-outline-secondary" id="print-invoice" type="button" hidden>
@@ -51,6 +52,8 @@ $supportQuestion = match (true) {
                     <p>No payment was collected for this invoice.</p>
                 <?php elseif (!empty($paymentNeedsReview)): ?>
                     <p class="site-invoice-payment-review">This invoice still shows <?= e(strtolower($statusLabel)) ?>, but payment information is already recorded. Check with support before paying again.</p>
+                <?php elseif (!empty($checkoutNeedsReview)): ?>
+                    <p class="site-invoice-payment-review">We couldn’t confirm an earlier checkout. Keep any payment confirmation and contact support before trying again.</p>
                 <?php elseif (in_array($invoiceStatus, ['unpaid', 'overdue'], true)): ?>
                     <?php if ($reviewService): ?>
                         <p class="site-invoice-payment-review">Service access may be restricted. Check the service below before paying.</p>
@@ -98,6 +101,9 @@ $supportQuestion = match (true) {
             <dt>Coverage ends (exclusive)</dt><dd><?= e($hostingCoverage['endsAt']) ?></dd>
         </dl>
         <p class="mb-0">These are the dates recorded for this payment. They don’t confirm that your website is online or predict your next charge.</p>
+        <?php if (isset($hostingCoverage['waiver'])): ?>
+            <?php $waiver = $hostingCoverage['waiver']; require __DIR__ . '/partials/hosting-bridge-waiver.php'; ?>
+        <?php endif; ?>
     </section>
     <?php endif; ?>
     <?php if (isset($linkedService)): ?>
@@ -118,7 +124,36 @@ $supportQuestion = match (true) {
                 default => 'Payment is recorded. Open the service to see its latest saved setup status.',
             }) ?></p>
         <?php elseif (isset($openRenewalService)): ?>
-            <p>This renewal invoice is linked to the service below. Payment has not been recorded.</p>
+            <p>Payment has not been recorded for this renewal.</p>
+            <?php if (isset($renewalWindow)): ?>
+                <section class="invoice-window" aria-labelledby="invoice-window-title">
+                    <h3 id="invoice-window-title">When access could change</h3>
+                    <dl>
+                        <div>
+                            <dt>Payment due</dt>
+                            <dd><?= e($renewalWindow['due']) ?></dd>
+                        </div>
+                        <div>
+                            <dt>Earliest suspension</dt>
+                            <dd><time datetime="<?= e($renewalWindow['datetime']) ?>"><?= e($renewalWindow['from']) ?></time></dd>
+                        </div>
+                    </dl>
+                    <p class="invoice-window-note">
+                        <?php if ($renewalWindow['days'] === 0): ?>
+                            No grace period applies.
+                        <?php else: ?>
+                            <?= (int) $renewalWindow['days'] ?>-day grace period after the due date.
+                        <?php endif; ?>
+                    </p>
+                    <p>
+                        <?php if ($openRenewalService['accessType'] === 'website_hosting'): ?>
+                            Website access and any linked inboxes could pause if this invoice stays overdue.
+                        <?php else: ?>
+                            Email access could pause if this invoice stays overdue.
+                        <?php endif; ?>
+                    </p>
+                </section>
+            <?php endif; ?>
             <?php if ($openRenewalService['status'] === 'on_hold'): ?>
                 <p>A service hold is recorded. Review the service’s current status before paying.</p>
             <?php elseif (in_array($openRenewalService['status'], ['suspended','suspending','terminated'], true)): ?>

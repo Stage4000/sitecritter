@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'auth/login' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$signup_plan, $signup_plan_id, $support_return] = $scope('signup_plan', 'signup_plan_id', 'support_return');
+    [$signup_plan, $signup_plan_id, $support_return, $publicSupportContact] = $scope('signup_plan', 'signup_plan_id', 'support_return', 'publicSupportContact');
 }
 require __DIR__ . '/partials/entry-style.php';
 ?>
@@ -34,6 +34,9 @@ require __DIR__ . '/partials/entry-style.php';
             New to SiteCritter?
             <a href="/register<?= isset($signup_plan_id) ? '?plan=' . e($signup_plan_id) : '' ?>">Create an account</a>
         </div>
+        <?php if (isset($publicSupportContact)): ?>
+            <p class="entry-delivery text-break">Need help signing in? <a href="<?= e($publicSupportContact['href']) ?>"><?= e($publicSupportContact['address']) ?></a></p>
+        <?php endif; ?>
     </section>
     <?php require __DIR__ . '/partials/welcome-scene.php'; ?>
 </div>

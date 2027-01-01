@@ -35,7 +35,7 @@ OWNED_PATHS = {
         "tests/Browser/statistics-day-cases.mjs",
         "views/customer/partials/statistics-style.php",
     ), A | APPEARANCE),
-    # CustomerServiceNavigation runs in Standard Appearance and Compatibility A.
+    # CustomerServiceNavigation runs on Standard Support 2 using Appearance scope, and Compatibility A.
     # Keep surrounding shared controllers, views, and fixtures on the full plan.
     **dict.fromkeys((
         "src/Services/EmailDirectorySearch.php",

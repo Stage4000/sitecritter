@@ -31,10 +31,12 @@ final class ServicePreflightEditions
 [data-builder-block][data-layout="section-faq-equipment-loan-fit-screen"] .builder-faq-entries>details:first-child summary{font-weight:780;font-size:clamp(1.12rem,3.5cqi,2rem)}
 [data-builder-block][data-layout="section-faq-equipment-loan-fit-screen"] .builder-faq-entries summary{min-height:44px;color:inherit;font-weight:730}
 [data-builder-block][data-layout="section-faq-equipment-loan-fit-screen"] .builder-faq-entries>details>.content-copy{font-size:calc(.74rem + .42cqi);margin:.45rem 0 0;padding:.6rem 0 0;border-block-start:1px solid currentColor;color:inherit;max-width:65ch}
-[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list.row{margin-inline:0;list-style:none;grid-template-columns:minmax(0,1fr);gap:clamp(.8rem,2cqi,1.5rem);padding:0}
-[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li{margin:0;width:auto;padding:clamp(12px,3cqi,38px);border:1px solid var(--pf-mark);border-block-start:5px solid var(--pf-mark);border-radius:0;background:var(--pf-face);color:inherit}
-[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li strong{display:block;margin-block-end:.75rem;color:inherit;font-size:clamp(1rem,2.8cqi,1.55rem)}
-[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li:last-child{grid-column:1/-1;border:0;border-inline-start:5px solid var(--pf-mark);background:var(--pf-pass)}
+[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] h2{font-family:var(--sc-text-heading-family,Georgia,serif);font-weight:var(--sc-text-heading-weight,400);text-align:center;text-wrap:balance}
+[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list.row{counter-reset:plate;margin-inline:0;list-style:none;grid-template-columns:minmax(0,1fr);gap:0;padding:0;border-block:1px solid var(--pf-mark);color:inherit}
+[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li{counter-increment:plate;margin:0;width:auto;max-width:none;padding:clamp(1.25rem,3.2cqi,2.5rem);border:0;border-radius:0;background:transparent;color:inherit;text-align:center;font-size:var(--sc-text-body-size,clamp(1rem,1.5cqi,1.2rem));text-wrap:pretty}
+[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li+li{border-block-start:1px solid var(--pf-mark)}
+[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li::before{content:counter(plate,decimal-leading-zero) / "";display:block;width:fit-content;margin:0 auto .7rem;padding:0 1.6rem .4rem;border-block-end:1px solid var(--pf-mark);color:var(--pf-mark);font:italic 1.75rem/1.1 var(--sc-text-heading-family,Georgia,serif)}
+[data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li:last-child:nth-child(odd){grid-column:1/-1;background:var(--pf-pass)}
 [data-builder-block][data-layout="section-process-archive-reading-room-slip"] .builder-structured-list.row{grid-template-columns:minmax(0,1fr);gap:0;margin:0;border-block:2px double var(--pf-mark);padding:0}
 [data-builder-block][data-layout="section-process-archive-reading-room-slip"] .builder-structured-list>.builder-entry{padding:clamp(10px,2.2cqi,26px) 0;margin:0;width:auto;max-width:none;border:0;border-block-end:1px dashed var(--pf-mark);border-radius:0;background:none;box-shadow:none;color:inherit}
 [data-builder-block][data-layout="section-process-archive-reading-room-slip"] .builder-structured-list>.builder-entry:last-child{border-block-end:0}
@@ -46,7 +48,9 @@ final class ServicePreflightEditions
  [data-builder-block][data-layout="section-cards-repair-coop-help-roster"] .builder-entry .builder-entry-action{justify-self:end;text-align:center;justify-content:center}
  [data-builder-block][data-layout="section-faq-equipment-loan-fit-screen"] .builder-faq-entries.row{grid-template-columns:repeat(2,minmax(0,1fr))}
  [data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
- [data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li:last-child{margin-inline-start:clamp(1rem,4cqi,4rem)}
+ [data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li:nth-child(2){border-block-start:0}
+ [data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li:nth-child(even){border-inline-start:1px solid var(--pf-mark)}
+ [data-builder-block][data-layout="section-features-shared-kitchen-preparation-plates"] .feature-list>li:last-child:nth-child(odd){padding-inline:clamp(1.25rem,14cqi,11rem)}
  [data-builder-block][data-layout="section-process-archive-reading-room-slip"] .builder-entry-copy{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr);gap:1.5rem}
  [data-builder-block][data-layout="section-process-archive-reading-room-slip"] .builder-entry-copy h3{margin:0}
 }

@@ -63,6 +63,7 @@ $app->router()->get('/services/{id}/media/picker', [App\Controllers\MediaControl
 $app->router()->post('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
 $app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);
 $app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
+$app->router()->get('/account/review', [App\Controllers\AccountReviewController::class, 'show']);
 $app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
 $app->router()->get('/support/services/{id}', [App\Controllers\CustomerSupportController::class, 'service']);
 $app->router()->get('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);
@@ -70,6 +71,12 @@ $app->router()->post('/support/services/{id}/pages/{pageId}', [App\Controllers\C
 $app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $request, App\Application $app) =>
     (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
+$app->router()->get('/domains', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->get('/domains/{id}', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->post('/domains/search', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->post('/domains/order', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->post('/domains/{id}/website', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->post('/domains/{id}/renewal', [App\Controllers\DomainOrderController::class, 'handle']);
 $app->router()->get('/trials/{id}', [App\Controllers\SignupTrialController::class, 'show']);
 $app->router()->post('/trials/{id}', [App\Controllers\SignupTrialController::class, 'accept']);
 $app->router()->post('/trials/{id}/cancel', [App\Controllers\SignupTrialController::class, 'cancel']);
@@ -95,6 +102,8 @@ $app->router()->post('/services/{id}/ssl/request', [App\Controllers\CustomerCont
 $app->router()->post('/services/{id}/backups', [App\Controllers\CustomerController::class, 'createBackup']);
 $app->router()->get('/services/{id}/mailboxes/{mailboxId}/webmail', [App\Controllers\WebmailController::class, 'open']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/webmail', [App\Controllers\WebmailController::class, 'read']);
+$app->router()->post('/services/{id}/mailboxes/{mailboxId}/webmail/organize', [App\Controllers\WebmailController::class, 'organize']);
+$app->router()->post('/services/{id}/mailboxes/{mailboxId}/webmail/drafts', [App\Controllers\WebmailController::class, 'saveDraft']);
 $app->router()->post('/services/{id}/mailboxes', [App\Controllers\CustomerController::class, 'createMailbox']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/password', [App\Controllers\CustomerController::class, 'updateMailboxPassword']);
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/status', [App\Controllers\CustomerController::class, 'updateMailboxStatus']);
@@ -109,6 +118,7 @@ $app->router()->get('/services/{id}/builder/blog-layout', [App\Controllers\BlogC
 $app->router()->post('/services/{id}/builder/blog-layout', [App\Controllers\BlogController::class, 'saveLayout']);
 $app->router()->get('/services/{id}/builder/blog-layout/preview', [App\Controllers\BlogController::class, 'previewIndex']);
 $app->router()->post('/services/{id}/builder/assets', [App\Controllers\BuilderController::class, 'uploadAsset']);
+$app->router()->post('/services/{id}/builder/imports/check', [App\Controllers\BuilderController::class, 'checkImport']);
 $app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderController::class, 'uploadImport']);
 $app->router()->post('/services/{id}/builder/imports/{importId}/cancel', [App\Controllers\BuilderImportCancellationController::class, 'cancel']);
 $app->router()->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
@@ -130,6 +140,7 @@ $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\Buil
 $app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
 $app->router()->post('/services/{id}/builder/homepage', [App\Controllers\BuilderHomepageController::class, 'store']);
 $app->router()->post('/services/{id}/builder/homepage/prepare', [App\Controllers\BuilderHomepageGuideController::class, 'prepare']);
+$app->router()->post('/services/{id}/builder/listings/{page}', [App\Controllers\BuilderListingsController::class, 'draft']);
 $app->router()->get('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'editPage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'updatePage']);
 $app->router()->post('/services/{id}/builder/pages/{pageId}/revisions/restore', [App\Controllers\BuilderController::class, 'restoreRevision']);

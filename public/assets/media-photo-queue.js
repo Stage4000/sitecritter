@@ -125,7 +125,11 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
         button.disabled = running || Boolean(preparing) || !queue.length || queue.some(row => row.problem || descriptionProblem(row.field));
         button.textContent = running ? 'Uploading ' + (count + 1) + ' of ' + rows.length + '…'
             : failed ? 'Retry and continue' : 'Upload ' + (queue.length ? photos(queue.length) : 'photos');
-        changed({running, pending: queue.length, confirmed: count});
+        // A web copy replaces the original in row.file. Never count an
+        // unprepared large original or a row that already has a receipt.
+        const pendingBytes = queue.some(row => row.problem) ? null
+            : queue.reduce((total, row) => total + row.file.size, 0);
+        changed({running, pending: queue.length, confirmed: count, pendingBytes, failed: Boolean(failed)});
     }
 
     // Run large decodes on the same serial chain as thumbnails. Cancelled
@@ -165,6 +169,8 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
                     row.meta.textContent = result.width + ' × ' + result.height + ' px · Copy · ' + (original.size / 1048576).toFixed(1) + ' MB → '
                         + Math.ceil(row.file.size / 1024) + ' KB';
                     ++prepared;
+                    // The verified copy is ready even if its optional thumbnail is still decoding.
+                    paint();
                     await thumbnail(row, true);
                 } catch {
                     if (!job.signal.aborted && row.file === original) {
@@ -325,8 +331,9 @@ export function photoQueue(root, {button, source, signal, library, capacity, cur
                 const receipt = await source.upload(row.file, row.field.value, signal);
                 if (signal.aborted) return;
                 row.receipt = receipt;
+                const savedBytes = receipt.reused ? 0 : row.file.size;
                 row.file = null;
-                row.label = saved(receipt);
+                row.label = saved(receipt, savedBytes);
             } catch (error) {
                 if (signal.aborted) return;
                 row.fail = error.message || 'Upload not confirmed. Check Media before trying again.';

@@ -173,7 +173,10 @@ class CatalogService
             $this->app->audit()->log($actorId, 'catalog.product_updated', 'product', (int) $plan['product_id'], [
                 'plan_id' => $planId,
                 'billing_model' => $model,
+                'service_type' => $type,
                 'changed_fields' => $changed,
+                'rate_before_usd' => (string) $plan[$priceColumn],
+                'rate_usd' => $price,
             ]);
             if (!$pdo->commit()) {
                 throw new \RuntimeException('Product changes could not be confirmed.');
@@ -343,6 +346,7 @@ class CatalogService
                 'plan_id' => $planId,
                 'service_type' => $type,
                 'billing_model' => $model,
+                'rate_usd' => $unit ?? $price,
             ]);
 
             $pdo->commit();

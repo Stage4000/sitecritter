@@ -1,4 +1,4 @@
-import {bodyTyping} from './builder-body-text.js?v=1';
+import {bodyPhrases, bodyTyping} from './builder-body-text.js?v=1';
 
 // The inspector owns formatting. The preview edits the underlying words,
 // including when a visitor would see emphasis or a link around those words.
@@ -9,6 +9,15 @@ const copy = [
     ['.contact-shell .content-copy', '.studio-contact-intro textarea', 'Form introduction on page'],
 ];
 const plain = ':is(:is(' + copy.map(([selector]) => selector).join(',') + '):not(:has(> :not(br))), .builder-block-copy > .content-copy)';
+
+// Lists, actions and FAQ disclosures retain their own settings behavior.
+const plainProperties = new Set(['heading', 'body', 'price', 'unit', 'badge', 'value', 'label',
+    'quote', 'name', 'role', 'answer']);
+
+function pageCopyLabel(target, control) {
+    if (!target || target.closest('[data-canvas-entry]')) return;
+    return copy.find(([selector, field]) => target.matches(selector) && control.matches(field))?.[2];
+}
 
 export const canvasTextStyles = `
     [data-canvas-block] ${plain} { cursor: text; }
@@ -68,26 +77,33 @@ function textActions(editor, control, label, complete, format) {
     const title = document.createElement('span');
     title.textContent = label;
     bar.append(title);
+    function action(name, description, stroke, click) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = description;
+        button.setAttribute('aria-label', description);
+        const caption = document.createElement('span');
+        caption.textContent = name;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', stroke);
+        svg.append(path);
+        button.append(caption, svg);
+        // A pointer press must not commit on blur before Cancel or Format.
+        button.addEventListener('mousedown', event => event.preventDefault());
+        button.addEventListener('click', click);
+        bar.append(button);
+        return button;
+    }
     if (format) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = 'Format';
-        button.setAttribute('aria-label', 'Format body text in settings');
-        button.addEventListener('mousedown', event => event.preventDefault());
-        button.addEventListener('click', () => format());
-        bar.append(button);
+        const button = action('Format', 'Format body text in settings',
+            'M4 9V5h16v4M12 5v11m-4 0h8M4 20h16', () => format());
+        button.className = 'visual-writing-format';
     }
-    for (const apply of [false, true]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = apply ? 'Apply' : 'Cancel';
-        button.setAttribute('aria-label', apply ? 'Apply text edit' : 'Cancel text edit');
-        button.title = apply ? 'Apply text edit (Ctrl or ⌘ + Enter)' : 'Cancel text edit (Esc)';
-        // Blur would commit the text before the Cancel click.
-        button.addEventListener('mousedown', event => event.preventDefault());
-        button.addEventListener('click', () => complete(apply));
-        bar.append(button);
-    }
+    action('Cancel', 'Cancel text edit', 'M6 6l12 12M18 6 6 18', () => complete(false)).title = 'Cancel text edit (Esc)';
+    action('Apply', 'Apply text edit', 'm4 12 5 5L20 6', () => complete(true)).title = 'Apply text edit (Ctrl or ⌘ + Enter)';
     const dialog = control.closest('.visual-editor');
     const summary = dialog.querySelector('.visual-summary');
     const stage = dialog.querySelector('.visual-stage');
@@ -102,6 +118,7 @@ function textActions(editor, control, label, complete, format) {
     // only the preview, and leave ordinary scrolling and typing alone.
     const view = editor.ownerDocument.defaultView;
     function reveal() {
+        if (view === window) return;
         const box = editor.getBoundingClientRect();
         if (box.top >= 4 && box.bottom <= view.innerHeight - 4) return;
         if (box.height >= view.innerHeight && box.top <= 0 && box.bottom >= view.innerHeight) return;
@@ -115,6 +132,60 @@ function textActions(editor, control, label, complete, format) {
         view.removeEventListener('resize', reveal);
         size.disconnect();
         bar.remove();
+    };
+}
+
+// Paint only the typed marks in the draft buffer. A linked phrase is
+// styled as a link in the preview, but never receives a destination here.
+function showPhrases(target, buffer) {
+    const doc = target.ownerDocument;
+    const text = doc.createDocumentFragment();
+    let offset = 0;
+    for (const phrase of bodyPhrases(buffer)) {
+        text.append(buffer.body.slice(offset, phrase.start));
+        const run = phrase.href ? doc.createElement('a') : text;
+        if (run !== text) text.append(run);
+        for (const part of phrase.parts) {
+            let words = run;
+            if (part.bold) words = words.appendChild(doc.createElement('strong'));
+            if (part.italic) words = words.appendChild(doc.createElement('em'));
+            words.append(part.text);
+        }
+        offset = phrase.end;
+    }
+    text.append(buffer.body.slice(offset));
+    target.replaceChildren(text);
+}
+
+// In a restricted preview the editing row takes the place of the block
+// controls. Keep the selected words in view through a dock or device resize.
+function previewWriting(preview, editor, target, buffer) {
+    const view = target.ownerDocument.defaultView;
+    const reveal = () => {
+        if (!target.isConnected) return;
+        const box = target.getBoundingClientRect();
+        if (box.top >= 0 && box.bottom <= view.innerHeight) return;
+        if (box.top <= 0 && box.bottom >= view.innerHeight) return;
+        view.scrollBy({top: box.top - Math.max(0, (view.innerHeight - box.height) / 2), behavior: 'instant'});
+    };
+    target.setAttribute('data-canvas-writing', '');
+    editor.className = 'visual-writing-field';
+    if (editor.enterKeyHint === 'done') editor.wrap = 'off';
+    else editor.rows = 2;
+    preview.after(editor);
+    const size = new ResizeObserver(reveal);
+    size.observe(preview);
+    size.observe(target);
+    return {
+        display(value) {
+            if (buffer?.body_marks && buffer.body === value) showPhrases(target, buffer);
+            else target.textContent = value;
+        },
+        remove() {
+            size.disconnect();
+            target.removeAttribute('data-canvas-writing');
+            editor.remove();
+        },
     };
 }
 
@@ -137,9 +208,10 @@ export function createCanvasTextEditor({save, onActiveChange, paragraphs}) {
 
     function finish(apply) {
         if (!current) return;
-        const {element, control, original, mirrored, children, editor, resize, scrollTop, buffer} = current;
+        const {element, control, original, mirrored, children, editor, resize, scrollTop, buffer, shelf} = current;
         current.removeActions();
         current = null;
+        shelf?.remove();
         resize?.disconnect();
         const value = apply ? text(editor, control) : original;
         const ownsControl = control.isConnected && control.value === mirrored;
@@ -162,22 +234,30 @@ export function createCanvasTextEditor({save, onActiveChange, paragraphs}) {
         onActiveChange?.(false, false);
     }
 
-    function begin(target, block, control) {
+    // Use the same narrow field and markup rules for the preview, text
+    // search and the inspector shortcut. Check item visibility on activation.
+    function writable(target, control) {
+        return Boolean(target && control?.isConnected && !control.disabled && !control.readOnly &&
+            control.matches('input[type=text], textarea') &&
+            (plainProperties.has(control.dataset.entryProperty) || pageCopyLabel(target, control)) &&
+            !target.querySelector(paragraphs.has(control) ? ':not(br, strong, em, a)' : ':scope > :not(br)'));
+    }
+
+    function begin(target, block, control, preview = null) {
         if (!control?.isConnected || control.disabled || control.readOnly || !block.contains(target)) return false;
         if (target === current?.editor) return true;
         const paragraph = paragraphs.get(control);
         if (paragraph) target = target.closest('.builder-block-copy > .content-copy') || target;
-        const match = copy.find(([selector, field]) => target.matches(selector) && control.matches(field));
         const property = target.dataset.canvasInline;
         const item = property && property === control.dataset.entryProperty && target.hasAttribute('data-canvas-field')
             && control.closest('[data-editor-entry]:not([hidden])');
         const label = item ? control.closest('.studio-field').querySelector('.studio-label').textContent.trim() + ' on page'
-            : match && !target.closest('[data-canvas-entry]') && match[2];
-        if (!label || target.querySelector(paragraph ? ':not(br, strong, em, a)' : ':scope > :not(br)')) return false;
+            : pageCopyLabel(target, control);
+        if (!label || !writable(target, control)) return false;
         finish(true);
         const original = control.value;
         const singleLine = control.type === 'text';
-        const editor = target.ownerDocument.createElement('textarea');
+        const editor = (preview || target).ownerDocument.createElement('textarea');
         editor.dataset.canvasText = '';
         editor.setAttribute('aria-label', label);
         editor.setAttribute('aria-description', singleLine
@@ -210,13 +290,17 @@ export function createCanvasTextEditor({save, onActiveChange, paragraphs}) {
             finish(apply);
             control.focus();
         }, paragraph ? format : null);
-        target.replaceChildren(editor);
+        if (preview) {
+            // The preview stays scriptless. Keep the native input in the
+            // editor and mirror only words and recognized formatting.
+            session.shelf = previewWriting(preview, editor, target, session.buffer);
+        } else target.replaceChildren(editor);
 
         const fit = () => {
             editor.style.height = 'auto';
             editor.style.height = editor.scrollHeight + 'px';
         };
-        if (!CSS.supports('field-sizing: content')) {
+        if (!preview && !CSS.supports('field-sizing: content')) {
             editor.style.width = '100%';
             session.resize = new ResizeObserver(fit);
             session.resize.observe(target);
@@ -233,6 +317,7 @@ export function createCanvasTextEditor({save, onActiveChange, paragraphs}) {
                 mirror(control, value);
                 session.mirrored = value;
             }
+            session.shelf?.display(value);
             const dirty = value !== original;
             if (dirty === session.dirty) return;
             session.dirty = dirty;
@@ -282,10 +367,11 @@ export function createCanvasTextEditor({save, onActiveChange, paragraphs}) {
     }
 
     return {
-        begin,
+        begin, writable,
         commit: () => finish(true),
         cancel: () => finish(false),
         get active() { return !!current; },
+        get editor() { return current?.editor; },
         get dirty() { return !!current?.dirty; },
     };
 }

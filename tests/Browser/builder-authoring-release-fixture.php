@@ -47,6 +47,7 @@ try {
         public function auth():AuthService{return $this->identity;}
     };
     $router=$app->router();
+    $router->get('/websites', [App\Controllers\CustomerController::class, 'websites']);
     if ($app->formDelivery()->platformEnabled()) throw new RuntimeException('Test delivery must stay off.');
     $pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN submitted_name TEXT;
         ALTER TABLE website_form_submissions ADD COLUMN submitted_email TEXT;
@@ -55,11 +56,15 @@ try {
         ALTER TABLE website_form_submissions ADD COLUMN created_at TEXT;');
     $router->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);
     $router->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
+    $router->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
     $router->get('/services/{id}/forms/{submissionId}', [App\Controllers\SiteWorkspaceController::class, 'message']);
     $router->get('/services/{id}/media/picker', [App\Controllers\MediaController::class, 'picker']);
     $router->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
     $router->get('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
+    $router->get('/services/{id}/builder/sections/receipts/{operationKey}', [App\Controllers\BuilderSectionsController::class, 'receipt']);
     $router->post('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
+    $router->get('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
+    $router->get('/services/{id}/builder/sections/{sectionId}/preview', [App\Controllers\BuilderSectionsController::class, 'preview']);
     $router->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
     $router->get('/services/{id}/builder/sections/examples/{layout}', [App\Controllers\BuilderSectionsController::class, 'example']);
     $router->post('/services/{id}/builder', [App\Controllers\BuilderController::class, 'reviewLinks']);
@@ -99,6 +104,28 @@ try {
                         CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
                         CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);');
                     $app->templates()->seedDefaults();
+                    break;
+                case 'large_design':
+                    // A boundary fixture for the form transport. Never part of the design catalog.
+                    $more = $pdo->prepare("INSERT INTO template_pages(template_id,title,slug,seo_title,seo_description,is_homepage,sort_order,content_json)
+                        SELECT p.template_id, ?, ?, ?, p.seo_description, 0, ?, p.content_json
+                        FROM template_pages p JOIN templates t ON t.id=p.template_id
+                        WHERE t.name='Restaurant and Cafe Launch' AND p.slug='/menu'");
+                    for ($i = 4; $i <= 100; ++$i) {
+                        $more->execute(["Evening $i", "/evening-$i", "Evening $i", $i]);
+                    }
+                    break;
+                case 'saved_destinations':
+                    for ($i = 1; $i <= 51; $i++) {
+                        $app->builder()->createPage(1, 10, [
+                            'title' => match ($i) {
+                                1 => str_repeat('Longtitle', 23),
+                                48, 49 => 'Café & 茶 <Terrace>',
+                                default => "Workshop $i",
+                            },
+                            'slug' => "/p$i",
+                        ], 1);
+                    }
                     break;
                 case 'empty_pages':$pdo->exec('DELETE FROM website_page_revisions;DELETE FROM website_pages');break;
                 case 'missing_destination':$app->destination='missing';break;

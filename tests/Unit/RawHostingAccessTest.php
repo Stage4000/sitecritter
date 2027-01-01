@@ -25,6 +25,9 @@ return [
         test_assert_true(str_contains($configured, 'This does not verify that hosting is ready.'));
         test_assert_true(str_contains($configured, 'action="/admin/customers/101/raw-hosting-access"') && str_contains($configured, 'value="revoke"'));
         test_assert_true(str_contains($configured, 'name="approval_receipt" value="' . str_repeat('a', 64) . '"'));
+        test_assert_true(str_contains($configured, 'platform owner agrees to manage it'));
+        test_assert_true(str_contains($configured, 'does not give the customer direct file or database access'));
+        test_assert_true(str_contains($configured, 'Removing it does not cancel existing orders or invoices'));
         $suspended = $render(true, 'configured', 'suspended');
         test_assert_true(str_contains($suspended, 'This account is not active and cannot place new orders'));
         test_assert_true(!str_contains($render(false, 'paused', 'suspended'), 'raw-hosting-access-heading'));

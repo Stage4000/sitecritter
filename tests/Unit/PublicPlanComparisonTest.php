@@ -15,6 +15,17 @@ $mail = [
 ];
 
 return [
+    'website comparison only highlights genuine differences in the public snapshot' => static function (): void {
+        $base = ['cents' => 1000, 'storage' => 10];
+        $large = ['cents' => 1850, 'storage' => 25];
+        $unknown = ['cents' => 1899, 'storage' => 0];
+        test_assert_same([], PublicPlanComparison::priorities([]));
+        test_assert_same([], PublicPlanComparison::priorities([$base]));
+        test_assert_same([], PublicPlanComparison::priorities([$base, $base]));
+        test_assert_same(['price' => 1000], PublicPlanComparison::priorities([$unknown, $base, $large]));
+        test_assert_same(['storage' => 25], PublicPlanComparison::priorities([$base, ['storage' => 25] + $base]));
+        test_assert_same(['price' => 1000, 'storage' => 25], PublicPlanComparison::priorities([$large, $base, $large, $base]));
+    },
     'public plan rates use the same cents and quantity bounds as an order' => static function () use ($website, $mail): void {
         $offers = PublicPlanComparison::fromPlans([
             $website, $mail, ['id' => 4, 'billing_unit_amount' => '250000.00'] + $mail,

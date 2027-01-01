@@ -109,6 +109,16 @@ return [
             test_assert_same('Studio <North>', $invoices[201]['billed_service_name']);
             test_assert_same(10, (int) $invoices[201]['billed_service_id']);
             test_assert_same('active', $invoices[201]['billed_service_status']);
+            $store = $app->db()->pdo();
+            foreach (["paid_at='2026-12-02'", "status='paid'"] as $marker) {
+                $store->exec("UPDATE orders SET $marker WHERE id=101");
+                (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
+                $review = array_column($app->data['invoices'], null, 'id');
+                test_assert_same(1, (int) $review[201]['saved_payment']);
+                test_assert_same(0, (int) $review[203]['saved_payment']);
+                $store->exec("UPDATE orders SET status=NULL,paid_at=NULL WHERE id=101");
+            }
+            (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
             test_assert_same('Workshop mail', $invoices[202]['billed_service_name']);
             test_assert_same(11, (int) $invoices[202]['billed_service_id']);
             foreach ([203, 204, 205, 207] as $ambiguous) {

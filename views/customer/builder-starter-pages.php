@@ -5,7 +5,7 @@ if (($template ?? null) === 'customer/builder-starter-pages' && isset($scope) &&
     );
 }
 ?>
-<link rel="stylesheet" href="/assets/builder-starter-pages.css?v=2">
+<link rel="stylesheet" href="/assets/builder-starter-pages.css?v=3">
 <?php if (isset($notice)): ?>
     <section class="site-workspace starter-import" aria-labelledby="import-title">
         <h1 id="import-title">Add starter pages</h1>
@@ -19,12 +19,13 @@ $starter = $plan['template'];
 $chosen = array_filter($plan['options'], static fn (array $option): bool => $option['selected']);
 $initial = reset($chosen) ?: reset($plan['options']);
 $count = count($chosen);
+$canFind = count($plan['addresses']) > 8 && (!$review || $selection->connections);
 $editingLinks = count(array_filter($plan['options'], static fn (array $page): bool => $page['link'] !== '')) > 0;
 $previewPath = $base . '/pages/create?design_preview=1&template_page_id=';
 ?>
 <?php if ($review): ?>
     <link rel="stylesheet" href="/assets/builder-starter-review.css?v=1">
-    <script src="/assets/builder-starter-review.js?v=1" defer></script>
+    <script src="/assets/builder-starter-review.js?v=2" defer></script>
 <?php else: ?>
     <script src="/assets/builder-starter-pages.js?v=1" defer></script>
 <?php endif; ?>
@@ -120,25 +121,10 @@ $previewPath = $base . '/pages/create?design_preview=1&template_page_id=';
                         <?php $key = 'link_' . $option['id']; ?>
                         <div data-destination="take_<?= (int) $option['id'] ?>">
                             <label for="<?= $key ?>">Buttons to <?= e($option['sample']) ?> (<?= e($option['from']) ?>)</label>
-                            <?php if (count($plan['addresses']) <= 50): ?>
-                                <select id="<?= $key ?>" name="<?= $key ?>"<?= isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="error-' . $key . '"' : '' ?>>
-                                    <option value="">Keep <?= e($option['from']) ?></option>
-                                    <?php foreach ($plan['addresses'] as $address): ?>
-                                        <option value="<?= e($address) ?>"<?= $option['link'] === $address ? ' selected' : '' ?>><?= e($address) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            <?php else: ?>
-                                <input id="<?= $key ?>" type="text" name="<?= $key ?>" value="<?= e($option['link']) ?>" list="si-addresses" placeholder="Keep <?= e($option['from']) ?>"
-                                       maxlength="255" spellcheck="false" autocapitalize="none"<?= isset($errors[$key]) ? ' aria-invalid="true" aria-describedby="error-' . $key . '"' : '' ?>>
-                            <?php endif; ?>
+                            <?php require __DIR__ . '/partials/builder-starter-target.php'; ?>
                             <?php if (isset($errors[$key])): ?><p class="si-error" id="error-<?= $key ?>"><?= e($errors[$key]) ?></p><?php endif; ?>
                         </div>
                     <?php endforeach; ?>
-                    <?php if (count($plan['addresses']) > 50): ?>
-                        <datalist id="si-addresses">
-                            <?php foreach ($plan['addresses'] as $address): ?><option value="<?= e($address) ?>"></option><?php endforeach; ?>
-                        </datalist>
-                    <?php endif; ?>
                 </details>
             <?php endif; ?>
             <label class="si-hide">
@@ -162,5 +148,27 @@ $previewPath = $base . '/pages/create?design_preview=1&template_page_id=';
             <p class="si-note">Original sample content. Your titles and addresses are shown in the list.</p>
         </aside>
     </div>
+    <?php endif; ?>
+    <?php if (array_filter(array_column($plan['options'], 'opening'))): ?>
+        <script src="/assets/builder-starter-copy.js?v=1" defer></script>
+    <?php endif; ?>
+    <?php if ($canFind): ?>
+        <datalist id="si-addresses">
+            <?php foreach ($plan['addresses'] as $address): ?>
+                <option value="<?= e($address) ?>" label="<?= e($plan['pageTitles'][$address]) ?>"></option>
+            <?php endforeach; ?>
+        </datalist>
+        <dialog class="si-finder" aria-labelledby="si-find-title">
+            <div>
+                <h2 id="si-find-title">Find a saved page</h2>
+                <button type="button" data-cancel>Cancel</button>
+            </div>
+            <label for="si-query">Search by title or address</label>
+            <input type="text" inputmode="search" id="si-query" maxlength="512" autocomplete="off" spellcheck="false" autofocus>
+            <small role="status"></small>
+            <ul aria-label="Saved pages"></ul>
+            <button type="button" data-more hidden>Show more pages</button>
+        </dialog>
+        <script src="/assets/builder-starter-finder.js?v=1" defer></script>
     <?php endif; ?>
 </section>

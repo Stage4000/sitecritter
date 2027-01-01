@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$catalog_read_failed] = $scope('catalog_read_failed');
+    [$catalog_read_failed, $domainOffers] = $scope('catalog_read_failed', 'domainOffers');
     [$annualDomain, $canConfigureEmail, $displaySections, $emailParent, $emailParents] = $scope('annualDomain', 'canConfigureEmail', 'displaySections', 'emailParent', 'emailParents');
     [$email_parent_services, $email_website_hint, $enrollment, $firstPlanBySection, $freeWebsiteSignup] = $scope('email_parent_services', 'email_website_hint', 'enrollment', 'firstPlanBySection', 'freeWebsiteSignup');
     [$free_website_enrollments, $hasEmailHosting, $hasInboxEstimate, $hostingPlanId, $inboxLimit] = $scope('free_website_enrollments', 'hasEmailHosting', 'hasInboxEstimate', 'hostingPlanId', 'inboxLimit');
@@ -14,6 +14,7 @@ if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instan
 }
 
 use App\Services\FreeWebsiteSignup;
+use App\Services\MailboxSeatReservation;
 use App\Services\PublicPlanComparison;
 use App\Services\RecurringPrice;
 use App\Services\UsdAmount;
@@ -40,7 +41,7 @@ $planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Bus
 $planSectionDescriptions = [
     'website_hosting' => 'Compare storage and check which plans include Visual Builder.',
     'email_service' => 'Add inboxes to an active hosting service.',
-    'domain_service' => 'Register or renew a domain from your website’s domain tools.',
+    'domain_service' => !empty($domainOffers) ? 'Try a domain on its own. Website hosting is optional. No payment or live registration.' : 'Register or renew a domain from your website’s domain tools.',
 ];
 $firstPlanBySection = [];
 $plansBySection = [];
@@ -328,14 +329,18 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                         <h3 id="<?= e($planFragment . '-name') ?>"><?= e($plan['name']) ?></h3>
                         <?php if ($isRawPilot): ?>
                             <p class="site-catalog-choice-label">Private hosting pilot</p>
-                            <p>Bring an existing website without converting it to Builder.</p>
+                            <p>The platform owner manages your approved custom site without converting it to Builder. Contact support to plan the move before making any changes.</p>
                         <?php endif; ?>
                         <?php if (!$compareWebsites && $displayPrice !== null): ?>
                             <div class="site-catalog-price fw-bold"><?= e($displayPrice) ?><?php if ($priceUnit !== ''): ?><span class="text-muted"><?= e($priceUnit) ?></span><?php endif; ?></div>
                         <?php endif; ?>
                         <?php if (!$compareWebsites && !$isDomain): ?>
                             <ul>
-                                <li><?= e((string) $plan['storage_gb']) ?> GB storage</li>
+                                <?php if ($perInbox): ?>
+                                    <li><?= number_format(MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox</li>
+                                <?php else: ?>
+                                    <li><?= e((string) $plan['storage_gb']) ?> GB storage</li>
+                                <?php endif; ?>
                                 <?php if ($isEmail): ?>
                                     <?php if ($perInbox && $rateReady): ?>
                                         <li>Up to <?= $inboxLimit ?> <?= $inboxLimit === 1 ? 'inbox' : 'inboxes' ?></li>
@@ -345,7 +350,9 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                 <?php else: ?>
                                     <li><?= $plan['builder_enabled'] ? 'Visual Builder included' : 'Hosting only · No Builder' ?></li>
                                     <?php if ($plan['builder_enabled']): ?>
-                                        <li>Enable Builder on a new empty website after setup</li>
+                                        <li><?= $freeWebsiteSignup
+                                            ? 'Enable Builder on a new empty website after setup'
+                                            : 'Start with a template or a blank page once setup is complete' ?></li>
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </ul>
@@ -380,7 +387,10 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                         <?php if ($chosen && !empty($plan['builder_enabled']) && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
                             <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
                         <?php endif; ?>
-                        <?php if ($isDomain): ?>
+                        <?php if ($isDomain && isset($domainOffers[$plan['id']])): ?>
+                            <p>.<strong><?= e($domainOffers[$plan['id']]['suffix']) ?></strong> · First year at the listed price. Renewal <?= e(format_money($domainOffers[$plan['id']]['renewal'])) ?> USD per year.</p>
+                            <a class="btn btn-outline-primary w-100" href="/domains">Find a domain</a>
+                        <?php elseif ($isDomain): ?>
                             <p>Standalone checkout isn’t available here.</p>
                             <a class="btn btn-outline-primary w-100" href="/dashboard#services">Find your website</a>
                         <?php else: ?>
@@ -466,11 +476,24 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                     </details>
                                 <?php endif; ?>
                             <?php endif; ?>
-                            <?php if (!$freeWebsiteSignup): ?>
+                            <?php if ($isRawPilot || (!$freeWebsiteSignup && $plan['service_type'] === 'website_hosting' && !empty($plan['builder_enabled']))): ?>
+                                <div class="site-catalog-order-impact" id="<?= e($planFragment . '-order-help') ?>">
+                                    <p class="mb-2"><?= $isRawPilot
+                                        ? 'Creating the invoice does not charge you or make your site public. Verified payment queues setup.'
+                                        : 'Create order generates an invoice for this plan. No payment is taken now. Website setup starts after payment is confirmed.' ?></p>
+                                    <ul class="pt-2 mb-0" role="list">
+                                        <li><strong>First month.</strong> Pay <?= e($displayPrice) ?> up front. <?= $isRawPilot
+                                            ? 'Your full month starts when we verify your site is usable.'
+                                            : 'Your full month starts when Builder is ready to edit. You decide when to publish.' ?> <?= $isRawPilot
+                                            ? 'If that date is missing next month, we use its last day.'
+                                            : 'If the start date doesn’t exist next month, we use its last day.' ?></li>
+                                        <li><strong>Partial month.</strong> We prorate any gap to the first using the actual month length in UTC and round once to cents. Under $0.50 is free and never carries over. At $0.50 or more, you pay the exact prorated amount.</li>
+                                        <li class="mb-0"><strong>Then <?= e($displayPrice) ?></strong> is due on the first of each month.</li>
+                                    </ul>
+                                </div>
+                            <?php elseif (!$freeWebsiteSignup): ?>
                                 <p class="site-catalog-order-impact" id="<?= e($planFragment . '-order-help') ?>">
-                                    <?php if ($isRawPilot): ?>
-                                        Creating the invoice does not charge you or make your site public. Verified payment queues setup. Check your service status for availability.
-                                    <?php elseif ($perInbox): ?>
+                                    <?php if ($perInbox): ?>
                                         Create order generates an invoice for the number of inboxes you choose. No payment is taken now. Email setup starts after payment is confirmed.
                                     <?php elseif ($isEmail): ?>
                                         Create order generates an invoice for the flat monthly rate. No payment is taken now. Email setup starts after payment is confirmed.

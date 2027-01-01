@@ -23,10 +23,12 @@ final class CommunityEditions
 [data-builder-block][data-layout="section-faq-school-admissions-drawer"] .builder-faq-entries>details>.content-copy{box-sizing:border-box;color:inherit;max-width:62ch;background:var(--ce-wash);margin:0 clamp(.5rem,3cqi,1.5rem) 1rem;padding:clamp(.7rem,3cqi,1.55rem);border-radius:.15rem .15rem .55rem .55rem}
 [data-builder-block][data-layout="section-process-repair-cafe-workbench"] h2{border-block-end:.25rem solid var(--ce-line);padding-block-end:1rem}
 [data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list.row{display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem;margin:0;padding:0}
-[data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list>.builder-entry{width:auto;max-width:none;margin:0;padding:0;border:0;border-inline-start:1px solid var(--ce-line);border-radius:0;background:none;color:inherit;box-shadow:none}
-[data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-entry-copy{padding:.3rem clamp(.7rem,2cqi,1.35rem)}
+[data-builder-block][data-layout="section-process-repair-cafe-workbench"][data-tone="light"]{--ce-bg:#faf9f6;--ce-ink:#182935;--ce-line:#78878f;--ce-panel:#fff}
+[data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list>.builder-entry{width:auto;max-width:none;margin:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.65rem;padding:1.2rem;border:1px solid var(--ce-line);border-radius:0;background:none;color:inherit;box-shadow:none}
+[data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list>.builder-entry::before{display:flex;align-items:center;justify-content:center;width:2.5rem;height:2.5rem;margin:0;font-variant-numeric:tabular-nums;line-height:1;border:1px solid currentColor;border-radius:50%;font-size:1rem}
+[data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-entry-copy{padding:0;min-width:0;overflow-wrap:anywhere}
 [data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-entry-copy :is(h3,p){color:inherit}
-[data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list>.builder-entry:last-child{grid-column:1/-1;border:1px dashed var(--ce-line);border-block-start:.25rem dotted var(--ce-line);background:var(--ce-panel);padding:.9rem 0}
+[data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list>.builder-entry:last-child{grid-column:1/-1;border-inline-start:.3rem solid var(--accent);background:var(--ce-panel)}
 [data-builder-block][data-layout="section-facts-community-stage-callcard"]>.shell{border-block:1px solid var(--ce-line);padding-block:clamp(1rem,3cqi,2.5rem)}
 [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list.row{grid-template-columns:minmax(0,1fr);margin:0;gap:0}
 [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem 1rem;width:auto;margin:0;padding:.8rem clamp(.6rem,2cqi,1.2rem);border:0;border-block-start:1px solid var(--ce-line);border-radius:0;background:none;color:inherit}
@@ -41,6 +43,8 @@ final class CommunityEditions
 [data-builder-block][data-layout="section-features-garden-shared-bed-plan"] .feature-list>li strong{display:block;color:inherit;font-size:clamp(1.1rem,2.7cqi,1.55rem);margin-block-end:.55rem}
 @container community-editions (min-width:44em){
  [data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
+ [data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list>.builder-entry:last-child{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:1.25rem}
+ [data-builder-block][data-layout="section-process-repair-cafe-workbench"] .builder-structured-list>.builder-entry:last-child p{max-width:70ch}
  [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li:not(:last-child){grid-template-columns:minmax(0,1fr) minmax(0,3fr)}
  [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li:not(:last-child) span{grid-area:1/1}
  [data-builder-block][data-layout="section-facts-community-stage-callcard"] .builder-fact-list>li:not(:last-child) strong{grid-area:1/2}

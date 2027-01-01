@@ -292,7 +292,7 @@ foreach ($customer['invoices'] as $invoice) {
                 <?php if ($rawHostingAccess && ($customer['status'] ?? null) !== 'active'): ?>
                     <p class="text-muted">This account is not active and cannot place new orders even while approved.</p>
                 <?php endif; ?>
-                <p>Record approval for selected customers who manage their own website files without Builder. Approval applies to new orders. Removing it does not cancel existing orders or invoices, and does not change existing sites.</p>
+                <p>Only approve a custom site after the platform owner agrees to manage it. This exception does not give the customer direct file or database access. Approval applies to new orders. Removing it does not cancel existing orders or invoices, and does not change existing sites.</p>
                 <form method="post" action="/admin/customers/<?= (int) $customer['id'] ?>/raw-hosting-access">
                     <?= csrf_input() ?>
                     <input type="hidden" name="approval_receipt" value="<?= e($rawHostingApprovalReceipt) ?>">

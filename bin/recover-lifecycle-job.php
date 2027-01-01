@@ -16,7 +16,7 @@ function invalid_recovery_options(): never
 }
 
 $options = [];
-foreach (array_slice($argv, 1) as $arg) {
+foreach (array_slice($argv ?? [], 1) as $arg) {
     if (preg_match('/\A--(review|workers-stopped)\z/D', $arg, $match)) {
         $value = true;
     } elseif (preg_match('/\A--(job|attempt)=([1-9][0-9]*)\z/D', $arg, $match)

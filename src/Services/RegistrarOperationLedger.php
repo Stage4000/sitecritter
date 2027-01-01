@@ -60,6 +60,97 @@ final class RegistrarOperationLedger
     }
 
     /**
+     * Refuse a repeat from an old form before lookup or queueing. This is
+     * advisory across concurrent submissions. The worker still needs its
+     * transactional, global active-domain fence before any dispatch.
+     */
+    public function requireNoOpenRequest(int $customerId, int $serviceId, string $name): void
+    {
+        try {
+            $query = $this->pdo->prepare(
+                "SELECT 1 FROM domain_registrar_operations
+                  WHERE customer_id = ? AND service_id = ?
+                    AND (active_domain = ? OR (domain_name = ? AND state IN ('held','uncertain')))
+                  LIMIT 1"
+            );
+            $query->execute([$customerId, $serviceId, $name, $name]);
+            $open = $query->fetchColumn() !== false;
+        } catch (PDOException $exception) {
+            throw new RuntimeException('Previous domain requests could not be checked. Contact support before trying again.', 0, $exception);
+        }
+        if ($open) {
+            throw new RuntimeException('A request for this domain is already open. Check Domains or contact support before trying again.');
+        }
+    }
+
+    /**
+     * The direct customer sees only their unresolved requests. Read the job,
+     * service and operation together so a reassignment cannot mix snapshots.
+     * An unavailable record must never look like an empty history.
+     *
+     * @return array{items:list<array{name:string,renewal:bool,years:int,uncertain:bool}>,nextBefore:?int}|null
+     */
+    public function customerRequests(int $customerId, int $serviceId, ?int $before = null): ?array
+    {
+        if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1)) {
+            return null;
+        }
+        try {
+            $query = $this->pdo->prepare(
+                "SELECT o.id, o.job_id, o.customer_id, o.service_id, o.state, o.revision,
+                        o.domain_name, o.active_domain, o.context_json, o.context_sha256, o.dispatch_fenced_at,
+                        j.id AS source_job, j.type AS source_type, j.payload_json AS source_payload
+                   FROM domain_registrar_operations o
+                   JOIN services s ON s.id=o.service_id AND s.customer_id=o.customer_id
+                   JOIN customers c ON c.id=s.customer_id
+                   LEFT JOIN jobs j ON j.id=o.job_id
+                  WHERE s.customer_id=:customer AND s.id=:service AND s.service_type='website_hosting'
+                    AND o.state IN ('held','uncertain')"
+                . ($before === null ? '' : ' AND o.id < :before')
+                . ' ORDER BY o.id DESC LIMIT 6'
+            );
+            $query->bindValue('customer', $customerId, PDO::PARAM_INT);
+            $query->bindValue('service', $serviceId, PDO::PARAM_INT);
+            if ($before !== null) {
+                $query->bindValue('before', $before, PDO::PARAM_INT);
+            }
+            $query->execute();
+            $lastId = null;
+            $items = [];
+            while (is_array($row = $query->fetch(PDO::FETCH_ASSOC))) {
+                if (count($items) === 5) {
+                    return ['items' => $items, 'nextBefore' => $lastId];
+                }
+                $lastId = CustomerSupportGrants::id($row['id']);
+                if ($lastId === null || !in_array($row['state'], ['held','uncertain'], true)) {
+                    return null;
+                }
+                $this->assertRecord($row);
+                [$context, $payload] = $this->assertOperationJobBinding($row, [
+                    'id' => $row['source_job'], 'type' => $row['source_type'], 'payload_json' => $row['source_payload'],
+                ], (int) $row['job_id']);
+                $renewal = $row['source_type'] === 'domain.renew';
+                if (!is_int($context['years'] ?? null)
+                    || $context['years'] !== ($payload['years'] ?? null)
+                    || $row['domain_name'] !== ($payload[$renewal ? 'expected_domain_name' : 'domain_name'] ?? null)
+                    || $row['active_domain'] !== $row['domain_name']
+                    || ($row['state'] === 'held' && $row['dispatch_fenced_at'] !== null)
+                    || ($renewal && (($payload['domain_id'] ?? null) !== $context['domain_id']
+                        || ($payload['expected_expires_at'] ?? null) !== $context['expected_expires_at']))) {
+                    return null;
+                }
+                $items[] = [
+                    'name' => (string) $row['domain_name'], 'renewal' => $renewal,
+                    'years' => $context['years'], 'uncertain' => $row['state'] === 'uncertain',
+                ];
+            }
+            return ['items' => $items, 'nextBefore' => null];
+        } catch (\JsonException|RuntimeException) {
+            return null;
+        }
+    }
+
+    /**
      * Read-only triage for retained holds, including operations whose job or site disappeared.
      * @return array{rows:list<array{operationId:int,state:string,jobId:?int,domain:?string}>,nextBefore:?int}
      */
@@ -215,8 +306,9 @@ final class RegistrarOperationLedger
 
     /** @param array<mixed> $operation
      * @param array<mixed>|false $job
+     * @return array{array<mixed>,array<mixed>} Validated context and its immutable job payload.
      */
-    private function assertOperationJobBinding(array $operation, array|false $job, int $jobId): void
+    private function assertOperationJobBinding(array $operation, array|false $job, int $jobId): array
     {
         if ($job === false || (int) $job['id'] !== $jobId || (int) $operation['job_id'] !== $jobId
             || !in_array($job['type'], ['domain.register', 'domain.renew'], true)) {
@@ -233,6 +325,7 @@ final class RegistrarOperationLedger
             || !hash_equals($context['payload_sha256'], hash('sha256', (string) $job['payload_json']))) {
             throw new RuntimeException('Registrar operation is no longer bound to this job.');
         }
+        return [$context, $payload];
     }
 
     /** @param array<mixed> $service
@@ -265,8 +358,8 @@ final class RegistrarOperationLedger
                 || $domain['expires_at'] !== $payload['expected_expires_at'] || !$this->validExpiry($payload['expected_expires_at'])) { throw new RuntimeException('Registrar renewal domain changed.'); }
             $expectedExpiry = $payload['expected_expires_at'];
         } else {
-            $domain = $this->row('SELECT * FROM domains WHERE domain_name=:name', ['name' => $name]);
-            if ($domain !== false && ((int) $domain['service_id'] !== (int) $service['id'] || (int) $domain['customer_id'] !== (int) $service['customer_id'] || trim((string) ($domain['registrar_provider'] ?? '')) !== '')) {
+            $domain = DomainNameClaim::existing($this->pdo, $name, true);
+            if ($domain !== null && ((int) $domain['service_id'] !== (int) $service['id'] || (int) $domain['customer_id'] !== (int) $service['customer_id'] || trim((string) ($domain['registrar_provider'] ?? '')) !== '')) {
                 throw new RuntimeException('Registrar registration domain is already managed or foreign.');
             }
         }

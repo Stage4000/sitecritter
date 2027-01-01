@@ -23,7 +23,7 @@ if (PHP_SAPI === 'cli-server') {
         exit;
     }
     // Static assets have no dependency on the fixture database or session.
-    $assets = ['app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
+    $assets = ['builder-import-check.js', 'app.css', 'panel-product.css', 'store-draft-list.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js', 'store-product-save.js'];
     array_push($assets, 'media-photo-queue.css', 'media-photo-queue.js', 'builder-photo-copy.js', 'media-batch-upload.js', 'builder-canvas-media-source.js', 'media-descriptions.css', 'media-descriptions-edit.js');
     array_push($assets, 'media-page-start.css', 'media-photo-page.css', 'media-photo-page.js');
     if ($path === '/assets/scenes/sitecritter-media-scene-v1-640.webp') {
@@ -115,7 +115,7 @@ try {
                     prepareBuilderProjectPreviewFixture($pdo);
                 }
                 $page = '{"version":1,"blocks":[{"type":"hero","heading":"Never reflected draft title","image_asset":"media-one","image_alt":""}]}';
-                $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII=',true);
+                $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',true);
                 $manifest = ['format'=>App\Services\BuilderProjectManifest::FORMAT,'version'=>1,
                     'site'=>['name'=>'Private incoming project name','accent'=>'#336699','footer_text'=>'','seo_title'=>'','seo_description'=>''],
                     'pages'=>[['id'=>'home','title'=>'Private incoming page title','route'=>'/','seo_title'=>'','seo_description'=>'',
@@ -585,6 +585,30 @@ try {
                 mkdir($fixture->root . '/uploads', 0700, true); mkdir($fixture->root . '/outside', 0700);
                 file_put_contents($fixture->root . '/outside/keep.txt', 'Keep existing data');
                 symlink($fixture->root . '/outside', $fixture->root . '/uploads/service-10'); break;
+            case 'storage-breakdown':
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                    $pdo->exec('CREATE TABLE website_builder_project_media(website_id INTEGER,id TEXT,mime TEXT,sha256 TEXT,body BLOB,PRIMARY KEY(website_id,id));
+                        CREATE TABLE website_builder_project_receipts(website_id INTEGER PRIMARY KEY,authorization_id TEXT,archive_sha256 TEXT,actor_user_id INTEGER,page_id INTEGER,created_at TEXT)');
+                }
+                $pdo->exec('UPDATE plans SET storage_gb=1 WHERE id=1');
+                // All three sites have images, only two share a customer. Simulate large library records without large files.
+                foreach ([10 => 335544320, 11 => 73400320, 12 => 83886080] as $host => $bytes) {
+                    $asset = $fixture->seed($host, 'Website ' . $host . '.png');
+                    $pdo->prepare('UPDATE website_assets SET size_bytes=? WHERE id=?')->execute([$bytes, $asset['id']]);
+                }
+                foreach ([20 => 32768, 21 => 4096, 22 => 9216] as $siteId => $size) {
+                    $body = str_pad('Private project fixture ' . $siteId, $size, chr(0));
+                    $insert = $pdo->prepare('INSERT INTO website_builder_project_media(website_id,id,mime,sha256,body) VALUES(?,?,?,?,?)');
+                    $insert->bindValue(1, $siteId, PDO::PARAM_INT);
+                    $insert->bindValue(2, str_repeat((string) $siteId, 16));
+                    $insert->bindValue(3, 'image/png');
+                    $insert->bindValue(4, hash('sha256', $body));
+                    $insert->bindValue(5, $body, PDO::PARAM_LOB);
+                    $insert->execute();
+                }
+                $pdo->prepare('INSERT INTO website_builder_project_receipts(website_id,authorization_id,archive_sha256,actor_user_id,page_id,created_at)
+                    VALUES(20,?,?,7,1,NOW())')->execute([str_repeat('a', 64), str_repeat('b', 64)]);
+                break;
             case 'near-quota':
                 $pdo->exec('UPDATE plans SET storage_gb=1 WHERE id=1');
                 $pdo->exec('UPDATE website_assets SET size_bytes=1073741824-size_bytes WHERE website_id=20'); break;

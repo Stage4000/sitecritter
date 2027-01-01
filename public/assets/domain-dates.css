@@ -1,0 +1,109 @@
+.domain-dates {
+    --date-border: var(--bs-border-color);
+    --date-quiet: var(--bs-secondary-color);
+    --date-accent: var(--bs-danger-text-emphasis);
+    max-width: 68rem;
+    padding-block: 1rem 3rem;
+    overflow-wrap: anywhere;
+}
+.domain-dates :is(h1, h2, h3) { margin: 0; line-height: 1.25; }
+.domain-dates h1 { font-size: clamp(1.55rem, 3vw, 2.25rem); letter-spacing: -.035em; }
+.domain-dates h2 { font-size: 1.25rem; scroll-margin-top: 6rem; }
+.domain-dates h3 { font-size: 1.075rem; }
+.domain-dates .dates-intro { max-width: 65ch; color: var(--date-quiet); margin: .5rem 0 1.25rem; }
+.domain-dates a { display: inline-flex; align-items: center; gap: .5em; min-height: 44px; font-weight: 600; }
+.domain-dates svg { flex: none; }
+.domain-dates a:focus-visible, .domain-dates h2:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.domain-dates .dates-back { margin-bottom: .65rem; }
+.domain-dates label { font-weight: 600; margin-bottom: .35rem; }
+.domain-dates .dates-query, .domain-dates .dates-paging {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+}
+.domain-dates .dates-query input { min-width: 0; min-height: 44px; flex: 1 1 17rem; max-width: 34rem; }
+.domain-dates .dates-query button { min-height: 44px; }
+.domain-dates .dates-choices {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: .5rem;
+    margin: 1.25rem 0 1.75rem;
+}
+.domain-dates .dates-choices a {
+    border: 1px solid var(--date-border);
+    padding: .75rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border-radius: .75rem;
+    text-decoration: none;
+}
+.domain-dates .dates-choices strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.domain-dates .dates-choices a:hover span { text-decoration: underline; }
+.domain-dates .dates-choices a[aria-current] {
+    color: var(--date-accent);
+    background: var(--bs-danger-bg-subtle);
+    border-color: currentColor;
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+.domain-dates .dates-meta, .domain-dates .dates-caption {
+    display: block;
+    font-size: .9375rem;
+    color: var(--date-quiet);
+    margin-top: .25rem;
+}
+.domain-dates .dates-rows, .domain-dates .dates-empty {
+    list-style: none;
+    padding: 0;
+    margin: 1rem 0;
+    border: 1px solid var(--date-border);
+    border-radius: 1rem;
+    background: var(--bs-body-bg);
+}
+.domain-dates .dates-row, .domain-dates .dates-empty { padding: clamp(.65rem, 2vw, 1.25rem); }
+.domain-dates .dates-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 16rem) minmax(0, auto);
+    align-items: center;
+    gap: 1rem;
+}
+.domain-dates .dates-row + .dates-row { border-top: 1px solid var(--date-border); }
+.domain-dates .dates-host { display: flex; align-items: center; gap: .875rem; min-width: 0; }
+.domain-dates .dates-host > div { min-width: 0; }
+.domain-dates .dates-symbol {
+    box-sizing: content-box;
+    border-radius: .75rem;
+    color: var(--date-quiet);
+    background-color: var(--bs-tertiary-bg);
+    padding: .6rem;
+}
+.domain-dates .dates-past .dates-symbol { background: var(--bs-danger-bg-subtle); color: var(--date-accent); }
+.domain-dates .dates-review .dates-symbol { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.domain-dates .dates-state { font-weight: 600; }
+.domain-dates :is(.dates-soon, .dates-past) .dates-state { color: var(--date-accent); }
+.domain-dates .dates-review .dates-state { color: var(--bs-warning-text-emphasis); }
+.domain-dates .dates-paging { justify-content: center; }
+.domain-dates .dates-empty p { margin: .75rem 0; max-width: 60ch; }
+.domain-dates { container: dates / inline-size; }
+@container dates (max-width: 63rem) {
+    .domain-dates .dates-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container dates (max-width: 46rem) {
+    .domain-dates .dates-row { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+    .domain-dates .dates-row a { justify-self: start; }
+}
+@container dates (max-width: 32rem) {
+    .domain-dates .dates-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .domain-dates .dates-query input { flex-basis: 10rem; }
+    .domain-dates .dates-symbol { display: none; }
+    .domain-dates .dates-choices a { padding-block: .25rem; }
+}
+@container dates (max-width: 19rem) {
+    .domain-dates .dates-choices { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+    .domain-dates .dates-choices a[aria-current] { outline: 2px solid Highlight; }
+}

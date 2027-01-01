@@ -32,7 +32,7 @@ function workspace_navigation_schema(PDO $pdo, object $fixture): void
         ALTER TABLE domains ADD COLUMN status TEXT;
         CREATE TABLE invoices (id INTEGER PRIMARY KEY,order_id INTEGER,customer_id INTEGER);
         CREATE TABLE payments (invoice_id INTEGER NOT NULL);
-        CREATE TABLE orders (id INTEGER PRIMARY KEY,order_type TEXT);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY,order_type TEXT, status TEXT, paid_at TEXT);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER);
         CREATE TABLE notifications (id INTEGER PRIMARY KEY,customer_id INTEGER, status TEXT NOT NULL DEFAULT 'queued');
         INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)

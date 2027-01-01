@@ -43,6 +43,40 @@ export function registerSavedReviewCases({browser, directory, origin, fits, asse
         return {...session, jump, photos, edit, guide, frame};
     }
 
+    test('Saved review keeps a repeated gallery photo through reading mode and opens its exact caption', async t => {
+        const {page, jump, dialog, photos, edit, previews, shot} = await reviewPhotos(t, 320);
+        const before = previews.slice();
+        await jump.selectOption('1');
+        await photos.selectOption('2');
+        const target = '/services/10/builder/pages/1#design-3-review-5-photo-2';
+        const hide = dialog.getByRole('button', {name: 'Hide preview tools'});
+        const show = dialog.getByRole('button', {name: 'Show preview tools'});
+        const reachable = el => {
+            const {width, height} = el.getBoundingClientRect();
+            return width >= 44 && height >= 44;
+        };
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        assert.equal(await edit.getAttribute('href'), target);
+        assert.ok(await hide.evaluate(reachable));
+        await hide.press('Space');
+        await show.waitFor();
+        assert.ok(await photos.isHidden());
+        assert.ok(await show.evaluate(reachable));
+        assert.equal(await edit.getAttribute('href'), target);
+        await fits(page);
+        await shot('read-gallery');
+        await show.press('Escape');
+        await photos.waitFor();
+        assert.equal(await photos.inputValue(), '2');
+        await hide.press('Enter');
+        assert.equal(await edit.getAttribute('href'), target);
+        assert.deepEqual(previews, before);
+        await edit.press('Enter');
+        const panel = page.locator('dialog.image-review[open]');
+        await panel.locator('[data-images-text]:enabled').waitFor();
+        assert.equal(await panel.locator('[data-images-caption]').inputValue(), 'Oak & linen / detail');
+    });
+
     test('Saved review opens the precise repeated photo by keyboard from Pages, skipping drafts and viewer copies', async t => {
         const {page, jump, dialog, photos, edit, frame, previews, shot} = await reviewPhotos(t, 320);
         const before = previews.slice();
@@ -185,7 +219,7 @@ export function registerSavedReviewCases({browser, directory, origin, fits, asse
             const request = route.request();
             assert.equal(request.method(), 'POST');
             receipt = await fixture({
-                path, save: Object.fromEntries(new URLSearchParams(request.postData())), accept: request.headers().accept,
+                path, save: request.postData(), accept: request.headers().accept,
             });
             await route.fulfill({body: receipt.body, headers: receipt.headers, status: receipt.status});
         }, {times: 1});
@@ -267,8 +301,24 @@ export function registerSavedReviewCases({browser, directory, origin, fits, asse
         assert.ok(button.y < image.y + image.height && button.y >= image.y);
         await page.mouse.click(image.x + image.width / 2, image.y + image.height / 2);
         assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4-photo-1');
-        const target = await hero.locator('a[href="#contact"]').boundingBox();
-        await page.mouse.click(target.x + target.width / 2, target.y + 2);
+        const link = hero.locator('a[href="#contact"]');
+        const target = await link.boundingBox();
+        assert.ok(await link.evaluate(el => {const r=el.getBoundingClientRect();return el.contains(el.ownerDocument.elementFromPoint(r.left+r.width/2,r.top+r.height/2));}));
+        await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
+        assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4');
+        // A visible CTA can extend past its section border at some responsive
+        // sizes. Reproduce the overlap deterministically inside this fixture.
+        await link.evaluate(el => {
+            const section=el.closest('section[data-builder-block]');
+            const next=section.nextElementSibling.getBoundingClientRect(),r=el.getBoundingClientRect();
+            section.style.position='relative'; section.style.zIndex='10'; section.style.overflow='visible';
+            for(let n=el.parentElement;n&&n!==section;n=n.parentElement)n.style.overflow='visible';
+            el.style.position='relative'; el.style.zIndex='20'; el.style.transform='translateY('+(next.top+8-r.top)+'px)';
+        });
+        const exposed = await link.evaluate(el => {const r=el.getBoundingClientRect();const hit=el.ownerDocument.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {hit:el.contains(hit),y:r.top+r.height/2,heroBottom:el.closest('section[data-builder-block]').getBoundingClientRect().bottom};});
+        assert.ok(exposed.hit && exposed.y>=exposed.heroBottom,'visible CTA overlaps following section');
+        const overlap = await link.boundingBox();
+        await page.mouse.click(overlap.x+overlap.width/2,overlap.y+overlap.height/2);
         assert.equal(await edit.getAttribute('href'), '/services/9/builder/pages/3#design-1-review-4');
         assert.equal(page.url(), origin + '/dashboard');
         assert.deepEqual(previews, before);
@@ -565,6 +615,58 @@ export function registerSavedReviewCases({browser, directory, origin, fits, asse
         assert.ok(await controls.isHidden());
         assert.equal(await dialog.locator('.directory-lens option, iframe, .directory-highlight').count(), 0);
         assert.equal(await dialog.getByRole('link').count(), 0);
+    });
+
+    test('Saved review makes room for the page without losing the section, device or private search', async t => {
+        const {page, dialog, frame, stage, jump, open, zoom, previews, fixture} = await inspect(t, 320);
+        const hide = dialog.getByRole('button', {name: 'Hide preview tools'});
+        const show = dialog.getByRole('button', {name: 'Show preview tools'});
+        const edit = dialog.getByRole('link', {name: /Edit section/});
+        const before = previews.slice();
+        await page.setViewportSize({width: 320, height: 640});
+        await dialog.locator('[data-zoom="fit"][aria-pressed="true"]').waitFor();
+        await jump.selectOption('1');
+        await zoom('actual').press('Space');
+        await dialog.locator('[data-zoom="fit"][aria-pressed="false"]').waitFor();
+        const section = '/services/9/builder/pages/3#design-2-review-4';
+        assert.equal(await edit.getAttribute('href'), section);
+        await dialog.getByRole('button', {name: 'Find on saved page'}).press('Enter');
+        const search = dialog.getByRole('searchbox');
+        await search.fill('coming with you');
+        await edit.waitFor();
+        for (const [width, height, font] of [[320,640,100], [320,640,200], [844,390,100], [1200,800,100]]) {
+            await page.setViewportSize({width, height});
+            await page.evaluate(size => document.documentElement.style.fontSize = size + '%', font);
+            await hide.press('Space');
+            await show.waitFor();
+            assert.ok(await show.evaluate(el => el === document.activeElement));
+            assert.equal(await show.getAttribute('aria-expanded'), 'false');
+            assert.ok(await search.isHidden());
+            assert.equal(await frame.getAttribute('width'), '390');
+            assert.equal(await frame.getAttribute('sandbox'), 'allow-same-origin');
+            assert.equal(await frame.getAttribute('inert'), '');
+            assert.equal(await edit.getAttribute('href'), section);
+            assert.ok(await edit.isVisible());
+            const paper = await stage.boundingBox();
+            assert.ok(paper.y >= -1 && paper.y + paper.height <= height + 1, JSON.stringify(paper));
+            assert.ok(paper.height >= height * .55, JSON.stringify(paper));
+            assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            await show.press('Escape');
+            await hide.waitFor();
+            assert.ok(await hide.evaluate(el => el === document.activeElement));
+            assert.equal(await search.inputValue(), 'coming with you');
+            assert.equal(await edit.getAttribute('href'), section);
+            assert.equal(await zoom('fit').getAttribute('aria-pressed'), 'false');
+        }
+        assert.deepEqual(previews, before);
+        await hide.press('Enter');
+        await dialog.getByRole('button', {name: 'Close', exact: true}).press('Enter');
+        await open.press('Enter');
+        await hide.waitFor();
+        assert.equal(await hide.getAttribute('aria-expanded'), 'true');
+        assert.ok(await edit.isHidden());
+        assert.equal(await dialog.locator('#section-find input').inputValue(), '');
+        assert.equal((await fixture({path:'/dashboard'})).writes, 0);
     });
 
     test('Saved review fits a narrow toolbar, landscape, enlarged text and forced colors', async t => {

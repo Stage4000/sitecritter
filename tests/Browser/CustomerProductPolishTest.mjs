@@ -7,6 +7,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { registerOrderProgressCases } from './customer-order-progress-cases.mjs';
+import { registerAccountReviewCases } from './account-review-cases.mjs';
 import { registerInvoiceHelpCases } from './customer-invoice-help-cases.mjs';
 import { registerWorkQueueCases } from './customer-work-queues-cases.mjs';
 
@@ -25,7 +26,7 @@ after(async () => {
     }, null, 2) + '\n');
 });
 
-async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false, catalog = false, order = false, invoiceRecords = false }) {
+async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer', websiteStates = false, catalog = false, order = false, invoiceRecords = false, interruptedCheckout = false }) {
     const fixtureFile = order ? 'customer-order-progress-fixture.php' : catalog ? 'signup-funnel-fixture.php'
         : (empty ? 'panel-sidebar-fixture.php' : 'customer-service-navigation-fixture.php');
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./' + fixtureFile, import.meta.url))]);
@@ -74,7 +75,7 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
             body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
             contentType: url.pathname.endsWith('.js') ? 'text/javascript' : url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
         });
-        const result = await fixture({ path: url.pathname + url.search, websiteStates, invoiceRecords, ...(empty ? { surface: 'dashboard', mode } : {}) });
+        const result = await fixture({ path: url.pathname + url.search, websiteStates, invoiceRecords, interruptedCheckout, ...(empty ? { surface: 'dashboard', mode } : {}) });
         if (catalog) {
             assert.equal(result.status, 200);
             assert.equal(result.state.invoices, 0);
@@ -89,6 +90,7 @@ async function environment(t, { width, theme = 'light', javascript = true, empty
 }
 
 registerOrderProgressCases({ test, environment, origin, fit });
+registerAccountReviewCases({ test, environment, origin, fit, capture });
 registerInvoiceHelpCases({ test, environment, origin, fit, capture });
 registerWorkQueueCases({ test, environment, origin, fit, capture });
 
@@ -285,7 +287,7 @@ for (const [width, theme, javascript] of [[320, 'dark', false], [390, 'light', t
         const starter = hosting.getByRole('article', { name: 'Starter' });
         const own = hosting.getByRole('article', { name: 'Your own site' });
         assert.match(await starter.innerText(), /\$12\.00\s*\/ month\s*Storage\s*10 GB\s*Visual Builder\s*Included/);
-        assert.match(await own.innerText(), /\$20\.00\s*\/ month\s*Storage\s*25 GB\s*Visual Builder\s*Not included/);
+        assert.match(await own.innerText(), /\$20\.00\s*\/ month\s*Storage\s*25 GB\s*Visual Builder\s*Included/);
         assert.equal(await hosting.getByRole('button', { name: 'Create order' }).count(), 0);
         const prices = await hosting.locator('.site-catalog-price').evaluateAll(items => items.map(item => {
             const { left, bottom } = item.getBoundingClientRect();

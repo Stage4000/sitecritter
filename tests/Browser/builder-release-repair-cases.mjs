@@ -32,8 +32,16 @@ async function ready(t, dependencies, width, scripts, fixture = {}, start = rele
             return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/builder-visitor-paths.css', import.meta.url))});
         }
         if (url.origin === origin) {
-            if (request.method() === 'GET' && url.pathname === '/assets/builder-listing-editor.css') {
+            if (request.method() === 'GET' && ['/assets/builder-listing-editor.css', '/assets/builder-gallery-comparison.css'].includes(url.pathname)) {
                 return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+            }
+            // The release review can open a native editor in a new tab. Serve
+            // only its three shipped, same-origin modules (including the one
+            // transitive import), while retaining the unexpected-request check.
+            if (request.method() === 'GET' && request.resourceType() === 'script' && url.search === '?v=1' && [
+                '/assets/builder-page-copy.js', '/assets/builder-page-address.js', '/assets/builder-listing-editor.js',
+            ].includes(url.pathname)) {
+                return route.fulfill({contentType: 'application/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (start !== release && request.method() === 'GET' && request.resourceType() === 'image' && !url.search && [
@@ -41,6 +49,10 @@ async function ready(t, dependencies, width, scripts, fixture = {}, start = rele
                 '/assets/builder-demos/cover-gardens-hero.webp',
                 '/assets/builder-demos/cover-courtyard-hero.webp',
                 '/assets/builder-demos/cover-courtyard-detail.webp',
+                '/assets/builder-demos/cover-flowers-detail.webp',
+                '/assets/builder-demos/cover-bakery-hero.webp',
+                '/assets/builder-demos/cover-pilates-detail.webp',
+                '/assets/builder-demos/cover-stoneware-hero.webp',
             ].includes(url.pathname)) {
                 return route.fulfill({contentType: 'image/webp', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }

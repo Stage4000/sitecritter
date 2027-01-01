@@ -156,3 +156,71 @@
     .starter-import .si-label { text-transform: none; letter-spacing: 0; }
     .starter-import .si-rail { gap: .15rem; }
 }
+
+/* The same saved-page picker serves selection and review. */
+.starter-import .si-saved-title { display: block; font-weight: 650; }
+.starter-import .si-find, .starter-import .si-finder button {
+    min-block-size: 44px;
+    color: var(--dash-action);
+    background: none;
+    padding: .45rem .6rem;
+    border: 0;
+    border-radius: .65rem;
+    font: inherit;
+    font-weight: 650;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+.starter-import .si-find { display: inline-flex; align-items: center; gap: .45rem; }
+.starter-import .si-find svg { flex: none; }
+.starter-import .si-finder {
+    width: min(34rem, calc(100% - 1.25rem));
+    max-width: none;
+    max-height: 85dvh;
+    overscroll-behavior: contain;
+    padding: clamp(.75rem, 4vw, 1.35rem);
+    border: 1px solid var(--dash-edge);
+    border-radius: 1.2rem;
+    color: var(--dash-ink);
+    background: var(--dash-surface);
+    box-shadow: 0 1rem 4rem #0003;
+}
+.starter-import .si-finder::backdrop { background: rgb(9 14 22 / .58); }
+.starter-import .si-finder > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.starter-import .si-finder label { display: block; margin-block: .75rem .3rem; }
+.starter-import .si-finder input {
+    width: 100%;
+    min-block-size: 46px;
+    border-radius: .65rem;
+    padding: .55rem .8rem;
+    border: 1px solid var(--dash-muted);
+    background: var(--dash-surface);
+    color: inherit;
+}
+.starter-import .si-finder [role="status"] { margin-block: .65rem; }
+.starter-import .si-finder ul { list-style: none; margin: 0; padding: 0; }
+.starter-import .si-finder li { border-top: 1px solid var(--dash-edge); padding-block: .3rem; }
+.starter-import .si-finder li button {
+    width: 100%;
+    color: inherit;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .1rem .85rem;
+    padding: .65rem .8rem;
+}
+.starter-import .si-finder li small { margin: 0; grid-area: 2 / 1; }
+.starter-import .si-finder li button::after {
+    content: "";
+    grid-area: 1 / 2 / 3;
+    color: var(--dash-action);
+    width: .6rem;
+    height: .6rem;
+    border: solid;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+}
+.starter-import .si-finder [aria-current] { box-shadow: inset .24rem 0 var(--dash-action); }
+.starter-import .si-find:hover, .starter-import .si-finder button:is(:hover, :focus-visible, [aria-current]) {
+    background: color-mix(in srgb, var(--dash-action) 9%, var(--dash-surface));
+}
+.starter-import .si-finder :is(button, input) { scroll-margin-block: .75rem; }

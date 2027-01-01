@@ -15,7 +15,7 @@ use RuntimeException;
  * projection. The final projection runs under the draft transaction's locks.
  *
  * @phpstan-type Draft array{title:string,slug:string,schema:array<mixed>,input:array<mixed>,isHomepage:0}
- * @phpstan-type Plan array{websiteId:int,siteName:string,existing:int,addresses:list<string>,template:array<mixed>,options:array<int,array<mixed>>,drafts:list<Draft>,errors:array<string,string>,version:string,designVersion:string,hidden:bool}
+ * @phpstan-type Plan array{websiteId:int,siteName:string,existing:int,addresses:list<string>,pageTitles:array<string,string>,template:array<mixed>,options:array<int,array<mixed>>,drafts:list<Draft>,errors:array<string,string>,version:string,designVersion:string,hidden:bool}
  */
 final class BuilderStarterPages
 {
@@ -59,9 +59,16 @@ final class BuilderStarterPages
             throw new DomainException('Choose pages individually for this design.');
         }
 
-        $existing = array_map(static fn (mixed $slug): string => (string) $slug, array_column($website['pages'], 'slug'));
-        $addresses = array_values(array_filter($existing, static fn (string $slug): bool =>
-            BuilderLinkReview::pagePath($slug) === $slug && !str_starts_with($slug, '//')));
+        $existing = $addresses = $pageTitles = [];
+        foreach ($website['pages'] as $saved) {
+            $path = (string) $saved['slug'];
+            $existing[] = $path;
+            if (BuilderLinkReview::pagePath($path) === $path && !str_starts_with($path, '//')) {
+                $addresses[] = $path;
+                $name = trim((string) $saved['title']);
+                $pageTitles[$path] = $name !== '' ? $name : $path;
+            }
+        }
         $titles = self::savedTitles($website);
         $suggested = array_merge(['/'], $existing);
         $policy = new BuilderTemplateDraftPolicy();
@@ -81,7 +88,7 @@ final class BuilderStarterPages
             $titles[mb_strtolower($title, 'UTF-8')] = true;
             $slug = trim($fields['slug_' . $id] ?? $metadata['slug']);
             $opening = [];
-            foreach (['headline', 'intro'] as $part) {
+            foreach (['headline', 'subhead', 'intro', 'button'] as $part) {
                 $key = $part . '_' . $id;
                 if (!isset($fields[$key])) continue;
                 $copy = trim(str_replace(["\r\n", "\r"], "\n", $fields[$key]));
@@ -89,6 +96,10 @@ final class BuilderStarterPages
                 if (!$selected) continue;
                 if ($part === 'headline' && ($copy === '' || strlen($copy) > 300)) {
                     $errors[$key] = 'Use a short opening heading. Letters with accents and symbols can take more space.';
+                } elseif ($part === 'subhead' && strlen($copy) > 800) {
+                    $errors[$key] = 'Shorten the opening subheading. Accents and symbols can take more space.';
+                } elseif ($part === 'button' && ($copy === '' || strlen($copy) > 120)) {
+                    $errors[$key] = 'Enter a short button label. Accents and symbols can take more space.';
                 } elseif ($part === 'intro' && mb_strlen($copy) > 800) {
                     $errors[$key] = 'Shorten the introduction to 800 characters or fewer.';
                 } elseif (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $copy)) {
@@ -123,7 +134,7 @@ final class BuilderStarterPages
             $destinations[$from] = $slug;
         }
         foreach (array_keys($fields ?? []) as $key) {
-            if ($key !== 'hide' && (!preg_match('/\A(?:title|slug|take|link|headline|intro)_([1-9][0-9]*)\z/', $key, $parts) || !isset($options[$parts[1]]))) {
+            if ($key !== 'hide' && (!preg_match('/\A(?:title|slug|take|link|headline|subhead|intro|button)_([1-9][0-9]*)\z/', $key, $parts) || !isset($options[$parts[1]]))) {
                 $errors['selection'] = 'A page is no longer in this design. Check the available options.';
             }
         }
@@ -162,7 +173,7 @@ final class BuilderStarterPages
             $customer, $actor, BuilderReplacementReview::version($website), $designVersion, $chosen, $destinations, $hidden, $drafts,
         ], JSON_THROW_ON_ERROR));
 
-        return compact('options', 'drafts', 'addresses', 'errors', 'version', 'designVersion', 'hidden') + [
+        return compact('options', 'drafts', 'addresses', 'pageTitles', 'errors', 'version', 'designVersion', 'hidden') + [
             'websiteId' => $website['id'], 'siteName' => $website['name'],
             'existing' => count($existing), 'template' => $starter,
         ];
@@ -313,8 +324,17 @@ final class BuilderStarterPages
             if (is_string($first['heading'] ?? null) && $first['heading'] !== '') {
                 $opening['headline'] = $first['heading'];
             }
+            if (is_string($first['subheading'] ?? null) && $first['subheading'] !== '') {
+                $opening['subhead'] = $first['subheading'];
+            }
             if (is_string($first['body'] ?? null) && mb_strlen($first['body']) <= 800 && empty($first['body_marks'])) {
                 $opening['intro'] = $first['body'];
+            }
+            /** @var mixed */
+            $button = $first['button'] ?? null;
+            if (is_array($button) && is_string($button['label'] ?? null) && $button['label'] !== ''
+                && is_string($button['url'] ?? null) && $button['url'] !== '') {
+                $opening['button'] = $button['label'];
             }
         }
         if (array_diff_key($edits, $opening)) {
@@ -323,7 +343,18 @@ final class BuilderStarterPages
         $sections = $blocks;
         foreach ($edits as $part => $copy) {
             $opening[$part] = $copy;
-            $sections[0][$part === 'headline' ? 'heading' : 'body'] = $copy;
+            if ($part === 'button') {
+                if (!is_array($sections[0]['button'] ?? null)) {
+                    throw new BuilderPageValidationException(['selection' => 'Check the opening button again.']);
+                }
+                $sections[0]['button']['label'] = $copy;
+            } else {
+                $property = match ($part) {
+                    'headline' => 'heading', 'subhead' => 'subheading', 'intro' => 'body',
+                    default => throw new BuilderPageValidationException(['selection' => 'Check the page opening again.']),
+                };
+                $sections[0][$property] = $copy;
+            }
         }
         $sections = self::routeButtons($sections, $destinations, $existing, $links);
         /** @var mixed */

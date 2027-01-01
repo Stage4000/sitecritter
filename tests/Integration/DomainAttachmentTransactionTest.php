@@ -24,7 +24,12 @@ try {
         'dns'=>['authoritative_mode'=>'disabled'],
     ]);
     $pdo = $app->db()->pdo();
+    require __DIR__ . '/domain-upgrade-cases.php';
+    $legacy = null;
     foreach (glob(dirname(__DIR__,2).'/migrations/*.sql') ?: [] as $migration) {
+        if (basename($migration) === '117_annual_domain_offers.sql') {
+            $legacy = seed_managed_domain_before_upgrade($pdo);
+        }
         $sql = file_get_contents($migration);
         test_assert_true(is_string($sql));
         $pdo->exec($sql);
@@ -48,6 +53,8 @@ try {
         }
         return $all;
     };
+    test_assert_true(is_array($legacy));
+    test_managed_domain_upgrade($read, $legacy);
     $initial = $snapshot();
     test_assert_throws(static fn()=>$app->domains()->attachPrimaryDomain(2,1,'wrong-owner.example.invalid',null),
         RuntimeException::class,'Service not found.');
@@ -128,6 +135,29 @@ try {
     test_assert_same('pending_dns',$domain['status']);
     test_assert_same((int)$newJobs[1]['id'],$bindApp->domains()->queueDelegationCheck(1,$managedId,null));
     echo "[PASS] Managed attachment queues publication before its exact first delegation check without claiming DNS readiness.\n";
+
+    // Check the owner's date directory against the actual migrated column types.
+    $pdo->exec("UPDATE domains SET registrar_provider='namesilo', registrar_status='active',
+        expires_at='2028-03-30 23:59:59' WHERE id IN (1,2);
+        UPDATE domains SET registrar_provider='namesilo', registrar_status='active',
+        expires_at='2028-03-01', registrar_last_error='PRIVATE_REFRESH' WHERE id=$managedId");
+    $beforeDates = $snapshot();
+    $now = new DateTimeImmutable('2028-02-29T00:00:00Z');
+    $window = App\Services\CustomerDomainDirectory::listing($read, 1, $now, 'eXamPle', 'soon');
+    test_assert_same([1], array_column($window['records'], 'id'));
+    test_assert_same(1, $window['counts']['review']);
+    test_assert_same(1, $window['counts']['soon']);
+    test_assert_same(0, App\Services\CustomerDomainDirectory::listing($read, 1, $now, '%')['counts']['all']);
+    test_assert_same([2], array_column(App\Services\CustomerDomainDirectory::listing($read, 2, $now, '', 'soon')['records'], 'id'));
+    test_assert_same($beforeDates, $snapshot());
+    echo "[PASS] Customer date filters isolate owners and preserve saved records and queue state.\n";
+
+    require __DIR__ . '/domain-order-cases.php';
+    test_annual_registration($app, $read);
+    test_assert_same($legacy, managed_domain_snapshot($read));
+    test_assert_throws(static fn()=>$app->domains()->attachPrimaryDomain(1,1,'evergreen.com',null),
+        RuntimeException::class,'already attached');
+    test_assert_same($legacy, managed_domain_snapshot($read));
 } finally {
     $server->exec('DROP DATABASE ' . $db);
 }

@@ -17,6 +17,11 @@ $pilotRuntime = new class implements App\Hosting\HostingRuntimeAdapter {
     }
 };
 $app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
+    'public_support_email'=>match ($argv[1] ?? '') {
+        'public-contact', 'public-contact-reset-down' => 'help+access@example.invalid',
+        'invalid-public-contact' => 'help@example.invalid?subject=SYNTHETIC-PRIVATE',
+        default => '',
+    },
     'paths'=>['views'=>dirname(__DIR__,2).'/views','storage'=>$root],
     'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
     'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20,
@@ -56,7 +61,7 @@ INSERT INTO roles VALUES(1,'customer'),(2,'admin');
 INSERT INTO customers VALUES(1,'Existing business','existing@example.invalid','active',NOW(),NOW());
 INSERT INTO user_roles VALUES(1,1,NOW());
 INSERT INTO products VALUES(1,'Website Hosting','Synthetic hosting','website_hosting',1),(2,'Business Email','Synthetic email','email_service',1),(3,'Domains','Synthetic domains','domain_service',1),(4,'Hidden product','Inactive','website_hosting',0);
-INSERT INTO plans VALUES(22,1,'Starter','12.00',NULL,NULL,'USD',10,0,1,1),(23,1,'Your own site','20.00',NULL,NULL,'USD',25,0,0,1),(24,2,'Team email','0.00','email_per_inbox_month','4.17','USD',5,10,0,1),(25,3,'Domain','0.00','domain_annual','15.00','USD',0,0,0,1),(26,1,'Retired','9.00',NULL,NULL,'USD',1,0,0,0),(27,4,'Hidden','9.00',NULL,NULL,'USD',1,0,0,1);
+INSERT INTO plans VALUES(22,1,'Starter','12.00',NULL,NULL,'USD',10,0,1,1),(23,1,'Your own site','20.00',NULL,NULL,'USD',25,0,1,1),(24,2,'Team email','0.00','email_per_inbox_month','4.17','USD',5,10,0,1),(25,3,'Domain','0.00','domain_annual','15.00','USD',0,0,0,1),(26,1,'Retired','9.00',NULL,NULL,'USD',1,0,0,0),(27,4,'Hidden','9.00',NULL,NULL,'USD',1,0,0,1);
 INSERT INTO services VALUES(701,1,22,'Existing site','active','website_hosting');
 ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
 ALTER TABLE services ADD COLUMN billing_status TEXT;
@@ -102,6 +107,9 @@ if (($argv[2] ?? '') === 'unbound') {
 }
 $resetService=new App\Services\AccountPasswordRecovery($pdo,$resetSender,'https://signup.example.test',true,null,
     static function(int $id) use (&$resetJobs): int {$resetJobs[]=$id;return $id;},str_repeat('ab',32));
+if (($argv[1] ?? '') === 'public-contact-reset-down') {
+    $pdo->exec('ALTER TABLE account_password_resets RENAME TO synthetic_unavailable_resets');
+}
 $resetController=new App\Controllers\PasswordRecoveryController($app,$resetService);
 foreach(['/forgot-password'=>['showRequest','request'],'/reset-password'=>['showReset','reset']] as $path=>[$get,$post]) {
     $app->router()->get($path,static fn($r)=>$resetController->{$get}($r));
@@ -125,7 +133,7 @@ try {
             }
             if ($input['control'] === 'website-inventory') {
                 // Leave both ordinary website plans active, including hosting-only.
-                $pdo->exec('UPDATE products SET is_active=0 WHERE id IN (2,3)');
+                $pdo->exec('UPDATE products SET is_active=0 WHERE id IN (2,3); UPDATE plans SET builder_enabled=0 WHERE id=23');
             }
             elseif ($input['control'] === 'interrupt-catalog') {
                 $pdo->exec('ALTER TABLE products RENAME COLUMN description TO unavailable_description');
@@ -137,7 +145,7 @@ try {
             elseif($input['control']==='remove-all-plans')$pdo->exec('UPDATE plans SET is_active=0 WHERE product_id=1');
             elseif($input['control']==='approval-plan')$pdo->exec("INSERT INTO plans(id,product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,free_website_signup,raw_hosting_pilot) VALUES(29,1,'Private team name','0.00','USD',10,0,1,1,1,0)");
             elseif($input['control']==='flat-mail')$pdo->exec("UPDATE plans SET price_monthly='12.00',billing_model=NULL,billing_unit_amount=NULL WHERE id=24");
-            elseif($input['control']==='no-builder')$pdo->exec('UPDATE plans SET builder_enabled=0 WHERE product_id=1');
+            elseif($input['control']==='no-builder')$pdo->exec('UPDATE plans SET builder_enabled=0 WHERE product_id=1 AND free_website_signup=0');
             elseif($input['control']==='price')$pdo->exec("UPDATE plans SET price_monthly='19.25' WHERE id=22");
             elseif($input['control']==='long-name')$pdo->exec("UPDATE plans SET name='A very long <script>window.badPlan=true</script> website plan name that needs to wrap safely' WHERE id=22");
             elseif ($input['control'] === 'approve-raw' || $input['control'] === 'revoke-raw') {

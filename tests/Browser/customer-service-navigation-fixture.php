@@ -120,7 +120,11 @@ while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
-    if ($path === '/websites' || preg_match('#^/services/[0-9]+/switch-website$#D', $path)) {
+    $accountPath = in_array($path, ['/account', '/account/review'], true);
+    if ($accountPath) {
+        require_once __DIR__ . '/account-review-fixture.php';
+    }
+    if ($accountPath || $path === '/websites' || preg_match('#^/services/[0-9]+/switch-website$#D', $path)) {
         $_SERVER['REQUEST_URI'] = $uri;
         parse_str((string) parse_url($uri, PHP_URL_QUERY), $directoryQuery);
         $response = $invoiceRouter->dispatch(new App\Http\Request('GET', $path, $directoryQuery, [], '', []), $app);
@@ -129,7 +133,7 @@ while (($line = fgets(STDIN)) !== false) {
         fflush(STDOUT);
         continue;
     }
-    if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
+    if (in_array($path, ['/billing/invoices/101','/billing/invoices/125','/billing/invoices/126','/billing/invoices/130','/billing/invoices/131','/billing/invoices/132'], true)) {
         $_SERVER['REQUEST_URI'] = $uri;
         parse_str((string)parse_url($uri, PHP_URL_QUERY), $invoiceQuery);
         if (in_array($path, ['/billing/invoices/131', '/billing/invoices/132'], true)) {
@@ -296,6 +300,21 @@ while (($line = fgets(STDIN)) !== false) {
                 'current_amount'=>'19.00', 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
             ]];
         }
+        if (($query['subscription_fixture'] ?? null) === 'builder-month') {
+            $firstSubscription = [
+                'product_name'=>'Studio hosting', 'plan_name'=>'Porcelain', 'status'=>'active',
+                'service_status'=>'active', 'billing_status'=>'current', 'service_id'=>10, 'service_name'=>'First website',
+                'last_invoice_id'=>126, 'bound_last_invoice_id'=>126, 'billing_model'=>'builder_month_from_ready',
+                'billing_quantity'=>1, 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
+                'activated_at'=>'2026-10-31 12:00:00', 'current_period_starts_at'=>'2026-10-31 12:00:00',
+                'current_period_ends_at'=>'2026-11-30 12:00:00', 'next_invoice_at'=>'2026-11-30 12:00:00',
+            ];
+            $data['subscriptions'] = [
+                ['current_amount'=>'12.50', 'billing_unit_amount'=>'12.50'] + $firstSubscription,
+                ['current_amount'=>'30.00', 'billing_unit_amount'=>'30.00', 'service_id'=>13, 'service_name'=>'Harbor Studio',
+                    'last_invoice_id'=>135, 'bound_last_invoice_id'=>135] + $firstSubscription,
+            ];
+        }
         $websiteStates = ($input['websiteStates'] ?? false) === true;
         if ($websiteStates) {
             $data['services'][] = array_replace($website, ['id' => 30, 'name' => 'Paused website',
@@ -322,6 +341,14 @@ while (($line = fgets(STDIN)) !== false) {
             $data['invoices'][] = ['id'=>48,'status'=>'overdue','saved_payment'=>1] + $invoice;
         }
         if (($input['invoiceRecords'] ?? false) === true) {
+            if (!empty($input['interruptedCheckout']) && !isset($checkoutSeeded)) {
+                $app->db()->pdo()->exec("ALTER TABLE invoices ADD COLUMN stripe_checkout_exposure INTEGER DEFAULT 0;
+                    CREATE TABLE invoice_stripe_checkout_attempts(invoice_id INTEGER PRIMARY KEY,customer_id INTEGER,
+                        session_id TEXT,started_epoch INTEGER);
+                    UPDATE invoices SET stripe_checkout_exposure=1 WHERE id=130;
+                    INSERT INTO invoice_stripe_checkout_attempts VALUES (130,1,NULL,1)");
+                $checkoutSeeded = true;
+            }
             // The dashboard links and the routed detail must refer to the same saved invoices.
             $data['invoices'] = $app->db()->pdo()->query('SELECT i.*, o.order_type, s.id AS billed_service_id,
                 s.name AS billed_service_name, s.status AS billed_service_status,
@@ -329,6 +356,10 @@ while (($line = fgets(STDIN)) !== false) {
                 FROM invoices i JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id'
                 . App\Services\ServiceQueryService::billedInvoiceServiceJoin()
                 . ' WHERE i.customer_id=1 ORDER BY i.id DESC')->fetchAll(PDO::FETCH_ASSOC);
+            if (!empty($input['interruptedCheckout'])) {
+                $data['stripe_checkout_enabled'] = true;
+                $data['checkoutReview'] = App\Services\StripeCheckoutReview::forInvoices($app->db()->pdo(), 1, $data['invoices']);
+            }
             $data['invoiceServiceInput'] = $query['invoice_service'] ?? null;
             $data['invoiceSearchInput'] = $query['invoice_search'] ?? null;
         }
@@ -425,9 +456,37 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/24') {
             $data['showServiceInvoices'] = ($query['setup_fixture'] ?? '') !== 'support';
         }
+        if ($path === '/services/10' && in_array($query['prepaid_fixture'] ?? null, ['builder','builder-failed','builder-support'], true)) {
+            $service = array_replace($service, [
+                'status' => $query['prepaid_fixture'] === 'builder' ? 'queued' : 'failed',
+                'builder_enabled' => 1, 'builder_prepaid_marker_count' => 1, 'billing_status' => 'paid',
+                'website' => null, 'domains' => [], 'certificates' => [], 'child_services' => [],
+            ]);
+            $data['showServiceInvoices'] = $query['prepaid_fixture'] !== 'builder-support';
+            $data['pendingRawInvoice'] = 130;
+        }
         if ($path === '/services/10' && in_array($query['prepaid_fixture'] ?? null, ['owned','support'], true)) {
             $data['showServiceInvoices'] = $query['prepaid_fixture'] === 'owned';
             $data['pendingRawInvoice'] = 130;
+        }
+        if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['waived','waived-support'], true)) {
+            $db = $app->db()->pdo();
+            if (!$db->query('SELECT 1 FROM invoices WHERE id=126')->fetchColumn()) {
+                $db->exec("CREATE TABLE raw_hosting_bridge_waivers(subscription_id INTEGER,first_invoice_id INTEGER,
+                        starts_at_utc TEXT,ends_at_utc TEXT,calculated_cents INTEGER,waived_cents INTEGER,currency TEXT);
+                    DELETE FROM raw_hosting_invoice_coverage WHERE subscription_id=2;
+                    INSERT INTO orders VALUES(126,1,'initial','paid','2026-10-31','USD','12.50');
+                    INSERT INTO order_items VALUES(5,126,10,1,'12.50','12.50');
+                    INSERT INTO invoices VALUES(126,1,126,'paid','12.50','USD','2026-10-31','2026-10-31');
+                    INSERT INTO payments VALUES(126,'stripe','2026-10-31',12.50);
+                    INSERT INTO raw_hosting_invoice_coverage VALUES
+                        (3,2,126,'first','2026-10-31 12:00:00','2026-11-30 12:00:00',1250,'USD');
+                    INSERT INTO raw_hosting_bridge_waivers VALUES
+                        (2,126,'2026-11-30 12:00:00','2026-12-01 00:00:00',21,21,'USD');");
+            }
+            $data['showServiceInvoices'] = $query['coverage_fixture'] === 'waived';
+            $data['rawPaidPosition'] = 'ended';
+            $data['rawPaidCoverage'] = App\Services\RawHostingCoverageSummary::latestForWebsite($db, 1, 10);
         }
         if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['owned','support'], true)) {
             $data['showServiceInvoices'] = $query['coverage_fixture'] === 'owned';
