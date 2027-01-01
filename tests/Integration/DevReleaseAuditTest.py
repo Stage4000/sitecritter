@@ -78,7 +78,8 @@ class Fixture:
 
     def scheduler(self, release=None):
         path = self.root / 'current' if release is None else release
-        return {'active': True, 'linked': True, 'cwd': str(path), 'script': str(path / 'bin/schedule.php')}
+        return {'active': True, 'linked': True, 'cwd': str(path), 'script': str(path / 'bin/schedule.php'),
+                'execution': (9000000, 9200000)}
 
     def git(self, *args):
         return subprocess.check_output(['git', '-C', str(self.repo), '-c', 'core.hooksPath=/dev/null', *args], stderr=subprocess.PIPE, text=True).strip()
@@ -141,7 +142,7 @@ class ReleaseAudit(unittest.TestCase):
         self.assert_finding(result, 'scheduler_changed')
         self.assertFalse(result['checks']['scheduler'])
 
-    def test_scheduler_properties_reject_extra_commands_and_a_stale_manager(self):
+    def scheduler_units(self):
         common = {'LoadState': 'loaded', 'NeedDaemonReload': 'no'}
         timer = common | {'Id': MODULE.SCHEDULER_TIMER, 'ActiveState': 'active', 'SubState': 'waiting',
                           'Unit': MODULE.SCHEDULER_SERVICE}
@@ -149,7 +150,14 @@ class ReleaseAudit(unittest.TestCase):
         cmd = ('{ path=/usr/bin/php ; argv[]=/usr/bin/php ' + cwd +
                '/bin/schedule.php ; ignore_errors=no ; pid=1 ; code=exited ; status=0 }')
         service = common | {'Id': MODULE.SCHEDULER_SERVICE, 'Type': 'oneshot',
-                            'WorkingDirectory': cwd, 'ExecStart': cmd}
+                            'WorkingDirectory': cwd, 'ExecStart': cmd, 'ActiveState': 'inactive',
+                            'Result': 'success', 'ExecMainCode': '1', 'ExecMainStatus': '0',
+                            'ExecMainStartTimestampMonotonic': '9000000', 'ExecMainExitTimestampMonotonic': '9200000'}
+        return timer, service
+
+    def test_scheduler_properties_reject_extra_commands_and_a_stale_manager(self):
+        timer, service = self.scheduler_units()
+        cmd = service['ExecStart']
         with patch.object(MODULE, 'unit_properties', side_effect=[timer, service]):
             self.assertEqual(MODULE.scheduler_snapshot(), self.fixture.scheduler())
         for wrong in (service | {'ExecStart': cmd + ' ' + cmd},
@@ -158,6 +166,56 @@ class ReleaseAudit(unittest.TestCase):
             with patch.object(MODULE, 'unit_properties', side_effect=[timer, wrong]):
                 with self.assertRaisesRegex(MODULE.ObservationError, 'scheduler_unavailable'):
                     MODULE.scheduler_snapshot()
+
+    def observe_scheduler(self, first, second=None):
+        timer, service = self.scheduler_units()
+        samples = iter((timer, service | first, timer, service | (first if second is None else second)))
+
+        def show(command, **kwargs):
+            sample = next(samples)
+            self.assertEqual(command[:4], ['/usr/bin/systemctl', 'show', '--all', sample['Id']])
+            self.assertEqual(kwargs['cwd'], '/')
+            self.assertNotIn('DBUS_SYSTEM_BUS_ADDRESS', kwargs['env'])
+            fields = [arg.removeprefix('--property=') for arg in command[4:]]
+            data = ''.join(f'{key}={sample[key]}\n' for key in fields if sample[key] is not None)
+            return subprocess.CompletedProcess(command, 0, data.encode())
+
+        with patch.object(MODULE.subprocess, 'run', side_effect=show):
+            return self.fixture.audit(scheduler=MODULE.scheduler_snapshot)
+
+    def test_waiting_timer_cannot_hide_failed_scheduled_work(self):
+        before = self.fixture.state()
+        for failed in ({'ActiveState': 'failed', 'Result': 'exit-code', 'ExecMainStatus': '1'},
+                       {'Result': 'timeout'}, {'Result': 'signal'}, {'ExecMainStatus': '7'}):
+            with self.subTest(failed=failed):
+                report = self.observe_scheduler(failed)
+                self.assert_finding(report, 'scheduler_run_failed')
+                self.assertEqual(report['status'], 'inconsistent')
+                self.assertFalse(report['checks']['scheduler'])
+                self.assertTrue(report['checks']['worker'])
+        self.assertEqual(self.fixture.state(), before)
+
+    def test_missing_incomplete_or_ambiguous_scheduler_execution_is_unverified(self):
+        for change in ({'ActiveState': 'activating'}, {'ExecMainCode': '0'}, {'ExecMainStatus': None},
+                       {'ExecMainStatus': '256'}, {'ExecMainExitTimestampMonotonic': str(2**64 - 1)},
+                       {'ExecMainStartTimestampMonotonic': '0'}, {'ExecMainExitTimestampMonotonic': '8999999'},
+                       {'ExecMainExitTimestampMonotonic': FIXTURE_CANARY}, {'Result': FIXTURE_CANARY}):
+            with self.subTest(change=change):
+                report = self.observe_scheduler(change)
+                self.assertEqual(report['status'], 'unverified', report)
+                self.assertFalse(report['checks']['scheduler'])
+                self.assertNotIn(FIXTURE_CANARY, json.dumps(report))
+
+    def test_stable_completed_scheduler_and_next_run_during_inventory(self):
+        successful = self.observe_scheduler({})
+        self.assertEqual(successful['status'], 'verified')
+        self.assertNotIn('ExecMain', json.dumps(successful))
+        self.assertNotIn('9200000', json.dumps(successful['observations']))
+        for next_run in ({'ExecMainStartTimestampMonotonic': '9300000', 'ExecMainExitTimestampMonotonic': '9500000'},
+                         {'Result': 'exit-code', 'ExecMainStatus': '1'}):
+            report = self.observe_scheduler({}, next_run)
+            self.assert_finding(report, 'scheduler_changed')
+            self.assertFalse(report['checks']['scheduler'])
 
     def test_actual_missing_document_is_not_hidden_by_a_self_consistent_partial_inventory(self):
         f = self.fixture

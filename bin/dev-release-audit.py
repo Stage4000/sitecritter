@@ -36,7 +36,8 @@ class ObservationError(Exception):
              'observation_changed', 'inventory_limit', 'invalid_arguments',
              'unsupported_environment', 'current_not_a_symlink',
              'release_outside_managed_layout', 'worker_unavailable',
-             'worker_changed', 'worker_outside_managed_layout', 'scheduler_unavailable'}
+             'worker_changed', 'worker_outside_managed_layout', 'scheduler_unavailable',
+             'scheduler_run_failed', 'scheduler_run_unverified'}
 
     def __init__(self, code):
         self.code = code if code in self.CODES else 'observation_unavailable_or_changed'
@@ -203,11 +204,40 @@ def unit_properties(unit, fields):
     return values
 
 
+def scheduler_execution(service):
+    """A waiting timer can coexist with a failed or never-started oneshot."""
+    if (service['ActiveState'] == 'failed' or service['Result'] in
+            {'exit-code', 'signal', 'core-dump', 'timeout', 'watchdog', 'oom-kill', 'resources', 'protocol',
+             'start-limit-hit'}):
+        raise ObservationError('scheduler_run_failed')
+    if (service['ActiveState'] != 'inactive' or service['Result'] != 'success' or
+            service['ExecMainCode'] != str(os.CLD_EXITED)):
+        raise ObservationError('scheduler_run_unverified')
+    status = service['ExecMainStatus']
+    if not re.fullmatch(r'0|[1-9][0-9]{0,2}', status) or int(status) > 255:
+        raise ObservationError('scheduler_run_unverified')
+    if status != '0':
+        raise ObservationError('scheduler_run_failed')
+    # Result defaults to success before the first execution. Require a
+    # completed process, then compare its identity across both observations.
+    start = service['ExecMainStartTimestampMonotonic']
+    end = service['ExecMainExitTimestampMonotonic']
+    if not all(re.fullmatch(r'[1-9][0-9]{0,19}', value) for value in (start, end)):
+        raise ObservationError('scheduler_run_unverified')
+    began, finished = int(start), int(end)
+    if finished < began or finished >= 2**64 - 1:
+        raise ObservationError('scheduler_run_unverified')
+    return began, finished
+
+
 def scheduler_snapshot():
-    """Read only the loaded timer linkage and the scheduler's effective release."""
+    """Observe the loaded timer, effective release and last scheduler process."""
     common = {'Id', 'LoadState', 'NeedDaemonReload'}
     timer = unit_properties(SCHEDULER_TIMER, common | {'ActiveState', 'SubState', 'Unit'})
-    service = unit_properties(SCHEDULER_SERVICE, common | {'Type', 'WorkingDirectory', 'ExecStart'})
+    service = unit_properties(SCHEDULER_SERVICE, common | {
+        'Type', 'WorkingDirectory', 'ExecStart', 'ActiveState', 'Result', 'ExecMainCode', 'ExecMainStatus',
+        'ExecMainStartTimestampMonotonic', 'ExecMainExitTimestampMonotonic',
+    })
     if (timer['Id'] != SCHEDULER_TIMER or service['Id'] != SCHEDULER_SERVICE or
             timer['LoadState'] != 'loaded' or service['LoadState'] != 'loaded' or
             timer['NeedDaemonReload'] != 'no' or service['NeedDaemonReload'] != 'no'):
@@ -217,7 +247,7 @@ def scheduler_snapshot():
         raise ObservationError('scheduler_unavailable')
     return {'active': timer['ActiveState'] == 'active' and timer['SubState'] in ('waiting', 'running'),
             'linked': timer['Unit'] == SCHEDULER_SERVICE,
-            'cwd': service['WorkingDirectory'], 'script': command[2]}
+            'cwd': service['WorkingDirectory'], 'script': command[2], 'execution': scheduler_execution(service)}
 
 
 class Audit:
@@ -379,7 +409,9 @@ class Audit:
                     self.issue('inconsistent', 'scheduler_script_missing_from_archive')
                 self.checks['scheduler'] = 'bin/schedule.php' in self.expected and paired and (
                     before_scheduler['active'] is True and before_scheduler['linked'] is True)
-            except (OSError, ValueError, TypeError, KeyError, ObservationError, subprocess.SubprocessError):
+            except ObservationError as error:
+                self.issue('inconsistent' if error.code == 'scheduler_run_failed' else 'unverified', error.code)
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
                 self.issue('unverified', 'scheduler_unavailable')
             before_worker = None
             try:
