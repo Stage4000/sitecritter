@@ -3,6 +3,7 @@ import base64
 from hashlib import sha256
 import json
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'native'))
 import raw_site_recovery_files as cap
+import raw_site_capacity as capacity
 
 
 class CaptureTest(unittest.TestCase):
@@ -98,6 +100,27 @@ class CaptureTest(unittest.TestCase):
             self.assertEqual(sha256(packed).hexdigest(), digest)
             return json.loads(packed)['entries']
         return cap._capture_stable(self.fd, root, root.st_uid, root.st_gid)
+
+    def test_growth_review_uses_logical_bytes_and_the_first_limit_crossed(self):
+        gallery = self.path / 'private-client'
+        gallery.mkdir()
+        with (gallery / 'photo.jpg').open('wb') as photo:
+            photo.truncate(5 * 1024 * 1024)
+        inventory = self.measure()
+        self.assertTrue(inventory.pop('within_source_byte_limit'))
+        self.assertEqual({'source_bytes': 5242880, 'entries': 2, 'max_directory_depth': 1}, inventory)
+        sample = scenario(inventory | {'dump_bytes': 7340032, 'innodb_tables': 10})
+        sample['monthly_growth'].update(source_bytes=262144, dump_bytes=524288, entries=2)
+        report = capacity.review(sample)
+        self.assertEqual('growth_exceeds_limit', report['status'])
+        self.assertEqual({'measured': 7340032, 'limit': 8388608, 'remaining': 1048576,
+                          'projected': 13631488, 'projected_remaining': -5242880,
+                          'first_month_over': 3}, report['resources']['dump_bytes'])
+        self.assertIsNone(report['resources']['source_bytes']['first_month_over'])
+        self.assertEqual(0, report['resources']['source_bytes']['projected_remaining'])
+        self.assertNotIn('private-client', json.dumps(report))
+        self.assertFalse(report['sale_authorized'])
+        self.assertFalse(report['restore_authorized'])
 
     def test_exact_source_byte_limit_round_trips_into_separate_fixture_files(self):
         gallery = self.path / 'gallery'
@@ -187,6 +210,89 @@ class CaptureTest(unittest.TestCase):
         foreign = self.bound() | {'tenant_uid': max(10000, os.geteuid()+1)}
         with self.assertRaisesRegex(cap.CaptureRefused, 'foreign_or_unsafe_entry'):
             cap.capture_files(self.fd, **foreign)
+
+
+def scenario(measured=None):
+    return {
+        'months': 12,
+        'measured': measured or dict(source_bytes=1024, entries=10, max_directory_depth=2,
+                                     dump_bytes=2048, innodb_tables=3),
+        'monthly_growth': dict.fromkeys(capacity.LIMITS, 0),
+        'schema_objects': dict.fromkeys(capacity.EXCLUDED, 0),
+    }
+
+
+class CapacityReviewTest(unittest.TestCase):
+    def test_each_ceiling_distinguishes_exact_fit_from_one_over(self):
+        for name, limit in capacity.LIMITS.items():
+            with self.subTest(resource=name):
+                s = scenario()
+                s['measured'].update(entries=100)
+                s['measured'][name] = limit
+                self.assertEqual('no_reserve', capacity.review(s)['status'])
+                s['monthly_growth'][name] = 1
+                forecast = capacity.review(s)
+                self.assertEqual('growth_exceeds_limit', forecast['status'])
+                self.assertEqual(1, forecast['resources'][name]['first_month_over'])
+                s['measured'][name] += 1
+                outside = capacity.review(s)
+                self.assertEqual('outside_current_scope', outside['status'])
+                self.assertEqual(-1, outside['resources'][name]['remaining'])
+                self.assertEqual(0, outside['resources'][name]['first_month_over'])
+
+    def test_zero_excluded_objects_must_be_observed_not_inferred(self):
+        for kind in ['routines', 'triggers', 'views', 'events', 'other_tables']:
+            with self.subTest(kind=kind):
+                s = scenario()
+                s['schema_objects'][kind] = 1
+                s['monthly_growth']['entries'] = 1000
+                result = capacity.review(s)
+                self.assertEqual('outside_current_scope', result['status'])
+                self.assertEqual({kind: 1}, result['unsupported_objects'])
+                del s['schema_objects'][kind]
+                with self.assertRaises(ValueError):
+                    capacity.review(s)
+
+    def test_incomplete_or_impossible_inventories_cannot_report_headroom(self):
+        for bad in (None, -1, 0.5, True, '1', 2**53):
+            for part in ('measured', 'monthly_growth', 'schema_objects'):
+                s = scenario()
+                s[part]['views' if part == 'schema_objects' else 'entries'] = bad
+                with self.assertRaises(ValueError):
+                    capacity.review(s)
+        for part, field, value in [
+            ('measured', 'innodb_tables', 0), ('measured', 'dump_bytes', 0),
+            ('measured', 'entries', 2), ('measured', 'filename', 1),
+            ('monthly_growth', 'max_directory_depth', 1), ('monthly_growth', 'dump_bytes', 2**52),
+        ]:
+            s = scenario()
+            s[part][field] = value
+            with self.assertRaises(ValueError):
+                capacity.review(s)
+        for months in (0, 121, True):
+            with self.assertRaises(ValueError):
+                capacity.review(scenario() | {'months': months})
+
+    def test_offline_entry_distinguishes_a_warning_from_invalid_evidence(self):
+        def run(raw):
+            return subprocess.run([sys.executable, '-ISB', capacity.__file__], input=raw,
+                                  capture_output=True, timeout=10)
+        sample = scenario()
+        raw = json.dumps(sample).encode()
+        check = run(raw)
+        self.assertEqual(0, check.returncode, check.stderr)
+        self.assertEqual(capacity.review(sample), json.loads(check.stdout))
+        self.assertFalse(json.loads(check.stdout)['sale_authorized'])
+        sample['monthly_growth']['entries'] = 1024
+        warning = run(json.dumps(sample).encode())
+        self.assertEqual(1, warning.returncode)
+        self.assertEqual('growth_exceeds_limit', json.loads(warning.stdout)['status'])
+        for invalid in (b'', raw.replace(b'"views":', b'"views": 1, "views":'),
+                        raw + b' ' * 4096, b'{"private-site-name":1}', raw + raw):
+            rejected = run(invalid)
+            self.assertEqual(2, rejected.returncode)
+            self.assertFalse(rejected.stdout)
+            self.assertNotIn(b'private-site-name', rejected.stderr)
 
 
 if __name__ == '__main__':
