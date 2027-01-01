@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Actual files, immutable Git proof and owned fixtures; no host/service mutation."""
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -123,6 +124,39 @@ class ReleaseAudit(unittest.TestCase):
         self.assertEqual(result['observations']['payload_files_checked'], len(self.fixture.inventory))
         self.assertEqual(result['observations']['backend_files_checked'], len([p for p in self.fixture.payload if p.split('/')[0] in MODULE.BACKEND]))
         self.assertEqual(self.fixture.state(), before)
+
+    def test_capacity_review_accounts_for_the_packed_archive_and_extracted_release_once(self):
+        f = self.fixture
+        before = f.state()
+        root = f.archive.parent.resolve()
+        # Both private files coexist during verification. Only the incoming
+        # archive survives into extraction. Use synthetic costs for other roles.
+        paths = [f.release, *f.release.rglob('*')]
+        extracted = sum(p.lstat().st_blocks * 512 for p in paths)
+        archive = f.archive.stat().st_blocks * 512
+        loads = {role: {'directory': str(root), 'bytes': 4096, 'inodes': 1}
+                 for role in ('logs_per_hour', 'mail_per_hour', 'backup', 'rollback')}
+        with gzip.open(f.archive) as compressed, tempfile.TemporaryFile(dir=root) as expanded:
+            shutil.copyfileobj(compressed, expanded)
+            expanded.flush()
+            verification = archive + os.fstat(expanded.fileno()).st_blocks * 512
+        loads['archive'] = {'directory': str(root), 'bytes': archive, 'inodes': 1}
+        loads['verification'] = {'directory': str(root), 'bytes': verification, 'inodes': 2}
+        loads['audit'] = dict(loads['verification'])
+        loads['extraction'] = {'directory': str(f.release.parent.resolve()),
+                               'bytes': extracted, 'inodes': len(paths)}
+        volume = {'device': root.stat().st_dev, 'loads': loads,
+                  'margin': {'bytes': 4096, 'inodes': 1}, 'warning': {'bytes': 4096, 'inodes': 1}}
+        result = subprocess.run(
+            [sys.executable, '-I', '-S', '-B', str(SOURCE / 'bin/dev-storage-headroom.py')],
+            input=json.dumps({'outage_hours': 2, 'filesystems': [volume]}),
+            capture_output=True, text=True, timeout=5)
+        self.assertEqual((result.returncode, result.stderr), (0, ''), result.stdout)
+        report = json.loads(result.stdout)['filesystems'][0]
+        self.assertEqual(report['bytes']['reserve'], 7 * 4096 + archive + verification + extracted)
+        self.assertEqual(report['inodes']['reserve'], 10 + len(paths))
+        self.assertNotIn(str(root), result.stdout)
+        self.assertEqual(f.state(), before)
 
     def test_scheduler_with_an_old_path_or_detached_timer_is_not_verified(self):
         f = self.fixture
