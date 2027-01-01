@@ -68,6 +68,20 @@ try {
         (50,'Synthetic Hosting','Fixture','website_hosting',1,NOW(),NOW()),(51,'Synthetic Email','Fixture','email_service',1,NOW(),NOW());
         INSERT INTO plans(id,product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,created_at,updated_at) VALUES
         (501,50,'Signup plan','12.00','USD',10,0,1,1,NOW(),NOW()),(502,51,'Email add-on','2.00','USD',1,5,0,1,NOW(),NOW())");
+    require_once __DIR__ . '/dev-registration-window.php';
+    $window = ['APP_URL' => 'https://test.sitecritter.com', 'DB_DSN' => $dsn . ';dbname=' . $database,
+        'DB_USER' => $user, 'DB_PASS' => $password];
+    check_registration_window($window, static function () use ($app): void {
+        // Even a request that reaches the app may leave the counters unchanged.
+        test_assert_same(200, real_auth_request($app, '/register', [], 'GET')['status']);
+        test_assert_same('/register', real_auth_request($app, '/register', [])['headers']['Location']);
+    }, 0);
+    check_registration_window(['APP_URL' => 'https://test.sitecritter.com.invalid'] + $window, null, 2);
+    check_registration_window(['DB_DSN' => $dsn . ';dbname=' . $database . '_absent'] + $window, null, 2);
+    check_registration_window($window, static function (): void {}, 2, '');
+    check_registration_window($window, static function (): void {}, 2, "wrong\n");
+    $passed[] = 'Registration observation reports no change without claiming edge protection, and refuses wrong hosts, missing databases and interrupted windows';
+
     $input = ['_csrf' => 'synthetic-auth-csrf', 'company_name' => 'Synthetic business', 'full_name' => 'Owner <script>private</script>',
         'email' => 'OWNER@EXAMPLE.INVALID', 'password' => $private, 'password_confirmation' => $private, 'arbitrary_secret' => $private];
 
@@ -85,8 +99,10 @@ try {
     $passed[] = 'Signup rejects markup before account creation and returns only an escaped, editable name';
 
     $input['full_name'] = 'Élodie “Jo” O’Neill & 李';
-    $response = real_auth_request($app, '/register', $input);
-    test_assert_same('/catalog', $response['headers']['Location']);
+    check_registration_window($window, static function () use ($app, $input): void {
+        $response = real_auth_request($app, '/register', $input);
+        test_assert_same('/catalog', $response['headers']['Location']);
+    }, 3);
     test_assert_same($input['full_name'], $pdo->query('SELECT name FROM users')->fetchColumn());
     test_assert_same(false, isset($_SESSION['_old_input']));
     test_assert_true($app->auth()->check());
@@ -111,8 +127,11 @@ try {
     $passed[] = 'Duplicate registration preserves escaped identity fields and useful errors without duplicate accounts or session secrets';
 
     $pdo->exec("CREATE TRIGGER reject_auth_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='SYNTHETIC-AUTH-PRIVATE-PASSWORD backend rejection'");
-    $response = real_auth_request($app, '/register', array_replace($input, ['email' => 'another@example.invalid']));
-    test_assert_same('/register', $response['headers']['Location']);
+    // Allocated account IDs still advance when an audit failure rolls the rows back.
+    check_registration_window($window, static function () use ($app, $input): void {
+        $response = real_auth_request($app, '/register', array_replace($input, ['email' => 'another@example.invalid']));
+        test_assert_same('/register', $response['headers']['Location']);
+    }, 3);
     test_assert_same(false, $pdo->inTransaction());
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn());
@@ -191,6 +210,19 @@ try {
     }
     foreach (['services','invoices','jobs'] as $table) { test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn()); }
     real_auth_private_session($sessionFile, $private);
+    check_registration_window($window, static function () use ($app): void {
+        $app->audit()->log(null, 'unrelated.event', 'fixture', null);
+    }, 0);
+    check_registration_window($window, static function () use ($app): void {
+        $app->audit()->log(null, 'customer.registered', 'customer', null);
+    }, 3);
+    $pdo->exec('RENAME TABLE user_roles TO unavailable_roles');
+    try {
+        check_registration_window($window, null, 2);
+    } finally {
+        $pdo->exec('RENAME TABLE unavailable_roles TO user_roles');
+    }
+    $passed[] = 'Registration window distinguishes signup audit changes from other events and refuses an incomplete schema';
     $passed[] = 'Current MariaDB catalog governs signup review after price changes or withdrawal and refuses retired email unknown structured and redirect-shaped hints without automatic ordering';
 } finally {
     if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
