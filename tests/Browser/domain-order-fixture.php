@@ -27,6 +27,7 @@ try {
     $test = new AnnualDomainFixture(['dsn' => $dsn, 'user' => $user, 'pass' => $password, 'options' => $options]);
     echo "{\"ready\":true}\n";
     $expectedWebsites = [];
+    $holdPrices = false;
     while (($input = fgets(STDIN)) !== false) {
         $request = json_decode($input, true, flags: JSON_THROW_ON_ERROR);
         if (($request['newAccount'] ?? false) === true) {
@@ -43,7 +44,23 @@ try {
             echo json_encode($ids + ['owner'=>$owner], JSON_THROW_ON_ERROR) . "\n";
             continue;
         }
-        $result = $test->visit($request['path'], $request['form']);
+        if (($request['holdNextPriceLookup'] ?? false) === true) {
+            $holdPrices = true;
+            echo "{\"ready\":true}\n";
+            continue;
+        }
+        if ($holdPrices && $request['path'] === '/domains' && $request['form'] === []) {
+            $holdPrices = false;
+            $connection = $test->app->db()->pdo();
+            $connection->exec('CREATE TEMPORARY TABLE annual_domain_offers (fixture_only INT)');
+            try {
+                $result = $test->visit('/domains');
+            } finally {
+                $connection->exec('DROP TEMPORARY TABLE annual_domain_offers');
+            }
+        } else {
+            $result = $test->visit($request['path'], $request['form']);
+        }
         test_assert_same($expectedWebsites, array_map('intval',
             $pdo->query('SELECT id FROM websites ORDER BY id')->fetchAll(PDO::FETCH_COLUMN)));
         foreach (['payments','invoices','jobs','dns_records','dns_zones','subscriptions','mailboxes'] as $name) {

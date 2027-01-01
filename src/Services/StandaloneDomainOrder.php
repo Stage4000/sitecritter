@@ -230,7 +230,7 @@ final class StandaloneDomainOrder
     {
         $owner = $this->owner();
         $sql = "SELECT t.service_id, t.order_id, t.domain_name, t.registration_amount, t.renewal_amount,
-                       t.renewal_choice, t.registered_at, t.expires_at, t.dns_authority,
+                       t.currency, t.term_years, t.renewal_choice, t.registered_at, t.expires_at, t.dns_authority,
                        CASE WHEN t.expires_at <= UTC_TIMESTAMP() THEN 'past'
                             WHEN t.expires_at <= UTC_TIMESTAMP() + INTERVAL 30 DAY THEN 'soon'
                             ELSE 'later' END AS expiry_window
