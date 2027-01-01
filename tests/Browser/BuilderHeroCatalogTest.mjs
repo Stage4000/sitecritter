@@ -3,6 +3,7 @@ import {registerHeroReflowTests} from './builder-hero-reflow-cases.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -35,9 +36,14 @@ test('authored hero designs retain typed copy owned media and accessible respons
   $builder=$fixture->app->builder();$page=$fixture->source->source->homePageId;
   $plain=['type'=>'content','heading'=>'Useful workshop information','body'=>'Keep ordinary content alongside any industry.'];
   $plainBefore=$builder->sectionPreviewHtml(1,10,$plain);
-  $rows=[];$renderMedia=[];
+  $rows=[];$renderMedia=[];$renderMediaPaths=[];
   $knownMedia=[$path=>$media];foreach(App\Services\BuilderLibraryMedia::paths() as $publicPath)$knownMedia[$publicPath]=App\Services\BuilderLibraryMedia::read($publicPath);
-  foreach($knownMedia as $source=>$bytes){$renderMedia[$source]=base64_encode($bytes);$renderMedia['/media/'.hash('sha256',$bytes).'.webp']=base64_encode($bytes);}
+  foreach($knownMedia as $source=>$bytes){
+   $digest=hash('sha256',$bytes);
+   if(!isset($renderMedia[$digest]))$renderMedia[$digest]=base64_encode($bytes);
+   $renderMediaPaths[$source]=$digest;
+   $renderMediaPaths['/media/'.$digest.'.webp']=$digest;
+  }
 
   $sourceValidator=new ReflectionMethod(App\Services\BuilderHeroCatalog::class,'validate');
   foreach($catalog as $design){
@@ -74,14 +80,22 @@ test('authored hero designs retain typed copy owned media and accessible respons
   }
   if(App\Services\BuilderHeroCatalog::supports('hero-not-registered','hero'))throw new RuntimeException('Unknown hero accepted');
   if($builder->sectionPreviewHtml(1,10,$plain)!==$plainBefore)throw new RuntimeException('Ordinary block output changed');
-  echo json_encode(['rows'=>$rows,'media'=>$renderMedia,'styles'=>$documents->styles()],JSON_THROW_ON_ERROR);
+  echo json_encode(['rows'=>$rows,'media'=>$renderMedia,'mediaPaths'=>$renderMediaPaths,'styles'=>$documents->styles()],JSON_THROW_ON_ERROR);
  }finally{$fixture->close();}
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024}));
  const readDocument=fixtureDocumentReader(data.styles);
- // Image bytes are fixture data, not a new decode per viewport and output.
+ // Transfer each pinned image once, even when preview and checked paths alias it.
  // Chromium still fetches and decodes every real served image.
- const fixtureMedia=new Map(Object.entries(data.media).map(([path,base64])=>[path,Buffer.from(base64,'base64')]));
+ const fixtureBytes=new Map(Object.entries(data.media).map(([digest,base64])=>{
+  const bytes=Buffer.from(base64,'base64');
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),digest,'fixture image bytes match their content digest');
+  return [digest,bytes];
+ }));
+ const fixtureMedia=new Map(Object.entries(data.mediaPaths).map(([path,digest])=>{
+  assert.ok(fixtureBytes.has(digest),'fixture image path has a verified payload: '+path);
+  return [path,fixtureBytes.get(digest)];
+ }));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});t.after(()=>browser.close());
  const ids=new Set(data.rows.map(r=>r.id));
  const requested=[...new Set((process.env.BUILDER_HERO_IDS||'').split(',').filter(Boolean))];
