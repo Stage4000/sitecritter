@@ -60,6 +60,7 @@ try {
         INSERT INTO users(id,customer_id,name,email,password_hash,is_active,created_at,updated_at)
         VALUES (3,NULL,'Ordinary admin','ordinary@example.invalid','fixture',1,NOW(),NOW());
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(3,1,NOW())");
+    $app->router()->get('/admin/products', [AdminController::class, 'products']);
     $app->router()->post('/admin/products/{id}/edit', [AdminController::class, 'updateProduct']);
     $app->router()->post('/admin/products/{id}/remove-from-sale', [AdminController::class, 'removeProductFromSale']);
     $app->router()->get('/admin/audit', [AdminController::class, 'audit']);
@@ -161,8 +162,42 @@ try {
     $app->billing()->handleRenewalSweep([]);
     test_assert_same('8.34',$pdo->query('SELECT total_amount FROM invoices ORDER BY id DESC LIMIT 1')->fetchColumn());
 
+    $directory = static function () use ($app): string {
+        $response = $app->router()->dispatch(new Request('GET', '/admin/products', [], [], '', []), $app);
+        test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
+        return (new ReflectionProperty(Response::class, 'body'))->getValue($response);
+    };
+    $pdo->exec("INSERT INTO annual_domain_offers (suffix, plan_id, renewal_amount) VALUES ('studio', $domain, 28.75)");
+    $directoryBefore = catalog_counts($pdo);
+    $details = $directory();
+    test_assert_true(str_contains($details, '$17.88') && str_contains($details, '.studio renewal stays at $28.75'));
+    test_assert_true(!App\Services\AnnualDomainOffers::enabled($app));
+    test_assert_same([], (new App\Services\AnnualDomainOffers($app))->listing());
+    test_assert_same(null, (new App\Services\AnnualDomainOffers($app))->forSuffix('studio', false));
+    $pdo->exec("UPDATE annual_domain_offers SET renewal_amount = 0 WHERE plan_id = $domain");
+    test_assert_true(str_contains($directory(), 'Renewal price unconfirmed'));
+    $pdo->exec("UPDATE annual_domain_offers SET renewal_amount = 28.75, suffix = '<invalid>' WHERE plan_id = $domain");
+    test_assert_true(!str_contains($directory(), '$28.75'));
+    $pdo->exec("UPDATE annual_domain_offers SET suffix = 'studio' WHERE plan_id = $domain");
+    foreach ([2, 3] as $nonOwner) {
+        catalog_identity($app, $nonOwner);
+        $denied = $app->router()->dispatch(new Request('GET', '/admin/products', [], [], '', []), $app);
+        test_assert_same(403, (new ReflectionProperty(Response::class, 'status'))->getValue($denied));
+        test_assert_true(!str_contains((new ReflectionProperty(Response::class, 'body'))->getValue($denied), '$28.75'));
+    }
+    catalog_identity($app, 1);
+    test_assert_same($directoryBefore, catalog_counts($pdo));
     $annual = $row($domain);
-    catalog_request($app,'/admin/products/'.$domain.'/edit',array_replace($input,['price'=>'23.00','edit_version'=>App\Services\CatalogService::productEditVersion($annual)]));
+    $annualEdit = array_replace($input, ['price'=>'23.00', 'renewal_amount'=>'1.00',
+        'edit_version'=>App\Services\CatalogService::productEditVersion($annual)]);
+    $rejectedAnnual = catalog_request($app, '/admin/products/'.$domain.'/edit', array_replace($annualEdit, ['price'=>'-1']));
+    test_assert_same(422, $rejectedAnnual['status']);
+    test_assert_true(str_contains($rejectedAnnual['body'], '.studio renewal stays at $28.75'));
+    test_assert_same(303, catalog_request($app, '/admin/products/'.$domain.'/edit', $annualEdit)['status']);
+    test_assert_same('28.75', $pdo->query("SELECT renewal_amount FROM annual_domain_offers WHERE plan_id=$domain")->fetchColumn());
+    $updated = $directory();
+    test_assert_true(str_contains($updated, '$23.00') && str_contains($updated, '.studio renewal stays at $28.75'));
+    echo "[PASS] Editor-only annual prices stay independent through rejected and saved price changes; checkout remains held\n";
     test_assert_same('domain_annual',$row($domain)['billing_model']);
     test_assert_same('23.00',$row($domain)['billing_unit_amount']);
     $domainHistory = $audit(['entity'=>'product', 'entity_id'=>(string) $annual['product_id']])[1];
