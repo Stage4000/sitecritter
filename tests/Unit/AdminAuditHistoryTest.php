@@ -84,6 +84,50 @@ return [
         }
     },
 
+    'Catalog history uses only the saved rate with an exact product, action, plan, model and amount' => static function (): void {
+        $fixture = adminAuditHistoryFixture();
+        try {
+            $record = $fixture->pdo->prepare('INSERT INTO audit_logs(actor_user_id,action,entity_type,entity_id,context_json,created_at)
+                VALUES(4,?,?,9,?,?)');
+            $save = static function (string $action, string $entity, array $data) use ($record): void {
+                $record->execute([$action, $entity, json_encode($data, JSON_THROW_ON_ERROR), '2026-12-14 11:00:00']);
+            };
+            $created = 'catalog.product_created';
+            $updated = 'catalog.product_updated';
+            $event = ['plan_id'=>7, 'service_type'=>'email_service', 'billing_model'=>null, 'rate_usd'=>'18.10',
+                'description'=>'PRIVATE_DETAILS', 'notes'=>['PRIVATE_NOTE']];
+            $save($created, 'product', $event);
+            $save($updated, 'product', $event + ['rate_before_usd'=>'18.10', 'changed_fields'=>['plan_name']]);
+            $save($created, 'product', ['service_type'=>'website_hosting', 'rate_usd'=>'0.00'] + $event);
+            $save($created, 'product', ['plan_id'=>2, 'billing_model'=>null]); // Legacy creation, no amount.
+            $save($created, 'order', $event);
+            $save('catalog.product_removed_from_sale', 'product', $event);
+            $save($updated, 'product', $event + ['rate_before_usd'=>'10.00', 'changed_fields'=>['description']]);
+            $save($updated, 'product', $event + ['rate_before_usd'=>'PRIVATE_RATE', 'changed_fields'=>['price']]);
+            foreach ([['plan_id'=>null], ['billing_model'=>'domain_annual'], ['service_type'=>'PRIVATE_TYPE'],
+                      ['rate_usd'=>'4.01e0'], ['rate_usd'=>'$99.00'], ['rate_usd'=>1.2], ['rate_usd'=>['PRIVATE_RATE']],
+                      ['billing_model'=>'email_per_inbox_month','rate_usd'=>'0.00']] as $bad) {
+                $save($created, 'product', $bad + $event);
+            }
+            $fixture->pdo->exec('PRAGMA query_only=ON');
+            $filters = ['q'=>'catalog.product'];
+            $entries = $fixture->app->audit()->history($filters)['entries'];
+            $rates = array_column($entries, 'catalogRate');
+            test_assert_same(3, count($rates));
+            test_assert_same(['$0.00','$18.10','$18.10'], array_column($rates, 'current'));
+            test_assert_same(null, $rates[1]['previous']);
+            test_assert_same('Business email · flat monthly rate', $rates[1]['unit']);
+            test_assert_true(!str_contains(json_encode($entries, JSON_THROW_ON_ERROR), 'PRIVATE_'));
+            [$status, $headers, $html] = $fixture->dispatch('GET', '/admin/audit', [], $filters);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+            test_assert_true(str_contains($html, 'Rate unchanged') && !str_contains($html, 'Previous rate'));
+            test_assert_true(!str_contains($html, 'PRIVATE_') && !str_contains($html, '$99.00'));
+        } finally {
+            $fixture->close();
+        }
+    },
+
     'Older audit entries expose selected evidence without sending saved contexts to the browser' => static function (): void {
         $fixture = adminAuditHistoryFixture();
         try {

@@ -51,6 +51,7 @@ async function environment(t, width, javaScriptEnabled = true, builder = false) 
             '/assets/block-studio.css', '/assets/sitecritter-guide-mascot.webp',
             '/assets/builder-page-copy.css',
             '/assets/builder-layout-comparison.css', '/assets/builder-canvas-store.css',
+            '/assets/builder-gallery-comparison.css',
             '/assets/builder-listing-editor.css',
             '/assets/media-photo-queue.css', '/assets/builder-canvas-inspect.css',
             '/assets/builder-canvas-footer.css', '/assets/builder-canvas-history-text.css',

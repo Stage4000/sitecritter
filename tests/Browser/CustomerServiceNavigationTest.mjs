@@ -718,6 +718,30 @@ test('domain card distinguishes the previous DNS check from the next action',asy
     assert.equal(await page.getByText('Last recorded DNS check:',{exact:false}).count(),0);
 });
 
+test('mailbox and forwarder domains echo the current choice independently on a narrow phone', async t => {
+    const {page} = await environment(t, {width:320, theme:'dark'});
+    const fields = ['new-mailbox-domain', 'new-forwarder-domain'];
+    for (const mode of ['primary', 'two-primaries']) {
+        await page.goto(origin + '/services/12?forwarder_pilot_fixture=1&domain_fixture=' + mode);
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        const names = page.locator('[data-mail-domain-name]');
+        const initial = mode === 'primary' ? 'first.example.invalid (primary)' : '';
+        assert.equal(await names.count(), 2);
+        for (const name of await names.all()) {
+            assert.equal(await name.isVisible(), initial !== '');
+            assert.equal((await name.textContent()).trim(), initial);
+        }
+        for (const [index, field] of fields.entries()) {
+            const select = page.locator('#' + field);
+            await select.selectOption('22');
+            assert.equal(await select.inputValue(), '22');
+            assert.equal(await names.nth(index).innerText(), 'second.example.invalid');
+            if (!index) assert.equal((await names.last().textContent()).trim(), initial);
+        }
+        await fits(page);
+    }
+});
+
 test('mailbox and forwarder forms use the saved primary domain, not the most recently attached one',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     for(const mode of ['primary','no-primary','two-primaries']){
