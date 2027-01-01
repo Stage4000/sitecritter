@@ -81,7 +81,9 @@ export function registerGalleryComparisonCases({test, open, gallery, first, seco
             assert.ok(await pair.locator('img').evaluateAll(list =>
                 list.length === 2 && list.every(img => img.src.startsWith('blob:') && img.naturalWidth)));
             await range.press('Escape');
-            await pair.waitFor({state: 'detached'});
+            // A closed dialog drops out of the role locator before its queued
+            // close event removes the range input. Wait for actual DOM cleanup.
+            await review.locator('dialog.sc-compare').waitFor({state: 'detached'});
             assert.ok(await focused(trigger(review)));
         }
         assert.equal(await review.locator('script, form, input:not([inert]), textarea:not([inert])').count(), 0);
