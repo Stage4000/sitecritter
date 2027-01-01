@@ -6,11 +6,53 @@
     .site-mailbox.p-3, .site-mailbox-storage-review.p-3 { padding-inline: 8px !important; }
     .site-mailbox .alert[aria-label="Recorded mailbox capacity"], .site-mailbox-storage-review .btn { padding-inline: 8px; }
 }
+.site-inbox-allowance {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: .75rem 1.5rem;
+    padding: clamp(.65rem, 3%, 1.1rem);
+    background: var(--dash-canvas);
+    border: 1px solid var(--dash-edge);
+    border-radius: .85rem;
+    overflow-wrap: anywhere;
+}
+.site-inbox-allowance strong { display: block; font-variant-numeric: tabular-nums; }
+.site-inbox-allowance meter {
+    display: block;
+    width: 100%;
+    height: .9rem;
+    margin-block: .35rem;
+}
 </style>
-<p class="small text-muted mb-3">
-    <strong><?= count($service['mailboxes']) ?> of <?= (int) $service['email_accounts'] ?> mailbox slots used</strong>.
-    Existing mailboxes count toward this limit even when suspended.
-</p>
+<?php
+// Use the complete saved inventory, independent of search results and pagination.
+$inboxesUsed = count($service['mailboxes']);
+$inboxLimit = (int) $service['email_accounts'];
+?>
+<?php if ($directSiteVisit): ?>
+    <section class="site-inbox-allowance mb-3" aria-label="Inbox capacity">
+        <div>
+            <strong><?= $inboxesUsed ?> of <?= $inboxLimit ?> mailbox slots used</strong>
+            <?php if ($inboxesUsed <= $inboxLimit): ?>
+                <meter min="0" max="<?= $inboxLimit ?>" value="<?= $inboxesUsed ?>" aria-label="Mailbox slots used"></meter>
+            <?php else: ?>
+                <p class="mb-1">More mailboxes are saved than the current limit. Check your terms with support.</p>
+            <?php endif; ?>
+            <span class="small text-muted">Suspended mailboxes still use a slot.</span>
+        </div>
+        <?php if (is_array($service['mail_forwarders'] ?? null)): ?>
+            <div>
+                <strong><?= count($service['mail_forwarders']) === 1 ? '1 saved forwarder' : count($service['mail_forwarders']) . ' saved forwarders' ?></strong>
+                <span class="small text-muted">A forwarder routes mail to another address without using a mailbox slot.</span>
+            </div>
+        <?php endif; ?>
+    </section>
+<?php else: ?>
+    <p class="small text-muted mb-3">
+        <strong><?= $inboxesUsed ?> of <?= $inboxLimit ?> mailbox slots used</strong>.
+        Existing mailboxes count toward this limit even when suspended.
+    </p>
+<?php endif; ?>
 <?php $visibleMailboxes = $emailDirectory['mailboxes'] ?? $service['mailboxes']; ?>
 <?php if (($emailDirectory['storageWarnings'] ?? 0) > 0 || !empty($emailDirectory['storageReview'])): ?>
     <?php

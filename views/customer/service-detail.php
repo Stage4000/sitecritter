@@ -222,7 +222,16 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 <?= e((string) $service['storage_gb']) ?> GB
             <?php endif; ?>
         </dd></div>
-        <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
+        <div>
+            <dt>Included mailboxes<?= $isWebsiteService ? ' on the hosting plan' : '' ?></dt>
+            <dd>
+                <?= e((string) $service['email_accounts']) ?>
+                <?php if ($directSiteVisit && $isWebsiteService && $linkedEmailServices !== []): ?>
+                    <a class="d-flex align-items-center small" style="min-height:44px" href="#business-email"><?= count($linkedEmailServices) === 1
+                        ? '1 linked email service' : count($linkedEmailServices) . ' linked email services' ?></a>
+                <?php endif; ?>
+            </dd>
+        </div>
     </dl>
 
     <?php if (isset($pendingRawInvoice) && !empty($showServiceInvoices)): ?>
@@ -703,20 +712,22 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h2 class="h5 mb-0"><?= $isEmailService ? 'Mailboxes' : 'Linked email services' ?></h2>
-                        <?php if ($service['service_type'] === 'email_service'): ?>
-                            <span class="small text-muted"><?= e((string) count($service['mailboxes'])) ?> / <?= e((string) $service['email_accounts']) ?> mailboxes used</span>
-                        <?php endif; ?>
                     </div>
                     <?php $mailNotice('business-email'); ?>
                     <?php if ($service['service_type'] !== 'email_service'): ?>
                         <?php if ($linkedEmailServices === []): ?>
                             <?php if ($isWebsiteService && $service['status'] === 'active' && empty($service['parent_hold_service_id'])): ?>
-                                <p class="text-muted">No business email is linked to this website yet. Choose a plan with this website preselected.</p>
+                                <?php if ((int) $service['email_accounts'] > 0): ?>
+                                    <p>No email service is linked yet. Your hosting plan lists mailboxes. Check your existing terms with support before ordering email separately.</p>
+                                <?php else: ?>
+                                    <p class="text-muted">No business email is linked to this website yet. Choose a plan with this website preselected.</p>
+                                <?php endif; ?>
                                 <a class="btn btn-outline-primary d-inline-flex align-items-center" href="/catalog?website=<?= (int) $service['id'] ?>">Add business email for this website</a>
                             <?php else: ?>
                                 <p class="text-muted mb-0">Business email can be added after this website hosting service is active.</p>
                             <?php endif; ?>
                         <?php else: ?>
+                            <p class="small text-muted">Each email service has its own mailbox limit. Open a service to check its slots and storage.</p>
                             <div class="vstack gap-3">
                                 <?php foreach ($linkedEmailServices as $childService): ?>
                                     <div class="border rounded p-3 bg-white">
@@ -727,6 +738,14 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                             </div>
                                             <span class="<?= e(status_class($childService['status'])) ?>"><?= e($childService['status']) ?></span>
                                         </div>
+                                        <?php if ($directSiteVisit && isset($childService['mailbox_count'])): ?>
+                                            <p class="small mt-2 mb-0">
+                                                <?= (int) $childService['mailbox_count'] === 1 ? '1 saved mailbox' : (int) $childService['mailbox_count'] . ' saved mailboxes' ?>
+                                                <?php if ($childService['status'] === 'active' && empty($childService['parent_hold_service_id']) && isset($childService['active_mailbox_count'])): ?>
+                                                    · <?= (int) $childService['active_mailbox_count'] ?> marked active
+                                                <?php endif; ?>
+                                            </p>
+                                        <?php endif; ?>
                                         <div class="d-flex flex-wrap gap-2 mt-2" role="group" aria-label="<?= e('Email actions for ' . $childService['name']) ?>">
                                             <a class="btn btn-outline-primary d-inline-flex align-items-center" href="/services/<?= (int) $childService['id'] ?>#business-email">Manage mailboxes</a>
                                             <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="/services/<?= (int) $childService['id'] ?>#forwarders">Manage forwarders</a>
