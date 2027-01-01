@@ -95,6 +95,8 @@ $pdo->exec("ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0;
     ALTER TABLE websites ADD COLUMN publish_status TEXT;
     ALTER TABLE websites ADD COLUMN published_at TEXT;
     ALTER TABLE subscriptions ADD COLUMN last_invoice_id INTEGER;
+    ALTER TABLE orders ADD COLUMN status TEXT;
+    ALTER TABLE orders ADD COLUMN paid_at TEXT;
     ALTER TABLE mail_forwarders ADD COLUMN status TEXT DEFAULT 'active';
     CREATE TABLE import_jobs(id INTEGER,website_id INTEGER);
     CREATE TABLE website_pages(id INTEGER,website_id INTEGER,title TEXT,slug TEXT,is_homepage INTEGER,updated_at TEXT);

@@ -148,7 +148,8 @@ final class RawHostingCoverageSummary
                 WHERE i.id=? AND i.customer_id=? AND s.id=?
                   AND i.status IN ('unpaid','overdue') AND i.paid_at IS NULL AND i.currency='USD'
                   AND c.period_kind IN ('bridge','monthly') AND c.currency=i.currency
-                  AND o.order_type='renewal' AND o.status='pending' AND o.paid_at IS NULL
+                  AND o.order_type='renewal' AND o.paid_at IS NULL
+                  AND (o.status='pending' OR (i.status='overdue' AND o.status='overdue'))
                   AND o.currency=i.currency AND o.total_amount=i.total_amount
                   AND oi.quantity=1 AND oi.unit_amount=i.total_amount AND oi.total_amount=i.total_amount
                   AND s.service_type='website_hosting' AND sub.currency=i.currency

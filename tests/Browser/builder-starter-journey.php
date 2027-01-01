@@ -106,7 +106,7 @@ try {
         ALTER TABLE certificates ADD COLUMN expires_at TEXT;
         ALTER TABLE certificates ADD COLUMN last_error TEXT;
         CREATE TABLE invoices (id INTEGER PRIMARY KEY, customer_id INTEGER, order_id INTEGER);
-        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT);
         CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
         CREATE TABLE payments (invoice_id INTEGER);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, last_invoice_id INTEGER);

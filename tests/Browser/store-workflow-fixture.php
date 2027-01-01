@@ -21,7 +21,7 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
         ALTER TABLE certificates ADD COLUMN last_error TEXT;
         CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER);
         CREATE TABLE payments (invoice_id INTEGER NOT NULL);
-        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT);
         CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, last_invoice_id INTEGER);
         CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER, status TEXT NOT NULL DEFAULT "queued");');
