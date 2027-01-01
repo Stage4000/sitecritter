@@ -13,3 +13,7 @@ $primaryEmailDomainId = count($primaryEmailDomains) === 1 ? (int) $primaryEmailD
         <option value="<?= (int) $emailDomain['id'] ?>"<?= $isSavedPrimary ? ' selected' : '' ?>><?= e($emailDomain['domain_name']) ?><?= $isSavedPrimary ? ' (primary)' : '' ?></option>
     <?php endforeach; ?>
 </select>
+<?php $fixedEmailDomain = count($service['domains']) === 1 && $primaryEmailDomainId !== null; ?>
+<small class="form-text" data-mail-domain-name aria-hidden="true"<?= $fixedEmailDomain ? '' : ' hidden' ?>>
+    <bdi><?= $fixedEmailDomain ? e($primaryEmailDomains[0]['domain_name']) : '' ?></bdi>
+</small>
