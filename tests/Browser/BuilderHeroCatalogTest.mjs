@@ -3,6 +3,7 @@ import {registerHeroReflowTests} from './builder-hero-reflow-cases.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -36,8 +37,10 @@ test('authored hero designs retain typed copy owned media and accessible respons
   $plain=['type'=>'content','heading'=>'Useful workshop information','body'=>'Keep ordinary content alongside any industry.'];
   $plainBefore=$builder->sectionPreviewHtml(1,10,$plain);
   $rows=[];$renderMedia=[];
-  $knownMedia=[$path=>$media];foreach(App\Services\BuilderLibraryMedia::paths() as $publicPath)$knownMedia[$publicPath]=App\Services\BuilderLibraryMedia::read($publicPath);
-  foreach($knownMedia as $source=>$bytes){$renderMedia[$source]=base64_encode($bytes);$renderMedia['/media/'.hash('sha256',$bytes).'.webp']=base64_encode($bytes);}
+  $knownMedia=[$path=>$media];
+  foreach(App\Services\BuilderLibraryMedia::paths() as $publicPath){
+   $knownMedia[$publicPath]=App\Services\BuilderLibraryMedia::read($publicPath);
+  }
 
   $sourceValidator=new ReflectionMethod(App\Services\BuilderHeroCatalog::class,'validate');
   foreach($catalog as $design){
@@ -62,7 +65,11 @@ test('authored hero designs retain typed copy owned media and accessible respons
     $artifact=(new App\Services\BuilderReleaseAssets($fixture->app))->snapshot($artifact,$builder->websiteForCustomerService(1,10));
     App\Services\BuilderReleaseAssets::verify($artifact);
     $checkedPath=$photo?ltrim($imageData['checkedPath'],'/'):'';
-    if($photo && ($artifact['files'][$checkedPath]??null)!==$selected)throw new RuntimeException('Checked hero media was not captured byte-for-byte');
+    if($photo){
+     if(($artifact['files'][$checkedPath]??null)!==$selected)throw new RuntimeException('Checked hero media was not captured byte-for-byte');
+     // Send only rendered originals, once per distinct image across all tones and designs.
+     $renderMedia[$imageData['checkedPath']]??=base64_encode($selected);
+    }
     $rows[]=['id'=>$design['id'],'content'=>$block,'photo'=>$photo,'imageMode'=>$imageMode,'image'=>$imageData,'tone'=>$tone,'defaultTone'=>$seed['style']['tone'],'preview'=>$documents->capture($preview['body']),'checked'=>$documents->capture($artifact['files']['index.html'])];
    }
    $wrong=['type'=>'content','heading'=>'Retained plain note','body'=>'No cross-type style.','style'=>['layout'=>$design['id']]];
@@ -79,9 +86,22 @@ test('authored hero designs retain typed copy owned media and accessible respons
  `;
  const data=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',['-r',php],{cwd:root,encoding:'utf8',maxBuffer:32*1024*1024}));
  const readDocument=fixtureDocumentReader(data.styles);
- // Image bytes are fixture data, not a new decode per viewport and output.
- // Chromium still fetches and decodes every real served image.
- const fixtureMedia=new Map(Object.entries(data.media).map(([path,base64])=>[path,Buffer.from(base64,'base64')]));
+ // Preview and checked URLs share the exact bytes. Chromium still fetches
+ // and decodes each image in the real rendered documents.
+ const images=data.rows.filter(row=>row.photo).map(row=>row.image);
+ assert.deepEqual(new Set(Object.keys(data.media)),new Set(images.map(image=>image.checkedPath)),
+  'transport includes exactly the distinct images used by these heroes');
+ const fixtureMedia=new Map();
+ for(const [path,encoded] of Object.entries(data.media)){
+  const bytes=Buffer.from(encoded,'base64');
+  assert.equal(path,'/media/'+createHash('sha256').update(bytes).digest('hex')+'.webp','checked image matches its content address');
+  fixtureMedia.set(path,bytes);
+ }
+ for(const {path,checkedPath} of images){
+  const bytes=fixtureMedia.get(checkedPath);
+  if(fixtureMedia.has(path))assert.equal(fixtureMedia.get(path),bytes,'a preview URL always resolves to the same original');
+  fixtureMedia.set(path,bytes);
+ }
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});t.after(()=>browser.close());
  const ids=new Set(data.rows.map(r=>r.id));
  const requested=[...new Set((process.env.BUILDER_HERO_IDS||'').split(',').filter(Boolean))];
