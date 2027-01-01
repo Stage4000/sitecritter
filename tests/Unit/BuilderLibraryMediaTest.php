@@ -19,6 +19,8 @@ return [
             '/assets/builder-demos/stay-detail.webp',
             '/assets/builder-demos/auto-hero.webp',
             '/assets/builder-demos/auto-detail.webp',
+            '/assets/builder-demos/supper-hero.webp',
+            '/assets/builder-demos/supper-detail.webp',
             '/assets/builder-demos/flowers-hero.webp',
             '/assets/builder-demos/flowers-detail.webp',
             '/assets/builder-demos/surf-hero.webp',
@@ -89,6 +91,8 @@ return [
             '/assets/builder-demos/stay-detail.webp' => ['5d4d951f20b69eb4705d4d44f7c6344adfdb9617cadc2023e9a2f149874ca61e', 1040, 693],
             '/assets/builder-demos/auto-hero.webp' => ['1d4d0192da4a2d2e3d527b53102be97b443161fe7ba65735e9fa87aa4ee0e92e', 1280, 853],
             '/assets/builder-demos/auto-detail.webp' => ['c256ab822898cb717cc089070bd522f57b1bf3c9c2511236fd244c4c2902256f', 1040, 693],
+            '/assets/builder-demos/supper-hero.webp' => ['61410fb371315398531f0479103459c413fedcfd4dead0f7a4cd48b17ad6a0c0', 1536, 1024],
+            '/assets/builder-demos/supper-detail.webp' => ['6bee15b6bfdbd890ec706fd73e1efa110c70ff1aedcef64c847b434666ff7b91', 1536, 1024],
             '/assets/builder-demos/flowers-hero.webp' => ['9f2795c122bd10c0c4397e9f9e8c9b92cce7bed0980ed94fa5cb515a6a2b7af0', 1536, 1024],
             '/assets/builder-demos/flowers-detail.webp' => ['803a0e6eb21cddd58f687a5877a0992cae9f654a6ab901ebd911222496641f6e', 1536, 1024],
             '/assets/builder-demos/surf-hero.webp' => ['34921d8e20bb3a38d86ff7f2cd8ab17a6d8b7521b28b08ebd17478e9b50f0d0c', 1536, 1024],
@@ -128,7 +132,7 @@ return [
             test_assert_true(is_array($image));
             test_assert_same([$width, $height, IMAGETYPE_WEBP, 'image/webp'], [$image[0], $image[1], $image[2], $image['mime']]);
             $alternative = BuilderLibraryMedia::alternative($path);
-            if (preg_match('~/(?:(flowers|surf|vinyl|bakery|pilates|gardens|portraits|stoneware|courtyard|office|residency)-(hero|detail)|cloth-(stripe|check|mist)|walk-(river|ridge))\.webp$~', $path)) {
+            if (preg_match('~/(?:(supper|flowers|surf|vinyl|bakery|pilates|gardens|portraits|stoneware|courtyard|office|residency)-(hero|detail)|cloth-(stripe|check|mist)|walk-(river|ridge))\.webp$~', $path)) {
                 test_assert_true(strlen($alternative) > 20 && !str_starts_with($alternative, 'Illustrated '));
             } else {
                 test_assert_true(str_starts_with($alternative, 'Illustrated '));

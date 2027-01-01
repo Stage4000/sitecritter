@@ -74,6 +74,20 @@ final class BuilderLibraryMedia
             'sha256' => 'c256ab822898cb717cc089070bd522f57b1bf3c9c2511236fd244c4c2902256f',
             'alternative' => 'Illustrated workbench with a brake disc, torque wrench, sockets and a portable inspection lamp.',
         ],
+        '/assets/builder-demos/supper-hero.webp' => [
+            'file' => 'supper-hero.webp',
+            'title' => 'Long table',
+            'sha256' => '61410fb371315398531f0479103459c413fedcfd4dead0f7a4cd48b17ad6a0c0',
+            'cover_sha256' => 'c81694916533aee0ed7134075f07f0d54318bbbf9bacb9bfde4734e3b4f57d70',
+            'alternative' => 'A long wooden table set with red linen, candles and wildflowers beside an arched window.',
+        ],
+        '/assets/builder-demos/supper-detail.webp' => [
+            'file' => 'supper-detail.webp',
+            'title' => 'Roast fennel',
+            'sha256' => '6bee15b6bfdbd890ec706fd73e1efa110c70ff1aedcef64c847b434666ff7b91',
+            'cover_sha256' => 'c704940f363022013a1acd21176493102f8dbf96a8f6353328c824db65cd5588',
+            'alternative' => 'Caramelized fennel with white beans and salsa verde on a cream stoneware plate.',
+        ],
         '/assets/builder-demos/flowers-hero.webp' => [
             'file' => 'flowers-hero.webp',
             'title' => 'Flowers in season',
