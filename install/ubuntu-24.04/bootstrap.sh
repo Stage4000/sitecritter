@@ -881,12 +881,18 @@ complete_installation() {
     log "Accepted Linux backend, TLS, DNS/mail delivery, runtime isolation and complete recovery still require deployment acceptance"
 }
 
+# Unlike the quickstarts, the configurable vhost has no fixed loopback login URL.
+# Check the same boot contract, including any additional required units.
+check_activated_installation() {
+    check_quickstart_services "$@"
+    run_health_check
+}
+
 finish_release_activation() {
+    (($#)) || fail "missing runtime acceptance check"
     stage activation; activate_release
     stage services; enable_runtime_services
-    if (($#)); then
-        stage acceptance; "$@"
-    fi
+    stage acceptance; "$@"
     complete_installation
 }
 
@@ -924,7 +930,7 @@ main() {
     prepare_application_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
-    run_runtime_acceptance run_health_check
+    run_runtime_acceptance check_activated_installation
 }
 
 # Sourcing exposes component functions without executing a privileged installation.

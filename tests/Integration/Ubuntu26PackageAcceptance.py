@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise both quickstarts with mocked package, service, and HTTP commands."""
+"""Exercise the advanced installer and both quickstarts with mocked package, service, and HTTP commands."""
 import os
 from pathlib import Path
 import subprocess
@@ -74,7 +74,12 @@ systemctl() {
         *) return 21 ;;
     esac
 }
-if [[ "$QUICKSTART_TEST_ONLY_UNITS" == 1 ]]; then
+if [[ "$1" == */bootstrap.sh ]]; then
+    activate_release() { :; }
+    enable_runtime_services() { :; }
+    complete_installation() { printf 'COMPLETE: accepted\n'; }
+    finish_release_activation check_activated_installation
+elif [[ "$QUICKSTART_TEST_ONLY_UNITS" == 1 ]]; then
     if [[ "$1" == */ubuntu-26.04/* ]]; then
         check_quickstart_services php8.5-fpm.service
     else
@@ -94,9 +99,9 @@ BOOT_UNITS = ("apache2.service", "mariadb.service", "unified-hosting-worker.serv
 
 
 class Packages(unittest.TestCase):
-    def run_quickstart(self, release, script, **variables):
+    def run_installer(self, release, script, *, entry="quickstart.sh", **variables):
         return subprocess.run(
-            [SHELL, "-c", script, "quickstart-test", f"install/ubuntu-{release}/quickstart.sh"],
+            [SHELL, "-c", script, "quickstart-test", f"install/ubuntu-{release}/{entry}"],
             cwd=ROOT,
             env={**os.environ, **variables},
             text=True,
@@ -105,16 +110,16 @@ class Packages(unittest.TestCase):
         )
 
     def run_install(self, release, apt_failure=""):
-        return self.run_quickstart(release, MOCK_INSTALL, QUICKSTART_TEST_APT_FAILURE=apt_failure)
+        return self.run_installer(release, MOCK_INSTALL, QUICKSTART_TEST_APT_FAILURE=apt_failure)
 
-    def run_boot_health(self, release, **variables):
+    def run_boot_health(self, release, *, entry="quickstart.sh", **variables):
         defaults = {
             "QUICKSTART_TEST_INACTIVE_UNIT": "", "QUICKSTART_TEST_DISABLED_UNIT": "",
             "QUICKSTART_TEST_UNIT_STATE": "disabled", "QUICKSTART_TEST_BOOT_EXIT": "1",
             "QUICKSTART_TEST_ONLY_UNITS": "0",
             "QUICKSTART_TEST_TIMER_STATE": "waiting", "QUICKSTART_TEST_TIMER_EXIT": "0",
         }
-        return self.run_quickstart(release, MOCK_BOOT_HEALTH, **{**defaults, **variables})
+        return self.run_installer(release, MOCK_BOOT_HEALTH, entry=entry, **{**defaults, **variables})
 
     def test_plan_matches_install_and_requires_the_correct_php_backend(self):
         for release in ("24.04", "26.04"):
@@ -175,7 +180,7 @@ class Packages(unittest.TestCase):
     def test_login_probe_uses_a_bounded_direct_loopback_request(self):
         for release in ("24.04", "26.04"):
             with self.subTest(release=release):
-                run = self.run_quickstart(
+                run = self.run_installer(
                     release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200",
                     QUICKSTART_TEST_HTTP_BODY=LOGIN_FORM,
                 )
@@ -193,7 +198,7 @@ class Packages(unittest.TestCase):
         for release in ("24.04", "26.04"):
             for curl_exit, http_status, guidance in failures:
                 with self.subTest(release=release, curl_exit=curl_exit, http_status=http_status):
-                    run = self.run_quickstart(
+                    run = self.run_installer(
                         release,
                         MOCK_LOGIN,
                         QUICKSTART_TEST_CURL_EXIT=curl_exit,
@@ -214,7 +219,7 @@ class Packages(unittest.TestCase):
         for release in ("24.04", "26.04"):
             for case, body in invalid_bodies.items():
                 with self.subTest(release=release, response=case):
-                    run = self.run_quickstart(
+                    run = self.run_installer(
                         release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200",
                         QUICKSTART_TEST_HTTP_BODY=body,
                     )
@@ -228,7 +233,7 @@ class Packages(unittest.TestCase):
         for release in ("24.04", "26.04"):
             for config_exit, enable_exit in (("0", "0"), ("1", "0"), ("0", "1")):
                 with self.subTest(release=release, config_exit=config_exit, enable_exit=enable_exit):
-                    run = self.run_quickstart(
+                    run = self.run_installer(
                         release, MOCK_ACTIVATION, QUICKSTART_TEST_CONFIG_EXIT=config_exit,
                         QUICKSTART_TEST_ENABLE_EXIT=enable_exit,
                     )
@@ -239,6 +244,45 @@ class Packages(unittest.TestCase):
                         lines.append("ACTIVATION: complete")
                     self.assertEqual(run.stdout.splitlines(), lines)
                     self.assertEqual(run.returncode, int(config_exit != "0" or enable_exit != "0"), run.stderr)
+
+    def test_advanced_install_checks_boot_health_before_recording_acceptance(self):
+        def activate(**variables):
+            return self.run_boot_health("24.04", entry="bootstrap.sh", **variables)
+
+        healthy = activate()
+        self.assertEqual(healthy.returncode, 0, healthy.stderr)
+        self.assertEqual(healthy.stdout.splitlines()[-2:], ["APP: reached", "COMPLETE: accepted"])
+        for unit in BOOT_UNITS:
+            self.assertIn(f"SERVICE: is-active --quiet {unit}\n", healthy.stderr)
+            self.assertIn(f"SERVICE: is-enabled {unit}\n", healthy.stderr)
+
+        for failure in (
+            {"QUICKSTART_TEST_INACTIVE_UNIT": "unified-hosting-worker.service"},
+            {"QUICKSTART_TEST_DISABLED_UNIT": "apache2.service",
+             "QUICKSTART_TEST_UNIT_STATE": "enabled-runtime", "QUICKSTART_TEST_BOOT_EXIT": "0"},
+            {"QUICKSTART_TEST_TIMER_STATE": "elapsed"},
+            {"QUICKSTART_TEST_TIMER_EXIT": "1"},
+        ):
+            with self.subTest(failure=failure):
+                run = activate(**failure)
+                self.assertEqual(run.returncode, 1, run.stderr)
+                self.assertIn("failed at stage acceptance", run.stderr)
+                self.assertTrue(run.stdout.endswith("STATE: failed\n"))
+                self.assertNotIn("APP: reached", run.stdout)
+                self.assertNotIn("COMPLETE: accepted", run.stdout)
+
+    def test_missing_acceptance_check_stops_before_switching_the_release(self):
+        run = self.run_installer("24.04", r'''
+source "$1"
+stage() { printf 'STAGE: %s\n' "$1"; }
+activate_release() { exit 70; }
+enable_runtime_services() { exit 71; }
+complete_installation() { exit 72; }
+finish_release_activation
+''', entry="bootstrap.sh")
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("missing runtime acceptance check", run.stderr)
+        self.assertEqual(run.stdout, "")
 
     def test_boot_health_checks_each_required_service_and_timer(self):
         for release in ("24.04", "26.04"):
