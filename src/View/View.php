@@ -83,6 +83,7 @@ class View
                 'admin/services' => 'Services',
                 'admin/service-detail' => 'Service details',
                 'admin/products' => 'Products and plans',
+                'admin/domain-rate' => 'Annual domain pricing',
                 'admin/templates' => 'Starter templates',
                 'admin/jobs' => 'Jobs',
                 'admin/job-detail' => 'Job details',

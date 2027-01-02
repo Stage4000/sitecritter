@@ -194,6 +194,8 @@ $app->router()->post('/admin/customer-preview/end', [App\Controllers\AdminCustom
 $app->router()->post('/admin/customers/{id}/switch', [App\Controllers\CustomerSupportController::class, 'switchAdmin']);
 $app->router()->post('/admin/customer-support/end', [App\Controllers\CustomerSupportController::class, 'end']);
 $app->router()->get('/admin/products', [App\Controllers\AdminController::class, 'products']);
+$app->router()->get('/admin/products/{id}/renewal', [App\Controllers\AdminDomainRateController::class, 'handle']);
+$app->router()->post('/admin/products/{id}/renewal', [App\Controllers\AdminDomainRateController::class, 'handle']);
 $app->router()->get('/admin/trial-offers', [App\Controllers\AdminSignupTrialOffersController::class, 'index']);
 $app->router()->post('/admin/trial-offers/{id}', [App\Controllers\AdminSignupTrialOffersController::class, 'save']);
 $app->router()->post('/admin/products', [App\Controllers\AdminController::class, 'storeProduct']);

@@ -1,3 +1,4 @@
+import {exerciseDomainRates} from './domain-rate-cases.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
@@ -40,57 +41,62 @@ after(async () => {
     }
 });
 
+async function domainBrowser(t, width, theme, js, paths) {
+    const context = await browser.newContext({viewport: {width, height: 960}, javaScriptEnabled: js, colorScheme: theme});
+    t.after(() => context.close());
+    if (js) await context.addInitScript(mode => localStorage.setItem('sitecritter:appearance', mode), theme);
+    const page = await context.newPage();
+    const problems = [], requests = [];
+    page.on('pageerror', error => problems.push(error.message));
+    // A browser may follow a 303 outside interception. Serve both legs on
+    // loopback so the real Location header, method change and body are exercised.
+    const local = createServer(async (req, res) => {
+        try {
+            const url = new URL(req.url, origin);
+            assert.equal(url.origin, origin);
+            if (url.pathname === '/favicon.ico') return res.writeHead(204).end();
+            assert.match(url.pathname, paths);
+            let body = '';
+            for await (const chunk of req) body += chunk;
+            const form = Object.fromEntries(new URLSearchParams(body));
+            const result = await exchange({path: url.pathname + url.search, form});
+            requests.push([req.method, url.pathname, result.status]);
+            if (result.headers.Location) assert.equal(new URL(result.headers.Location, origin).origin, origin);
+            if (url.pathname.startsWith('/domains') || url.pathname.startsWith('/admin/')) assert.match(result.headers['Cache-Control'], /no-store/);
+            res.writeHead(result.status, result.headers).end(result.html);
+        } catch (error) {
+            problems.push(error.message);
+            res.writeHead(500).end();
+        }
+    });
+    local.listen(0, '127.0.0.1');
+    await once(local, 'listening');
+    const origin = 'http://127.0.0.1:' + local.address().port;
+    t.after(async () => {
+        local.closeAllConnections();
+        await new Promise(resolve => local.close(resolve));
+    });
+    await context.route('**/*', async route => {
+        const req = route.request(), url = new URL(req.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+            return route.fulfill({path: process.env.FORMS_BOOTSTRAP_CSS, contentType: 'text/css'});
+        }
+        if (url.origin === origin && /^\/assets\/(?:scenes\/)?[a-zA-Z0-9._-]+\.(?:css|js|webp|svg)$/.test(url.pathname)) {
+            return route.fulfill({path:fileURLToPath(new URL('../../public' + url.pathname, import.meta.url))});
+        }
+        if (url.origin !== origin || !paths.test(url.pathname)) {
+            problems.push(url.origin + url.pathname);
+            return route.abort();
+        }
+        return route.continue();
+    });
+    return {page, origin, requests, problems};
+}
+
 for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true,1], [768,'dark',true,1], [1440,'light',false,1]]) {
     test('Annual domain from registration to saved terms at ' + width + 'px ' + theme, {timeout: 60000}, async t => {
         assert.ok((await exchange({newAccount:true})).ready);
-        const context = await browser.newContext({viewport: {width, height: 960}, javaScriptEnabled: js, colorScheme: theme});
-        t.after(() => context.close());
-        if (js) await context.addInitScript(mode => localStorage.setItem('sitecritter:appearance', mode), theme);
-        const page = await context.newPage();
-        const problems = [], requests = [];
-        page.on('pageerror', error => problems.push(error.message));
-        // A browser may follow a 303 outside interception. Serve both legs on
-        // loopback so the real Location header, method change and body are exercised.
-        const local = createServer(async (req, res) => {
-            try {
-                const url = new URL(req.url, origin);
-                assert.equal(url.origin, origin);
-                if (url.pathname === '/favicon.ico') return res.writeHead(204).end();
-                assert.match(url.pathname, allowedPath);
-                let body = '';
-                for await (const chunk of req) body += chunk;
-                const form = Object.fromEntries(new URLSearchParams(body));
-                const result = await exchange({path: url.pathname + url.search, form});
-                requests.push([req.method, url.pathname, result.status]);
-                if (result.headers.Location) assert.equal(new URL(result.headers.Location, origin).origin, origin);
-                if (url.pathname.startsWith('/domains')) assert.match(result.headers['Cache-Control'], /no-store/);
-                res.writeHead(result.status, result.headers).end(result.html);
-            } catch (error) {
-                problems.push(error.message);
-                res.writeHead(500).end();
-            }
-        });
-        local.listen(0, '127.0.0.1');
-        await once(local, 'listening');
-        const origin = 'http://127.0.0.1:' + local.address().port;
-        t.after(async () => {
-            local.closeAllConnections();
-            await new Promise(resolve => local.close(resolve));
-        });
-        await context.route('**/*', async route => {
-            const req = route.request(), url = new URL(req.url());
-            if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
-                return route.fulfill({path: process.env.FORMS_BOOTSTRAP_CSS, contentType: 'text/css'});
-            }
-            if (url.origin === origin && /^\/assets\/(?:scenes\/)?[a-zA-Z0-9._-]+\.(?:css|js|webp|svg)$/.test(url.pathname)) {
-                return route.fulfill({path:fileURLToPath(new URL('../../public' + url.pathname, import.meta.url))});
-            }
-            if (url.origin !== origin || !allowedPath.test(url.pathname)) {
-                problems.push(url.origin + url.pathname);
-                return route.abort();
-            }
-            return route.continue();
-        });
+        const {page, origin, requests, problems} = await domainBrowser(t, width, theme, js, allowedPath);
         const shot = async label => {
             if (scale > 1) await page.evaluate(size => document.documentElement.style.fontSize = size * 100 + '%', scale);
             if (process.env.SC_ORDER_SHOTS) await page.screenshot({fullPage:true,
@@ -230,3 +236,13 @@ for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true
         assert.deepEqual(problems, []);
     });
 }
+
+test('Annual domain prices from the admin catalog through saved renewal terms', {timeout: 60000}, async t => {
+    const {planId} = await exchange({catalogEditor: true});
+    assert.ok(Number.isSafeInteger(planId) && planId > 0);
+    const paths = new RegExp(`^/admin/products(?:/${planId}/renewal)?$`);
+    for (const [width, theme, js, scale] of [[320,'dark',false,2], [390,'light',true,1], [768,'dark',true,1], [1440,'light',false,1]]) {
+        const session = await domainBrowser(t, width, theme, js, paths);
+        await exerciseDomainRates(session, width, scale, planId);
+    }
+});

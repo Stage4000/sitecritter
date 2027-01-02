@@ -203,4 +203,6 @@ function test_annual_registration(Application $application, PDO $read): void
     test_assert_same(422, $visit('/domains/search', ['_csrf'=>csrf_token(),'name'=>'north.net'])['status']);
     test_assert_same(0, (int) $read->query('SELECT COUNT(*) FROM services WHERE customer_id='.(int) $other['customer_id'])->fetchColumn());
     echo "[PASS] Another customer cannot open, replay or acquire a saved registration.\n";
+    require __DIR__ . '/domain-rate-cases.php';
+    test_domain_rates($journey, $read);
 }
