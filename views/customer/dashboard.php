@@ -549,6 +549,9 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                         <p class="site-billing-eyebrow">Your plans</p>
                         <h2 class="h5 mb-0" id="subscriptions" tabindex="-1">Subscriptions</h2>
                     </div>
+                    <?php if ($directOwner && count($subscriptions ?? []) > 1): ?>
+                        <?php require __DIR__ . '/partials/subscription-rate-summary.php'; ?>
+                    <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php if (empty($subscriptions)): ?>
                             <p class="text-muted mb-0">No subscriptions yet.</p>

@@ -33,6 +33,7 @@ return [
             customer_subscription_rate_fixture([
                 'current_amount' => '12.51', 'billing_model' => 'email_per_inbox_month',
                 'billing_unit_amount' => '4.17', 'billing_quantity' => '3', 'price_monthly' => '99.99',
+                'service_type' => 'email_service', 'purchased_mailbox_slots' => 3,
             ]),
         ]);
         test_assert_true(str_contains($output, 'Saved billing rate: <strong>$19.00</strong> each month'));
@@ -59,6 +60,7 @@ return [
             customer_subscription_rate_fixture([
                 'current_amount' => '4.17', 'billing_model' => 'email_per_inbox_month',
                 'billing_unit_amount' => '4.17', 'billing_quantity' => 1,
+                'service_type' => 'email_service', 'purchased_mailbox_slots' => '1',
             ]),
         ]);
         test_assert_true(str_contains($output, 'Saved billing rate: <strong>$96.00</strong> every 2 years'));
@@ -113,6 +115,9 @@ return [
             INSERT INTO plans VALUES (1,1,'Web and mail');
             INSERT INTO services VALUES (10,1,1,'First website','active','paid'),(11,1,1,'Second website','active','paid'),
                 (12,2,1,'Foreign website','active','paid'),(13,1,1,'Inbox service','active','paid');
+            ALTER TABLE services ADD COLUMN service_type TEXT DEFAULT 'website_hosting';
+            ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
+            UPDATE services SET service_type='email_service', purchased_mailbox_slots=3 WHERE id=13;
             INSERT INTO subscriptions VALUES (1,1,10,81),(2,1,11,81),(3,1,12,82),(4,1,13,83);
             INSERT INTO invoices VALUES (81,501,1),(82,502,2),(83,503,1);
             INSERT INTO orders VALUES (501,1),(502,2),(503,2);

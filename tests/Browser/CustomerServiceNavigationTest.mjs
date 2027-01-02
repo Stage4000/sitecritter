@@ -11,6 +11,7 @@ import {registerWebmailCases} from './webmail-cases.mjs';
 import {registerMailboxActionCases} from './mailbox-action-cases.mjs';
 import {registerSavedDnsReviewCases} from './saved-dns-review-cases.mjs';
 import {registerDomainRequestCases} from './domain-request-cases.mjs';
+import {registerSubscriptionRateCases} from './subscription-rate-summary-cases.mjs';
 import {registerDelegationCases} from './domain-delegation-cases.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const origin='https://navigation.example.test';
@@ -23,6 +24,7 @@ registerMailboxActionCases(() => browser);
 registerWebmailCases(() => browser);
 registerSavedDnsReviewCases(() => browser);
 registerDelegationCases({test, environment, origin, fits});
+registerSubscriptionRateCases({test, environment, origin, fits});
 registerDomainRequestCases(() => browser, fits);
 async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,blankMx=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
