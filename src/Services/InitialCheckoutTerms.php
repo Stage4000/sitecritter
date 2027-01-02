@@ -35,12 +35,7 @@ final readonly class InitialCheckoutTerms
             }
         }
         foreach (array_chunk($open, 64, true) as $batch) {
-            try {
-                $confirmed = self::review($pdo, $customer, array_keys($batch), false);
-            } catch (PDOException) {
-                // Keep invoice history readable even if the terms cannot be checked.
-                $confirmed = array_fill_keys(array_keys($batch), new self(false));
-            }
+            $confirmed = self::forDisplay($pdo, $customer, array_keys($batch));
             foreach ($batch as $order => $indexes) {
                 $result = $confirmed[$order] ?? null;
                 if ($result === null) {
@@ -57,6 +52,27 @@ final readonly class InitialCheckoutTerms
             }
         }
         return $invoices;
+    }
+
+    /** Only for the customer's own open initial invoice, after checking payment evidence. */
+    public static function invoiceNeedsReview(PDO $pdo, int $customer, int $order): bool
+    {
+        $terms = self::forDisplay($pdo, $customer, [$order])[$order] ?? null;
+        return $terms !== null && !$terms->valid;
+    }
+
+    /**
+     * @param non-empty-list<int> $orders
+     * @return array<int,self>
+     */
+    private static function forDisplay(PDO $pdo, int $customer, array $orders): array
+    {
+        try {
+            return self::review($pdo, $customer, $orders, false);
+        } catch (PDOException) {
+            // Keep invoices readable without suggesting payment if the check is unavailable.
+            return array_fill_keys($orders, new self(false));
+        }
     }
 
     /** The caller holds the invoice and order locks, before creating, reusing or rotating a session. */

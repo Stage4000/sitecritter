@@ -8,6 +8,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\CustomerSupportGrants;
 use App\Services\InvoicePaymentEvidence;
+use App\Services\InitialCheckoutTerms;
 use App\Services\PlatformSuperAdmin;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\RenewalGraceWindow;
@@ -80,7 +81,7 @@ final class CustomerInvoiceDetailsController
         try {
             // Keep ownership, invoice metadata, and recorded invoice lines in one
             // statement. Do not infer charges from current plans or service names.
-            $query = $this->app->db()->pdo()->prepare('SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, o.order_type,
+            $query = $this->app->db()->pdo()->prepare('SELECT i.status, i.total_amount, i.currency, i.due_at, i.paid_at, i.order_id, o.order_type,
                     ' . InvoicePaymentEvidence::SAVED_PAYMENT_SQL . ' AS saved_payment,
                     item.id AS item_id, item.description, item.amount
                 FROM invoices i
@@ -91,7 +92,7 @@ final class CustomerInvoiceDetailsController
             $query->bindValue('invoice', $invoice, PDO::PARAM_INT);
             $query->bindValue('customer', $customer, PDO::PARAM_INT);
             $query->execute();
-            /** @var list<array{status:string,total_amount:string|int|float,currency:string,due_at:string,paid_at:?string,order_type:string,saved_payment:int|string,item_id:int|string|null,description:?string,amount:string|int|float|null}> $records */
+            /** @var list<array{status:string,total_amount:string|int|float,currency:string,due_at:string,paid_at:?string,order_id:string|int,order_type:string,saved_payment:int|string,item_id:int|string|null,description:?string,amount:string|int|float|null}> $records */
             $records = $query->fetchAll(PDO::FETCH_ASSOC);
             if ($records === []) {
                 return $this->problem($request, 404, 'Invoice not found.');
@@ -135,6 +136,9 @@ final class CustomerInvoiceDetailsController
                 'paidAt'=>$header['paid_at'] ?? '',
                 'paymentNeedsReview'=>$paymentNeedsReview,
                 'checkoutNeedsReview'=>$checkoutNeedsReview,
+                'termsNeedReview'=>!$paymentNeedsReview && !$checkoutNeedsReview
+                    && $header['order_type'] === 'initial' && in_array($header['status'], ['unpaid','overdue'], true)
+                    && InitialCheckoutTerms::invoiceNeedsReview($this->app->db()->pdo(), $customer, (int) $header['order_id']),
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
                 'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),

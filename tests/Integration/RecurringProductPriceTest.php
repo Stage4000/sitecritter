@@ -119,6 +119,13 @@ try {
             ], JSON_THROW_ON_ERROR)];
         });
     $checkout = new App\Services\BillingService($app, $provider);
+    $router = (static fn () => (require dirname(__DIR__,2).'/bootstrap/app.php')->router())();
+    $invoicePage = static function (int $id) use ($router, $app): string {
+        catalog_identity($app, 2);
+        $response = $router->dispatch(new Request('GET', '/billing/invoices/'.$id, [], [], '', []), $app);
+        test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
+        return (new ReflectionProperty(Response::class, 'body'))->getValue($response);
+    };
     $review = static function (int $id) use ($pdo): bool {
         $rows = $pdo->query("SELECT i.*,o.order_type FROM invoices i JOIN orders o ON i.order_id=o.id WHERE i.id=$id")
             ->fetchAll(PDO::FETCH_ASSOC);
@@ -136,9 +143,16 @@ try {
     $startSite = static fn(): string => $checkout->startStripeCheckoutForCustomer(1, $hostingInvoice, 2);
     $pdo->exec("UPDATE subscriptions SET current_amount=25, billing_unit_amount=25 WHERE service_id=$parent");
     $held($hostingInvoice);
+    $heldBody = $invoicePage($hostingInvoice);
+    test_assert_true(str_contains($heldBody, 'We couldn’t confirm your monthly price'));
+    test_assert_true(str_contains($heldBody, 'class="invoice-support" open'));
+    test_assert_true(str_contains($heldBody, 'Invoice #'.$hostingInvoice.' — Could you confirm my monthly price and renewal terms before I pay?'));
+    test_assert_true(!str_contains($heldBody, 'available payment options'));
+    test_assert_true(!str_contains($heldBody, '25.00 USD'));
     test_assert_same([], $calls);
     $pdo->exec("UPDATE subscriptions SET current_amount=19, billing_unit_amount=19 WHERE service_id=$parent");
     test_assert_same(false, $review($hostingInvoice));
+    test_assert_true(str_contains($invoicePage($hostingInvoice), 'dashboard for available payment options'));
     test_assert_same('https://fixture.invalid/review', $startSite());
     $pdo->exec("UPDATE subscriptions SET interval_count=2 WHERE service_id=$parent");
     $held($hostingInvoice);
@@ -190,6 +204,8 @@ try {
     test_assert_same(false, $review($invoice));
     $pdo->exec("UPDATE services SET purchased_mailbox_slots=2 WHERE id=$service");
     $held($invoice);
+    test_assert_true(str_contains($invoicePage($invoice), 'Check the renewal terms with support before paying.'));
+    test_assert_true(!str_contains($invoicePage($legacyInvoice), 'Check the renewal terms'));
     // Same total, valid arithmetic, different seats and unit price.
     $pdo->exec("UPDATE services SET purchased_mailbox_slots=1 WHERE id=$service;
         UPDATE subscriptions SET billing_quantity=1,billing_unit_amount=12.51 WHERE service_id=$service");
@@ -321,7 +337,6 @@ try {
     echo "[PASS] Two simultaneous sweeps produce one renewal at the frozen 3 × 4.17 terms and replay adds nothing\n";
     $renewal = (int) $line['invoice_id'];
     catalog_identity($app, 2);
-    $router = (static fn () => (require dirname(__DIR__,2).'/bootstrap/app.php')->router())();
     $response = $router->dispatch(new Request('GET','/billing/invoices/'.$renewal,[],[],'',[]),$app);
     $body = (new ReflectionProperty(Response::class,'body'))->getValue($response);
     test_assert_same(200,(new ReflectionProperty(Response::class,'status'))->getValue($response));
