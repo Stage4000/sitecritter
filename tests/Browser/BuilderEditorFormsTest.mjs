@@ -148,6 +148,29 @@ test('Builder page search combines title or slug with saved draft-quality filter
     assert.equal(requests.some(row=>row.method==='POST'),false);
 });
 
+test('Review pages before import includes drafts hidden by search and quality without a reload', async t => {
+    const {page, requests} = await editor(t, 'edit', {fixture: 'builder-page-filters'});
+    await page.setViewportSize({width: 390, height: 844});
+    const search = page.getByLabel('Find by title or slug', {exact: true});
+    const quality = page.getByLabel('Draft quality', {exact: true});
+    const approval = page.locator('[name=replace_drafts]');
+    const version = await approval.inputValue();
+    await search.fill('gallery');
+    await page.getByRole('button', {name: 'Filters', exact: true}).press('Enter');
+    await quality.selectOption('warnings');
+    const rows = page.locator('.builder-page-row:visible');
+    assert.equal(await rows.count(), 1);
+    assert.equal(await page.locator('#builder-import-count').textContent(), '3 drafts will be replaced');
+    const initialRequests = requests.length;
+    await page.getByRole('link', {name: 'Review pages', exact: true}).press('Enter');
+    assert.equal(await rows.count(), 3);
+    assert.equal(await quality.inputValue(), '');
+    assert.equal(await search.inputValue(), '');
+    assert.equal(await approval.inputValue(), version);
+    assert.equal(await approval.isChecked(), false);
+    assert.equal(requests.length, initialRequests);
+});
+
 test('reviewing blocked pages opens the actual checks without leaving unsaved website settings', async t => {
     const {page, requests} = await editor(t, 'edit', {fixture:'builder-page-filters'});
     await page.setViewportSize({width:390, height:844});

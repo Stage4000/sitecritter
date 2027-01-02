@@ -1074,7 +1074,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
             checks.querySelector('summary').focus();
             checks.scrollIntoView({block: 'center'});
         });
-        clear.addEventListener('click', () => {
+        const clearFilters = () => {
             input.value = '';
             quality.value = '';
             changes.checked = false;
@@ -1086,11 +1086,28 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
                 url.searchParams.delete('page_changes');
                 window.history.replaceState(window.history.state, '', url);
             }
-            input.focus();
             update();
+        };
+        clear.addEventListener('click', () => {
+            clearFilters();
+            input.focus();
         });
         update();
         clear.hidden = false;
+
+        // Imports replace the whole draft set. Keep the upload and unsaved settings in this document.
+        const drafts = document.querySelector('[data-review-drafts]');
+        if (drafts) {
+            drafts.removeAttribute('target');
+            drafts.querySelector('[data-review-window]')?.remove();
+            drafts.addEventListener('click', event => {
+                if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+                event.preventDefault();
+                clearFilters();
+                window.location.hash = 'builder-pages';
+                document.getElementById('builder-pages').focus();
+            });
+        }
     })();
 </script>
 
