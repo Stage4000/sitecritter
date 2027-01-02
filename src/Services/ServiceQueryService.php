@@ -185,12 +185,13 @@ class ServiceQueryService
         $invoiceStatement->execute($invoiceScope);
 
         $subscriptionStatement = $this->app->db()->pdo()->prepare(
-            'SELECT sub.*, s.name AS service_name, s.status AS service_status, s.billing_status,
+            'SELECT sub.*, s.id AS bound_service_id, s.service_type, s.purchased_mailbox_slots,
+                    s.name AS service_name, s.status AS service_status, s.billing_status,
                     p.name AS product_name, pl.name AS plan_name
              FROM subscriptions sub
-             INNER JOIN services s ON s.id = sub.service_id
-             INNER JOIN plans pl ON pl.id = s.plan_id
-             INNER JOIN products p ON p.id = pl.product_id
+             LEFT JOIN services s ON s.id = sub.service_id AND s.customer_id = sub.customer_id
+             LEFT JOIN plans pl ON pl.id = s.plan_id
+             LEFT JOIN products p ON p.id = pl.product_id
              WHERE sub.customer_id = :customer_id
              ORDER BY sub.id DESC'
         );

@@ -31,6 +31,7 @@ function admin_service_review_fixture(bool $withNewer = false, bool $resolved = 
         INSERT INTO order_items VALUES(101,10),(102,11);
         INSERT INTO invoices VALUES(301,1,101,'unpaid','19.00','USD','2026-12-15',NULL),(302,1,102,'paid','15.00','USD','2026-12-14','2026-12-13');
         ALTER TABLE services ADD COLUMN plan_id INTEGER DEFAULT 1;
+        ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
         ALTER TABLE services ADD COLUMN billing_status TEXT DEFAULT 'paid';
         ALTER TABLE services ADD COLUMN suspended_at TEXT;
         ALTER TABLE services ADD COLUMN updated_at TEXT DEFAULT '2026-12-12 08:14:32';

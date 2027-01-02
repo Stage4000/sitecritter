@@ -130,6 +130,43 @@
 .account-record .record-actions [aria-current] { text-decoration-thickness: .15rem; }
 .account-record .status-pill { max-inline-size: 100%; white-space: normal; line-height: 1.35; font-size: .8rem; }
 .account-record :is(.status-overdue, .status-provisioning_failed, .status-activation_failed) { color: var(--dash-danger); background: var(--dash-danger-paper); }
+.account-record .record-contract { container-type: inline-size; }
+.account-record .record-contract .record-label { justify-content: space-between; gap: .25rem; }
+.account-record .contract-rate {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .15rem .6rem;
+    padding: .5rem .75rem;
+    margin: .65rem 0;
+    background: var(--dash-subtle);
+    color: var(--dash-ink);
+    border-radius: .65rem;
+    font-size: .875rem;
+    font-variant-numeric: tabular-nums;
+}
+.account-record .contract-rate > span { font-weight: 650; }
+.account-record .contract-rate strong { font-size: 1.05rem; }
+.account-record .contract-rate small { font-size: inherit; flex-basis: 100%; }
+.account-record .contract-warning { background: var(--dash-next); border-inline-start: 3px solid var(--dash-action); }
+.account-record .contract-footer { display: flex; flex-wrap: wrap; gap: .125rem .75rem; justify-content: space-between; align-items: center; }
+.account-record .contract-footer .record-status { margin: .25rem 0; font-size: .875rem; grid-template-columns: 1fr; }
+@container (min-width: 25rem) {
+    .account-record .contract-footer .record-status:has(div + div) { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@container (max-width: 18rem) {
+    .account-record #customer-subscriptions { padding-inline: .5rem; }
+    .account-record #customer-subscriptions-heading { font-size: 1rem; }
+    .account-record .record-contract .contract-rate { padding: .4rem; }
+    .account-record .record-contract .record-actions { margin-top: 0; }
+}
+.account-record .record-contract .record-actions a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    text-underline-offset: .2rem;
+}
 .account-record .record-invoice-heading {
     display: flex;
     flex-wrap: wrap;
@@ -138,6 +175,7 @@
     gap: .3rem 1rem;
     margin-bottom: .65rem;
 }
+.account-record [data-invoice-back]:not([hidden]) + [data-invoice-directory] { display: none; }
 .account-record .record-invoice-heading h2 { margin: 0; }
 .account-record .record-invoice-heading a {
     display: inline-flex;

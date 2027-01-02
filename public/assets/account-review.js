@@ -24,15 +24,19 @@
             if (!sameTab(event)) return;
             const link = event.target.closest('.account-review-actions a');
             if (!link || !rowId.test(link.id)) return;
-            history.replaceState(history.state, '', '#' + link.id);
-            remember({accountList: {row: link.id, empty: !!empty?.checked}});
+            const marker = {accountList: {row: link.id, empty: !!empty?.checked}};
+            // Older browsers can restore this entry on Back, but cannot verify
+            // a destination from another page. Keep the search on this page.
+            const state = nav?.currentEntry ? history.state : {...history.state, ...marker};
+            history.replaceState(state, '', '#' + link.id);
+            remember(marker);
         });
 
         function restore() {
             missing.hidden = true;
             const id = location.hash.slice(1);
             if (!rowId.test(id)) return;
-            const saved = nav?.currentEntry?.getState()?.accountList;
+            const saved = (nav?.currentEntry ? nav.currentEntry.getState() : history.state)?.accountList;
             // Browser-restored edits may differ from the submitted search.
             directory.querySelector('form[role="search"]').reset();
             if (empty && saved?.row === id) empty.checked = saved.empty === true;

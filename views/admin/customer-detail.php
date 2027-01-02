@@ -142,6 +142,7 @@ foreach ($customer['invoices'] as $invoice) {
             <h2 id="customer-invoices-heading">Invoices</h2>
             <a href="#customer-account">Customer #<?= $accountId ?> · <bdi><?= e($customer['name']) ?></bdi></a>
             <button class="btn btn-outline-secondary" type="button" data-invoice-back hidden>Back to results</button>
+            <a href="/admin/customers" data-invoice-directory>Customer directory</a>
         </div>
         <?php if ($filteredInvoices): ?>
             <div class="record-filter">
@@ -219,15 +220,61 @@ foreach ($customer['invoices'] as $invoice) {
                 <p class="text-muted mb-0">No subscriptions recorded.</p>
             <?php endif; ?>
             <?php foreach (($customer['subscriptions'] ?? []) as $subscription): ?>
-                <div class="record-item">
+                <?php
+                $billedServiceId = \App\Services\CustomerSupportGrants::id($subscription['bound_service_id'] ?? null);
+                if ($billedServiceId === null || !isset($subscription['plan_name'], $subscription['product_name'])): ?>
+                    <div class="record-item">
+                        <strong>Service match unavailable</strong>
+                        <p class="mb-0">Check this subscription against the original order before quoting a rate.</p>
+                    </div>
+                    <?php continue; ?>
+                <?php endif; ?>
+                <?php
+                $rate = \App\View\AdminSubscriptionReview::rate($subscription);
+                $scheduled = $subscription['status'] === 'active' && $subscription['service_status'] !== 'terminated';
+                $end = $subscription['current_period_ends_at'] ?? null;
+                $next = $subscription['next_invoice_at'] ?? null;
+                $sameDate = $scheduled && $end === $next && \App\Support\SavedTimestamp::parse($end) !== null;
+                $currentScope = $filteredInvoices && (int) $invoiceServiceRecord['id'] === $billedServiceId;
+                ?>
+                <article class="record-item record-contract" aria-labelledby="contract-service-<?= $billedServiceId ?>">
                     <div class="record-label">
-                        <?= e($subscription['product_name']) ?>
+                        <span>Service #<?= $billedServiceId ?></span>
                         <span class="<?= e(status_class($subscription['status'])) ?>"><?= e(str_replace('_', ' ', $subscription['status'])) ?></span>
                     </div>
-                    <strong><?= e($subscription['service_name']) ?></strong> · <?= e($subscription['plan_name']) ?>
-                    <div class="small text-muted">Current period ends <?= e((string) ($subscription['current_period_ends_at'] ?: 'not active yet')) ?></div>
-                    <div class="small text-muted">Next renewal <?= e((string) ($subscription['next_invoice_at'] ?: 'not scheduled yet')) ?></div>
-                </div>
+                    <h3 id="contract-service-<?= $billedServiceId ?>" class="h6 fw-bold mb-1"><bdi><?= e($subscription['service_name']) ?></bdi></h3>
+                    <p class="small text-muted mb-0"><?= e($subscription['product_name']) ?> · <?= e($subscription['plan_name']) ?></p>
+                    <?php if ($rate !== null): ?>
+                        <div class="contract-rate">
+                            <span>Saved rate</span>
+                            <div><strong><?= e($rate['amount']) ?> USD</strong> <?= e($rate['period']) ?></div>
+                            <?php if ($rate['inboxes'] !== null): ?>
+                                <small><?= $rate['inboxes'] ?> <?= $rate['inboxes'] === 1 ? 'inbox' : 'inboxes' ?> at <?= e($rate['unit']) ?> USD each</small>
+                            <?php endif; ?>
+                        </div>
+                    <?php elseif ($scheduled): ?>
+                        <p class="contract-rate contract-warning"><span>Rate needs review</span>Check the order and purchased allowance.</p>
+                    <?php endif; ?>
+                    <div class="contract-footer">
+                        <dl class="record-status">
+                            <div>
+                                <dt><?= $sameDate ? 'Period end and next invoice on record' : 'Saved period end' ?></dt>
+                                <dd><?= e(\App\View\AdminSubscriptionReview::date($end)) ?></dd>
+                            </div>
+                            <?php if ($scheduled && !$sameDate): ?>
+                                <div>
+                                    <dt>Next invoice on record</dt>
+                                    <dd><?= e(\App\View\AdminSubscriptionReview::date($next)) ?></dd>
+                                </div>
+                            <?php endif; ?>
+                        </dl>
+                        <div class="record-actions">
+                            <a data-account-scope href="<?= $currentScope ? '' : '/admin/customers/' . $accountId . '?invoice_service=' . $billedServiceId ?>#customer-invoices">
+                                Invoice history<span class="visually-hidden"> for service #<?= $billedServiceId ?></span>
+                            </a>
+                        </div>
+                    </div>
+                </article>
             <?php endforeach; ?>
         </section>
         <section id="customer-domains" tabindex="-1" aria-labelledby="customer-domains-heading" class="record-panel">
