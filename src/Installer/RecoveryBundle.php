@@ -28,13 +28,52 @@ class RecoveryBundle
         if (file_exists($destination) || is_link($destination)) {
             throw new RuntimeException('Bundle destination must be a new private directory; existing material is never overwritten.');
         }
+        // Lock the complete set before observing its bytes. Locking one artifact
+        // per copy can silently combine two different staging generations.
+        $inputs = [];
+        try {
+            $snapshots = [];
+            foreach (self::FILES as $file) {
+                $path = $staging . '/' . $file;
+                $before = $this->regular($path);
+                $input = @fopen($path, 'rb');
+                if ($input === false) { throw new RuntimeException('Cannot open staged recovery artifact.'); }
+                $inputs[$file] = $input;
+                if (!flock($input, LOCK_SH | LOCK_NB)) {
+                    throw new RuntimeException('Cannot lock staged recovery artifact.');
+                }
+                $this->checkSource($path, $input, $before);
+                $snapshots[$file] = $before;
+            }
+            return $this->capture($staging, $destination, $fromVersion, $targetVersion, $inputs, $snapshots);
+        } finally {
+            foreach ($inputs as $input) { fclose($input); }
+        }
+    }
+
+    /**
+     * @param array<string, resource> $inputs
+     * @param array<string, array<string, int>> $snapshots
+     * @return array<string, mixed>
+     */
+    private function capture(
+        string $staging, string $destination, string $fromVersion, string $targetVersion,
+        array $inputs, array $snapshots
+    ): array {
+        $parent = dirname($destination);
         $required = 1048576; // Space for the manifest and filesystem metadata.
         foreach (self::FILES as $file) {
-            $size = $this->regular($staging . '/' . $file);
+            $size = $snapshots[$file]['size'];
             if ($size > PHP_INT_MAX - $required) {
                 throw new RuntimeException('Recovery bundle size cannot be represented.', self::destinationSpaceErrorCode());
             }
             $required += $size;
+        }
+        // Filesystem timestamps alone cannot distinguish two same-size writes
+        // within one second. Bind the inventory before copying the first file.
+        $digests = [];
+        foreach ($inputs as $file => $input) {
+            $digests[$file] = $this->sourceDigest($input, $snapshots[$file]['size']);
         }
         $available = $this->destinationFreeBytes($parent);
         if ($available === false || !is_finite($available) || $available < $required) {
@@ -47,7 +86,10 @@ class RecoveryBundle
         // manifest makes a bundle verifiable. Nothing is automatically deleted.
         $files = [];
         foreach (self::FILES as $file) {
-            $files[$file] = $this->copy($staging . '/' . $file, $destination . '/' . $file);
+            $this->checkSource($staging . '/' . $file, $inputs[$file], $snapshots[$file]);
+            $size = $snapshots[$file]['size'];
+            $this->copy($inputs[$file], $destination . '/' . $file, $size, $digests[$file]);
+            $files[$file] = ['sha256' => $digests[$file], 'size_bytes' => $size];
         }
         $manifest = ['schema_version' => 1, 'scope' => 'offline_upgrade_material',
             'from_version' => $fromVersion, 'target_version' => $targetVersion, 'created_at' => gmdate('Y-m-d\TH:i:s\Z'),
@@ -63,6 +105,16 @@ class RecoveryBundle
                 throw new RuntimeException('Cannot sync recovery manifest. Retain the incomplete bundle for inspection.');
             }
         } finally { fclose($handle); }
+        // A completed copy can be rotated while a later artifact is in flight.
+        // Reconcile all five held streams and their names before publication.
+        foreach ($inputs as $file => $input) {
+            if (!hash_equals($digests[$file], $this->sourceDigest($input, $snapshots[$file]['size']))) {
+                throw new RuntimeException('Staged recovery artifact changed during capture.');
+            }
+        }
+        foreach ($inputs as $file => $input) {
+            $this->checkSource($staging . '/' . $file, $input, $snapshots[$file]);
+        }
         if (!rename($pending, $destination . '/manifest.json')) {
             throw new RuntimeException('Cannot publish recovery manifest. Retain the incomplete bundle for inspection.');
         }
@@ -136,7 +188,8 @@ class RecoveryBundle
         return rtrim(str_replace('\\', '/', $real), '/');
     }
 
-    private function regular(string $path): int
+    /** @return array<string, int> */
+    private function regular(string $path): array
     {
         clearstatcache(true, $path); $stat = @lstat($path);
         if ($stat === false || is_link($path) || ($stat['mode'] & 0170000) !== 0100000 || $stat['nlink'] !== 1 || $stat['size'] < 1) {
@@ -145,7 +198,7 @@ class RecoveryBundle
         if (PHP_OS_FAMILY !== 'Windows' && ($stat['mode'] & 0077) !== 0) {
             throw new RuntimeException('Recovery artifacts must not be accessible to group or other users.');
         }
-        return $stat['size'];
+        return $this->snapshot($stat);
     }
 
     protected function destinationFreeBytes(string $parent): float|false
@@ -169,36 +222,61 @@ class RecoveryBundle
         if (!chmod($path, 0600)) { throw new RuntimeException('Cannot protect recovery artifact permissions.'); }
     }
 
-    /** @return array{sha256:string,size_bytes:int} */
-    private function copy(string $source, string $destination): array
+    /** @param array<int|string, int> $stat
+     * @return array<string, int>
+     */
+    private function snapshot(array $stat): array
     {
-        $this->regular($source);
-        $sourceStat = lstat($source);
-        $input = @fopen($source, 'rb');
-        if ($input === false) { throw new RuntimeException('Cannot open staged recovery artifact.'); }
+        // Exclude atime, which our own reads may advance.
+        return ['dev' => $stat['dev'], 'ino' => $stat['ino'], 'mode' => $stat['mode'],
+            'nlink' => $stat['nlink'], 'size' => $stat['size'], 'mtime' => $stat['mtime'], 'ctime' => $stat['ctime']];
+    }
+
+    /** @param resource $input
+     * @param array<string, int> $expected
+     */
+    private function checkSource(string $path, $input, array $expected): void
+    {
+        $actual = fstat($input);
+        if ($actual === false || $this->snapshot($actual) !== $expected || $this->regular($path) !== $expected) {
+            throw new RuntimeException('Staged recovery artifact changed during capture.');
+        }
+    }
+
+    /** @param resource $input */
+    private function sourceDigest($input, int $size): string
+    {
+        $hash = hash_init('sha256');
+        if (!rewind($input) || hash_update_stream($hash, $input, $size) !== $size
+            || fread($input, 1) !== '' || !feof($input)) {
+            throw new RuntimeException('Cannot confirm complete staged recovery artifact.');
+        }
+        return hash_final($hash);
+    }
+
+    /** @param resource $input */
+    private function copy($input, string $destination, int $size, string $expected): void
+    {
         $output = @fopen($destination, 'x+b');
-        if ($output === false) { fclose($input); throw new RuntimeException('Cannot create private recovery artifact.'); }
+        if ($output === false) { throw new RuntimeException('Cannot create private recovery artifact.'); }
         try {
             $this->privateFile($destination);
-            if (!flock($input, LOCK_SH)) { throw new RuntimeException('Cannot lock staged recovery artifact.'); }
-            $before = fstat($input); $context = hash_init('sha256'); $size = 0;
-            if (!is_array($sourceStat) || !is_array($before) || $sourceStat['ino'] !== $before['ino'] || $sourceStat['dev'] !== $before['dev']
-                || ($before['mode'] & 0170000) !== 0100000 || $before['nlink'] !== 1) {
-                throw new RuntimeException('Staged recovery artifact identity changed.');
+            if (!rewind($input)) { throw new RuntimeException('Cannot rewind staged recovery artifact.'); }
+            $context = hash_init('sha256');
+            // Never spend more destination space than the checked source size.
+            $remaining = $size;
+            while ($remaining > 0) {
+                $chunk = fread($input, min(1048576, $remaining));
+                if ($chunk === false || $chunk === '') { throw new RuntimeException('Cannot read complete staged recovery artifact.'); }
+                $this->write($output, $chunk);
+                hash_update($context, $chunk);
+                $remaining -= strlen($chunk);
             }
-            while (!feof($input)) {
-                $chunk = fread($input, 1048576);
-                if ($chunk === false || ($chunk === '' && !feof($input))) { throw new RuntimeException('Cannot read complete staged recovery artifact.'); }
-                $this->write($output, $chunk); hash_update($context, $chunk); $size += strlen($chunk);
-            }
-            $after = fstat($input);
-            if (!is_array($after) || $before['size'] !== $size || $before['size'] !== $after['size']
-                || $before['mtime'] !== $after['mtime'] || $before['ctime'] !== $after['ctime'] || !fflush($output)) {
+            if (!hash_equals($expected, hash_final($context)) || !fflush($output)) {
                 throw new RuntimeException('Staged recovery artifact changed or copying failed.');
             }
             if (!$this->sync($output)) { throw new RuntimeException('Cannot sync recovery artifact.'); }
-            return ['sha256' => hash_final($context), 'size_bytes' => $size];
-        } finally { fclose($input); fclose($output); }
+        } finally { fclose($output); }
     }
 
     private function syncDirectory(string $path): void

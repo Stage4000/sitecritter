@@ -10,6 +10,14 @@ This tool prepares and checks **operator-staged offline material** for a future 
 
 `php bin/install-recovery.php create` copies five fixed, nonempty artifacts from a private immutable staging directory into a new private bundle. Source staging is left unchanged. Existing destinations, including incomplete candidates, are never replaced. Files are streamed rather than loaded into memory, protected with owner-only permissions on supported Unix hosts, and recorded with SHA256 and exact byte length. Creation syncs each artifact, writes and syncs a temporary manifest, then publishes `manifest.json` and syncs the bundle and its containing directory before returning the trusted digest. Storage must support these sync operations. A failed command does not provide a trusted digest, even if a manifest is visible. These checks do not replace a power-loss or restore rehearsal. A partial copy or partial manifest is not accepted as a complete bundle; retain failed candidates for operator inspection rather than blindly retrying into them.
 
+### Keep one staging generation
+
+Stop the export and rotation jobs before capture and keep staging immutable until the command returns. Creation takes a nonblocking shared lock on every input before copying any of them. A busy input stops the operation before a destination is created. Use a local filesystem with reliable advisory locks and stable file identities.
+
+Budget three streaming reads of each source file and one verification read of each destination file. The first pass records the staged bytes. The copy is bounded by the measured size and must match that first pass. Before publishing the manifest, the command reads the held files again and checks their identities against the original names. A replacement, a changed digest or an incomplete read prevents publication. Keep incomplete output for inspection and use a new destination after reconciling all five inputs.
+
+Advisory locks cannot stop a process that ignores them. These checks detect differences at the observation points. They cannot establish that independent exports represent the same transaction or replace a quiesced snapshot and restore rehearsal.
+
 The inventory is deliberately fixed:
 
 | File | Material the operator must prepare and independently validate |
