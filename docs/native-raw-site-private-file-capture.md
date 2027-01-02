@@ -46,3 +46,58 @@ one-attempt execution guards. Do not use this on customer data during the
 isolated test or enable a production backup flow from this component.
 
 Tests: `python3 -B tests/Integration/RawSiteRecoveryFilesTest.py`.
+
+## Estimate growth before a custom migration
+
+Use a reviewed source checkout for this private planning step. It applies to
+an individually reviewed PHP and MariaDB site. Builder releases use different
+backup paths. The tool never reads a tenant directory, connects to a database,
+enables an offer or changes quotas.
+
+Measure one quiesced source. Use the logical bytes, entries (including
+directories) and maximum directory depth from the file review above. Count
+the actual logical dump bytes with the intended capture options. Count
+InnoDB base tables and independently inventory **all** other tables, views,
+triggers, routines and events on that schema. An empty tenant-visible list
+cannot establish zero. Stop on missing information or a changing source.
+Never paste paths, account identifiers, filenames or SQL.
+
+Supply whole, nonnegative monthly increases for the same five dimensions.
+Use a conservative scenario based on observed changes and planned imports.
+Depth growth means extra nested directory levels. Choose 1–120 months.
+This synthetic property site uses eight photographs, five tables and a
+12-month scenario. Its measured database dump fits today but adding
+384 KiB each month crosses the limit in month nine.
+
+```sh
+python3 -ISB native/raw_site_capacity.py <<'JSON'
+{
+  "months": 12,
+  "measured": {
+    "source_bytes": 3610371, "entries": 14, "max_directory_depth": 3,
+    "dump_bytes": 5144505, "innodb_tables": 5
+  },
+  "monthly_growth": {
+    "source_bytes": 262144, "entries": 2, "max_directory_depth": 0,
+    "dump_bytes": 393216, "innodb_tables": 0
+  },
+  "schema_objects": {
+    "other_tables": 0, "views": 0, "triggers": 0, "routines": 0, "events": 0
+  }
+}
+JSON
+```
+
+The report shows signed headroom now and at the horizon. The first month
+over each limit is zero if already over or null if no breach is forecast.
+Exit 1 means unsupported objects, an exceeded limit or no remaining reserve.
+The example exits 1 with a projected dump deficit of 1,474,489 bytes.
+Exit 2 means incomplete or invalid input. Exit 0 only means the measured
+dimensions have reserve through the scenario. Rerun after changes to the
+source or schema. New kinds of objects require a fresh review.
+
+Keep enrollment on hold until the operator has separately verified source
+identity, the complete schema, serialized archive and encrypted storage
+limits, a coordinated private backup and a restore on a separate target.
+Compare the restored files, application rows and their references and
+record the result before making any coverage commitment.
