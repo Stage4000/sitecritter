@@ -73,7 +73,7 @@ final class SignupTrialEnrollment
                 }
                 $accepted = $terms->accept($customerId, $actorUserId, $consent, $expectedTermsHash,
                     new DateTimeImmutable($now, new DateTimeZone('UTC')));
-                $name = mb_substr('Trial: ' . $terms->productName . ' - ' . $terms->planName, 0, 255, 'UTF-8');
+                $name = CatalogLabel::service($terms->productName, $terms->planName, trial: true);
                 $create = $pdo->prepare("INSERT INTO services
                     (customer_id, plan_id, name, service_type, status, billing_status, created_at, updated_at)
                     VALUES (?, ?, ?, 'website_hosting', 'trial_pending', 'trialing', UTC_TIMESTAMP(), UTC_TIMESTAMP())");

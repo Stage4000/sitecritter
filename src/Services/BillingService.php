@@ -100,10 +100,9 @@ class BillingService
         // or invoice exists. Never silently repair or reprice stored plans.
         $price = RecurringPrice::forOrder($plan, $quantity);
         $seatPlan = ($plan['billing_model'] ?? null) === RecurringPrice::EMAIL;
-        $description = $plan['product_name'] . ' / ' . $plan['name'];
-        if ($seatPlan) {
-            $description .= sprintf(' (%d × $%s per inbox/month)', $price['quantity'], $price['unit']);
-        }
+        $description = CatalogLabel::charge(
+            (string) $plan['product_name'], (string) $plan['name'], inboxes: $seatPlan ? $price : null
+        );
 
         $pdo->beginTransaction();
 
@@ -194,8 +193,8 @@ class BillingService
                 'customer_id' => $customerId,
                 'plan_id' => $planId,
                 'name' => $parentService
-                    ? $parentService['name'] . ' - ' . $plan['product_name']
-                    : $plan['product_name'] . ' - ' . $plan['name'],
+                    ? CatalogLabel::service((string) $parentService['name'], (string) $plan['product_name'])
+                    : CatalogLabel::service((string) $plan['product_name'], (string) $plan['name']),
                 'service_type' => $plan['service_type'],
                 'status' => 'awaiting_payment',
                 'billing_status' => 'unpaid',
@@ -866,7 +865,9 @@ class BillingService
             $prior = $pdo->prepare('SELECT id FROM order_items WHERE service_id = ? LIMIT 1 FOR UPDATE');
             $prior->execute([$serviceId]);
             if ($prior->fetchColumn() !== false) { throw new RuntimeException('The trial service already has a billing order.'); }
-            $description = mb_substr('After trial - ' . $terms['product_name'] . ' / ' . $terms['plan_name'], 0, 255, 'UTF-8');
+            $description = CatalogLabel::charge(
+                (string) $terms['product_name'], (string) $terms['plan_name'], 'After trial - '
+            );
             $order = $pdo->prepare("INSERT INTO orders(customer_id,order_type,status,total_amount,currency,created_at,updated_at)
                 VALUES(?,'renewal','pending',?,'USD',UTC_TIMESTAMP(),UTC_TIMESTAMP())");
             $order->execute([$customerId,$terms['paid_amount']]);$orderId = (int) $pdo->lastInsertId();
@@ -1430,13 +1431,17 @@ class BillingService
         ]);
         $orderId = (int) $pdo->lastInsertId();
 
-        $description = 'Renewal - ' . $subscription['product_name'] . ' / ' . $subscription['plan_name'];
         if ($raw !== null) {
             $description = (BuilderWorkspaceOrder::isContract($subscription) ? 'Builder hosting ' : 'Raw hosting ')
                 .($raw['kind'] === 'bridge' ? 'prorated renewal' : 'monthly renewal')
                 .' ('.$raw['starts_at'].' to '.$raw['ends_at'].' UTC)';
-        } elseif (($subscription['billing_model'] ?? null) === RecurringPrice::EMAIL) {
-            $description .= sprintf(' (%d × $%s per inbox/month)', $price['quantity'], $price['unit']);
+        } else {
+            $description = CatalogLabel::charge(
+                (string) $subscription['product_name'],
+                (string) $subscription['plan_name'],
+                'Renewal - ',
+                ($subscription['billing_model'] ?? null) === RecurringPrice::EMAIL ? $price : null
+            );
         }
         $orderItem = $pdo->prepare(
             'INSERT INTO order_items (order_id, service_id, description, unit_amount, quantity, total_amount, created_at)
