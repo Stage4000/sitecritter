@@ -10,6 +10,7 @@ set_error_handler(static function(int $severity, string $message): never {
 
 try {
     $bundle = new App\Installer\RecoveryBundle();
+    $argv = $argv ?? [];
     $command = $argv[1] ?? '';
     if ($command === 'create' && count($argv) === 6) {
         $result = $bundle->create($argv[2], $argv[3], $argv[4], $argv[5]);
