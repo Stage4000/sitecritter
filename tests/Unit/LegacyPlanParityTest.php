@@ -77,6 +77,32 @@ return [
         test_assert_throws(static fn () => LegacyPlanParity::review(str_repeat(' ',LegacyPlanParity::MAX_BYTES + 1),null),InvalidArgumentException::class);
         test_assert_throws(static fn () => LegacyPlanParity::review($encode($clean,$clean),'a'),InvalidArgumentException::class);
     },
+    'a reviewed source cannot turn ambiguous plan or mailbox observations into a match' => static function () use ($sample, $encode): void {
+        foreach ([false, true] as $pro) {
+            $before = $sample($pro);
+            $valid = $encode($before, $before);
+            $pin = LegacyPlanParity::review($valid, null)['source_sha256'];
+            $after = json_encode($before, JSON_THROW_ON_ERROR);
+            $prefix = '{"version":1,"before":' . $after . ',"after":';
+            foreach ([
+                str_replace('"version":', '"version":1,"version":', $valid),
+                str_replace('"before":', '"before":{},"before":', $valid),
+                $prefix . str_replace('"allowance":', '"allowance":0,"allowance":', $after) . '}',
+                $prefix . str_replace('"invoice_total_minor":', '"invoice_total_minor":777,"invoice_total_mino\u0072":', $after) . '}',
+                $prefix . str_replace('"quota_mib":', '"quota_mib":512,"quota_mib":', $after) . '}',
+                $prefix . str_replace('"mailbox_reference":', '"mailbox_reference":3,"mailbox_reference":', $after) . '}',
+                $encode($before, array_replace($before, ['mailboxes'=>(object) $before['mailboxes']])),
+                $encode(array_replace($before, ['aliases'=>(object) $before['aliases']]), $before),
+            ] as $ambiguous) {
+                test_assert_throws(static fn () => LegacyPlanParity::review($ambiguous, $pin), InvalidArgumentException::class);
+            }
+            test_assert_same('matched', LegacyPlanParity::review($valid, $pin)['decision']);
+        }
+        $empty = ['mailboxes'=>[], 'aliases'=>[]] + $sample();
+        test_assert_same('matched', LegacyPlanParity::review($encode($empty, $empty), null)['decision']);
+        $wrongType = array_replace($empty, ['mailboxes'=>(object) []]);
+        test_assert_throws(static fn () => LegacyPlanParity::review($encode($empty, $wrongType), null), InvalidArgumentException::class);
+    },
     'offline CLI exits visibly on mismatch without printing private input or creating files' => static function () use ($sample,$encode): void {
         $run = static function (string $input, array $args=[]): array {
             $process = proc_open([PHP_BINARY, dirname(__DIR__,2).'/bin/review-legacy-plan-parity.php',...$args],
@@ -91,6 +117,12 @@ return [
         [$code,$out,$error] = $run($encode($before,$before));
         test_assert_same(0,$code); test_assert_same('',$error);
         test_assert_same('matched',json_decode($out,true,12,JSON_THROW_ON_ERROR)['decision']);
+        $pin = json_decode($out, true, 12, JSON_THROW_ON_ERROR)['source_sha256'];
+        $duplicate = str_replace('"aliases":', '"aliases":"PRIVATE-EXPORT","aliases":', $encode($before, $before));
+        [$code, $out, $error] = $run($duplicate, ['--expected-source', $pin]);
+        test_assert_same(2, $code);
+        test_assert_same('', $out);
+        test_assert_true(str_contains($error, 'No changes were made.') && !str_contains($error, 'PRIVATE-EXPORT'));
         $after = $before; $after['allowance'] = 10;
         [$code,$out,$error] = $run($encode($before,$after));
         test_assert_same(2,$code); test_assert_same('',$error);
