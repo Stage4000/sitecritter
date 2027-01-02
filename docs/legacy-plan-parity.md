@@ -14,6 +14,12 @@ cannot hide drift. Repeat for Pro. Advertised plan values are not evidence of
 any customer's allowance or invoice. Record the allowance from the actual
 legacy record; count individually provisioned inboxes separately from aliases.
 
+Use JSON lists for both inventories, including `[]` for a confirmed empty
+inventory. An object with numbered fields is not a list. A repeated field at
+any depth blocks comparison, even if both values agree or one field name uses
+JSON escapes. Return to the source export to resolve the ambiguity. Keep the
+original source checkpoint when repeating the comparison.
+
 Version 1 accepts one JSON object with keys `version` (numeric 1), `before`, and
 `after`. Each side has these exact fields:
 
