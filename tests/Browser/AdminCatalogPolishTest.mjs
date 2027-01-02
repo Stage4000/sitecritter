@@ -386,6 +386,51 @@ test('the native template library shows every saved record and preview without s
     await fits(page);
 });
 
+for (const width of [320, 390, 768, 1440]) test(`annual domain registration and renewal stay distinct at ${width}px`, async t => {
+    const {page, fixture, responses} = await environment(t, width, width !== 320);
+    await fixture({control: 'plan-directory'});
+    const before = (await fixture({control: 'domain-rates'})).state;
+    await page.goto(origin + '/admin/products');
+    const row = page.getByRole('listitem').filter({has: page.getByRole('heading', {name: 'Standard domain'})});
+    const facts = row.locator('.staff-plan-facts');
+    assert.match(await facts.innerText(), /\$16\.50\s+registration · first year/);
+    assert.match(await facts.innerText(), /\.studio renewal\s+\$28\.75 per year/);
+    await fits(page);
+
+    await keyboard(row.locator('summary').first());
+    const price = row.getByLabel('First-year registration (USD)', {exact: true});
+    assert.equal(await price.inputValue(), '16.50');
+    const noteId = await price.getAttribute('aria-describedby');
+    const note = row.locator('#' + noteId);
+    assert.match(await note.innerText(), /\.studio renewal stays at \$28\.75 USD per year/);
+    assert.match(await note.innerText(), /does not change renewals or enable domain sales/);
+    await price.fill('24.00');
+    assert.match(await note.innerText(), /\$28\.75/);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await fits(page);
+    for (const item of [facts, price, note]) {
+        assert.equal(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+    }
+    assert.ok(responses.every(response => response.method === 'GET'));
+    assert.deepEqual((await fixture({})).state, before);
+});
+
+test('annual domain terms stay within product editor access and missing prices are not inferred', async t => {
+    const {page, fixture} = await environment(t);
+    await fixture({control: 'plan-directory'});
+    await page.goto(origin + '/admin/products');
+    const row = page.locator('[data-plan="12"]');
+    assert.match(await row.innerText(), /Renewal price unconfirmed/);
+    await keyboard(row.locator('summary').first());
+    assert.match(await row.innerText(), /separate renewal price could not be verified/);
+    // Exercise the view's separate read-only fallback. CatalogProductEditTest
+    // verifies the real router rejects non-owners before rendering this page.
+    const other = await fixture({control: 'domain-rates', actor: 3, path: '/admin/products'});
+    assert.equal(other.status, 200);
+    assert.match(other.body, /Standard domain/);
+    assert.doesNotMatch(other.body, /28\.75|\.studio|First-year registration|name="edit_version"/);
+});
+
 for (const width of [320, 390, 768, 1200, 1440]) test(`saved plan terms and limits fit at ${width}px`, async t => {
     const {page, fixture, responses} = await environment(t, width);
     const before = (await fixture({control:'plan-directory'})).state;
@@ -409,7 +454,14 @@ for (const width of [320, 390, 768, 1200, 1440]) test(`saved plan terms and limi
         }
         if (name === 'Mail essentials') assert.match(text, /10 GB storage/);
         if (name === 'Standard domain') assert.doesNotMatch(text, /GB storage|email accounts/);
-        assert.ok((await row.locator('.staff-plan-editor > summary').boundingBox()).height >= 44);
+        const edit = row.locator('.staff-plan-editor > summary');
+        assert.ok(await edit.isVisible());
+        // Read the layout box in the document. Firefox's protocol can round a
+        // 44px target down when subtracting fractional page coordinates.
+        assert.ok(await edit.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            return box.width >= 44 && box.height >= 44;
+        }), name + ' edit target must be at least 44 × 44 CSS pixels');
     }
     await fits(page);
     await capture(page, 'plans-' + width);
