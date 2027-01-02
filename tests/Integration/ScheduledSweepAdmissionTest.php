@@ -68,6 +68,87 @@ try {
     test_assert_true(is_array($next));
     test_assert_same(['billing.renewal_sweep'], array_column($next, 'type'));
     echo "[PASS] The next scheduler admits only completed or missing sweep types\n";
+
+    // Run the shipped worker against this disposable database. Keep any real
+    // configuration and the parent process environment out of the child.
+    $worker = static function (string ...$flags) use ($db): Closure {
+        $process = proc_open(
+            [PHP_BINARY, '-d', 'session.save_path=' . sys_get_temp_dir(), dirname(__DIR__, 2) . '/bin/worker.php', ...$flags],
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, dirname(__DIR__, 2),
+            ['DB_DSN' => $db['dsn'], 'DB_USER' => $db['user'], 'DB_PASS' => $db['pass'],
+             'NOTIFICATION_EMAIL_TRANSPORT' => 'log', 'REGISTRAR_PROVIDER' => 'simulated']
+        );
+        test_assert_true(is_resource($process));
+        fclose($pipes[0]);
+        return static function () use ($process, $pipes): array {
+            $deadline = microtime(true) + 15;
+            do {
+                $state = proc_get_status($process);
+                if (!$state['running']) { break; }
+                usleep(10000);
+            } while (microtime(true) < $deadline);
+            if ($state['running']) { proc_terminate($process); }
+            $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            proc_close($process);
+            test_assert_true(!$state['running'], 'A bounded worker must stop.');
+            return [$state['exitcode'], $output];
+        };
+    };
+    $snapshot = static fn (): array => [
+        $pdo->query('SELECT * FROM jobs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        $pdo->query('SELECT * FROM job_attempts ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        $pdo->query('SELECT * FROM audit_logs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+    ];
+    $first = $queued[1];
+    $later = $queued[2];
+    $expected = '--expect-job=' . $first['id'] . ':' . $first['type'];
+    $secondJob = '--expect-job=' . $later['id'] . ':' . $later['type'];
+    $before = $snapshot();
+    foreach ([
+        [64, [$expected]],
+        [64, ['--once', '--expect-jo=1:billing.collections_sweep']],
+        [64, ['--once', '--expect-job=01:billing.collections_sweep']],
+        [64, ['--once', '--expect-job=99999999999999999999999:billing.collections_sweep']],
+        [64, ['--once', $expected, $secondJob]],
+        [78, ['--once', '--expect-job=1:private.unsupported']],
+        [75, ['--once', $secondJob]],
+        [75, ['--once', '--expect-job=' . $first['id'] . ':' . $later['type']]],
+    ] as [$exit, $flags]) {
+        [$code, $output] = $worker(...$flags)();
+        test_assert_same($exit, $code, $output);
+        test_assert_true(!str_contains($output, 'private.unsupported'));
+        test_assert_same($before, $snapshot());
+    }
+    echo "[PASS] Invalid review options, mismatched types and out-of-order selections leave every attempt untouched\n";
+
+    $left = $worker('--once', $expected);
+    $right = $worker('--once', $expected);
+    $results = [$left(), $right()];
+    sort($results);
+    test_assert_same([0, 75], array_column($results, 0));
+    test_assert_true(str_contains($results[0][1], 'Completed job #' . $first['id'] . ' '));
+    test_assert_true(str_contains($results[1][1], 'No attempt was claimed.'));
+    [$jobs, $attempts] = $snapshot();
+    test_assert_same(1, count($attempts));
+    test_assert_same($first['id'], (int) $attempts[0]['job_id']);
+    test_assert_same('completed', $attempts[0]['status']);
+    foreach ($jobs as $key => $row) {
+        if ((int) $row['id'] === $first['id']) {
+            test_assert_same('completed', $row['status']);
+            test_assert_same(1, (int) $row['attempts']);
+        } else {
+            test_assert_same($before[0][$key], $row);
+        }
+    }
+    echo "[PASS] Two workers reviewing the same job complete one attempt and leave the next job queued\n";
+
+    $pdo->prepare('UPDATE jobs SET attempts=1 WHERE id=?')->execute([$later['id']]);
+    $after = $snapshot();
+    test_assert_same(75, $worker('--once', $secondJob)()[0]);
+    test_assert_same($after, $snapshot());
+    echo "[PASS] A first-attempt review cannot authorize a retry\n";
 } finally {
     $server->exec('DROP DATABASE ' . $database);
 }

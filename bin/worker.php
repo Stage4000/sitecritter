@@ -2,12 +2,25 @@
 
 declare(strict_types=1);
 
+// A misspelled review option must never fall back to a continuously running worker.
+if (PHP_SAPI !== 'cli' || !isset($argv[0])) {
+    exit(64);
+}
+$args = array_slice($argv, 1);
+$once = ($args[0] ?? null) === '--once';
+$expected = null;
+if ($args !== [] && $args !== ['--once']) {
+    if (!$once || count($args) !== 2
+        || preg_match('/\A--expect-job=([1-9][0-9]*):([a-z][a-z0-9_.]*)\z/D', $args[1], $match) !== 1
+        || (string) (int) $match[1] !== $match[1]) {
+        fwrite(STDERR, 'Usage: php bin/worker.php [--once [--expect-job=ID:TYPE]]' . PHP_EOL);
+        exit(64);
+    }
+    $expected = ['id' => (int) $match[1], 'type' => $match[2]];
+}
+
 session_start();
-
 $app = require dirname(__DIR__) . '/bootstrap/app.php';
-
-$args = $_SERVER['argv'] ?? $argv ?? [];
-$once = in_array('--once', $args, true);
 $workerName = php_uname('n') . '-worker';
 
 // Use the same literal dispatch that the rollback preflight inspects.
@@ -22,9 +35,14 @@ try {
     exit(78);
 }
 
+if ($expected !== null && !in_array($expected['type'], $jobTypes, true)) {
+    fwrite(STDERR, 'The reviewed job type is not available in this worker. No attempt was claimed.' . PHP_EOL);
+    exit(78);
+}
+
 do {
     try {
-        $job = $app->queue()->claimNext($workerName, $jobTypes);
+        $job = $app->queue()->claimNext($workerName, $jobTypes, $expected);
     } catch (App\Services\UnsupportedWorkerJob $blocked) {
         fwrite(STDERR, 'Job #' . $blocked->jobId() . ' requires a compatible worker. No attempt was claimed.' . PHP_EOL);
         exit(78);
@@ -34,6 +52,10 @@ do {
     }
 
     if ($job === null) {
+        if ($expected !== null) {
+            fwrite(STDERR, 'The reviewed job is not next for a first attempt. No attempt was claimed.' . PHP_EOL);
+            exit(75);
+        }
         if ($once) {
             echo 'No queued jobs.' . PHP_EOL;
             exit(0);
@@ -139,6 +161,9 @@ do {
 
         $accepted = $app->queue()->complete($jobId, $attemptId);
         echo ($accepted ? 'Completed ' : 'Stale completion ignored for ') . $reference . PHP_EOL;
+        if ($expected !== null) {
+            exit($accepted ? 0 : 1);
+        }
     } catch (Throwable $throwable) {
         $retryable = !($throwable instanceof App\Services\InvalidJobPayload)
             && ((int) $job['attempts']) < ((int) $job['max_attempts']);

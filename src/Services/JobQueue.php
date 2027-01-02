@@ -49,10 +49,14 @@ class JobQueue
     /**
      * @psalm-api Invoked by the standalone worker CLI.
      * @param list<string>|null $supportedTypes Exact registry of the consuming worker.
+     * @param array{id:int,type:string}|null $expectedFirstJob Refuse any other job or a repeat attempt.
      * @return array<mixed>
      */
-    public function claimNext(string $workerName, ?array $supportedTypes = null): ?array
-    {
+    public function claimNext(
+        string $workerName,
+        ?array $supportedTypes = null,
+        ?array $expectedFirstJob = null
+    ): ?array {
         $pdo = $this->app->db()->pdo();
         $this->beginOwnedTransaction($pdo);
 
@@ -68,7 +72,14 @@ class JobQueue
             );
             $job = $statement->fetch(PDO::FETCH_ASSOC);
 
-            if (!$job) {
+            // Compare under the normal claim lock. Filtering the SELECT by the
+            // requested ID would jump the queue and break job dependencies.
+            if ($job === false || ($expectedFirstJob !== null && (
+                (string) $job['id'] !== (string) $expectedFirstJob['id']
+                || $job['type'] !== $expectedFirstJob['type']
+                || $job['status'] !== 'queued'
+                || (string) $job['attempts'] !== '0'
+            ))) {
                 $pdo->commit();
 
                 return null;
