@@ -120,6 +120,18 @@
     border-inline-start: .2rem solid var(--dash-action);
     border-radius: .4rem;
 }
+.dashboard-home .site-dashboard-backup {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    align-items: center;
+    justify-content: space-between;
+    border-block-start: 1px solid var(--dash-edge);
+    padding-block-start: .65rem;
+    overflow-wrap: anywhere;
+}
+.dashboard-home .site-dashboard-backup > div { flex: 1 1 12rem; min-inline-size: 0; }
+.dashboard-home .site-dashboard-backup a { display: inline-flex; align-items: center; min-block-size: 44px; }
 .dashboard-home .dashboard-address { gap: .2rem; }
 .dashboard-home .dashboard-address bdi { min-inline-size: 0; }
 .dashboard-home .dashboard-back { margin-block-start: .45rem; }

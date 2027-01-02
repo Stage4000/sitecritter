@@ -230,6 +230,16 @@ while (($line = fgets(STDIN)) !== false) {
             $data['inCustomerSupport'] = $emailCatalogState === 'support';
             $data['support_ordering_enabled'] = $data['inCustomerSupport'];
         }
+        if (in_array($query['backup_dashboard_fixture'] ?? null, ['owner', 'support'], true)) {
+            $data['services'] = [
+                array_replace($website, ['status'=>'active','dashboard_backup_recorded'=>true,'dashboard_backup_completed_at'=>'2026-12-28 11:30:00']),
+                array_replace($website, ['id'=>17,'name'=>'Second website','dashboard_backup_recorded'=>false,'dashboard_backup_completed_at'=>null,'status'=>'active']),
+                array_replace($website, ['id'=>18,'name'=>'Third website','dashboard_backup_recorded'=>true,'dashboard_backup_completed_at'=>null,'status'=>'active']),
+                $email,
+            ];
+            $data['inCustomerSupport'] = $query['backup_dashboard_fixture'] === 'support';
+            $data['support_ordering_enabled'] = false;
+        }
         if (in_array($query['empty_websites_fixture'] ?? null, ['owner', 'support'], true)) {
             $data['services'] = [$email];
             $data['inCustomerSupport'] = $query['empty_websites_fixture'] === 'support';

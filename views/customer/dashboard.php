@@ -392,6 +392,27 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                                         <?php endif; ?>
                                     <?php endif; ?>
                                     <div class="small text-muted">Billing: <?= e(ucfirst(str_replace('_', ' ', (string) $service['billing_status']))) ?></div>
+                                    <?php if ($type === 'website_hosting' && array_key_exists('dashboard_backup_completed_at', $service)): ?>
+                                        <?php
+                                            $savedBackup = $service['dashboard_backup_completed_at'];
+                                            $backupDate = is_string($savedBackup) ? \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $savedBackup) : false;
+                                            if ($backupDate && $backupDate->format('Y-m-d H:i:s') !== $savedBackup) { $backupDate = false; }
+                                        ?>
+                                        <div class="site-dashboard-backup small" role="group" aria-label="Backup record for <?= e((string) ($service['name'] ?? $service['product_name'])) ?>">
+                                            <div>
+                                                <div class="fw-semibold">Backup record</div>
+                                                <?php if ($backupDate): ?>
+                                                    <span>Latest completed record: <time datetime="<?= e($backupDate->format('Y-m-d\TH:i:s')) ?>"><?= e($backupDate->format('M j, Y')) ?></time></span>
+                                                <?php elseif (($service['dashboard_backup_recorded'] ?? false) === true): ?>
+                                                    <span>Completed backup recorded; date unavailable.</span>
+                                                <?php else: ?>
+                                                    <span>No completed backup recorded.</span>
+                                                <?php endif; ?>
+                                                <div class="text-muted">Restore readiness is not verified here.</div>
+                                            </div>
+                                            <a class="site-link" href="<?= e($serviceBase . '#backups') ?>">Review backups</a>
+                                        </div>
+                                    <?php endif; ?>
                                     <div class="site-dashboard-service-actions">
                                         <?php if ($type === 'website_hosting' && $displayStatus === 'on_hold'): ?>
                                             <a class="btn btn-primary" href="<?= e($serviceBase . '#service-hold') ?>">Review hold</a>

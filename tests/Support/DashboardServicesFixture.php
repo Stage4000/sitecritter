@@ -23,6 +23,7 @@ final class DashboardServicesFixture
                 publish_status TEXT DEFAULT 'draft', published_at TEXT);
             CREATE TABLE website_pages(id INTEGER PRIMARY KEY, website_id INTEGER, title TEXT, slug TEXT, is_homepage INTEGER, updated_at TEXT);
             CREATE TABLE import_jobs(id INTEGER PRIMARY KEY, website_id INTEGER);
+            CREATE TABLE backups(id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT, completed_at TEXT, storage_path TEXT);
             CREATE TABLE domains(id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, domain_name TEXT,
                 is_primary INTEGER, status TEXT, delegation_error TEXT);
             CREATE TABLE certificates(id INTEGER PRIMARY KEY, service_id INTEGER, domain_id INTEGER, status TEXT,
