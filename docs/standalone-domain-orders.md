@@ -4,7 +4,7 @@ Roadmap [11A](https://trello.com/c/I1IrgoR5) uses simulated fulfillment. This ex
 
 ## Reproduce the customer journey
 
-Use the existing disposable MariaDB test environment with migrations through 120. Both commands create a random schema and drop only that schema on exit. Supply `MIGRATION_TEST_USER` and `MIGRATION_TEST_PASSWORD` through that environment. The DSN must point at a loopback test server or local test socket with no database selected. Never use a shared account database. The browser run needs Playwright, Chromium and a local Bootstrap 5.3.3 CSS file in `FORMS_BOOTSTRAP_CSS`. Keep external networking disabled.
+Use the existing disposable MariaDB test environment with migrations through 121. Both commands create a random schema and drop only that schema on exit. Supply `MIGRATION_TEST_USER` and `MIGRATION_TEST_PASSWORD` through that environment. The DSN must point at a loopback test server or local test socket with no database selected. Never use a shared account database. The browser run needs Playwright, Chromium and a local Bootstrap 5.3.3 CSS file in `FORMS_BOOTSTRAP_CSS`. Keep external networking disabled.
 
 ```sh
 export MIGRATION_TEST_ALLOW_CREATE=1
@@ -44,4 +44,12 @@ After the first receipt, the browser fixture supplies an independent existing we
 
 Migration 119 stores a versioned relationship between the registration, hosting service and website. A link never changes the billing parent, primary domain or DNS records. A linked name is listed separately from connected addresses. An expired term cannot start a new link. When a site is suspended, cancelled, deleted or replaced, its registration remains available. A stale form cannot remove a newer association. Retain the link table and audit records when rolling back.
 
-This is the account association only. Public DNS, certificates and runtime routing still need separate acceptance. Bundled ordering, nameserver control, transfers, registrant verification and paid NameSilo acceptance need separate evidence. A live purchase cannot be substituted into the database transaction. It needs separately authorized dispatch, reconciliation and recovery for uncertain outcomes.
+This is the account association only. Public DNS, certificates and runtime routing still need separate acceptance. Nameserver control, transfers, registrant verification and paid NameSilo acceptance need separate evidence. A live purchase cannot be substituted into the database transaction. It needs separately authorized dispatch, reconciliation and recovery for uncertain outcomes.
+
+## Paired domain and Builder checkout rehearsal
+
+In the same disposable test environment, run `node --test tests/Browser/domain-website-order-cases.mjs`. The fixture provides its own accepted test runtime. Follow Plans → Find a domain → Domain and website orders. Review the two annual rates, the first monthly hosting amount and timing, contact and renewal choice. The total covers one year of simulated registration and one month of hosting. Only the website produces an unpaid invoice. The simulated registration does not request money. Neither item changes payment preferences, attaches a name to a website or performs external work.
+
+The rehearsal requires the existing simulated-domain gate, log-only mail, disabled Stripe checkout and an eligible paid Builder plan. The default unavailable hosting runtime cannot accept an order. Existing standalone registrations remain separate. A saved combined receipt is visible only to the direct customer who confirmed it.
+
+Migration 121 stores accepted terms before either line runs. Keep these records with both underlying receipts on rollback. An identical form replay opens the same order. A second review for the same name on that account cannot create another invoice. If interrupted, open the order and retry only the missing item. Each write requires the original offer and contact. A changed price or contact requires reconciliation, never a substitution. Inspect both failure directions, restore the original fixture terms, retry and reopen both receipts. The rehearsals do not certify live registration, collection, provisioning or compensation after a provider timeout.

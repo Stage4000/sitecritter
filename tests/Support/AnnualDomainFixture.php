@@ -37,6 +37,15 @@ final class AnnualDomainFixture
         $_SESSION = [];
     }
 
+    public function addWebsitePlan(): void
+    {
+        $this->app->db()->pdo()->exec("INSERT INTO products(id,name,service_type,created_at,updated_at)
+            VALUES (101,'Studio','website_hosting',NOW(),NOW());
+            INSERT INTO plans(id,product_id,name,price_monthly,storage_gb,builder_enabled,email_accounts,created_at,updated_at)
+            VALUES(101,101,'Portfolio',12.50,8,1,0,NOW(),NOW()),(102,101,'Existing sites',7.50,3,0,0,NOW(),NOW())");
+        $this->app = new Application($this->app->config(), new BuilderOfferRuntime());
+    }
+
     /** Existing website customer, before annual checkout or standalone links. */
     public static function legacyOwner(PDO $db): void
     {

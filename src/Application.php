@@ -499,6 +499,7 @@ class Application
             \App\Controllers\PasswordRecoveryController::class => new \App\Controllers\PasswordRecoveryController($this),
             CustomerController::class => new CustomerController($this),
             \App\Controllers\DomainOrderController::class => new \App\Controllers\DomainOrderController($this),
+            \App\Controllers\DomainWebsiteOrderController::class => new \App\Controllers\DomainWebsiteOrderController($this),
             \App\Controllers\WebmailController::class => new \App\Controllers\WebmailController($this),
             \App\Controllers\CustomerInvoiceDetailsController::class => new \App\Controllers\CustomerInvoiceDetailsController($this),
             \App\Controllers\StatisticsController::class => new \App\Controllers\StatisticsController($this),

@@ -78,6 +78,13 @@ final class DomainOrderController
             }
             $before = self::number($request->input('before'));
             $window = $orders->records(null, $before);
+            try {
+                $paired = new \App\Services\DomainWebsiteOrder($this->app);
+                $window['pairedOrders'] = $paired->history()['recent'] !== [] || $paired->websites() !== [];
+            } catch (DomainException | RuntimeException) {
+                // A combined order lookup must not hide existing registrations.
+                $window['pairedOrders'] = false;
+            }
             $window['ending'] = self::domainInput($request->input('ending'));
             $window['older'] = $before !== null;
             return $this->page($window + ['offers' => (new AnnualDomainOffers($this->app))->listing()]);

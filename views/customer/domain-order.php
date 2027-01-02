@@ -22,6 +22,9 @@ $ending = in_array($order['ending'] ?? null, $endings, true) ? $order['ending'] 
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M17 10H3m7-7-7 7 7 7"/></svg>
             <?= $index ? 'Plans' : 'All domains' ?>
         </a>
+        <?php if ($index && !empty($order['pairedOrders'])): ?>
+            <a href="/domains/website">Domain and website orders <span aria-hidden="true">→</span></a>
+        <?php endif; ?>
         <span class="ds-test">Test checkout</span>
     </div>
     <?php if ($problem !== null): ?>

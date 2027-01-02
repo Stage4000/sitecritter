@@ -14,6 +14,8 @@ $user = (string) getenv('MIGRATION_TEST_USER');
 $password = (string) getenv('MIGRATION_TEST_PASSWORD');
 $options = [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC];
 $server = new PDO($dsn,$user,$password,$options);
+require __DIR__ . '/domain-website-order-cases.php';
+test_domain_and_website($server, $dsn, $user, $password, $options);
 $db = 'sc_domain_attach_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE ' . $db);
 try {

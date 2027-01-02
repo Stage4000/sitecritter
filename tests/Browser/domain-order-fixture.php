@@ -25,6 +25,11 @@ try {
     }
     AnnualDomainFixture::legacyOwner($pdo);
     $test = new AnnualDomainFixture(['dsn' => $dsn, 'user' => $user, 'pass' => $password, 'options' => $options]);
+    if (($argv[1] ?? '') === '--paired') {
+        require dirname(__DIR__) . '/Integration/domain-website-order-cases.php';
+        paired_browser($test, $pdo);
+        return;
+    }
     echo "{\"ready\":true}\n";
     $expectedWebsites = [];
     while (($input = fgets(STDIN)) !== false) {

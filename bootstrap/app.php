@@ -72,6 +72,11 @@ $app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $requ
     (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
 $app->router()->get('/domains', [App\Controllers\DomainOrderController::class, 'handle']);
+$app->router()->get('/domains/website', [App\Controllers\DomainWebsiteOrderController::class, 'handle']);
+$app->router()->post('/domains/website/review', [App\Controllers\DomainWebsiteOrderController::class, 'handle']);
+$app->router()->post('/domains/website/order', [App\Controllers\DomainWebsiteOrderController::class, 'handle']);
+$app->router()->get('/domains/website/{id}', [App\Controllers\DomainWebsiteOrderController::class, 'handle']);
+$app->router()->post('/domains/website/{id}/retry', [App\Controllers\DomainWebsiteOrderController::class, 'handle']);
 $app->router()->get('/domains/{id}', [App\Controllers\DomainOrderController::class, 'handle']);
 $app->router()->post('/domains/search', [App\Controllers\DomainOrderController::class, 'handle']);
 $app->router()->post('/domains/order', [App\Controllers\DomainOrderController::class, 'handle']);
