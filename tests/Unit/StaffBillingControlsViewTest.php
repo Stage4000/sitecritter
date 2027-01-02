@@ -23,7 +23,11 @@ function staff_billing_view_render(array $fixture,int $actor):string
 {
     return (static function(array $fixture,int $actor):string {
         $app=$fixture['app'];$authUser=['id'=>$actor,'roles'=>['admin']];$service=$fixture['service'];
-        $initialWaiverInvoice=['id'=>81,'total_amount'=>'12.50'];
+        $initialWaiverInvoice = [
+            'id'=>81, 'total_amount'=>'12.50', 'review'=>str_repeat('a', 64),
+            'renewal_amount'=>'15.00', 'renewal_quantity'=>3, 'renewal_unit'=>'5.00',
+            'interval'=>'month', 'interval_count'=>1,
+        ];
         ob_start();try {require dirname(__DIR__,2).'/views/admin/service-detail.php';return (string)ob_get_contents();}finally{ob_end_clean();}
     })($fixture,$actor);
 }
@@ -37,7 +41,13 @@ return [
                 $html=staff_billing_view_render($f,$actor);$dom=new DOMDocument();$previous=libxml_use_internal_errors(true);
                 try {$dom->loadHTML($html,LIBXML_NONET);$xpath=new DOMXPath($dom);$forms=$xpath->query('//form[@action="/admin/services/21/waive-initial-invoice"]');
                     test_assert_same($canWaive?1:0,$forms->length);
+                    $summary = $xpath->evaluate('normalize-space(//*[@id="waiver-amounts"])');
+                    test_assert_true(str_contains($summary, 'One-time waiver $12.50 USD'));
+                    test_assert_true(str_contains($summary, 'Saved renewal $15.00 USD per month'));
+                    test_assert_true(str_contains($summary, '3 inboxes at $5.00 USD each'));
                     if($canWaive) {
+                        test_assert_same(str_repeat('a', 64), $xpath->evaluate('string(//form//input[@name="waiver_review"][@type="hidden"]/@value)'));
+                        test_assert_same('waiver-amounts', $xpath->evaluate('string(//form//input[@name="confirm_waiver"]/@aria-describedby)'));
                         test_assert_same(1,$xpath->query('//form[@action="/admin/services/21/waive-initial-invoice"][@method="post"]//input[@name="_csrf"][@value="staff-billing-view-token"]')->length);
                         test_assert_same(1,$xpath->query('//form[@action="/admin/services/21/waive-initial-invoice"]//input[@name="invoice_id"][@value="81"]')->length);
                         test_assert_same(1,$xpath->query('//form[@action="/admin/services/21/waive-initial-invoice"]//input[@name="reason"][@maxlength="280"][@required]')->length);

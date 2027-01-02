@@ -101,16 +101,35 @@ if (($template ?? null) === 'admin/service-detail' && isset($scope) && $scope in
         <section class="card table-card mb-4" aria-labelledby="initial-waiver-title">
             <div class="card-body">
                 <h2 class="h5" id="initial-waiver-title">Waive initial invoice</h2>
-                <p>Invoice #<?= (int) $initialWaiverInvoice['id'] ?>: <?= format_money($initialWaiverInvoice['total_amount']) ?>. Waiving this invoice queues service setup without collecting payment. Future renewals are not waived.</p>
+                <p>Waiving invoice #<?= (int) $initialWaiverInvoice['id'] ?> queues setup without collecting this payment. Future renewals are not waived.</p>
+                <dl class="row gx-0 gy-3 mb-3 text-break" id="waiver-amounts">
+                    <div class="col-12 col-md-6 border-start border-3 border-danger-subtle ps-2 pe-md-2">
+                        <dt class="small text-muted">One-time waiver</dt>
+                        <dd class="fs-5 fw-semibold mb-0"><?= format_money($initialWaiverInvoice['total_amount']) ?> USD</dd>
+                    </div>
+                    <div class="col-12 col-md-6 border-start border-3 ps-2">
+                        <dt class="small text-muted">Saved renewal</dt>
+                        <dd class="fs-5 fw-semibold mb-0">
+                            <?= format_money($initialWaiverInvoice['renewal_amount']) ?> USD
+                            <?= $initialWaiverInvoice['interval_count'] === 1
+                                ? 'per ' . e($initialWaiverInvoice['interval'])
+                                : 'every ' . (int) $initialWaiverInvoice['interval_count'] . ' ' . e($initialWaiverInvoice['interval']) . 's' ?>
+                            <?php if ($initialWaiverInvoice['renewal_quantity'] > 1): ?>
+                                <span class="d-block small fw-normal"><?= (int) $initialWaiverInvoice['renewal_quantity'] ?> inboxes at <?= format_money($initialWaiverInvoice['renewal_unit']) ?> USD each</span>
+                            <?php endif; ?>
+                        </dd>
+                    </div>
+                </dl>
                 <?php if ($fullAdminPanel): ?>
                 <form method="post" action="/admin/services/<?= (int) $service['id'] ?>/waive-initial-invoice">
                     <?= csrf_input() ?>
                     <input type="hidden" name="invoice_id" value="<?= (int) $initialWaiverInvoice['id'] ?>">
+                    <input type="hidden" name="waiver_review" value="<?= e($initialWaiverInvoice['review']) ?>">
                     <label class="form-label" for="initial-waiver-reason">Reason for the waiver</label>
                     <input class="form-control mb-3" id="initial-waiver-reason" name="reason" maxlength="280" required>
                     <label class="form-check mb-3">
-                        <input class="form-check-input" type="checkbox" name="confirm_waiver" value="1" required>
-                        <span class="form-check-label">I understand no payment will be collected for this invoice.</span>
+                        <input class="form-check-input" type="checkbox" name="confirm_waiver" value="1" aria-describedby="waiver-amounts" required>
+                        <span class="form-check-label">I reviewed the renewal and agree to waive only this invoice.</span>
                     </label>
                     <button class="btn btn-outline-danger" type="submit">Waive this invoice</button>
                 </form>

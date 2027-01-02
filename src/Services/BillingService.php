@@ -447,25 +447,10 @@ class BillingService
             || (new PlatformSuperAdmin($this->app))->currentAccess() === null) {
             return null;
         }
-        $statement = $this->app->db()->pdo()->prepare(
-            "SELECT i.id, i.total_amount FROM invoices i
-             INNER JOIN orders o ON o.id = i.order_id
-             INNER JOIN order_items oi ON oi.order_id = o.id
-             INNER JOIN services s ON s.id = oi.service_id
-             WHERE s.id = ? AND s.status = 'awaiting_payment' AND s.billing_status = 'unpaid'
-               AND s.customer_id = o.customer_id AND o.customer_id = i.customer_id
-               AND o.order_type = 'initial' AND o.status = 'pending'
-               AND i.status = 'unpaid' AND i.stripe_checkout_exposure = 0
-               AND (SELECT COUNT(*) FROM order_items WHERE order_id = o.id) = 1
-               AND (SELECT COUNT(*) FROM invoices WHERE order_id = o.id) = 1
-             LIMIT 2"
-        );
-        $statement->execute([$serviceId]);
-        $invoices = $statement->fetchAll(PDO::FETCH_ASSOC);
-        return count($invoices) === 1 ? $invoices[0] : null;
+        return InitialInvoiceWaiverReview::load($this->app->db()->pdo(), $serviceId);
     }
 
-    public function waiveInitialInvoice(int $serviceId, int $invoiceId, int $actorId, string $reason): void
+    public function waiveInitialInvoice(int $serviceId, int $invoiceId, int $actorId, string $reason, string $review): void
     {
         $reason = trim($reason);
         if ($reason === '' || strlen($reason) > 280 || preg_match('/[\x00-\x1f\x7f]/u', $reason) !== 0
@@ -477,9 +462,9 @@ class BillingService
             throw new RuntimeException('Invoice waiver requires transactional storage.');
         }
         $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
-            AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('invoices','orders','order_items','payments','services','subscriptions',
+            AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('invoices','invoice_items','orders','order_items','payments','services','subscriptions',
                 'service_events','audit_logs','notifications','jobs','platform_owner','platform_super_admin_grants','users','roles','user_roles')");
-        if (!$engines instanceof \PDOStatement || (int) $engines->fetchColumn() !== 15 || !$pdo->beginTransaction()) {
+        if (!$engines instanceof \PDOStatement || (int) $engines->fetchColumn() !== 16 || !$pdo->beginTransaction()) {
             throw new RuntimeException('Invoice waiver requires transactional storage.');
         }
         try {
@@ -522,6 +507,10 @@ class BillingService
             if ($subscription['status'] !== 'pending_activation' || $subscription['activated_at'] !== null) {
                 throw new RuntimeException('This service has already entered its billing cycle.');
             }
+            $terms = InitialInvoiceWaiverReview::load($pdo, $serviceId, true);
+            if ($terms === null || $terms['id'] !== $invoiceId || !hash_equals($terms['review'], $review)) {
+                throw new RuntimeException('The invoice or renewal changed. Review the current amounts before confirming a waiver.');
+            }
             $pdo->prepare("UPDATE invoices SET status = 'waived', updated_at = NOW() WHERE id = ?")->execute([$invoiceId]);
             $pdo->prepare("UPDATE orders SET status = 'waived', updated_at = NOW() WHERE id = ?")->execute([$orderId]);
             $this->app->serviceLifecycle()->queueProvisioning($serviceId, $actorId, true);
@@ -537,6 +526,10 @@ class BillingService
             $this->activateSubscription($pdo, $serviceId, $invoiceId);
             $this->app->audit()->log($actorId, 'billing.initial_invoice_waived', 'invoice', $invoiceId, [
                 'invoice_id' => $invoiceId, 'order_id' => $orderId, 'service_id' => $serviceId,
+                'currency' => 'USD', 'waived_amount' => $terms['total_amount'],
+                'renewal_amount' => $terms['renewal_amount'], 'renewal_unit' => $terms['renewal_unit'],
+                'renewal_quantity' => $terms['renewal_quantity'], 'billing_interval' => $terms['interval'],
+                'interval_count' => $terms['interval_count'],
                 'customer_id' => (int) $invoice['customer_id'], 'reason' => $reason,
             ]);
             if (!$pdo->commit()) {
