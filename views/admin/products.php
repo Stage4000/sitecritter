@@ -24,7 +24,7 @@ $productTypes = [
     'domain_service' => [
         'label' => 'Domain service',
         'terms' => 'Annual · catalog only',
-        'description' => 'Record the annual catalog rate. Customers register and renew through their website’s domain tools. There is no standalone checkout.',
+        'description' => 'Save a first-year catalog rate. Domain extensions and renewal prices are configured separately. Creating a plan does not enable domain sales.',
         'priceLabel' => 'Annual domain rate (USD)',
     ],
 ];
