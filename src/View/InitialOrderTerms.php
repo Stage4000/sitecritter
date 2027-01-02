@@ -96,17 +96,18 @@ final readonly class InitialOrderTerms
             return null;
         }
         try {
-            $total = UsdAmount::decimal($invoice['total_amount'] ?? null);
-            if ($total !== UsdAmount::decimal($contract['current_amount'])) {
+            $due = UsdAmount::decimal($invoice['total_amount'] ?? null);
+            $monthly = UsdAmount::decimal($invoice['verified_monthly_amount'] ?? $due);
+            if (!empty($invoice['initial_terms_review']) || $monthly !== UsdAmount::decimal($contract['current_amount'])) {
                 return null;
             }
             if (BuilderWorkspaceOrder::isContract($contract) && $service['service_type'] === 'website_hosting') {
                 BuilderWorkspaceOrder::assertPrice($contract);
-                return UsdAmount::minorUnits($total) >= RawHostingPurchasePolicy::MIN_CARD_CENTS ? new self($total) : null;
+                return UsdAmount::minorUnits($due) >= RawHostingPurchasePolicy::MIN_CARD_CENTS ? new self($monthly) : null;
             }
             if (($contract['billing_model'] ?? null) === RecurringPrice::EMAIL && $service['service_type'] === 'email_service') {
                 $line = RecurringPrice::forRenewal($contract);
-                return new self($total, $line['quantity'], $line['unit']);
+                return new self($monthly, $line['quantity'], $line['unit']);
             }
         } catch (RuntimeException) {
             // A malformed historical snapshot must not hide an invoice or imply today's rate.

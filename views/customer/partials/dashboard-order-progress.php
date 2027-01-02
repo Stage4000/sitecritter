@@ -11,6 +11,7 @@ $steps = [
     ['Payment', match (true) {
         $paid => 'Paid',
         $invoice['status'] === 'waived' => 'Waived',
+        $stage === 'terms' => 'Paused',
         $stage === 'review' => 'In review',
         $stage === 'pending' => 'Unconfirmed',
         $invoice['status'] === 'overdue' => 'Overdue',
@@ -19,13 +20,14 @@ $steps = [
     ['Setup', $orderProgress->setupLabel, in_array($stage, ['builder', 'active'], true)],
 ];
 $supportQuestion = match ($stage) {
+    'terms' => 'Please confirm my monthly price and what it includes before I pay.',
     'review', 'pending' => 'Please check the payment status before I try again.',
     'unavailable' => 'Online payment is unavailable. How can I complete payment?',
     'failed', 'unknown', 'hold' => 'Please check the service status and let me know what I need to do next.',
     default => null,
 };
 ?>
-<link rel="stylesheet" href="/assets/dashboard-order-progress.css?v=2">
+<link rel="stylesheet" href="/assets/dashboard-order-progress.css?v=3">
 <div class="dashboard-order site-dashboard-record" id="invoice-<?= $number ?>" tabindex="-1" autofocus
      role="region" aria-labelledby="order-heading" data-order-stage="<?= e($stage) ?>">
     <div class="order-intro">

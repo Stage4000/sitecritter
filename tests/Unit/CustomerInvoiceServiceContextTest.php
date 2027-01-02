@@ -68,7 +68,9 @@ return [
                 CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, description TEXT, amount TEXT);
                 CREATE TABLE order_items (order_id INTEGER, service_id INTEGER, quantity INTEGER DEFAULT 1,
                     unit_amount TEXT, total_amount TEXT);
-                CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
+                CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER,
+                    billing_model TEXT, billing_interval TEXT, interval_count INTEGER, currency TEXT,
+                    current_amount TEXT, billing_unit_amount TEXT, billing_quantity INTEGER);
                 CREATE TABLE payments (invoice_id INTEGER, amount TEXT, gateway TEXT, paid_at TEXT);
                 CREATE TABLE raw_hosting_invoice_coverage (invoice_id INTEGER PRIMARY KEY, subscription_id INTEGER, period_kind TEXT,
                     starts_at_utc TEXT, ends_at_utc TEXT, amount_cents INTEGER, currency TEXT);
@@ -133,6 +135,33 @@ return [
                 try { require dirname(__DIR__, 2) . '/views/customer/dashboard.php'; return (string) ob_get_contents(); }
                 finally { ob_end_clean(); }
             };
+            $pdo->beginTransaction();
+            try {
+                $pdo->exec("UPDATE orders SET currency='USD' WHERE id=101;
+                    UPDATE order_items SET unit_amount='19.00',total_amount='19.00' WHERE order_id=101;
+                    INSERT INTO subscriptions VALUES
+                        (70,10,1,'builder_month_from_ready','month',1,'USD','24.00','24.00',1),
+                        (71,20,2,'builder_month_from_ready','month',1,'USD','99.00','99.00',1)");
+                (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
+                $held = $render($app->data);
+                test_assert_same(1, substr_count($held, 'Payment paused'));
+                test_assert_true(!str_contains($held, 'name="invoice_id" value="201"'));
+                test_assert_true(str_contains($held, 'href="/billing/invoices/201#invoice-help-heading"'));
+                test_assert_true(!str_contains($held, '99.00'));
+                $staff = $render(array_replace($app->data, ['inCustomerSupport'=>true, 'support_ordering_enabled'=>true]));
+                test_assert_true(str_contains($staff, 'Payment paused'));
+                test_assert_true(!str_contains($staff, '/billing/invoices/201'));
+                test_assert_true(!str_contains($staff, 'name="invoice_id" value="201"'));
+                $pdo->exec("UPDATE order_items SET unit_amount='24.00',total_amount='24.00' WHERE order_id=101");
+                (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
+                $credit = array_column($app->data['invoices'], null, 'id');
+                test_assert_same('24.00', $credit[201]['verified_monthly_amount']);
+                test_assert_same('19.00', $credit[201]['total_amount']);
+                test_assert_true(!isset($credit[204]['verified_monthly_amount']));
+            } finally {
+                $pdo->rollBack();
+            }
+            (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
             $output = $render($app->data);
             test_assert_true(str_contains($output, 'Service: <a href="/services/10">Studio &lt;North&gt;</a>'));
             test_assert_true(str_contains($output, 'Service: <a href="/services/11">Workshop mail</a>'));
@@ -195,7 +224,7 @@ return [
             $app->db()->pdo()->exec("UPDATE services SET name='=2+2' WHERE id=11");
             test_assert_true(str_contains($part($export(['invoice_service'=>'11']), 'body'), "202,'=2+2,"));
             $app->db()->pdo()->exec(<<<'SQL'
-                INSERT INTO subscriptions VALUES (70,10,1),(71,20,2);
+                INSERT INTO subscriptions (id,service_id,customer_id) VALUES (70,10,1),(71,20,2);
                 INSERT INTO orders (id,customer_id,order_type) VALUES (109,1,'initial'),(110,1,'renewal'),(111,1,'renewal'),(112,1,'renewal'),(113,1,'renewal'),(114,1,'initial');
                 INSERT INTO order_items (order_id,service_id,quantity,unit_amount,total_amount) VALUES
                     (109,10,1,'19.00','19.00'),(110,10,1,'9.50','9.50'),(111,10,1,'19.00','19.00'),

@@ -41,7 +41,7 @@ while (($line = fgets(STDIN)) !== false) {
         throw new RuntimeException('Only the dashboard and public samples are available in this fixture.');
     }
     [$status, $state] = match ($scenario) {
-        'due', 'review', 'offline', 'long', 'builder-order', 'inbox-order', 'wrong-rate', 'foreign', 'duplicate' => ['unpaid','awaiting_payment'],
+        'due', 'review', 'terms-review', 'offline', 'long', 'builder-order', 'credited-order', 'inbox-order', 'wrong-rate', 'foreign', 'duplicate' => ['unpaid','awaiting_payment'],
         'evidence' => ['overdue','awaiting_payment'],
         'queued' => ['paid','queued'],
         'preparing' => ['paid','provisioning'],
@@ -80,7 +80,7 @@ while (($line = fgets(STDIN)) !== false) {
         'invoiceHistoryPageInput'=>$query['invoice_history_page'] ?? null,
         'checkoutReturn'=>array_intersect_key($query, ['checkout_invoice'=>true,'payment'=>true]),
     ];
-    if (in_array($scenario, ['builder-order', 'inbox-order', 'wrong-rate', 'foreign', 'duplicate'], true)) {
+    if (in_array($scenario, ['builder-order', 'credited-order', 'inbox-order', 'wrong-rate', 'foreign', 'duplicate'], true)) {
         $mail = $scenario === 'inbox-order';
         $data['services'][0]['customer_id'] = 1;
         if ($mail) {
@@ -102,6 +102,13 @@ while (($line = fgets(STDIN)) !== false) {
         if ($scenario === 'duplicate') {
             $data['subscriptions'][] = ['id'=>33] + $data['subscriptions'][0];
         }
+    }
+    if ($scenario === 'credited-order') {
+        $data['invoices'][0]['total_amount'] = '10.00';
+        $data['invoices'][0]['verified_monthly_amount'] = '12.00';
+    }
+    if ($scenario === 'terms-review') {
+        $data['invoices'][0]['initial_terms_review'] = true;
     }
     $content = $app->view()->renderStandalone('customer/dashboard', $data);
     $html = $app->view()->renderStandalone('layouts/app', $data + ['content'=>$content, 'platformDisplayName'=>'SiteCritter']);

@@ -103,6 +103,49 @@ try {
     test_assert_same('19.00', $pdo->query("SELECT total_amount FROM invoices WHERE id=$hostingInvoice")->fetchColumn());
     $siteTerm = $pdo->query("SELECT current_amount, billing_interval FROM subscriptions WHERE service_id=$parent")->fetch(PDO::FETCH_ASSOC);
     test_assert_same(['current_amount'=>'19.00', 'billing_interval'=>'month'], $siteTerm);
+    // Change only the renewal. Neither the displayed total nor a saved checkout
+    // session establishes that this is still the purchased monthly contract.
+    $calls = [];
+    $provider = new App\Services\StripeService('fixture-only', 'fixture-only',
+        static function (string $method, string $url, array $headers, string $body) use (&$calls): array {
+            parse_str($body, $request);
+            $id = $request['metadata']['invoice_id'];
+            $amount = (int) $request['line_items'][0]['price_data']['unit_amount'];
+            $calls[] = [$method, (int) $id, $amount];
+            return ['status'=>200, 'body'=>json_encode([
+                'id'=>'cs_fixture_first_' . $id, 'object'=>'checkout.session', 'status'=>'open', 'mode'=>'payment',
+                'metadata'=>$request['metadata'], 'amount_total'=>$amount, 'currency'=>'usd',
+                'payment_status'=>'unpaid', 'url'=>'https://fixture.invalid/review',
+            ], JSON_THROW_ON_ERROR)];
+        });
+    $checkout = new App\Services\BillingService($app, $provider);
+    $review = static function (int $id) use ($pdo): bool {
+        $rows = $pdo->query("SELECT i.*,o.order_type FROM invoices i JOIN orders o ON i.order_id=o.id WHERE i.id=$id")
+            ->fetchAll(PDO::FETCH_ASSOC);
+        return !empty(App\Services\InitialCheckoutTerms::forDashboard($pdo, 1, $rows)[0]['initial_terms_review']);
+    };
+    $held = static function (int $id) use ($checkout, $review, $pdo, &$calls): void {
+        $state = static fn(): array => $pdo->query("SELECT i.stripe_checkout_exposure,a.* FROM invoices i
+            LEFT JOIN invoice_stripe_checkout_attempts a ON a.invoice_id=i.id WHERE i.id=$id")->fetchAll(PDO::FETCH_ASSOC);
+        $before = [$state(), $calls];
+        test_assert_true($review($id));
+        test_assert_throws(fn() => $checkout->startStripeCheckoutForCustomer(1, $id, 2), App\Services\InitialCheckoutReview::class);
+        test_assert_same(false, $pdo->inTransaction());
+        test_assert_same($before, [$state(), $calls]);
+    };
+    $startSite = static fn(): string => $checkout->startStripeCheckoutForCustomer(1, $hostingInvoice, 2);
+    $pdo->exec("UPDATE subscriptions SET current_amount=25, billing_unit_amount=25 WHERE service_id=$parent");
+    $held($hostingInvoice);
+    test_assert_same([], $calls);
+    $pdo->exec("UPDATE subscriptions SET current_amount=19, billing_unit_amount=19 WHERE service_id=$parent");
+    test_assert_same(false, $review($hostingInvoice));
+    test_assert_same('https://fixture.invalid/review', $startSite());
+    $pdo->exec("UPDATE subscriptions SET interval_count=2 WHERE service_id=$parent");
+    $held($hostingInvoice);
+    $pdo->exec("UPDATE subscriptions SET interval_count=1 WHERE service_id=$parent");
+    test_assert_same([['POST', $hostingInvoice, 1900]], $calls);
+    echo "[PASS] Initial Builder terms hold a different rate or period before opening or reusing a checkout\n";
+
     $pdo->exec("UPDATE services SET status='active' WHERE id=$parent");
     $legacyInvoice = $app->billing()->createOrderFromPlan(1, $legacy, 2, $parent);
     $app->catalog()->createProductWithPlan($base + ['service_type'=>'email_service', 'billing_unit_amount'=>'4.17'], 1);
@@ -142,6 +185,21 @@ try {
     test_assert_same(3, $app->services()->forCustomer(1, $service)['email_accounts']);
     test_assert_same(null, $app->services()->forCustomer(2, $service));
     $pdo->exec("UPDATE plans SET billing_unit_amount=99.99, email_accounts=1 WHERE id=$email");
+
+    test_assert_same(false, $review($legacyInvoice));
+    test_assert_same(false, $review($invoice));
+    $pdo->exec("UPDATE services SET purchased_mailbox_slots=2 WHERE id=$service");
+    $held($invoice);
+    // Same total, valid arithmetic, different seats and unit price.
+    $pdo->exec("UPDATE services SET purchased_mailbox_slots=1 WHERE id=$service;
+        UPDATE subscriptions SET billing_quantity=1,billing_unit_amount=12.51 WHERE service_id=$service");
+    $held($invoice);
+    $pdo->exec("UPDATE services SET purchased_mailbox_slots=3 WHERE id=$service;
+        UPDATE subscriptions SET billing_quantity=3,billing_unit_amount=4.17 WHERE service_id=$service");
+    test_assert_same(false, $review($invoice));
+    test_assert_same('https://fixture.invalid/review', $checkout->startStripeCheckoutForCustomer(1, $invoice, 2));
+    test_assert_same([['POST', $hostingInvoice, 1900], ['POST', $invoice, 1251]], $calls);
+    echo "[PASS] Inbox checkout uses the saved seats and unit rate, independent of today's catalog\n";
 
     // Signed fixture messages enter the real settlement service. No Stripe call,
     // mailbox server, notification delivery, or provisioning worker is involved.

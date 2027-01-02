@@ -59,6 +59,7 @@ final class StripeCheckoutAttempt
                 throw new RuntimeException('Payment information is already recorded. Check with support before paying again.');
             }
             $current = self::find($pdo,$invoice,$customer,$fingerprint);
+            InitialCheckoutTerms::checkReservation($pdo, $customer, (int) $row['order_id'], $invoice);
             if ($current === null) {
                 if (in_array($row['stripe_checkout_exposure'] ?? null,[1,'1',true],true)) {
                     throw new RuntimeException('An earlier checkout must be reconciled before another can be opened.');
