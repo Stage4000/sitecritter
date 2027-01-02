@@ -143,6 +143,64 @@ $tests = [
     },
 ];
 if (PHP_OS_FAMILY !== 'Windows') {
+    $tests['Recovery refuses a busy input before writing and releases earlier locks'] = static function(): void {
+        recovery_bundle_fixture(static function(RecoveryBundle $bundle, string $root, string $from, string $target): void {
+            $busy = fopen($root.'/staging/release.tar', 'rb');
+            test_assert_true(is_resource($busy));
+            try {
+                test_assert_true(flock($busy, LOCK_EX | LOCK_NB));
+                test_assert_throws(static fn() => $bundle->create($root.'/staging', $root.'/out', $from, $target),
+                    RuntimeException::class, 'lock staged');
+                test_assert_true(!file_exists($root.'/out'));
+                $first = fopen($root.'/staging/database.sql', 'rb');
+                test_assert_true(is_resource($first));
+                try { test_assert_true(flock($first, LOCK_EX | LOCK_NB)); }
+                finally { fclose($first); }
+            } finally { fclose($busy); }
+            $result = $bundle->create($root.'/staging', $root.'/out', $from, $target);
+            test_assert_same('integrity_verified', $result['state']);
+        });
+    };
+
+    // Simulate an offline export being rotated or rewritten by a producer
+    // that does not participate in advisory locking. No timing assumptions.
+    foreach (['grow', 'replace later', 'replace earlier', 'rewrite earlier', 'rewrite later'] as $change) {
+        $tests['Recovery withholds the manifest on staged file change: '.$change] = static function() use ($change): void {
+            recovery_bundle_fixture(static function($unused, string $root, string $from, string $target) use ($change): void {
+                $file = str_ends_with($change, 'earlier') ? 'database.sql' : 'release.tar';
+                $source = $root.'/staging/'.$file;
+                $bundle = new class($source, $change) extends RecoveryBundle {
+                    private bool $first = true;
+                    public function __construct(private string $source, private string $change) {}
+
+                    protected function sync($handle): bool
+                    {
+                        $result = parent::sync($handle);
+                        if (!$this->first) { return $result; }
+                        $this->first = false;
+                        $size = (int) filesize($this->source);
+                        if (str_starts_with($this->change, 'replace')) {
+                            // Even a byte-identical replacement is a different generation.
+                            rename($this->source, $this->source.'.old');
+                            copy($this->source.'.old', $this->source);
+                            chmod($this->source, 0600);
+                        } elseif ($this->change === 'grow') {
+                            file_put_contents($this->source, 'more', FILE_APPEND);
+                        } else {
+                            file_put_contents($this->source, str_repeat('x', $size));
+                        }
+                        return $result;
+                    }
+                };
+                test_assert_throws(static fn() => $bundle->create($root.'/staging', $root.'/out', $from, $target),
+                    RuntimeException::class, 'changed');
+                test_assert_true(is_file($root.'/out/database.sql'));
+                test_assert_true(!file_exists($root.'/out/manifest.json'));
+                test_assert_true(is_file($source));
+                if ($change === 'grow') { test_assert_true(!file_exists($root.'/out/release.tar')); }
+            });
+        };
+    }
     $tests['Recovery bundle rejects source links and nonprivate staging'] = static function(): void {
         recovery_bundle_fixture(static function($bundle,$root,$from,$target): void {
             chmod($root.'/staging',0755);
