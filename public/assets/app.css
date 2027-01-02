@@ -1715,7 +1715,8 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     color: var(--site-nav-on-action);
     box-shadow: inset 0 0 0 1px var(--site-nav-action);
 }
-.site-appearance > span:has(:focus-visible) {
+/* Arrow keys move native radio focus even when WebKit omits :focus-visible. */
+.site-appearance > span:focus-within {
     outline: 3px solid var(--site-nav-focus);
     outline-offset: 2px;
     z-index: 1;
