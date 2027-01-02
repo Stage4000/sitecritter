@@ -4,7 +4,7 @@ if (($template ?? null) === 'customer/invoice-details' && isset($scope) && $scop
     [$back, $currency, $dueAt, $hasServiceContext, $hostingCoverage] = $scope('back', 'currency', 'dueAt', 'hasServiceContext', 'hostingCoverage');
     [$initialService, $invoiceBrand, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceBrand', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
     [$lines, $linesLimited, $openRenewalService, $paidAt, $quotedHostingCoverage] = $scope('lines', 'linesLimited', 'openRenewalService', 'paidAt', 'quotedHostingCoverage');
-    [$checkoutNeedsReview, $paymentNeedsReview, $renewalWindow] = $scope('checkoutNeedsReview', 'paymentNeedsReview', 'renewalWindow');
+    [$checkoutNeedsReview, $paymentNeedsReview, $renewalInvoice, $renewalWindow, $termsNeedReview] = $scope('checkoutNeedsReview', 'paymentNeedsReview', 'renewalInvoice', 'renewalWindow', 'termsNeedReview');
     [$recordedDifference, $renewalMessage, $renewalService, $statusLabel] = $scope('recordedDifference', 'renewalMessage', 'renewalService', 'statusLabel');
 }
 ?><?php
@@ -18,12 +18,16 @@ $linkedService = $initialService ?? $openRenewalService ?? $renewalService ?? nu
 $hasServiceContext = isset($quotedHostingCoverage) || isset($hostingCoverage) || isset($linkedService);
 $reviewService = in_array($linkedService['status'] ?? null, ['on_hold', 'suspended', 'suspending', 'terminated'], true);
 $reviewCharges = $linesLimited || isset($recordedDifference);
-$showSupport = !empty($paymentNeedsReview) || !empty($checkoutNeedsReview) || $reviewService || $reviewCharges;
+// Keep the breakdown request first when the invoice itself does not balance.
+$reviewTerms = !$reviewCharges && !empty($termsNeedReview);
+$showSupport = !empty($paymentNeedsReview) || !empty($checkoutNeedsReview) || $reviewTerms || $reviewService || $reviewCharges;
 // Keep the handoff to the invoice number and a fixed question. Do not include
 // amounts, charge descriptions, account details or provider information.
 $supportQuestion = match (true) {
     !empty($paymentNeedsReview) => 'Please check the payment status before I try again.',
     !empty($checkoutNeedsReview) => 'Please check the earlier checkout before I try again.',
+    $reviewTerms && !empty($renewalInvoice) => 'Could you confirm the quantity and monthly rate for this renewal before I pay?',
+    $reviewTerms => 'Could you confirm my monthly price and renewal terms before I pay?',
     $reviewService => 'Could you check access to the service on this invoice and let me know what to do next?',
     $reviewCharges, $lines === [] => 'Could you send a complete breakdown of the invoice total?',
     default => 'Could you help me understand the charges on this invoice?',
@@ -54,6 +58,8 @@ $supportQuestion = match (true) {
                     <p class="site-invoice-payment-review">This invoice still shows <?= e(strtolower($statusLabel)) ?>, but payment information is already recorded. Check with support before paying again.</p>
                 <?php elseif (!empty($checkoutNeedsReview)): ?>
                     <p class="site-invoice-payment-review">We couldn’t confirm an earlier checkout. Keep any payment confirmation and contact support before trying again.</p>
+                <?php elseif ($reviewTerms): ?>
+                    <p class="site-invoice-payment-review">We couldn’t confirm your monthly price<?= !empty($renewalInvoice) ? ' and quantity' : '' ?>. Check the renewal terms with support before paying.</p>
                 <?php elseif (in_array($invoiceStatus, ['unpaid', 'overdue'], true)): ?>
                     <?php if ($reviewService): ?>
                         <p class="site-invoice-payment-review">Service access may be restricted. Check the service below before paying.</p>

@@ -29,6 +29,11 @@ return [
         test_assert_same([32], array_keys($terms));
         test_assert_same('12.00', $terms[32]->monthly);
         test_assert_same(0, $terms[32]->inboxes);
+        $credited = ['total_amount'=>'10.00', 'verified_monthly_amount'=>'12.00'] + $invoice;
+        test_assert_same('12.00', InitialOrderTerms::forInvoices([$credited], $index, [$subscription])[32]->monthly);
+        test_assert_same([], InitialOrderTerms::forInvoices([['subscription_terms_review'=>true] + $credited], $index, [$subscription]));
+        test_assert_same([], InitialOrderTerms::forInvoices([$credited], $index,
+            [['billing_unit_amount'=>'14.00', 'current_amount'=>'14.00'] + $subscription]));
         foreach ([['id'=>33], ['id'=>33, 'status'=>'waived']] as $changes) {
             test_assert_same([], InitialOrderTerms::forInvoices([$invoice, $changes + $invoice], $index, [$subscription]));
         }

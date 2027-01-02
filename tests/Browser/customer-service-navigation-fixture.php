@@ -60,6 +60,17 @@ $app->db()->pdo()->exec("CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_id 
 $app->db()->pdo()->exec("ALTER TABLE services ADD COLUMN parent_hold_service_id INTEGER;
     ALTER TABLE services ADD COLUMN suspension_reason TEXT;");
 
+// The routed invoice details now compare recorded subscription terms. Legacy rows
+// remain unstructured; the columns must exist even when no contract is attributable.
+$app->db()->pdo()->exec("ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
+    ALTER TABLE subscriptions ADD COLUMN billing_model TEXT;
+    ALTER TABLE subscriptions ADD COLUMN billing_quantity INTEGER;
+    ALTER TABLE subscriptions ADD COLUMN billing_unit_amount TEXT;
+    ALTER TABLE subscriptions ADD COLUMN billing_interval TEXT;
+    ALTER TABLE subscriptions ADD COLUMN interval_count INTEGER;
+    ALTER TABLE subscriptions ADD COLUMN current_amount TEXT;
+    ALTER TABLE subscriptions ADD COLUMN currency TEXT;");
+
 $app->db()->pdo()->exec("ALTER TABLE services ADD COLUMN name TEXT;
     ALTER TABLE services ADD COLUMN plan_id INTEGER DEFAULT 1;
     UPDATE services SET name = 'First website' WHERE id = 10;

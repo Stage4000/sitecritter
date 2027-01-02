@@ -78,6 +78,10 @@ return [
                 test_assert_true(str_contains($body, $expected));
             }
             test_assert_true(str_contains($body,'class="site-invoice-imprint">SiteCritter</div>'));
+            // The initial fixture deliberately lacks subscription pricing columns.
+            // A failed read must keep the invoice accessible and route a price check to support.
+            test_assert_true(str_contains($body, 'We couldn’t confirm your monthly price.'));
+            test_assert_true(!str_contains($body, 'available payment options'));
             $pdo->exec("CREATE TABLE platform_public_settings(singleton INTEGER PRIMARY KEY,display_name TEXT);
                 INSERT INTO platform_public_settings VALUES(1,'North & Field <Studio>')");
             [,,$branded] = $send('/billing/invoices/201');
@@ -254,6 +258,11 @@ return [
                 ALTER TABLE order_items ADD COLUMN quantity INTEGER DEFAULT 1;
                 ALTER TABLE order_items ADD COLUMN unit_amount TEXT DEFAULT '39.00';
                 ALTER TABLE order_items ADD COLUMN total_amount TEXT DEFAULT '39.00';
+                ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
+                ALTER TABLE subscriptions ADD COLUMN billing_model TEXT;
+                ALTER TABLE subscriptions ADD COLUMN current_amount TEXT;
+                ALTER TABLE subscriptions ADD COLUMN billing_unit_amount TEXT;
+                ALTER TABLE subscriptions ADD COLUMN billing_quantity INTEGER;
                 ALTER TABLE subscriptions ADD COLUMN currency TEXT DEFAULT 'USD';
                 ALTER TABLE subscriptions ADD COLUMN billing_interval TEXT DEFAULT 'month';
                 ALTER TABLE subscriptions ADD COLUMN interval_count INTEGER DEFAULT 1;

@@ -61,8 +61,9 @@ class BillingRenewalApplication extends Application
             CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
             CREATE TABLE plans (id INTEGER PRIMARY KEY, raw_hosting_pilot INTEGER NOT NULL DEFAULT 0);
             INSERT INTO plans (id) VALUES (1);
-            CREATE TABLE services (customer_id INTEGER DEFAULT 1, parent_hold_service_id INTEGER NULL,id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL DEFAULT 1 REFERENCES plans(id), status TEXT, suspension_reason TEXT, billing_status TEXT, updated_at TEXT);
+            CREATE TABLE services (service_type TEXT, purchased_mailbox_slots INTEGER, customer_id INTEGER DEFAULT 1, parent_hold_service_id INTEGER NULL,id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL DEFAULT 1 REFERENCES plans(id), status TEXT, suspension_reason TEXT, billing_status TEXT, updated_at TEXT);
             CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, currency TEXT DEFAULT "USD", customer_id INTEGER DEFAULT 1, service_id INTEGER, status TEXT, billing_interval TEXT, interval_count INTEGER,
+                current_amount TEXT, billing_model TEXT, billing_unit_amount TEXT, billing_quantity INTEGER,
                 current_period_starts_at TEXT, current_period_ends_at TEXT, next_invoice_at TEXT, last_invoice_id INTEGER, updated_at TEXT);
             CREATE TABLE payments (id INTEGER PRIMARY KEY, invoice_id INTEGER, amount INTEGER, gateway TEXT, reference TEXT, paid_at TEXT, created_at TEXT);
             CREATE TABLE service_events (service_id INTEGER, event_type TEXT, message TEXT, created_at TEXT);
@@ -75,8 +76,8 @@ class BillingRenewalApplication extends Application
         }
         foreach ($services as $id => [$type, $builderEnabled]) {
             $reason = 'Automatic billing suspension for overdue invoice #1.';
-            $statement = $pdo->prepare('INSERT INTO services (id, status, suspension_reason, billing_status) VALUES (:id, "suspended", :reason, "overdue")');
-            $statement->execute(['id' => $id, 'reason' => $reason]);
+            $statement = $pdo->prepare('INSERT INTO services (id, service_type, status, suspension_reason, billing_status) VALUES (:id, :type, "suspended", :reason, "overdue")');
+            $statement->execute(['id' => $id, 'type' => $type, 'reason' => $reason]);
             $pdo->exec('INSERT INTO order_items VALUES (1, ' . $id . ')');
             $statement = $pdo->prepare('INSERT INTO subscriptions (id, service_id, status, billing_interval, interval_count, current_period_ends_at)
                 VALUES (:id, :service_id, "past_due", "month", 1, "2099-01-01 00:00:00")');
@@ -87,6 +88,10 @@ class BillingRenewalApplication extends Application
                 'website' => $id === 2 ? ['builder_enrolled' => 1] : ($id === 5 ? ['builder_enrolled' => 0] : []),
             ];
         }
+        // Keep the legacy order links without inventing monthly prices.
+        $pdo->exec('ALTER TABLE order_items ADD COLUMN unit_amount TEXT;
+            ALTER TABLE order_items ADD COLUMN quantity INTEGER;
+            ALTER TABLE order_items ADD COLUMN total_amount TEXT');
     }
 
     public function services(): ServiceQueryService { return $this->query; }

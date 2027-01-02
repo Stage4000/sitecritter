@@ -258,6 +258,18 @@
     .dashboard-order .order-steps li::after { display: none; }
     .dashboard-order .order-steps span { grid-row: 1 / 3; align-self: center; margin: 0; }
 }
+/* Preserve space for the status, amount and actions when text is enlarged. */
+@container dashboard-home (max-width: 12rem) {
+    .dashboard-home .dashboard-order { --order-pad: 4cqi; border-radius: .6rem; }
+    .dashboard-order .order-label { letter-spacing: .025em; }
+    .dashboard-order .order-label::before { display: none; }
+    .dashboard-order h2 { font-size: 1.15rem; }
+    .dashboard-order .order-steps li { column-gap: .35rem; }
+    .dashboard-order .order-steps span { width: 1.6rem; height: 1.6rem; }
+    .dashboard-order .order-summary { margin-inline: calc(-1 * var(--order-pad)); padding: .5rem 3cqi; }
+    .dashboard-order .order-summary .btn { padding-inline: 2cqi; }
+    .dashboard-order .order-check svg { display: none; }
+}
 @media (forced-colors: active) {
     .dashboard-order .order-steps [aria-current] span { outline: 2px solid Highlight; }
 }

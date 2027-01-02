@@ -120,7 +120,7 @@ return [
     'Service subscription and duplicate order links fail closed before committing settlement' => static function(): void {
         foreach (['UPDATE services SET customer_id=2 WHERE id=1',
             'UPDATE subscriptions SET customer_id=2 WHERE service_id=1',
-            'INSERT INTO order_items VALUES(1,1)'] as $change) {
+            'INSERT INTO order_items (order_id,service_id) VALUES(1,1)'] as $change) {
             $app = new BillingRenewalApplication();
             $app->db()->pdo()->exec($change);
             test_assert_throws(static fn() => settlement_fixture_deliver($app, settlement_fixture_session()), RuntimeException::class);

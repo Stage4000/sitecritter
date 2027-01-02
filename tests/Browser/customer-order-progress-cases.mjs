@@ -32,12 +32,66 @@ export function registerOrderProgressCases({ test, environment, origin, fit }) {
             await page.goto(origin + '/dashboard');
             assert.equal(await terms.count(), 1);
             assert.equal(await page.locator('#invoice-205').getByText('How renewals work').count(), 0);
-            await fixture({scenario: 'inbox-order'});
+            await fixture({scenario: 'credited-order'});
             await page.goto(ordered);
+            assert.match(await invoice.innerText(), /10\.00 USD/);
+            assert.match(await invoice.innerText(), /regular price is \$12\.00 a month/);
+            assert.ok(await pay.isVisible());
+            await fit(page);
+            await fixture({scenario: 'inbox-order'});
+            // Both fixtures use the same invoice fragment. Fetch the new server state.
+            await page.reload();
             assert.match(await invoice.innerText(), /4 inboxes at \$3\.00 each/);
             assert.match(await invoice.innerText(), /\$12\.00 a month/);
             assert.equal(await terms.count(), 0);
             await fit(page);
+        });
+    }
+
+    for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1440, 'dark']]) {
+        test('Renewal checkout routes a quantity mismatch to the affected invoice at ' + width, async t => {
+            const {page, fixture} = await environment(t, {width, theme, order: true, javascript: width !== 320});
+            await fixture({scenario: 'renewal-review'});
+            await page.goto(origin + '/dashboard');
+            const card = page.locator('#invoice-204');
+            const hold = card.getByRole('status').filter({hasText: 'Payment paused'});
+            assert.match(await hold.innerText(), /quantity or rate on invoice #204/);
+            assert.equal(await card.locator('form[action="/billing/checkout"]').count(), 0);
+            assert.equal(await page.locator('#invoice-205 form[action="/billing/checkout"]').count(), 1);
+            const help = hold.getByRole('link', {name: 'Get help with renewal terms for invoice #204'});
+            assert.equal(await help.getAttribute('href'), '/billing/invoices/204#invoice-help-heading');
+            await help.focus();
+            assert.ok(await help.evaluate(el => document.activeElement === el && el.offsetHeight >= 44));
+            await fit(page);
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            await fit(page);
+            assert.ok(await hold.evaluate(el => el.scrollWidth <= el.clientWidth));
+        });
+
+        test('Initial checkout holds unconfirmed terms on just the affected invoice at ' + width, async t => {
+            const {page, fixture} = await environment(t, {width, theme, order: true, javascript: width !== 320});
+            await fixture({scenario: 'terms-review'});
+            await page.goto(ordered);
+            const card = page.locator('#invoice-204');
+            assert.match(await page.locator('body').innerText(), /Confirm your rate/);
+            assert.match(await card.locator('.order-steps').innerText(), /Paused/);
+            assert.match(await card.locator('.order-support textarea').inputValue(), /Invoice #204 .*confirm my monthly price/);
+            assert.doesNotMatch(await page.locator('body').innerText(), /continue to Stripe to pay/);
+            assert.equal(await card.locator('form[action="/billing/checkout"]').count(), 0);
+            const help = card.getByRole('link', {name: 'Get help with renewal terms for invoice #204'});
+            assert.equal(await help.innerText(), 'Get help with renewal terms');
+            assert.equal(await help.getAttribute('href'), '/billing/invoices/204#invoice-help-heading');
+            await help.focus();
+            assert.ok(await help.evaluate(el => document.activeElement === el && el.offsetHeight >= 44));
+            await fit(page);
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            await fit(page);
+            assert.ok(await card.getByRole('status').filter({hasText: 'Payment paused'}).evaluate(
+                el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= innerWidth
+            ));
+            await page.goto(origin + '/dashboard');
+            assert.match(await card.innerText(), /Payment paused/);
+            assert.equal(await page.locator('#invoice-205 form[action="/billing/checkout"]').count(), 1);
         });
     }
 
