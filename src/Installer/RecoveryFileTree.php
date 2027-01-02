@@ -8,6 +8,12 @@ use RuntimeException;
 /** Offline, quiesced file material only: never executes files or restores a database. */
 class RecoveryFileTree
 {
+    private const METADATA_BYTES = 1048576;
+    private const ENTRY_ALLOWANCE = 4096;
+
+    /** Stable CLI classification distinct from a five-artifact bundle failure. */
+    public static function destinationSpaceErrorCode(): int { return 72; }
+
     public function __construct(private readonly int $maxEntries = 10000, private readonly int $maxBytes = 536870912, private readonly int $maxDepth = 32)
     {
         if ($maxEntries < 1 || $maxEntries > 10000 || $maxBytes < 1 || $maxBytes > 536870912 || $maxDepth < 1 || $maxDepth > 32) {
@@ -95,26 +101,46 @@ class RecoveryFileTree
      * @return array<string, mixed>
      * @psalm-api Operator entry point in the standalone recovery CLI.
      */
-    public function capture(string $sourceDirectory, string $newPrivateArchiveDirectory): array
-    {
+    public function capture(
+        string $sourceDirectory,
+        string $newPrivateArchiveDirectory,
+        int $keepFreeBytes = 0,
+        bool $planOnly = false,
+    ): array {
         $source = $this->directory($sourceDirectory);
         $archive = $this->newPath($newPrivateArchiveDirectory);
         $this->separate($source, $archive);
         $entries = $this->scan($source);
-        $this->createDirectory($archive);
-        $this->createDirectory($archive . '/blobs');
-        $manifestEntries = []; $number = 0;
+        $manifestEntries = [];
+        $files = [];
         foreach ($entries as $entry) {
-            if ($entry['type'] === 'file') {
-                $blob = sprintf('%08d.bin', $number++);
-                $this->copyFile($source . '/' . $entry['path'], $archive . '/blobs/' . $blob, $entry);
-                $entry = ['path'=>$entry['path'], 'type'=>'file', 'blob'=>$blob, 'size_bytes'=>$entry['size_bytes'], 'sha256'=>$entry['sha256']];
+            if ($entry['type'] === 'directory') {
+                $manifestEntries[] = $entry;
+                continue;
             }
-            $manifestEntries[] = $entry;
+            $blob = sprintf('%08d.bin', count($files));
+            $files[$blob] = $entry;
+            $manifestEntries[] = [
+                'path' => $entry['path'],
+                'type' => 'file',
+                'blob' => $blob,
+                'size_bytes' => $entry['size_bytes'],
+                'sha256' => $entry['sha256'],
+            ];
         }
-        if ($entries !== $this->scan($source)) { throw new RuntimeException('Source tree changed during capture.'); }
         $bytes = json_encode(['schema_version'=>1, 'scope'=>'offline_file_tree', 'entries'=>$manifestEntries], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
         if (strlen($bytes) > 16777216) { throw new RuntimeException('File recovery manifest is too large.'); }
+        $plan = $this->destinationPlan($archive, $entries, strlen($bytes), $keepFreeBytes);
+        if ($planOnly) {
+            return $plan;
+        }
+        $this->requireSpace($plan);
+        $this->createDirectory($archive);
+        $this->createDirectory($archive . '/blobs');
+        foreach ($files as $blob => $entry) {
+            $this->copyFile($source . '/' . $entry['path'], $archive . '/blobs/' . $blob, $entry);
+        }
+        if ($entries !== $this->scan($source)) { throw new RuntimeException('Source tree changed during capture.'); }
         // Blob directory entries must be persistent before publishing the manifest.
         $this->syncDirectory($archive . '/blobs');
         $pending = $archive . '/manifest.pending';
@@ -137,17 +163,29 @@ class RecoveryFileTree
      * @return array<string, mixed>
      * @psalm-api Operator entry point in the standalone recovery CLI.
      */
-    public function restore(string $archiveDirectory, string $expectedManifestSha, string $newPrivateDestination): array
-    {
+    public function restore(
+        string $archiveDirectory,
+        string $expectedManifestSha,
+        string $newPrivateDestination,
+        int $keepFreeBytes = 0,
+        bool $planOnly = false,
+    ): array {
         $archive = $this->directory($archiveDirectory);
         $destination = $this->newPath($newPrivateDestination);
         $this->separate($archive, $destination);
         // All names, inventory and hashes are verified before destination creation.
         $entries = $this->verify($archive, $expectedManifestSha);
+        $plan = $this->destinationPlan($destination, $entries, null, $keepFreeBytes);
+        if ($planOnly) {
+            return $plan;
+        }
+        $this->requireSpace($plan);
         $this->createDirectory($destination);
         $expected = [];
         foreach ($entries as $entry) {
-            $path = $destination . '/' . $entry['path'];
+            $relative = $entry['path'];
+            if (!is_string($relative)) { throw new RuntimeException('Invalid restored entry path.'); }
+            $path = $destination . '/' . $relative;
             if ($entry['type'] === 'directory') {
                 $this->createDirectory($path);
                 $expected[] = $entry;
@@ -159,9 +197,7 @@ class RecoveryFileTree
         if ($expected !== $this->scan($destination)) { throw new RuntimeException('Restored file inventory does not match.'); }
         foreach (array_reverse($expected) as $entry) {
             if ($entry['type'] === 'directory') {
-                $relative = $entry['path'];
-                if (!is_string($relative)) { throw new RuntimeException('Invalid restored directory path.'); }
-                $this->syncDirectory($destination . '/' . $relative);
+                $this->syncDirectory($destination . '/' . $entry['path']);
             }
         }
         $this->syncDirectory($destination);
@@ -169,6 +205,69 @@ class RecoveryFileTree
         // No marker is inserted into customer content. Only this successful return
         // accepts the new destination; interrupted output is never adopted/reused.
         return $this->report('restored_private_tree', $expectedManifestSha, count($entries));
+    }
+
+    /**
+     * The input inventory is already bounded. A restore creates each directory
+     * again, while capture encodes the names in one manifest alongside flat blobs.
+     * Neither phase makes a second copy of its own output.
+     *
+     * @param list<array<string, mixed>> $entries
+     * @return array<string, int|string|bool>
+     */
+    private function destinationPlan(string $destination, array $entries, ?int $manifestBytes, int $keepFreeBytes): array
+    {
+        $fileBytes = 0;
+        $files = 0;
+        foreach ($entries as $entry) {
+            if ($entry['type'] === 'file') {
+                $fileBytes += (int) $entry['size_bytes'];
+                ++$files;
+            }
+        }
+        // Capture creates the root, blobs directory and manifest. The final rename reuses its inode.
+        $newEntries = $manifestBytes === null ? 1 + count($entries) : 3 + $files;
+        $allowance = self::METADATA_BYTES + self::ENTRY_ALLOWANCE * $newEntries;
+        $estimate = $fileBytes + ($manifestBytes ?? 0) + $allowance;
+        if ($keepFreeBytes < 0 || $keepFreeBytes > PHP_INT_MAX - $estimate) {
+            throw new RuntimeException('Invalid recovery reserve.', self::destinationSpaceErrorCode());
+        }
+        $required = $estimate + $keepFreeBytes;
+        $available = $this->destinationFreeBytes(dirname($destination));
+        if ($available === false || !is_finite($available) || $available < 0 || $available >= PHP_INT_MAX) {
+            throw new RuntimeException('Unknown recovery destination space.', self::destinationSpaceErrorCode());
+        }
+        $free = (int) $available;
+        return [
+            'status' => $free < $required ? 'insufficient_space' : 'byte_budget_met',
+            'operation' => $manifestBytes === null ? 'restore-tree' : 'capture-tree',
+            'file_bytes' => $fileBytes,
+            'manifest_bytes' => $manifestBytes ?? 0,
+            'new_entries' => $newEntries,
+            'allowance_bytes' => $allowance,
+            'keep_free_bytes' => $keepFreeBytes,
+            'required_free_bytes' => $required,
+            'available_bytes' => $free,
+            'shortfall_bytes' => max(0, $required - $free),
+            'updates_enabled' => false,
+        ];
+    }
+
+    /** @param array<string, int|string|bool> $plan */
+    private function requireSpace(array $plan): void
+    {
+        if ($plan['shortfall_bytes'] !== 0) {
+            throw new RuntimeException('Insufficient recovery destination space.', self::destinationSpaceErrorCode());
+        }
+    }
+
+    protected function destinationFreeBytes(string $parent): float|false
+    {
+        try {
+            return disk_free_space($parent);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /** @return list<array<string, mixed>> */
@@ -221,7 +320,7 @@ class RecoveryFileTree
         return $entries;
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<array{path:string,type:'directory'}|array{path:string,type:'file',size_bytes:int,sha256:string}> */
     private function scan(string $root): array
     {
         $entries = []; $seen = []; $size = 0;
@@ -239,7 +338,12 @@ class RecoveryFileTree
                     $entries[] = ['path'=>$path, 'type'=>'directory'];
                     $this->bounds(count($seen), $size); $walk($path);
                 } else {
-                    $stat = $this->regular($full); $size += $stat['size']; $this->bounds(count($seen), $size);
+                    $stat = $this->regular($full);
+                    if (!is_int($stat['size']) || $stat['size'] < 0 || $stat['size'] > $this->maxBytes - $size) {
+                        throw new RuntimeException('Invalid or excessive recovery file size.');
+                    }
+                    $size += $stat['size'];
+                    $this->bounds(count($seen), $size);
                     $digest = hash_file('sha256', $full);
                     if (!is_string($digest)) { throw new RuntimeException('Cannot hash recovery source.'); }
                     $entries[] = ['path'=>$path, 'type'=>'file', 'size_bytes'=>$stat['size'], 'sha256'=>$digest];

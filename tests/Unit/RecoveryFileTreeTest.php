@@ -28,6 +28,66 @@ function recovery_tree_manifest(string $root, array $entries): string
 }
 
 $tests = [
+    'Recovery space is checked on the output volume including manifest, empty paths and a separate reserve' => static function (): void {
+        recovery_tree_fixture(static function (string $root): void {
+            mkdir($root . '/output', 0700);
+            mkdir($root . '/source/empty', 0700);
+            file_put_contents($root . '/source/header.jpg', 'image');
+            touch($root . '/source/blank');
+            $tree = new class extends RecoveryFileTree {
+                public float|false $free = 0;
+                public string $parent = '';
+                protected function destinationFreeBytes(string $parent): float|false
+                {
+                    $this->parent = str_replace('\\', '/', $parent);
+                    return $this->free;
+                }
+            };
+            $source = $root . '/source';
+            $archive = $root . '/output/archive';
+            $restored = $root . '/output/site';
+            $reserve = 900001;
+            $capture = $tree->capture($source, $archive, $reserve, true);
+            test_assert_same($root . '/output', $tree->parent);
+            test_assert_same(5, $capture['file_bytes']);
+            test_assert_same(5, $capture['new_entries']); // Root, blob folder, manifest, two blobs.
+            test_assert_same(1048576 + 5 * 4096, $capture['allowance_bytes']);
+            test_assert_same($reserve + 5 + $capture['manifest_bytes'] + $capture['allowance_bytes'], $capture['required_free_bytes']);
+            test_assert_same($capture['required_free_bytes'], $capture['shortfall_bytes']);
+            test_assert_true(!file_exists($archive));
+
+            $tree->free = $capture['required_free_bytes'] - 1;
+            test_assert_same(1, $tree->capture($source, $archive, $reserve, true)['shortfall_bytes']);
+            test_assert_throws(static fn() => $tree->capture($source, $archive, $reserve), RuntimeException::class);
+            test_assert_true(!file_exists($archive));
+            $tree->free = $capture['required_free_bytes'];
+            $saved = $tree->capture($source, $archive, $reserve);
+            test_assert_same(filesize($archive . '/manifest.json'), $capture['manifest_bytes']);
+            $digest = $saved['manifest_sha256'];
+            $restore = $tree->restore($archive, $digest, $restored, $reserve, true);
+            test_assert_same(4, $restore['new_entries']); // Root, empty directory and both files.
+            test_assert_same(0, $restore['manifest_bytes']);
+            test_assert_same('byte_budget_met', $restore['status']);
+            test_assert_same(5 + 1048576 + 4 * 4096 + $reserve, $restore['required_free_bytes']);
+            test_assert_true(!file_exists($restored));
+
+            // A previous plan must not authorize a write if available space has changed.
+            $tree->free = $restore['required_free_bytes'] - 1;
+            test_assert_throws(static fn() => $tree->restore($archive, $digest, $restored, $reserve), RuntimeException::class);
+            test_assert_true(!file_exists($restored));
+            foreach ([false, -1.0, NAN, INF] as $unknown) {
+                $tree->free = $unknown;
+                test_assert_throws(static fn() => $tree->capture($source, $root . '/blocked'), RuntimeException::class);
+                test_assert_throws(static fn() => $tree->restore($archive, $digest, $restored), RuntimeException::class);
+                test_assert_true(!file_exists($restored) && !file_exists($root . '/blocked'));
+                test_assert_same('archive_integrity_verified', $tree->inspect($archive, $digest)['status']);
+            }
+            $tree->free = $restore['required_free_bytes'];
+            $tree->restore($archive, $digest, $restored, $reserve);
+            test_assert_same('image', file_get_contents($restored . '/header.jpg'));
+            test_assert_true(is_dir($restored . '/empty') && is_file($restored . '/blank'));
+        });
+    },
     'Capture and restore issue no receipt when a file or directory cannot sync' => static function(): void {
         if (PHP_OS_FAMILY === 'Windows') { return; }
         recovery_tree_fixture(static function($root,$tree): void {
