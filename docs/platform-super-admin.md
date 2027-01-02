@@ -7,7 +7,12 @@ The private installer binds its first administrator as the original owner in the
 Before writing the runtime acceptance marker, the installer checks that the
 private seed file is gone. It uses a new application process to confirm the
 first account still has the original sign-in address, an active administrator
-role and the owner binding. This check reads the address from standard input.
+role and the owner binding. Role names must match the application exactly.
+For example, a database may treat `ADMIN` and `admin` as equal, but only
+`admin` opens the administrator dashboard. Setup rolls back account creation
+if it cannot assign the exact roles. Verification never renames roles.
+
+This check reads the address from standard input.
 It needs no password, does not grant access and cannot repair a missing binding.
 
 If this check fails, preserve the pending marker and inspect the private

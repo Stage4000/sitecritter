@@ -771,12 +771,31 @@ class HealthComponents(unittest.TestCase):
 
         admin('verify', email, False)
         digest = admin('hash', os.urandom(20).hex())
-        admin('create', json.dumps({'email': email, 'password_hash': digest}))
-        admin('verify', email)
-        admin('verify', 'different@example.invalid', False)
+        identity = json.dumps({'email': email, 'password_hash': digest})
 
         def sql(statement):
             script(self.config['DB_DSN'], '$p->exec(' + json.dumps(statement) + ');')
+
+        # A case-insensitive lookup can select a role that login will never recognize.
+        sql("ALTER TABLE roles MODIFY name VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL")
+        sql("INSERT INTO roles (name) VALUES ('ADMIN') ON DUPLICATE KEY UPDATE name='ADMIN'")
+        admin('create', identity, False)
+        script(self.config['DB_DSN'], """
+            foreach (['customers', 'users', 'user_roles'] as $table) {
+                if ((int) $p->query("SELECT COUNT(*) FROM $table")->fetchColumn() !== 0) exit(1);
+            }
+            if ($p->query('SELECT user_id FROM platform_owner WHERE singleton=1')->fetchColumn() !== null) exit(1);
+            if ($p->query("SELECT name FROM roles WHERE name='admin'")->fetchColumn() !== 'ADMIN') exit(1);
+        """)
+        sql("UPDATE roles SET name='admin' WHERE name='ADMIN'")
+        admin('create', identity)
+        admin('verify', email)
+        admin('verify', 'different@example.invalid', False)
+        sql("UPDATE roles SET name='ADMIN' WHERE name='admin'")
+        admin('verify', email, False)
+        admin('verify', email, False)
+        sql("UPDATE roles SET name='admin' WHERE name='ADMIN'")
+        admin('verify', email)
 
         sql("UPDATE users SET is_active=0")
         admin('verify', email, False)
