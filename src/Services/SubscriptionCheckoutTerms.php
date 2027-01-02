@@ -8,8 +8,8 @@ use PDO;
 use PDOException;
 use RuntimeException;
 
-/** Match the initial contract to the purchased line, independent of invoice credits and later plan edits. */
-final readonly class InitialCheckoutTerms
+/** Match initial contracts and per-inbox renewals to the purchased line, independent of invoice credits and later plan edits. */
+final readonly class SubscriptionCheckoutTerms
 {
     private function __construct(
         private bool $valid,
@@ -28,7 +28,7 @@ final readonly class InitialCheckoutTerms
         $open = [];
         foreach ($invoices as $index => $invoice) {
             $order = CustomerSupportGrants::id($invoice['order_id'] ?? null);
-            if ($order !== null && ($invoice['order_type'] ?? null) === 'initial'
+            if ($order !== null && in_array($invoice['order_type'] ?? null, ['initial', 'renewal'], true)
                 && CustomerSupportGrants::id($invoice['customer_id'] ?? null) === $customer
                 && in_array($invoice['status'] ?? null, ['unpaid', 'overdue'], true)) {
                 $open[$order][] = $index;
@@ -43,7 +43,7 @@ final readonly class InitialCheckoutTerms
                 }
                 foreach ($indexes as $index) {
                     if (!$result->valid) {
-                        $invoices[$index]['initial_terms_review'] = true;
+                        $invoices[$index]['subscription_terms_review'] = true;
                     } elseif ($result->monthly !== null
                         && $result->service === CustomerSupportGrants::id($invoices[$index]['billed_service_id'] ?? null)) {
                         $invoices[$index]['verified_monthly_amount'] = $result->monthly;
@@ -54,7 +54,7 @@ final readonly class InitialCheckoutTerms
         return $invoices;
     }
 
-    /** Only for the customer's own open initial invoice, after checking payment evidence. */
+    /** Only for the customer's own open invoice, after checking payment evidence. */
     public static function invoiceNeedsReview(PDO $pdo, int $customer, int $order): bool
     {
         $terms = self::forDisplay($pdo, $customer, [$order])[$order] ?? null;
@@ -80,17 +80,17 @@ final readonly class InitialCheckoutTerms
     {
         $type = $pdo->prepare('SELECT order_type FROM orders WHERE id=? AND customer_id=?');
         $type->execute([$order, $customer]);
-        $initial = match ($type->fetchColumn()) {
-            false, null => throw new InitialCheckoutReview($invoice),
-            'initial' => true,
+        $check = match ($type->fetchColumn()) {
+            false, null => throw new SubscriptionCheckoutReview($invoice),
+            'initial', 'renewal' => true,
             default => false,
         };
-        if (!$initial) {
+        if (!$check) {
             return;
         }
         $result = self::review($pdo, $customer, [$order], true)[$order] ?? null;
         if ($result === null || !$result->valid) {
-            throw new InitialCheckoutReview($invoice);
+            throw new SubscriptionCheckoutReview($invoice);
         }
     }
 
@@ -101,7 +101,7 @@ final readonly class InitialCheckoutTerms
     private static function review(PDO $pdo, int $customer, array $orders, bool $lock): array
     {
         $marks = implode(',', array_fill(0, count($orders), '?'));
-        $query = $pdo->prepare("SELECT o.id AS order_id, o.currency AS order_currency,
+        $query = $pdo->prepare("SELECT o.id AS order_id, o.order_type, o.currency AS order_currency,
                 item.service_id, item.unit_amount, item.quantity, item.total_amount,
                 s.service_type, s.purchased_mailbox_slots, sub.id AS subscription_id,
                 sub.billing_model, sub.billing_interval, sub.interval_count, sub.currency,
@@ -110,7 +110,7 @@ final readonly class InitialCheckoutTerms
             JOIN order_items item ON item.order_id=o.id
             LEFT JOIN services s ON s.id=item.service_id AND s.customer_id=o.customer_id
             LEFT JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=o.customer_id
-            WHERE o.customer_id=? AND o.order_type='initial' AND o.id IN ($marks)"
+            WHERE o.customer_id=? AND o.order_type IN ('initial','renewal') AND o.id IN ($marks)"
             . ($lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
         $query->execute([$customer, ...$orders]);
 
@@ -127,7 +127,8 @@ final readonly class InitialCheckoutTerms
                 && isset($row['subscription_id']) && self::matches($row);
             // Only a single, matched service can supply a monthly amount. A
             // first invoice can include a credit that changes the amount due.
-            $results[$order] = $valid && !isset($seen[$order]) && isset($row['billing_model'])
+            $results[$order] = $valid && $row['order_type'] === 'initial'
+                && !isset($seen[$order]) && isset($row['billing_model'])
                 ? new self(true, $service, (string) $row['total_amount'])
                 : new self($valid);
             $seen[$order][$service] = true;
@@ -138,6 +139,12 @@ final readonly class InitialCheckoutTerms
     /** @param array<mixed> $row */
     private static function matches(array $row): bool
     {
+        // A hosting renewal can be prorated. Only a per-inbox renewal
+        // is comparable to a full monthly line, independent of credits.
+        if ($row['order_type'] === 'renewal' && $row['service_type'] !== 'email_service'
+            && $row['billing_model'] !== RecurringPrice::EMAIL && $row['purchased_mailbox_slots'] === null) {
+            return true;
+        }
         if ($row['billing_model'] === null) {
             // Historical flat-rate contracts have no structured price snapshot.
             return $row['billing_unit_amount'] === null && $row['billing_quantity'] === null

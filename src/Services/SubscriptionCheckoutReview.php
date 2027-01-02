@@ -6,7 +6,7 @@ namespace App\Services;
 
 use RuntimeException;
 
-final class InitialCheckoutReview extends RuntimeException
+final class SubscriptionCheckoutReview extends RuntimeException
 {
     public function __construct(public readonly int $invoiceId)
     {

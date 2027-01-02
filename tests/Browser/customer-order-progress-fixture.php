@@ -42,6 +42,7 @@ while (($line = fgets(STDIN)) !== false) {
     }
     [$status, $state] = match ($scenario) {
         'due', 'review', 'terms-review', 'offline', 'long', 'builder-order', 'credited-order', 'inbox-order', 'wrong-rate', 'foreign', 'duplicate' => ['unpaid','awaiting_payment'],
+        'renewal-review' => ['overdue', 'active'],
         'evidence' => ['overdue','awaiting_payment'],
         'queued' => ['paid','queued'],
         'preparing' => ['paid','provisioning'],
@@ -107,8 +108,13 @@ while (($line = fgets(STDIN)) !== false) {
         $data['invoices'][0]['total_amount'] = '10.00';
         $data['invoices'][0]['verified_monthly_amount'] = '12.00';
     }
-    if ($scenario === 'terms-review') {
-        $data['invoices'][0]['initial_terms_review'] = true;
+    if ($scenario === 'renewal-review') {
+        $data['invoices'][0]['order_type'] = 'renewal';
+        $data['services'][0]['service_type'] = 'email_service';
+        $data['services'][0]['name'] = $data['invoices'][0]['billed_service_name'] = 'Studio mail';
+    }
+    if (in_array($scenario, ['terms-review', 'renewal-review'], true)) {
+        $data['invoices'][0]['subscription_terms_review'] = true;
     }
     $content = $app->view()->renderStandalone('customer/dashboard', $data);
     $html = $app->view()->renderStandalone('layouts/app', $data + ['content'=>$content, 'platformDisplayName'=>'SiteCritter']);

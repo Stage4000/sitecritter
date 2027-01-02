@@ -80,7 +80,7 @@ final class DashboardOrderProgress
                 return new self($invoice, $number, $amount, 'review', 'Check your payment with support',
                     'Keep your payment confirmation handy. You can copy the invoice reference below.', 'Waiting');
             }
-            if (!empty($invoice['initial_terms_review'])) {
+            if (!empty($invoice['subscription_terms_review'])) {
                 return new self($invoice, $number, $amount, 'terms', 'Confirm your rate',
                     'Your order is saved. Ask support to check your monthly price before you pay.', 'Waiting');
             }

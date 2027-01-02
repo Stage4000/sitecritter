@@ -98,7 +98,7 @@ final readonly class InitialOrderTerms
         try {
             $due = UsdAmount::decimal($invoice['total_amount'] ?? null);
             $monthly = UsdAmount::decimal($invoice['verified_monthly_amount'] ?? $due);
-            if (!empty($invoice['initial_terms_review']) || $monthly !== UsdAmount::decimal($contract['current_amount'])) {
+            if (!empty($invoice['subscription_terms_review']) || $monthly !== UsdAmount::decimal($contract['current_amount'])) {
                 return null;
             }
             if (BuilderWorkspaceOrder::isContract($contract) && $service['service_type'] === 'website_hosting') {

@@ -49,6 +49,25 @@ export function registerOrderProgressCases({ test, environment, origin, fit }) {
     }
 
     for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1440, 'dark']]) {
+        test('Renewal checkout routes a quantity mismatch to the affected invoice at ' + width, async t => {
+            const {page, fixture} = await environment(t, {width, theme, order: true, javascript: width !== 320});
+            await fixture({scenario: 'renewal-review'});
+            await page.goto(origin + '/dashboard');
+            const card = page.locator('#invoice-204');
+            const hold = card.getByRole('status').filter({hasText: 'Payment paused'});
+            assert.match(await hold.innerText(), /quantity or rate on invoice #204/);
+            assert.equal(await card.locator('form[action="/billing/checkout"]').count(), 0);
+            assert.equal(await page.locator('#invoice-205 form[action="/billing/checkout"]').count(), 1);
+            const help = hold.getByRole('link', {name: 'Get help with renewal terms for invoice #204'});
+            assert.equal(await help.getAttribute('href'), '/billing/invoices/204#invoice-help-heading');
+            await help.focus();
+            assert.ok(await help.evaluate(el => document.activeElement === el && el.offsetHeight >= 44));
+            await fit(page);
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            await fit(page);
+            assert.ok(await hold.evaluate(el => el.scrollWidth <= el.clientWidth));
+        });
+
         test('Initial checkout holds unconfirmed terms on just the affected invoice at ' + width, async t => {
             const {page, fixture} = await environment(t, {width, theme, order: true, javascript: width !== 320});
             await fixture({scenario: 'terms-review'});

@@ -119,7 +119,7 @@ class CustomerController
             }
             unset($service);
 
-            $invoices = $supportOrdering ? \App\Services\InitialCheckoutTerms::forDashboard(
+            $invoices = $supportOrdering ? \App\Services\SubscriptionCheckoutTerms::forDashboard(
                 $pdo, (int) $user['customer_id'], $this->customerInvoices((int) $user['customer_id'], false)
             ) : [];
 
@@ -153,7 +153,7 @@ class CustomerController
         $mailboxStatement->execute(['customer_id' => $user['customer_id']]);
         $mailboxMetrics = $mailboxStatement->fetch(PDO::FETCH_ASSOC) ?: ['total_mailboxes' => 0, 'active_mailboxes' => 0];
 
-        $invoices = \App\Services\InitialCheckoutTerms::forDashboard(
+        $invoices = \App\Services\SubscriptionCheckoutTerms::forDashboard(
             $pdo, (int) $user['customer_id'], $this->customerInvoices((int) $user['customer_id'])
         );
         $serviceSearch = DashboardServiceSearch::query($request->input('service_search'));
@@ -531,7 +531,7 @@ class CustomerController
             \App\Support\FlashMessages::add('danger', 'SiteCritter could not confirm this checkout. Check your invoice before trying again.');
 
             return $this->app->redirect('/dashboard', 303);
-        } catch (\App\Services\InitialCheckoutReview $review) {
+        } catch (\App\Services\SubscriptionCheckoutReview $review) {
             $id = $review->invoiceId;
             $filter = $this->app->auth()->inCustomerSupport() ? '' : '?invoice_search=%23' . $id;
             return $this->app->redirect('/dashboard' . $filter . '#invoice-' . $id, 303);

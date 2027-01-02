@@ -63,7 +63,7 @@ return [
             'UPDATE orders SET total_amount=89.99', 'UPDATE invoices SET total_amount=0; UPDATE orders SET total_amount=0',
             'UPDATE invoices SET total_amount=1000000; UPDATE orders SET total_amount=1000000', 'UPDATE invoices SET customer_id=2',
             'UPDATE services SET customer_id=2 WHERE id=1', 'UPDATE subscriptions SET customer_id=2 WHERE service_id=1',
-            'DELETE FROM subscriptions WHERE service_id=1', 'INSERT INTO order_items VALUES(1,1)'] as $change) {
+            'DELETE FROM subscriptions WHERE service_id=1', 'INSERT INTO order_items (order_id,service_id) VALUES(1,1)'] as $change) {
             $app = new BillingRenewalApplication(); $requests = []; $fail = false;
             $billing = currency_billing($app, $requests, $fail); $pdo = $app->db()->pdo(); $pdo->exec($change);
             test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, 1, null), RuntimeException::class);

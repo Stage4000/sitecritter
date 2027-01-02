@@ -8,7 +8,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\CustomerSupportGrants;
 use App\Services\InvoicePaymentEvidence;
-use App\Services\InitialCheckoutTerms;
+use App\Services\SubscriptionCheckoutTerms;
 use App\Services\PlatformSuperAdmin;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\RenewalGraceWindow;
@@ -136,9 +136,11 @@ final class CustomerInvoiceDetailsController
                 'paidAt'=>$header['paid_at'] ?? '',
                 'paymentNeedsReview'=>$paymentNeedsReview,
                 'checkoutNeedsReview'=>$checkoutNeedsReview,
+                'renewalInvoice'=>$header['order_type'] === 'renewal',
                 'termsNeedReview'=>!$paymentNeedsReview && !$checkoutNeedsReview
-                    && $header['order_type'] === 'initial' && in_array($header['status'], ['unpaid','overdue'], true)
-                    && InitialCheckoutTerms::invoiceNeedsReview($this->app->db()->pdo(), $customer, (int) $header['order_id']),
+                    && in_array($header['order_type'], ['initial','renewal'], true)
+                    && in_array($header['status'], ['unpaid','overdue'], true)
+                    && SubscriptionCheckoutTerms::invoiceNeedsReview($this->app->db()->pdo(), $customer, (int) $header['order_id']),
                 'lines'=>$lines,
                 'linesLimited'=>$limited,
                 'recordedDifference'=>self::recordedDifference((string) $header['total_amount'], $lines),

@@ -129,14 +129,14 @@ try {
     $review = static function (int $id) use ($pdo): bool {
         $rows = $pdo->query("SELECT i.*,o.order_type FROM invoices i JOIN orders o ON i.order_id=o.id WHERE i.id=$id")
             ->fetchAll(PDO::FETCH_ASSOC);
-        return !empty(App\Services\InitialCheckoutTerms::forDashboard($pdo, 1, $rows)[0]['initial_terms_review']);
+        return !empty(App\Services\SubscriptionCheckoutTerms::forDashboard($pdo, 1, $rows)[0]['subscription_terms_review']);
     };
     $held = static function (int $id) use ($checkout, $review, $pdo, &$calls): void {
         $state = static fn(): array => $pdo->query("SELECT i.stripe_checkout_exposure,a.* FROM invoices i
             LEFT JOIN invoice_stripe_checkout_attempts a ON a.invoice_id=i.id WHERE i.id=$id")->fetchAll(PDO::FETCH_ASSOC);
         $before = [$state(), $calls];
         test_assert_true($review($id));
-        test_assert_throws(fn() => $checkout->startStripeCheckoutForCustomer(1, $id, 2), App\Services\InitialCheckoutReview::class);
+        test_assert_throws(fn() => $checkout->startStripeCheckoutForCustomer(1, $id, 2), App\Services\SubscriptionCheckoutReview::class);
         test_assert_same(false, $pdo->inTransaction());
         test_assert_same($before, [$state(), $calls]);
     };
@@ -345,6 +345,31 @@ try {
     test_assert_true(str_contains($body,'Unpaid'));
     test_assert_true(!str_contains($body,'99.99'));
     echo "[PASS] Real customer invoice route shows the exact saved unpaid renewal and original inbox price\n";
+    // The invoice was correct when issued. Reconcile again when the
+    // customer pays, including after a session has already been saved.
+    test_assert_same(false, $review($renewal));
+    $pdo->exec("UPDATE services SET purchased_mailbox_slots=2 WHERE id=$service");
+    $held($renewal);
+    $paused = $invoicePage($renewal);
+    test_assert_true(str_contains($paused, 'Check the renewal terms with support before paying.'));
+    test_assert_true(str_contains($paused, 'confirm the quantity and monthly rate for this renewal'));
+    test_assert_true(!str_contains($paused, 'dashboard for available payment options'));
+    test_assert_true(!str_contains($invoicePage($invoice), 'Check the renewal terms'));
+    $pdo->exec("UPDATE services SET purchased_mailbox_slots=3 WHERE id=$service");
+    test_assert_same(false, $review($renewal));
+    test_assert_same('https://fixture.invalid/review', $checkout->startStripeCheckoutForCustomer(1, $renewal, 2));
+    test_assert_same(['POST', $renewal, 1251], $calls[array_key_last($calls)]);
+
+    // The same total for a different quantity is not the same purchase.
+    $pdo->exec("UPDATE invoices SET status='overdue' WHERE id=$renewal;
+        UPDATE subscriptions SET billing_quantity=1,billing_unit_amount=12.51 WHERE service_id=$service;
+        UPDATE services SET purchased_mailbox_slots=1 WHERE id=$service");
+    $held($renewal);
+    $pdo->exec("UPDATE subscriptions SET billing_quantity=3,billing_unit_amount=4.17 WHERE service_id=$service;
+        UPDATE services SET purchased_mailbox_slots=3 WHERE id=$service");
+    test_assert_same(false, $review($renewal));
+    echo "[PASS] An inbox renewal rechecks quantity and rate before checkout and reuse, preserving paid history\n";
+
     $firstDetails=$router->dispatch(new Request('GET','/billing/invoices/'.$invoice,[],[],'',[]),$app);
     $firstBody=(new ReflectionProperty(Response::class,'body'))->getValue($firstDetails);
     test_assert_same(200,(new ReflectionProperty(Response::class,'status'))->getValue($firstDetails));

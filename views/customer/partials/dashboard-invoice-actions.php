@@ -59,11 +59,15 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
             <?php endif; ?>
             Before trying again, contact SiteCritter support and include invoice #<?= (int)$invoice['id'] ?>.
         </div>
-    <?php elseif (!empty($invoice['initial_terms_review'])): ?>
+    <?php elseif (!empty($invoice['subscription_terms_review'])): ?>
         <div class="text-start text-break rounded py-2" role="status"
              style="background:var(--dash-next);color:var(--dash-ink);border-inline-start:3px solid var(--dash-action);padding-inline:min(.75rem,3vw)">
             <strong class="d-block">Payment paused</strong>
-            <p class="small mb-0">We couldn’t verify the monthly terms on invoice #<?= (int) $invoice['id'] ?>.</p>
+            <?php if (($invoice['order_type'] ?? null) === 'renewal'): ?>
+                <p class="small mb-0">We couldn’t match the quantity or rate on invoice #<?= (int) $invoice['id'] ?> to your subscription.</p>
+            <?php else: ?>
+                <p class="small mb-0">We couldn’t verify the monthly terms on invoice #<?= (int) $invoice['id'] ?>.</p>
+            <?php endif; ?>
             <?php if (!$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
                 <a class="site-link d-inline-flex align-items-center small fw-semibold mt-2" style="min-height:44px"
                    aria-label="Get help with renewal terms for invoice #<?= (int) $invoice['id'] ?>"

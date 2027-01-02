@@ -4,7 +4,7 @@ if (($template ?? null) === 'customer/invoice-details' && isset($scope) && $scop
     [$back, $currency, $dueAt, $hasServiceContext, $hostingCoverage] = $scope('back', 'currency', 'dueAt', 'hasServiceContext', 'hostingCoverage');
     [$initialService, $invoiceBrand, $invoiceNumber, $invoiceStatus, $invoiceTotal, $line] = $scope('initialService', 'invoiceBrand', 'invoiceNumber', 'invoiceStatus', 'invoiceTotal', 'line');
     [$lines, $linesLimited, $openRenewalService, $paidAt, $quotedHostingCoverage] = $scope('lines', 'linesLimited', 'openRenewalService', 'paidAt', 'quotedHostingCoverage');
-    [$checkoutNeedsReview, $paymentNeedsReview, $renewalWindow, $termsNeedReview] = $scope('checkoutNeedsReview', 'paymentNeedsReview', 'renewalWindow', 'termsNeedReview');
+    [$checkoutNeedsReview, $paymentNeedsReview, $renewalInvoice, $renewalWindow, $termsNeedReview] = $scope('checkoutNeedsReview', 'paymentNeedsReview', 'renewalInvoice', 'renewalWindow', 'termsNeedReview');
     [$recordedDifference, $renewalMessage, $renewalService, $statusLabel] = $scope('recordedDifference', 'renewalMessage', 'renewalService', 'statusLabel');
 }
 ?><?php
@@ -26,6 +26,7 @@ $showSupport = !empty($paymentNeedsReview) || !empty($checkoutNeedsReview) || $r
 $supportQuestion = match (true) {
     !empty($paymentNeedsReview) => 'Please check the payment status before I try again.',
     !empty($checkoutNeedsReview) => 'Please check the earlier checkout before I try again.',
+    $reviewTerms && !empty($renewalInvoice) => 'Could you confirm the quantity and monthly rate for this renewal before I pay?',
     $reviewTerms => 'Could you confirm my monthly price and renewal terms before I pay?',
     $reviewService => 'Could you check access to the service on this invoice and let me know what to do next?',
     $reviewCharges, $lines === [] => 'Could you send a complete breakdown of the invoice total?',
@@ -58,7 +59,7 @@ $supportQuestion = match (true) {
                 <?php elseif (!empty($checkoutNeedsReview)): ?>
                     <p class="site-invoice-payment-review">We couldn’t confirm an earlier checkout. Keep any payment confirmation and contact support before trying again.</p>
                 <?php elseif ($reviewTerms): ?>
-                    <p class="site-invoice-payment-review">We couldn’t confirm your monthly price. Check the renewal terms with support before paying.</p>
+                    <p class="site-invoice-payment-review">We couldn’t confirm your monthly price<?= !empty($renewalInvoice) ? ' and quantity' : '' ?>. Check the renewal terms with support before paying.</p>
                 <?php elseif (in_array($invoiceStatus, ['unpaid', 'overdue'], true)): ?>
                     <?php if ($reviewService): ?>
                         <p class="site-invoice-payment-review">Service access may be restricted. Check the service below before paying.</p>
