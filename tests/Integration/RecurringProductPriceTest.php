@@ -284,6 +284,36 @@ try {
         INSERT INTO services(customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
         VALUES(2,$hosting,'Synthetic unrelated hosting','website_hosting','active','paid',NOW(),NOW())");
     $unrelated = (int)$pdo->lastInsertId();
+
+    $rates = static function () use ($app, $router): string {
+        $response = $router->dispatch(new Request('GET', '/dashboard', [], [], '', []), $app);
+        test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($response));
+        $html = (new ReflectionProperty(Response::class, 'body'))->getValue($response);
+        test_assert_true((bool) preg_match('~<section class="sc-rate-summary".*?</section>~s', $html, $match));
+        return $match[0];
+    };
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec("UPDATE subscriptions SET status='active' WHERE service_id IN ($parent, $service);
+            INSERT INTO subscriptions(customer_id,service_id,status,current_amount,currency,created_at,updated_at)
+                VALUES(2,$unrelated,'active',808.18,'USD',NOW(),NOW())");
+        $beforeSummary = catalog_counts($pdo);
+        $overview = $rates();
+        test_assert_true(str_contains($overview, '$31.51'));
+        test_assert_true(str_contains($overview, '3 inboxes'));
+        test_assert_true(str_contains($overview, 'href="/services/'.$service.'"'));
+        test_assert_true(!str_contains($overview, '99.99') && !str_contains($overview, '808.18'));
+        test_assert_true(!str_contains($overview, 'href="/services/'.$unrelated.'"'));
+        $pdo->exec("UPDATE subscriptions SET billing_quantity=4 WHERE service_id=$service");
+        $incomplete = $rates();
+        test_assert_true(str_contains($incomplete, 'couldn’t verify every active subscription'));
+        test_assert_true(!str_contains($incomplete, '$31.51') && !str_contains($incomplete, '$19.00'));
+        test_assert_same($beforeSummary, catalog_counts($pdo));
+    } finally {
+        $pdo->rollBack();
+    }
+    echo "[PASS] Dashboard totals use saved terms after repricing, isolate customers and withhold partial sums\n";
+
     $pdo->exec("UPDATE services SET parent_service_id=$unrelated WHERE id=$service");
     $pdo->exec('START TRANSACTION READ ONLY');
     try {
