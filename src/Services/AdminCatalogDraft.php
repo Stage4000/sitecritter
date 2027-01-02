@@ -44,8 +44,19 @@ final class AdminCatalogDraft
             $errors['description'] = 'The description field was missing. Check it before saving.';
         }
         foreach (['storage_gb', 'email_accounts'] as $field) {
-            if (isset($values[$field]) && preg_match('/\A[0-9]+\z/D', $values[$field]) !== 1) {
-                $errors[$field] = $fields[$field][1] . ' must be a whole number.';
+            if (!isset($values[$field]) || isset($errors[$field])) {
+                continue;
+            }
+            try {
+                if ($field === 'storage_gb') {
+                    CatalogQuota::storage($values[$field]);
+                } elseif (($values['service_type'] ?? null) === 'email_service') {
+                    RecurringPrice::seats($values[$field]);
+                } else {
+                    CatalogQuota::includedMail($values[$field]);
+                }
+            } catch (\RuntimeException $error) {
+                $errors[$field] = $error->getMessage();
             }
         }
         foreach (['builder_enabled','free_website_signup','is_active'] as $field) {

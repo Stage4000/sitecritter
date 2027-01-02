@@ -1,5 +1,7 @@
 <?php
 use App\Services\AdminCatalogDraft;
+use App\Services\CatalogQuota;
+use App\Services\RecurringPrice;
 use App\Services\MailboxSeatReservation;
 
 if (($template ?? null) === 'admin/products' && isset($scope) && $scope instanceof \App\View\ViewScope) {
@@ -102,6 +104,13 @@ $missingEdit = ($catalogDraft['kind'] ?? '') === 'edit_product'
                 $activeDraft = $hasCreateDraft && !$invalidDraftType && $draftType === $type ? $catalogDraft : [];
                 $recovering = $activeDraft !== [];
                 $paused = !empty($activeDraft['paused']);
+                $quotaFields = $type === 'domain_service' ? [] : [
+                    'storage_gb' => $prefix . '-storage',
+                    'email_accounts' => $prefix . '-inboxes',
+                ];
+                $storageError = isset($activeDraft['errors']['storage_gb']);
+                $mailError = isset($activeDraft['errors']['email_accounts']);
+                $correctQuota = $quotaFields !== [] && ($storageError || $mailError) && !$paused;
                 $priceField = $type === 'website_hosting' ? 'price_monthly' : 'billing_unit_amount';
                 $priceValue = AdminCatalogDraft::value($activeDraft, $priceField);
                 $storageValue = AdminCatalogDraft::value($activeDraft, 'storage_gb', $recovering ? '' : '10');
@@ -116,10 +125,26 @@ $missingEdit = ($catalogDraft['kind'] ?? '') === 'edit_product'
                     <input type="hidden" name="service_type" value="<?= e($type) ?>">
                     <h3 class="staff-plan-fallback h6"><?= e($productType['label']) ?></h3>
                     <?php if ($recovering): ?>
-                        <div class="alert alert-warning" role="alert" tabindex="-1" autofocus>
-                            <strong>Your entered product is not confirmed saved.</strong>
-                            <p class="mb-1"><?= e((string) ($activeDraft['message'] ?: 'Check the details below, then save deliberately.')) ?></p>
-                            <?php if ($activeDraft['errors'] !== []): ?><ul class="mb-0"><?php foreach ($activeDraft['errors'] as $error): ?><li><?= e($error) ?></li><?php endforeach; ?></ul><?php endif; ?>
+                        <div class="alert alert-warning" role="alert"<?= $correctQuota ? '' : ' tabindex="-1" autofocus' ?>>
+                            <?php if ($correctQuota): ?>
+                                <h4 class="h6 mb-1" tabindex="-1" autofocus>Plan not saved</h4>
+                            <?php else: ?>
+                                <strong>Your entered product is not confirmed saved.</strong>
+                                <p class="mb-1"><?= e((string) ($activeDraft['message'] ?: 'Check the details below, then save deliberately.')) ?></p>
+                            <?php endif; ?>
+                            <?php if ($activeDraft['errors'] !== []): ?>
+                                <ul class="mb-0">
+                                    <?php foreach ($activeDraft['errors'] as $field => $error): ?>
+                                        <?php if (isset($quotaFields[$field])): ?>
+                                            <li id="<?= e($quotaFields[$field]) ?>-error">
+                                                <a href="#<?= e($quotaFields[$field]) ?>"><?= e($error) ?></a>
+                                            </li>
+                                        <?php else: ?>
+                                            <li><?= e($error) ?></li>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </ul>
+                            <?php endif; ?>
                             <?php if ($paused): ?><a href="/admin/products" target="_blank" rel="noopener noreferrer">Open latest saved catalog (new tab)</a><?php endif; ?>
                         </div>
                     <?php endif; ?>
@@ -147,15 +172,22 @@ $missingEdit = ($catalogDraft['kind'] ?? '') === 'edit_product'
                             <?php if ($type !== 'domain_service'): ?>
                                 <div>
                                     <label class="form-label" for="<?= e($prefix) ?>-storage"><?= $type === 'email_service' ? 'Catalog reference (GB)' : 'Storage (GB)' ?></label>
-                                    <input class="form-control" id="<?= e($prefix) ?>-storage" type="<?= AdminCatalogDraft::numberType($storageValue) ?>" inputmode="numeric" min="1" name="storage_gb" value="<?= e($storageValue) ?>" required
-                                           <?php if ($type === 'email_service'): ?>aria-describedby="<?= e($prefix) ?>-storage-help"<?php endif; ?>>
+                                    <input class="form-control<?= $storageError ? ' is-invalid' : '' ?>" id="<?= e($prefix) ?>-storage" type="<?= AdminCatalogDraft::numberType($storageValue) ?>"
+                                           inputmode="numeric" min="1" max="<?= CatalogQuota::MAXIMUM ?>"
+                                           name="storage_gb" value="<?= e($storageValue) ?>" required
+                                           <?php if ($storageError): ?>aria-invalid="true" aria-describedby="<?= e($prefix) ?>-storage-error<?= $type === 'email_service' ? ' ' . e($prefix) . '-storage-help' : '' ?>"
+                                           <?php elseif ($type === 'email_service'): ?>aria-describedby="<?= e($prefix) ?>-storage-help"<?php endif; ?>>
                                     <?php if ($type === 'email_service'): ?>
                                         <p class="staff-plan-help" id="<?= e($prefix) ?>-storage-help">Saved for reference only. Storage is fixed at <?= number_format(MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox.</p>
                                     <?php endif; ?>
                                 </div>
                                 <div>
                                     <label class="form-label" for="<?= e($prefix) ?>-inboxes"><?= e($productType['mailLabel']) ?></label>
-                                    <input class="form-control" id="<?= e($prefix) ?>-inboxes" type="<?= AdminCatalogDraft::numberType($mailValue) ?>" inputmode="numeric" min="<?= $type === 'email_service' ? 1 : 0 ?>" <?= $type === 'email_service' ? 'max="1000"' : '' ?> name="email_accounts" value="<?= e($mailValue) ?>" required>
+                                    <input class="form-control<?= $mailError ? ' is-invalid' : '' ?>" id="<?= e($prefix) ?>-inboxes" type="<?= AdminCatalogDraft::numberType($mailValue) ?>"
+                                           inputmode="numeric" min="<?= $type === 'email_service' ? 1 : 0 ?>"
+                                           max="<?= $type === 'email_service' ? RecurringPrice::MAX_SEATS : CatalogQuota::MAXIMUM ?>"
+                                           name="email_accounts" value="<?= e($mailValue) ?>" required
+                                           <?php if ($mailError): ?>aria-invalid="true" aria-describedby="<?= e($prefix) ?>-inboxes-error"<?php endif; ?>>
                                 </div>
                             <?php else: ?>
                                 <input type="hidden" name="storage_gb" value="1">

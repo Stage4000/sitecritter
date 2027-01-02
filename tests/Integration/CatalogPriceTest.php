@@ -73,6 +73,23 @@ try {
     catalog_identity($app, 1);
     catalog_request($app, '/admin/products', array_replace($input, ['_csrf' => 'wrong']));
     test_assert_same($before, catalog_counts($pdo));
+    foreach ([['storage_gb', '4294967296'], ['storage_gb', '0'], ['email_accounts', '4294967296']] as [$field, $amount]) {
+        $invalidPlan = array_replace($input, [$field => $amount]);
+        $rejected = catalog_request($app, '/admin/products', $invalidPlan);
+        test_assert_same(422, $rejected['status'], "Reject $field = $amount before writing a plan.");
+        test_assert_same('private, no-store, max-age=0', $rejected['headers']['Cache-Control']);
+        $id = 'product-website_hosting-' . ($field === 'storage_gb' ? 'storage' : 'inboxes');
+        $document = new DOMDocument();
+        @$document->loadHTML('<?xml encoding="UTF-8">' . $rejected['body']);
+        $control = $document->getElementById($id);
+        test_assert_true($control instanceof DOMElement);
+        test_assert_same('true', $control->getAttribute('aria-invalid'));
+        test_assert_same($id . '-error', $control->getAttribute('aria-describedby'));
+        test_assert_same($amount, $control->getAttribute('value'));
+        test_assert_same($before, catalog_counts($pdo));
+        test_assert_throws(static fn() => $app->catalog()->createProductWithPlan($invalidPlan, 1), RuntimeException::class);
+        test_assert_same($before, catalog_counts($pdo));
+    }
     foreach (['19.999', '-1', '1e2', 'NaN', 'INF', '100000000', '', ['19.99']] as $invalid) {
         $rejected = catalog_request($app, '/admin/products', array_replace($input, ['price_monthly' => $invalid]));
         test_assert_same(422, $rejected['status']);
