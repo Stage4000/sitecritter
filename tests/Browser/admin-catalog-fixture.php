@@ -39,6 +39,16 @@ try {
                     (14,5,'Mail essentials','12.00','USD',10,3,0,1,NULL,NULL,0);
                 SQL);
         }
+        if (($input['control'] ?? '') === 'domain-rates') {
+            // SQLite stores the fixture price as TEXT. Use its exact representation
+            // of numeric zero for the same comparison as MariaDB's DECIMAL field.
+            $fixture->pdo->exec(<<<'SQL'
+                UPDATE plans SET price_monthly='0' WHERE id=12;
+                CREATE TABLE annual_domain_offers (suffix TEXT PRIMARY KEY, plan_id INTEGER NOT NULL UNIQUE, renewal_amount TEXT NOT NULL);
+                INSERT INTO annual_domain_offers VALUES ('studio',12,'28.75');
+                PRAGMA query_only=ON;
+                SQL);
+        }
         if (($input['control'] ?? '') === 'starter-library') {
             $fixture->pdo->exec('DELETE FROM template_pages; DELETE FROM templates');
             $fixture->app->templates()->seedDefaults();
