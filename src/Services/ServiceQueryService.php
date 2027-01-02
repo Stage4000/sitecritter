@@ -351,6 +351,16 @@ class ServiceQueryService
         if (($service['service_type'] ?? null) === 'email_service' && ($service['purchased_mailbox_slots'] ?? null) !== null) {
             $service['email_accounts'] = (int) $service['purchased_mailbox_slots'];
         }
+        if ($inboxSummary && ($service['service_type'] ?? null) === 'email_service') {
+            try {
+                $allowance = MailboxAllowance::confirmed($this->app->db()->pdo(), $service);
+                $service['mailbox_allowance_unconfirmed'] = $allowance === null
+                    || $allowance !== (int) $service['email_accounts'];
+            } catch (\PDOException) {
+                // Leave existing mailbox controls available during a billing lookup failure.
+                $service['mailbox_allowance_unconfirmed'] = true;
+            }
+        }
         $hierarchy = new ServiceHierarchyPolicy();
         $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
 
@@ -414,23 +424,26 @@ class ServiceQueryService
         );
         $restoreStatement->execute(['service_id' => $service['id']]);
 
+        // Keep missing bindings detectable. An incomplete directory must not free up paid capacity.
+        $customerMail = $inboxSummary && ($service['service_type'] ?? null) === 'email_service';
+        $mailScope = ['service_id' => $service['id']];
+        $domainJoin = 'INNER JOIN domains d ON d.id = m.domain_id';
+        if ($customerMail) {
+            $domainJoin = 'LEFT JOIN domains d ON d.id = m.domain_id AND d.customer_id = :owner AND d.service_id = :authority';
+            $mailScope['owner'] = (int) $service['customer_id'];
+            $mailScope['authority'] = $domainAuthorityServiceId;
+        }
         $mailboxStatement = $this->app->db()->pdo()->prepare(
-            'SELECT m.*, d.domain_name
-             FROM mailboxes m
-             INNER JOIN domains d ON d.id = m.domain_id
-             WHERE m.service_id = :service_id
-             ORDER BY m.id DESC'
+            "SELECT m.*, d.domain_name FROM mailboxes m $domainJoin
+             WHERE m.service_id = :service_id ORDER BY m.id DESC"
         );
-        $mailboxStatement->execute(['service_id' => $service['id']]);
+        $mailboxStatement->execute($mailScope);
 
         $forwarderStatement = $this->app->db()->pdo()->prepare(
-            'SELECT f.*, d.domain_name
-             FROM mail_forwarders f
-             INNER JOIN domains d ON d.id = f.domain_id
-             WHERE f.service_id = :service_id
-             ORDER BY f.id DESC'
+            "SELECT m.*, d.domain_name FROM mail_forwarders m $domainJoin
+             WHERE m.service_id = :service_id ORDER BY m.id DESC"
         );
-        $forwarderStatement->execute(['service_id' => $service['id']]);
+        $forwarderStatement->execute($mailScope);
 
         $websiteStatement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM websites WHERE service_id = :service_id LIMIT 1'
@@ -481,8 +494,22 @@ class ServiceQueryService
         }
         unset($backup);
         $service['backup_restores'] = $restoreStatement->fetchAll(PDO::FETCH_ASSOC);
-        $service['mailboxes'] = $mailboxStatement->fetchAll(PDO::FETCH_ASSOC);
-        $service['mail_forwarders'] = $forwarderStatement->fetchAll(PDO::FETCH_ASSOC);
+        /** @var list<array<string,mixed>> $mailboxes */
+        $mailboxes = $mailboxStatement->fetchAll(PDO::FETCH_ASSOC);
+        /** @var list<array<string,mixed>> $forwarders */
+        $forwarders = $forwarderStatement->fetchAll(PDO::FETCH_ASSOC);
+        if ($customerMail) {
+            $visibleMailboxes = array_filter($mailboxes, static fn (array $row): bool =>
+                BusinessEmailAddress::matchesDomain($row['email_address'], $row['domain_name']));
+            $visibleForwarders = array_filter($forwarders, static fn (array $row): bool =>
+                BusinessEmailAddress::matchesDomain($row['source_address'], $row['domain_name']));
+            $service['mailboxes_incomplete'] = count($visibleMailboxes) !== count($mailboxes);
+            $service['forwarders_incomplete'] = count($visibleForwarders) !== count($forwarders);
+            $mailboxes = array_values($visibleMailboxes);
+            $forwarders = array_values($visibleForwarders);
+        }
+        $service['mailboxes'] = $mailboxes;
+        $service['mail_forwarders'] = $forwarders;
         if ($inboxSummary) {
             $service['raw_prepaid_marker_count'] = 0;
             if (($service['service_type'] ?? null) === 'website_hosting') {

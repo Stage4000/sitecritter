@@ -450,7 +450,16 @@ test('saved DNS values and priority fit a 320px screen without changing the copy
 });
 async function assertContrast(page,selector,minimum){
     await page.mouse.move(0,0);
-    await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
+    // A script-disabled Firefox document can render CSS transitions without
+    // resolving animation promises or scheduling a page-side polling callback.
+    const deadline = performance.now() + 5000;
+    while (await page.evaluate(() => document.getAnimations().some(animation =>
+        animation.effect?.getComputedTiming().iterations !== Infinity
+        && animation.playState !== 'finished' && animation.playState !== 'idle'
+    ))) {
+        assert.ok(performance.now() < deadline, 'Finite transitions must settle before measuring contrast');
+        await new Promise(resolve => setTimeout(resolve, 16));
+    }
     const values=await page.evaluate(selector=>{
         const rgb=value=>{const n=value.match(/[\d.]+/g).map(Number);return [n[0],n[1],n[2],n[3]??1];};
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
@@ -533,6 +542,88 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])t
     await page.goto(origin+'/services/15#business-email');
     assert.equal(await page.getByRole('link',{name:'View linked email on the hosting site',exact:true}).count(),0);
 });
+for (const [width, theme, javascript] of [[320,'dark',false], [390,'light',true], [768,'dark',true], [1440,'light',false]]) {
+    test(`mailbox allowance separates hosting, paid slots and forwarding at ${width}px`, async t => {
+        const {page} = await environment(t, {width, theme, javascript});
+        await page.goto(origin + '/services/10');
+        const summary = page.locator('.site-service-summary');
+        assert.match(await summary.innerText(), /Included mailboxes on the hosting plan\s+0/);
+        const link = summary.getByRole('link', {name:'1 linked email service'});
+        await follow(page, link, origin + '/services/10#business-email');
+        const linked = page.locator('#business-email');
+        assert.match(await linked.innerText(), /2 saved mailboxes\s+· 1 marked active/);
+        assert.doesNotMatch(await linked.innerText(), /Foreign mail|Other website mail|83 saved|@/);
+        await fits(page);
+        await follow(page, linked.getByRole('link', {name:'Manage mailboxes'}), origin + '/services/11#business-email');
+
+        const panel = page.getByRole('region', {name:'Inbox capacity'});
+        assert.match(await panel.innerText(), /2 of 2 mailbox slots used/);
+        assert.match(await panel.innerText(), /Suspended mailboxes still use a slot/);
+        assert.match(await panel.innerText(), /2 saved forwarders/);
+        assert.equal(await page.locator('#new-mailbox-name').count(), 0);
+        await page.goto(origin + '/services/11?mail_terms_fixture=purchased&mailbox_search=billing&forwarder_search=sales#business-email');
+        assert.match(await summary.innerText(), /1,024 MB per inbox/);
+        assert.match(await panel.innerText(), /2 of 3 mailbox slots used/);
+        assert.match(await panel.innerText(), /2 saved forwarders/);
+        const meter = panel.getByRole('meter', {name:'Mailbox slots used'});
+        assert.deepEqual(await meter.evaluate(el => [el.value, el.max]), [2, 3]);
+        assert.equal(await page.locator('#new-mailbox-name').count(), 1);
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await fits(page);
+        assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+    });
+}
+
+test('mailbox allowance explains a legacy record, an excess and the direct owner boundary', async t => {
+    const {page} = await environment(t, {width:320, javascript:false});
+    await page.goto(origin + '/services/13?mail_terms_fixture=legacy#business-email');
+    assert.match(await page.locator('#business-email').innerText(), /Check your existing terms with support/);
+    assert.equal(await page.getByRole('link', {name:'Add business email for this website'}).getAttribute('href'), '/catalog?website=13');
+    await page.goto(origin + '/services/11?mail_terms_fixture=over#business-email');
+    const panel = page.getByRole('region', {name:'Inbox capacity'});
+    assert.match(await panel.innerText(), /More mailboxes are saved than the current limit/);
+    assert.equal(await panel.getByRole('meter').count(), 0);
+    assert.equal(await page.locator('#new-mailbox-name').count(), 0);
+    await page.goto(origin + '/services/11?mail_terms_fixture=assisted#business-email');
+    assert.equal(await panel.count(), 0);
+    assert.equal(await page.locator('#new-mailbox-name').count(), 0);
+    assert.match(await page.locator('#business-email').innerText(), /customer must sign in directly/);
+});
+
+for (const [width, javascript] of [[320, false], [1440, true]]) {
+    test('unconfirmed inboxes retain the directory and a keyboard route to plan review at ' + width + 'px', async t => {
+        const {page} = await environment(t, {width, theme:javascript ? 'light' : 'dark', javascript});
+        const service = origin + '/services/11?inventory_fixture=owner&mail_terms_fixture=';
+        const review = page.getByRole('region', {name:'Check your email plan'});
+        for (const mode of ['review', 'review-assist']) {
+            await page.goto(service + mode);
+            assert.equal(await page.locator('.site-service-summary dd').nth(2).innerText(), 'Needs review');
+            const link = page.getByRole('link', {name:'Check inbox count', exact:true});
+            await link.focus();
+            await page.keyboard.press('Enter');
+            await page.waitForURL(service + mode + '#inbox-plan-review');
+            assert.equal(await page.evaluate(() => document.activeElement.id), 'inbox-plan-review');
+            assert.match(await review.innerText(), /2 saved mailboxes/);
+            assert.match(await review.innerText(), /service #11/);
+            assert.equal(await review.getByRole('link', {name:'Email SiteCritter support'}).count(), mode === 'review' ? 1 : 0);
+            const invoices = review.getByRole('link', {name:'Review invoices', exact:true});
+            assert.equal(await invoices.count(), mode === 'review' ? 1 : 0);
+            if (mode === 'review') {
+                assert.equal(await invoices.getAttribute('href'), '/dashboard?invoice_service=11#invoices');
+                await page.keyboard.press('Tab');
+                assert.equal(await invoices.evaluate(el => el === document.activeElement), true);
+                assert.ok(await invoices.evaluate(el => el.getBoundingClientRect().height >= 44));
+            }
+            assert.equal(await page.getByRole('meter', {name:'Mailbox slots used'}).count(), 0);
+            assert.equal(await page.locator('#new-mailbox-name, #new-mailbox-quota, [href*="download_email_inventory"]').count(), 0);
+            assert.equal(await page.locator('#saved-mailboxes').count(), 1);
+            assert.doesNotMatch(await page.locator('#business-email').innerText(), /of [09] mailbox slots|All mailbox slots are in use/);
+            if (!javascript) await page.locator('html').evaluate(el => el.style.fontSize='200%');
+            await fits(page);
+        }
+    });
+}
+
 test('linked email points directly to its owning website DNS and HTTPS by keyboard with no JavaScript',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     const service=origin+'/services/11', hosting=origin+'/services/10';

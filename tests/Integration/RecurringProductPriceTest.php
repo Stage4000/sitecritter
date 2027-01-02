@@ -105,6 +105,7 @@ try {
     test_assert_same(['current_amount'=>'19.00', 'billing_interval'=>'month'], $siteTerm);
     $pdo->exec("UPDATE services SET status='active' WHERE id=$parent");
     $legacyInvoice = $app->billing()->createOrderFromPlan(1, $legacy, 2, $parent);
+    $legacyService = (int) $pdo->query('SELECT MAX(id) FROM services')->fetchColumn();
     $app->catalog()->createProductWithPlan($base + ['service_type'=>'email_service', 'billing_unit_amount'=>'4.17'], 1);
     $email = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
     $app->catalog()->createProductWithPlan($base + ['service_type'=>'domain_service', 'billing_unit_amount'=>'19.35'], 1);
@@ -317,6 +318,68 @@ try {
     } finally { $pdo->rollBack(); }
     echo "[PASS] Read-only customer service projection requires a same-owner hosting parent and omits unrelated children.\n";
 
+    // Same paid receipt, now with a saved inbox inventory. A changed catalog
+    // maximum, paused mailbox and two aliases must not change purchased slots.
+    $domain = (int) $pdo->query("SELECT id FROM domains WHERE service_id=$parent AND domain_name='purchased-inboxes.invalid'")->fetchColumn();
+    $pdo->exec("UPDATE services SET status='active' WHERE id=$service;
+        UPDATE plans SET email_accounts=25 WHERE id=(SELECT plan_id FROM services WHERE id=$service);
+        INSERT INTO mailboxes(service_id,domain_id,local_part,email_address,password_hash,quota_mb,status,created_at,updated_at) VALUES
+        ($service,$domain,'orders','orders@purchased-inboxes.invalid','fixture',1024,'active',NOW(),NOW()),
+        ($service,$domain,'team','team@purchased-inboxes.invalid','fixture',1024,'suspended',NOW(),NOW());
+        INSERT INTO mail_forwarders(service_id,domain_id,source_address,destination_address,status,created_at,updated_at) VALUES
+        ($service,$domain,'help@purchased-inboxes.invalid','orders@purchased-inboxes.invalid','active',NOW(),NOW()),
+        ($service,$domain,'sales@purchased-inboxes.invalid','orders@purchased-inboxes.invalid','paused',NOW(),NOW())");
+
+    $openService = static function (int $id, array $query = []) use ($app, $router): string {
+        $page = $router->dispatch(new Request('GET', '/services/'.$id, $query, [], '', []), $app);
+        test_assert_same(200, (new ReflectionProperty(Response::class, 'status'))->getValue($page));
+        return (new ReflectionProperty(Response::class, 'body'))->getValue($page);
+    };
+    $pdo->exec('START TRANSACTION READ ONLY');
+    try {
+        $site = $openService($parent);
+        test_assert_true(str_contains($site, '2 linked email services'));
+        $oldPlan = $openService($legacyService);
+        test_assert_true(str_contains($oldPlan, '0 of 10 mailbox slots used'));
+        test_assert_true(!str_contains($oldPlan, '1,024 MB per inbox'));
+        test_assert_true(str_contains($site, '2 saved mailboxes') && str_contains($site, '1 marked active'));
+        test_assert_true(!str_contains($site, 'orders@purchased-inboxes.invalid'));
+        $addOn = $openService($service, ['mailbox_search'=>'team', 'forwarder_search'=>'help']);
+        test_assert_true(str_contains($addOn, '2 of 3 mailbox slots used'));
+        test_assert_true(str_contains($addOn, '2 saved forwarders') && str_contains($addOn, '1,024 MB per inbox'));
+        test_assert_true(!str_contains($addOn, '2 of 25 mailbox slots'));
+        test_assert_same('12.51', $pdo->query("SELECT total_amount FROM invoices WHERE id=$renewal")->fetchColumn());
+        $foreign = $router->dispatch(new Request('GET', '/services/'.$unrelated, [], [], '', []), $app);
+        test_assert_same(302, (new ReflectionProperty(Response::class, 'status'))->getValue($foreign));
+    } finally { $pdo->rollBack(); }
+    echo "[PASS] Paid mailbox capacity stays tied to the receipt across catalog, forwarding and directory changes\n";
+
+    $pdo->beginTransaction();
+    try {
+        $foreignDomain = (int) $pdo->query("SELECT id FROM domains WHERE customer_id=2 AND domain_name='unrelated-fixture.invalid'")->fetchColumn();
+        $pdo->exec("INSERT INTO mail_forwarders(service_id,domain_id,source_address,destination_address,status,created_at,updated_at)
+            VALUES ($service,$foreignDomain,'team@unrelated-fixture.invalid','private@example.invalid','paused',NOW(),NOW())");
+        $partial = $openService($service);
+        test_assert_true(str_contains($partial, 'Some forwarding rules are hidden'));
+        test_assert_true(str_contains($partial, '2 of 3 mailbox slots used') && str_contains($partial, '2 saved forwarders'));
+        test_assert_true(!str_contains($partial, 'unrelated-fixture.invalid') && !str_contains($partial, 'private@example.invalid'));
+        test_assert_true(!str_contains($partial, 'download_email_inventory=1'));
+
+        $pdo->exec("INSERT INTO mailboxes(service_id,domain_id,local_part,email_address,password_hash,quota_mb,status,created_at,updated_at)
+            VALUES ($service,$foreignDomain,'hidden','hidden@unrelated-fixture.invalid','fixture',1024,'suspended',NOW(),NOW()),
+                ($service,$domain,'moved','moved@prior.example.invalid','fixture',1024,'suspended',NOW(),NOW())");
+        $partial = $openService($service);
+        test_assert_true(str_contains($partial, 'Only confirmed addresses are shown'));
+        test_assert_true(str_contains($partial, 'orders@purchased-inboxes.invalid'));
+        foreach (['unrelated-fixture.invalid','prior.example.invalid','mailbox slots used','id="mailbox-create-heading"'] as $hidden) {
+            test_assert_true(!str_contains($partial, $hidden));
+        }
+    } finally { $pdo->rollBack(); }
+    $restored = $openService($service);
+    test_assert_true(str_contains($restored, '2 of 3 mailbox slots used') && str_contains($restored, '2 saved forwarders'));
+    test_assert_true(str_contains($restored, 'download_email_inventory=1') && !str_contains($restored, 'forwarding rules are hidden'));
+    echo "[PASS] Service details retain verified rows and withhold incomplete mail inventories without offering freed slots\n";
+
 } finally {
     foreach ($children as [$child,$pipes]) {
         if (is_resource($child)) {
@@ -329,4 +392,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE ' . chr(96) . $database . chr(96));
 }
-echo "Passed: 5; Failed: 0\n";
+echo "Passed: 9; Failed: 0\n";

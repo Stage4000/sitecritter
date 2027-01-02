@@ -45,7 +45,24 @@ try{
     }
     $mode=$argv[1]??'owner';$fixture->actor=$mode==='foreign'?2:1;
     if($mode==='held')$pdo->exec("UPDATE services SET status='suspended',suspension_reason='Account review' WHERE id=11");
-    if($mode==='fixed')$pdo->exec("UPDATE services SET purchased_mailbox_slots=4 WHERE id=11");
+    // Service details verify the saved terms before displaying an allowance.
+    // Keep these additions outside the separate webmail fixture above.
+    $pdo->exec("ALTER TABLE subscriptions ADD COLUMN billing_model TEXT;
+        ALTER TABLE subscriptions ADD COLUMN billing_unit_amount TEXT;
+        ALTER TABLE subscriptions ADD COLUMN billing_quantity INTEGER;
+        ALTER TABLE subscriptions ADD COLUMN billing_interval TEXT;
+        ALTER TABLE subscriptions ADD COLUMN interval_count INTEGER;
+        ALTER TABLE subscriptions ADD COLUMN current_amount TEXT;
+        ALTER TABLE subscriptions ADD COLUMN currency TEXT;");
+    if ($mode === 'fixed') {
+        $pdo->exec("UPDATE services SET purchased_mailbox_slots=4 WHERE id=11;
+            INSERT INTO subscriptions (id,service_id,customer_id,billing_model,billing_unit_amount,
+                billing_quantity,billing_interval,interval_count,current_amount,currency)
+            VALUES (1,11,1,'email_per_inbox_month','4.75',4,'month',1,'19.00','USD');");
+    } else {
+        // A legacy plan includes its quota without a per-inbox subscription.
+        $pdo->exec("UPDATE plans SET billing_model=NULL,billing_unit_amount=NULL WHERE id=2");
+    }
     if($mode==='available')$pdo->exec("UPDATE plans SET email_accounts=6 WHERE id=2");
     parse_str($argv[2]??'',$query);
     $before=$pdo->query('SELECT total_changes()')->fetchColumn();$pdo->exec('PRAGMA query_only=ON');

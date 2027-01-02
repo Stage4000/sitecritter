@@ -23,6 +23,13 @@ final class BusinessEmailAddress
             ? $name : null;
     }
 
+    /** Compare a saved address to its owned domain without rewriting historical local parts. */
+    public static function matchesDomain(mixed $address, mixed $domain): bool
+    {
+        return is_string($address) && is_string($domain) && filter_var($address, FILTER_VALIDATE_EMAIL) !== false
+            && str_ends_with(strtolower($address), '@' . strtolower($domain));
+    }
+
     public static function localAddress(string $name, mixed $domain): ?string
     {
         if (self::localPart($name) !== $name || !is_string($domain)

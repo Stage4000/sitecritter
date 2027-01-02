@@ -46,6 +46,9 @@ return [
                 test_assert_true(str_contains($forwarderSection, 'role="status"'));
                 test_assert_true(str_contains($forwarderSection, 'Saved &lt;fixture&gt;.'));
                 test_assert_same(1, substr_count($s, 'Saved &lt;fixture&gt;.'));
+                test_assert_true(str_contains($s, '1 of 2 mailbox slots used'));
+                test_assert_true(str_contains($s, '1 saved forwarder'));
+                test_assert_true(str_contains($s, 'aria-label="Inbox capacity"'));
                 $previous = $_SESSION ?? [];
                 $_SESSION = [\App\Services\CustomerSupportGrants::SESSION_KEY => ['synthetic' => true]];
                 ob_start();
@@ -59,6 +62,8 @@ return [
                 test_assert_true(str_contains($assisted, 'mail1@mail.example.invalid'));
                 test_assert_true(str_contains($assisted, 'demo@example.invalid'));
                 test_assert_true(str_contains($assisted, 'sign in directly'));
+                test_assert_true(str_contains($assisted, '1 of 2 mailbox slots used'));
+                test_assert_true(!str_contains($assisted, 'aria-label="Inbox capacity"'));
                 test_assert_true(!str_contains($assisted, 'method="post"'));
                 test_assert_true(!str_contains($assisted, 'type="password"'));
             }

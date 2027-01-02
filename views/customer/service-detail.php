@@ -93,6 +93,8 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 }
             }
         }
+        $reviewInboxCount = $isEmailService && (!empty($service['mailbox_allowance_unconfirmed'])
+            || !empty($service['mailboxes_incomplete']));
         $emailHeld = $isEmailService && !empty($service['parent_hold_service_id']);
         $emailActive = $isEmailService && !$emailHeld && $service['status'] === 'active';
         $parent = $service['parent_service'] ?? null;
@@ -117,7 +119,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
         $mail_action_feedback ??= null;
         $mailNoticeTarget = $mail_action_feedback['mailbox_id'] ?? null;
         $visibleMailboxIds = array_map('intval', array_column($emailDirectory['mailboxes'], 'id'));
-        if ((int) $service['email_accounts'] < 1 || !in_array($mailNoticeTarget, $visibleMailboxIds, true)) {
+        if ((!$reviewInboxCount && (int) $service['email_accounts'] < 1) || !in_array($mailNoticeTarget, $visibleMailboxIds, true)) {
             $mailNoticeTarget = null;
         }
         $mailNotice = static function (string $section, ?int $mailboxId = null) use ($service, $mail_action_feedback, $mailNoticeTarget): void {
@@ -184,7 +186,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
             <div class="alert alert-warning" role="status"><strong><?= e($readinessTitle) ?></strong> <?= e($readinessDetail) ?></div>
         <?php endif; ?>
     <?php endif; ?>
-    <?php if ($isEmailService && (int) $service['email_accounts'] > 0): ?>
+    <?php if ($isEmailService && ($reviewInboxCount || (int) $service['email_accounts'] > 0)): ?>
         <?php $sectionLinks['mail-connection'] = 'Connect a mail app'; ?>
     <?php endif; ?>
     <?php if (!$isWebsiteService): ?>
@@ -216,13 +218,28 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
         <div><dt>Status</dt><dd><span class="<?= e(status_class($status)) ?>"><?= e($statusLabel) ?></span></dd></div>
         <div><dt>Billing</dt><dd><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e(ucfirst(str_replace('_', ' ', (string) $service['billing_status']))) ?></span></dd></div>
         <div><dt>Storage allowance</dt><dd>
-            <?php if ($isEmailService && ($service['purchased_mailbox_slots'] ?? null) !== null): ?>
+            <?php if ($reviewInboxCount): ?>
+                Needs review
+            <?php elseif ($isEmailService && ($service['purchased_mailbox_slots'] ?? null) !== null): ?>
                 <?= number_format(\App\Services\MailboxSeatReservation::PURCHASED_QUOTA_MB) ?> MB per inbox
             <?php else: ?>
                 <?= e((string) $service['storage_gb']) ?> GB
             <?php endif; ?>
         </dd></div>
-        <div><dt>Included mailboxes</dt><dd><?= e((string) $service['email_accounts']) ?></dd></div>
+        <div>
+            <dt>Included mailboxes<?= $isWebsiteService ? ' on the hosting plan' : '' ?></dt>
+            <dd>
+                <?php if ($reviewInboxCount): ?>
+                    <a class="d-inline-flex align-items-center" style="min-height:44px" href="#inbox-plan-review">Check inbox count</a>
+                <?php else: ?>
+                    <?= e((string) $service['email_accounts']) ?>
+                <?php endif; ?>
+                <?php if ($directSiteVisit && $isWebsiteService && $linkedEmailServices !== []): ?>
+                    <a class="d-flex align-items-center small" style="min-height:44px" href="#business-email"><?= count($linkedEmailServices) === 1
+                        ? '1 linked email service' : count($linkedEmailServices) . ' linked email services' ?></a>
+                <?php endif; ?>
+            </dd>
+        </div>
     </dl>
 
     <?php if (isset($pendingRawInvoice) && !empty($showServiceInvoices)): ?>
@@ -703,20 +720,22 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h2 class="h5 mb-0"><?= $isEmailService ? 'Mailboxes' : 'Linked email services' ?></h2>
-                        <?php if ($service['service_type'] === 'email_service'): ?>
-                            <span class="small text-muted"><?= e((string) count($service['mailboxes'])) ?> / <?= e((string) $service['email_accounts']) ?> mailboxes used</span>
-                        <?php endif; ?>
                     </div>
                     <?php $mailNotice('business-email'); ?>
                     <?php if ($service['service_type'] !== 'email_service'): ?>
                         <?php if ($linkedEmailServices === []): ?>
                             <?php if ($isWebsiteService && $service['status'] === 'active' && empty($service['parent_hold_service_id'])): ?>
-                                <p class="text-muted">No business email is linked to this website yet. Choose a plan with this website preselected.</p>
+                                <?php if ((int) $service['email_accounts'] > 0): ?>
+                                    <p>No email service is linked yet. Your hosting plan lists mailboxes. Check your existing terms with support before ordering email separately.</p>
+                                <?php else: ?>
+                                    <p class="text-muted">No business email is linked to this website yet. Choose a plan with this website preselected.</p>
+                                <?php endif; ?>
                                 <a class="btn btn-outline-primary d-inline-flex align-items-center" href="/catalog?website=<?= (int) $service['id'] ?>">Add business email for this website</a>
                             <?php else: ?>
                                 <p class="text-muted mb-0">Business email can be added after this website hosting service is active.</p>
                             <?php endif; ?>
                         <?php else: ?>
+                            <p class="small text-muted">Each email service has its own mailbox limit. Open a service to check its slots and storage.</p>
                             <div class="vstack gap-3">
                                 <?php foreach ($linkedEmailServices as $childService): ?>
                                     <div class="border rounded p-3 bg-white">
@@ -727,6 +746,14 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                             </div>
                                             <span class="<?= e(status_class($childService['status'])) ?>"><?= e($childService['status']) ?></span>
                                         </div>
+                                        <?php if ($directSiteVisit && isset($childService['mailbox_count'])): ?>
+                                            <p class="small mt-2 mb-0">
+                                                <?= (int) $childService['mailbox_count'] === 1 ? '1 saved mailbox' : (int) $childService['mailbox_count'] . ' saved mailboxes' ?>
+                                                <?php if ($childService['status'] === 'active' && empty($childService['parent_hold_service_id']) && isset($childService['active_mailbox_count'])): ?>
+                                                    · <?= (int) $childService['active_mailbox_count'] ?> marked active
+                                                <?php endif; ?>
+                                            </p>
+                                        <?php endif; ?>
                                         <div class="d-flex flex-wrap gap-2 mt-2" role="group" aria-label="<?= e('Email actions for ' . $childService['name']) ?>">
                                             <a class="btn btn-outline-primary d-inline-flex align-items-center" href="/services/<?= (int) $childService['id'] ?>#business-email">Manage mailboxes</a>
                                             <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="/services/<?= (int) $childService['id'] ?>#forwarders">Manage forwarders</a>
@@ -735,7 +762,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                 <?php endforeach; ?>
                             </div>
                         <?php endif; ?>
-                    <?php elseif ((int) $service['email_accounts'] < 1): ?>
+                    <?php elseif (!$reviewInboxCount && (int) $service['email_accounts'] < 1): ?>
                         <p class="text-muted mb-0">This email add-on does not currently include mailbox capacity.</p>
                     <?php else: ?>
                         <p class="small text-muted">This add-on uses the parent hosting service's primary domain and DNS authority.</p>
@@ -746,12 +773,12 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             <?php if ($service['mailboxes']): ?>
                                 <a class="btn btn-outline-primary d-inline-flex align-items-center" href="#saved-mailboxes"><?= $directSiteVisit ? 'Manage saved mailboxes' : 'Review saved mailboxes' ?></a>
                             <?php endif; ?>
-                            <?php if ($directSiteVisit && $emailActive && count($service['mailboxes']) < (int) $service['email_accounts'] && $service['domains']): ?>
+                            <?php if ($directSiteVisit && $emailActive && !$reviewInboxCount && count($service['mailboxes']) < (int) $service['email_accounts'] && $service['domains']): ?>
                                 <a class="btn btn-outline-<?= $service['mailboxes'] ? 'secondary' : 'primary' ?> d-inline-flex align-items-center" href="#mailbox-create-heading"><?= $service['mailboxes'] ? 'Add a mailbox' : 'Set up your first mailbox' ?></a>
                             <?php endif; ?>
                             <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#mail-connection">Mail app settings</a>
                         </div>
-                        <?php if (!empty($showSavedEmailInventory)): ?>
+                        <?php if (!$reviewInboxCount && empty($service['forwarders_incomplete']) && !empty($showSavedEmailInventory)): ?>
                             <details class="mb-3">
                                 <summary class="d-inline-flex align-items-center" style="min-height:44px">Download saved email inventory</summary>
                                 <p class="small text-muted">The file lists saved mailbox addresses, quotas and forwarder destinations. It does not include messages or passwords. Keep it private.</p>
@@ -764,6 +791,10 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             <p>The customer must sign in directly to create mailboxes, change access or set automatic replies.</p>
                         <?php elseif (!$emailActive): ?>
                             <p class="text-muted mb-3"><?= $emailHeld ? 'Mailbox creation is paused while linked hosting is on hold.' : 'This email service must be active before you can create mailboxes.' ?> <a href="#email-setup">Review setup and billing steps</a>.</p>
+                        <?php elseif ($reviewInboxCount): ?>
+                            <?php if ($service['mailboxes']): ?>
+                                <p class="text-muted mb-3">You can still manage your saved mailboxes below.</p>
+                            <?php endif; ?>
                         <?php elseif (count($service['mailboxes']) >= (int) $service['email_accounts']): ?>
                             <p class="text-muted mb-3">All mailbox slots are in use. You can still manage your existing mailboxes below.</p>
                         <?php elseif (!$service['domains']): ?>
@@ -872,7 +903,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             <?php if (!empty($emailDirectory['exactMailbox']) && !$emailDirectory['mailboxes']): ?>
                                 <p class="text-muted mb-0">No saved mailbox matches that reference on this email service.</p>
                             <?php elseif (!$service['mailboxes']): ?>
-                                <p class="text-muted mb-0">No mailboxes created yet.</p>
+                                <p class="text-muted mb-0"><?= !empty($service['mailboxes_incomplete'])
+                                    ? 'No mailboxes can be shown until the domain links are confirmed.'
+                                    : 'No mailboxes created yet.' ?></p>
                             <?php elseif (!$emailDirectory['mailboxes'] && !empty($emailDirectory['storageReview'])): ?>
                                 <p class="text-muted mb-0">No matching mailbox has a recent saved storage warning. Missing or older measurements are not counted.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>

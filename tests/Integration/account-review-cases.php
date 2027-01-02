@@ -64,6 +64,50 @@ $pdo->exec("UPDATE backups SET completed_at='2025-01-01' WHERE id=1");
 test_assert_true(str_contains($review(2)[1], 'Backup date unconfirmed'));
 $passed[] = 'Service review follows the owned mailbox chain and matching invoice order, preserves a held service and checks backup scope';
 
+// The site can have a paid subscription and forwarding records before any inbox has been set up.
+$pdo->exec("INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at) VALUES
+        (14,1,1,'Review <North>','website_hosting','active','paid',NOW(),NOW()),
+        (15,1,1,'Studio mail','email_service','active','paid',NOW(),NOW()),
+        (16,2,1,'Foreign mail','email_service','active','paid',NOW(),NOW());
+    UPDATE services SET parent_service_id=14,purchased_mailbox_slots=3 WHERE id IN (15,16);
+    INSERT INTO domains(id,customer_id,service_id,domain_name,created_at,updated_at)
+        VALUES(14,1,14,'studio.example.invalid',NOW(),NOW());
+    INSERT INTO mail_forwarders(service_id,domain_id,source_address,destination_address,status,created_at,updated_at) VALUES
+        (15,14,'team@studio.example.invalid','saved@example.invalid','paused',NOW(),NOW()),
+        (15,11,'sales@north.example.invalid','saved@example.invalid','active',NOW(),NOW()),
+        (15,13,'sales@south.example.invalid','saved@example.invalid','active',NOW(),NOW()),
+        (16,14,'info@studio.example.invalid','saved@example.invalid','active',NOW(),NOW());
+    INSERT INTO subscriptions(service_id,customer_id,status,current_amount,currency,billing_model,billing_unit_amount,
+        billing_quantity,billing_interval,interval_count,created_at,updated_at)
+        VALUES(15,1,'active',3.75,'USD','email_per_inbox_month',1.25,3,'month',1,NOW(),NOW())");
+[$status, $html] = $review(2);
+test_assert_same(200, $status);
+foreach (['No inboxes are linked yet', '0 linked inboxes · 1 saved forwarding rule', 'Saved monthly rate', 'USD 3.75',
+    '3 inboxes ×', 'USD 1.25', '/services/14#business-email', 'Website #14 · Review &lt;North&gt;', '/services/15#forwarders'] as $expected) {
+    test_assert_true(str_contains($html, $expected), 'Expected ' . $expected);
+}
+test_assert_same(2, substr_count($html, '1 linked email service'));
+test_assert_same(2, substr_count($html, '1 saved forwarding rule'));
+foreach (['saved@example.invalid', '@studio.example.invalid', 'Foreign mail', '/services/16', 'south.example.invalid'] as $private) {
+    test_assert_same(false, str_contains($html, $private));
+}
+test_assert_same(false, str_contains($review(3)[1], 'Studio mail'));
+$pdo->exec("UPDATE services SET purchased_mailbox_slots=4 WHERE id=15");
+[$status, $html] = $review(2);
+test_assert_same(200, $status);
+test_assert_true(str_contains($html, 'Confirm the inbox count and rate'));
+test_assert_same(false, str_contains($html, 'USD 3.75'));
+$pdo->exec("UPDATE services SET purchased_mailbox_slots=3 WHERE id=15");
+foreach (["current_amount=4.00", "current_amount=3.75,status='cancelled'", "status='active',customer_id=2"] as $change) {
+    $pdo->exec("UPDATE subscriptions SET $change WHERE service_id=15");
+    [$status, $html] = $review(2);
+    test_assert_same(200, $status);
+    test_assert_same(false, str_contains($html, 'Saved monthly rate'));
+    test_assert_same(false, str_contains($html, 'USD 1.25'));
+    test_assert_true(str_contains($html, '0 linked inboxes · 1 saved forwarding rule'));
+}
+$passed[] = 'Review separates saved forwarding from paid inboxes and withholds conflicting, cancelled and foreign rates';
+
 foreach ([[1,[],403], [2,['admin_customer_preview'=>['customer_id'=>1]],403],
     [2,['customer_support_session'=>['customer_id'=>1]],403], [2,['auth_generation'=>5],302]] as [$who,$state,$expected]) {
     [$status, $body] = $review($who, [], $state);

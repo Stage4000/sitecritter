@@ -1,5 +1,10 @@
+<?php if (!empty($service['forwarders_incomplete'])): ?>
+    <p class="alert alert-warning">Some forwarding rules are hidden because we couldn’t verify their domains. Ask support to check service #<?= (int) $service['id'] ?> before downloading an inventory.</p>
+<?php endif; ?>
 <?php if (!$service['mail_forwarders']): ?>
-    <p class="text-muted mb-0">No forwarders configured.</p>
+    <?php if (empty($service['forwarders_incomplete'])): ?>
+        <p class="text-muted mb-0">No forwarders configured.</p>
+    <?php endif; ?>
 <?php else: ?>
     <?php
     $visibleForwarders = $emailDirectory['forwarders'] ?? $service['mail_forwarders'];

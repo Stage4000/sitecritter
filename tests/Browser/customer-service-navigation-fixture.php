@@ -111,7 +111,8 @@ foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.inval
         'mailbox_path' => '/private/mail/fixture-' . $id, 'service_hold' => 0,
         'last_error' => $id === 31 ? 'Synthetic mailbox provider failure: /private/mail/diagnostic.log' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
 }
-$website['child_services'] = [$email, array_replace($email, ['id' => 91, 'customer_id' => 2, 'name' => 'Foreign mail']),
+$website['child_services'] = [array_replace($email, ['mailbox_count' => 2, 'active_mailbox_count' => 1]),
+    array_replace($email, ['mailbox_count' => 83, 'active_mailbox_count' => 82, 'id' => 91, 'customer_id' => 2, 'name' => 'Foreign mail']),
     array_replace($email, ['id' => 92, 'parent_service_id' => 20, 'name' => 'Other website mail'])];
 $services = [$website, $email];
 foreach ($services as &$item) { $item['onboarding'] = (new App\Services\OnboardingService())->serviceChecklist($item); }
@@ -741,6 +742,25 @@ while (($line = fgets(STDIN)) !== false) {
             if (($query['feedback_fixture'] ?? null) === 'paged') {
                 $data['mail_action_feedback'] = ['section'=>'business-email','type'=>'success','message'=>'Mailbox password updated.','mailbox_id'=>128];
             }
+        }
+        $termsFixture = $query['mail_terms_fixture'] ?? null;
+        if ($path === '/services/13' && $termsFixture === 'legacy') {
+            $service['email_accounts'] = 5;
+        }
+        if ($path === '/services/11' && $termsFixture === 'purchased') {
+            $service['purchased_mailbox_slots'] = $service['email_accounts'] = 3;
+        }
+        if ($path === '/services/11' && $termsFixture === 'over') {
+            $service['email_accounts'] = 1;
+        }
+        if ($path === '/services/11' && in_array($termsFixture, ['review','review-assist'], true)) {
+            $service['mailbox_allowance_unconfirmed'] = true;
+            $service['email_accounts'] = $termsFixture === 'review' ? 9 : 0;
+            $data['showServiceInvoices'] = true;
+            $data['publicSupportContact'] = ['href'=>'mailto:help@example.invalid','address'=>'help@example.invalid'];
+        }
+        if ($termsFixture === 'assisted' || $termsFixture === 'review-assist') {
+            $data['authUser']['support_mode'] = 'admin_switch';
         }
         $emailSetupState = $input['emailSetupState'] ?? '';
         if ($path === '/services/11' && in_array($emailSetupState, ['queued', 'failed', 'awaiting_payment'], true)) {

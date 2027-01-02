@@ -399,6 +399,8 @@ class OnboardingService
                 'Mailbox setup is paused until the linked hosting hold is cleared.'),
             ($service['status'] ?? null) !== 'active' => $this->step($title, 'blocked',
                 'Wait for the email service to be active before setting up a mailbox.'),
+            !empty($service['mailboxes_incomplete']) => $this->step('Check mailbox domains', 'blocked',
+                'Ask support to check the linked domains before adding a mailbox.', 'Review mailboxes', '/services/' . $serviceId . '#inbox-plan-review'),
             isset($statuses['active']) => $this->step($title, 'complete',
                 'At least one mailbox is marked active. This does not verify sign-in or mail delivery.'),
             isset($statuses['queued']), isset($statuses['provisioning'])
@@ -410,6 +412,8 @@ class OnboardingService
                 'No mailbox is marked active. Review suspended mailboxes before creating another.', 'Review mailboxes', $url),
             $mailboxes !== [] => $this->step($title, 'waiting',
                 'A mailbox exists, but its setup status is not available. Check its saved details.', 'Check mailbox status', $url),
+            !empty($service['mailbox_allowance_unconfirmed']) => $this->step('Check the inbox count', 'blocked',
+                'Ask support to confirm the inbox count before adding a mailbox.', 'Review email plan', '/services/' . $serviceId . '#inbox-plan-review'),
             isset($service['email_accounts']) && (int) $service['email_accounts'] < 1 => $this->step($title, 'blocked',
                 'This email service has no mailbox slots.'),
             default => $this->step($title, 'action', 'Create your first mailbox so your team can start using email.', 'Create mailbox', $url),

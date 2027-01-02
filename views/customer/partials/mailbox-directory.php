@@ -6,11 +6,81 @@
     .site-mailbox.p-3, .site-mailbox-storage-review.p-3 { padding-inline: 8px !important; }
     .site-mailbox .alert[aria-label="Recorded mailbox capacity"], .site-mailbox-storage-review .btn { padding-inline: 8px; }
 }
+.site-inbox-allowance {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: .75rem 1.5rem;
+    padding: clamp(.65rem, 3%, 1.1rem);
+    background: var(--dash-canvas);
+    border: 1px solid var(--dash-edge);
+    border-radius: .85rem;
+    overflow-wrap: anywhere;
+}
+.site-inbox-allowance strong { display: block; font-variant-numeric: tabular-nums; }
+#business-email .site-inbox-allowance a { min-height: 48px; max-width: 100%; }
+.site-inbox-allowance meter {
+    display: block;
+    width: 100%;
+    height: .9rem;
+    margin-block: .35rem;
+}
 </style>
-<p class="small text-muted mb-3">
-    <strong><?= count($service['mailboxes']) ?> of <?= (int) $service['email_accounts'] ?> mailbox slots used</strong>.
-    Existing mailboxes count toward this limit even when suspended.
-</p>
+<?php
+// Use the complete saved inventory, independent of search results and pagination.
+$inboxesUsed = count($service['mailboxes']);
+$inboxLimit = (int) $service['email_accounts'];
+?>
+<?php if (!empty($reviewInboxCount)): ?>
+    <section class="site-inbox-allowance mb-3" aria-labelledby="inbox-plan-review">
+        <div>
+            <h3 id="inbox-plan-review" tabindex="-1" class="h6">Check your email plan</h3>
+            <?php if (!empty($service['mailboxes_incomplete'])): ?>
+                <p class="mb-1">We couldn’t verify every mailbox domain. Only confirmed addresses are shown. New mailboxes and inventory exports are paused.</p>
+            <?php else: ?>
+                <p class="mb-1">We can’t confirm your inbox limit. New mailboxes and inventory exports are paused.</p>
+                <span class="small text-muted"><?= $inboxesUsed === 1 ? '1 saved mailbox' : $inboxesUsed . ' saved mailboxes' ?></span>
+            <?php endif; ?>
+        </div>
+        <div>
+            <p class="mb-1">Ask support to check service #<?= (int) $service['id'] ?> <?= !empty($service['mailboxes_incomplete'])
+                ? 'and its linked domains.' : 'against the original order.' ?></p>
+            <?php if ($directSiteVisit && (!empty($showServiceInvoices) || isset($publicSupportContact))): ?>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <?php if (!empty($showServiceInvoices)): ?>
+                        <a class="btn btn-outline-primary d-inline-flex align-items-center"
+                           href="/dashboard?invoice_service=<?= (int) $service['id'] ?>#invoices">Review invoices</a>
+                    <?php endif; ?>
+                    <?php if (isset($publicSupportContact)): ?>
+                        <a class="d-inline-flex align-items-center" href="<?= e($publicSupportContact['href']) ?>">Email SiteCritter support</a>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </section>
+<?php elseif ($directSiteVisit): ?>
+    <section class="site-inbox-allowance mb-3" aria-label="Inbox capacity">
+        <div>
+            <strong><?= $inboxesUsed ?> of <?= $inboxLimit ?> mailbox slots used</strong>
+            <?php if ($inboxesUsed <= $inboxLimit): ?>
+                <meter min="0" max="<?= $inboxLimit ?>" value="<?= $inboxesUsed ?>" aria-label="Mailbox slots used"></meter>
+            <?php else: ?>
+                <p class="mb-1">More mailboxes are saved than the current limit. Check your terms with support.</p>
+            <?php endif; ?>
+            <span class="small text-muted">Suspended mailboxes still use a slot.</span>
+        </div>
+        <?php if (is_array($service['mail_forwarders'] ?? null)): ?>
+            <div>
+                <strong><?= count($service['mail_forwarders']) === 1 ? '1 saved forwarder' : count($service['mail_forwarders']) . ' saved forwarders' ?></strong>
+                <span class="small text-muted">A forwarder routes mail to another address without using a mailbox slot.</span>
+            </div>
+        <?php endif; ?>
+    </section>
+<?php else: ?>
+    <p class="small text-muted mb-3">
+        <strong><?= $inboxesUsed ?> of <?= $inboxLimit ?> mailbox slots used</strong>.
+        Existing mailboxes count toward this limit even when suspended.
+    </p>
+<?php endif; ?>
 <?php $visibleMailboxes = $emailDirectory['mailboxes'] ?? $service['mailboxes']; ?>
 <?php if (($emailDirectory['storageWarnings'] ?? 0) > 0 || !empty($emailDirectory['storageReview'])): ?>
     <?php
