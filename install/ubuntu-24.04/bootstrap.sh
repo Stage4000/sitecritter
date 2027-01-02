@@ -868,6 +868,17 @@ activate_release() {
 }
 
 complete_installation() {
+    if [[ "$INSTALLER_MODE" == install ]]; then
+        local identity="$INSTALLER_STATE_DIR/initial-admin.json" result
+        [[ ! -e "$identity" && ! -L "$identity" ]] ||
+            fail 'Private administrator setup file remains. Keep setup pending for reviewed recovery.'
+        # Read back through the application identity after startup. Never replay creation.
+        if ! result="$(printf '%s' "$INSTALLER_ADMIN_EMAIL" |
+            application_php "$INSTALLER_RELEASE_PATH/bin/install-initial-admin.php" verify)" ||
+            [[ "$result" != owner-confirmed ]]; then
+            fail 'Could not confirm the original administrator and owner binding. Inspect the installation before retrying.'
+        fi
+    fi
     mv -Tf "${INSTALLER_MIGRATION_MARKER}" "${INSTALLER_STATE_DIR}/runtime-accepted"
     sync -f "${INSTALLER_STATE_DIR}/runtime-accepted"
     INSTALLER_ROLLBACK="not_available"
@@ -875,7 +886,7 @@ complete_installation() {
     write_status completed
     log "control-plane installation/update complete; target: ${INSTALLER_TARGET}"
     log "application URL: ${INSTALLER_APP_URL}"
-    log "admin login: ${INSTALLER_ADMIN_EMAIL} (password is not printed)"
+    log "Sign in with the administrator email and password chosen during setup."
     log "status: sudo bash bootstrap.sh --status"
     log "Hosting runtime is unavailable by default; control-plane installed does not mean hosting is production ready"
     log "Accepted Linux backend, TLS, DNS/mail delivery, runtime isolation and complete recovery still require deployment acceptance"

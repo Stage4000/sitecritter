@@ -2,6 +2,25 @@
 
 The private installer binds its first administrator as the original owner in the same database transaction that creates the account and roles. Public registration does not bind anyone. An original owner can grant or revoke an existing active administrator's Super admin access after confirming their current password. Delegated Super admins can read audit logs and the platform configuration overview but cannot manage grants or replace the owner. Platform-originated audit writes do not require a signed-in Super admin.
 
+## Fresh installation acceptance
+
+Before writing the runtime acceptance marker, the installer checks that the
+private seed file is gone. It uses a new application process to confirm the
+first account still has the original sign-in address, an active administrator
+role and the owner binding. Role names must match the application exactly.
+For example, a database may treat `ADMIN` and `admin` as equal, but only
+`admin` opens the administrator dashboard. Setup rolls back account creation
+if it cannot assign the exact roles. Verification never renames roles.
+
+This check reads the address from standard input.
+It needs no password, does not grant access and cannot repair a missing binding.
+
+If this check fails, preserve the pending marker and inspect the private
+installation record and database together. Keep the service private. Do not
+rerun account creation, adopt another administrator or delete state to get past
+the check. Follow the reviewed recovery procedure. Verify an interactive owner
+sign-in and ordinary administrator restrictions separately after reboot.
+
 ## Existing deployments: migration before activation
 
 1. Verify the intended installation. `php bin/platform-owner.php inspect` can report the first persisted user ID, active/admin booleans, and binding status without reading or printing any email. Independently verify the exact ID and login address of the first account. That account must still be active and already hold the administrator role. Never assume an ID, and never select a later account just because it is an admin.

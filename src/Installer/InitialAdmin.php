@@ -40,6 +40,23 @@ final class InitialAdmin
         return ['email' => self::email($data['email']), 'password_hash' => $data['password_hash']];
     }
 
+    /** Confirm the committed installation in one read. Never adopt an unbound account. */
+    public static function verify(PDO $pdo, string $expectedEmail): void
+    {
+        $expectedEmail = self::email($expectedEmail);
+        // Match AuthService::hasRole byte for byte even on a case-insensitive database.
+        $owner = $pdo->query("SELECT u.email
+            FROM platform_owner o
+            JOIN users u ON u.id = o.user_id
+            JOIN user_roles ur ON ur.user_id = u.id
+            JOIN roles r ON r.id = ur.role_id
+            WHERE o.singleton = 1 AND u.id = (SELECT MIN(id) FROM users)
+              AND u.is_active = 1 AND HEX(r.name) = HEX('admin')");
+        if ($owner === false || $owner->fetchColumn() !== $expectedEmail) {
+            throw new RuntimeException('The initial platform owner could not be confirmed.');
+        }
+    }
+
     /** @param array{email:string,password_hash:string} $identity */
     public static function create(PDO $pdo, array $identity): void
     {
@@ -59,7 +76,8 @@ final class InitialAdmin
             $q = $pdo->prepare('INSERT INTO users (customer_id,name,email,password_hash,is_active,created_at,updated_at) VALUES (?, ?, ?, ?, 1, NOW(), NOW())');
             $q->execute([$customerId, 'SiteCritter Administrator', $identity['email'], $identity['password_hash']]);
             $userId = (int)$pdo->lastInsertId();
-            $q = $pdo->prepare("INSERT INTO user_roles (user_id,role_id,created_at) SELECT ?, id, NOW() FROM roles WHERE name IN ('admin','staff')");
+            $q = $pdo->prepare("INSERT INTO user_roles (user_id,role_id,created_at)
+                SELECT ?, id, NOW() FROM roles WHERE HEX(name) IN (HEX('admin'), HEX('staff'))");
             $q->execute([$userId]);
             if ($q->rowCount() !== 2) { throw new RuntimeException('Initial administrator role assignment failed.'); }
             PlatformSuperAdmin::bindFirstActiveAdmin($pdo, $userId, $identity['email'], true);
