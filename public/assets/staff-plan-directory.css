@@ -197,6 +197,24 @@
 .staff-plan-remove summary:hover { text-decoration: underline; }
 .staff-plan-remove p { margin-bottom: .25rem; }
 .staff-plan-remove button { margin-top: .5rem; }
+.staff-removal-scope {
+    margin-block: .875rem;
+    padding-inline: .875rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .65rem;
+    background: var(--dash-surface);
+}
+.staff-removal-scope > div {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .25rem 1rem;
+    padding-block: .625rem;
+    overflow-wrap: anywhere;
+}
+.staff-removal-scope > div + div { border-top: 1px solid var(--dash-edge); }
+.staff-removal-scope dt { color: var(--dash-muted); font-size: .875rem; }
+.staff-removal-scope dd { flex: 1 1 12rem; min-width: 0; margin: 0; font-weight: 650; }
 
 .staff-plan-add > summary { padding: 1rem var(--plan-pad); }
 .staff-plan-add > summary:hover, .staff-plan-add[open] > summary { color: var(--dash-action); }

@@ -71,7 +71,14 @@ use App\Services\UsdAmount;
                 <span>Plan and product</span><span>Price and terms</span><span>Service details</span>
             </div>
             <ul class="staff-plan-list" role="list" aria-labelledby="catalog-plans-title">
-                <?php $removalOffered = []; ?>
+                <?php
+                $removalPlans = [];
+                if (!empty($canEditProducts)) {
+                    foreach ($plans as $saved) {
+                        $removalPlans[(int) $saved['product_id']][] = $saved;
+                    }
+                }
+                ?>
                 <?php foreach ($plans as $plan): ?>
                     <?php
                     $planId = (int) ($plan['id'] ?? 0);
@@ -232,17 +239,35 @@ use App\Services\UsdAmount;
                                             <?php endif; ?>
                                         </div>
                                     <?php if ($editPaused): ?></div><?php else: ?></form><?php endif; ?>
-                                    <?php if (!isset($removalOffered[$productId])): ?>
-                                        <?php $removalOffered[$productId] = true; ?>
+                                    <?php if (!empty($plan['removal_unavailable'])): ?>
+                                        <p class="staff-plan-remove">Removal is unavailable because this product includes plans outside this directory.</p>
+                                    <?php elseif (isset($removalPlans[$productId])): ?>
+                                        <?php
+                                        $affectedPlans = $removalPlans[$productId];
+                                        $withdrawalLabel = match (count($affectedPlans)) {
+                                            1 => 'this plan',
+                                            2 => 'both plans',
+                                            default => 'all ' . count($affectedPlans) . ' plans',
+                                        };
+                                        unset($removalPlans[$productId]);
+                                        ?>
                                         <details class="staff-plan-remove">
                                             <summary>Remove <?= e($plan['product_name']) ?> from sale</summary>
                                             <form method="post" action="/admin/products/<?= $productId ?>/remove-from-sale">
                                                 <?= csrf_input() ?>
-                                                <input type="hidden" name="removal_version" value="<?= e(CatalogService::productRemovalVersion($plan)) ?>">
+                                                <input type="hidden" name="removal_version" value="<?= e(CatalogService::productRemovalVersion($plan, $affectedPlans)) ?>">
                                                 <p id="remove-product-<?= $productId ?>" tabindex="-1">All plans for <strong><?= e($plan['product_name']) ?></strong> (product #<?= $productId ?>) will disappear from the catalog. Existing services, subscriptions and invoices stay unchanged.</p>
+                                                <dl class="staff-removal-scope" aria-label="Plans leaving the catalog">
+                                                    <?php foreach ($affectedPlans as $affected): ?>
+                                                        <div>
+                                                            <dt>Plan #<?= (int) $affected['id'] ?></dt>
+                                                            <dd><bdi><?= e($affected['name']) ?></bdi></dd>
+                                                        </div>
+                                                    <?php endforeach; ?>
+                                                </dl>
                                                 <label class="staff-plan-check">
-                                                    <input type="checkbox" name="confirm_remove" value="1" required>
-                                                    <span>I want to stop selling this product.</span>
+                                                    <input type="checkbox" name="confirm_remove" value="1" required aria-describedby="remove-product-<?= $productId ?>">
+                                                    <span>Stop selling <?= e($withdrawalLabel) ?>.</span>
                                                 </label>
                                                 <button class="btn btn-outline-danger" type="submit">Remove from sale</button>
                                             </form>

@@ -480,6 +480,37 @@ for (const width of [320, 390, 768, 1200, 1440]) test(`saved plan terms and limi
     assert.ok(responses.every(r => r.method === 'GET'));
 });
 
+for (const [width, javascript] of [[320, false], [390, true], [768, false], [1440, true]]) {
+    test(`product withdrawal lists the saved plans for keyboard review at ${width}px`, async t => {
+        const {page, fixture, responses} = await environment(t, width, javascript);
+        const before = (await fixture({control:'plan-directory'})).state;
+        await page.goto(origin + '/admin/products');
+        const editor = page.locator('.staff-plan-editor').filter({has:page.locator('form[action="/admin/products/1/edit"]')});
+        await keyboard(editor.locator(':scope > summary'));
+        await keyboard(editor.locator('.staff-plan-remove > summary'));
+        const form = editor.locator('form[action="/admin/products/1/remove-from-sale"]');
+        const plans = form.locator('dl[aria-label="Plans leaving the catalog"]');
+        const labels = before.plans.filter(plan => Number(plan.product_id) === 1);
+        assert.equal(labels.length, 2);
+        assert.deepEqual(await plans.locator('dt').allTextContents(), labels.map(plan => 'Plan #' + plan.id));
+        assert.deepEqual(await plans.locator('dd').allTextContents(), labels.map(plan => plan.name));
+        const confirm = form.getByRole('checkbox', {name:'Stop selling both plans.', exact:true});
+        assert.equal(await confirm.isChecked(), false);
+        await confirm.focus();
+        await confirm.press('Space');
+        assert.ok(await confirm.isChecked());
+        await confirm.press('Space');
+        await confirm.press('Tab');
+        assert.ok(await form.getByRole('button').evaluate(el => document.activeElement === el));
+        if (width === 320) await page.evaluate(() => { document.documentElement.style.fontSize='200%'; });
+        await fits(page);
+        await plans.evaluate(el => el.scrollIntoView({block:'center'}));
+        await capture(page, 'withdrawal-' + width);
+        assert.ok(responses.every(response => response.method === 'GET'));
+        assert.deepEqual((await fixture({})).state, before);
+    });
+}
+
 test('plan filters use saved values, preserve open drafts and reach the shared removal confirmation', async t => {
     const {page, fixture, responses} = await environment(t, 390);
     const before = (await fixture({control:'plan-directory'})).state;
@@ -513,6 +544,8 @@ test('plan filters use saved values, preserve open drafts and reach the shared r
     await remove.waitFor({state:'visible'});
     assert.equal(await list.getByRole('listitem').count(), before.plans.length);
     assert.equal(await list.locator('form[action="/admin/products/1/edit"] [name=plan_name]').inputValue(), 'Unsaved revision');
+    assert.equal(await remove.locator('.staff-removal-scope dd').count(), 2);
+    assert.doesNotMatch(await remove.innerText(), /Unsaved revision/);
     assert.equal(await remove.getByRole('checkbox').isChecked(), false);
     await keyboard(remove.getByRole('button', {name:'Remove from sale'}));
     assert.ok(responses.every(r => r.method === 'GET'));
