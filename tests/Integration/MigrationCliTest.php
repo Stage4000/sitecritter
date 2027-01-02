@@ -29,8 +29,9 @@ function migration_fixture(PDO $server, string $dsn, string $user, string $passw
         $config = ['db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
             'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
             'paths' => ['migrations' => $root . '/migrations']];
-        file_put_contents($root . '/bootstrap/app.php', '<?php require ' . var_export($sourceRoot . '/tests/bootstrap.php', true)
-            . '; return new App\\Application(' . var_export($config, true) . ');');
+        // Keep the test autoloader's source path out of the command's fixture paths.
+        file_put_contents($root . '/bootstrap/app.php', '<?php (static function () { require ' . var_export($sourceRoot . '/tests/bootstrap.php', true)
+            . '; })(); return new App\\Application(' . var_export($config, true) . ');');
         $pdo = new PDO($config['db']['dsn'], $user, $password, $config['db']['options']);
         $test($root, $pdo);
     } finally {
@@ -47,9 +48,15 @@ function migration_fixture(PDO $server, string $dsn, string $user, string $passw
 /** @return array{int, string} */
 function run_migration_cli(string $root): array
 {
+    return run_migration_fixture_command($root, 'migrate.php');
+}
+
+/** @return array{int, string} */
+function run_migration_fixture_command(string $root, string $script, string ...$args): array
+{
     $command = [PHP_BINARY];
     if (PHP_OS_FAMILY === 'Windows') { $command = array_merge($command, ['-d', 'extension=pdo_mysql']); }
-    $command = array_merge($command, ['-d', 'session.save_path=' . $root, $root . '/bin/migrate.php']);
+    $command = array_merge($command, ['-d', 'session.save_path=' . $root, $root . '/bin/' . $script, ...$args]);
     $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     test_assert_true(is_resource($process), 'Could not launch migration CLI.');
     fclose($pipes[0]);
@@ -662,6 +669,75 @@ $tests['parent hold migration preserves legacy states without assuming reactivat
         test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
     });
 };
+$tests['installer refuses a damaged raw approval schema despite matching receipts and preserves the grant'] = static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+    migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function (string $root, PDO $pdo) use ($sourceRoot): void {
+        copy($sourceRoot . '/bin/install-healthcheck.php', $root . '/bin/install-healthcheck.php');
+        touch($root . '/.env');
+        foreach (['storage/sites', 'storage/mail', 'storage/backups', 'storage/imports', 'public/uploads'] as $path) {
+            mkdir($root . '/' . $path, 0700, true);
+        }
+        $apply = static function (string $name) use ($sourceRoot, $root): void {
+            copy($sourceRoot . '/migrations/' . $name, $root . '/migrations/' . $name);
+            [$status, $output] = run_migration_cli($root);
+            test_assert_same(0, $status, $output);
+        };
+        $health = static function (?string $expected, string ...$args) use ($root): void {
+            [$exit, $json] = run_migration_fixture_command($root, 'install-healthcheck.php', ...$args);
+            test_assert_true(!str_contains($json, $root) && !str_contains($json, 'private-approved-fixture'));
+            $report = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            test_assert_same('ok', $report['database']);
+            test_assert_same('ok', $report['schema_migrations']);
+            test_assert_same($expected, $report['schema:raw_hosting_approval'] ?? null);
+            test_assert_same($expected === null || $expected === 'ok' ? 0 : 1, $exit, $json);
+        };
+
+        // The older candidate contracts must remain usable for a matching rollback.
+        $apply('001_initial.sql');
+        $health(null);
+        $apply('087_customer_raw_hosting_access.sql');
+        $health('ok');
+        if (PHP_OS_FAMILY !== 'Windows') {
+            $older = $root . '/rollback [pre-revision]';
+            mkdir($older, 0700);
+            foreach (['001_initial.sql', '087_customer_raw_hosting_access.sql'] as $name) {
+                copy($root . '/migrations/' . $name, $older . '/' . $name);
+            }
+            copy($sourceRoot . '/migrations/104_raw_hosting_approval_revision.sql', $root . '/migrations/104_raw_hosting_approval_revision.sql');
+            $health('ok', '--candidate-migrations=' . $older);
+        }
+        $apply('104_raw_hosting_approval_revision.sql');
+        $pdo->exec("INSERT INTO customers(id,name,billing_email,created_at,updated_at)
+                VALUES (1,'private-approved-fixture','owner@example.invalid',NOW(),NOW());
+            INSERT INTO customer_raw_hosting_access(customer_id,approved_at) VALUES (1,NOW())");
+        $ledger = $pdo->query('SELECT * FROM migrations ORDER BY id')->fetchAll();
+        $grant = $pdo->query('SELECT * FROM customer_raw_hosting_access')->fetchAll();
+        $health('ok');
+        $pdo->exec('ALTER TABLE customers DROP COLUMN raw_hosting_approval_revision');
+        $health('failed: check the customer approval revision');
+        $pdo->exec('ALTER TABLE customers ADD raw_hosting_approval_revision BIGINT UNSIGNED NOT NULL DEFAULT 1');
+        $health('failed: check the customer approval revision');
+        $pdo->exec('ALTER TABLE customers MODIFY raw_hosting_approval_revision BIGINT UNSIGNED NOT NULL DEFAULT 0');
+        $health('ok');
+        $pdo->exec('ALTER TABLE customer_raw_hosting_access DROP FOREIGN KEY fk_raw_hosting_approver');
+        $health('failed: check approval references to customers and administrators');
+        $pdo->exec('ALTER TABLE customer_raw_hosting_access ADD CONSTRAINT restored_approver
+            FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL');
+        $health('ok');
+        $pdo->exec('RENAME TABLE customer_raw_hosting_access TO original_grants');
+        $health('failed: check transactional approval and audit tables');
+        $pdo->exec('CREATE TABLE customer_raw_hosting_access LIKE original_grants');
+        $pdo->exec('ALTER TABLE customer_raw_hosting_access DROP PRIMARY KEY');
+        $health('failed: check approval columns and the customer primary key');
+        $pdo->exec('DROP TABLE customer_raw_hosting_access');
+        $pdo->exec('RENAME TABLE original_grants TO customer_raw_hosting_access');
+        $health('ok');
+        test_assert_same($ledger, $pdo->query('SELECT * FROM migrations ORDER BY id')->fetchAll());
+        test_assert_same($grant, $pdo->query('SELECT * FROM customer_raw_hosting_access')->fetchAll());
+        test_assert_same(1, (int) $pdo->query('SELECT raw_hosting_approval_revision FROM customers')->fetchColumn());
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn(), 'health audit writes');
+    });
+};
+
 $tests['active development migration ledger upgrades synthetic rows to the current target without replay'] = static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
     migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function (string $root, PDO $pdo) use ($sourceRoot): void {
         $files = glob($sourceRoot . '/migrations/*.sql') ?: [];
