@@ -23,6 +23,7 @@ check_ubuntu_release() {
 quick_preflight() {
     require_root
     check_ubuntu_release
+    prepare_service_account unifiedhosting
     local command
     for command in python3 tar flock stat od tr runuser apt-get systemctl ss; do
         command -v "$command" >/dev/null || fail "missing Ubuntu base prerequisite: $command"

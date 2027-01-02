@@ -29,6 +29,7 @@ INSTALLER_STATUS_STARTED=0
 
 APP_NAME_DEFAULT="Unified Hosting Platform"
 APP_SYSTEM_USER_DEFAULT="unifiedhosting"
+INSTALLER_HOME_ROOT="/var/lib"
 APP_INSTALL_PATH_DEFAULT="/opt/unified-hosting-platform"
 GITHUB_REPO_DEFAULT="Stage4000/sitecritter"
 
@@ -513,6 +514,7 @@ validate_configuration() {
         parent="$(dirname "$parent")"
     done
     [[ "${INSTALLER_SYSTEM_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || fail "invalid system user"
+    prepare_service_account "$INSTALLER_SYSTEM_USER"
     [[ "${INSTALLER_DB_NAME}" =~ ^[A-Za-z][A-Za-z0-9_]*$ && "${INSTALLER_DB_USER}" =~ ^[A-Za-z][A-Za-z0-9_]*$ ]] || fail "database name/user must contain letters, digits and underscores"
     [[ "${INSTALLER_DB_HOST}" == "127.0.0.1" && "${INSTALLER_DB_PORT}" == "3306" ]] || fail "this appliance installer supports local MariaDB at 127.0.0.1:3306 only"
 }
@@ -556,17 +558,56 @@ install_packages() {
     mark_step_done "packages"
 }
 
-ensure_system_user() {
-    if step_done "system-user"; then
+# Only a completed account creation can authorize reuse on a package retry.
+# A quickstart marker alone can predate both packages and account creation.
+service_account_identity() {
+    local user="$1" home="$INSTALLER_HOME_ROOT/$1" row name uid gid path shell groups
+    row="$(getent passwd "$user")" || return 1
+    [[ "$row" != *$'\n'* ]] || return 1
+    IFS=: read -r name _ uid gid _ path shell <<< "$row"
+    [[ "$name" == "$user" && "$uid" =~ ^[1-9][0-9]*$ && "$gid" =~ ^[1-9][0-9]*$ &&
+        "$path" == "$home" && "$shell" == /usr/sbin/nologin && -d "$home" && ! -L "$home" ]] || return 1
+    [[ "$(stat -c %u:%g -- "$home")" == "$uid:$gid" ]] || return 1
+    groups="$(id -Gn -- "$user")" || return 1
+    [[ "$groups" == "$user www-data" ]] || return 1
+    printf 'system-user:%s:%s:%s\n' "$user" "$uid" "$gid"
+}
+
+prepare_service_account() {
+    local user="$1" home="$INSTALLER_HOME_ROOT/$1" receipt='' actual
+    [[ ! -L "$INSTALLER_STATE_DIR" && ! -L "$INSTALLER_STATE_FILE" ]] ||
+        fail 'Check installer state offline before preparing the service account.'
+    if [[ -e "$INSTALLER_STATE_FILE" ]]; then
+        [[ -f "$INSTALLER_STATE_FILE" ]] || fail 'Invalid installer state for service account setup.'
+        receipt="$(grep '^system-user' "$INSTALLER_STATE_FILE")" ||
+            [[ $? == 1 ]] || fail 'Cannot read the service account receipt.'
+    fi
+    if [[ -n "$receipt" ]]; then
+        if ! actual="$(service_account_identity "$user")" || [[ "$receipt" != "$actual" ]]; then
+            fail 'Cannot confirm the original service account. Preserve the installation for offline review.'
+        fi
         return
     fi
 
-    if ! id -u "${INSTALLER_SYSTEM_USER}" >/dev/null 2>&1; then
-        useradd --system --create-home --home-dir "/var/lib/${INSTALLER_SYSTEM_USER}" --shell /usr/sbin/nologin "${INSTALLER_SYSTEM_USER}"
+    if getent passwd "$user" >/dev/null; then
+        fail 'An existing service account cannot be adopted. Review the installation offline.'
+    elif [[ $? != 2 ]]; then
+        fail 'Could not check the proposed service account.'
     fi
+    [[ ! -e "$home" && ! -L "$home" ]] || fail 'The proposed service account home already exists.'
+    [[ "${2:-}" == --create ]] || return 0
 
-    usermod -a -G www-data "${INSTALLER_SYSTEM_USER}"
-    mark_step_done "system-user"
+    # Create membership in one operation. Never modify an existing user.
+    useradd --system --user-group --groups www-data --create-home --home-dir "$home" \
+        --shell /usr/sbin/nologin "$user" || fail 'Could not create the service account.'
+    receipt="$(service_account_identity "$user")" ||
+        fail 'Could not verify the new service account. Inspect the installation offline.'
+    mark_step_done "$receipt"
+}
+
+ensure_system_user() {
+    # Check again under the lock after packages have run.
+    prepare_service_account "$INSTALLER_SYSTEM_USER" --create
 }
 
 prepare_directories() {

@@ -107,9 +107,15 @@ Their setup UI completeness is a separate platform task—not guaranteed here.
 Existing platform files/services, database installation, system account or Apache
 installation are refused rather than adopted or overwritten. A root-owned state
 marker permits repeating dependency preparation after an interrupted first run;
-completed package/account steps are reusable. Once shared application state,
-a staged release, an initial identity, or migration state exists, automatic
-continuation is deliberately refused. Inspect and recover the partial installation
+it does not establish who created an account. Both Quickstart versions and the
+advanced installer record the service account name, UID and primary GID after
+creation. A retry must match that record, the private group and web group,
+the owned home directory and the non-login shell. Stop for offline review if
+an account or home exists without that record, including an older installation
+with only the generic `system-user` step. Never edit the receipt to resume.
+
+Once shared application state, a staged release, an initial identity, or migration
+state exists, automatic continuation is deliberately refused. Inspect and recover the partial installation
 with backups; never delete these guards merely to make a retry proceed.
 Existing private identity files (including partial files and dangling links) are
 refused before asking for another email or password. Preserve that evidence for
