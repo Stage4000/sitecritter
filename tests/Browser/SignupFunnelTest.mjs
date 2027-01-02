@@ -253,10 +253,23 @@ for (const [width, theme, javascript] of [[320,'dark',false],[390,'light',true],
  });
 }
 
-test('desktop sign-in keeps its form first in keyboard order beside the optional scene',async t=>{
- const {page}=await environment(t,{width:1440,theme:'dark',javascript:false});
+for (const javascript of [false, true]) test(`desktop sign-in keeps its form first in keyboard order beside the optional scene with JavaScript ${javascript}`, async t=>{
+ const {page}=await environment(t,{width:1440,theme:'dark',javascript});
  await page.goto(origin+'/login');await noOverflow(page);
- const scene=page.locator('.site-auth-story img');await scene.evaluate(img=>img.decode());
+ const scene=page.locator('.site-auth-story img');
+ if (javascript) {
+  await scene.evaluate(img => img.decode());
+ } else {
+  // Firefox can leave decode() pending when scripts are disabled. Check actual pixels synchronously.
+  assert.ok(await scene.evaluate(img => {
+   if (!img.complete || !img.naturalWidth || !img.naturalHeight) return false;
+   const canvas = document.createElement('canvas');
+   canvas.width = canvas.height = 16;
+   const context = canvas.getContext('2d');
+   context.drawImage(img, 0, 0, 16, 16);
+   return context.getImageData(0, 0, 16, 16).data.some((value, i) => i % 4 === 3 && value > 0);
+  }));
+ }
  assert.equal(await scene.isVisible(),true);
  assert.equal(await scene.evaluate(img=>img.naturalWidth>=512),true);
  await page.getByLabel('Email',{exact:true}).focus();
@@ -747,15 +760,32 @@ test('appearance radios follow keyboard and device without submitting the login 
  const group=page.getByRole('radiogroup',{name:'Appearance'});
  const radio=name=>group.getByRole('radio',{name,exact:true});
  const theme=()=>page.locator('html').getAttribute('data-bs-theme');
- await radio('Light').focus();
+ const expectRing = async name => {
+  assert.ok(await radio(name).evaluate(input => {
+   const style = getComputedStyle(input.parentElement);
+   return input === document.activeElement && style.outlineStyle === 'solid'
+    && parseFloat(style.outlineWidth) >= 3 && parseFloat(style.outlineOffset) >= 2;
+  }), name + ' needs a visible focus ring on the icon');
+ };
+ for (let i = 0; i < 15; i++) {
+  await page.keyboard.press('Tab');
+  if (await radio('Light').evaluate(input => input === document.activeElement)) break;
+ }
+ await expectRing('Light');
  await page.keyboard.press('ArrowRight');
  assert.ok(await radio('System').isChecked());
+ await expectRing('System');
  assert.equal(await theme(),'dark');
  await page.emulateMedia({colorScheme:'light'});
  await page.waitForSelector('html[data-bs-theme="light"]');
  await page.keyboard.press('ArrowRight');
  assert.ok(await radio('Dark').isChecked());
+ await expectRing('Dark');
+ await page.keyboard.press('Tab');
+ assert.equal(await group.evaluate(el=>el.contains(document.activeElement)), false);
+ await page.keyboard.press('Shift+Tab');
  assert.ok(await radio('Dark').evaluate(el=>el.matches(':focus-visible')));
+ await expectRing('Dark');
  assert.equal(await theme(),'dark');
  assert.equal(await page.evaluate(()=>localStorage.getItem('sitecritter:appearance')),'dark');
  assert.equal(new URL(page.url()).pathname,'/login');
