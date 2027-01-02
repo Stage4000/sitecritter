@@ -72,11 +72,16 @@ try {
         UPDATE signup_trial_enrollments SET terms_sha256=REPEAT('b',64) WHERE customer_id=107;
         UPDATE signup_trial_enrollments SET accepted_terms=JSON_OBJECT('private_operator_note',REPEAT('x',12000)) WHERE customer_id=108;
         UPDATE services SET status='runtime_ready' WHERE customer_id=110;
-        INSERT INTO orders(customer_id,status,currency,total_amount,created_at,updated_at) VALUES(103,'paid','USD',12.70,NOW(),NOW())");
-    $order = (int)$pdo->lastInsertId();
-    $pdo->prepare("INSERT INTO invoices(customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at) VALUES(103,?,'paid',12.70,'USD',NOW(),NOW(),NOW())")->execute([$order]);
-    $invoice = (int)$pdo->lastInsertId();
-    $pdo->prepare("UPDATE signup_trial_enrollments SET status='converted',converted_at=UTC_TIMESTAMP(),converted_invoice_id=? WHERE customer_id=103")->execute([$invoice]);
+        UPDATE services SET status='active' WHERE customer_id=103;
+        UPDATE signup_trial_enrollments SET status='active' WHERE customer_id=103");
+    // Use the real conversion transaction, including its original service line
+    // and audit receipt. The monitor itself runs with new trials turned off.
+    $enrollment->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-15 12:00:00')");
+    $invoice = $enrollment->billing()->convertExpiredSignupTrial(103);
+    test_assert_true(is_int($invoice) && $invoice > 0);
+    $order = (int)$pdo->query('SELECT order_id FROM invoices WHERE id='.$invoice)->fetchColumn();
+    $pdo->exec("UPDATE invoices SET status='paid' WHERE id=$invoice;
+        UPDATE orders SET status='paid' WHERE id=$order");
     $pdo->exec("UPDATE signup_trial_enrollments SET status='converted',converted_at=UTC_TIMESTAMP() WHERE customer_id=109;
         UPDATE plans SET name='Changed catalog plan',price_monthly=99.99 WHERE id=1;
         UPDATE products SET name='Changed catalog product' WHERE id=1");
@@ -136,7 +141,38 @@ try {
     $unlinked = $dispatch(['state'=>'converted'])[1];
     test_assert_true(!str_contains($unlinked,'href="/admin/customers/103#invoice-'.$invoice.'"'));
     test_assert_true(str_contains($unlinked,'#'.$invoice.' · Paid'));
+    test_assert_true(str_contains($dispatch(['state'=>'attention'])[1], 'aria-labelledby="trial-record-103"'));
     $pdo->exec('UPDATE orders SET customer_id=103 WHERE id='.$order);
+
+    $receipt = "entity_type='service' AND entity_id=".$services[103]." AND action='billing.signup_trial_converted'";
+    foreach ([
+        'initial purchase' => "UPDATE orders SET order_type='initial' WHERE id=$order",
+        'wrong website' => "UPDATE order_items SET service_id=".$services[104]." WHERE order_id=$order",
+        'missing line' => "DELETE FROM order_items WHERE order_id=$order",
+        'changed rate' => "UPDATE order_items SET unit_amount=12.71 WHERE order_id=$order",
+        'missing audit' => "DELETE FROM audit_logs WHERE $receipt",
+        'malformed audit' => "UPDATE audit_logs SET context_json='private_operator_note' WHERE $receipt",
+        'wrong owner' => "UPDATE audit_logs SET context_json=JSON_SET(context_json, '$.customer_id',104) WHERE $receipt",
+        'changed acceptance' => "UPDATE audit_logs SET context_json=JSON_SET(context_json, '$.terms_sha256',REPEAT('0',64)) WHERE $receipt",
+        'ambiguous conversion' => "INSERT INTO audit_logs(action,entity_type,entity_id,context_json,created_at)
+            SELECT action,entity_type,entity_id,context_json,created_at FROM audit_logs WHERE $receipt",
+    ] as $case => $change) {
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec($change);
+            $issues = $read->read(AdminTrialEnrollments::filters('attention', '', null));
+            test_assert_same([109,106,105,103,102,101], array_column($issues['records'], 'customer_id'), $case);
+            $review = $dispatch(['state'=>'attention', 'q'=>'Customer 103'])[1];
+            test_assert_true(str_contains($review, 'Check the original invoice'), $case);
+            test_assert_true(str_contains($review, 'href="/admin/customers/103"'), $case);
+            test_assert_true(!str_contains($review, '#invoice-') && !str_contains($review,'private_operator_note'), $case);
+            if ($case === 'initial purchase') { $save('conversion-review', $review); }
+        } finally {
+            $pdo->rollBack();
+        }
+    }
+    test_assert_true(str_contains($dispatch(['state'=>'converted'])[1], 'href="/admin/customers/103#invoice-'.$invoice.'"'));
+
 
     $earlier = $dispatch($next)[1]; test_assert_true(str_contains($earlier, 'Accepted terms need review'));
     test_assert_true(!str_contains($earlier, 'private_operator_note')); test_assert_true(str_contains($earlier, '$12.70 USD per month'));

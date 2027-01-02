@@ -22,6 +22,7 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
             if (url.pathname === '/admin/trial-offers') {
                 const query = url.searchParams;
                 const fixture = query.has('before') ? 'earlier' : query.get('q') === 'No such customer' ? 'empty'
+                    : query.get('q') === 'Customer 103' && query.get('state') === 'attention' ? 'conversion-review'
                     : query.get('q') ? 'search' : ['attention', 'converted', 'ended'].includes(query.get('state')) ? query.get('state') : 'all';
                 const html = readFileSync(resolve(process.env.ADMIN_TRIAL_HTML_DIR, `${fixture}.html`), 'utf8');
                 // Exercise native navigation and forms without rewriting the rendered HTML.
@@ -105,8 +106,29 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
         if (process.env.ADMIN_TRIAL_SCREENSHOT_DIR) {
             await page.screenshot({ path: resolve(process.env.ADMIN_TRIAL_SCREENSHOT_DIR, `trial-records-${width}.png`), fullPage: true });
         }
+        const search = page.getByLabel('Customer name or billing email');
+        await search.fill('Customer 103');
+        await search.press('Enter');
+        const warning = cards.getByText('Check the original invoice', { exact: true });
+        await warning.waitFor();
+        assert.equal(await cards.count(), 1);
+        assert.equal(await cards.locator('a[href*="#invoice-"]').count(), 0);
+        assert.match(await cards.innerText(), /before collecting payment/);
+        assert.doesNotMatch(await cards.innerText(), /private_operator_note/);
+        await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        const service = cards.getByRole('link', {name: /Review saved website service/});
+        const customer = cards.getByRole('link', {name: 'Open Customer 103 customer details'});
+        await service.focus();
+        await page.keyboard.press('Tab');
+        assert.ok(await customer.evaluate(link => link === document.activeElement));
+        assert.equal(await customer.getAttribute('href'), '/admin/customers/103');
+        assert.ok((await customer.boundingBox()).height >= 44);
+        await page.evaluate(() => document.documentElement.style.fontSize = '');
+
         await page.getByLabel('Customer name or billing email').fill('No such customer');
         await page.getByRole('button', { name: 'Filter trial records' }).click();
+        await page.getByRole('status').filter({hasText: 'No trial records match'}).waitFor();
         assert.equal(await cards.count(), 0);
         assert.match(await page.getByRole('status').innerText(), /No trial records match/);
         assert.equal(posts, 0);

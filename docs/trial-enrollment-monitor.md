@@ -18,7 +18,18 @@ service/subscription and conversion-invoice joins retain the original customer
 binding; a missing or reassigned record is shown as unavailable. Deleted invoice
 references do not imply that conversion can be repeated. The attention filter
 covers missing bound records, failed setup, and inconsistent trial billing state.
-Other acceptance corruption remains visible for review in the ordinary list.
+The customer and staff pages check the recorded invoice against the original
+website, the single renewal line at the accepted monthly rate and the conversion
+audit saved by the billing transaction. They use the original order line so a
+later credit on the invoice does not change the agreed rate. A subsequent
+renewal of the same website can share that rate and still have a different ID.
+
+Missing or conflicting conversion evidence puts the record in **Needs attention**.
+Staff can inspect a saved reference owned by this customer without receiving a
+direct link to an unverified invoice. Customers retain the link to their own
+billing history. Review the original conversion before collecting payment.
+Keep the conversion consumed even when a receipt was lost. Other acceptance
+corruption remains visible for review in the ordinary list.
 
 This is an observation workflow. It never edits a grant, queues setup or retry,
 converts a trial, collects a payment, activates a website or repairs missing data.

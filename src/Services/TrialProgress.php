@@ -41,17 +41,14 @@ final class TrialProgress
             s.parent_hold_service_id, s.suspension_reason,
             sub.status AS subscription_status, j.id AS recorded_job_id,
             j.type AS recorded_job_type, j.status AS recorded_job_status,
-            j.payload_json AS recorded_job_payload, i.id AS owned_conversion_invoice_id, UTC_TIMESTAMP() AS database_now
+            j.payload_json AS recorded_job_payload,
+            CASE WHEN o.id IS NOT NULL THEN i.id END AS owned_conversion_invoice_id, UTC_TIMESTAMP() AS database_now
             FROM signup_trial_enrollments e
             LEFT JOIN services s ON s.id=e.service_id AND s.customer_id=e.customer_id
                 AND s.plan_id=e.plan_id AND s.service_type=\'website_hosting\'
             LEFT JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=e.customer_id
             LEFT JOIN jobs j ON j.id=e.provisioning_job_id
-            LEFT JOIN invoices i ON i.id=e.converted_invoice_id AND i.customer_id=e.customer_id
-                AND e.status=\'converted\' AND EXISTS (
-                    SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id=o.id AND oi.service_id=s.id
-                    WHERE o.id=i.order_id AND o.customer_id=e.customer_id AND o.order_type=\'renewal\'
-                )
+            '.TrialConversionInvoice::JOINS.'
             WHERE e.customer_id=?');
         $query->execute([$customerId]);
         $record = $query->fetch(PDO::FETCH_ASSOC);
