@@ -77,6 +77,21 @@ Before declaring the service production ready, use a disposable supported Ubuntu
 
 The artifact format follows the primary [Git object documentation](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects), [Git local-object/protocol controls](https://git-scm.com/docs/git), and Python [zlib stream bounds](https://docs.python.org/3/library/zlib.html), [gzip](https://docs.python.org/3/library/gzip.html) / [USTAR metadata](https://docs.python.org/3/library/tarfile.html) references. Packaging disables lazy fetch and all Git transport protocols for its child reads; missing local objects are an error, not a request to acquire source.
 
+### Shared directory access
+
+Run the health check as the application service account. A privileged shell
+can mask an access failure. Both installation and rollback checks require
+write and search permissions on storage, sites, mail, backups, imports and
+uploads. On Linux a writable directory without search permission still
+prevents the application from creating an entry.
+
+If a directory fails, keep services stopped. Check the selected mount and
+shared link, directory ownership and effective access for the service account.
+Compare with the reviewed installation layout before restoring permissions.
+Avoid recursive permission changes. Rerun the check as the same account.
+The check creates no test files. Free space, quotas and a real write and
+restore on a disposable host still need separate verification.
+
 ### Migration receipts and code rollback
 
 Before restarting application services, the installer health check compares

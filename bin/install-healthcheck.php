@@ -95,9 +95,15 @@ $paths = [
 ];
 
 foreach ($paths as $name => $path) {
-    $ok = $name === 'env' ? (is_file($path) && is_readable($path)) : (is_dir($path) && is_writable($path));
-    $checks[$name] = $ok ? 'ok' : 'missing';
-    $failed = $failed || !$ok;
+    if ($name === 'env') {
+        $checks[$name] = is_file($path) && is_readable($path) ? 'ok' : 'missing';
+    } elseif (!is_dir($path) || !is_writable($path)) {
+        $checks[$name] = 'missing';
+    } else {
+        // On Linux a writable directory still needs search permission to create a child.
+        $checks[$name] = is_executable($path) ? 'ok' : 'failed: application cannot traverse this directory';
+    }
+    $failed = $failed || $checks[$name] !== 'ok';
 }
 
 // Check the same local binding as the workers, without DNS, mail or customer reads.

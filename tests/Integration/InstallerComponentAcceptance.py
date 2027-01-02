@@ -572,6 +572,33 @@ class HealthComponents(unittest.TestCase):
         path.unlink()
         self.assertEqual(self.health()[0], 1)
 
+    def test_writable_directories_need_search_permission_for_install_and_rollback(self):
+        targets = {'storage': self.root / 'storage', 'uploads': self.root / 'public/uploads'}
+        for name in ['sites', 'mail', 'backups', 'imports']:
+            targets[name] = self.root / 'storage' / name
+        candidate = '--candidate-migrations=' + str(self.root / 'migrations')
+
+        for name, path in targets.items():
+            with self.subTest(directory=name):
+                mode = stat.S_IMODE(path.stat().st_mode)
+                try:
+                    path.chmod(0o600)
+                    self.assertTrue(os.access(path, os.W_OK))
+                    with self.assertRaises(PermissionError):
+                        (path / 'example').mkdir()
+                    for args in [(), (candidate,)]:
+                        code, checks = self.health(*args)
+                        self.assertEqual(code, 1)
+                        self.assertEqual(checks[name], 'failed: application cannot traverse this directory')
+                        self.assertEqual(checks['schema_migrations'], 'ok')
+                        self.assertNotIn(str(self.root), json.dumps(checks))
+                    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+                finally:
+                    path.chmod(mode)
+                with tempfile.TemporaryDirectory(dir=path):
+                    self.assertEqual(self.health()[0], 0)
+                    self.assertEqual(self.health(candidate)[0], 0)
+
     def test_missing_or_nonwritable_shared_paths_fail(self):
         path = self.root / 'shared/storage/sites'
         path.chmod(0o555)
