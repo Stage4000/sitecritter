@@ -50,6 +50,10 @@ systemctl() { printf 'SERVICE: %s\n' "$*"; return "$QUICKSTART_TEST_ENABLE_EXIT"
 activate_release
 printf 'ACTIVATION: complete\n'
 """
+WORKER = (
+    "Result=success\nType=simple\nMainPID=1234\nLoadState=loaded\n"
+    "SubState=running\nNeedDaemonReload=no\nActiveState=active"
+)
 MOCK_BOOT_HEALTH = r"""
 source "$1"
 INSTALLER_STATUS_STARTED=1
@@ -58,6 +62,10 @@ write_status() { printf 'STATE: %s\n' "$1"; }
 run_health_check() { printf 'APP: reached\n'; }
 systemctl() {
     printf 'SERVICE: %s\n' "$*" >&2
+    if [[ "$1 $2" == 'show unified-hosting-worker.service' ]]; then
+        printf '%s\n' "$QUICKSTART_TEST_WORKER"
+        return "$QUICKSTART_TEST_WORKER_EXIT"
+    fi
     case "$1" in
         is-active) [[ "$3" != "$QUICKSTART_TEST_INACTIVE_UNIT" ]] ;;
         is-enabled)
@@ -109,6 +117,7 @@ class Packages(unittest.TestCase):
 
     def run_boot_health(self, release, **variables):
         defaults = {
+            "QUICKSTART_TEST_WORKER": WORKER, "QUICKSTART_TEST_WORKER_EXIT": "0",
             "QUICKSTART_TEST_INACTIVE_UNIT": "", "QUICKSTART_TEST_DISABLED_UNIT": "",
             "QUICKSTART_TEST_UNIT_STATE": "disabled", "QUICKSTART_TEST_BOOT_EXIT": "1",
             "QUICKSTART_TEST_ONLY_UNITS": "0",
@@ -248,6 +257,9 @@ class Packages(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout, "UNITS: accepted\n")
                 self.assertEqual(run.stderr.splitlines(), [
+                    "SERVICE: show unified-hosting-worker.service --property=LoadState --property=ActiveState "
+                    "--property=SubState --property=Type --property=MainPID --property=NeedDaemonReload --property=Result",
+                ] + [
                     command for unit in units for command in (
                         f"SERVICE: is-active --quiet {unit}", f"SERVICE: is-enabled {unit}",
                     )
@@ -263,6 +275,31 @@ class Packages(unittest.TestCase):
                     self.assertEqual(run.returncode, 1)
                     self.assertIn(f"required systemd unit is not enabled for boot: {unit}", run.stderr)
                     self.assertEqual(run.stdout, "STATE: failed\n")
+
+    def test_worker_must_have_a_current_running_process_before_application_checks(self):
+        cases = (
+            WORKER.replace("SubState=running", "SubState=exited"),
+            WORKER.replace("ActiveState=active", "ActiveState=deactivating"),
+            WORKER.replace("MainPID=1234", "MainPID=0"),
+            WORKER.replace("MainPID=1234", "MainPID=12x"),
+            WORKER.replace("Type=simple", "Type=oneshot"),
+            WORKER.replace("LoadState=loaded", "LoadState=not-found"),
+            WORKER.replace("NeedDaemonReload=no", "NeedDaemonReload=yes"),
+            WORKER.replace("Result=success", "Result=exit-code"),
+            WORKER.replace("MainPID=1234\n", ""),
+            WORKER + "\nMainPID=1234",
+        )
+        for release in ("24.04", "26.04"):
+            for properties in cases:
+                with self.subTest(release=release, worker=properties):
+                    run = self.run_boot_health(release, QUICKSTART_TEST_WORKER=properties)
+                    self.assertEqual(run.returncode, 1, run.stderr)
+                    self.assertIn("no confirmed running worker", run.stderr)
+                    self.assertEqual(run.stdout, "STATE: failed\n")
+            run = self.run_boot_health(release, QUICKSTART_TEST_WORKER_EXIT="1")
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("unable to check unified-hosting-worker.service", run.stderr)
+            self.assertEqual(run.stdout, "STATE: failed\n")
 
     def test_boot_health_rejects_runtime_and_static_enablement_even_when_systemctl_succeeds(self):
         for release in ("24.04", "26.04"):
