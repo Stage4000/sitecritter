@@ -346,22 +346,26 @@ main --target "$FIXTURE_COMMIT" --archive "$CASE_ROOT/release.tar.gz" --sha256 "
         archive = self.root / 'yes26.tar.gz'
         digest = ARTIFACT.pack(self.repo, commit, archive)
         self.assertGreater(ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True), 5)
-        # Exercise the companion's real call into the verifier. Stop before the
-        # first installer write, after the exact core and companion checks pass.
+        # Run both artifact verifiers. Stop at the first installer write.
         body = r'''
 source "$1"
 shift
+APP_INSTALL_PATH_DEFAULT="$PWD/fixture-app"
+INSTALLER_STATE_DIR="$PWD/fixture-state"
+INSTALLER_MIGRATION_MARKER="$INSTALLER_STATE_DIR/migration-pending"
 quick_preflight() { :; }
 ensure_state_dirs() { printf 'verified before writes\n'; exit 0; }
 quick_main "$@"
 '''
-        result = subprocess.run(
-            ['bash', '-c', body, 'fixture', str(target), '--target', commit,
-             '--archive', str(archive), '--sha256', digest],
-            capture_output=True, text=True, timeout=15,
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('verified before writes', result.stdout)
+        for entry in [self.repo / 'install/ubuntu-24.04/quickstart.sh', target]:
+            with self.subTest(entry=entry):
+                result = subprocess.run(
+                    ['bash', '-c', body, 'fixture', str(entry), '--target', commit,
+                     '--archive', str(archive), '--sha256', digest],
+                    cwd=self.root, capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('verified before writes', result.stdout)
         with self.assertRaises(ValueError):
             ARTIFACT.verify(archive, commit, digest, check_quickstart26=True)
         target.write_text('changed companion')
@@ -399,6 +403,117 @@ quick_main "$@"
         digest = ARTIFACT.pack(SOURCE, commit, archive)
         self.assertGreater(ARTIFACT.verify(archive, commit, digest), 100)
         self.assertEqual(digest, ARTIFACT.pack(SOURCE, commit, self.root / 'exact-source-again.tar.gz'))
+
+
+class QuickstartDestination(unittest.TestCase):
+    """Only run the argument and state checks. Intercept both mutation boundaries."""
+
+    version = "24.04"
+
+    def run_entry(self, root, *args, interrupted=False):
+        script = r'''
+source "$1"
+APP_INSTALL_PATH_DEFAULT="$2/panel"
+INSTALLER_STATE_DIR="$2/state"
+INSTALLER_MIGRATION_MARKER="$INSTALLER_STATE_DIR/migration-pending"
+shift 2
+quick_preflight() { :; }
+local_artifact_tool() { echo 'archive'; }
+ensure_state_dirs() {
+    echo 'lock'
+    if [[ "$INTERRUPTED" == 1 ]]; then
+        printf preserved > "$INSTALLER_STATE_DIR/runtime-accepted"
+    else
+        exit 0
+    fi
+}
+stage() { echo 'unexpected write'; exit 97; }
+quick_main "$@"
+'''
+        entry = SOURCE / 'install' / ('ubuntu-' + self.version) / 'quickstart.sh'
+        return subprocess.run(
+            ['bash', '--noprofile', '--norc', '-c', script, 'quick-fixture', str(entry), str(root), *args],
+            env={'PATH': '/usr/bin:/bin', 'INTERRUPTED': str(int(interrupted))},
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+        )
+
+    install_args = ('--target', 'a' * 40, '--archive', '/fixture.tar.gz', '--sha256', 'b' * 64)
+
+    def test_read_only_check_and_preparation_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = self.run_entry(root, '--check-host', *self.install_args)
+            self.assertEqual(run.returncode, 1)
+            self.assertIn('by itself', run.stderr)
+            for retry in (False, True):
+                if retry:
+                    (root / 'state').mkdir()
+                    (root / 'state/quickstart-owned').touch(mode=0o600)
+                before = set(root.rglob('*'))
+                run = self.run_entry(root, '--check-host')
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn(self.version, run.stdout)
+                self.assertIn('have not run', run.stdout)
+                self.assertNotIn('lock', run.stdout)
+                run = self.run_entry(root, *self.install_args)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, 'archive\nlock\n')
+                self.assertEqual(set(root.rglob('*')), before)
+
+    def test_preserve_partial_installation_before_claiming_ownership(self):
+        for path, reason in [
+            ('panel/shared', 'shared state'), ('panel/releases', 'release staging'),
+            ('panel/current', 'updates are disabled'), ('state/runtime-accepted', 'runtime acceptance'),
+            ('state/initial-admin.json', 'private identity'), ('state/migration-pending', 'interrupted schema'),
+            ('state/quickstart-owned', 'unexpected quickstart state'),
+            ('state/quickstart-db-secret', 'unexpected quickstart state'),
+        ]:
+            for linked in (False, True):
+                with self.subTest(path=path, linked=linked), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    record = root / path
+                    record.parent.mkdir()
+                    if linked:
+                        record.symlink_to(root / 'absent')
+                    elif path.startswith('panel/') or 'quickstart-' in path:
+                        record.mkdir()
+                    else:
+                        record.write_text('synthetic-private-record')
+                    receipt = root / 'state/status.json'
+                    receipt.parent.mkdir(exist_ok=True)
+                    receipt.write_text('previous receipt')
+
+                    def inventory():
+                        entries = {}
+                        for item in root.rglob('*'):
+                            info = item.lstat()
+                            entries[item] = (info.st_ino, info.st_mode, info.st_mtime_ns, info.st_size)
+                        return entries
+
+                    before = inventory()
+                    for args in [('--check-host',), self.install_args]:
+                        run = self.run_entry(root, *args)
+                        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                        self.assertIn(reason, run.stderr)
+                        self.assertEqual(run.stdout, '' if args[0] == '--check-host' else 'archive\n')
+                        self.assertNotIn('synthetic-private-record', run.stderr)
+                        self.assertEqual(inventory(), before)
+                    self.assertEqual(receipt.read_text(), 'previous receipt')
+
+    def test_recheck_after_acquiring_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'state').mkdir()
+            run = self.run_entry(root, *self.install_args, interrupted=True)
+            self.assertEqual(run.returncode, 1, run.stderr)
+            self.assertIn('runtime acceptance', run.stderr)
+            self.assertEqual(run.stdout, 'archive\nlock\n')
+            self.assertEqual((root / 'state/runtime-accepted').read_text(), 'preserved')
+            self.assertFalse((root / 'state/quickstart-owned').exists())
+
+
+class CompanionDestination(QuickstartDestination):
+    version = "26.04"
 
 
 if __name__ == '__main__':

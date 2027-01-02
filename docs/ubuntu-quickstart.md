@@ -37,6 +37,23 @@ access. If Ubuntu cannot resolve the packages without removing installed
 software, read the APT error and check that `main` and `universe` are enabled for
 the host's release. Correct the issue and rerun the same quickstart.
 
+## Check the destination before installing
+
+On a new disposable Ubuntu 24.04 host, use the reviewed installer files and run
+`sudo bash install/ubuntu-24.04/quickstart.sh --check-host` in a terminal.
+Use the [26.04 companion](ubuntu26-companion.md) on its matching release.
+
+Run this check alone. It checks host prerequisites and looks for signs of a
+previous installation without initializing state or reading credentials. It
+does not verify the release archive, resolve packages or prove that installation
+will succeed. The installer checks the destination again after artifact
+verification and once it holds the installer lock.
+
+If the check reports an interruption, keep the original receipts, files and
+database together for offline review. Use a different fresh destination for
+a new installation. An existing release directory counts as staged even if
+empty. A package-only retry still requires the normal host and ownership checks.
+
 ## Install from a reviewed bundle
 
 First acquire the exact reviewed installer directories and package/verify the

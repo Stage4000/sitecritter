@@ -9,10 +9,12 @@ directories. Never edit the version check or use an unverified tarball.
 
 Before installing on a disposable Ubuntu 26.04 host, run
 `sudo bash install/ubuntu-26.04/quickstart.sh --check-host` in a terminal.
-This checks the same platform and existing-installation prerequisites, plus
-leftover migration or initial-identity markers. It does not create installer
-state, start services, read credentials, or contact package sources. A pass
-does not verify your release archive, APT availability, or a working install.
+This checks platform prerequisites and the [shared destination checks](ubuntu-quickstart.md#check-the-destination-before-installing).
+Existing shared state, release staging, an active release, a saved identity,
+a pending migration or an accepted runtime require offline review.
+The check leaves installer state and services alone. It reads no credentials
+and contacts no package sources. A pass does not verify your release archive,
+APT availability or a working install.
 
 The companion requires a fresh systemd Ubuntu26.04 machine and installs distro
 PHP8.5 CLI/FPM, Apache and MariaDB. See the [Ubuntu package matrix](ubuntu-quickstart.md#ubuntu-package-matrix) for the required Ubuntu archive components.

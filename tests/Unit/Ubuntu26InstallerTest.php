@@ -33,6 +33,7 @@ return [
     test_assert_true(mkdir($root,0700));
     $fixture=<<<'BASH'
 source "$1"
+APP_INSTALL_PATH_DEFAULT="$2/panel"
 INSTALLER_STATE_DIR="$2/state"
 INSTALLER_MIGRATION_MARKER="$INSTALLER_STATE_DIR/migration-pending"
 shift 2
