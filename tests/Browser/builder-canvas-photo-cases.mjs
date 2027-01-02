@@ -306,12 +306,17 @@ export function registerCanvasPhotoCases({test, fixture, mount, origin, base}) {
         assert.equal(await chosen.getAttribute('data-site-image'), sample);
         assert.equal(await panel.locator('[data-image-count]').textContent(), '13–14 of 14');
         await toggle();
-        await panel.waitFor({state: 'detached'});
+        // A closed native details hides its accessible group before the queued
+        // toggle handler physically removes the old picker. Wait for teardown.
+        await media.locator('[data-media-quick]').waitFor({state: 'detached'});
         await toggle();
+        await media.locator('[data-media-quick]').waitFor({state: 'visible'});
+        assert.ok(await media.evaluate(details => details.open));
         assert.equal(await chosen.getAttribute('data-site-image'), sample);
         for (const [width, font] of [[320, 100], [320, 200], [768, 100], [1200, 200]]) {
             await page.setViewportSize({width, height: 740});
             await page.evaluate(scale => document.documentElement.style.fontSize = scale + '%', font);
+            assert.ok(await media.evaluate(details => details.open), 'the photo picker stays open at ' + width + 'px / ' + font + '%');
             assert.ok(await panel.evaluate(el => [el, ...el.querySelectorAll('div')]
                 .every(node => node.scrollWidth <= node.clientWidth + 1)));
         }
