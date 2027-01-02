@@ -19,6 +19,43 @@ sudo python3 -I -S -B bin/dev-release-audit.py \
   --sha256 '<independently-verified-archive-sha256>'
 ```
 
+### Include the web request in a switch or rollback check
+
+For web evidence, add `--web-request` to the command above. The command
+waits for a single code on standard input. Run it from a private terminal,
+then paste the code and press Enter. Keep codes out of command arguments,
+shell history and shared logs.
+
+1. Sign in directly to the protected development panel as the platform owner
+   or an active full-panel delegate with the administrator role. Open
+   **Admin → Recent operator alerts → Open the alert queue**.
+2. Reload the queue after the switch. Expand **Check the web release** and
+   copy the **Web request code**. With JavaScript off, focus the read-only
+   field, select all and copy. Finish the audit within five minutes.
+3. Require exit 0, `status` equal to `verified`, `checks.web_request` true
+   and `observations.web_request` equal to `matched`. Record the request UTC
+   time alongside the audited commit, checksum and separate recovery evidence.
+   Repeat from a fresh page after a rollback. Without the flag, the audit says
+   `not_requested` and supplies no evidence about web traffic.
+
+| Finding | Action |
+| --- | --- |
+| `web_request_invalid` or `web_request_expired` | Check the clock, reload and copy one complete code. |
+| `web_request_unavailable` or no code | Hold. Confirm the reviewed build includes the check and the panel uses the exact development URL. Keep private access in place. |
+| `web_request_mismatch` | Stop. Check the selected web root, PHP pool and immutable release directory against the audited selection. Reconcile before resuming. |
+
+The code binds the request time to a digest of the PHP release path and the
+device and inode numbers of five included scripts. The auditor compares
+those identities with entries read during its verified inventory. No path,
+revision or user ID appears in the code. The comparison requires a common
+filesystem view and immutable releases. It catches a different release
+directory even when its contents match. It does not authenticate the sender,
+prove cached bytecode freshness, establish routing for other requests or
+authorize a rollout. Use an independently trusted operator session and tool.
+An older release without this check needs separate web evidence.
+
+### Interpret the audit
+
 The JSON result uses exit 0 for `verified`, 1 for `inconsistent`, and 2 for
 `unverified`. Permission failures, unsupported layout/environment and changing
 observations never become a successful verification. The CLI requires actual

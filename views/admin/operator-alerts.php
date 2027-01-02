@@ -7,7 +7,7 @@ if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope i
     [$requestReferenceLookup, $requestReferenceValue] = $scope('requestReferenceLookup', 'requestReferenceValue');
     [$requestFailureCategory, $requestFailureDay] = $scope('requestFailureCategory', 'requestFailureDay');
     [$requestFailureReturnBefore, $requestReferenceReturnUrl] = $scope('requestFailureReturnBefore', 'requestReferenceReturnUrl');
-    [$referenceReturnFields] = $scope('referenceReturnFields');
+    [$referenceReturnFields, $webRequest] = $scope('referenceReturnFields', 'webRequest');
 }
 ?><?php if (isset($requestReferenceLookup)): ?>
 <?php // The private journal has already validated the canonical UTC format. ?>
@@ -299,6 +299,30 @@ $currentTab = in_array($filters['state'], ['open','acknowledged'], true) ? 'unre
                     <dd class="mb-0"><strong>Runtime coverage not verified here.</strong>
                         Request and job records do not establish whether a client site had an error.</dd>
                 </dl>
+            </div>
+        </details>
+    <?php endif; ?>
+    <?php if (isset($webRequest)): ?>
+        <details class="card mb-3">
+            <summary class="px-3 py-3 fw-semibold">Check the web release</summary>
+            <div class="px-3 pb-3">
+                <?php if ($webRequest['receipt'] === null): ?>
+                    <p class="mb-0">The serving release couldn’t be identified. Reload the queue. If this continues, pause the rollout and check which release handles web requests.</p>
+                <?php else: ?>
+                    <p id="web-request-instructions" class="mb-2">Use this code in the private audit within five minutes. Reload after a switch or rollback.</p>
+                    <label for="web-request-receipt" class="form-label fw-semibold">Web request code</label>
+                    <div class="d-flex flex-wrap gap-2">
+                        <input type="text" id="web-request-receipt" class="form-control font-monospace user-select-all"
+                               style="min-width:0;flex:1 1 24rem;min-height:44px" aria-describedby="web-request-instructions web-request-time"
+                               dir="ltr" autocomplete="off" value="<?= e($webRequest['receipt']) ?>" readonly>
+                        <button type="button" class="btn btn-outline-primary" style="min-height:44px" id="web-request-copy" hidden>Copy code</button>
+                    </div>
+                    <span id="web-request-feedback" role="status" class="small"></span>
+                    <script defer src="/assets/web-request-copy.js"></script>
+                    <p id="web-request-time" class="small text-muted mt-2 mb-0">Observed
+                        <time datetime="<?= e($webRequest['observed']) ?>"><?= e(str_replace(['T', 'Z'], [' ', ' UTC'], $webRequest['observed'])) ?></time>.
+                        One request only.</p>
+                <?php endif; ?>
             </div>
         </details>
     <?php endif; ?>

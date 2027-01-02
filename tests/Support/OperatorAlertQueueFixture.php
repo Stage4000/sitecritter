@@ -50,7 +50,8 @@ final class OperatorAlertQueueFixture
     private readonly bool $hadUri;
     private readonly mixed $priorUri;
 
-    public function __construct(?PDO $pdo=null,bool $createSchema=true,private readonly ?string $requestJournalRoot=null)
+    public function __construct(?PDO $pdo=null,bool $createSchema=true,private readonly ?string $requestJournalRoot=null,
+        string $appUrl='https://panel.example.invalid')
     {
         $this->hadSession=array_key_exists('_SESSION',$GLOBALS);$this->priorSession=$GLOBALS['_SESSION']??null;
         $this->hadUri=array_key_exists('REQUEST_URI',$_SERVER);$this->priorUri=$_SERVER['REQUEST_URI']??null;
@@ -65,12 +66,12 @@ final class OperatorAlertQueueFixture
                 else {$this->pdo->sqliteCreateFunction($name,$function);}
             }
         }
-        $this->app=new class($this,$this->requestJournalRoot) extends Application {
+        $this->app=new class($this,$this->requestJournalRoot,$appUrl) extends Application {
             private readonly Database $fixtureDatabase;
             private readonly AuthService $fixtureAuth;
-            public function __construct(private readonly OperatorAlertQueueFixture $fixture,?string $requestJournalRoot)
+            public function __construct(private readonly OperatorAlertQueueFixture $fixture,?string $requestJournalRoot,string $appUrl)
             {
-                parent::__construct(['name'=>'SiteCritter','url'=>'https://panel.example.invalid','platform_failure_capture'=>$requestJournalRoot!==null,'paths'=>['views'=>dirname(__DIR__,2).'/views','root'=>$requestJournalRoot??'']]);
+                parent::__construct(['name'=>'SiteCritter','url'=>$appUrl,'platform_failure_capture'=>$requestJournalRoot!==null,'paths'=>['views'=>dirname(__DIR__,2).'/views','root'=>$requestJournalRoot??'']]);
                 $this->fixtureDatabase=new class($fixture->pdo) extends Database {
                     public function __construct(private readonly PDO $connection) {parent::__construct([]);}
                     public function pdo():PDO {return $this->connection;}

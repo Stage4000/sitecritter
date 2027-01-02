@@ -30,6 +30,53 @@ function alert_controller_state(OperatorAlertQueueFixture $f): array
 }
 
 return [
+    'web release checks stay private and missing request evidence leaves alert triage usable' => static function (): void {
+        $route = '/admin/alerts';
+        foreach (['https://test.sitecritter.com.example.invalid', 'https://sitecritter.com', 'http://test.sitecritter.com'] as $url) {
+            $f = new OperatorAlertQueueFixture(appUrl: $url);
+            try {
+                [$status, , $page] = $f->dispatch('GET', $route, [], ['web_request' => '1'], ['HTTP_HOST' => 'test.sitecritter.com']);
+                test_assert_same(200, $status);
+                test_assert_true(!str_contains($page, 'Check the web release'));
+            } finally {
+                $f->close();
+            }
+        }
+
+        $f = new OperatorAlertQueueFixture(appUrl: 'https://test.sitecritter.com/');
+        try {
+            $before = alert_controller_state($f);
+            foreach ([1, 2] as $actor) {
+                $f->actor = $actor;
+                [$status, $headers, $page] = $f->dispatch('GET', $route);
+                test_assert_same(200, $status);
+                test_assert_same('private, no-store, max-age=0', $headers['Cache-Control']);
+                test_assert_same('no-referrer', $headers['Referrer-Policy']);
+                test_assert_true(str_contains($page, 'Check the web release'));
+                // The test runner intentionally never loads the front controller.
+                test_assert_true(str_contains($page, 'serving release couldn’t be identified'));
+                test_assert_true(!str_contains($page, 'web-request-receipt'));
+                test_assert_true(str_contains($page, 'Apply filters'));
+            }
+            foreach ([3, 4, 5, 6] as $actor) {
+                $f->actor = $actor;
+                [$status, , $page] = $f->dispatch('GET', $route);
+                test_assert_same(403, $status);
+                test_assert_true(!str_contains($page, 'Check the web release'));
+            }
+            $f->actor = 1;
+            foreach (['customer_support_session', 'admin_customer_preview'] as $context) {
+                $_SESSION[$context] = true;
+                [$status, , $page] = $f->dispatch('GET', $route);
+                unset($_SESSION[$context]);
+                test_assert_same(403, $status);
+                test_assert_true(!str_contains($page, 'Check the web release'));
+            }
+            test_assert_same($before, alert_controller_state($f));
+        } finally {
+            $f->close();
+        }
+    },
     'operator alerts distinguish error source coverage without revealing or changing evidence' => static function (): void {
         $route = '/admin/alerts';
         $disabled = new OperatorAlertQueueFixture();

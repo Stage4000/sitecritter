@@ -35,7 +35,7 @@ def write_excluded_sample(path):
 
 
 class Fixture:
-    def __init__(self, directory):
+    def __init__(self, directory, *, with_web=False):
         self.root = directory / 'host'
         self.root.mkdir()
         (self.root / 'releases').mkdir()
@@ -53,6 +53,24 @@ class Fixture:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('Reviewed source: ' + name + '\n')
         (self.repo / '.env.example').write_text('DB_PASSWORD=\n')
+        if with_web:
+            # Run the real PHP observer with a minimal, fixed include chain.
+            observer = 'src/Support/DevelopmentWebRequest.php'
+            (self.repo / observer).parent.mkdir()
+            shutil.copyfile(SOURCE / observer, self.repo / observer)
+            (self.repo / 'src/Controllers').mkdir()
+            for script in ('src/Application.php', 'src/Controllers/AdminOperatorAlertsController.php'):
+                (self.repo / script).write_text('<?php')
+            (self.repo / 'bootstrap/app.php').write_text("""<?php
+                require dirname(__DIR__) . '/src/Application.php';
+                require dirname(__DIR__) . '/src/Controllers/AdminOperatorAlertsController.php';
+                require dirname(__DIR__) . '/src/Support/DevelopmentWebRequest.php';
+            """)
+            (self.repo / 'public/index.php').write_text(r"""<?php
+                require dirname(__DIR__) . '/bootstrap/app.php';
+                $observation = \App\Support\DevelopmentWebRequest::capture('https://test.sitecritter.com');
+                echo $observation['receipt'];
+            """)
         self.git('add', '.')
         self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Immutable fixture')
         self.commit = self.git('rev-parse', 'HEAD')
@@ -497,6 +515,14 @@ class ReleaseAudit(unittest.TestCase):
                             restore[0].symlink_to(restore[1])
                     loop.unlink()
 
+    def test_older_release_without_request_evidence_remains_unverified_in_web_mode(self):
+        f = self.fixture
+        original = f.audit()
+        self.assertEqual(original['status'], 'verified')
+        self.assertEqual(original['observations']['web_request'], 'not_requested')
+        with patch.object(MODULE.time, 'time', return_value=1800000000):
+            self.assert_finding(f.audit(web_request=b'w1.1800000000.' + b'a' * 64), 'web_request_unavailable')
+
     def test_cli_root_resolution_loop_is_json_not_a_traceback(self):
         f = self.fixture
         loop = Path(self.temp.name) / FIXTURE_CANARY
@@ -508,6 +534,99 @@ class ReleaseAudit(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)['status'], 'unverified')
         self.assertEqual(result.stderr, '')
         self.assertNotIn(FIXTURE_CANARY, result.stdout)
+
+
+class WebRequestAudit(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='sitecritter-web-audit-')
+        self.addCleanup(self.temp.cleanup)
+        self.fixture = Fixture(Path(self.temp.name), with_web=True)
+
+    def capture(self, release):
+        receipt = subprocess.check_output(['php', '-n', str(release / 'public/index.php')], timeout=5)
+        self.assertRegex(receipt, rb'^w1\.[1-9][0-9]{9}\.[0-9a-f]{64}$')
+        return receipt
+
+    def test_actual_php_identity_agrees_with_audited_files_without_disclosing_the_code(self):
+        f = self.fixture
+        baseline = f.state()
+        receipt = self.capture(f.root / 'current')
+        report = f.audit(web_request=receipt + b'\r\n')
+        self.assertEqual(report['status'], 'verified', report)
+        self.assertTrue(report['checks']['web_request'])
+        self.assertEqual(report['observations']['web_request'], 'matched')
+        self.assertNotIn(receipt.decode(), json.dumps(report))
+        self.assertEqual(f.state(), baseline)
+
+    def test_different_web_directory_fails_even_with_identical_revision_and_bytes(self):
+        f = self.fixture
+        other = f.root / 'releases/previous'
+        shutil.copytree(f.release, other, symlinks=True)
+        self.assertEqual(f.audit()['status'], 'verified')
+        result = f.audit(web_request=self.capture(other))
+        self.assertEqual(result['status'], 'inconsistent')
+        self.assertFalse(result['checks']['web_request'])
+        self.assertTrue(result['checks']['worker'])
+        self.assertTrue(result['checks']['payload'])
+        self.assertEqual(result['findings'], [{'kind': 'inconsistent', 'code': 'web_request_mismatch'}])
+
+    def test_replaced_script_at_same_path_is_not_the_original_observation(self):
+        f = self.fixture
+        receipt = self.capture(f.release)
+        entry = f.release / 'public/index.php'
+        replacement = entry.with_suffix('.replacement')
+        shutil.copyfile(entry, replacement)
+        replacement.replace(entry)
+        report = f.audit(web_request=receipt)
+        self.assertEqual(report['status'], 'inconsistent')
+        self.assertTrue(report['checks']['payload'])
+        self.assertEqual(report['findings'][0]['code'], 'web_request_mismatch')
+        self.assertEqual(f.audit(web_request=self.capture(f.release))['status'], 'verified')
+
+    def test_five_minute_limit_future_and_malformed_observations_fail_closed(self):
+        f = self.fixture
+        code = self.capture(f.release)
+        stamp = int(code.split(b'.')[1])
+        for offset in (-1, 299, 300):
+            with self.subTest(offset=offset), patch.object(MODULE.time, 'time', return_value=stamp + offset):
+                report = f.audit(web_request=code)
+                self.assertEqual(report['status'], 'verified' if offset == 299 else 'unverified')
+                if offset != 299:
+                    self.assertEqual(report['findings'][0]['code'], 'web_request_expired')
+        for invalid in (b'', code[:-1], code + b'\n\n', code + b'\n' + code, FIXTURE_CANARY.encode()):
+            result = f.audit(web_request=invalid)
+            self.assertEqual(result['status'], 'unverified')
+            self.assertEqual(result['findings'][0]['code'], 'web_request_invalid')
+            self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
+
+    def test_cli_requires_one_private_record_when_requested(self):
+        f = self.fixture
+        code = self.capture(f.release)
+        argv = [str(SCRIPT), '--root', str(f.root), '--commit', f.commit,
+                '--archive', str(f.archive), '--sha256', f.digest, '--web-request']
+        original = MODULE.Audit
+
+        def audit(*args, **kwargs):
+            return original(*args, owner_uid=os.geteuid(), worker=lambda: dict(f.worker),
+                            scheduler=f.scheduler, **kwargs)
+
+        for data, expected in ((code + b'\n', 0), (b'', 2), (code + b'\n' + code, 2)):
+            with self.subTest(length=len(data)), patch.object(MODULE, 'Audit', audit), \
+                    patch.object(sys, 'argv', argv), patch.object(sys, 'stdout', io.StringIO()) as output, \
+                    patch.object(sys, 'stdin', io.TextIOWrapper(io.BytesIO(data))):
+                self.assertEqual(MODULE.main(), expected)
+                result = json.loads(output.getvalue())
+                self.assertEqual(result['checks']['web_request'], expected == 0)
+                self.assertNotIn(code.decode(), output.getvalue())
+
+    def test_matching_web_request_does_not_excuse_a_broken_release(self):
+        f = self.fixture
+        receipt = self.capture(f.release)
+        (f.release / 'docs/required-guide.md').unlink()
+        report = f.audit(web_request=receipt)
+        self.assertEqual(report['status'], 'inconsistent')
+        self.assertFalse(report['checks']['web_request'])
+        self.assertEqual(report['observations']['web_request'], 'unverified')
 
 
 if __name__ == '__main__':
