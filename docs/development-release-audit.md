@@ -77,13 +77,18 @@ that script. Unexpected arguments block verification and are never reported.
 
 ## When a timer is waiting but its service failed
 
-A waiting timer can still have a failed last run. Before accepting the release,
-check the scheduler finding and keep the previous release available.
+A waiting timer can still have a failed last run. A successful service exit
+can also predate the latest trigger. The audit uses the system manager's
+monotonic clock for the timer activation, trigger, process start and exit, in
+that order. It reads the trigger with `/usr/bin/busctl` to avoid comparing
+rounded durations. All four observations must stay stable during inventory.
+Keep the previous release available until the evidence is complete.
 
 | Finding | Next step |
 | --- | --- |
 | `scheduler_run_failed` | Stop the rollout. Review the scheduler service result privately and reconcile any work already queued before deciding on recovery. |
 | `scheduler_run_unverified` | The manager has no usable completed run. After a fresh start or while the oneshot is running, wait for a normal completion before repeating the audit. |
+| `scheduler_trigger_unverified` | Check local access to the system manager and the timer's last trigger. After a restart, wait for the timer to fire and its service to finish. Review skipped or overlapping runs before repeating the audit. |
 | `scheduler_changed` | The observation spanned a transition or lost evidence. Repeat during a stable interval. |
 | `scheduler_unavailable` | Confirm the expected loaded units, read access and required manager properties. |
 

@@ -79,7 +79,7 @@ class Fixture:
     def scheduler(self, release=None):
         path = self.root / 'current' if release is None else release
         return {'active': True, 'linked': True, 'cwd': str(path), 'script': str(path / 'bin/schedule.php'),
-                'execution': (9000000, 9200000)}
+                'execution': (9000000, 9200000), 'trigger': (8000000, 8500000)}
 
     def git(self, *args):
         return subprocess.check_output(['git', '-C', str(self.repo), '-c', 'core.hooksPath=/dev/null', *args], stderr=subprocess.PIPE, text=True).strip()
@@ -146,6 +146,7 @@ class ReleaseAudit(unittest.TestCase):
         common = {'LoadState': 'loaded', 'NeedDaemonReload': 'no'}
         timer = common | {'Id': MODULE.SCHEDULER_TIMER, 'ActiveState': 'active', 'SubState': 'waiting',
                           'Unit': MODULE.SCHEDULER_SERVICE}
+        timer['ActiveEnterTimestampMonotonic'] = '8000000'
         cwd = str(self.fixture.root / 'current')
         cmd = ('{ path=/usr/bin/php ; argv[]=/usr/bin/php ' + cwd +
                '/bin/schedule.php ; ignore_errors=no ; pid=1 ; code=exited ; status=0 }')
@@ -158,7 +159,8 @@ class ReleaseAudit(unittest.TestCase):
     def test_scheduler_properties_reject_extra_commands_and_a_stale_manager(self):
         timer, service = self.scheduler_units()
         cmd = service['ExecStart']
-        with patch.object(MODULE, 'unit_properties', side_effect=[timer, service]):
+        with (patch.object(MODULE, 'unit_properties', side_effect=[timer, service]),
+              patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, b't 8500000\n'))):
             self.assertEqual(MODULE.scheduler_snapshot(), self.fixture.scheduler())
         for wrong in (service | {'ExecStart': cmd + ' ' + cmd},
                       service | {'ExecStart': cmd.replace(' ; ignore_errors', ' --another-arg ; ignore_errors')},
@@ -167,11 +169,25 @@ class ReleaseAudit(unittest.TestCase):
                 with self.assertRaisesRegex(MODULE.ObservationError, 'scheduler_unavailable'):
                     MODULE.scheduler_snapshot()
 
-    def observe_scheduler(self, first, second=None):
+    def observe_scheduler(self, first, second=None, *, entered='8000000', trigger=b't 8500000\n', next_trigger=None):
         timer, service = self.scheduler_units()
+        timer['ActiveEnterTimestampMonotonic'] = entered
+        triggers = iter((trigger, trigger if next_trigger is None else next_trigger))
         samples = iter((timer, service | first, timer, service | (first if second is None else second)))
 
         def show(command, **kwargs):
+            if command[0] == '/usr/bin/busctl':
+                self.assertEqual(command[1:], ['--system', 'get-property', 'org.freedesktop.systemd1',
+                    '/org/freedesktop/systemd1/unit/unified_2dhosting_2dscheduler_2etimer',
+                    'org.freedesktop.systemd1.Timer', 'LastTriggerUSecMonotonic'])
+                self.assertEqual(kwargs['cwd'], '/')
+                self.assertNotIn('DBUS_SYSTEM_BUS_ADDRESS', kwargs['env'])
+                self.assertTrue(kwargs['check'])
+                self.assertLessEqual(kwargs['timeout'], 5)
+                value = next(triggers)
+                if isinstance(value, Exception):
+                    raise value
+                return subprocess.CompletedProcess(command, 0, value)
             sample = next(samples)
             self.assertEqual(command[:4], ['/usr/bin/systemctl', 'show', '--all', sample['Id']])
             self.assertEqual(kwargs['cwd'], '/')
@@ -205,6 +221,34 @@ class ReleaseAudit(unittest.TestCase):
                 self.assertEqual(report['status'], 'unverified', report)
                 self.assertFalse(report['checks']['scheduler'])
                 self.assertNotIn(FIXTURE_CANARY, json.dumps(report))
+
+    def test_scheduler_needs_a_trigger_in_this_activation_before_the_successful_process(self):
+        for trigger in (b't 0\n', b't 7999999\n', b't 9000001\n', b't 9300000\n', b't 18446744073709551615\n',
+                        b's "8500000"\n', b't -1\n', b't 08500000\n', b't 8500000\nt 8500000\n',
+                        FIXTURE_CANARY.encode(), OSError(FIXTURE_CANARY), subprocess.TimeoutExpired(FIXTURE_CANARY, 5)):
+            with self.subTest(trigger=trigger):
+                report = self.observe_scheduler({}, trigger=trigger)
+                self.assert_finding(report, 'scheduler_trigger_unverified')
+                self.assertFalse(report['checks']['scheduler'])
+                self.assertNotIn(FIXTURE_CANARY, json.dumps(report))
+        for entered in ('0', '8600000', FIXTURE_CANARY):
+            with self.subTest(entered=entered):
+                report = self.observe_scheduler({}, entered=entered)
+                self.assert_finding(report, 'scheduler_trigger_unverified')
+                self.assertNotIn(FIXTURE_CANARY, json.dumps(report))
+
+    def test_trigger_boundaries_and_change_during_inventory(self):
+        for value in (b't 8000000\n', b't 9000000\n'):
+            with self.subTest(value=value):
+                result = self.observe_scheduler({}, trigger=value)
+                self.assertEqual(result['status'], 'verified', result)
+                self.assertNotIn('LastTrigger', json.dumps(result))
+                self.assertNotIn('8000000', json.dumps(result['observations']))
+        for next_value in (b't 8600000\n', b't 9500000\n', b't 0\n'):
+            with self.subTest(next_trigger=next_value):
+                report = self.observe_scheduler({}, next_trigger=next_value)
+                self.assert_finding(report, 'scheduler_changed')
+                self.assertFalse(report['checks']['scheduler'])
 
     def test_stable_completed_scheduler_and_next_run_during_inventory(self):
         successful = self.observe_scheduler({})

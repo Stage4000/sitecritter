@@ -37,7 +37,7 @@ class ObservationError(Exception):
              'unsupported_environment', 'current_not_a_symlink',
              'release_outside_managed_layout', 'worker_unavailable',
              'worker_changed', 'worker_outside_managed_layout', 'scheduler_unavailable',
-             'scheduler_run_failed', 'scheduler_run_unverified'}
+             'scheduler_run_failed', 'scheduler_run_unverified', 'scheduler_trigger_unverified'}
 
     def __init__(self, code):
         self.code = code if code in self.CODES else 'observation_unavailable_or_changed'
@@ -230,10 +230,39 @@ def scheduler_execution(service):
     return began, finished
 
 
+def scheduler_trigger(timer, began):
+    """Return the current timer activation and latest trigger on the service's clock."""
+    # systemctl show formats properties containing USec as human-readable
+    # durations. Read the typed counter instead of parsing a rounded display.
+    try:
+        response = subprocess.run(
+            ['/usr/bin/busctl', '--system', 'get-property', 'org.freedesktop.systemd1',
+             '/org/freedesktop/systemd1/unit/unified_2dhosting_2dscheduler_2etimer',
+             'org.freedesktop.systemd1.Timer', 'LastTriggerUSecMonotonic'],
+            cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
+            capture_output=True, timeout=5, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        raise ObservationError('scheduler_trigger_unverified') from None
+
+    activated = timer['ActiveEnterTimestampMonotonic']
+    trigger = re.fullmatch(rb't ([1-9][0-9]{0,19})\n?', response.stdout)
+    if trigger is None or not re.fullmatch(r'[1-9][0-9]{0,19}', activated):
+        raise ObservationError('scheduler_trigger_unverified')
+    entered, fired = int(activated), int(trigger[1])
+    # An old clean exit can survive a timer restart or a skipped invocation.
+    # Chronology is necessary, but does not prove who started the process.
+    if not entered <= fired <= began:
+        raise ObservationError('scheduler_trigger_unverified')
+    return entered, fired
+
+
 def scheduler_snapshot():
     """Observe the loaded timer, effective release and last scheduler process."""
     common = {'Id', 'LoadState', 'NeedDaemonReload'}
-    timer = unit_properties(SCHEDULER_TIMER, common | {'ActiveState', 'SubState', 'Unit'})
+    timer = unit_properties(SCHEDULER_TIMER, common | {
+        'ActiveState', 'SubState', 'Unit', 'ActiveEnterTimestampMonotonic',
+    })
     service = unit_properties(SCHEDULER_SERVICE, common | {
         'Type', 'WorkingDirectory', 'ExecStart', 'ActiveState', 'Result', 'ExecMainCode', 'ExecMainStatus',
         'ExecMainStartTimestampMonotonic', 'ExecMainExitTimestampMonotonic',
@@ -245,9 +274,11 @@ def scheduler_snapshot():
     command = EXEC_START.fullmatch(service['ExecStart'])
     if command is None or service['Type'] != 'oneshot':
         raise ObservationError('scheduler_unavailable')
+    execution = scheduler_execution(service)
     return {'active': timer['ActiveState'] == 'active' and timer['SubState'] in ('waiting', 'running'),
             'linked': timer['Unit'] == SCHEDULER_SERVICE,
-            'cwd': service['WorkingDirectory'], 'script': command[2], 'execution': scheduler_execution(service)}
+            'cwd': service['WorkingDirectory'], 'script': command[2], 'execution': execution,
+            'trigger': scheduler_trigger(timer, execution[0])}
 
 
 class Audit:
