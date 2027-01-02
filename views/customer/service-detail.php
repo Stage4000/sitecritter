@@ -756,6 +756,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                                 <summary class="d-inline-flex align-items-center" style="min-height:44px">Download saved email inventory</summary>
                                 <p class="small text-muted">The file lists saved mailbox addresses, quotas and forwarder destinations. It does not include messages or passwords. Keep it private.</p>
                                 <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                                   download="sitecritter-saved-email-inventory.json"
                                    href="/services/<?= (int) $service['id'] ?>?download_email_inventory=1">Download email inventory (JSON)</a>
                             </details>
                         <?php endif; ?>
