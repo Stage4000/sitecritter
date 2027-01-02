@@ -100,10 +100,10 @@ Before signing in, create the first administrator with the stdin-only identity h
 php -S localhost:8000 -t public
 ```
 
-6. Run the worker in a separate process:
+6. Run the continuous worker in a separate process:
 
 ```powershell
-php bin/worker.php --once
+php bin/worker.php
 ```
 
 7. Queue recurring maintenance sweeps:
@@ -111,6 +111,16 @@ php bin/worker.php --once
 ```powershell
 php bin/schedule.php
 ```
+
+For an isolated release rehearsal, keep producers and other workers stopped. Confirm the exact release supports the option below. Older workers ignore unfamiliar options and can consume the entire queue. Verify the target database, synthetic job, type, saved input and expected effects independently. Use only a disposable environment with external delivery disabled.
+
+```powershell
+php bin/worker.php --once --expect-job=42:billing.renewal_sweep
+```
+
+Replace the example with the reviewed ID and type. The worker checks the next eligible job under its usual claim lock. It accepts only a first attempt and stops after that job. A different job, a previous attempt or an empty queue returns 75 without a claim. Usage errors return 64 and unsupported dispatch returns 78. After an error or interruption, reconcile the saved attempt and effects before taking any further action. The ID and type do not attest to the payload, host or provider state.
+
+`--once` alone retains its existing behavior of processing eligible jobs until the queue is empty or a job fails. Use the [rollback preflight](docs/worker-queue-rollback.md) separately before changing worker versions.
 
 8. (Optional) Run codebase lint checks:
 

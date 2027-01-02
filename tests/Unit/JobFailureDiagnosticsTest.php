@@ -99,14 +99,14 @@ return [
                 $app = jobDiagnosticsFixture();
                 $pdo = $app->db()->pdo();
                 $pdo->exec('UPDATE jobs SET max_attempts = 1');
-                if (in_array('--unsupported-fixture', $argv, true)) {
+                if (getenv('JOB_DIAGNOSTIC_FIXTURE') === 'unsupported-fixture') {
                     $pdo->exec("UPDATE jobs SET type = 'PRIVATE_JOB_TYPE_NOT_SUPPORTED'");
                     $app->queue()->dispatch('service.provision', ['private_value' => 'LATER_PRIVATE_PAYLOAD']);
                 }
-                if (in_array('--invalid-fixture-payload', $argv, true)) {
+                if (getenv('JOB_DIAGNOSTIC_FIXTURE') === 'invalid-fixture-payload') {
                     $pdo->exec("UPDATE jobs SET payload_json = 'SYNTHETIC_INVALID_PAYLOAD_SECRET'");
                 }
-                if (in_array('--fail-fixture-claim', $argv, true)) {
+                if (getenv('JOB_DIAGNOSTIC_FIXTURE') === 'fail-fixture-claim') {
                     $pdo->exec("CREATE TRIGGER deny_claim BEFORE INSERT ON job_attempts
                         BEGIN SELECT RAISE(ABORT, 'SYNTHETIC_CLAIM_SECRET'); END");
                 }
@@ -147,7 +147,8 @@ return [
                 json_decode($alert['context_json'], true, 16, JSON_THROW_ON_ERROR));
 
             $process = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $root, $root . '/bin/worker.php',
-                '--once', '--invalid-fixture-payload'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+                '--once'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null,
+                ['JOB_DIAGNOSTIC_FIXTURE' => 'invalid-fixture-payload']);
             test_assert_true(is_resource($process));
             fclose($pipes[0]);
             $output = stream_get_contents($pipes[1]);
@@ -166,7 +167,8 @@ return [
             test_assert_same($message, $alert['message']);
 
             $process = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $root, $root . '/bin/worker.php',
-                '--once', '--fail-fixture-claim'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+                '--once'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null,
+                ['JOB_DIAGNOSTIC_FIXTURE' => 'fail-fixture-claim']);
             test_assert_true(is_resource($process));
             fclose($pipes[0]);
             $output = stream_get_contents($pipes[1]);
@@ -182,7 +184,8 @@ return [
             test_assert_same(false, $alert);
 
             $process = proc_open([PHP_BINARY, '-d', 'session.save_path=' . $root, $root . '/bin/worker.php',
-                '--once', '--unsupported-fixture'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+                '--once'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes, null,
+                ['JOB_DIAGNOSTIC_FIXTURE' => 'unsupported-fixture']);
             test_assert_true(is_resource($process));
             fclose($pipes[0]);
             $output = stream_get_contents($pipes[1]);
