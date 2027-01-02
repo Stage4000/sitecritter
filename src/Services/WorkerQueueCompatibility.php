@@ -72,15 +72,7 @@ final class WorkerQueueCompatibility
                     WHEN JSON_VALID(payload_json) = 1 THEN
                         CASE
                             WHEN UPPER(JSON_TYPE(payload_json)) NOT IN ('OBJECT', 'ARRAY') THEN 1
-                            WHEN HEX(type) IN (HEX('service.provision'), HEX('service.suspend'), HEX('service.reactivate'))
-                                THEN CASE WHEN {$targets['lifecycle']} THEN 0 ELSE 1 END
-                            WHEN HEX(type) = HEX('backup.create')
-                                THEN CASE WHEN {$targets['create']} THEN 0 ELSE 1 END
-                            WHEN HEX(type) = HEX('backup.restore')
-                                THEN CASE WHEN {$targets['restore']} THEN 0 ELSE 1 END
-                            WHEN HEX(type) = HEX('backup.offsite_replicate')
-                                THEN CASE WHEN {$targets['replicate']} THEN 0 ELSE 1 END
-                            ELSE 0
+                            ELSE $targets
                         END
                     ELSE 1
                 END) AS invalid_payloads
@@ -126,45 +118,145 @@ final class WorkerQueueCompatibility
         ];
     }
 
-    /** @return array{lifecycle:string,create:string,restore:string,replicate:string} */
-    private static function targetChecks(bool $sqlite): array
+    // Only hard-coded handler names and paths are used to build the query.
+    // The supported list is still read from the pinned worker, never from this map.
+    private static function targetChecks(bool $sqlite): string
     {
         $service = self::idCheck('service_id', $sqlite);
-        $optionalService = self::idCheck('service_id', $sqlite, true);
-        $owner = self::idCheck('expected_customer_id', $sqlite, true);
+        $owner = self::idCheck('expected_customer_id', $sqlite, optional: true);
+        $domain = self::idCheck('domain_id', $sqlite);
+        $certificate = self::idCheck('certificate_id', $sqlite);
         $backup = self::idCheck('backup_id', $sqlite);
-        $restore = self::idCheck('backup_restore_id', $sqlite);
-        $replication = self::idCheck('replication_id', $sqlite);
+        $lifecycle = "$service AND $owner";
+        $size = $sqlite ? '(SELECT COUNT(*) FROM json_each(jobs.payload_json))' : 'JSON_LENGTH(payload_json)';
 
-        // Legacy metadata restores default the scope and resolve the service
-        // from the restore and backup records. Checked repairs require all three IDs.
-        $scope = "JSON_EXTRACT(payload_json, '$.recovery_scope')";
-        $kind = $sqlite ? "UPPER(JSON_TYPE(payload_json, '$.recovery_scope'))" : "JSON_TYPE($scope)";
-        $name = $sqlite ? $scope : "JSON_UNQUOTE($scope)";
-        $binding = "CASE
-            WHEN $kind IS NULL OR $kind = 'NULL' OR HEX($name) = HEX('builder_metadata') THEN $optionalService
-            WHEN HEX($name) = HEX('checked_builder_release') THEN $service
-            ELSE 0 END";
-
-        return [
-            'lifecycle' => "$service AND $owner",
-            'create' => "$backup AND $optionalService",
-            'restore' => "$backup AND $restore AND ($binding)",
-            'replicate' => "$backup AND $replication",
+        $checks = [
+            'service.provision' => $lifecycle,
+            'service.suspend' => $lifecycle,
+            'service.reactivate' => $lifecycle,
+            'backup.create' => "$backup AND " . self::idCheck('service_id', $sqlite, optional: true),
+            'backup.restore' => "$backup AND " . self::restoreTarget($sqlite),
+            'backup.offsite_replicate' => "$backup AND " . self::idCheck('replication_id', $sqlite),
+            'notification.deliver' => self::idCheck('notification_id', $sqlite),
+            'site_import.process' => self::idCheck('import_job_id', $sqlite),
+            'email.mailbox_provision' => self::idCheck('mailbox_id', $sqlite),
+            // These handlers require exactly one key with a JSON integer.
+            'forms.deliver' => "$size = 1 AND " . self::idCheck('intent_id', $sqlite, integerOnly: true),
+            'account.recovery.deliver' => "$size = 1 AND " . self::idCheck('reset_id', $sqlite, integerOnly: true),
+            'dns.sync_zone' => "$size = 4 AND " . self::nonemptyText('domain_name', $sqlite)
+                . ' AND ' . self::idCheck('zone_id', $sqlite, integerOnly: true)
+                . ' AND ' . self::idCheck('domain_id', $sqlite, integerOnly: true)
+                . ' AND ' . self::idCheck('service_id', $sqlite, integerOnly: true),
+            'domain.verify_delegation' => "$service AND $domain AND $owner",
+            'domain.sync' => "$service AND $domain",
+            'domain.register' => self::registrarTarget($sqlite, $size, renewal: false),
+            'domain.renew' => self::registrarTarget($sqlite, $size, renewal: true),
+            'ssl.request' => "$certificate AND $domain AND $service",
+            'ssl.renew_certificate' => "$certificate AND " . self::renewalTarget($sqlite),
         ];
+
+        $cases = [];
+        foreach ($checks as $type => $valid) {
+            $cases[] = "WHEN HEX('$type') THEN CASE WHEN $valid THEN 0 ELSE 1 END";
+        }
+        // Sweeps have no individual target. Unsupported names are counted separately.
+        return 'CASE HEX(type) ' . implode("\n", $cases) . ' ELSE 0 END';
     }
 
-    /** @param 'service_id'|'expected_customer_id'|'backup_id'|'backup_restore_id'|'replication_id' $key */
-    private static function idCheck(string $key, bool $sqlite, bool $optional = false): string
+    private static function restoreTarget(bool $sqlite): string
+    {
+        // Metadata restores can resolve the service from the backup. Checked repairs cannot.
+        $restore = self::idCheck('backup_restore_id', $sqlite);
+        $service = self::idCheck('service_id', $sqlite);
+        $optionalService = self::idCheck('service_id', $sqlite, optional: true);
+        $kind = self::kind('recovery_scope', $sqlite);
+        $name = self::value('recovery_scope', $sqlite);
+        return "$restore AND (CASE
+            WHEN $kind IS NULL OR $kind = 'NULL' OR HEX($name) = HEX('builder_metadata') THEN $optionalService
+            WHEN HEX($name) = HEX('checked_builder_release') THEN $service
+            ELSE 0 END)";
+    }
+
+    private static function registrarTarget(bool $sqlite, string $size, bool $renewal): string
+    {
+        $provider = self::value('expected_provider', $sqlite);
+        $providerKind = self::kind('expected_provider', $sqlite);
+        $customerKind = self::kind('expected_customer_id', $sqlite);
+        $nameKind = self::kind('expected_domain_name', $sqlite);
+        $expiryKind = self::kind('expected_expires_at', $sqlite);
+        $years = self::value('years', $sqlite);
+        $count = $sqlite ? "CAST($years AS INTEGER)" : "CAST($years AS SIGNED)";
+        $period = self::kind('years', $sqlite) . ' IS NULL OR ('
+            . self::idCheck('years', $sqlite) . " AND $count <= 10)";
+        $service = self::idCheck('service_id', $sqlite);
+        $target = $renewal ? self::idCheck('domain_id', $sqlite) : self::nonemptyText('domain_name', $sqlite);
+
+        // A simulated job can predate provider binding. A registrar ledger operation
+        // requires the original integer IDs and period, plus the full renewal snapshot.
+        $ledger = self::idCheck('service_id', $sqlite, integerOnly: true)
+            . ' AND ' . self::idCheck('expected_customer_id', $sqlite, integerOnly: true)
+            . ' AND ' . self::kind('years', $sqlite) . " = 'INTEGER'";
+        $binding = $renewal
+            ? "$size = 7 AND " . self::idCheck('domain_id', $sqlite, integerOnly: true)
+                . ' AND ' . self::nonemptyText('expected_domain_name', $sqlite)
+                . ' AND ' . self::nonemptyText('expected_expires_at', $sqlite)
+            : "$size = 5";
+
+        return "$service AND $target AND ($period) AND (CASE
+            WHEN $providerKind IS NULL THEN $customerKind IS NULL AND $nameKind IS NULL AND $expiryKind IS NULL
+            WHEN HEX($provider) = HEX('simulated') THEN 1
+            WHEN HEX($provider) = HEX('namesilo') THEN $ledger AND $binding
+            ELSE 0 END)";
+    }
+
+    private static function renewalTarget(bool $sqlite): string
+    {
+        $service = self::idCheck('service_id', $sqlite);
+        $domain = self::idCheck('domain_id', $sqlite);
+        $serviceKind = self::kind('service_id', $sqlite);
+        $domainKind = self::kind('domain_id', $sqlite);
+        $versionKind = self::kind('saved_validity', $sqlite);
+        $version = self::value('saved_validity', $sqlite);
+        $lowerHex = $sqlite ? "$version NOT GLOB '*[^a-f0-9]*'" : "BINARY $version NOT REGEXP '[^a-f0-9]'";
+
+        // A legacy renewal has just a certificate. Once bound it needs both IDs.
+        return "(CASE WHEN $serviceKind IS NULL AND $domainKind IS NULL THEN $versionKind IS NULL
+            ELSE $service AND $domain AND ($versionKind IS NULL OR
+                ($versionKind IN ('STRING', 'TEXT') AND LENGTH($version) = 64 AND $lowerHex)) END)";
+    }
+
+    /** @param literal-string $key */
+    private static function kind(string $key, bool $sqlite): string
+    {
+        return $sqlite ? "UPPER(JSON_TYPE(payload_json, '$.{$key}'))" : "JSON_TYPE(JSON_EXTRACT(payload_json, '$.{$key}'))";
+    }
+
+    /** @param literal-string $key */
+    private static function value(string $key, bool $sqlite): string
     {
         $extract = "JSON_EXTRACT(payload_json, '$.{$key}')";
-        $kind = $sqlite ? "UPPER(JSON_TYPE(payload_json, '$.{$key}'))" : "JSON_TYPE($extract)";
-        $value = $sqlite ? $extract : "JSON_UNQUOTE($extract)";
+        return $sqlite ? $extract : "JSON_UNQUOTE($extract)";
+    }
+
+    /** @param literal-string $key */
+    private static function nonemptyText(string $key, bool $sqlite): string
+    {
+        $kind = self::kind($key, $sqlite);
+        $value = self::value($key, $sqlite);
+        return "($kind IN ('STRING', 'TEXT') AND LENGTH(TRIM($value)) > 0)";
+    }
+
+    /** @param literal-string $key */
+    private static function idCheck(string $key, bool $sqlite, bool $optional = false, bool $integerOnly = false): string
+    {
+        $kind = self::kind($key, $sqlite);
+        $value = self::value($key, $sqlite);
         $integer = $sqlite ? "CAST($value AS INTEGER)" : "CAST($value AS SIGNED)";
+        $accepted = $integerOnly ? "$kind = 'INTEGER'" : "$kind IN ('INTEGER', 'STRING', 'TEXT')";
 
         // Round-trip decimal text byte for byte. A cast alone accepts fractions,
         // overflow and strings with a numeric prefix. Booleans are not IDs.
-        $valid = "$kind IN ('INTEGER', 'STRING', 'TEXT') AND $integer > 0
+        $valid = "$accepted AND $integer > 0
             AND HEX(CAST($value AS CHAR)) = HEX(CAST($integer AS CHAR))";
         return $optional ? "($kind IS NULL OR ($valid))" : "($valid)";
     }

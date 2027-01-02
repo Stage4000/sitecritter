@@ -38,13 +38,17 @@ return [
         test_assert_same(false, WorkerQueueCompatibility::inspect($pdo, $current, ['ssl.request'])['compatible']);
         test_assert_same(false, WorkerQueueCompatibility::inspect($pdo, $current, $current)['compatible']);
         $pdo->exec("UPDATE jobs SET payload_json='[]' WHERE status='queued'");
+        test_assert_same(2, WorkerQueueCompatibility::inspect($pdo, $current, $current)['invalid_queued_payloads']);
+        $repair = $pdo->prepare("UPDATE jobs SET payload_json = ? WHERE type = ? AND status = 'queued'");
+        $repair->execute(['{"zone_id":2,"domain_id":3,"service_id":1,"domain_name":"site.example"}', 'dns.sync_zone']);
+        $repair->execute(['{"certificate_id":4,"domain_id":3,"service_id":1}', 'ssl.request']);
         test_assert_same(true, WorkerQueueCompatibility::inspect($pdo, $current, $current)['compatible']);
     },
     'Queue inspection accepts both worker containers and holds unreadable delayed or exhausted work' => static function (): void {
         $db = new PDO('sqlite::memory:');
         $db->exec("CREATE TABLE jobs(type TEXT, status TEXT COLLATE NOCASE, payload_json TEXT, attempts INT, available_at TEXT)");
-        $add = $db->prepare("INSERT INTO jobs VALUES ('ssl.request', 'queued', ?, 5, '2099-12-31')");
-        $inspect = static fn (): array => WorkerQueueCompatibility::inspect($db, ['ssl.request'], ['ssl.request']);
+        $add = $db->prepare("INSERT INTO jobs VALUES ('billing.renewal_sweep', 'queued', ?, 5, '2099-12-31')");
+        $inspect = static fn (): array => WorkerQueueCompatibility::inspect($db, ['billing.renewal_sweep'], ['billing.renewal_sweep']);
         foreach (['[]', '{}', '{"private":"fixture"}', '[0,false,null]'] as $payload) {
             $add->execute([$payload]);
         }
@@ -60,8 +64,37 @@ return [
         test_assert_true(!str_contains(json_encode($report, JSON_THROW_ON_ERROR), 'fixture'));
         $db->exec("UPDATE jobs SET status='completed'");
         test_assert_same(true, $inspect()['compatible']);
-        $db->exec("INSERT INTO jobs VALUES ('ssl.request','RUNNING','{}',1,NULL)");
+        $db->exec("INSERT INTO jobs VALUES ('billing.renewal_sweep','RUNNING','{}',1,NULL)");
         test_assert_throws($inspect, RuntimeException::class);
+    },
+    'Every dispatched job has a reviewed rollback example and unusable targets count once' => static function (): void {
+        $cases = (static fn () => require __DIR__ . '/../Fixtures/WorkerQueueTargets.php')();
+        $worker = file_get_contents(dirname(__DIR__, 2) . '/bin/worker.php');
+        test_assert_true(is_string($worker));
+        $types = WorkerQueueCompatibility::jobTypes($worker);
+        $covered = array_unique(array_column($cases['valid'], 0));
+        sort($types);
+        sort($covered);
+        test_assert_same($types, $covered);
+
+        $db = new PDO('sqlite::memory:');
+        $db->exec("CREATE TABLE jobs(type TEXT, status TEXT, payload_json TEXT)");
+        $add = $db->prepare("INSERT INTO jobs VALUES (?, 'queued', ?)");
+        $check = static fn (): array => WorkerQueueCompatibility::inspect($db, $types, $types);
+        foreach ($cases['valid'] as $job) {
+            $add->execute($job);
+            test_assert_same(true, $check()['compatible'], $job[0]);
+        }
+        foreach ($cases['invalid'] as $index => $job) {
+            $add->execute($job);
+            test_assert_same($index + 1, $check()['invalid_queued_payloads'], $job[0]);
+        }
+        $report = $check();
+        test_assert_same(false, $report['compatible']);
+        test_assert_same(0, $report['unsupported_queued']);
+        test_assert_true(!str_contains(json_encode($report, JSON_THROW_ON_ERROR), 'private-queue-value'));
+        $db->exec("UPDATE jobs SET status = 'completed'");
+        test_assert_same(true, $check()['compatible']);
     },
     'Rollback checks service targets without requiring a legacy owner binding' => static function (): void {
         $db = new PDO('sqlite::memory:');

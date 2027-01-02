@@ -13,7 +13,7 @@ checksum and gives aggregate counts.
 
 | Exit | What to do |
 | --- | --- |
-| 0 | No running jobs, unsupported types or unreadable queued documents were observed. Continue the separate handler and release checks below. |
+| 0 | No running work, unsupported types or invalid payloads were detected. Continue the separate handler and release checks below. |
 | 2 | Keep workers stopped. Reconcile running jobs, unsupported types and `invalid_queued_payloads` using supported tooling. Repeat the check before restarting. |
 | 75 | The observation could not be verified. Check the approved bytes, worker dispatch, database and active states. A checksum mismatch stops before application startup. |
 
@@ -37,9 +37,21 @@ service ID if they include one. An unknown restore scope requires review.
 Offsite replication requires `replication_id` even while delivery is disabled.
 The daily sweep has no individual backup target.
 
-Check the referenced backup and restore records, scope, destination and
-availability of any offsite copy separately. Check service existence, actual ownership, current intent and all other
-handler-specific fields separately. The inspection reads no service records
-and reports neither identifiers nor job bodies.
+Other queued work uses the same count. Review the following before a restart.
+
+| Job | What the query checks |
+| --- | --- |
+| Form and password recovery delivery | A single positive JSON integer, `intent_id` or `reset_id` respectively. A decimal string or an extra field fails this check. |
+| Notifications, mailbox provisioning and site imports | A positive `notification_id`, `mailbox_id` or `import_job_id` respectively. |
+| DNS zone publication | Exactly three positive JSON integers for zone, service and domain, plus a nonempty domain name. |
+| Delegation and registrar sync | Service and domain IDs, plus the customer binding when supplied for delegation. |
+| Registration and renewal | Service, domain name or domain ID, a recognized provider binding and a period of 1 to 10 years if supplied. Historical simulated jobs can omit the provider. NameSilo jobs require the ledger fields, including the renewal name and expiry for renewals. |
+| Certificates | Certificate, service and domain IDs. Legacy renewals can omit both service and domain. A saved validity version requires both and must be 64 lowercase hexadecimal characters. |
+
+Sweeps have no individual target. Check the actual service, backup, restore
+and delivery records separately. Reconcile ownership, current intent, domain
+syntax, expiry, certificate version, provider configuration, registrar ledger
+and offsite copies with the reviewed release. The query checks the shape of
+the targets and reads no linked records. It reports no identifiers or job bodies.
 
 A passing result checks only literal dispatch names and the observed queue. It does not confirm payload compatibility, a stable queue after producers restart, process identity, schema rollback safety, or provider state. Check those separately before starting the matching application and worker. Do not delete or reset attempts to make this check pass.
