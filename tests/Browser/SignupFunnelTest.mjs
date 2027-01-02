@@ -1,3 +1,4 @@
+import { registerCatalogRenewalCases } from './catalog-renewal-cases.mjs';
 import { registerCatalogBudgetCases } from './catalog-budget-cases.mjs';
 import { registerPublicLearningCases } from './public-learning-cases.mjs';
 import { registerPlanChoiceCases } from './signup-plan-choice-cases.mjs';
@@ -24,6 +25,7 @@ after(async()=>browser?.close());
 registerPlanChoiceCases({ environment, origin });
 registerEmailCatalogParentCases(() => browser);
 registerCatalogBudgetCases({ environment, origin, register, checkFit: page => noOverflow(page) });
+registerCatalogRenewalCases({ environment, origin, register, checkFit: page => noOverflow(page) });
 
 async function environment(t,{width=390,theme='light',javascript=true,pilot='',outbound=''}={}) {
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url)),pilot,outbound]);
