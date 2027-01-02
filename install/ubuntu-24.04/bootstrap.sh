@@ -237,7 +237,7 @@ prompt_secret() {
         return
     fi
 
-    read -r -s -p "${prompt_label}: " current_value
+    IFS= read -r -s -p "${prompt_label}: " current_value
     printf '\n'
 
     if [[ -z "${current_value}" ]]; then
@@ -245,6 +245,17 @@ prompt_secret() {
     fi
 
     printf -v "${variable_name}" '%s' "${current_value}"
+}
+
+collect_database_password() {
+    prompt_secret INSTALLER_DB_PASS "Database password"
+    # MariaDB receives the original bytes. Refuse values the application
+    # would read differently, before saving configuration or installing packages.
+    case "$INSTALLER_DB_PASS" in
+        ''|0|[[:space:]]*|*[[:space:]]|"'"*|*"'"|*'"'*|*'\'*|*$'\r'*|*$'\n'*)
+            fail "Choose another database password. Use a random single line without backslashes, double quotes or surrounding whitespace or apostrophes."
+            ;;
+    esac
 }
 
 prompt_optional() {
@@ -415,7 +426,7 @@ collect_configuration() {
     prompt_value INSTALLER_DB_PORT "Database port" "3306"
     prompt_value INSTALLER_DB_NAME "Database name" "unified_hosting"
     prompt_value INSTALLER_DB_USER "Database user" "unified_hosting"
-    prompt_secret INSTALLER_DB_PASS "Database password"
+    collect_database_password
     prompt_value INSTALLER_MAIL_HOST "Mail hostname" "mail.${INSTALLER_HOSTNAME}"
     prompt_value INSTALLER_MAIL_IP "Public mail IP" "${detected_public_ip}"
     prompt_value INSTALLER_MAIL_IMAP_PORT "IMAP port" "993"

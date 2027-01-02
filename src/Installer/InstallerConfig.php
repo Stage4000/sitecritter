@@ -182,6 +182,14 @@ class InstallerConfig
         $hostname = $this->required($input, 'hostname');
         $installPath = $this->cleanPath($input['install_path'] ?? '/opt/unified-hosting-platform');
 
+        // Match collect_database_password. MariaDB receives the original bytes,
+        // while the application trims edge quotes and reads escapes literally.
+        $databasePassword = (string) ($input['db_pass'] ?? '');
+        if ($databasePassword === '' || $databasePassword === '0' || trim($databasePassword, " \t\r\n\v\f'") !== $databasePassword
+            || strpbrk($databasePassword, "\\\"\r\n\0") !== false) {
+            throw new RuntimeException('Choose another database password. Use a random single line without backslashes, double quotes or surrounding whitespace or apostrophes.');
+        }
+
         $quickstart = ($input['quickstart'] ?? false) === true;
         $backend = $input['quickstart_php_backend'] ?? 'modphp';
         if (!in_array($backend, ['modphp', 'fpm85'], true) || ($backend === 'fpm85' && !$quickstart)) {
@@ -199,7 +207,7 @@ class InstallerConfig
             'db_port' => (int) $this->string($input, 'db_port', '3306'),
             'db_name' => $this->required($input, 'db_name'),
             'db_user' => $this->required($input, 'db_user'),
-            'db_pass' => $this->required($input, 'db_pass'),
+            'db_pass' => $databasePassword,
             'mail_host' => $this->string($input, 'mail_host', 'mail.' . $hostname),
             'mail_ip' => $this->required($input, 'mail_ip'),
             'mail_imap_port' => (int) $this->string($input, 'mail_imap_port', '993'),
