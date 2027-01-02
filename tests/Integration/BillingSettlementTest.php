@@ -1034,6 +1034,10 @@ try {
     $paidBuilder = require __DIR__ . '/fixtures/paid-builder-publication.php';
     $paidBuilder($ordering);
 
+    $receiptChecks = require __DIR__ . '/dev-sandbox-receipt.php';
+    $receiptChecks($app, $pdo, ['APP_URL' => 'https://test.sitecritter.com',
+        'DB_DSN' => $fixtureDsn, 'DB_USER' => $user, 'DB_PASS' => $password]);
+
     $unsupportedInvoice = $ordering->billing()->createOrderFromPlan(1, 1, null);
     $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
     test_assert_throws(static fn() => settlement_deliver($app, $unsupportedInvoice, 1), RuntimeException::class, 'InnoDB');
@@ -1046,4 +1050,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 22; Failed: 0\n";
+echo "Passed: 23; Failed: 0\n";
