@@ -20,7 +20,7 @@ check_ubuntu_release() {
 
 # Keep the existing immutable release, lock, symlink and interrupted-DDL gates.
 # The quick path never calls the legacy multi-prompt config or demo seed entrypoint.
-quick_preflight() {
+quick_host_prerequisites() {
     require_root
     check_ubuntu_release
     local command
@@ -198,7 +198,10 @@ quick_main() {
     stage directories; prepare_directories
     stage release; download_release
     stage identity; collect_identity
-    stage maintenance; quiesce_application
+    stage maintenance
+    # A listener may have appeared while packages or the identity prompt were running.
+    require_free_quickstart_port
+    quiesce_application
     stage configuration_files; render_application_files; install_runtime_startup_gate
     prepare_application_database
     stage migrations; run_application_bootstrap
