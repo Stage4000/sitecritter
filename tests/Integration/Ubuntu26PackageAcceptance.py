@@ -72,8 +72,8 @@ systemctl() {
                 'unified-hosting-scheduler.timer --property=SubState')
                     printf '%s\n' "$QUICKSTART_TEST_TIMER_STATE"
                     return "$QUICKSTART_TEST_TIMER_EXIT" ;;
-                'unified-hosting-scheduler.timer --property=Unit')
-                    printf '%s\n' "$QUICKSTART_TEST_TIMER_TARGET"
+                'unified-hosting-scheduler.timer --property=Id')
+                    printf '%s\n' "$QUICKSTART_TEST_TIMER_CONFIG"
                     return "$QUICKSTART_TEST_TARGET_EXIT" ;;
                 'unified-hosting-scheduler.service --property=LoadState')
                     printf '%s\n' "$QUICKSTART_TEST_SERVICE"
@@ -107,7 +107,14 @@ LOGIN_FORM = (
 )
 BOOT_UNITS = ("apache2.service", "mariadb.service", "unified-hosting-worker.service", "unified-hosting-scheduler.timer")
 
-SCHEDULER = "Type=oneshot\nResult=success\nLoadState=loaded\nNeedDaemonReload=no\nActiveState=inactive"
+TIMER = (
+    "NeedDaemonReload=no\nActiveState=active\nId=unified-hosting-scheduler.timer\n"
+    "LoadState=loaded\nUnit=unified-hosting-scheduler.service"
+)
+SCHEDULER = (
+    "Type=oneshot\nResult=success\nLoadState=loaded\nNeedDaemonReload=no\n"
+    "ActiveState=inactive\nId=unified-hosting-scheduler.service"
+)
 
 
 class Packages(unittest.TestCase):
@@ -130,7 +137,7 @@ class Packages(unittest.TestCase):
             "QUICKSTART_TEST_UNIT_STATE": "disabled", "QUICKSTART_TEST_BOOT_EXIT": "1",
             "QUICKSTART_TEST_ONLY_UNITS": "0",
             "QUICKSTART_TEST_TIMER_STATE": "waiting", "QUICKSTART_TEST_TIMER_EXIT": "0",
-            "QUICKSTART_TEST_TIMER_TARGET": "unified-hosting-scheduler.service", "QUICKSTART_TEST_TARGET_EXIT": "0",
+            "QUICKSTART_TEST_TIMER_CONFIG": TIMER, "QUICKSTART_TEST_TARGET_EXIT": "0",
             "QUICKSTART_TEST_SERVICE": SCHEDULER, "QUICKSTART_TEST_SERVICE_EXIT": "0",
         }
         return self.run_installer(release, MOCK_BOOT_HEALTH, entry=entry, **{**defaults, **variables})
@@ -311,9 +318,10 @@ finish_release_activation
                     )
                 ] + [
                     "SERVICE: show unified-hosting-scheduler.timer --property=SubState --value",
-                    "SERVICE: show unified-hosting-scheduler.timer --property=Unit --value",
+                    "SERVICE: show unified-hosting-scheduler.timer --property=Id --property=Unit "
+                    "--property=LoadState --property=ActiveState --property=NeedDaemonReload",
                     "SERVICE: show unified-hosting-scheduler.service --property=LoadState --property=ActiveState "
-                    "--property=Type --property=NeedDaemonReload --property=Result",
+                    "--property=Type --property=NeedDaemonReload --property=Result --property=Id",
                 ])
             for unit in units:
                 with self.subTest(release=release, inactive_unit=unit):
@@ -342,7 +350,14 @@ finish_release_activation
     def test_waiting_timer_cannot_hide_failed_or_unverified_scheduler(self):
         for release, entry in (("24.04", "bootstrap.sh"), ("24.04", "quickstart.sh"), ("26.04", "quickstart.sh")):
             for failure in (
-                {"QUICKSTART_TEST_TIMER_TARGET": "other.service"},
+                {"QUICKSTART_TEST_TIMER_CONFIG": TIMER.replace("scheduler.service", "other.service")},
+                {"QUICKSTART_TEST_TIMER_CONFIG": TIMER.replace("scheduler.timer", "other.timer")},
+                {"QUICKSTART_TEST_TIMER_CONFIG": TIMER.replace("loaded", "not-found")},
+                {"QUICKSTART_TEST_TIMER_CONFIG": TIMER.replace("=active", "=inactive")},
+                {"QUICKSTART_TEST_TIMER_CONFIG": TIMER.replace("Reload=no", "Reload=yes")},
+                {"QUICKSTART_TEST_TIMER_CONFIG": TIMER.replace("NeedDaemonReload=no\n", "")},
+                {"QUICKSTART_TEST_TIMER_CONFIG": TIMER + "\nNeedDaemonReload=yes"},
+                {"QUICKSTART_TEST_SERVICE": SCHEDULER.replace("scheduler.service", "other.service")},
                 {"QUICKSTART_TEST_TARGET_EXIT": "1"},
                 {"QUICKSTART_TEST_SERVICE_EXIT": "1"},
                 {"QUICKSTART_TEST_SERVICE": SCHEDULER.replace("inactive", "failed")},

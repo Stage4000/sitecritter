@@ -72,22 +72,33 @@ check_scheduler_service() {
     # A timer can be waiting for its next tick even after a failed run.
     # Do not start the scheduler here. A fresh installation can still be
     # waiting for its first run, which needs separate post-install evidence.
-    local target properties
-    target="$(systemctl show unified-hosting-scheduler.timer --property=Unit --value)" ||
-        fail 'unable to check the scheduler timer target'
-    [[ "$target" == unified-hosting-scheduler.service ]] ||
-        fail 'scheduler timer does not target the SiteCritter scheduler service'
+    local properties
+    # A waiting timer can still be using a previous version of its unit.
+    properties="$(systemctl show unified-hosting-scheduler.timer --property=Id --property=Unit \
+        --property=LoadState --property=ActiveState --property=NeedDaemonReload)" ||
+        fail 'unable to check the scheduler timer configuration'
+    awk '
+        /^Id=unified-hosting-scheduler[.]timer$/     { timer++ }
+        /^Unit=unified-hosting-scheduler[.]service$/ { target++ }
+        /^LoadState=loaded$/                         { loaded++ }
+        /^ActiveState=active$/                       { active++ }
+        /^NeedDaemonReload=no$/                      { current++ }
+        END { exit !(NR == 5 && timer && target && loaded && active && current) }
+    ' <<< "$properties" ||
+        fail 'Review the loaded scheduler timer and its target before recovery. The installed configuration could not be confirmed.'
+
     properties="$(systemctl show unified-hosting-scheduler.service --property=LoadState \
-        --property=ActiveState --property=Type --property=NeedDaemonReload --property=Result)" ||
+        --property=ActiveState --property=Type --property=NeedDaemonReload --property=Result --property=Id)" ||
         fail 'unable to check the scheduler service'
     # Properties have no guaranteed order. A running oneshot is activating.
     awk '
+        /^Id=unified-hosting-scheduler[.]service$/ { service++ }
         /^LoadState=loaded$/                  { loaded++ }
         /^ActiveState=(inactive|activating)$/ { ready++ }
         /^Type=oneshot$/                      { oneshot++ }
         /^NeedDaemonReload=no$/               { current++ }
         /^Result=success$/                    { healthy++ }
-        END { exit !(NR == 5 && loaded && ready && oneshot && current && healthy) }
+        END { exit !(NR == 6 && service && loaded && ready && oneshot && current && healthy) }
     ' <<< "$properties" ||
         fail 'scheduler service failed or could not be verified. Review unified-hosting-scheduler.service before recovery.'
 }
