@@ -77,7 +77,10 @@
     font-weight: 400;
 }
 .domain-shop .ds-prices strong { font-size: 1.15rem; }
-.domain-shop .ds-prices span:last-child, .domain-shop .ds-domain > span:first-of-type { color: var(--ds-dim); }
+.domain-shop .ds-receipt { display: grid; gap: .3rem; min-width: 0; }
+.domain-shop .ds-receipt strong { font-size: 1.05rem; }
+.domain-shop .ds-receipt > span { color: var(--ds-dim); font-size: .925rem; font-variant-numeric: tabular-nums; }
+.domain-shop .ds-prices span:last-child, .domain-shop .ds-domain > span:nth-child(2) { color: var(--ds-dim); }
 .domain-shop .ds-domain > span:last-child { text-decoration: underline; font-weight: 600; color: var(--bs-link-color); }
 .domain-shop .ds-domain:hover strong { text-decoration: underline; }
 .domain-shop .ds-review { display: grid; gap: 1.75rem; margin-top: 1.85rem; align-items: start; }

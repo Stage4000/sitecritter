@@ -79,7 +79,15 @@ final class DomainOrderController
             $before = self::number($request->input('before'));
             $window = $orders->records(null, $before);
             $window['older'] = $before !== null;
-            return $this->page($window + ['offers' => (new AnnualDomainOffers($this->app))->listing()]);
+            try {
+                $window['offers'] = (new AnnualDomainOffers($this->app))->listing();
+            } catch (\PDOException) {
+                // Only new offers are optional here. Never conceal a failure to
+                // read the owner's registrations or substitute checkout prices.
+                $window['offers'] = [];
+                $window['retryPrices'] = '/domains' . ($before === null ? '' : '?before=' . $before);
+            }
+            return $this->page($window);
         } catch (DomainException) {
             return new Response('Check your account details or sign in again.', 403, self::HEADERS);
         } catch (RuntimeException) {

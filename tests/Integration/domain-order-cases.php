@@ -172,6 +172,44 @@ function test_annual_registration(Application $application, PDO $read): void
     test_assert_true(str_contains($home, 'Manage standalone domains'));
     test_assert_true(str_contains($home, 'View registration and renewal'));
     test_assert_true(!str_contains($home, 'Other services'));
+    // Shadow the offers table on this disposable connection only. The owned
+    // registration and its accepted annual terms are stored independently.
+    $connection = $journey->app->db()->pdo();
+    $connection->exec('CREATE TEMPORARY TABLE annual_domain_offers (fixture_only INT)');
+    try {
+        $held = $visit('/domains');
+        test_assert_same(200, $held['status'], 'Saved registrations remain accessible without offer data');
+        test_assert_same('private, no-store', $held['headers']['Cache-Control']);
+        test_assert_true(str_contains($held['html'], 'cedar.com') && str_contains($held['html'], 'href="'.$location.'"'));
+        test_assert_true(str_contains($held['html'], 'Try loading prices again'));
+        test_assert_true(str_contains($held['html'], 'At checkout · $18.99 USD first year · $22.49 USD renewal'));
+        $older = $visit('/domains?before=500');
+        test_assert_true(str_contains($older['html'], 'href="/domains?before=500"'));
+        $_SESSION['admin_customer_preview'] = true;
+        test_assert_same(403, $visit('/domains')['status']);
+        unset($_SESSION['admin_customer_preview']);
+        test_assert_true(!str_contains($held['html'], 'action="/domains/search"'));
+        test_assert_true(!str_contains($held['html'], 'custody@example.invalid'));
+        test_assert_true(!str_contains($held['html'], 'annual_domain_offers'));
+        $existing = $visit($location);
+        test_assert_same(200, $existing['status']);
+        test_assert_true(str_contains($existing['html'], '$18.99 USD') && str_contains($existing['html'], '$22.49 USD'));
+        test_assert_same(503, $check('newoffer.com')['status']);
+        test_assert_same($expected, $totals());
+    } finally {
+        $connection->exec('DROP TEMPORARY TABLE annual_domain_offers');
+    }
+    test_assert_true(str_contains($visit('/domains')['html'], 'action="/domains/search"'));
+    $connection->exec('CREATE TEMPORARY TABLE domain_registration_terms (fixture_only INT)');
+    try {
+        $unknown = $visit('/domains');
+        test_assert_same(503, $unknown['status']);
+        test_assert_true(!str_contains($unknown['html'], 'No saved registrations'));
+        test_assert_true(!str_contains($unknown['html'], 'action="/domains/search"'));
+    } finally {
+        $connection->exec('DROP TEMPORARY TABLE domain_registration_terms');
+    }
+    echo "[PASS] Saved domain terms remain available through an offer outage and recovery.\n";
     $read->exec('UPDATE plans SET billing_unit_amount=99.99 WHERE id=94');
     $read->exec('DELETE FROM annual_domain_offers WHERE plan_id=94');
     $receipt = $visit($location)['html'];
@@ -185,6 +223,9 @@ function test_annual_registration(Application $application, PDO $read): void
     $none = $visit('/domains')['html'];
     test_assert_true(str_contains($none, 'New orders are unavailable') && str_contains($none, 'cedar.com'));
     test_assert_true(!str_contains($none, 'action="/domains/search"'));
+    test_assert_true(!str_contains($none, 'Try loading prices again'));
+    test_assert_true(str_contains($none, 'At checkout · $18.99 USD first year · $22.49 USD renewal'));
+    test_assert_true(!str_contains($none, '$99.99 USD'));
     test_assert_true(!str_contains($visit('/catalog')['html'], 'Find a domain'));
     $read->exec("INSERT INTO annual_domain_offers(suffix, plan_id, renewal_amount) VALUES ('net',95,24.95)");
     echo "[PASS] Late audit rollback, original receipt on replay, price retirement and renewal consent per domain.\n";
