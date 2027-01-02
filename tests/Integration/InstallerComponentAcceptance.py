@@ -7,6 +7,7 @@ release delivery actions. All writable paths belong to TemporaryDirectory.
 """
 import argparse
 import errno
+import fcntl
 import io
 import json
 import os
@@ -327,6 +328,10 @@ run_application_bootstrap
 
     def install_startup_gate(self):
         (self.root / 'systemd').mkdir()
+        release = self.root / 'app/releases' / TARGET
+        release.mkdir()
+        (release / '.release-version').write_text(TARGET + '\n')
+        (self.root / 'app/current').symlink_to(release)
         self.run_case('systemctl() { record "$*"; }\ninstall_runtime_startup_gate')
         self.assertEqual((self.root / 'actions').read_text(), 'daemon-reload\n')
         for unit in ('apache2.service', 'unified-hosting-worker.service',
@@ -339,12 +344,15 @@ run_application_bootstrap
             ])
         gate = self.root / 'systemd/sitecritter-installer-startup-gate.service'
         self.assertIn('Type=notify\nNotifyAccess=all\nRemainAfterExit=yes', gate.read_text())
+        self.assertIn(f'RequiresMountsFor={self.root}/state {self.root}/app\n', gate.read_text())
+        self.assertIn(f'ExecStart=/bin/bash {self.root}/state/runtime-startup-gate '
+                      f'{self.root}/state {self.root}/app {TARGET}\n', gate.read_text())
 
     def start_startup_gate(self):
         return self.start_case(r'''
 systemd-notify() { [[ "$*" == --ready ]]; printf yes > "$CASE_ROOT/gate-ready"; }
 export -f systemd-notify
-exec bash "$INSTALLER_STATE_DIR/runtime-startup-gate" "$INSTALLER_STATE_DIR"
+exec bash "$INSTALLER_STATE_DIR/runtime-startup-gate" "$INSTALLER_STATE_DIR" "$INSTALLER_INSTALL_PATH" "$INSTALLER_TARGET"
 ''')
 
     def test_runtime_startup_rejects_unaccepted_or_interrupted_installation(self):
@@ -363,6 +371,100 @@ exec bash "$INSTALLER_STATE_DIR/runtime-startup-gate" "$INSTALLER_STATE_DIR"
                 self.assertEqual(gate.returncode, 1, error)
                 self.assertIn('startup requires completed or live installer acceptance', error)
                 self.assertFalse((self.root / 'gate-ready').exists())
+
+    def test_startup_requires_the_reviewed_release_receipt_and_selection(self):
+        self.install_startup_gate()
+        accepted = self.root / 'state/runtime-accepted'
+        current = self.root / 'app/current'
+        release = self.root / 'app/releases' / TARGET
+        version = release / '.release-version'
+        other = self.root / 'app/releases' / ('b' * 40)
+        other.mkdir()
+        (other / '.release-version').write_text(TARGET + '\n')
+
+        def refused():
+            gate = self.start_startup_gate()
+            _, error = gate.communicate(timeout=5)
+            self.assertEqual(gate.returncode, 1, error)
+            self.assertFalse((self.root / 'gate-ready').exists())
+
+        for path in (accepted, version):
+            for invalid in ('b' * 40 + '\n', TARGET + '\nextra\n', TARGET, TARGET + '\0\n'):
+                with self.subTest(marker=path.name, invalid=repr(invalid)):
+                    path.write_text(invalid)
+                    refused()
+                    self.assertEqual(path.read_text(), invalid)
+            path.unlink()
+            refused()
+            path.symlink_to(other / '.release-version')
+            refused()
+            path.unlink()
+            path.write_text(TARGET + '\n')
+        current.unlink()
+        refused()
+        current.symlink_to(other)  # Even a copied version file cannot select another tree.
+        refused()
+        (other / '.release-version').write_text(other.name + '\n')
+        accepted.write_text(other.name + '\n')
+        refused()  # A consistent pair from a different installation is still the wrong target.
+
+    def test_live_acceptance_lock_cannot_authorize_a_different_target(self):
+        self.install_startup_gate()
+        state = self.root / 'state'
+        pending = state / 'migration-pending'
+        with (state / 'runtime-acceptance.lock').open('rb') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for phase in ('wrong-target', 'both-markers', 'wrong-selection'):
+                with self.subTest(phase=phase):
+                    pending.write_text(('b' * 40 if phase == 'wrong-target' else TARGET) + '\n')
+                    if phase == 'both-markers':
+                        (state / 'runtime-accepted').write_text(TARGET + '\n')
+                    if phase == 'wrong-selection':
+                        (self.root / 'app/current').unlink()
+                    gate = self.start_startup_gate()
+                    _, error = gate.communicate(timeout=5)
+                    self.assertEqual(gate.returncode, 1, error)
+                    self.assertFalse((self.root / 'gate-ready').exists())
+                    (state / 'runtime-accepted').unlink(missing_ok=True)
+
+    def test_runtime_acceptance_rechecks_selection_after_the_panel_probe(self):
+        self.install_startup_gate()
+        state = self.root / 'state'
+        for changed in ('target', 'current', 'second-receipt', 'probe-failed'):
+            with self.subTest(changed=changed):
+                result = self.run_case(self.arm(r'''
+activate_release() { :; }
+enable_runtime_services() { :; }
+configure_database() { :; }
+panel_probe() {
+    case "$CHANGED" in
+        target) printf '%040d\n' 1 > "$INSTALLER_MIGRATION_MARKER" ;;
+        current) ln -sfn "$CASE_ROOT/release" "$INSTALLER_INSTALL_PATH/current" ;;
+        second-receipt) printf 'preserve' > "$INSTALLER_STATE_DIR/runtime-accepted" ;;
+        probe-failed) return 72 ;;
+    esac
+}
+prepare_application_database
+run_runtime_acceptance panel_probe
+'''), success=False, CHANGED=changed)
+                self.assertEqual(self.status()['stage'], 'acceptance')
+                self.assertEqual(self.status()['state'], 'failed')
+                self.assertEqual(self.status()['rollback'], 'manual_recovery_required')
+                self.assertNotIn('installation/update complete', result.stdout)
+                if changed != 'probe-failed':
+                    self.assertIn('Preserve the pending installation', result.stderr)
+                self.assertEqual((state / 'migration-pending').read_text(),
+                                 ('1'.zfill(40) if changed == 'target' else TARGET) + '\n')
+                if changed == 'second-receipt':
+                    self.assertEqual((state / 'runtime-accepted').read_text(), 'preserve')
+                    (state / 'runtime-accepted').unlink()
+                else:
+                    self.assertFalse((state / 'runtime-accepted').exists())
+                if changed == 'current':
+                    current = self.root / 'app/current'
+                    self.assertEqual(current.resolve(), self.root / 'release')
+                    current.unlink()
+                    current.symlink_to(self.root / 'app/releases' / TARGET)
 
     def test_live_startup_gate_expires_on_installer_death_or_commits_on_acceptance(self):
         self.install_startup_gate()

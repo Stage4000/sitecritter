@@ -733,6 +733,21 @@ application_php() {
     runuser -u "${INSTALLER_SYSTEM_USER}" -- env -i PATH=/usr/bin:/bin HOME="/var/lib/${INSTALLER_SYSTEM_USER}" /usr/bin/php "$@"
 }
 
+# Shared by the live installer and the generated service. An installation
+# receipt belongs to one immutable release, including after a restart.
+runtime_release_matches() {
+    local root="$1" target="$2" receipt="$3" release marker revision
+    [[ "$target" =~ ^[0-9a-f]{40}$ ]] || return 1
+    release="$root/releases/$target"
+    [[ ! -L "$root" && ! -L "$root/releases" && -d "$release" && ! -L "$release" &&
+       -L "$root/current" && "$root/current" -ef "$release" ]] || return 1
+    for marker in "$receipt" "$release/.release-version"; do
+        # Both writers emit exactly one full commit followed by a newline.
+        [[ -f "$marker" && ! -L "$marker" && "$(stat -c %s -- "$marker")" == 41 ]] || return 1
+        IFS= read -r revision < "$marker" && [[ "$revision" == "$target" ]] || return 1
+    done
+}
+
 prepare_application_database() {
     INSTALLER_ROLLBACK="manual_recovery_required"
     stage database
@@ -772,16 +787,20 @@ install_runtime_startup_gate() {
     done
 
     : > "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"
-    cat > "${INSTALLER_STATE_DIR}/runtime-startup-gate" <<'GATE'
+    declare -f runtime_release_matches > "${INSTALLER_STATE_DIR}/runtime-startup-gate"
+    cat >> "${INSTALLER_STATE_DIR}/runtime-startup-gate" <<'GATE'
 set -euo pipefail
 state="$1"
+root="$2"
+target="$3"
 pending="$state/migration-pending"
 accepted="$state/runtime-accepted"
 lock="$state/runtime-acceptance.lock"
 ready=0
 
 while :; do
-    if [[ -f "$pending" && ! -L "$pending" && -f "$lock" && ! -L "$lock" ]]; then
+    if [[ ! -e "$accepted" && ! -L "$accepted" && -f "$lock" && ! -L "$lock" ]] &&
+        runtime_release_matches "$root" "$target" "$pending"; then
         lock_status=0
         flock --nonblock --conflict-exit-code 42 "$lock" true || lock_status=$?
         if [[ "$lock_status" == 42 ]]; then
@@ -794,19 +813,19 @@ while :; do
         fi
     fi
     # The installer atomically renames pending to accepted before releasing its lock.
-    if [[ -f "$accepted" && ! -L "$accepted" && ! -e "$pending" && ! -L "$pending" ]] \
-        && read -r target < "$accepted" && [[ "$target" =~ ^[0-9a-f]{40}$ ]]; then
+    if [[ ! -e "$pending" && ! -L "$pending" ]] &&
+        runtime_release_matches "$root" "$target" "$accepted"; then
         if (( ! ready )); then systemd-notify --ready; fi
         exit 0
     fi
-    printf 'SiteCritter startup requires completed or live installer acceptance.\n' >&2
+    printf 'SiteCritter startup requires completed or live installer acceptance for the selected release.\n' >&2
     exit 1
 done
 GATE
     cat > "${INSTALLER_SYSTEMD_DIR}/${gate}" <<UNIT
 [Unit]
 Description=SiteCritter installation startup gate
-RequiresMountsFor=${INSTALLER_STATE_DIR}
+RequiresMountsFor=${INSTALLER_STATE_DIR} ${INSTALLER_INSTALL_PATH}
 
 [Service]
 Type=notify
@@ -814,7 +833,7 @@ NotifyAccess=all
 RemainAfterExit=yes
 TimeoutStartSec=10s
 Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
-ExecStart=/bin/bash ${INSTALLER_STATE_DIR}/runtime-startup-gate ${INSTALLER_STATE_DIR}
+ExecStart=/bin/bash ${INSTALLER_STATE_DIR}/runtime-startup-gate ${INSTALLER_STATE_DIR} ${INSTALLER_INSTALL_PATH} ${INSTALLER_TARGET}
 UNIT
     chmod 644 "${INSTALLER_SYSTEMD_DIR}/${gate}"
     for unit in "${protected_units[@]}"; do
@@ -890,12 +909,24 @@ finish_release_activation() {
     complete_installation
 }
 
+check_runtime_selection() {
+    # The panel probe may take time. Recheck the selection after it returns,
+    # while the pending marker and the installer's exclusive lock still exist.
+    "$@"
+    local accepted="$INSTALLER_STATE_DIR/runtime-accepted"
+    if [[ -e "$accepted" || -L "$accepted" ]] ||
+        ! runtime_release_matches "$INSTALLER_INSTALL_PATH" "$INSTALLER_TARGET" "$INSTALLER_MIGRATION_MARKER"; then
+        fail 'The active release or its installation receipt changed. Preserve the pending installation for offline recovery.'
+    fi
+}
+
 run_runtime_acceptance() {
+    (($#)) || fail "missing runtime acceptance check"
     # The installer alone holds this descriptor. Descendants cannot keep the gate
     # open after the installer exits during activation or the HTTP acceptance probe.
     exec 8<> "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"
     flock -n 8 || fail "another installer owns runtime acceptance"
-    finish_release_activation "$@" 8>&-
+    finish_release_activation check_runtime_selection "$@" 8>&-
     exec 8>&-
 }
 

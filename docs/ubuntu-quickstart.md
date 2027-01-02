@@ -127,6 +127,16 @@ reopen the window. A successful install atomically promotes the marker to the
 root-private `runtime-accepted` receipt. MariaDB and PHP-FPM remain available
 as system dependencies for diagnosis.
 
+The startup unit records the installation root and reviewed target. Before
+acceptance and on subsequent boots, the selected `current` link must resolve
+to that target's release directory. Its `.release-version` and the applicable
+private receipt must each contain just the target and one newline. If they
+disagree, preserve both the release and the installer state for offline
+recovery. Check the verified archive, schema and shared data together. Do
+not rewrite a marker or switch the link alone to force startup. This checks
+the selected revision, without verifying file contents or proving which
+code handled a particular web request.
+
 The scheduler runs on five-minute calendar boundaries and also starts two
 minutes after boot. Its persistent calendar timer catches up on a missed run
 after downtime. Acceptance includes a future scheduled invocation after reboot,
