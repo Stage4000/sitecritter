@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
+import {once} from 'node:events';
+import {createServer} from 'node:http';
+import {createInterface} from 'node:readline';
 import {readFileSync} from 'node:fs';
 import {after, before, test} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -45,7 +48,7 @@ function render(url, changed) {
     return responses.get(key);
 }
 
-async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', forced = false} = {}) {
+async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', forced = false} = {}, base = origin) {
     const context = await browser.newContext({
         viewport: {width, height: 900}, javaScriptEnabled: scripts, colorScheme: theme,
         reducedMotion: 'reduce', forcedColors: forced ? 'active' : 'none', serviceWorkers: 'block',
@@ -56,16 +59,18 @@ async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark
     await context.route('**/*', route => {
         const request = route.request();
         const url = new URL(request.url());
+        if (base !== origin && url.origin === base && request.isNavigationRequest()
+            && /^\/admin\/customers\/1(?:\/raw-hosting-access)?$/.test(url.pathname)) return route.continue();
         if (request.method() === 'GET') {
             if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
                 return route.fulfill({contentType: 'text/css', body: bootstrap});
             }
-            if (url.origin === origin && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
-            if (url.origin === origin && (url.pathname === '/admin/staff' || /^\/admin\/customers(?:\/[1-9]\d*)?$/.test(url.pathname))) {
+            if (url.origin === base && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+            if (url.origin === base && (url.pathname === '/admin/staff' || /^\/admin\/customers(?:\/[1-9]\d*)?$/.test(url.pathname))) {
                 const {status, headers, body} = render(url, changed);
                 return route.fulfill({status, headers, body});
             }
-            const asset = localUiResponse(assets, origin, url, request.resourceType());
+            const asset = localUiResponse(assets, base, url, request.resourceType());
             if (asset && url.pathname === '/assets/app.css') {
                 return route.fulfill({...asset, body: Buffer.concat([asset.body, Buffer.from(
                     '\nhtml{font-size:' + scale * 100 + '%!important}')])});
@@ -81,10 +86,10 @@ async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark
     return {page, attachService() { changed = true; }};
 }
 
-async function follow(page, target, path) {
+async function follow(page, target, path, base = origin) {
     await target.focus();
     assert.ok(await target.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44));
-    await Promise.all([page.waitForURL(origin + path), target.press('Enter')]);
+    await Promise.all([page.waitForURL(base + path), target.press('Enter')]);
 }
 
 for (const scripts of [false, true]) {
@@ -356,5 +361,105 @@ for (const theme of ['light', 'dark']) {
                 }
             }
         }
+    });
+}
+
+// Browsers can follow a 303 outside interception. Serve both legs on loopback.
+async function approvalRecord(t) {
+    const child = spawn(process.env.PHP_BINARY || 'php', ['tests/Browser/admin-approval-fixture.php'],
+        {cwd: root, stdio: ['pipe', 'pipe', 'inherit']});
+    const completion = once(child, 'close');
+    const responses = createInterface({input: child.stdout})[Symbol.asyncIterator]();
+    t.after(async () => {
+        child.stdin.end();
+        assert.equal((await completion)[0], 0);
+    });
+    const send = async input => {
+        child.stdin.write(JSON.stringify(input) + '\n');
+        const row = await responses.next();
+        assert.equal(row.done, false, 'Approval fixture stopped unexpectedly');
+        return JSON.parse(row.value);
+    };
+    const errors = [];
+    const local = createServer(async (req, res) => {
+        try {
+            const url = new URL(req.url, base);
+            assert.equal(url.origin, base);
+            let form = '';
+            for await (const chunk of req) form += chunk;
+            const {status, headers, body} = await send({
+                method: req.method, path: url.pathname, query: url.search.slice(1), body: form,
+            });
+            assert.equal(status, req.method === 'GET' ? 200 : 303);
+            if (status === 200) assert.match(headers['Cache-Control'], /private, no-store/);
+            else assert.equal(headers.Location, '/admin/customers/1');
+            res.writeHead(status, headers).end(body);
+        } catch (error) {
+            errors.push(error.message);
+            res.writeHead(500).end();
+        }
+    });
+    local.listen(0, '127.0.0.1');
+    await once(local, 'listening');
+    const base = 'http://127.0.0.1:' + local.address().port;
+    t.after(async () => {
+        local.closeAllConnections();
+        await new Promise(resolve => local.close(resolve));
+        assert.deepEqual(errors, []);
+    });
+    return {base, send};
+}
+
+for (const options of [
+    {width: 320, scale: 2, scripts: false, theme: 'dark'},
+    {width: 1280, scripts: true, theme: 'light'},
+]) {
+    test('Hosting approval recovers the filtered record and changes only future eligibility at ' + options.width, async t => {
+        const {base, send} = await approvalRecord(t);
+        const {page} = await session(t, options, base);
+        const record = '/admin/customers/1';
+        const filtered = record + '?invoice_service=10';
+        await page.goto(base + '/admin/customers?q=Northline');
+        await follow(page, page.locator('#account-invoices-1'), record + '#customer-invoices', base);
+        await follow(page, page.getByRole('link', {name: 'View invoices for service #10'}), filtered + '#customer-invoices', base);
+        await follow(page, page.getByRole('link', {name: 'Hosting approvals'}), filtered + '#customer-approvals', base);
+        const panel = page.locator('.record-approval');
+        assert.match(await panel.innerText(), /Approval status unavailable/);
+        assert.equal(await panel.locator('form[method=post], input[name=approval_receipt]').count(), 0);
+        await assertFits(page);
+        const submit = async name => {
+            const button = panel.getByRole('button', {name, exact: true});
+            await button.focus();
+            assert.ok(await button.evaluate(el => document.activeElement === el));
+            await Promise.all([page.waitForNavigation({waitUntil: 'load'}), button.press('Enter')]);
+        };
+        const retry = async () => {
+            const [response] = await Promise.all([
+                page.waitForResponse(r => r.request().isNavigationRequest() && r.request().method() === 'GET'),
+                submit('Retry approval check'),
+            ]);
+            assert.equal(response.status(), 200);
+            assert.equal(page.url(), base + record + '?review=hosting&invoice_service=10');
+            await page.locator('#customer-approvals:focus').waitFor();
+        };
+        await retry();
+        assert.match(await panel.innerText(), /Approval status unavailable/);
+        assert.deepEqual(await send('restore'), {restored: true});
+        await retry();
+        assert.deepEqual(await page.locator('.record-invoices tbody tr').evaluateAll(rows => rows.map(row => row.id)),
+            ['invoice-516', 'invoice-11']);
+        assert.match(await panel.innerText(), /Customer #1.*Northline Studio.*Not approved.*Pilot sales are paused/s);
+        assert.equal(await panel.getByRole('button').getAttribute('aria-describedby'), 'approval-customer approval-scope');
+        await assertFits(page);
+        await submit('Record raw hosting approval');
+        assert.equal(page.url(), base + record);
+        assert.match(await panel.innerText(), /Customer approval: Approved.*Pilot sales are paused/s);
+        await assertFits(page);
+        await submit('Block new raw hosting orders');
+        assert.match(await panel.innerText(), /Customer approval: Not approved/);
+        assert.deepEqual(await send('verify'), {
+            unchanged: true, grants: 0, revisions: [[1, 2]],
+            audit: [[4, 'hosting.raw_access_granted', 1], [4, 'hosting.raw_access_revoked', 1]],
+        });
     });
 }

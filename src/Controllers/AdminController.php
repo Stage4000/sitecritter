@@ -215,6 +215,8 @@ class AdminController
         $rawHostingAccess = null;
         $rawHostingApprovalReceipt = null;
         $rawHostingOfferState = null;
+        $rawHostingApprovalUnavailable = false;
+        $reviewHosting = $request->input('review') === 'hosting';
         if (\App\Services\PlatformSuperAdmin::isDirectSession()) {
             try {
                 $rawHostingReview = (new \App\Services\RawHostingAccess($this->app))->review((int) $customer['id']);
@@ -224,14 +226,20 @@ class AdminController
                     $rawHostingOfferState = (new \App\Services\RawHostingPurchasePolicy($this->app))->staffOfferState();
                 }
             } catch (\PDOException) {
-                // Before the migration is applied, the approval control is unavailable.
+                // A failed offer check does not invalidate a completed approval review.
+                $rawHostingOfferState = 'unknown';
             }
+            $rawHostingApprovalUnavailable = $rawHostingApprovalReceipt === null;
         }
         $invoiceRows = is_array($customer['invoices'] ?? null) ? $customer['invoices'] : [];
         $checkoutReview = \App\Services\StripeCheckoutReview::display(
             $this->app->db()->pdo(), (int)$customer['id'], $invoiceRows
         );
-        return $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess', 'rawHostingApprovalReceipt', 'rawHostingOfferState', 'invoiceServiceRecord', 'checkoutReview'))
+        return $this->app->render('admin/customer-detail', compact(
+            'customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans', 'rawHostingAccess',
+            'rawHostingApprovalReceipt', 'rawHostingApprovalUnavailable', 'rawHostingOfferState', 'reviewHosting',
+            'invoiceServiceRecord', 'checkoutReview'
+        ))
             ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']);
     }
 

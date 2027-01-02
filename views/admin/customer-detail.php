@@ -3,10 +3,12 @@
 if (($template ?? null) === 'admin/customer-detail' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$billedServiceId, $billedServiceName, $checkoutReview, $customer, $domain] = $scope('billedServiceId', 'billedServiceName', 'checkoutReview', 'customer', 'domain');
     [$freePlan, $freePlans, $invoice, $invoiceServiceRecord, $rawHostingAccess] = $scope('freePlan', 'freePlans', 'invoice', 'invoiceServiceRecord', 'rawHostingAccess');
+    [$rawHostingApprovalUnavailable, $reviewHosting] = $scope('rawHostingApprovalUnavailable', 'reviewHosting');
     [$rawHostingApprovalReceipt, $rawHostingOfferState, $service, $subscription, $supportEnabled] = $scope('rawHostingApprovalReceipt', 'rawHostingOfferState', 'service', 'subscription', 'supportEnabled');
 }
 $rawAccessVisible = isset($rawHostingAccess, $rawHostingApprovalReceipt)
     && ($rawHostingAccess || ($customer['status'] ?? null) === 'active');
+$showApprovals = !empty($freePlans) || $rawAccessVisible || !empty($rawHostingApprovalUnavailable);
 $accountId = (int) $customer['id'];
 $filteredInvoices = !empty($invoiceServiceRecord);
 $sections = [
@@ -69,7 +71,7 @@ foreach ($customer['invoices'] as $invoice) {
         <?php foreach ($sections as $key => $section): ?>
             <a href="#customer-<?= e($key) ?>"><?= e($section) ?> <span><?= count($customer[$key] ?? []) ?></span></a>
         <?php endforeach; ?>
-        <?php if (!empty($freePlans) || $rawAccessVisible): ?>
+        <?php if ($showApprovals): ?>
             <a href="#customer-approvals">Hosting approvals</a>
         <?php endif; ?>
     </nav>
@@ -253,8 +255,8 @@ foreach ($customer['invoices'] as $invoice) {
         </section>
     </div>
 
-    <?php if (!empty($freePlans) || $rawAccessVisible): ?>
-        <h2 id="customer-approvals" tabindex="-1" class="h5 fw-bold mt-4">Hosting approvals</h2>
+    <?php if ($showApprovals): ?>
+        <h2 id="customer-approvals" tabindex="-1"<?= !empty($reviewHosting) ? ' autofocus' : '' ?> class="h5 fw-bold mt-4">Hosting approvals</h2>
     <?php endif; ?>
     <?php if (!empty($freePlans)): ?>
         <details class="mb-4">
@@ -272,33 +274,55 @@ foreach ($customer['invoices'] as $invoice) {
             </form>
         </details>
     <?php endif; ?>
-    <?php if ($rawAccessVisible): ?>
-        <section class="card table-card mb-4" aria-labelledby="raw-hosting-access-heading">
-            <div class="card-body">
-                <h2 class="h5" id="raw-hosting-access-heading">Raw hosting eligibility</h2>
-                <p>Customer approval: <strong><?= $rawHostingAccess ? 'Approved' : 'Not approved' ?></strong></p>
-                <p class="text-muted"><?= e(match ($rawHostingOfferState ?? 'unknown') {
-                    'paused' => 'Pilot sales are paused. Recording approval will not show a plan in the customer catalog.',
-                    'plan_unavailable' => 'No pilot plan is selected. Approval alone will not show a plan.',
-                    'settlement_unavailable' => 'Checkout or payment confirmation is not configured. The offer remains hidden.',
-                    'plan_inactive_or_missing' => 'The selected plan or its product is missing or inactive. Review the pilot plan before offering it.',
-                    'plan_not_eligible' => 'The selected plan is not a paid custom hosting pilot plan without Builder. Review the plan type and eligibility.',
-                    'unsupported_price' => 'The plan price or billing terms cannot be used for paid pilot checkout. Review them before offering it.',
-                    'runtime_recovery_unavailable' => 'File or database recovery is not available for this hosting runtime. Keep the offer hidden.',
-                    'runtime_operations_unavailable' => 'The hosting runtime cannot yet provision, suspend and reactivate sites. Keep the offer hidden.',
-                    'configured' => 'The pilot offer is configured. Only active, approved customers can see it. This does not verify that hosting is ready.',
-                    default => 'Offer availability could not be verified. Do not promise a plan is available.',
-                }) ?></p>
-                <?php if ($rawHostingAccess && ($customer['status'] ?? null) !== 'active'): ?>
-                    <p class="text-muted">This account is not active and cannot place new orders even while approved.</p>
+    <?php if (!empty($rawHostingApprovalUnavailable)): ?>
+        <section class="record-panel record-approval" aria-labelledby="approval-unavailable">
+            <h3 id="approval-unavailable" class="h5">Approval status unavailable</h3>
+            <p>We couldn’t check raw hosting for <bdi><?= e($customer['name']) ?></bdi> (customer #<?= $accountId ?>). Services and invoices are still available.</p>
+            <form method="get" action="/admin/customers/<?= $accountId ?>">
+                <?php // A fragment-only retry can scroll without fetching the record again. ?>
+                <input type="hidden" name="review" value="hosting">
+                <?php if ($filteredInvoices): ?>
+                    <input type="hidden" name="invoice_service" value="<?= (int) $invoiceServiceRecord['id'] ?>">
                 <?php endif; ?>
-                <p>Only approve a custom site after the platform owner agrees to manage it. This exception does not give the customer direct file or database access. Approval applies to new orders. Removing it does not cancel existing orders or invoices, and does not change existing sites.</p>
-                <form method="post" action="/admin/customers/<?= (int) $customer['id'] ?>/raw-hosting-access">
-                    <?= csrf_input() ?>
-                    <input type="hidden" name="approval_receipt" value="<?= e($rawHostingApprovalReceipt) ?>">
-                    <button class="btn btn-outline-primary" type="submit" name="access" value="<?= $rawHostingAccess ? 'revoke' : 'grant' ?>"><?= $rawHostingAccess ? 'Block new raw hosting orders' : 'Record raw hosting approval' ?></button>
-                </form>
+                <button type="submit" class="btn btn-outline-primary">Retry approval check</button>
+            </form>
+            <p class="text-muted mt-3 mb-0">If this continues, ask the platform owner to run the installation health check and verify approval storage.</p>
+        </section>
+    <?php elseif ($rawAccessVisible): ?>
+        <section class="record-panel record-approval" aria-labelledby="raw-hosting-access-heading">
+            <h3 class="h5" id="raw-hosting-access-heading">Raw hosting eligibility</h3>
+            <div class="approval-review">
+                <div id="approval-customer">
+                    <p class="record-label">Customer #<?= $accountId ?></p>
+                    <p class="fw-bold mb-1"><bdi><?= e($customer['name']) ?></bdi></p>
+                    <p>Customer approval: <strong><?= $rawHostingAccess ? 'Approved' : 'Not approved' ?></strong></p>
+                    <?php if ($rawHostingAccess && ($customer['status'] ?? null) !== 'active'): ?>
+                        <p>This account is not active and cannot place new orders even while approved.</p>
+                    <?php endif; ?>
+                </div>
+                <div>
+                    <p class="record-label">Pilot offer</p>
+                    <p><?= e(match ($rawHostingOfferState ?? 'unknown') {
+                        'paused' => 'Pilot sales are paused. Recording approval will not show a plan in the customer catalog.',
+                        'plan_unavailable' => 'No pilot plan is selected. Approval alone will not show a plan.',
+                        'settlement_unavailable' => 'Checkout or payment confirmation is not configured. The offer remains hidden.',
+                        'plan_inactive_or_missing' => 'The selected plan or its product is missing or inactive. Review the pilot plan before offering it.',
+                        'plan_not_eligible' => 'The selected plan is not a paid custom hosting pilot plan without Builder. Review the plan type and eligibility.',
+                        'unsupported_price' => 'The plan price or billing terms cannot be used for paid pilot checkout. Review them before offering it.',
+                        'runtime_recovery_unavailable' => 'File or database recovery is not available for this hosting runtime. Keep the offer hidden.',
+                        'runtime_operations_unavailable' => 'The hosting runtime cannot yet provision, suspend and reactivate sites. Keep the offer hidden.',
+                        'configured' => 'The pilot offer is configured. Only active, approved customers can see it. This does not verify that hosting is ready.',
+                        default => 'Offer availability could not be verified. Do not promise a plan is available.',
+                    }) ?></p>
+                </div>
             </div>
+            <p>Only approve a custom site after the platform owner agrees to manage it. This exception does not give the customer direct file or database access.</p>
+            <p class="text-muted" id="approval-scope">Approval applies to new orders. Removing it does not cancel existing orders or invoices, and does not change existing sites.</p>
+            <form method="post" action="/admin/customers/<?= $accountId ?>/raw-hosting-access">
+                <?= csrf_input() ?>
+                <input type="hidden" name="approval_receipt" value="<?= e($rawHostingApprovalReceipt) ?>">
+                <button class="btn btn-outline-primary" type="submit" aria-describedby="approval-customer approval-scope" name="access" value="<?= $rawHostingAccess ? 'revoke' : 'grant' ?>"><?= $rawHostingAccess ? 'Block new raw hosting orders' : 'Record raw hosting approval' ?></button>
+            </form>
         </section>
     <?php endif; ?>
 </div>

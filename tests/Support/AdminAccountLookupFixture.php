@@ -7,6 +7,15 @@ require_once __DIR__ . '/SiteConnectionFixture.php';
 /** All GETs use a private, query-only SQLite database with deliberately similar names and numbers. */
 function admin_account_lookup_fixture(bool $changed = false, bool $workspace = false): Tests\Support\SiteConnectionFixture
 {
+    $fixture = admin_record_fixture($changed, $workspace);
+    $fixture->pdo->exec('PRAGMA query_only=ON');
+
+    return $fixture;
+}
+
+/** The approval journey needs one private in-memory database across GET, POST and redirect. */
+function admin_record_fixture(bool $changed = false, bool $workspace = false): Tests\Support\SiteConnectionFixture
+{
     $fixture = new Tests\Support\SiteConnectionFixture(config: ['customer_support_enabled' => $workspace]);
     $fixture->actor = 4;
     $fixture->pdo->exec(<<<'SQL'
@@ -64,7 +73,6 @@ function admin_account_lookup_fixture(bool $changed = false, bool $workspace = f
         $fixture->pdo->exec("INSERT INTO services(id,customer_id,name,status,service_type)
             VALUES(18,4,'New portfolio','active','website_hosting')");
     }
-    $fixture->pdo->exec('PRAGMA query_only=ON');
 
     return $fixture;
 }
