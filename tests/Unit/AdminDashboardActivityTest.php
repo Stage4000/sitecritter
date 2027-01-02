@@ -97,6 +97,31 @@ return [
             $fixture->close();
         }
     },
+    'dashboard shortcuts fail closed when an older unresolved alert has invalid legacy state' => static function (): void {
+        foreach (['resolved', 'OPEN'] as $invalidStatus) {
+            $fixture = adminDashboardActivityFixture();
+            try {
+                $service = $fixture->service();
+                $alert = $service->detail(2, 100)['alert'];
+                $service->act(2, 100, 'reopen', $alert['revision'], $alert['fingerprint'], 'needs_review', true);
+                for ($id = 106; $id <= 114; ++$id) {
+                    $fixture->insertAlert($id);
+                }
+                test_assert_same(range(114, 107), array_column($service->overview(2)['alerts'], 'id'));
+                $fixture->pdo->prepare('UPDATE operator_alerts SET status=? WHERE id=100')->execute([$invalidStatus]);
+                $fixture->actor = 2;
+                $fixture->pdo->exec('PRAGMA query_only=ON');
+                test_assert_throws(fn () => $service->overview(2), \\App\\Services\\OperatorAlertConflict::class);
+                [$code, , $body] = $fixture->dispatch('GET', '/admin');
+                test_assert_same(200, $code);
+                test_assert_same(1, preg_match('~Open operator alerts</span>\\s*<strong[^>]*>Unavailable</strong>~', $body));
+                test_assert_true(!str_contains($body, '/admin/alerts?severity='));
+                test_assert_true(str_contains($body, 'href="/admin/alerts"'));
+            } finally {
+                $fixture->close();
+            }
+        }
+    },
     'missing or unverifiable triage shows unavailable while retaining independent dashboard actions' => static function (): void {
         foreach (["UPDATE operator_alerts SET status='bad' WHERE id=105", 'DROP TABLE operator_alert_triage_heads'] as $fault) {
             $fixture = adminDashboardActivityFixture();

@@ -44,15 +44,18 @@ final class OperatorAlertQueueService
         // acknowledged failure can outlive every row in the recent preview.
         $state = self::stateSql($mysql);
         $severity = self::severitySql($mysql);
+        $legacyStatus = $mysql ? 'BINARY oa.status' : 'oa.status COLLATE BINARY';
         $counts = $this->query("SELECT
                 COUNT(CASE WHEN $state='open' THEN 1 END) AS open_count,
+                COUNT(CASE WHEN $legacyStatus NOT IN ('open','acknowledged') THEN 1 END) AS invalid_legacy_count,
                 COUNT(CASE WHEN $severity='critical' THEN 1 END) AS critical_count,
                 COUNT(CASE WHEN $severity='error' THEN 1 END) AS error_count,
                 COUNT(CASE WHEN $severity='warning' THEN 1 END) AS warning_count"
             . self::FROM . " WHERE $state IN ('open','acknowledged')", [])->fetch(PDO::FETCH_ASSOC);
         if (!is_array($counts) || !is_numeric($counts['open_count'] ?? null)
             || !is_numeric($counts['critical_count'] ?? null) || !is_numeric($counts['error_count'] ?? null)
-            || !is_numeric($counts['warning_count'] ?? null)) {
+            || !is_numeric($counts['warning_count'] ?? null)
+            || !is_numeric($counts['invalid_legacy_count'] ?? null) || (int) $counts['invalid_legacy_count'] !== 0) {
             throw new OperatorAlertConflict('Alert counts are unavailable.');
         }
 
