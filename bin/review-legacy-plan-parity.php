@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') {
     http_response_code(404);
     return;
 }
+require_once dirname(__DIR__) . '/src/Support/UniqueJsonObjectKeys.php';
 require_once dirname(__DIR__) . '/src/Installer/LegacyPlanParity.php';
 
 use App\Installer\LegacyPlanParity;
