@@ -20,7 +20,6 @@ try{
         ALTER TABLE mailboxes ADD COLUMN responder_enabled INTEGER DEFAULT 0;
         ALTER TABLE mailboxes ADD COLUMN responder_subject TEXT;
         ALTER TABLE mailboxes ADD COLUMN responder_message TEXT;
-        ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
         ALTER TABLE certificates ADD COLUMN common_name TEXT;
         ALTER TABLE certificates ADD COLUMN provider TEXT;
         ALTER TABLE certificates ADD COLUMN issued_at TEXT;
