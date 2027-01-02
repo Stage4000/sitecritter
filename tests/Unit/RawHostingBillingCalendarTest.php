@@ -178,4 +178,38 @@ return [
         test_assert_same(27, $plan['amount_cents']);
         test_assert_same('2027-03-01T00:00:00+00:00', $plan['ends_at']->format(DATE_ATOM));
     },
+    'Exact half-cent partial months use one rounding step in every month length' => static function (): void {
+        // Each exact instant leaves 49.5 cents of the anniversary month.
+        foreach ([
+            ['2027-01-31T01:49:26.400000Z', 1500], // 79,833.6 s of 28 days
+            ['2028-01-18T12:23:02.400000Z', 125],
+            ['2027-03-30T09:44:38.400000Z', 2500],
+            ['2027-07-30T04:10:19.200000-07:00', 1000],
+        ] as [$instant, $monthly]) {
+            $tie = new DateTimeImmutable($instant);
+            foreach ([-1 => 50, 0 => 50, 1 => 49] as $microseconds => $expected) {
+                $start = $tie->modify("$microseconds microseconds");
+                $schedule = RawHostingBillingCalendar::schedule($start, $monthly);
+                $next = RawHostingBillingCalendar::nextPeriod($start, $schedule['first_end'], $monthly);
+                test_assert_same($expected, $schedule['bridge_cents'], $instant);
+                test_assert_same('bridge', $next['kind']);
+                test_assert_same($expected, $next['amount_cents']);
+                test_assert_same($expected < 50, RawHostingBillingCalendar::waivesPeriod('bridge', $next['amount_cents']));
+                test_assert_same('01 00:00:00.000000', $next['ends_at']->format('d H:i:s.u'));
+            }
+        }
+    },
+    'Large rates retain the rounding boundary without overflowing the intermediate product' => static function (): void {
+        foreach ([
+            ['2027-07-01T00:00:00.000001Z', 99_999_999],
+            ['2027-03-01T00:02:03.456789Z', 99_995_236],
+            ['2027-03-16T00:00:00.000000Z', 50_000_000],
+            ['2027-03-16T00:00:00.000001Z', 49_999_999],
+        ] as [$time, $expected]) {
+            $schedule = RawHostingBillingCalendar::schedule(new DateTimeImmutable($time), 99_999_999);
+            test_assert_same($expected, $schedule['bridge_cents']);
+        }
+        $half = RawHostingBillingCalendar::schedule(new DateTimeImmutable('2027-03-16T00:00:00Z'), PHP_INT_MAX);
+        test_assert_same(intdiv(PHP_INT_MAX, 2) + 1, $half['bridge_cents']);
+    },
 ];

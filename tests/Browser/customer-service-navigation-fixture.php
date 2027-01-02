@@ -469,6 +469,17 @@ while (($line = fgets(STDIN)) !== false) {
             $data['showServiceInvoices'] = $query['prepaid_fixture'] === 'owned';
             $data['pendingRawInvoice'] = 130;
         }
+        if ($path === '/services/10' && ($query['coverage_fixture'] ?? '') === 'half-cent') {
+            // The last 79,833.6 seconds of February cost exactly 49.5 cents.
+            $service['status'] = 'active';
+            $service['billing_status'] = 'current';
+            $data['showServiceInvoices'] = true;
+            $data['rawPaidPosition'] = 'upcoming';
+            $data['rawPaidCoverage'] = [
+                'invoiceId' => 101, 'label' => 'First prepaid period', 'firstMonthCents' => 1500,
+                'startsAt' => '2027-01-31 01:49:26.400000 UTC', 'endsAt' => '2027-02-28 01:49:26.400000 UTC',
+            ];
+        }
         if ($path === '/services/10' && in_array($query['coverage_fixture'] ?? null, ['waived','waived-support'], true)) {
             $db = $app->db()->pdo();
             if (!$db->query('SELECT 1 FROM invoices WHERE id=126')->fetchColumn()) {

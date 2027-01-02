@@ -190,6 +190,14 @@
     }
 }
 
+/* On the narrowest dashboards the row gutter scales with text as well.
+   Give that space back to the nested plan card before splitting words. */
+@container dashboard-home (max-width: 10em) {
+    .site-dashboard .row > .site-dashboard-billing-owner {
+        padding-inline: min(calc(var(--bs-gutter-x) * .5), 2.5vw);
+    }
+}
+
 /* A text-enlarged narrow billing card needs its full reading width, not a
    fixed status pill competing with the plan name and recorded service state. */
 @container dashboard-billing (max-width: 15em) {
