@@ -710,8 +710,28 @@ try {
         return ['status'=>200,'body'=>json_encode(settlement_checkout_object($id,'https://fixture.invalid/'.$id,$checkoutInvoice,1,9000))];
     });
     $checkout = new App\Services\BillingService($app,$provider);
-    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null),RuntimeException::class,'could not be completed');
-    $first = $checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null);
+    $otherConnection = new PDO($fixtureDsn, $user, $password, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $displayedInvoicePrice = static fn () => App\Services\StripeCheckoutReview::price(
+        $pdo->query("SELECT id, total_amount, currency FROM invoices WHERE id=$checkoutInvoice")->fetch(PDO::FETCH_ASSOC)
+    );
+    $setTotal = static function (string $amount) use ($otherConnection, $checkoutInvoice): void {
+        $otherConnection->prepare('UPDATE invoices i JOIN orders o ON o.id=i.order_id JOIN order_items oi ON oi.order_id=o.id
+            SET i.total_amount=?, o.total_amount=?, oi.total_amount=?, oi.unit_amount=? WHERE i.id=?')
+            ->execute([$amount, $amount, $amount, $amount, $checkoutInvoice]);
+    };
+    $setTotal('89.99');
+    $oldPrice = $displayedInvoicePrice();
+    test_assert_same("{$checkoutInvoice}:USD:8999", $oldPrice);
+    $setTotal('90.00');
+    test_assert_throws(static fn () => $checkout->startStripeCheckoutForCustomer(1, $checkoutInvoice, null, $oldPrice),
+        App\Services\StripeCheckoutChanged::class);
+    test_assert_same([], $post);
+    test_assert_same(null, $pdo->query("SELECT stripe_checkout_exposure FROM invoices WHERE id=$checkoutInvoice")->fetchColumn());
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM invoice_stripe_checkout_attempts WHERE invoice_id=$checkoutInvoice")->fetchColumn());
+    $currentPrice = $displayedInvoicePrice();
+    test_assert_same("{$checkoutInvoice}:USD:9000", $currentPrice);
+    test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null,$currentPrice),RuntimeException::class,'could not be completed');
+    $first = $checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null,$currentPrice);
     test_assert_same('https://fixture.invalid/cs_synthetic_rotation_1',$first);
     test_assert_same($post[0],$post[1]);
     test_assert_same($first,$checkout->startStripeCheckoutForCustomer(1,$checkoutInvoice,null));

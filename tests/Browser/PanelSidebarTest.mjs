@@ -245,6 +245,7 @@ for(const width of [390,1280])test(`dashboard payment-needed invoices precede hi
     assert.deepEqual(await payment.locator('[id^="invoice-"]').evaluateAll(rows=>rows.map(row=>row.id)),['invoice-5','invoice-3']);
     assert.deepEqual(await history.locator('[id^="invoice-"]').evaluateAll(rows=>rows.map(row=>row.id)),['invoice-6','invoice-4']);
     assert.equal(await payment.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),2);
+    assert.deepEqual(await payment.locator('input[name="invoice_review"]').evaluateAll(inputs=>inputs.map(input=>input.value)),['5:USD:1900','3:USD:1900']);
     assert.equal(await history.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),0);
     await page.getByRole('navigation',{name:'Dashboard shortcuts'}).getByRole('link',{name:'Invoices',exact:true}).press('Enter');
     await page.waitForURL(origin+'/dashboard#invoices');

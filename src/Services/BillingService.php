@@ -339,9 +339,14 @@ class BillingService
         return $stripe->isWebhookConfigured() && $stripe->isCheckoutConfigured($this->expectedStripeLiveMode());
     }
 
-    /** @psalm-api Called by the authorized customer Checkout route. */
-    public function startStripeCheckoutForCustomer(int $customerId, int $invoiceId, ?int $actorUserId): string
-    {
+    /**
+     * Dashboard submissions always supply the price shown, or an empty
+     * string for a stale form. Direct service calls have no browser quote.
+     * @psalm-api Called by the authorized customer Checkout route.
+     */
+    public function startStripeCheckoutForCustomer(
+        int $customerId, int $invoiceId, ?int $actorUserId, ?string $reviewedPrice = null
+    ): string {
         $stripe = $this->stripe();
 
         if (!$stripe->isCheckoutConfigured($this->expectedStripeLiveMode())) {
@@ -375,6 +380,9 @@ class BillingService
             throw new RuntimeException('Invoice is not awaiting payment.');
         }
         $amount = $this->invoiceMinorUnits($invoice, $stripe);
+        if ($reviewedPrice !== null && $reviewedPrice !== StripeCheckoutReview::price($invoice)) {
+            throw new StripeCheckoutChanged($invoiceId);
+        }
         $this->assertCheckoutSubscriptions((int) $invoice['order_id'], $customerId, $stripe);
 
         $baseUrl = rtrim((string) $this->app->config('url', ''), '/');

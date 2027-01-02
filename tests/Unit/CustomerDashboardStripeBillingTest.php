@@ -7,7 +7,7 @@ return [
         $_SESSION = [];
         $services = $subscriptions = $notifications = [];
         $stripe_checkout_enabled = true;
-        $defaults = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => '19.00', 'paid_at' => null];
+        $defaults = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'currency' => 'USD', 'total_amount' => '19.00', 'paid_at' => null];
         $invoices = [
             ['id' => 61, 'status' => 'overdue'] + $defaults,
             ['id' => 62, 'status' => 'paid', 'paid_at' => '2026-12-05'] + $defaults,
@@ -15,6 +15,7 @@ return [
         ];
 
         $cases = [
+            [['checkout_invoice' => '61', 'payment' => 'review'], 61, 'Review the updated invoice total before paying.'],
             [['checkout_invoice' => '61', 'payment' => 'success'], 61, 'Payment has not been confirmed yet.'],
             [['checkout_invoice' => '61', 'payment' => 'cancelled'], 61, 'You left Stripe checkout.'],
             [['checkout_invoice' => '62', 'payment' => 'success'], 62, 'Payment confirmed.'],
@@ -157,7 +158,7 @@ return [
             'order_type' => 'initial',
             'due_at' => '2026-04-25 00:00:00',
             'status' => 'unpaid',
-            'total_amount' => '19.00',
+            'currency' => 'USD', 'total_amount' => '19.00',
             'paid_at' => null,
         ]];
 
@@ -166,6 +167,7 @@ return [
         $output = (string) ob_get_clean();
 
         test_assert_true(str_contains($output, '/billing/checkout'));
+        test_assert_true(str_contains($output, 'name="invoice_review" value="101:USD:1900"'));
         test_assert_true(str_contains($output, 'Pay with Stripe'));
     },
     'customer dashboard does not expose manual payment recording when stripe checkout is unavailable' => static function (): void {
@@ -205,7 +207,7 @@ return [
         $subscriptions = $services = $notifications = [];
         $stripe_checkout_enabled = true;
         $defaults = ['order_type' => 'renewal', 'due_at' => '2026-04-25 00:00:00',
-            'total_amount' => '19.00', 'paid_at' => null];
+            'currency' => 'USD', 'total_amount' => '19.00', 'paid_at' => null];
         $invoices = [
             ['id' => 406, 'status' => 'paid', 'paid_at' => '2026-04-24 00:00:00'] + $defaults,
             ['id' => 405, 'status' => 'overdue'] + $defaults,

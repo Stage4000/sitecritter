@@ -515,11 +515,16 @@ class CustomerController
         try {
             $url = $this->app->billing()->startStripeCheckoutForCustomer(
                 (int) $user['customer_id'],
-                (int) $request->input('invoice_id'),
-                $actor
+                CustomerSupportGrants::id($request->bodyInput('invoice_id')) ?? 0,
+                $actor,
+                $this->submittedInvoicePrice($request->bodyInput('invoice_review'))
             );
 
             return $this->app->redirect($url, 303);
+        } catch (\App\Services\StripeCheckoutChanged $change) {
+            $id = $change->invoiceId;
+            $filter = $this->app->auth()->inCustomerSupport() ? '' : 'invoice_search=%23' . $id . '&';
+            return $this->app->redirect('/dashboard?' . $filter . 'checkout_invoice=' . $id . '&payment=review#invoice-' . $id, 303);
         } catch (\App\Services\StripeCheckoutPending $pending) {
             $invoice = $pending->invoiceId();
             return $this->app->redirect('/dashboard?checkout_invoice=' . $invoice . '&payment=pending#invoice-' . $invoice, 303);
@@ -532,6 +537,12 @@ class CustomerController
 
             return $this->app->redirect('/dashboard');
         }
+    }
+
+    /** A missing or malformed form must trigger review, never an unquoted checkout. */
+    private function submittedInvoicePrice(mixed $price): string
+    {
+        return is_string($price) ? $price : '';
     }
 
     private function downloadInvoiceRegister(Request $request): Response

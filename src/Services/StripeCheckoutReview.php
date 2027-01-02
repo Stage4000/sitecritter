@@ -9,6 +9,26 @@ use PDO;
 /** Read-only display hints. Only the checkout reservation can authorize a retry. */
 final class StripeCheckoutReview
 {
+    /**
+     * Bind the displayed price to one invoice. This is a stale-page check,
+     * never authority to select a customer, currency or amount to collect.
+     *
+     * @param array<mixed> $invoice
+     */
+    public static function price(array $invoice): ?string
+    {
+        $id = CustomerSupportGrants::id($invoice['id'] ?? null);
+        if ($id === null) {
+            return null;
+        }
+        try {
+            $cents = UsdAmount::minorUnits($invoice['total_amount'] ?? null, $invoice['currency'] ?? null);
+            return $id . ':USD:' . $cents;
+        } catch (\RuntimeException) {
+            return null;
+        }
+    }
+
     /** Only examine already-selected invoice rows, not an unrelated newest-invoice window.
      * @param array<mixed> $invoices
      * @return array<int,true>
