@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\OperatorAlertConflict;
 use App\Services\OperatorAlertProjection;
 use function Tests\Support\adminDashboardActivityFixture;
 
@@ -111,7 +112,7 @@ return [
                 $fixture->pdo->prepare('UPDATE operator_alerts SET status=? WHERE id=100')->execute([$invalidStatus]);
                 $fixture->actor = 2;
                 $fixture->pdo->exec('PRAGMA query_only=ON');
-                test_assert_throws(fn () => $service->overview(2), \\App\\Services\\OperatorAlertConflict::class);
+                test_assert_throws(fn () => $service->overview(2), OperatorAlertConflict::class);
                 [$code, , $body] = $fixture->dispatch('GET', '/admin');
                 test_assert_same(200, $code);
                 test_assert_same(1, preg_match('~Open operator alerts</span>\\s*<strong[^>]*>Unavailable</strong>~', $body));
