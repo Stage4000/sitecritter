@@ -20,6 +20,8 @@ Use this command only in an approved observation window on the verified developm
 | 3 | `changed` | Stop and reconcile. Concurrent activity or an aborted insert can also explain the change. |
 | 2 | No report | The target, schema, read or operator window could not be verified. Discard this observation. |
 
+The registration and sandbox receipt commands each require a read-only session with autocommit and repeatable read. Each query sees committed rows as of its own snapshot. The registration command holds no transaction open while you check the browser. A write still pending at the final read can commit later.
+
 The two reads compare counts and latest IDs for customers, users and signup audits, the number of role assignments and the next customer and user IDs. Allocating an ID can survive a rollback. Other audit actions alone do not invalidate the result. The command never selects names, addresses, password data or audit payloads.
 
 **Keep Access acceptance separate.** Even an empty POST that reaches SiteCritter can be rejected without a signup write. The report always sets `access_verified` to false. It cannot identify an actor, detect every transient or in-place change, establish a tunnel restart, or confirm [sandbox settlement](stripe-billing-environments.md). Missing edge or origin evidence keeps the review open.

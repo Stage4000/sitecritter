@@ -2,6 +2,36 @@
 
 declare(strict_types=1);
 
+/** @param array<string, string> $environment */
+function check_observation_isolation(App\Application $writer, array $environment): void
+{
+    $reader = new App\Application(['url' => $environment['APP_URL']] + $writer->config());
+    $connection = $reader->db()->pdo();
+    $connection->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED');
+    $count = "SELECT COUNT(*) FROM audit_logs WHERE action='fixture.observation'";
+    $db = $writer->db()->pdo();
+    $db->beginTransaction();
+    $writer->audit()->log(null, 'fixture.observation', 'fixture', null);
+    test_assert_same(1, (int) $connection->query($count)->fetchColumn());
+
+    $previous = ['DB_DSN' => getenv('DB_DSN'), 'DB_USER' => getenv('DB_USER')];
+    try {
+        foreach (array_keys($previous) as $key) {
+            putenv($key . '=' . $environment[$key]);
+        }
+        $observer = App\Support\DevelopmentObservation::connect($reader);
+    } finally {
+        foreach ($previous as $key => $value) {
+            putenv($value === false ? $key : $key . '=' . $value);
+        }
+    }
+    test_assert_same(0, (int) $observer->query($count)->fetchColumn());
+    test_assert_same(1, (int) $observer->query('SELECT @@session.tx_read_only')->fetchColumn());
+    test_assert_same(false, $observer->inTransaction());
+    $db->commit();
+    test_assert_same(1, (int) $observer->query($count)->fetchColumn());
+}
+
 /**
  * Run the same command an operator uses, on a second connection to the
  * disposable database. Check the complete output so it cannot leak a row.

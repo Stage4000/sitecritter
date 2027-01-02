@@ -23,8 +23,11 @@ final class DevelopmentObservation
         }
 
         $db = $app->db()->pdo();
-        $db->exec('SET SESSION TRANSACTION READ ONLY');
-        $mode = $db->query('SELECT @@session.tx_read_only AND @@session.autocommit');
+        // A read-only session can still inherit READ UNCOMMITTED. Give each
+        // autocommit observation a fresh, consistent view of committed rows.
+        $db->exec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        $mode = $db->query("SELECT @@session.tx_read_only AND @@session.autocommit
+            AND @@session.tx_isolation = 'REPEATABLE-READ'");
         if (!$mode || (int) $mode->fetchColumn() !== 1 || $db->inTransaction()) {
             throw new RuntimeException('Read-only observation unavailable.');
         }
