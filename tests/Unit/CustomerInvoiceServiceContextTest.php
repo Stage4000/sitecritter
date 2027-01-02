@@ -138,6 +138,27 @@ return [
             test_assert_true(str_contains($output, 'Service: <a href="/services/11">Workshop mail</a>'));
             test_assert_true(!str_contains($output, 'Different account'));
             test_assert_same(4, substr_count($output, 'action="/billing/checkout"'));
+            $pdo->beginTransaction();
+            try {
+                $pdo->exec("INSERT INTO invoice_items VALUES
+                    (10,201,'Private charge','20.00'), (11,201,'Private credit','-1.01'),
+                    (12,203,'Balanced charge','20.00'), (13,203,'Balanced credit','-1.00')");
+                (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
+                test_assert_same([201=>\App\Services\InvoiceChargeReview::CHECK_CHARGES], $app->data['checkoutReview']);
+                $held = $render($app->data);
+                test_assert_same(3, substr_count($held, 'action="/billing/checkout"'));
+                test_assert_true(!str_contains($held, 'name="invoice_id" value="201"'));
+                test_assert_true(str_contains($held, 'name="invoice_id" value="203"'));
+                test_assert_true(str_contains($held, 'href="/billing/invoices/201#invoice-help-heading"'));
+                test_assert_true(!str_contains($held, 'Private credit'));
+                $limited = $render(array_replace($app->data, ['inCustomerSupport'=>true, 'support_ordering_enabled'=>true]));
+                test_assert_true(str_contains($limited, 'Check the charges before paying.'));
+                test_assert_true(!str_contains($limited, '/billing/invoices/201'));
+                test_assert_true(!str_contains($limited, 'name="invoice_id" value="201"'));
+            } finally {
+                $pdo->rollBack();
+            }
+            (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
             $support = $render(array_replace($app->data, ['inCustomerSupport' => true, 'support_ordering_enabled' => true]));
             test_assert_true(!str_contains($support, 'Service: <a'));
             test_assert_true(!str_contains($support, '/summary'));

@@ -22,7 +22,7 @@ use App\Services\SiteHealthChecklist;
 use App\Services\DashboardWorkQueues;
 use App\Services\InvoicePaymentEvidence;
 use App\Services\RawHostingCoverageSummary;
-use App\Services\StripeCheckoutReview;
+use App\Services\InvoiceChargeReview;
 use App\Services\WebsiteDirectory;
 use App\View\DefaultLayout;
 use App\View\WebsitePlanGuide;
@@ -130,7 +130,7 @@ class CustomerController
                 'checkoutReturn' => $checkoutReturn,
                 'services' => $services,
                 'invoices' => $invoices,
-                'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
+                'checkoutReview' => InvoiceChargeReview::forDashboard($pdo, (int)$user['customer_id'], $invoices),
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
                 'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
@@ -188,7 +188,7 @@ class CustomerController
             ),
             'services' => $services,
             'invoices' => $invoices,
-            'checkoutReview' => StripeCheckoutReview::display($pdo, (int)$user['customer_id'], $invoices),
+            'checkoutReview' => InvoiceChargeReview::forDashboard($pdo, (int)$user['customer_id'], $invoices),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
             'webmailShortcuts' => \App\Services\WebmailAccess::dashboard($this->app, $services, $serviceSearch),

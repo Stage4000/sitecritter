@@ -74,6 +74,10 @@ final class DashboardOrderProgress
         }
 
         if (in_array($invoice['status'], ['unpaid', 'overdue'], true)) {
+            if (($reviews[$number] ?? null) === \App\Services\InvoiceChargeReview::CHECK_CHARGES) {
+                return new self($invoice, $number, $amount, 'review', 'Check these charges with support',
+                    'We couldn’t confirm the breakdown of this invoice. Keep the invoice number handy.', 'Waiting');
+            }
             if (!empty($reviews[$number]) || InvoicePaymentEvidence::needsReview(
                 $invoice['status'], $invoice['paid_at'] ?? null, $invoice['saved_payment'] ?? null
             )) {
