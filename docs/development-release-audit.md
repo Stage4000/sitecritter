@@ -42,7 +42,9 @@ bytes rather than trusting the deployment record's inventory. It also checks:
 - The loaded scheduler timer is active and linked to the fixed oneshot. Its
   effective working directory and script must select this same release (directly
   or through the checked current symlink), and the manager must not need a reload.
-  This does not prove that a timer invocation or scheduled job succeeded.
+  The oneshot must also have a completed, normal exit with status zero. The
+  auditor compares its start and exit times on the monotonic clock before and
+  after the inventory. It never prints those values or the command line.
 - Unchanged source file/directory identities, metadata, current link, scheduler and worker
   across the observation. Reads are descriptor-relative and do not follow payload
   symlinks. Unknown entries and hidden copies are not silently ignored.
@@ -72,6 +74,28 @@ separately from these fixtures.
 The running PHP worker must also target the exact worker script under its actual
 working directory. A managed current symlink is allowed only when it resolves to
 that script. Unexpected arguments block verification and are never reported.
+
+## When a timer is waiting but its service failed
+
+A waiting timer can still have a failed last run. A successful service exit
+can also predate the latest trigger. The audit uses the system manager's
+monotonic clock for the timer activation, trigger, process start and exit, in
+that order. It reads the trigger with `/usr/bin/busctl` to avoid comparing
+rounded durations. All four observations must stay stable during inventory.
+Keep the previous release available until the evidence is complete.
+
+| Finding | Next step |
+| --- | --- |
+| `scheduler_run_failed` | Stop the rollout. Review the scheduler service result privately and reconcile any work already queued before deciding on recovery. |
+| `scheduler_run_unverified` | The manager has no usable completed run. After a fresh start or while the oneshot is running, wait for a normal completion before repeating the audit. |
+| `scheduler_trigger_unverified` | Check local access to the system manager and the timer's last trigger. After a restart, wait for the timer to fire and its service to finish. Review skipped or overlapping runs before repeating the audit. |
+| `scheduler_changed` | The observation spanned a transition or lost evidence. Repeat during a stable interval. |
+| `scheduler_unavailable` | Confirm the expected loaded units, read access and required manager properties. |
+
+A successful exit describes the last observed process. It does not establish
+when the current release first ran, whether the timer launched that process, or
+whether workers completed the queued jobs. Keep the separate post-switch
+scheduler and job receipts in the rehearsal. The audit never triggers a run.
 
 ## Worker compatibility during rollback
 
