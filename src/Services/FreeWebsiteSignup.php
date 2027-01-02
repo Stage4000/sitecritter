@@ -144,7 +144,8 @@ final class FreeWebsiteSignup
             $create = $pdo->prepare("INSERT INTO services
                 (customer_id, plan_id, name, service_type, status, billing_status, created_at, updated_at)
                 VALUES (?, ?, ?, 'website_hosting', 'queued', 'not_required', NOW(), NOW())");
-            $create->execute([$customerId, $planId, $plan['product_name'] . ' - ' . $plan['plan_name']]);
+            $name = CatalogLabel::service((string) $plan['product_name'], (string) $plan['plan_name']);
+            $create->execute([$customerId, $planId, $name]);
             $serviceId = (int) $pdo->lastInsertId();
             $consume = $pdo->prepare('UPDATE free_website_enrollments SET service_id = ?, consumed_at = NOW()
                 WHERE customer_id = ? AND plan_id = ? AND consumed_at IS NULL');

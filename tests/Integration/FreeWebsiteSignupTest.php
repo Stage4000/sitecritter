@@ -53,7 +53,8 @@ try {
     $role(1);
     $app->catalog()->createProductWithPlan($offer,1);
     $legacy=(int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
-    $app->catalog()->createProductWithPlan($offer+['free_website_signup'=>'1'],1);
+    $names = ['product_name'=>str_pad('Community ', 180, 'c') . ' North', 'plan_name'=>str_pad('Studio ', 120, 's') . ' Starter'];
+    $app->catalog()->createProductWithPlan($names + $offer + ['free_website_signup'=>'1'],1);
     $free=(int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
     $positive=array_replace($offer,['price_monthly'=>'12.70']);
     $app->catalog()->createProductWithPlan($positive,1);
@@ -114,6 +115,8 @@ try {
     }
     $prior = $pdo->query('SELECT * FROM services WHERE customer_id=1 AND plan_id='.$free)->fetch(PDO::FETCH_ASSOC);
     test_assert_same([$free=>['started'=>true,'service_id'=>(int)$prior['id']]],$grant->enrollmentStates(1));
+    test_assert_true(str_starts_with($prior['name'], 'Community ') && str_contains($prior['name'], ' North - Studio '));
+    test_assert_true(str_ends_with($prior['name'], ' Starter') && mb_strlen($prior['name'], 'UTF-8') <= 255);
     test_assert_true($grant->grantedTo($prior));
     test_assert_same((int) $prior['id'], $held->start(1, $free, 2));
     $consumedCatalog = $catalog();

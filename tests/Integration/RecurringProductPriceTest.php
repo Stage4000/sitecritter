@@ -92,8 +92,13 @@ try {
         (2,1,'Synthetic customer','customer@example.invalid','unused-synthetic-hash',1,NOW(),NOW());
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,1,NOW()),(2,2,NOW())");
 
-    $base = ['product_name'=>'Synthetic offer', 'plan_name'=>'Synthetic plan', 'description'=>'Fixture only', 'storage_gb'=>5, 'email_accounts'=>10];
-    $app->catalog()->createProductWithPlan($base + ['service_type'=>'website_hosting', 'builder_enabled'=>'1', 'price_monthly'=>'19.00'], 1);
+    $base = [
+        'product_name' => str_pad('Team mail ', 190, 'm') . ' East',
+        'plan_name' => str_pad('Inbox pack ', 122, 'p') . ' Plus',
+        'description' => 'Fixture only', 'storage_gb' => 5, 'email_accounts' => 10,
+    ];
+    $siteNames = ['product_name'=>str_pad('Studio ', 175, 's') . ' North', 'plan_name'=>str_pad('Business ', 120, 'b') . ' Pro'];
+    $app->catalog()->createProductWithPlan($siteNames + $base + ['service_type'=>'website_hosting', 'builder_enabled'=>'1', 'price_monthly'=>'19.00'], 1);
     $hosting = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
     $app->catalog()->createProductWithPlan($base + ['service_type'=>'email_service', 'price_monthly'=>'10.00'], null);
     $legacy = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
@@ -135,7 +140,15 @@ try {
     test_assert_same(3, (int) $sub['billing_quantity']);
     test_assert_same('4.17', $sub['billing_unit_amount']);
     test_assert_same('12.51', $pdo->query("SELECT total_amount FROM invoices WHERE id=$invoice")->fetchColumn());
-    $lines = $pdo->query("SELECT quantity,unit_amount,total_amount FROM order_items WHERE service_id=$service")->fetchAll(PDO::FETCH_ASSOC);
+    $description = static fn(int $id): string => $pdo->query("SELECT description FROM invoice_items WHERE invoice_id=$id")->fetchColumn();
+    $initialLabel = $description($invoice);
+    test_assert_true(str_starts_with($initialLabel, 'Team mail ') && str_contains($initialLabel, ' East / Inbox pack '));
+    test_assert_true(str_ends_with($initialLabel, ' Plus (3 × $4.17 per inbox/month)'));
+    test_assert_true(mb_strlen($initialLabel, 'UTF-8') <= 255);
+    $serviceName = $pdo->query("SELECT name FROM services WHERE id=$service")->fetchColumn();
+    test_assert_true(str_starts_with($serviceName, 'Studio ') && str_contains($serviceName, ' Pro - Team mail ') && str_ends_with($serviceName, ' East'));
+    $lines = $pdo->query("SELECT description,quantity,unit_amount,total_amount FROM order_items WHERE service_id=$service")->fetchAll(PDO::FETCH_ASSOC);
+    test_assert_same($initialLabel, $lines[0]['description']);
     test_assert_same(3, (int) $lines[0]['quantity']);
     test_assert_same('4.17', $lines[0]['unit_amount']);
     test_assert_same('12.51', $lines[0]['total_amount']);
@@ -241,13 +254,17 @@ try {
     test_assert_same('current', $pdo->query("SELECT billing_status FROM services WHERE id=$service")->fetchColumn());
     echo "[PASS] A stale due selection and a late renewal notification error leave customer billing unchanged\n";
 
+    // The new names fit by themselves. The renewal prefix and frozen inbox terms must fit as well.
+    $pdo->prepare('UPDATE products SET name=? WHERE id=(SELECT product_id FROM plans WHERE id=?)')
+        ->execute([str_pad('Desktop mail ', 140, 'x'), $email]);
+    $pdo->prepare('UPDATE plans SET name=? WHERE id=?')->execute([str_pad('Local studio ', 99, 'y'), $email]);
     $first = $spawn();
     $second = $spawn();
     $resume([$first,$second]);
     $once = catalog_counts($pdo);
     $app->billing()->handleRenewalSweep([]);
     test_assert_same($once,catalog_counts($pdo));
-    $renewals = $pdo->query("SELECT oi.quantity, oi.unit_amount, oi.total_amount, i.id AS invoice_id, i.total_amount AS invoice_total
+    $renewals = $pdo->query("SELECT oi.description, oi.quantity, oi.unit_amount, oi.total_amount, i.id AS invoice_id, i.total_amount AS invoice_total
         FROM order_items oi
         JOIN orders o ON o.id = oi.order_id
         JOIN invoices i ON i.order_id = o.id
@@ -262,6 +279,11 @@ try {
     test_assert_same(3, $app->services()->forCustomer(1, $service)['email_accounts']);
     echo "[PASS] Two simultaneous sweeps produce one renewal at the frozen 3 × 4.17 terms and replay adds nothing\n";
     $renewal = (int) $line['invoice_id'];
+    test_assert_same($initialLabel, $description($invoice));
+    test_assert_same($line['description'], $description($renewal));
+    test_assert_true(str_starts_with($line['description'], 'Renewal - Desktop mail ') && str_contains($line['description'], ' / Local studio '));
+    test_assert_true(str_ends_with($line['description'], ' (3 × $4.17 per inbox/month)'));
+    test_assert_true(mb_strlen($line['description'], 'UTF-8') <= 255);
     catalog_identity($app, 2);
     $router = (static fn () => (require dirname(__DIR__,2).'/bootstrap/app.php')->router())();
     $response = $router->dispatch(new Request('GET','/billing/invoices/'.$renewal,[],[],'',[]),$app);
