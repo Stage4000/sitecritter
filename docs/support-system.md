@@ -95,8 +95,11 @@ Local execution passed lifecycle/session (41 assertions) and HTTP security/lifec
 Browser acceptance was attempted but Chromium was blocked by sandbox socket restrictions;
 no browser pass, install/relaunch pass, or production deployment is claimed.
 
-Agent interaction logic: node tests/SupportDesk/polling.cjs
-This validates the actual inbox JavaScript in a minimal DOM harness; it is not rendered-browser or device acceptance.
+Agent interaction logic: `node --experimental-vm-modules tests/SupportDesk/polling.cjs`
+This loads the actual support JavaScript modules with a minimal DOM and simulated transport.
+It covers duplicate/stale history, explicit same-operation retry after an uncertain reply,
+workspace switching, and clearing the private view only for current-context authorization loss.
+It does not send real messages or establish rendered-browser, server, or device acceptance.
 
 Trusted-device enrollment fails closed unless SUPPORT_TRUSTED_DEVICES_ENABLED=1.
 Leave that flag unset in production until the documented policy and real-device acceptance gates are complete.
