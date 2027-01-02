@@ -103,7 +103,8 @@ export function registerCatalogBudgetCases({environment, origin, register, check
         ]);
         assert.equal(request.method(), 'POST');
         assert.deepEqual([...new URLSearchParams(request.postData())], expected);
-        assert.deepEqual(expected.map(([key]) => key), ['_csrf', 'plan_id', 'purchase_request_key']);
+        assert.deepEqual(expected.map(([key]) => key), ['_csrf', 'plan_id', 'purchase_request_key', 'reviewed_offer']);
+        assert.match(expected[3][1], /^[a-f0-9]{64}$/);
         assert.equal(expected[1][1], '22');
     });
 

@@ -36,6 +36,32 @@ function test_annual_registration(Application $application, PDO $read): void
         return $counts;
     };
     $before = $totals();
+    $suggestion = $visit('/domains?ending=net');
+    test_assert_true(str_contains($suggestion['html'], 'placeholder="studio.net"'));
+    foreach (['ending=removed', 'ending%5B%5D=net', 'ending=unlisted.example'] as $hint) {
+        $ignored = $visit('/domains?' . $hint);
+        test_assert_same(200, $ignored['status']);
+        test_assert_true(!str_contains($ignored['html'], 'id="ds-ending"'));
+        test_assert_true(!str_contains($ignored['html'], 'unlisted.example'));
+    }
+    $catalogConnection = $journey->app->db()->pdo();
+    $catalogConnection->exec('CREATE TEMPORARY TABLE annual_domain_offers (fixture_only INT)');
+    try {
+        $outage = $visit('/catalog');
+        test_assert_same(200, $outage['status']);
+        test_assert_true(str_contains($outage['html'], 'Check domain prices again'), 'The customer can retry a failed rate lookup');
+        test_assert_true(str_contains($outage['html'], 'href="/catalog#catalog-domain_service"'));
+        test_assert_true(!str_contains($outage['html'], 'Find a domain'));
+        test_assert_true(!str_contains($outage['html'], '$18.99'));
+        test_assert_true(!str_contains($outage['html'], 'annual_domain_offers'));
+        test_assert_true(!str_contains($visit('/catalog?category=websites')['html'], 'Check domain prices again'));
+    } finally {
+        $catalogConnection->exec('DROP TEMPORARY TABLE annual_domain_offers');
+    }
+    $recovered = $visit('/catalog');
+    test_assert_true(str_contains($recovered['html'], 'Find a domain'));
+    test_assert_true(!str_contains($recovered['html'], 'Check domain prices again'));
+    test_assert_same($before, $totals());
     foreach (['evergreen.com', 'EVERGREEN.COM.'] as $alias) {
         $result = $check($alias);
         test_assert_same(422, $result['status'], 'Managed alias must remain unavailable');

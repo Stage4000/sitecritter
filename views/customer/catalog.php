@@ -1,7 +1,7 @@
 <?php
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instanceof \App\View\ViewScope) {
-    [$catalog_read_failed, $domainOffers] = $scope('catalog_read_failed', 'domainOffers');
+    [$catalog_read_failed, $domainOffers, $domainPricesUnavailable] = $scope('catalog_read_failed', 'domainOffers', 'domainPricesUnavailable');
     [$annualDomain, $canConfigureEmail, $displaySections, $emailParent, $emailParents] = $scope('annualDomain', 'canConfigureEmail', 'displaySections', 'emailParent', 'emailParents');
     [$email_parent_services, $email_website_hint, $enrollment, $firstPlanBySection, $freeWebsiteSignup] = $scope('email_parent_services', 'email_website_hint', 'enrollment', 'firstPlanBySection', 'freeWebsiteSignup');
     [$free_website_enrollments, $hasEmailHosting, $hasInboxEstimate, $hostingPlanId, $inboxLimit] = $scope('free_website_enrollments', 'hasEmailHosting', 'hasInboxEstimate', 'hostingPlanId', 'inboxLimit');
@@ -41,7 +41,11 @@ $planSections = ['website_hosting' => 'Website hosting', 'email_service' => 'Bus
 $planSectionDescriptions = [
     'website_hosting' => 'Compare storage and check which plans include Visual Builder.',
     'email_service' => 'Add inboxes to an active hosting service.',
-    'domain_service' => !empty($domainOffers) ? 'Try a domain on its own. Website hosting is optional. No payment or live registration.' : 'Register or renew a domain from your website’s domain tools.',
+    'domain_service' => !empty($domainPricesUnavailable)
+        ? 'We couldn’t load registration and renewal prices. Your saved domains are unchanged.'
+        : (!empty($domainOffers)
+            ? 'Try a domain without buying hosting. This is a simulation. No payment or live registration.'
+            : 'Standalone ordering is unavailable. Check your website’s domain tools for existing registrations.'),
 ];
 $firstPlanBySection = [];
 $plansBySection = [];
@@ -141,6 +145,17 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
     border-radius: .5rem;
     background: var(--dash-next);
 }
+.site-catalog .domain-rates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: 1rem;
+    margin: 1.25rem 0 0;
+    overflow-wrap: anywhere;
+}
+.site-catalog .domain-rates > div { border-block-start: 1px solid var(--dash-edge); padding-top: .8rem; }
+.site-catalog .domain-rates dt { font-size: .95rem; font-weight: 550; color: var(--dash-muted); }
+.site-catalog .domain-rates dd { margin: .2rem 0 0; font-size: 1.4rem; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.site-catalog .domain-action { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 .site-catalog .catalog-summary h3 { font-size: 1.3rem; font-weight: 680; margin-bottom: .5rem; }
 .site-catalog .catalog-summary ul { color: var(--dash-muted); margin-bottom: 0; }
 .site-catalog .catalog-summary li:last-child { margin-bottom: 0; }
@@ -149,6 +164,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
 .site-catalog .catalog-checkout > p:last-child { margin-bottom: 0; }
 .site-catalog .catalog-checkout .form-label { font-size: .92rem; font-weight: 650; }
 .site-catalog .catalog-checkout :is(input, select, button) { min-height: 44px; min-width: 0; max-width: 100%; }
+.site-catalog :is(.budget-fields, .catalog-checkout) select { max-inline-size: 100%; overflow: clip; text-overflow: ellipsis; }
 .site-catalog .catalog-checkout .btn { font-weight: 650; border-radius: .6rem; }
 .site-catalog .catalog-checkout .btn:disabled { color: var(--dash-muted); background: var(--dash-subtle); border-color: var(--dash-edge); opacity: 1; }
 .site-catalog .catalog-checkout [role="status"] { color: var(--dash-ink); font-weight: 700; }
@@ -274,6 +290,9 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                 <?php endif; ?>
             </div>
             <?php if ($sectionType === 'website_hosting' && $hasBudget) require __DIR__ . '/partials/catalog-budget.php'; ?>
+            <?php if ($sectionType === 'domain_service' && !empty($domainPricesUnavailable)): ?>
+                <a class="btn btn-outline-primary domain-action mb-3" href="/catalog#catalog-domain_service">Check domain prices again</a>
+            <?php endif; ?>
             <div class="catalog-grid<?= $compareWebsites ? ' catalog-compare' : '' ?>">
         <?php foreach ($plansBySection[$sectionType] as $plan): ?>
             <?php
@@ -284,6 +303,8 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                 $model = $plan['billing_model'] ?? null;
                 $perInbox = $isEmail && $model === 'email_per_inbox_month';
                 $annualDomain = $isDomain && $model === 'domain_annual';
+                // Keep both amounts from the same offer read. A plan may have changed since the catalog loaded.
+                $domainOffer = $annualDomain && empty($domainPricesUnavailable) ? ($domainOffers[$plan['id']] ?? null) : null;
                 $modelRate = $plan['billing_unit_amount'] ?? null;
                 $rateReady = $modelRate !== null && is_numeric($modelRate);
                 $inboxUnitCents = null;
@@ -308,9 +329,20 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                 $budgetRate = $hasBudget && $sectionType === 'website_hosting' ? ($budgetCents[$plan['id']] ?? null) : null;
                 $displayPrice = $freeWebsiteSignup ? 'Free' : null;
                 $priceUnit = '';
-                if (!$freeWebsiteSignup && ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady))) {
-                    $displayPrice = format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']);
-                    $priceUnit = $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : ' / month');
+                if ($annualDomain && $domainOffer === null && empty($domainPricesUnavailable)) {
+                    try {
+                        $reference = RecurringPrice::line($modelRate, $plan['currency'] ?? 'USD', 1);
+                        $displayPrice = format_money($reference['unit']);
+                        $priceUnit = ' / year';
+                    } catch (RuntimeException) {
+                        // Do not promote a missing or unsupported rate into a dollar price.
+                    }
+                } elseif ($perInbox && $rateReady) {
+                    $displayPrice = format_money($modelRate);
+                    $priceUnit = ' per inbox / month';
+                } elseif (!$isDomain && !$perInbox && !$freeWebsiteSignup) {
+                    $displayPrice = format_money($plan['price_monthly']);
+                    $priceUnit = ' / month';
                 }
             ?>
             <article class="site-catalog-plan" id="<?= e($planFragment) ?>" tabindex="-1" aria-labelledby="<?= e($planFragment . '-name') ?>"<?= $chosen ? ' data-signup-choice' : '' ?><?= $budgetRate !== null ? ' data-budget-cents="' . (int) $budgetRate . '"' : '' ?>>
@@ -331,7 +363,19 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                             <p class="site-catalog-choice-label">Private hosting pilot</p>
                             <p>The platform owner manages your approved custom site without converting it to Builder. Contact support to plan the move before making any changes.</p>
                         <?php endif; ?>
-                        <?php if (!$compareWebsites && $displayPrice !== null): ?>
+                        <?php if ($domainOffer !== null): ?>
+                            <dl class="domain-rates" aria-label="Prices for .<?= e($domainOffer['suffix']) ?>">
+                                <div>
+                                    <dt>First year</dt>
+                                    <dd><?= e(format_money($domainOffer['registration'])) ?> USD</dd>
+                                </div>
+                                <div>
+                                    <dt>Annual renewal</dt>
+                                    <dd><?= e(format_money($domainOffer['renewal'])) ?> USD</dd>
+                                </div>
+                            </dl>
+                        <?php elseif (!$compareWebsites && $displayPrice !== null): ?>
+                            <?php if ($isDomain): ?><p class="small mb-1">Catalog reference only</p><?php endif; ?>
                             <div class="site-catalog-price fw-bold"><?= e($displayPrice) ?><?php if ($priceUnit !== ''): ?><span class="text-muted"><?= e($priceUnit) ?></span><?php endif; ?></div>
                         <?php endif; ?>
                         <?php if (!$compareWebsites && !$isDomain): ?>
@@ -387,9 +431,10 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                         <?php if ($chosen && !empty($plan['builder_enabled']) && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
                             <?php require dirname(__DIR__) . '/public/partials/kept-design.php'; ?>
                         <?php endif; ?>
-                        <?php if ($isDomain && isset($domainOffers[$plan['id']])): ?>
-                            <p>.<strong><?= e($domainOffers[$plan['id']]['suffix']) ?></strong> · First year at the listed price. Renewal <?= e(format_money($domainOffers[$plan['id']]['renewal'])) ?> USD per year.</p>
-                            <a class="btn btn-outline-primary w-100" href="/domains">Find a domain</a>
+                        <?php if ($domainOffer !== null): ?>
+                            <a class="btn btn-outline-primary w-100 domain-action" href="/domains?ending=<?= e($domainOffer['suffix']) ?>">Find a domain ending in .<?= e($domainOffer['suffix']) ?></a>
+                        <?php elseif ($isDomain && !empty($domainPricesUnavailable)): ?>
+                            <p>Prices unavailable</p>
                         <?php elseif ($isDomain): ?>
                             <p>Standalone checkout isn’t available here.</p>
                             <a class="btn btn-outline-primary w-100" href="/dashboard#services">Find your website</a>
@@ -412,6 +457,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                             <input type="hidden" name="plan_id" value="<?= e((string) $plan['id']) ?>">
                             <?php if (!$freeWebsiteSignup): ?>
                                 <input type="hidden" name="purchase_request_key" value="<?= e(bin2hex(random_bytes(16))) ?>">
+                                <input type="hidden" name="reviewed_offer" value="<?= e(\App\Services\CatalogOrderReceipt::offerVersion($plan)) ?>">
                             <?php endif; ?>
                             <?php if ($isEmail): ?>
                                 <?php if (!$canConfigureEmail): ?>

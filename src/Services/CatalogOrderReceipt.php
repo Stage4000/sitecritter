@@ -14,6 +14,26 @@ use RuntimeException;
  */
 final class CatalogOrderReceipt
 {
+    /**
+     * Compare the terms shown by the native form with the locked plan. This
+     * value cannot grant eligibility or supply an amount for an order.
+     *
+     * @param array<mixed> $plan
+     */
+    public static function offerVersion(array $plan): string
+    {
+        $terms = [];
+        foreach ([
+            'product_id', 'id', 'product_name', 'name', 'service_type', 'currency',
+            'billing_model', 'billing_unit_amount', 'price_monthly', 'storage_gb',
+            'email_accounts', 'builder_enabled', 'raw_hosting_pilot', 'free_website_signup',
+        ] as $key) {
+            $terms[$key] = is_scalar($plan[$key] ?? null) ? (string) $plan[$key] : null;
+        }
+
+        return hash('sha256', serialize($terms));
+    }
+
     public static function fingerprint(int $planId, ?int $actorId, ?int $parentId, ?int $quantity): string
     {
         return hash('sha256', json_encode([$planId, $actorId, $parentId, $quantity], JSON_THROW_ON_ERROR));

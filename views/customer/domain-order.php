@@ -10,6 +10,10 @@ $offers = $order['offers'] ?? null;
 $problem = $order['problem'] ?? null;
 $choice = $order['choice'] ?? '';
 $index = isset($order['records']);
+// The catalog link is a hint only. Show an example from the current price list,
+// never an arbitrary query value or a prefilled registration.
+$endings = array_column($offers ?? [], 'suffix');
+$ending = in_array($order['ending'] ?? null, $endings, true) ? $order['ending'] : null;
 ?>
 <link rel="stylesheet" href="/assets/domain-order.css?v=domain-settings-1">
 <div class="container site-workspace domain-shop">
@@ -115,11 +119,14 @@ $index = isset($order['records']);
                     <?= csrf_input() ?>
                     <label for="ds-name">Domain name</label>
                     <div class="ds-query">
-                        <input class="form-control" id="ds-name" name="name" placeholder="studio.com" required maxlength="128"
+                        <input class="form-control" id="ds-name" name="name" placeholder="studio.<?= e($ending ?? $endings[0]) ?>" required maxlength="128"
                             value="<?= e($order['name'] ?? '') ?>" autocapitalize="none" spellcheck="false"
-                            aria-describedby="ds-test<?= $problem !== null ? ' ds-error' : '' ?>">
+                            aria-describedby="ds-test<?= $ending === null ? '' : ' ds-ending' ?><?= $problem !== null ? ' ds-error' : '' ?>">
                         <button type="submit" class="btn btn-primary">Check name</button>
                     </div>
+                    <?php if ($ending !== null): ?>
+                        <p id="ds-ending">Try a name ending in <bdi>.<?= e($ending) ?></bdi> or choose another ending below.</p>
+                    <?php endif; ?>
                 </form>
             <?php else: ?>
                 <p>New orders are unavailable. You can still open your saved terms.</p>

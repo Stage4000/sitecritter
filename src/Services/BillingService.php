@@ -62,17 +62,17 @@ class BillingService
 
     /** @psalm-api Called by the customer catalogue POST route. */
     public function createOrderOnce(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId,
-        mixed $quantity, string $requestKey): int
+        mixed $quantity, string $requestKey, ?string $reviewedOffer = null): int
     {
         if (preg_match('/\A[a-f0-9]{32}\z/D', $requestKey) !== 1) {
             throw new RuntimeException('This order form is not valid. Reload the plans page.');
         }
         return $this->createOrder($customerId, $planId, $actorUserId, $parentServiceId,
-            $quantity === null ? null : RecurringPrice::seats($quantity), $requestKey);
+            $quantity === null ? null : RecurringPrice::seats($quantity), $requestKey, $reviewedOffer);
     }
 
     private function createOrder(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId, ?int $quantity,
-        ?string $requestKey = null): int
+        ?string $requestKey = null, ?string $reviewedOffer = null): int
     {
         $pdo = $this->app->db()->pdo();
         $fingerprint = CatalogOrderReceipt::fingerprint($planId, $actorUserId, $parentServiceId, $quantity);
@@ -121,7 +121,7 @@ class BillingService
             // Serialize final admission with edits and retirement. An order
             // must use the same purchase terms on both sides of this lock.
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $available = $pdo->prepare('SELECT pl.*, p.service_type
+            $available = $pdo->prepare('SELECT pl.*, p.service_type, p.name AS product_name
                 FROM products p INNER JOIN plans pl ON pl.product_id = p.id
                 WHERE pl.id = ? AND p.is_active = 1 AND pl.is_active = 1' . $lock);
             $available->execute([$planId]);
@@ -130,6 +130,13 @@ class BillingService
                 throw new RuntimeException('The selected plan is not available.');
             }
             $changed = 'The selected plan changed. Review the current details and try again.';
+            // A completed receipt above belongs to its original terms. For a
+            // new invoice, include the time the customer spent on the page
+            // in the existing transaction's price and entitlement checks.
+            if ($reviewedOffer !== null && (!hash_equals(CatalogOrderReceipt::offerVersion($plan), $reviewedOffer)
+                || !hash_equals(CatalogOrderReceipt::offerVersion($lockedPlan), $reviewedOffer))) {
+                throw new RuntimeException('The plan changed since you opened this page. No order was created. Review the current price and what’s included before ordering.');
+            }
             try {
                 $lockedPrice = RecurringPrice::forOrder($lockedPlan, $quantity);
             } catch (RuntimeException $error) {

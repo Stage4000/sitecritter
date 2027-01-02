@@ -252,16 +252,19 @@ class CustomerController
         }
 
         $domainOffers = [];
+        $domainPricesUnavailable = false;
         if (!$websitesOnly && SiteConnectionController::canOfferWorkspace($user) && ($user['roles'] ?? []) === ['customer']) {
             try {
                 $domainOffers = (new AnnualDomainOffers($this->app))->listing();
             } catch (\PDOException) {
                 // Unavailable domain terms must not hide independent hosting and email plans.
+                $domainPricesUnavailable = true;
             }
         }
 
         return $this->app->render('customer/catalog', $navigation + [
             'domainOffers' => $domainOffers,
+            'domainPricesUnavailable' => $domainPricesUnavailable,
             'plans' => $plans,
             'free_website_enrollments' => $enrollments,
             'email_parent_services' => $emailParents,
@@ -326,11 +329,13 @@ class CustomerController
             $parent = $parentInput !== null ? (int) $parentInput : null;
             $inboxQuantity = $request->bodyInput('inbox_quantity');
             $requestKey = $request->bodyInput('purchase_request_key');
-            if ($requestKey !== null && !is_string($requestKey)) {
+            $reviewedOffer = $request->bodyInput('reviewed_offer');
+            if (($requestKey !== null && !is_string($requestKey))
+                || ($reviewedOffer !== null && (!is_string($reviewedOffer) || $requestKey === null))) {
                 throw new RuntimeException('This order form is not valid. Reload the plans page.');
             }
             $invoiceId = $requestKey !== null
-                ? $billing->createOrderOnce($customerId, $planId, $actor, $parent, $inboxQuantity, $requestKey)
+                ? $billing->createOrderOnce($customerId, $planId, $actor, $parent, $inboxQuantity, $requestKey, $reviewedOffer)
                 : ($inboxQuantity === null
                     ? $billing->createOrderFromPlan($customerId, $planId, $actor, $parent)
                     : $billing->createOrderWithInboxQuantity($customerId, $planId, $actor, $parent, $inboxQuantity));

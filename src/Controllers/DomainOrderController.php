@@ -78,6 +78,7 @@ final class DomainOrderController
             }
             $before = self::number($request->input('before'));
             $window = $orders->records(null, $before);
+            $window['ending'] = self::domainInput($request->input('ending'));
             $window['older'] = $before !== null;
             return $this->page($window + ['offers' => (new AnnualDomainOffers($this->app))->listing()]);
         } catch (DomainException) {

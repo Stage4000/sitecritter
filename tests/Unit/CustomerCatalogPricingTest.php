@@ -7,6 +7,8 @@ $renderPlanCatalog = static function (
     ?string $signup_plan_id = null,
     array $free_website_enrollments = [],
     array $signup_trial_links = [],
+    array $domainOffers = [],
+    bool $domainPricesUnavailable = false,
 ): DOMXPath {
     ob_start();
     try {
@@ -154,6 +156,35 @@ return [
         test_assert_true(str_contains($html, 'aria-describedby="plan-7-help" required'));
         test_assert_true(str_contains($html, 'aria-describedby="plan-8-help" disabled'));
         test_assert_true(str_contains($html, 'aria-describedby="plan-8-order-help" disabled'));
+    },
+    'domain cards show one price snapshot and a visible extension even with a generic plan name' => static function () use ($renderPlanCatalog): void {
+        $plan = ['id' => 17, 'name' => 'Studio', 'product_name' => 'Domain', 'service_type' => 'domain_service',
+            'price_monthly' => '0.00', 'currency' => 'USD', 'billing_unit_amount' => '16.50', 'billing_model' => 'domain_annual'];
+        $offers = [17 => ['plan' => 17, 'suffix' => 'com', 'registration' => '19.50', 'renewal' => '27.00']];
+        $catalog = $renderPlanCatalog([$plan], domainOffers: $offers);
+        test_assert_same('First year $19.50 USD Annual renewal $27.00 USD', $catalog->evaluate('normalize-space(//article//dl)'));
+        test_assert_same('Find a domain ending in .com', $catalog->evaluate('string(//article//a[@href="/domains?ending=com"])'));
+        test_assert_true(!str_contains($catalog->evaluate('string(//article)'), '$16.50'));
+        $held = $renderPlanCatalog([$plan]);
+        test_assert_true(str_contains($held->evaluate('string(//article)'), 'Catalog reference only'));
+        test_assert_same(0, $held->query('//article//form|//article//a[starts-with(@href,"/domains")]')->length);
+        test_assert_same(0, $held->query('//a[@href="/catalog#catalog-domain_service"]')->length);
+        foreach ([['currency' => 'EUR'], ['billing_unit_amount' => '0.00'], ['billing_unit_amount' => '5.678']] as $invalid) {
+            test_assert_true(!str_contains($renderPlanCatalog([$invalid + $plan])->evaluate('string(//article)'), '$'));
+        }
+    },
+    'an unavailable domain price does not block independent inbox pricing or expose an old offer' => static function () use ($renderPlanCatalog): void {
+        $plans = [
+            ['id' => 20, 'name' => 'Domain', 'product_name' => 'Domain', 'service_type' => 'domain_service',
+                'price_monthly' => '0.00', 'currency' => 'USD', 'billing_unit_amount' => '19.00', 'billing_model' => 'domain_annual'],
+            ['id' => 21, 'name' => 'Team Mail', 'product_name' => 'Email', 'service_type' => 'email_service',
+                'price_monthly' => '0.00', 'currency' => 'USD', 'billing_unit_amount' => '1.00',
+                'billing_model' => 'email_per_inbox_month', 'email_accounts' => 10],
+        ];
+        $catalog = $renderPlanCatalog($plans, domainPricesUnavailable: true);
+        test_assert_same(1, $catalog->query('//a[@href="/catalog#catalog-domain_service"]')->length);
+        test_assert_true(!str_contains($catalog->evaluate('string(//article[@id="plan-20"])'), '$'));
+        test_assert_true(str_contains($catalog->evaluate('string(//article[@id="plan-21"])'), '$1.00'));
     },
     'catalog shows per-inbox pricing and explicit seat quantity, and avoids generic domain checkout' => static function (): void {
         $email_parent_services = [['id' => 12, 'name' => 'Fixture hosting', 'plan_name' => 'Eligible plan']];
