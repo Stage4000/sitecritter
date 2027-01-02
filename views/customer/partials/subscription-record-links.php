@@ -11,10 +11,13 @@ $subscriptionUtc = static fn (DateTimeImmutable $date): DateTimeImmutable => $da
 <?php if ($subscriptionService !== null && is_string($subscriptionName) && trim($subscriptionName) !== ''): ?>
     <p class="small mb-1 text-break">Billed service: <strong><?= e($subscriptionName) ?></strong></p>
 <?php endif; ?>
+<?php if (!isset($trial)): ?>
 <div class="small text-muted">Saved period end:
     <?php if ($subscriptionEnd !== null): ?><time datetime="<?= e($subscriptionUtc($subscriptionEnd)->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($subscriptionUtc($subscriptionEnd)->format('Y-m-d H:i') . ' UTC') ?></time>
     <?php else: ?>Not recorded<?php endif; ?>
 </div>
+<?php endif; ?>
+<?php if (empty($showTrialBilling)): ?>
 <?php $firstMonth = empty($inCustomerSupport) ? \App\View\FirstHostingMonth::fromSubscription($subscription) : null; ?>
 <?php if ($firstMonth !== null): ?>
     <?php require __DIR__ . '/first-hosting-month.php'; ?>
@@ -23,6 +26,7 @@ $subscriptionUtc = static fn (DateTimeImmutable $date): DateTimeImmutable => $da
         <?php if ($subscriptionCanShowSchedule && $subscriptionNext !== null): ?><time datetime="<?= e($subscriptionUtc($subscriptionNext)->format('Y-m-d\TH:i:s\Z')) ?>"><?= e($subscriptionUtc($subscriptionNext)->format('Y-m-d H:i') . ' UTC') ?></time>
         <?php else: ?>Not scheduled<?php endif; ?>
     </div>
+<?php endif; ?>
 <?php endif; ?>
 <?php if ($subscriptionService !== null || $subscriptionInvoice !== null): ?>
     <div class="d-flex flex-wrap gap-2 mt-2">

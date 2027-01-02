@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 use App\Support\SavedTimestamp;
 
-[$review] = $scope('review');
+[$review, $publicSupportContact] = $scope('review', 'publicSupportContact');
 $totals = $review['totals'];
 $page = $review['page'];
 ?>
@@ -56,6 +56,7 @@ $page = $review['page'];
                     'active' => 'Active subscription',
                     'pending_activation' => 'Subscription awaiting activation',
                     'cancelled' => 'Cancelled subscription',
+                    'canceled' => 'Canceled subscription',
                     'suspended' => 'Paused subscription',
                     null => 'No linked subscription record',
                     default => 'Check subscription status',
@@ -65,7 +66,12 @@ $page = $review['page'];
                     <div class="review-caption"><?= $hosting ? 'Website' : ($email ? 'Email' : 'Service') ?> · #<?= $id ?></div>
                     <h3 id="review-service-<?= $id ?>"><a href="/services/<?= $id ?>"><?= e($name) ?><span class="visually-hidden">, service <?= $id ?></span></a></h3>
                     <?php if ($service['notice'] !== null): ?><p class="review-warning"><?= e($service['notice']) ?></p><?php endif; ?>
-                    <p><?= e($subscription) ?><?php if ($service['next'] !== null && $service['subscription'] === 'active'): ?> · Saved invoice date <?= e($service['next']) ?> UTC<?php endif; ?></p>
+                    <?php $trial = ($review['trialNotice'] ?? null)?->forService($id, $service['subscription']); ?>
+                    <?php if ($trial !== null || $service['subscription'] === 'trialing'): ?>
+                        <?php require __DIR__ . '/partials/trial-billing-notice.php'; ?>
+                    <?php else: ?>
+                        <p><?= e($subscription) ?><?php if ($service['next'] !== null && $service['subscription'] === 'active'): ?> · Saved invoice date <?= e($service['next']) ?> UTC<?php endif; ?></p>
+                    <?php endif; ?>
                     <?php if ($hosting): ?>
                         <div class="review-links">
                             <a href="/services/<?= $id ?>#domains"><?= $service['domains'] ?> linked <?= $service['domains'] === 1 ? 'domain' : 'domains' ?><span class="visually-hidden"> for <?= e($name) ?></span></a>

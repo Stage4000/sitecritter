@@ -3,6 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
 use App\Application;
+use App\Controllers\AccountReviewController;
 use App\Controllers\AdminSignupTrialOffersController;
 use App\Controllers\CustomerController;
 use App\Controllers\SignupTrialController;
@@ -81,6 +82,28 @@ try {
         }
         return $rows;
     };
+    // Both direct customer pages must work with the default unavailable hosting runtime.
+    $billingPages = static function (array $expected, array $absent, bool $enabled = true) use ($request, $configuration): void {
+        $configuration['billing']['signup_trials_enabled'] = $enabled;
+        $configuration['public_support_email'] = $enabled ? null : 'help+trial@example.invalid';
+        foreach (['/dashboard' => CustomerController::class, '/account/review' => AccountReviewController::class] as $path => $controller) {
+            $client = new Application($configuration);
+            $client->router()->get($path, [$controller, $path === '/dashboard' ? 'dashboard' : 'show']);
+            [$status, $html] = $request($path, 'GET', [], $client);
+            test_assert_same(200, $status);
+            if (!$enabled && $path === '/dashboard') {
+                test_assert_true(str_contains($html, 'Saved billing rate: <strong>$12.70</strong>'));
+                test_assert_true(str_contains($html, 'Saved period end:'));
+            }
+            foreach ($expected as $text) {
+                test_assert_true(str_contains($html, $text), $path . ' should show ' . $text);
+            }
+            foreach ($absent as $text) {
+                test_assert_true(!str_contains($html, $text), $path . ' should omit ' . $text);
+            }
+        }
+    };
+    $trialLink = 'href="/trials/1#trial-overview"';
     $empty = $snapshot();
     test_assert_same([], $empty['signup_trial_enrollments']);
     foreach ([$ordinary, $unavailable] as $client) {
@@ -130,9 +153,30 @@ try {
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM signup_trial_enrollments WHERE customer_id=3')->fetchColumn());
     $as(2);$original=$request('/trials/1');test_assert_true(str_contains($original[1],'$12.70 USD per month'));
     test_assert_same($firstRecord,$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=1')->fetch());
+    $beforeReview = $snapshot();
+    $billingPages(['Trial setup pending', '$12.70 USD per month', 'datetime="' . str_replace(' ', 'T', $firstRecord['trial_ends_at']) . 'Z"', $trialLink],
+        ['$25.50 USD per month', 'Not scheduled', 'name="cancel_trial"', $firstHash]);
+    $billingPages(['We couldn’t confirm the trial terms', 'href="mailto:help%2Btrial@example.invalid"'],
+        [$trialLink, '$12.70 USD per month', 'Not scheduled'], false);
+    $user = $app->auth()->refreshUser();
+    $app->auth()->renderInCustomerSupport($user, static function () use ($app, $user): Response {
+        test_assert_same(null, App\Services\CustomerTrialNotice::forAccount($app, $user));
+        return new Response('');
+    });
+    test_assert_same($beforeReview, $snapshot());
+
+    // Even a valid JSON object cannot stand in for the original consent.
+    $pdo->exec("UPDATE signup_trial_enrollments SET accepted_terms='{}' WHERE customer_id=1");
+    $billingPages(['We couldn’t confirm the trial terms'],
+        [$trialLink, '$12.70 USD per month', 'Not scheduled', 'Email SiteCritter support']);
+    $pdo->prepare('UPDATE signup_trial_enrollments SET accepted_terms=? WHERE customer_id=1')
+        ->execute([$firstRecord['accepted_terms']]);
     $cancel=['_csrf'=>'journey-csrf','trial_identity'=>'2:1','terms_sha256'=>$firstHash,'cancel_trial'=>'1'];
     test_assert_same(303,$request('/trials/1/cancel','POST',$cancel,$unavailable)[0]);
     $canceled = $snapshot();
+    $billingPages(['Trial canceled', 'Review canceled trial', $trialLink],
+        ['Trial setup pending', 'Review terms and cancellation', 'Saved billing rate', 'Not scheduled']);
+    test_assert_same($canceled, $snapshot());
     test_assert_same(303,$request('/trials/1/cancel','POST',$cancel,$ordinary)[0]);
     test_assert_same(303,$request('/trials/1','POST',$first,$unavailable)[0]);
     test_assert_same($canceled, $snapshot());
@@ -154,6 +198,17 @@ try {
     $as(4);test_assert_same(409,$request('/trials/1','POST',$stale)[0]);
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM signup_trial_enrollments WHERE customer_id=3')->fetchColumn());
 
+    $billingPages([], [$trialLink, 'Trial setup pending', 'Review canceled trial', '$12.70 USD per month']);
+    $as(3);
+    $billingPages(['Trial setup pending', '$25.50 USD per month', $trialLink],
+        ['Review canceled trial', '$12.70 USD per month', '$99.99 USD per month']);
+    $pdo->exec("UPDATE services SET status='active' WHERE customer_id=2;
+        UPDATE signup_trial_enrollments SET status='active' WHERE customer_id=2");
+    $billingPages(['Active trial', 'an unpaid invoice is created automatically', 'no automatic charge', $trialLink],
+        ['Trial setup pending', 'Not scheduled']);
+    $pdo->exec("UPDATE subscriptions SET next_invoice_at=NULL WHERE customer_id=2");
+    $billingPages(['We couldn’t confirm the trial terms'], [$trialLink, 'Active trial', 'Not scheduled']);
+
     // Stand in for successful hosting admission only. No runtime or native acceptance is exercised here.
     $ends=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-1 second');
     $starts=$ends->modify('-7 days');
@@ -165,8 +220,12 @@ try {
     $pdo->prepare("UPDATE subscriptions SET current_period_starts_at=?,current_period_ends_at=?,next_invoice_at=? WHERE customer_id=2")
         ->execute([$accepted['trial_starts_at'],$accepted['trial_ends_at'],$accepted['trial_ends_at']]);
     $pdo->exec("UPDATE services SET status='active' WHERE customer_id=2");
+    $billingPages(['Trial period ended', 'Check invoices before canceling', $trialLink],
+        ['Active trial', 'Trial setup pending', 'Not scheduled']);
     $app->billing()->handleRenewalSweep([]);$app->billing()->handleRenewalSweep([]);
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM invoices WHERE customer_id=2')->fetchColumn());
+    $billingPages([], [$trialLink, 'Trial period ended', 'Review terms and cancellation']);
+    echo "Customer billing pages follow the owned trial through expiry, cancellation and conversion without new offers.\n";
     $invoice=$pdo->query('SELECT * FROM invoices WHERE customer_id=2')->fetch();
     test_assert_same('25.50',$invoice['total_amount']);test_assert_same('unpaid',$invoice['status']);
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());

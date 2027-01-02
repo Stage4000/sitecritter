@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\CustomerAccountReview;
 use App\Services\CustomerProfileService;
 use App\Services\CustomerSupportGrants;
+use App\Services\CustomerTrialNotice;
 use App\Services\PlatformSuperAdmin;
 use App\Services\ProfileAccessDenied;
 use Throwable;
@@ -50,12 +51,16 @@ final class AccountReviewController
             try {
                 (new CustomerProfileService($this->app))->read($actor, $customer);
                 $review = CustomerAccountReview::read($db, $customer, $request->input('page'));
+                $review['trialNotice'] = CustomerTrialNotice::forAccount($this->app, $user);
             } finally {
                 // Close the owned read snapshot before rendering. Never commit side effects.
                 $db->rollBack();
             }
 
-            return $this->app->render('customer/account-review', ['review' => $review])->withHeaders(self::HEADERS);
+            return $this->app->render('customer/account-review', [
+                'review' => $review,
+                'publicSupportContact' => \App\Services\PublicSupportContact::fromConfiguration($this->app->config('public_support_email')),
+            ])->withHeaders(self::HEADERS);
         } catch (ProfileAccessDenied) {
             return new Response('Sign in directly as a customer to review this account.', 403, self::HEADERS);
         } catch (Throwable) {
