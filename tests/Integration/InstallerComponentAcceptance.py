@@ -55,6 +55,7 @@ INSTALLER_CONFIG_FILE="$INSTALLER_STATE_DIR/installer.env"
 INSTALLER_STATUS_FILE="$INSTALLER_STATE_DIR/status.json"
 INSTALLER_MIGRATION_MARKER="$INSTALLER_STATE_DIR/migration-pending"
 INSTALLER_SYSTEMD_DIR="$CASE_ROOT/systemd"
+INSTALLER_APACHE_DIR="$CASE_ROOT/apache2"
 INSTALLER_INSTALL_PATH="$CASE_ROOT/app"
 INSTALLER_RELEASE_PATH="$CASE_ROOT/release"
 INSTALLER_TARGET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -444,6 +445,63 @@ complete_installation
         self.assertEqual(self.status()['rollback'], 'manual_recovery_required')
         self.assertNotIn('UNEXPECTED-SERVICE-START', (self.root / 'actions').read_text())
         self.assertTrue((self.root / 'state/migration-pending').exists())
+
+    def test_platform_configs_are_refused_before_maintenance_even_when_dangling(self):
+        guard = 'systemctl() { record "$*"; }\nquiesce_application'
+        for name in ('apache2/sites-available/unified-hosting-platform.conf',
+                     'apache2/sites-enabled/unified-hosting-platform.conf',
+                     'systemd/unified-hosting-worker.service',
+                     'systemd/unified-hosting-scheduler.service',
+                     'systemd/unified-hosting-scheduler.timer',
+                     'systemd/sitecritter-installer-startup-gate.service',
+                     'systemd/apache2.service.d/50-sitecritter-installer-startup-gate.conf',
+                     'state/runtime-startup-gate', 'state/runtime-acceptance.lock'):
+            target = self.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            for linked in (False, True):
+                with self.subTest(name=name, linked=linked):
+                    if linked:
+                        target.symlink_to(self.root / 'missing')
+                    else:
+                        target.write_text(FIXTURE_CANARY)
+                    before = target.lstat()
+                    result = self.run_case(guard, success=False)
+                    self.assertIn(str(target), result.stderr)
+                    self.assertNotIn(FIXTURE_CANARY, result.stderr + result.stdout)
+                    self.assertFalse((self.root / 'actions').exists())
+                    after = target.lstat()
+                    self.assertEqual((before.st_ino, before.st_mtime_ns, before.st_atime_ns),
+                                     (after.st_ino, after.st_mtime_ns, after.st_atime_ns))
+                    if linked:
+                        self.assertEqual(os.readlink(target), str(self.root / 'missing'))
+                    else:
+                        self.assertEqual(target.read_text(), FIXTURE_CANARY)
+                    target.unlink()
+        self.run_case(guard)
+        self.assertEqual((self.root / 'actions').read_text(), 'stop apache2\n')
+
+    def test_late_service_collision_preserves_existing_files_and_failed_render_leaves_no_partial_unit(self):
+        directory = self.root / 'systemd'
+        directory.mkdir()
+        path = directory / 'unified-hosting-scheduler.timer'
+        call = 'render_new_service_file scheduler-timer "$INSTALLER_SYSTEMD_DIR/unified-hosting-scheduler.timer"'
+        self.run_case('php() { printf "partial"; return 1; }\n' + call, success=False)
+        self.run_case('php() { :; }\n' + call, success=False)
+        self.assertEqual(list(directory.iterdir()), [])
+        self.run_case('php() { printf "prior" > "$TIMER"; printf "new"; }\n' + call,
+                      success=False, TIMER=str(path))
+        self.assertEqual(path.read_text(), 'prior')
+        self.assertEqual(list(directory.iterdir()), [path])
+        path.unlink()
+        self.run_case('php() { ln -s absent "$TIMER"; printf "new"; }\n' + call,
+                      success=False, TIMER=str(path))
+        self.assertEqual(os.readlink(path), 'absent')
+        self.assertEqual(list(directory.iterdir()), [path])
+        path.unlink()
+        self.run_case('php() { printf "%s" "$2"; }\n' + call)
+        self.assertEqual(path.read_text(), 'scheduler-timer')
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(list(directory.iterdir()), [path])
 
     def test_synthetic_archive_layout_and_existing_candidate_refusal(self):
         archive = self.archive({'bin/install-render.php': 'synthetic renderer', 'bin/migrate.php': 'synthetic migration', 'storage/fixture': 'discard', 'public/uploads/fixture': 'discard'})
