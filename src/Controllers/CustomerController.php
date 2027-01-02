@@ -240,7 +240,11 @@ class CustomerController
                 is_array($plan) && \App\Services\FreeWebsiteSignup::eligible($plan)
             );
             $enrollments = $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->enrollmentStates($customerId);
-            $emailParents = $this->app->services()->listActiveHostingParentsForCustomer($customerId);
+            $emailParents = $this->app->services()->listActiveHostingParentsForCustomer(
+                $customerId,
+                !$websitesOnly && in_array('email_service', array_column($plans, 'service_type'), true)
+                    && !$this->app->auth()->inCustomerSupport() && \App\Services\PlatformSuperAdmin::isDirectSession()
+            );
         } catch (\PDOException) {
             // Never present a partial price list, a lost selection or an order form after a failed read.
             $body = $this->app->view()->render('customer/catalog', $navigation + [

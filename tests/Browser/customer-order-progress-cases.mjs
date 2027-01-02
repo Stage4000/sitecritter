@@ -35,6 +35,19 @@ export function registerOrderProgressCases({ test, environment, origin, fit }) {
             await fixture({scenario: 'inbox-order'});
             await page.goto(ordered);
             assert.match(await invoice.innerText(), /4 inboxes at \$3\.00 each/);
+            const site = invoice.getByRole('link', {name: 'Website #12', exact: true});
+            assert.equal(await site.getAttribute('href'), '/services/12#business-email');
+            await invoice.getByText('shop.example.test', {exact: true}).waitFor();
+            const contrast = await invoice.locator('[data-order-terms]').evaluate(el => {
+                const luminance = rgb => rgb.match(/[\d.]+/g).slice(0, 3).reduce((sum, value, i) => {
+                    const channel = Number(value) / 255;
+                    return sum + [.2126, .7152, .0722][i] * (channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
+                }, 0);
+                const style = getComputedStyle(el);
+                const ink = luminance(style.color), paper = luminance(style.backgroundColor);
+                return (Math.max(ink, paper) + .05) / (Math.min(ink, paper) + .05);
+            });
+            assert.ok(contrast >= 4.5, 'Readable email terms on both themes');
             assert.match(await invoice.innerText(), /\$12\.00 a month/);
             assert.equal(await terms.count(), 0);
             await fit(page);

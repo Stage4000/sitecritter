@@ -16,6 +16,14 @@ function documentFor(mode,query) {
  return docs.get(key);
 }
 export function registerEmailCatalogParentCases(browserProvider) {
+ test('email catalog keeps identical hosting names distinct without guessing a primary address',()=>{
+    const {status,body}=documentFor('duplicate','website=41');
+    assert.equal(status,200);
+    assert.doesNotMatch(body,/first\.invalid|second\.invalid|private-domain\.invalid|alias\.invalid/);
+    assert.match(body,/<option value="41" selected>\s*#41 · Harbor Workshop and Design \/ Studio\s*<\/option>/);
+    assert.match(body,/<option value="11">\s*#11 · shop\.example\.invalid · Harbor Workshop and Design \/ Studio\s*<\/option>/);
+    assert.match(body,/Initially selected: Harbor Workshop and Design \/ Studio\. Website #41\./);
+ });
  for(const theme of ['light','dark'])for(const js of [true,false])
  test('email catalog keeps the current website readable at enlarged widths '+theme+' JavaScript '+js,{timeout:180000},async t=>{
  const browser=browserProvider();
@@ -40,13 +48,24 @@ export function registerEmailCatalogParentCases(browserProvider) {
   for(const [m,query,selected] of [['multiple','', ''],['multiple','?website=11','11'],['multiple','?website=43',''],['multiple','?website=42',''],['single','','11'],['none','',''],['invalid-rate','?website=11','11']]){
    mode=m;await page.goto(origin+'/catalog'+query);await page.evaluate(theme=>document.documentElement.dataset.bsTheme=theme,theme);
    const card=page.locator('#plan-2'),select=card.getByLabel('Website hosting service',{exact:true}),quantity=card.getByLabel('Number of inboxes',{exact:true}),estimate=card.locator('[data-inbox-monthly-estimate]');
-   assert.doesNotMatch(await page.content(),/PRIVATE_FOREIGN_HOSTING|Unavailable workshop/);
+   assert.doesNotMatch(await page.content(),/PRIVATE_FOREIGN_HOSTING|Unavailable workshop|private-domain\.invalid|alias\.invalid/);
    const terms=await card.locator('ul').innerText();
    assert.match(terms,/1,024 MB per inbox/);
    assert.doesNotMatch(terms,/GB storage/);
    assert.equal(await select.inputValue(),selected);
    const expectedOptions=mode==='none'?['']:mode==='single'?['11']:selected?['41','11']:['','41','11'];
    assert.deepEqual(await select.locator('option').evaluateAll(options=>options.map(o=>o.value)),expectedOptions);
+   if(mode==='multiple'){
+     assert.deepEqual(await select.locator('option').evaluateAll(options=>options.filter(o=>o.value).map(o=>o.label)),
+         ['#41 · Maple Studio North / Studio','#11 · shop.example.invalid · Harbor Workshop and Design / Studio']);
+     const numbers=page.getByText('Check website numbers',{exact:true});
+     await numbers.press('Enter');
+     const directory=numbers.locator('..').getByRole('listitem');
+     assert.equal(await directory.count(),2);
+     assert.match(await directory.last().innerText(),/#11 · shop\.example\.invalid · Harbor Workshop/);
+     assert.ok(await directory.last().evaluate(el=>el.scrollWidth<=el.clientWidth));
+     await numbers.press('Enter');
+   }
    const unavailable=['none','invalid-rate'].includes(mode);
    assert.equal(await select.isDisabled(),unavailable);
    if(unavailable){
@@ -124,12 +143,12 @@ export function registerEmailCatalogParentCases(browserProvider) {
       await readout.waitFor({state:'hidden'});assert.equal(await select.inputValue(),'41');
       await page.setViewportSize({width:320,height:920});
       await page.evaluate(()=>document.documentElement.style.setProperty('font-size','200%','important'));
-      await readout.waitFor({state:'visible'});assert.equal(await readout.locator('span').textContent(),'Maple Studio North / Studio');
+      await readout.waitFor({state:'visible'});assert.equal(await readout.locator('span').textContent(),'#41 · Maple Studio North / Studio');
       await page.goto(origin+'/catalog?category=websites');
       await page.goBack({waitUntil:'load'});await page.waitForURL(origin+'/catalog?website=11');
       assert.equal(await select.inputValue(),'41');
       assert.equal(await quantity.inputValue(),'10');
-      await readout.waitFor({state:'visible'});assert.equal(await readout.locator('span').textContent(),'Maple Studio North / Studio');
+      await readout.waitFor({state:'visible'});assert.equal(await readout.locator('span').textContent(),'#41 · Maple Studio North / Studio');
       assert.equal(await estimate.textContent(),'Estimated monthly total: $41.70');
     }
    }

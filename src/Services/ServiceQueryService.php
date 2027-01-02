@@ -89,10 +89,16 @@ class ServiceQueryService
     /**
      * @return array<mixed>
      */
-    public function listActiveHostingParentsForCustomer(int $customerId): array
+    public function listActiveHostingParentsForCustomer(int $customerId, bool $includePrimaryDomain = false): array
     {
+        // Only the direct customer picker needs an address. Never select an
+        // arbitrary primary or multiply the choices when domains disagree.
+        $address = $includePrimaryDomain ? ',
+                    (SELECT CASE WHEN COUNT(*) = 1 THEN MIN(d.domain_name) END
+                     FROM domains d WHERE d.service_id = s.id AND d.customer_id = s.customer_id
+                       AND d.is_primary = 1) AS primary_domain' : '';
         $statement = $this->app->db()->pdo()->prepare(
-            "SELECT s.id, s.name, s.status, p.name AS product_name, pl.name AS plan_name
+            "SELECT s.id, s.name, s.status, p.name AS product_name, pl.name AS plan_name" . $address . "
              FROM services s
              INNER JOIN plans pl ON pl.id = s.plan_id
              INNER JOIN products p ON p.id = pl.product_id

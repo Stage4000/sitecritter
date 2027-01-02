@@ -173,7 +173,7 @@ return [
         test_assert_true(str_contains($html, 'per inbox / month'));
         test_assert_same(1, substr_count($html, 'data-inbox-unit-cents="325"'));
         test_assert_same(1, substr_count($html, 'data-inbox-monthly-estimate'));
-        test_assert_same(1, substr_count($html, '/assets/catalog-inbox-estimate.js?v=3'));
+        test_assert_same(1, substr_count($html, '/assets/catalog-inbox-estimate.js?v=4'));
         test_assert_true(str_contains($html, 'aria-describedby="plan-18-inbox-help plan-18-inbox-review"'));
         test_assert_true(str_contains($html, 'id="plan-18-inbox-review" role="status" aria-atomic="true"'));
         test_assert_true(str_contains($html, 'Enter a whole number from 1 to 6. Use digits only, with no leading zeros.'));

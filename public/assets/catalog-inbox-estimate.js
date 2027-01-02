@@ -50,7 +50,15 @@
             const spacing = parseFloat(style.letterSpacing) || 0;
             const measured = canvas ? canvas.measureText(label).width
                 + spacing * Math.max(0, [...label].length - 1) : Infinity;
-            if (selectedText.textContent !== label) selectedText.textContent = label;
+            if (selectedText.textContent !== label) {
+                // Let narrow readouts wrap at domain boundaries without changing
+                // the option's text or inserting markup from a service name.
+                selectedText.replaceChildren();
+                label.split('.').forEach((part, index) => {
+                    if (index) selectedText.append('.', document.createElement('wbr'));
+                    selectedText.append(part);
+                });
+            }
             selected.hidden = !label || available <= 0 || measured <= available;
             if (initialHelp && initialMessage) {
                 const generic = parent.options.length === 1 ? 'This is your only active hosting service.'

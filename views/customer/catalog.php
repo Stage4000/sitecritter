@@ -18,6 +18,7 @@ use App\Services\MailboxSeatReservation;
 use App\Services\PublicPlanComparison;
 use App\Services\RecurringPrice;
 use App\Services\UsdAmount;
+use App\View\EmailOrderWebsite;
 
 $websitePlansOnly = ($website_plans_only ?? false) === true;
 $emailParents = array_values($email_parent_services ?? []);
@@ -273,6 +274,16 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                     </button>
                 <?php endif; ?>
             </div>
+            <?php if ($sectionType === 'email_service' && count($emailParents) > 1): ?>
+                <details class="mb-3">
+                    <summary class="py-2 fw-semibold" style="min-height:44px">Check website numbers</summary>
+                    <ul class="list-unstyled mb-0">
+                        <?php foreach ($emailParents as $emailParent): ?>
+                            <li class="py-2 border-top text-break"><bdi><?= str_replace('.', '.<wbr>', e(EmailOrderWebsite::option($emailParent, true))) ?></bdi></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </details>
+            <?php endif; ?>
             <?php if ($sectionType === 'website_hosting' && $hasBudget) require __DIR__ . '/partials/catalog-budget.php'; ?>
             <div class="catalog-grid<?= $compareWebsites ? ' catalog-compare' : '' ?>">
         <?php foreach ($plansBySection[$sectionType] as $plan): ?>
@@ -463,7 +474,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                         <?php endif; ?>
                                         <?php foreach ($emailParents as $parentService): ?>
                                             <option value="<?= e((string) $parentService['id']) ?>"<?= $selectedEmailParent !== null && (string) $selectedEmailParent['id'] === (string) $parentService['id'] ? ' selected' : '' ?>>
-                                                <?= e($parentService['name']) ?> / <?= e($parentService['plan_name']) ?>
+                                                <?= e(EmailOrderWebsite::option($parentService, count($emailParents) > 1)) ?>
                                             </option>
                                         <?php endforeach; ?>
                                     </select>
@@ -475,7 +486,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                     <?php if ($canConfigureEmail): ?>
                                         <p id="<?= e($planFragment . '-help') ?>" class="form-text site-catalog-help"<?= $perInbox && $selectedEmailParent !== null ? ' data-inbox-initial-help' : '' ?>>
                                             <?php if ($selectedEmailParent !== null && ($websiteHint !== null || $perInbox)): ?>
-                                                Initially selected: <?= e((string) $selectedEmailParent['name']) ?><?= $perInbox ? ' / ' . e((string) $selectedEmailParent['plan_name']) : '' ?>.<?= !$perInbox || count($emailParents) > 1 ? ' You can choose a different website.' : ' This is your only active hosting service.' ?>
+                                                Initially selected: <?= e((string) $selectedEmailParent['name']) ?><?= $perInbox ? ' / ' . e((string) $selectedEmailParent['plan_name']) : '' ?>.<?= count($emailParents) > 1 ? ' Website #' . (int) $selectedEmailParent['id'] . '.' : '' ?><?= !$perInbox || count($emailParents) > 1 ? ' You can choose a different website.' : ' This is your only active hosting service.' ?>
                                             <?php elseif ($websiteHint !== null): ?>
                                                 That website is not available for this email add-on. Choose an active website from the list.
                                             <?php else: ?>
@@ -531,5 +542,5 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
     <?php endforeach; ?>
 </div>
 <?php if ($hasInboxEstimate): ?>
-    <script src="/assets/catalog-inbox-estimate.js?v=3" defer></script>
+    <script src="/assets/catalog-inbox-estimate.js?v=4" defer></script>
 <?php endif; ?>
