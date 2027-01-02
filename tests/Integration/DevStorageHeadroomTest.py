@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise the capacity check on disposable directories, never on a live spool."""
+from contextlib import nullcontext
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -88,7 +90,7 @@ class DevelopmentStorage(unittest.TestCase):
                  'loads': {'verification': self.loads.pop('verification')}}
         self.policy['filesystems'].append(other)
         with patch.object(CHECK, 'available', side_effect=[
-                {'bytes': 2000, 'inodes': 500}, {'bytes': 499, 'inodes': 7}]):
+                nullcontext({'bytes': 2000, 'inodes': 500}), nullcontext({'bytes': 499, 'inodes': 7})]):
             result = CHECK.check(json.dumps(self.policy).encode())
         first, second = result['filesystems']
         self.assertEqual(first['bytes']['reserve'], 1420)
@@ -103,13 +105,14 @@ class DevelopmentStorage(unittest.TestCase):
                                    f_bavail=blocks, f_favail=files)
         with patch.object(os, 'fstatvfs', side_effect=[reading(100, 170), reading(300, 20)]
                           + [reading(150, 80)] * 6):
-            self.assertEqual(CHECK.available(self.volume), {'bytes': 409600, 'inodes': 20})
+            with CHECK.available(self.volume) as observed:
+                self.assertEqual(observed, {'bytes': 409600, 'inodes': 20})
         for key, bad in (('f_flag', os.ST_RDONLY), ('f_frsize', 0), ('f_files', 0),
                          ('f_bavail', -1), ('f_favail', 501)):
             info = reading(150, 80)
             setattr(info, key, bad)
             with patch.object(os, 'fstatvfs', return_value=info), self.assertRaises(ValueError):
-                CHECK.available(self.volume)
+                CHECK.check(json.dumps(self.policy).encode())
 
     def test_documented_example_uses_the_same_costs_as_the_command(self):
         doc = (SCRIPT.parents[1] / 'docs/development-storage-headroom.md').read_text()
@@ -173,7 +176,79 @@ class DevelopmentStorage(unittest.TestCase):
             return probe(fd)
 
         with patch.object(os, 'fstatvfs', side_effect=replace_once), self.assertRaises(ValueError):
-            CHECK.available(self.volume)
+            CHECK.check(json.dumps(self.policy).encode())
+
+    def test_hold_earlier_directories_until_the_last_volume_has_been_measured(self):
+        other = {**self.volume, 'device': self.volume['device'] + 1,
+                 'loads': {'audit': self.loads.pop('audit')}}
+        self.policy['filesystems'].append(other)
+        sample = CHECK.available
+        spool = self.base / 'mail_per_hour'
+
+        def switch_spool(volume):
+            if volume['device'] == other['device']:
+                spool.rename(self.base / 'prior')
+                spool.mkdir()
+                return nullcontext({'bytes': 5000, 'inodes': 100})
+            return sample(volume)
+
+        with patch.object(CHECK, 'available', side_effect=switch_spool), self.assertRaises(ValueError):
+            CHECK.check(json.dumps(self.policy).encode())
+        self.assertTrue((self.base / 'prior').is_dir())
+
+    def monitor(self, status, *args):
+        result = subprocess.run([sys.executable, '-ISB', str(SCRIPT), '--monitor', *args],
+                                input=json.dumps(self.policy), capture_output=True, text=True, timeout=5)
+        self.assertEqual((result.returncode, result.stderr), (status, ''))
+        line = result.stdout
+        self.assertEqual(len(line.splitlines()), 1)
+        self.assertTrue(line.startswith('SiteCritter storage ' + CHECK.STATES[status].upper() + ' - '))
+        self.assertNotIn(str(self.base), line)
+        self.assertNotIn('device', line.lower())
+        return line
+
+    def test_monitor_reports_pressure_and_recovery_without_echoing_private_input(self):
+        self.monitor(0, '3')
+        self.volume['warning']['inodes'] = 2**60
+        line = self.monitor(1, '3')
+        self.assertIn('inodes above reserve', line)
+        self.assertNotIn('bytes', line)
+        self.loads['mail_per_hour']['bytes'] = 2**60
+        line = self.monitor(2, '3')
+        self.assertIn('mail_per_hour', line)
+        self.assertRegex(line, r'short by [1-9][0-9]* bytes')
+        self.assertIn('inodes above reserve', line)
+        self.loads['mail_per_hour']['bytes'] = 40
+        self.volume['warning']['inodes'] = 8
+        self.monitor(0, '3')
+        self.loads['backup']['directory'] = str(self.base / 'missing-private-storage')
+        self.assertNotIn('missing-private-storage', self.monitor(3, '3'))
+
+    def test_monitor_rejects_missing_or_invalid_deadlines(self):
+        for args in [(), ('',), ('0',), ('-1',), ('1.2',), ('1', '2'), (str(2**31),)]:
+            with self.subTest(args=args):
+                self.monitor(3, *args)
+
+    def test_monitor_times_out_even_while_waiting_for_the_end_of_input(self):
+        with subprocess.Popen([sys.executable, '-ISB', str(SCRIPT), '--monitor', '1'],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            try:
+                process.stdin.write(json.dumps(self.policy).encode())
+                process.stdin.flush()
+                self.assertEqual(process.wait(timeout=5), 3)
+                self.assertIn(b'SiteCritter storage UNKNOWN', process.stdout.read())
+                self.assertEqual(process.stderr.read(), b'')
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
+    def test_monitor_discards_a_reading_that_expired_during_suspend(self):
+        fake_input = io.TextIOWrapper(io.BytesIO(json.dumps(self.policy).encode()))
+        with fake_input, patch.object(sys, 'stdin', fake_input), patch.object(CHECK.signal, 'signal'), \
+                patch.object(CHECK.signal, 'alarm'), patch.object(CHECK.time, 'clock_gettime_ns',
+                                                                  side_effect=[12, 10**9 + 12]):
+            with self.assertRaises(ValueError):
+                CHECK.monitored('1')
 
 
 if __name__ == '__main__':

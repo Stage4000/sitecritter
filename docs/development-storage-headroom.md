@@ -87,6 +87,33 @@ A free-space sample can change immediately. Keep a separate coordinated
 reservation for concurrent test jobs. Never delete mail, releases or customer
 files in response to a reading.
 
+## Supply a reading to an existing monitor
+
+For a supervised check on Linux, use the same policy and choose a positive
+whole-second deadline shorter than the monitor's own timeout.
+
+```sh
+python3 -ISB bin/dev-storage-headroom.py --monitor "$CHECK_SECONDS" < "$PRIVATE_POLICY"
+```
+
+This mode returns the same exit codes and a single line for the operator.
+Warnings give the bytes or inodes left before reserve. Critical readings
+give the shortfall. Volume numbers follow the policy order. Only fixed load
+names appear, so operators can locate the affected resource without sending
+private paths or device numbers to an alert destination.
+
+The deadline includes reading the policy, measuring every filesystem and
+rechecking all directory identities. A changed directory or expired check,
+including elapsed time across host suspend, produces `UNKNOWN`. No previous
+reading is reused. Paths can still change after the final check.
+
+Configure the approved supervisor to expect a **new** result each interval.
+Alert on any nonzero exit, missed run, stale result, missing output or
+supervisor timeout, including a process stuck in kernel I/O. Clear the
+capacity warning only after a fresh successful run. Record the run time
+and acknowledgment outside the affected volume. This command does not
+install a schedule, choose a recipient or send a notification.
+
 Run `python3 -B tests/Integration/DevStorageHeadroomTest.py` and
 `python3 -B tests/Integration/DevReleaseAuditTest.py` on disposable storage.
 The tests exercise warning, shortage and recovery without filling a disk.

@@ -156,6 +156,18 @@ class ReleaseAudit(unittest.TestCase):
         self.assertEqual(report['bytes']['reserve'], 7 * 4096 + archive + verification + extracted)
         self.assertEqual(report['inodes']['reserve'], 10 + len(paths))
         self.assertNotIn(str(root), result.stdout)
+
+        # The operator check must surface reservation pressure without printing
+        # private locations or writing into the immutable release.
+        volume['warning']['bytes'] = 2**60
+        monitor = subprocess.run(
+            [sys.executable, '-ISB', str(SOURCE / 'bin/dev-storage-headroom.py'), '--monitor', '3'],
+            input=json.dumps({'outage_hours': 2, 'filesystems': [volume]}),
+            capture_output=True, text=True, timeout=5)
+        self.assertEqual((monitor.returncode, monitor.stderr), (1, ''), monitor.stdout)
+        self.assertIn('SiteCritter storage WARNING', monitor.stdout)
+        self.assertIn('bytes above reserve', monitor.stdout)
+        self.assertNotIn(str(root), monitor.stdout)
         self.assertEqual(f.state(), before)
 
     def test_scheduler_with_an_old_path_or_detached_timer_is_not_verified(self):

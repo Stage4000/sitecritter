@@ -2,7 +2,9 @@
 """Read-only local capacity check. See docs/development-storage-headroom.md."""
 import json
 import os
+import signal
 import sys
+import time
 from contextlib import ExitStack, contextmanager
 
 MAX_INPUT = 32 * 1024
@@ -78,6 +80,7 @@ def directory(path):
         os.close(fd)
 
 
+@contextmanager
 def available(volume):
     # Take the low reading, never the sum, even for distinct bind paths.
     with ExitStack() as stack:
@@ -92,10 +95,12 @@ def available(volume):
             require(0 <= info.f_bavail <= info.f_blocks and info.f_blocks > 0)
             require(0 <= info.f_favail <= info.f_files and info.f_files > 0)
             readings.append((path, identity, info.f_bavail * info.f_frsize, info.f_favail))
+        yield {'bytes': min(r[2] for r in readings), 'inodes': min(r[3] for r in readings)}
+        # Hold the original directories across the whole sample, including
+        # reads of other volumes. A replacement invalidates the entire result.
         for path, identity, _, _ in readings:
             with directory(path) as again:
                 require(os.path.samestat(identity, os.fstat(again)))
-        return {'bytes': min(r[2] for r in readings), 'inodes': min(r[3] for r in readings)}
 
 
 def assess(volume, hours, free):
@@ -124,18 +129,70 @@ def check(raw):
     require(len(raw) <= MAX_INPUT)
     policy = json.loads(raw.decode('utf-8'), object_pairs_hook=unique)
     validate(policy)
-    observations = [assess(v, policy['outage_hours'], available(v)) for v in policy['filesystems']]
+    with ExitStack() as sample:
+        observations = [assess(v, policy['outage_hours'], sample.enter_context(available(v)))
+                        for v in policy['filesystems']]
     status = max(STATES.index(obs['status']) for obs in observations)
     return {'status': STATES[status], 'filesystems': observations}
 
 
-def main():
+def monitor_line(report):
+    """One line of operator guidance. Never include input paths or device numbers."""
+    status = report['status']
+    prefix = 'SiteCritter storage ' + status.upper() + ' - '
+    if status == 'unknown':
+        return prefix + 'Pause new work. No current reading. Check the input, mounts and monitor.'
+    if status == 'ok':
+        return prefix + 'All measured reserves and warning buffers fit.'
+
+    findings = []
+    for number, volume in enumerate(report['filesystems'], 1):
+        for unit in UNITS:
+            values = volume[unit]
+            remaining = values['remaining']
+            if remaining < 0:
+                reason = f'short by {-remaining} {unit}'
+            elif values['available'] < values['warn_below']:
+                reason = f'{remaining} {unit} above reserve, below warning threshold'
+            else:
+                continue
+            findings.append(f'Volume {number} ({", ".join(volume["loads"])}) {reason}.')
+    return prefix + 'Pause new work. ' + ' '.join(findings)
+
+
+def alarm_expired(_signal, _frame):
+    raise TimeoutError()
+
+
+def monitored(seconds):
+    require(seconds.isascii() and seconds.isdecimal() and hasattr(time, 'CLOCK_BOOTTIME'))
+    limit = int(seconds)
+    require(0 < limit <= 2**31 - 1)
+    # Include the policy read. Check elapsed time as well as the signal,
+    # since a suspended host can resume with time left on a process timer.
+    start = time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+    signal.signal(signal.SIGALRM, alarm_expired)
     try:
-        require(len(sys.argv) == 1)
+        signal.alarm(limit)
         report = check(sys.stdin.buffer.read(MAX_INPUT + 1))
+        require(0 <= time.clock_gettime_ns(time.CLOCK_BOOTTIME) - start < limit * 10**9)
+        return report
+    finally:
+        signal.alarm(0)
+
+
+def main():
+    monitor = sys.argv[1:2] == ['--monitor']
+    try:
+        if monitor:
+            require(len(sys.argv) == 3)
+            report = monitored(sys.argv[2])
+        else:
+            require(len(sys.argv) == 1)
+            report = check(sys.stdin.buffer.read(MAX_INPUT + 1))
     except (OSError, ValueError, OverflowError, RecursionError):
         report = {'status': 'unknown'}
-    print(json.dumps(report, separators=(',', ':')))
+    print(monitor_line(report) if monitor else json.dumps(report, separators=(',', ':')))
     return STATES.index(report['status'])
 
 
