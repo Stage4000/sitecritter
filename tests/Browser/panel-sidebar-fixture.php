@@ -57,7 +57,7 @@ while (($line = fgets(STDIN)) !== false) {
         $invoices = [];
         $showInvoiceFixture = !empty($input['invoiceFixture']);
         if ($showInvoiceFixture) {
-            $detail = ['order_type' => 'initial', 'due_at' => '2026-04-25 00:00:00', 'total_amount' => '19.00', 'paid_at' => null];
+            $detail = ['order_type' => 'initial', 'due_at' => '2026-04-25 00:00:00', 'total_amount' => '19.00', 'currency' => 'USD', 'paid_at' => null];
             $invoices = [
                 ['id' => 6, 'status' => 'paid', 'due_at' => '2026-04-24 23:59:59', 'billed_service_id' => 11, 'billed_service_name' => 'Workshop mail', 'paid_at' => '2026-04-24 00:00:00'] + $detail,
                 ['id' => 5, 'status' => 'overdue', 'billed_service_id' => 10, 'billed_service_name' => 'Workshop hosting'] + $detail,
