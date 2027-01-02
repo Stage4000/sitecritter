@@ -26,7 +26,9 @@ try {
     $db = DevelopmentObservation::connect($app);
 
     // One consistent read. Count every payment and relevant audit row before
-    // checking the match, so a second payment or conflicting receipt fails.
+    // checking the match. A restored database may also contain a second
+    // claim on the same Checkout or event outside the requested invoice.
+    // Keep the exclusions inside CASE so no conflicting row is filtered out.
     $query = $db->prepare(<<<'SQL'
         SET STATEMENT max_statement_time=5 FOR
         SELECT COUNT(*) = 1 AND COUNT(CASE WHEN
@@ -38,6 +40,17 @@ try {
             AND BINARY JSON_UNQUOTE(JSON_EXTRACT(a.context_json,'$.order_id'))=BINARY CAST(o.id AS CHAR)
             AND BINARY JSON_UNQUOTE(JSON_EXTRACT(a.context_json,'$.order_type'))=BINARY o.order_type
             AND BINARY JSON_UNQUOTE(JSON_EXTRACT(a.context_json,'$.sandbox_event_sha256'))=BINARY ?
+            AND NOT EXISTS (
+                SELECT 1 FROM payments other_payment
+                WHERE other_payment.id<>p.id AND other_payment.gateway='stripe'
+                  AND BINARY other_payment.reference=BINARY p.reference
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM audit_logs other_receipt
+                WHERE other_receipt.id<>a.id AND other_receipt.entity_type='invoice'
+                  AND other_receipt.action='billing.invoice_paid'
+                  AND BINARY JSON_UNQUOTE(JSON_EXTRACT(other_receipt.context_json,'$.sandbox_event_sha256'))=BINARY ?
+            )
             THEN 1 END) = 1
         FROM invoices i
         JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
@@ -50,7 +63,7 @@ try {
                WHERE table_schema=DATABASE() AND engine='InnoDB' AND table_type='BASE TABLE'
                  AND table_name IN ('orders','invoices','payments','invoice_stripe_checkout_attempts','audit_logs'))=5
         SQL);
-    $query->execute([(int) $usdCents, $eventDigest, (int) $invoiceId, (int) $customerId]);
+    $query->execute([(int) $usdCents, $eventDigest, $eventDigest, (int) $invoiceId, (int) $customerId]);
     $result = $query->fetchColumn();
     if (!in_array($result, [0, 1, '0', '1'], true)) {
         throw new RuntimeException();

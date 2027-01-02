@@ -1,6 +1,6 @@
 # Check a protected development settlement
 
-Use `php bin/dev-sandbox-receipt.php` only during an approved private sandbox exercise on the verified development release. It observes one USD invoice. It cannot initiate Checkout, record a payment, deliver a webhook or contact Stripe.
+Use `php bin/dev-sandbox-receipt.php` only during an approved private sandbox exercise on the verified development release. It checks one USD invoice and looks for conflicting references across Stripe payments and invoice receipts in the development database. It cannot initiate Checkout, record a payment, deliver a webhook or contact Stripe.
 
 ## Before a delivery
 
@@ -23,7 +23,7 @@ Use `php bin/dev-sandbox-receipt.php` only during an approved private sandbox ex
 | Exit | Report | Meaning |
 | --- | --- | --- |
 | 0 | `matched` | One paid invoice and order, one matching Stripe payment for the saved Checkout and a matching sandbox receipt. |
-| 3 | `unverified` | Evidence is missing or inconsistent, or another payment or paid audit exists. Stop and reconcile privately. |
+| 3 | `unverified` | Evidence is missing or inconsistent. Extra payments or paid audits on the invoice, another Stripe payment with the same Checkout reference, or a second paid invoice audit with the same event digest all require private reconciliation. |
 | 2 | No report | Input, environment or read failed. Discard the observation. |
 
-The database session is read-only. The single observation has a five-second statement limit. Even two matches cannot establish the actual provider delivery, Access policy, signature verification, service transition or an unchanged database between observations. A missing match never authorizes another payment.
+The database session is read-only. The single observation has a five-second statement limit. The result never identifies another invoice or customer. A timeout means the check is inconclusive. Even two matches cannot establish the actual provider delivery, Access policy, signature verification, service transition or an unchanged database between observations. A missing match never authorizes another payment.
