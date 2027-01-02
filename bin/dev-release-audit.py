@@ -17,6 +17,7 @@ import re
 import stat
 import subprocess
 import sys
+import time
 
 SPEC = importlib.util.spec_from_file_location(
     'sitecritter_release_artifact',
@@ -221,14 +222,18 @@ def scheduler_snapshot():
 
 
 class Audit:
-    def __init__(self, root, commit, archive, digest, *, owner_uid=0, worker=worker_snapshot, scheduler=scheduler_snapshot):
+    def __init__(self, root, commit, archive, digest, *, owner_uid=0, worker=worker_snapshot, scheduler=scheduler_snapshot,
+                 web_request=None):
         self.root, self.commit, self.archive, self.digest = Path(root), commit, archive, digest
         self.owner, self.worker, self.scheduler = owner_uid, worker, scheduler
         self.findings, self.counts = [], {'inconsistent': 0, 'unverified': 0}
         self.codes = {}
         self.expected = {}
         self.checks = dict.fromkeys(['archive', 'metadata', 'payload', 'shared_links', 'worker', 'scheduler', 'stable'], False)
-        self.observations = {}
+        self.web_request = web_request
+        self.observations = {'web_request': 'not_requested' if web_request is None else 'unverified'}
+        if web_request is not None:
+            self.checks['web_request'] = False
         self.started_at = None
 
     def issue(self, kind, code, path=None):
@@ -251,6 +256,33 @@ class Audit:
                 'checks': self.checks, 'observations': self.observations,
                 'finding_counts': self.counts, 'findings': self.findings,
                 'scope': 'development release provenance only; no service, database, native-hosting or recovery acceptance'}
+
+    def compare_web_request(self, current):
+        """Match only the immutable files already read and rechecked by this audit."""
+        receipt = re.fullmatch(rb'w1\.([1-9][0-9]{9})\.([0-9a-f]{64})(?:\r?\n)?', self.web_request)
+        if receipt is None:
+            self.issue('unverified', 'web_request_invalid')
+            return
+        stamp, digest = receipt.groups()
+        if not 0 <= int(time.time()) - int(stamp) < 300:
+            self.issue('unverified', 'web_request_expired')
+            return
+
+        fields = [b'sitecritter-web-v1', stamp, os.fsencode(current.path)]
+        for name in ('public/index.php', 'bootstrap/app.php', 'src/Application.php',
+                     'src/Controllers/AdminOperatorAlertsController.php', 'src/Support/DevelopmentWebRequest.php'):
+            if name not in self.expected or name not in current.seen:
+                self.issue('unverified', 'web_request_unavailable')
+                return
+            device, inode = current.seen[name][:2]
+            fields.extend((name.encode(), str(device).encode(), str(inode).encode()))
+        if hashlib.sha256(b'\0'.join(fields)).hexdigest().encode() != digest:
+            self.issue('inconsistent', 'web_request_mismatch')
+            return
+        self.checks['web_request'] = True
+        self.observations['web_request'] = 'matched'
+        self.observations['web_request_utc'] = datetime.datetime.fromtimestamp(
+            int(stamp), datetime.timezone.utc).isoformat()
 
     def walk(self, snapshot, payload):
         found, links, entries = set(), set(), 0
@@ -437,6 +469,8 @@ class Audit:
                     (self.root / 'current').resolve(strict=True) != release or not all(s.stable() for s in snapshots)):
                 raise ObservationError('observation_changed')
             self.checks['stable'] = True
+            if self.web_request is not None and self.checks['payload']:
+                self.compare_web_request(current)
         except ObservationError as error:
             self.issue('unverified', error.code)
         except (OSError, ValueError, TypeError, KeyError, UnicodeError, RuntimeError):
@@ -459,8 +493,18 @@ def main():
     parser.add_argument('--commit', required=True)
     parser.add_argument('--archive', required=True)
     parser.add_argument('--sha256', required=True)
+    parser.add_argument('--web-request', action='store_true',
+                        help='Require a fresh development web request code on standard input')
     args = parser.parse_args()
-    result = Audit(args.root, args.commit, args.archive, args.sha256).run()
+    receipt = None
+    if args.web_request:
+        try:
+            # One line at the terminal, exactly one bounded record in a pipe.
+            stream = sys.stdin.buffer
+            receipt = stream.readline(81) if stream.isatty() else stream.read(81)
+        except (AttributeError, OSError, ValueError):
+            parser.error('web request unavailable')
+    result = Audit(args.root, args.commit, args.archive, args.sha256, web_request=receipt).run()
     print(json.dumps(result, sort_keys=True))
     return {'verified': 0, 'inconsistent': 1, 'unverified': 2}[result['status']]
 

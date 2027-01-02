@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Support\CsrfToken;
+use App\Support\DevelopmentWebRequest;
 use App\Support\FlashMessages;
 use App\Services\OperatorAlertConflict;
 use App\Services\OperatorAlertFilters;
@@ -48,6 +49,7 @@ final class AdminOperatorAlertsController
             $before=$this->cursor($request->input('before'));
             $listing=(new OperatorAlertQueueService($this->app))->listing($actor,$filters,$before);
             return $this->app->render('admin/operator-alerts',$listing+[
+                'webRequest' => DevelopmentWebRequest::capture($this->app->config('url')),
                 'requestCaptureCoverage'=>$this->requestCaptureCoverage(),
                 'filterSuffix'=>OperatorAlertFilters::suffix($filters),
                 'detailSuffix'=>OperatorAlertFilters::suffix($filters,$before),
