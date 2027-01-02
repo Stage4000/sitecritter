@@ -85,6 +85,7 @@ jobs:
       run_support_2_suite: ${{ contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'standard/Browser Support 2') }}
       run_standard_support_3_suite: ${{ contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'standard/Browser Support 3') }}
       run_compat_support_1_suite: ${{ contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'standard/Browser B') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'compatibility/Browser B') }}
+      run_compat_builder_library: ${{ contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'compatibility/Browser B 3') }}
       browser_smoke: ${{ matrix.profile == 'standard' && matrix.lane == 'Browser A' && !contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') }}
       browser_full_a: ${{ contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), '*') || contains(fromJSON(needs.scope.outputs.browser_plan || '["*"]'), 'standard/Browser A') }}
       run_static_checks: ${{ matrix.profile == 'standard' }}

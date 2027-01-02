@@ -46,6 +46,10 @@ on:
         description: Keep compatibility SupportDesk shard 1 with the original Browser B scope.
         type: boolean
         default: true
+      run_compat_builder_library:
+        description: Keep compatibility Builder section library on the original Browser B 3 scope.
+        type: boolean
+        default: true
       repeat_compat_appearance:
         description: Repeat the shared layout audit on the compatibility PHP version.
         type: boolean
@@ -736,14 +740,18 @@ jobs:
           BUILDER_COMPAT_AUTHORING_BATCH=1 node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
           BUILDER_COMPAT_AUTHORING_BATCH=2 node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
 
+      # Keep the original B 3 scope, but move the standalone library suite to the existing core lane.
       - name: Run compatibility Builder section library
-        if: inputs.profile == 'compatibility' && inputs.lane == 'Browser B 3'
+        if: inputs.profile == 'compatibility' && inputs.lane == 'Backend Core' && inputs.run_compat_builder_library
         env:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           CHROMIUM_BIN: /usr/bin/google-chrome
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
         run: |
+          if [[ ! -s "$PLAYWRIGHT_MODULE" || ! -s "$FORMS_BOOTSTRAP_CSS" ]]; then
+            npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          fi
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           BUILDER_EDITOR_INTERACTIONS=${{ inputs.exhaustive_builder_interactions && 'full' || 'representative' }} node --test tests/Browser/BuilderSectionLibraryTest.mjs
 
@@ -755,8 +763,10 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           CHROMIUM_BIN: /usr/bin/google-chrome
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
-        # This existing lane has already installed dependencies and rendered the fixtures.
-        run: node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
+        # SupportDesk already installed browser dependencies. Render the fixtures locally.
+        run: |
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          node --test tests/Browser/BuilderAuthoringReleaseTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'compatibility' && inputs.repeat_compat_appearance && (always() && inputs.lane == 'Browser A')
