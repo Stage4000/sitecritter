@@ -38,6 +38,16 @@ migration it reads the SQL again and compares its digest with the initial
 inventory. This comparison covers only the current run. Existing receipts
 record names and cannot attest to the bytes originally applied.
 
+A migration can stop while applying SQL or while recording its receipt.
+The second case means the SQL returned successfully but the receipt was
+not confirmed. Check the actual schema, data and ledger before proceeding
+in either case. Neither failure undoes changes already committed.
+
+The runner reports the migration name, failure stage and validated SQLSTATE
+and driver number when available. A missing table may be named if it appears
+in the migration. Raw driver messages can contain row values and are omitted.
+Use the reviewed SQL and private database records for diagnosis.
+
 If a check fails, keep producers and workers stopped. Verify the release
 against its trusted artifact and reconcile the ledger with the database
 backup. Do not delete receipts or mark a migration applied to get past the

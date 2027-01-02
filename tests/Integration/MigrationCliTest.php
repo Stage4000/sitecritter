@@ -682,6 +682,38 @@ $tests = [
             }
         });
     },
+    'failed SQL and failed receipt writes retain recovery evidence without quoting private values' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+        foreach (['applying SQL', 'recording the receipt'] as $stage) {
+            migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function (string $root, PDO $pdo) use ($stage): void {
+                file_put_contents($root . '/migrations/001_prior.sql', 'CREATE TABLE fixture_prior (id INT);');
+                [$status, $output] = run_migration_cli($root);
+                test_assert_same(0, $status, $output);
+                $sql = 'CREATE TABLE fixture_partial (id INT);';
+                if ($stage === 'applying SQL') {
+                    $pdo->exec("CREATE TABLE fixture_subscribers (address VARCHAR(120) NOT NULL);
+                        INSERT INTO fixture_subscribers VALUES ('private-row@example.invalid'), ('private-row@example.invalid')");
+                    $sql .= ' ALTER TABLE fixture_subscribers ADD UNIQUE (address);';
+                    $diagnostic = 'SQLSTATE[23000] (driver 1062)';
+                } else {
+                    $pdo->exec("CREATE TRIGGER reject_receipt BEFORE INSERT ON migrations FOR EACH ROW
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='private-row@example.invalid'");
+                    $diagnostic = 'SQLSTATE[45000] (driver 1644)';
+                }
+                file_put_contents($root . '/migrations/002_partial.sql', $sql);
+                file_put_contents($root . '/migrations/003_after.sql', 'CREATE TABLE fixture_after (id INT);');
+                [$status, $output] = run_migration_cli($root);
+                test_assert_same(1, $status);
+                test_assert_true(!str_contains($output, 'private-row'));
+                test_assert_true(str_contains($output, '002_partial.sql while ' . $stage));
+                test_assert_true(str_contains($output, $diagnostic));
+                test_assert_true(str_contains($output, 'no rollback') && !str_contains($output, 'Migrations complete'));
+                test_assert_same(['001_prior.sql'], $pdo->query('SELECT migration FROM migrations')->fetchAll(PDO::FETCH_COLUMN));
+                $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+                test_assert_true(in_array('fixture_partial', $tables, true));
+                test_assert_true(!in_array('fixture_after', $tables, true));
+            });
+        }
+    },
     'partial DDL failure reports original SQL error and filename without claiming rollback or running later files' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
         migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo): void {
             file_put_contents($root . '/migrations/001_prior.sql', 'CREATE TABLE fixture_prior (id INT PRIMARY KEY);');
