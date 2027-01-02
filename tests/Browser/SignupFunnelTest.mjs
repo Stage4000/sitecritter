@@ -519,6 +519,59 @@ for (const javascript of [true,false]) test(`business-email price guidance at 39
  await noOverflow(page);
 });
 
+for (const javascript of [true, false]) {
+    test(`Business email preserves the reviewed website through a quantity correction with JavaScript ${javascript}`, async t => {
+        const {page} = await environment(t, {width: 320, javascript});
+        await page.goto(origin + '/login?plan=24');
+        await page.getByLabel('Email', {exact: true}).fill('existing@example.invalid');
+        await page.getByLabel('Password', {exact: true}).fill('SYNTHETIC-FUNNEL-PASSWORD');
+        await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+        await page.waitForURL(origin + '/catalog?plan=24#plan-24');
+
+        const card = page.locator('#plan-24');
+        const quantity = card.getByRole('spinbutton', {name: 'Number of inboxes'});
+        const create = card.getByRole('button', {name: /Create order/});
+        const rule = card.locator('[data-inbox-rule]');
+        const estimate = card.locator('[data-inbox-monthly-estimate]');
+        const fields = () => card.locator('form').evaluate(form => [...new FormData(form)]);
+        const reviewed = new Map(await fields());
+        assert.equal(reviewed.get('parent_service_id'), '701');
+        assert.match(reviewed.get('purchase_request_key'), /^[a-f0-9]{32}$/);
+        const orders = [];
+        await page.route(origin + '/orders', route => {
+            const request = route.request();
+            orders.push({method: request.method(), fields: [...new URLSearchParams(request.postData())]});
+            return route.fulfill({contentType: 'text/html', body: '<title>Order submission captured</title>'});
+        });
+
+        // Native min/max/step constraints work without scripts. Some browsers
+        // also consider 1e1, 01 and 1.0 integers even though billing rejects them.
+        for (const invalid of javascript ? ['11', '1.5', '01', '1e1', '1.0', ''] : ['11', '1.5', '']) {
+            await quantity.fill(invalid);
+            assert.equal(await quantity.evaluate(input => input.validity.valid), false);
+            assert.equal(await rule.isVisible(), true);
+            assert.match(await rule.innerText(), /from 1 to 10.*no leading zeros/);
+            assert.equal(await estimate.isVisible(), false);
+            if (javascript) assert.equal(await quantity.getAttribute('aria-invalid'), 'true');
+        }
+        await quantity.fill(javascript ? '01' : '11');
+        await create.press('Enter');
+        assert.equal(await quantity.evaluate(input => input === document.activeElement), true);
+        assert.deepEqual(orders, []);
+        await noOverflow(page);
+
+        await quantity.fill('7');
+        assert.equal(await quantity.evaluate(input => input.validity.valid), true);
+        assert.equal(await quantity.getAttribute('aria-invalid'), null);
+        assert.equal(await rule.isVisible(), !javascript);
+        if (javascript) assert.equal(await estimate.innerText(), 'Estimated monthly total: $29.19');
+        reviewed.set('inbox_quantity', '7');
+        assert.deepEqual(await fields(), [...reviewed]);
+        await Promise.all([page.waitForResponse(origin + '/orders'), create.press('Enter')]);
+        assert.deepEqual(orders, [{method: 'POST', fields: [...reviewed]}]);
+    });
+}
+
 test('approved free website guidance requires an eligible catalog row', async t => {
  const {page,fixture}=await environment(t,{width:320,javascript:false});
  await fixture({control:'approval-plan'});

@@ -173,7 +173,10 @@ return [
         test_assert_true(str_contains($html, 'per inbox / month'));
         test_assert_same(1, substr_count($html, 'data-inbox-unit-cents="325"'));
         test_assert_same(1, substr_count($html, 'data-inbox-monthly-estimate'));
-        test_assert_same(1, substr_count($html, '/assets/catalog-inbox-estimate.js?v=2'));
+        test_assert_same(1, substr_count($html, '/assets/catalog-inbox-estimate.js?v=3'));
+        test_assert_true(str_contains($html, 'aria-describedby="plan-18-inbox-help plan-18-inbox-review"'));
+        test_assert_true(str_contains($html, 'id="plan-18-inbox-review" role="status" aria-atomic="true"'));
+        test_assert_true(str_contains($html, 'Enter a whole number from 1 to 6. Use digits only, with no leading zeros.'));
         test_assert_true(str_contains($html, 'data-inbox-selected-parent aria-hidden="true" hidden'));
         test_assert_true(str_contains($html, 'Initially selected: Fixture hosting / Eligible plan. This is your only active hosting service.'));
         test_assert_true(str_contains($html, 'for="plan-18-inboxes">Number of inboxes'));
@@ -225,6 +228,7 @@ return [
         $html = (string) ob_get_clean();
         test_assert_same(1, substr_count($html, 'data-inbox-unit-cents="50000000"'));
         test_assert_same(1, substr_count($html, 'name="inbox_quantity" min="1" max="1" step="1"'));
+        test_assert_same(1, substr_count($html, 'Enter 1 for one inbox.'));
         test_assert_same(2, substr_count($html, 'This email plan can’t be ordered right now.'));
     },
 ];

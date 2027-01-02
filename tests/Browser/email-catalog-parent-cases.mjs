@@ -110,6 +110,14 @@ export function registerEmailCatalogParentCases(browserProvider) {
     await select.press(selected==='11'?'Home':'End');assert.equal(await select.inputValue(),selected==='11'?'41':'11');
     await inspect('changed');
     if(js&&width===320&&scale===2&&query==='?website=11'){
+      await quantity.fill('1e1');
+      await inspect('correction');
+      assert.equal(await card.locator('[data-inbox-rule]').isVisible(),true);
+      assert.equal(await quantity.evaluate(input=>input.validity.valid),false);
+      assert.equal(await select.inputValue(),'41');
+      await quantity.fill('10');
+      assert.equal(await quantity.evaluate(input=>input.validity.valid),true);
+      assert.equal(await select.inputValue(),'41');
       const readout=card.locator('[data-inbox-selected-parent]');
       await page.setViewportSize({width:1440,height:920});
       await page.evaluate(()=>document.documentElement.style.setProperty('font-size','100%','important'));

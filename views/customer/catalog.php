@@ -434,10 +434,22 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                 <?php if ($perInbox && $inboxLimit > 0 && $rateReady): ?>
                                     <div class="mb-3">
                                         <label class="form-label" for="<?= e($planFragment . '-inboxes') ?>">Number of inboxes</label>
-                                        <input class="form-control" type="number" id="<?= e($planFragment . '-inboxes') ?>" name="inbox_quantity" min="1" max="<?= $inboxLimit ?>" step="1" value="1" required aria-describedby="<?= e($planFragment . '-inbox-help') ?>" <?= !$canConfigureEmail ? 'disabled' : '' ?><?= $canConfigureEmail && $inboxUnitCents !== null ? ' data-inbox-unit-cents="' . $inboxUnitCents . '"' : '' ?>>
+                                        <input class="form-control" type="number" id="<?= e($planFragment . '-inboxes') ?>"
+                                               name="inbox_quantity" min="1" max="<?= $inboxLimit ?>" step="1" value="1" required
+                                               aria-describedby="<?= e($planFragment . '-inbox-help') ?><?= $canConfigureEmail ? ' ' . e($planFragment . '-inbox-review') : '' ?>"
+                                               <?= !$canConfigureEmail ? 'disabled' : '' ?><?= $canConfigureEmail && $inboxUnitCents !== null ? ' data-inbox-unit-cents="' . $inboxUnitCents . '"' : '' ?>>
                                         <p class="form-text" id="<?= e($planFragment . '-inbox-help') ?>">The monthly invoice is the price per inbox times the number you choose.</p>
                                         <?php if ($canConfigureEmail): $hasInboxEstimate = true; ?>
-                                            <p class="small mb-0" data-inbox-monthly-estimate role="status" aria-atomic="true" hidden></p>
+                                            <p class="small mb-0" id="<?= e($planFragment . '-inbox-review') ?>" role="status" aria-atomic="true">
+                                                <span data-inbox-rule>
+                                                    <?php if ($inboxLimit === 1): ?>
+                                                        Enter 1 for one inbox.
+                                                    <?php else: ?>
+                                                        Enter a whole number from 1 to <?= $inboxLimit ?>. Use digits only, with no leading zeros.
+                                                    <?php endif; ?>
+                                                </span>
+                                                <span data-inbox-monthly-estimate hidden></span>
+                                            </p>
                                         <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
@@ -519,5 +531,5 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
     <?php endforeach; ?>
 </div>
 <?php if ($hasInboxEstimate): ?>
-    <script src="/assets/catalog-inbox-estimate.js?v=2" defer></script>
+    <script src="/assets/catalog-inbox-estimate.js?v=3" defer></script>
 <?php endif; ?>
