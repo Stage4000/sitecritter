@@ -620,6 +620,56 @@ try {
     }
     echo "[PASS] Local payment evidence blocks Checkout before any reservation or provider activity\n";
 
+    // Same saved total, including a credit. One cent changed after the dashboard was read.
+    $reviewService = settlement_suspended_service($pdo);
+    $reviewInvoice = settlement_renewal($pdo, $reviewService, 1);
+    $pdo->exec("INSERT INTO invoice_items(invoice_id, description, amount, created_at)
+        VALUES ($reviewInvoice, 'Renewal', 100, NOW()), ($reviewInvoice, 'Credit', -10, NOW())");
+    $requests = 0;
+    $reviewBilling = new App\Services\BillingService($app, new App\Services\StripeService(
+        'synthetic-key', 'whsec_disposable_settlement',
+        static function () use (&$requests, $reviewInvoice): array {
+            $requests++;
+            return ['status'=>200, 'body'=>json_encode(settlement_checkout_object('cs_charge_review', 'https://fixture.invalid/review',
+                $reviewInvoice, 1, 9000), JSON_THROW_ON_ERROR)];
+        }
+    ));
+    $editor = new PDO($fixtureDsn, $user, $password, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $editor->exec("UPDATE invoice_items SET amount=-10.01 WHERE invoice_id=$reviewInvoice AND description='Credit'");
+    test_assert_throws(static fn () => $reviewBilling->startStripeCheckoutForCustomer(1, $reviewInvoice, null),
+        RuntimeException::class, 'charge breakdown');
+    test_assert_same(0, $requests);
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM invoice_stripe_checkout_attempts WHERE invoice_id=$reviewInvoice")->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT stripe_checkout_exposure FROM invoices WHERE id=$reviewInvoice")->fetchColumn());
+    test_assert_same(false, $pdo->inTransaction());
+    $readQuote = static function (int $id) use ($pdo): array {
+        return $pdo->query("SELECT i.order_id, i.total_amount, i.currency,
+            o.currency AS order_currency, o.total_amount AS order_total_amount
+            FROM invoices i JOIN orders o ON o.id=i.order_id AND o.customer_id=i.customer_id
+            WHERE i.id=$id")->fetch(PDO::FETCH_ASSOC);
+    };
+    $quote = $readQuote($reviewInvoice);
+    $editor->exec("UPDATE invoices i JOIN orders o ON o.id=i.order_id
+        SET i.total_amount=89.99, o.total_amount=89.99 WHERE i.id=$reviewInvoice");
+    test_assert_throws(static fn () => App\Services\StripeCheckoutAttempt::reserve(
+        $pdo, $reviewInvoice, 1, hash('sha256', 'synthetic'), time(), $quote
+    ), RuntimeException::class, 'Invoice terms changed');
+    test_assert_same(false, $pdo->inTransaction());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM invoice_stripe_checkout_attempts WHERE invoice_id=$reviewInvoice")->fetchColumn());
+    $editor->exec("UPDATE invoices i JOIN orders o ON o.id=i.order_id
+        SET i.total_amount=90, o.total_amount=90 WHERE i.id=$reviewInvoice");
+    $editor->exec("UPDATE invoice_items SET amount=-10 WHERE invoice_id=$reviewInvoice AND description='Credit'");
+    test_assert_same('https://fixture.invalid/review', $reviewBilling->startStripeCheckoutForCustomer(1, $reviewInvoice, null));
+    test_assert_same(1, $requests);
+    $editor->exec("UPDATE invoice_items SET amount=-9.99 WHERE invoice_id=$reviewInvoice AND description='Credit'");
+    test_assert_throws(static fn () => $reviewBilling->startStripeCheckoutForCustomer(1, $reviewInvoice, null),
+        RuntimeException::class, 'charge breakdown');
+    test_assert_same(1, $requests);
+    test_assert_same('cs_charge_review', $pdo->query("SELECT session_id FROM invoice_stripe_checkout_attempts WHERE invoice_id=$reviewInvoice")->fetchColumn());
+    test_assert_same(0, (int)$pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$reviewInvoice")->fetchColumn());
+    test_assert_same([], settlement_reactivation_jobs($pdo, $reviewService));
+    echo "[PASS] Checkout checks saved charges and credits before creating or reopening an attempt\n";
+
     $service = settlement_suspended_service($pdo);
     $guardedInvoice = settlement_renewal($pdo, $service, 1);
     $noSigning = new \App\Services\BillingService($app,
@@ -777,7 +827,7 @@ try {
     $agedBase = "https://fixture.invalid/dashboard?checkout_invoice=$agedInvoice&payment=";
     $agedHash = hash('sha256',json_encode([$agedInvoice,1,'USD',9000,
         $agedBase.'success#invoice-'.$agedInvoice,$agedBase.'cancelled#invoice-'.$agedInvoice],JSON_THROW_ON_ERROR));
-    App\Services\StripeCheckoutAttempt::reserve($pdo,$agedInvoice,1,$agedHash,time()-App\Services\StripeCheckoutAttempt::SAFE_RETRY_SECONDS-30);
+    App\Services\StripeCheckoutAttempt::reserve($pdo,$agedInvoice,1,$agedHash,time()-App\Services\StripeCheckoutAttempt::SAFE_RETRY_SECONDS-30, $readQuote($agedInvoice));
     test_assert_throws(static fn()=>$checkout->startStripeCheckoutForCustomer(1,$agedInvoice,null),RuntimeException::class,'earlier checkout');
     test_assert_count(3,$post);
 

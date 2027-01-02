@@ -20,9 +20,11 @@ final class StripeCheckoutAttempt
     public const SAFE_RETRY_SECONDS = 23 * 3600;
 
     /**
+     * @param array<string,mixed> $validated Invoice and order used for the provider amount, before locking.
      * @return array{key:string,started:int,session:?string}
      */
-    public static function reserve(PDO $pdo, int $invoice, int $customer, string $fingerprint, int $now, ?string $verifiedExpired = null): array
+    public static function reserve(PDO $pdo, int $invoice, int $customer, string $fingerprint, int $now,
+        array $validated, ?string $verifiedExpired = null): array
     {
         $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
         if ($pdo->inTransaction() || (!$mysql && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') || !$pdo->beginTransaction()) {
@@ -33,7 +35,7 @@ final class StripeCheckoutAttempt
                 $reserve = $pdo->prepare('UPDATE invoices SET id=id WHERE id=? AND customer_id=?');
                 $reserve->execute([$invoice,$customer]);
             }
-            $locked = $pdo->prepare('SELECT order_id,status,paid_at,stripe_checkout_exposure FROM invoices WHERE id=? AND customer_id=?'
+            $locked = $pdo->prepare('SELECT order_id,status,paid_at,stripe_checkout_exposure,total_amount,currency FROM invoices WHERE id=? AND customer_id=?'
                 . ($mysql ? ' FOR UPDATE' : ''));
             $locked->execute([$invoice,$customer]);
             $row = $locked->fetchAll(PDO::FETCH_ASSOC)[0] ?? null;
@@ -43,10 +45,14 @@ final class StripeCheckoutAttempt
             // Settlement locks invoice then order. An order can have the only
             // paid marker, including when a previously exposed session is reopened.
             $order = $pdo->prepare('SELECT CASE WHEN ' . InvoicePaymentEvidence::ORDER_PAID_SQL . '
-                THEN 1 ELSE 0 END FROM orders o WHERE o.id=? AND o.customer_id=?'
+                THEN 1 ELSE 0 END AS payment_recorded, o.total_amount, o.currency FROM orders o WHERE o.id=? AND o.customer_id=?'
                 . ($mysql ? ' FOR UPDATE' : ''));
             $order->execute([$row['order_id'], $customer]);
-            $orderPaid = match ($order->fetchColumn()) {
+            $savedOrder = $order->fetch(PDO::FETCH_ASSOC);
+            if ($savedOrder === false) {
+                throw new RuntimeException('Invoice not found.');
+            }
+            $orderPaid = match ($savedOrder['payment_recorded']) {
                 0, '0' => false,
                 1, '1' => true,
                 default => throw new RuntimeException('Invoice not found.'),
@@ -58,6 +64,15 @@ final class StripeCheckoutAttempt
             if ($orderPaid || InvoicePaymentEvidence::needsReview($row['status'], $row['paid_at'], $payment->fetchColumn())) {
                 throw new RuntimeException('Payment information is already recorded. Check with support before paying again.');
             }
+            // Balanced lines alone cannot confirm the earlier amount if the invoice
+            // and its order were both edited while this request waited for the lock.
+            if ($row['order_id'] !== $validated['order_id']
+                || $row['total_amount'] !== $validated['total_amount'] || $row['currency'] !== $validated['currency']
+                || $savedOrder['total_amount'] !== $validated['order_total_amount']
+                || $savedOrder['currency'] !== $validated['order_currency']) {
+                throw new RuntimeException('Invoice terms changed. Review the saved invoice before paying.');
+            }
+            InvoiceChargeReview::assertPayable($pdo, $invoice, (string) $row['total_amount']);
             $current = self::find($pdo,$invoice,$customer,$fingerprint);
             if ($current === null) {
                 if (in_array($row['stripe_checkout_exposure'] ?? null,[1,'1',true],true)) {

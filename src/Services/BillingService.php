@@ -398,7 +398,7 @@ class BillingService
         }
         $fingerprint = hash('sha256', json_encode($attemptIdentity,JSON_THROW_ON_ERROR));
         $pdo = $this->app->db()->pdo();
-        $attempt = StripeCheckoutAttempt::reserve($pdo,$invoiceId,$customerId,$fingerprint,time());
+        $attempt = StripeCheckoutAttempt::reserve($pdo, $invoiceId, $customerId, $fingerprint, time(), $invoice);
         for ($step=0; $step<2; $step++) {
             if ($attempt['session'] === null) {
                 $age = time() - $attempt['started'];
@@ -427,7 +427,7 @@ class BillingService
             if ($observed['status'] !== 'expired' || $observed['payment'] !== 'unpaid') {
                 throw new RuntimeException('The previous checkout may already be completed. Refresh the invoice before retrying.');
             }
-            $attempt = StripeCheckoutAttempt::reserve($pdo,$invoiceId,$customerId,$fingerprint,time(),$attempt['session']);
+            $attempt = StripeCheckoutAttempt::reserve($pdo, $invoiceId, $customerId, $fingerprint, time(), $invoice, $attempt['session']);
         }
         throw new RuntimeException('Checkout state changed. Refresh the invoice before retrying.');
     }

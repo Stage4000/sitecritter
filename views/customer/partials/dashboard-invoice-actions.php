@@ -49,6 +49,21 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
             <strong>Payment information is already recorded.</strong>
             Before trying again, contact SiteCritter support and include invoice #<?= (int)$invoice['id'] ?>.
         </div>
+    <?php elseif ($checkoutNeedsReview && $checkoutReview[(int) $invoice['id']] === \App\Services\InvoiceChargeReview::CHECK_CHARGES): ?>
+        <div class="d-flex flex-wrap justify-content-between align-items-center column-gap-3 rounded-3 py-2 text-start text-break"
+             style="background:var(--dash-next);color:var(--dash-ink);border-inline-start:3px solid var(--dash-action);padding-inline:clamp(6px,2vw,16px);margin-inline:clamp(-.75rem, 25vw - 6rem, 0px)">
+            <div>
+                <strong class="d-block">Check the charges before paying.</strong>
+                <span class="small">We couldn’t verify the total on invoice #<?= (int) $invoice['id'] ?>.</span>
+            </div>
+            <?php if (!$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+                <a class="site-link d-inline-flex align-items-center small fw-semibold" style="min-height:44px"
+                   aria-label="Get help with these charges on invoice #<?= (int) $invoice['id'] ?>"
+                   href="/billing/invoices/<?= (int) $invoice['id'] ?>#invoice-help-heading">Get help with these charges</a>
+            <?php else: ?>
+                <span class="small">Contact SiteCritter support with the invoice number.</span>
+            <?php endif; ?>
+        </div>
     <?php elseif ($checkoutNeedsReview): ?>
         <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2" role="status">
             <strong>Checkout needs review.</strong>
@@ -96,7 +111,7 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
     <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
 <?php endif; ?>
 <?php if (!$inCustomerSupport && \App\Services\PlatformSuperAdmin::isDirectSession()): ?>
-    <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start" style="min-height:44px"
+    <a class="btn btn-outline-secondary btn-sm mt-1 align-self-start" style="min-height:44px;padding-inline:min(.75rem,2vw)"
        href="/billing/invoices/<?= (int) $invoice['id'] ?>"
        aria-label="Review charges for invoice #<?= (int) $invoice['id'] ?>">Review charges</a>
 <?php endif; ?>

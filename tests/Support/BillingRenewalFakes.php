@@ -58,6 +58,7 @@ class BillingRenewalApplication extends Application
         $pdo->exec('CREATE TABLE platform_integration_credentials (setting_name TEXT PRIMARY KEY, key_version TEXT, nonce_base64 TEXT, ciphertext_base64 TEXT);
             CREATE TABLE orders (id INTEGER PRIMARY KEY, currency TEXT DEFAULT "USD", total_amount NUMERIC DEFAULT 90, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT, updated_at TEXT);
             CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER DEFAULT 1, currency TEXT DEFAULT "USD", status TEXT, total_amount INTEGER, paid_at TEXT, updated_at TEXT, stripe_checkout_exposure INTEGER);
+            CREATE TABLE invoice_items (id INTEGER PRIMARY KEY, invoice_id INTEGER, amount TEXT);
             CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
             CREATE TABLE plans (id INTEGER PRIMARY KEY, raw_hosting_pilot INTEGER NOT NULL DEFAULT 0);
             INSERT INTO plans (id) VALUES (1);
