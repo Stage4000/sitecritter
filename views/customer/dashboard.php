@@ -22,6 +22,7 @@ if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope inst
     [$serviceGroups, $serviceId, $serviceParams, $serviceSearch, $serviceSearchParams] = $scope('serviceGroups', 'serviceId', 'serviceParams', 'serviceSearch', 'serviceSearchParams');
     [$serviceStatusLabel, $services, $settingUpWebsiteCount, $state, $status] = $scope('serviceStatusLabel', 'services', 'settingUpWebsiteCount', 'state', 'status');
     [$stripe_checkout_enabled, $subscription, $subscriptionCanShowSchedule, $subscriptionEnd, $subscriptionInvoice] = $scope('stripe_checkout_enabled', 'subscription', 'subscriptionCanShowSchedule', 'subscriptionEnd', 'subscriptionInvoice');
+    [$trialNotice, $publicSupportContact] = $scope('trialNotice', 'publicSupportContact');
     [$subscriptionName, $subscriptionNext, $subscriptionRate, $subscriptionService, $subscriptionUtc] = $scope('subscriptionName', 'subscriptionNext', 'subscriptionRate', 'subscriptionService', 'subscriptionUtc');
     [$subscriptions, $support_ordering_enabled, $type, $value, $visibleWebsites] = $scope('subscriptions', 'support_ordering_enabled', 'type', 'value', 'visibleWebsites');
     [$websiteCounts, $websiteFilterUrl, $websiteService, $websiteServices, $websiteStatus] = $scope('websiteCounts', 'websiteFilterUrl', 'websiteService', 'websiteServices', 'websiteStatus');
@@ -553,16 +554,28 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                         <?php if (empty($subscriptions)): ?>
                             <p class="text-muted mb-0">No subscriptions yet.</p>
                         <?php endif; ?>
-                        <?php foreach (($subscriptions ?? []) as $subscription): ?>
+                        <?php foreach (($subscriptions ?? []) as $subscription):
+                            $trial = ($trialNotice ?? null)?->forService($subscription['service_id'] ?? null, $subscription['status']);
+                            $showTrialBilling = $trial !== null || $subscription['status'] === 'trialing';
+                            $serviceStatus = $subscription['service_status'] === 'trial_pending'
+                                ? 'Setup pending' : $subscription['service_status'];
+                        ?>
                             <div class="border rounded p-3 site-dashboard-record site-billing-subscription">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($subscription['product_name']) ?></div>
-                                        <div class="small text-muted"><?= e($subscription['plan_name']) ?> / Service status <?= e($subscription['service_status']) ?></div>
+                                        <div class="small text-muted"><?= e($subscription['plan_name']) ?> / Service status <?= e($serviceStatus) ?></div>
                                     </div>
-                                    <span class="<?= e(status_class($subscription['status'])) ?>"><?= e($subscription['status']) ?></span>
+                                    <?php if (!$showTrialBilling): ?>
+                                        <span class="<?= e(status_class($subscription['status'])) ?>"><?= e($subscription['status']) ?></span>
+                                    <?php endif; ?>
                                 </div>
-                                <?php require __DIR__ . '/partials/subscription-billing-rate.php'; ?>
+                                <?php if ($showTrialBilling): ?>
+                                    <?php require __DIR__ . '/partials/trial-billing-notice.php'; ?>
+                                <?php endif; ?>
+                                <?php if ($trial === null): ?>
+                                    <?php require __DIR__ . '/partials/subscription-billing-rate.php'; ?>
+                                <?php endif; ?>
                                 <?php require __DIR__ . '/partials/subscription-record-links.php'; ?>
                             </div>
                         <?php endforeach; ?>

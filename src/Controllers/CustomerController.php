@@ -14,6 +14,7 @@ use App\Services\BuilderEnrollmentService;
 use App\Services\BuilderLaunchSelection;
 use App\Services\CustomerDomainDirectory;
 use App\Services\CustomerSupportGrants;
+use App\Services\CustomerTrialNotice;
 use App\Services\DashboardRecentPages;
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardServices;
@@ -172,6 +173,8 @@ class CustomerController
             'can_browse_business_email' => $canBrowseBusinessEmail,
             'domainOrdersAvailable' => $direct && ($user['roles'] ?? []) === ['customer'] && AnnualDomainOffers::enabled($this->app),
             'inCustomerSupport' => false,
+            'trialNotice' => CustomerTrialNotice::forAccount($this->app, $user),
+            'publicSupportContact' => \App\Services\PublicSupportContact::fromConfiguration($this->app->config('public_support_email')),
             'invoiceFilterInput' => $request->input('invoice_status'),
             'invoiceSearchInput' => $request->input('invoice_search'),
             'invoiceHistoryPageInput' => $request->input('invoice_history_page'),
