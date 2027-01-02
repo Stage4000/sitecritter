@@ -70,7 +70,7 @@ final class DomainOrderController
                     $link = null;
                 }
                 try {
-                    $decision = (new StandaloneRenewalChoice($this->app))->review($id);
+                    $decision = (new StandaloneRenewalChoice($this->app))->review($id, $record);
                 } catch (DomainException | RuntimeException) {
                     $decision = null;
                 }
@@ -98,12 +98,13 @@ final class DomainOrderController
         if (str_ends_with($request->path(), '/renewal')) {
             $target = ['renewalReturn'=>$domain];
             $preference = self::formValue($request->bodyInput('choice'));
+            $reviewedTerms = self::formValue($request->bodyInput('reviewed_terms'));
             if ($version === null || !in_array($preference, ['manual','automatic'], true)
                 || $request->bodyInput('confirm') !== 'yes') {
                 return $this->page($target + ['problem'=>'Confirm the renewal choice for this domain.'], 422);
             }
             try {
-                (new StandaloneRenewalChoice($this->app))->change($domain, $version, $preference);
+                (new StandaloneRenewalChoice($this->app))->change($domain, $version, $preference, $reviewedTerms ?? '');
             } catch (DomainException $error) {
                 return $this->page($target + ['problem'=>$error->getMessage()], 409);
             } catch (RuntimeException) {
