@@ -47,6 +47,17 @@ bytes rather than trusting the deployment record's inventory. It also checks:
   across the observation. Reads are descriptor-relative and do not follow payload
   symlinks. Unknown entries and hidden copies are not silently ignored.
 
+A worker can still be processing jobs from the correct release after the
+loaded service has changed. Before and after the inventory the audit requires
+a loaded, active, running simple service with no pending manager reload. Its
+working directory and single launch command must agree with the observed PHP
+binary and worker script. Both the installed release path and the managed
+current link are supported. A stale or ambiguous launch target returns
+`worker_restart_unverified` without logging command arguments. Hold the rollout,
+compare the reviewed worker unit and release selection, then repeat the audit
+after separate operator remediation. This observation cannot prove startup
+after a reboot, unit enablement or successful job delivery.
+
 Findings use fixed reason codes and proven source paths, with at most 100 detailed
 entries; counts include findings omitted from those details. They do not echo exception messages, private config,
 payload contents, unknown filenames or arbitrary metadata strings. The report

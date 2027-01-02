@@ -123,11 +123,14 @@ class Snapshot:
         return True
 
 
+WORKER_SERVICE = 'unified-hosting-worker.service'
+
+
 class WorkerEntrypointError(ObservationError):
-    CODES = {'worker_entrypoint_unverified'}
+    CODES = {'worker_entrypoint_unverified', 'worker_restart_unverified'}
 
 
-def verified_worker_cwd(process):
+def verified_worker_cwd(process, service):
     cwd = (process / 'cwd').resolve(strict=True)
     with (process / 'cmdline').open('rb') as arguments:
         raw = arguments.read(4097)
@@ -140,26 +143,35 @@ def verified_worker_cwd(process):
     script = Path(os.fsdecode(fields[1]))
     expected = cwd / 'bin' / 'worker.php'
     managed = cwd.parent.parent / 'current' / 'bin' / 'worker.php'
-    if script not in (expected, managed):
+    if script not in (expected, managed) or fields[1] != os.fsencode(script):
         raise WorkerEntrypointError('worker_entrypoint_unverified')
     try:
         if script.resolve(strict=True) != expected:
             raise WorkerEntrypointError('worker_entrypoint_unverified')
     except (OSError, ValueError, RuntimeError):
         raise WorkerEntrypointError('worker_entrypoint_unverified') from None
+    # A daemon reload can change the next launch without replacing the
+    # running PID. Match the one installed command, including its PHP binary.
+    php = fields[0].decode('ascii')
+    command = f'{{ path={php} ; argv[]={php} {script} ; ignore_errors=no ; '
+    if (service['WorkingDirectory'] != str(script.parent.parent) or
+            not re.fullmatch(re.escape(command) + r'[^{}]* \}', service['ExecStart'])):
+        raise WorkerEntrypointError('worker_restart_unverified')
     return cwd
 
 
 def worker_snapshot():
-    """Verify the fixed unit and script without returning process arguments."""
-    run = subprocess.run(
-        ['/usr/bin/systemctl', 'show', 'unified-hosting-worker.service', '-p', 'MainPID', '--value'],
-        cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
-        capture_output=True, timeout=5, check=True,
-    )
-    if not re.fullmatch(rb'[1-9][0-9]{0,9}\n?', run.stdout):
+    """Verify the running process and the loaded service without returning argv."""
+    service = unit_properties(WORKER_SERVICE, {
+        'Id', 'Type', 'LoadState', 'ActiveState', 'SubState', 'NeedDaemonReload',
+        'MainPID', 'WorkingDirectory', 'ExecStart',
+    })
+    if (service['Id'] != WORKER_SERVICE or service['Type'] != 'simple' or
+            service['LoadState'] != 'loaded' or service['NeedDaemonReload'] != 'no' or
+            service['ActiveState'] != 'active' or service['SubState'] != 'running' or
+            not re.fullmatch(r'[1-9][0-9]{0,9}', service['MainPID'])):
         raise ObservationError('worker_unavailable')
-    pid = int(run.stdout)
+    pid = int(service['MainPID'])
     process = Path('/proc') / str(pid)
     def started():
         # comm may contain spaces or parentheses; fields after it start at 3.
@@ -171,7 +183,7 @@ def worker_snapshot():
         return int(fields[19])
 
     before = started()
-    cwd = verified_worker_cwd(process)
+    cwd = verified_worker_cwd(process, service)
     if before != started():
         raise ObservationError('worker_changed')
     return {'pid': pid, 'started_ticks': before, 'cwd': str(cwd)}
@@ -185,21 +197,22 @@ EXEC_START = re.compile(
 
 
 def unit_properties(unit, fields):
+    unavailable = 'worker_unavailable' if unit == WORKER_SERVICE else 'scheduler_unavailable'
     result = subprocess.run(
         ['/usr/bin/systemctl', 'show', '--all', unit, *['--property=' + field for field in sorted(fields)]],
         cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
         capture_output=True, timeout=5, check=True,
     )
     if len(result.stdout) > 16 * 1024:
-        raise ObservationError('scheduler_unavailable')
+        raise ObservationError(unavailable)
     values = {}
     for line in result.stdout.decode('utf-8', errors='strict').splitlines():
         key, sep, value = line.partition('=')
         if not sep or key not in fields or key in values:
-            raise ObservationError('scheduler_unavailable')
+            raise ObservationError(unavailable)
         values[key] = value
     if fields != values.keys():
-        raise ObservationError('scheduler_unavailable')
+        raise ObservationError(unavailable)
     return values
 
 
