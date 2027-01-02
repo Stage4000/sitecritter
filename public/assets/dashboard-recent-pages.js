@@ -1,4 +1,4 @@
-import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=review-painted-section-20261231';
+import {createInspector, fit, loadFrame} from './saved-page-preview.js?v=protected-photos-20261231';
 
 const root = document.querySelector('.dashboard-recent');
 const dialog = document.querySelector('.directory-dialog');

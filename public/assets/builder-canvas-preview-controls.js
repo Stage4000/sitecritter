@@ -7,6 +7,53 @@ export function canEditPreview(doc) {
     return received;
 }
 
+// A scriptless frame can withhold click events, yet still move native focus
+// to the exact text or photo under the pointer. These are inspector shortcuts,
+// never inputs or extra Tab stops. Keep the external controls available too.
+export function protectedSelection(frame, reveal) {
+    const doc = frame.contentDocument;
+    const targets = new WeakSet();
+    const content = [
+        'h1', 'h2', '.builder-block-copy > .lead', '.builder-block-copy > .content-copy',
+        '.builder-entry h3', '.builder-entry .content-copy', '.builder-entry blockquote p',
+        '.builder-entry figcaption strong', '.builder-entry figcaption span',
+        '.builder-fact-list strong', '.builder-fact-list span', '.builder-faq-entries .content-copy',
+        '.builder-price-card h3', '.builder-price-card .content-copy', '.builder-price-value',
+        '.builder-price-unit', '.builder-price-badge', 'img', '.gallery-caption', '.canvas-image-note',
+    ];
+    const selector = ':is(' + content.join(',') + ')';
+    function register(target) {
+        if (!target.matches?.(selector) || !target.closest('[data-canvas-block]')
+            || target.closest('form, button, a, summary, [inert]') || target.hasAttribute('tabindex')) return;
+        target.tabIndex = -1;
+        target.setAttribute('data-canvas-pick', '');
+        targets.add(target);
+    }
+    doc.querySelectorAll('[data-canvas-block] ' + selector).forEach(register);
+    // A decoded image or an error note can replace a gallery target after
+    // this frame is displayed. Register it in the same parent-owned selection
+    // loop instead of installing a second, competing gallery focus handler.
+    const changes = new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) {
+            register(node);
+            node.querySelectorAll?.(selector).forEach(register);
+        }
+    });
+    for (const block of doc.querySelectorAll('[data-canvas-block]')) {
+        changes.observe(block, {childList: true, subtree: true});
+    }
+    frame.addEventListener('canvas-dispose', () => changes.disconnect(), {once: true});
+    let previous;
+    return () => {
+        const target = document.activeElement === frame && doc.activeElement;
+        if (target === previous) return;
+        previous = target;
+        if (!targets.has(target) || !target.isConnected || !doc.getSelection()?.isCollapsed) return;
+        reveal(frame, target);
+        if (document.activeElement !== frame) previous = null;
+    };
+}
+
 export function previewControls({preview, choose, edit, photo, write}) {
     const bar = document.createElement('div');
     bar.className = 'visual-preview-controls';
@@ -80,39 +127,4 @@ export function previewControls({preview, choose, edit, photo, write}) {
     }
 
     return {show, hide() { bar.hidden = true; }};
-}
-
-// Run after localImages has removed external and already broken images.
-// Read-only previews share the same renderer without this editor behavior.
-export function watchLazyImages(doc, frame) {
-    // In a scriptless srcdoc, Firefox may report a blocked lazy photo as
-    // incomplete even after frame load, without delivering another error event.
-    // Check only visible editor images. Never retry a request or change its URL.
-    const Observer = doc.defaultView?.IntersectionObserver;
-    if (!Observer) return;
-    const visible = new Observer(entries => {
-        for (const {target, isIntersecting} of entries) {
-            if (!isIntersecting) continue;
-            visible.unobserve(target);
-            if (!target.isConnected || target.complete) continue;
-            target.decode().catch(error => {
-                if (error.name === 'EncodingError' && frame.isConnected && frame.contentDocument === doc
-                    && target.isConnected && !target.naturalWidth) {
-                    // The browser may still display its native alternative text.
-                    // Keep it and the original image target, alongside the hint.
-                    const hint = doc.createElement('span');
-                    hint.className = 'canvas-image-note canvas-image-hint';
-                    hint.textContent = 'Image unavailable in this preview';
-                    target.after(hint);
-                    const clear = () => hint.remove();
-                    target.addEventListener('load', clear, {once: true});
-                    target.addEventListener('error', clear, {once: true});
-                }
-            });
-        }
-    });
-    frame.addEventListener('canvas-dispose', () => visible.disconnect(), {once: true});
-    for (const image of doc.images) {
-        if (image.loading === 'lazy' && !image.complete && typeof image.decode === 'function') visible.observe(image);
-    }
 }

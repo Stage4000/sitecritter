@@ -260,6 +260,37 @@ try {
     test_assert_same($detached[0], $receipts()[0]);
     test_assert_true(str_contains($publication->selected(1,10)['files']['index.html'], '$49'));
     test_assert_same('$79', $builder->pageForCustomerService(1,10,$home)['page']['current_content']['sections'][1]['plans'][0]['price']);
+    $acceptedReceipts = $receipts();
+    $acceptedDelivery = $delivery();
+    test_assert_same(2, count($acceptedReceipts));
+    test_assert_same(2, count($acceptedDelivery));
+    test_assert_same($beforeDelivery[0], $acceptedDelivery[0]);
+
+    // Reviewing a newer draft after rollback must leave the selected visitor artifact alone.
+    $pdo->exec("INSERT INTO website_assets(id,website_id,original_name,stored_name,mime_type,size_bytes,public_path,alt_text,created_at,updated_at)
+        VALUES(100,20,'Photo','project.png','image/png',350,'/uploads/service-10/project.png','Private library description',NOW(),NOW())");
+    $source = '/uploads/service-10/project.png';
+    $builder->saveDraft(1, 10, $home, [
+        'title' => 'Home', 'slug' => '/', 'is_homepage' => 1, 'content_mode' => 'blocks',
+        'block_stack_json' => json_encode([
+            ['type' => 'hero', 'heading' => 'Workshop', 'image_url' => $source],
+            ['type' => 'gallery', 'heading' => 'Recent projects', 'items' => [$source, $source],
+                'photo_settings' => [['alt' => 'Detail'], ['alt' => '']]],
+        ], JSON_THROW_ON_ERROR),
+    ], 1);
+    $draft = $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $home)->fetchColumn();
+    $review = new App\Services\BuilderSavedPhotos($app);
+    $photos = $review->review(1, 1, 10, '1:1:10:20', 'all', byPhoto: true);
+    test_assert_same(['/services/10/media/100/image'], array_column($photos['groups'], 'preview'));
+    test_assert_same(['default', 'custom', 'blank'], array_column($photos['pages'][0]['hits'], 'description'));
+    test_assert_same("#design-2-review-$draft-photo-2", $review->review(1, 1, 10, '1:1:10:20', 'blank')['pages'][0]['hits'][0]['target']);
+    $text = (new App\Services\BuilderSavedText($app))->search(1, 1, 10, '1:1:10:20', 'Workshop');
+    test_assert_same([$home], array_column($text['pages'], 'id'));
+    test_assert_same($originalArtifact, $publication->selected(1, 10));
+    test_assert_same($draft, $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $home)->fetchColumn());
+    test_assert_same($acceptedReceipts, $receipts());
+    test_assert_same($acceptedDelivery, $delivery());
+    echo "[PASS] MariaDB photo review and saved text address the new draft while preserving selected bytes after rollback.\n";
     echo "[PASS] MariaDB pricing cards preserve exact selected bytes through later draft edits checked recovery and explicit rollback.\n";
     echo "[PASS] MariaDB captures checked releases, preserves detached receipts and stages repair before explicit rollback.\n";
     echo "[PASS] Native row contention and late audit failure leave no staged rows; retry and replay complete once.\n";

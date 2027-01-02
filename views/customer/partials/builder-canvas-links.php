@@ -37,7 +37,7 @@
 <template data-link-dialog>
     <dialog class="visual-link-dialog" aria-labelledby="visual-link-title" aria-describedby="visual-link-label">
         <?php if ($sectionLibraryAllowed): ?>
-            <link rel="stylesheet" href="/assets/builder-canvas-store.css?v=2">
+            <template data-dialog-stylesheet="/assets/builder-canvas-store.css?v=2"></template>
         <?php endif; ?>
         <div class="visual-link-body">
             <header>

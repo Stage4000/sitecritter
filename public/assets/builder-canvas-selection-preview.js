@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // The same read-only canvas request includes both the unsaved draft and
 // the proposed entries. Never post back markup read from the preview.
@@ -87,7 +87,7 @@ export function selectionPreview({panel, render, plan, signal, shortcuts, locate
             if (!doc?.querySelector('body > main') || doc.querySelector('script, form')) {
                 return failure('The page preview could not be verified.');
             }
-            makeReadOnly(doc);
+            makeReadOnly(doc, result.photos);
             doc.addEventListener('keydown', shortcuts);
             const style = doc.createElement('style');
             style.textContent = '[data-selected-preview]{outline:3px solid #bf1835;outline-offset:-3px;box-shadow:inset 0 0 0 4px white}' +

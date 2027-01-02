@@ -30,7 +30,10 @@ export function registerPricingCases({test,environment,newPage,addBlock,keyboard
    const response=e.page.waitForResponse(r=>r.request().method()==='POST');await keyboard(e.page,e.page.locator('#builder-save-button'));await response;
    await e.page.waitForFunction(()=>document.getElementById('builder-save-status').textContent==='Draft saved');assert.equal(e.posts.at(-1).status,200);
   }else{
-   await Promise.all([e.page.waitForNavigation({waitUntil:'load'}),keyboard(e.page,e.page.locator('#builder-save-button'))]);
+   // Reaching Save by keyboard may first visit its in-page anchor. Only the form's POST confirms a save.
+   const action=await e.page.locator('#builder-editor-form').evaluate(form=>form.action);
+   const posted=e.page.waitForResponse(r=>r.request().method()==='POST'&&r.url()===action);
+   await keyboard(e.page,e.page.locator('#builder-save-button'));await posted;
    assert.ok([302,303].includes(e.posts.at(-1).status));
    await e.page.waitForURL(new URL(e.posts.at(-1).headers.Location,origin).href);
    await e.page.locator('#builder-editor-form').waitFor();

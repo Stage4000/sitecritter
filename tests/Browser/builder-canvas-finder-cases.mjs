@@ -122,6 +122,22 @@ export function registerFinderCases({test, start, fixture, mount, origin, public
         assert.ok(modules.includes('/assets/builder-canvas-find-text.js'));
         assert.deepEqual(modules.filter((path, index) => modules.indexOf(path) !== index), [],
             'Load one copy of each editor module');
+        const graph = await page.evaluate(() => performance.getEntriesByType('resource').map(entry => {
+            const url = new URL(entry.name);
+            return url.pathname + url.search;
+        }));
+        const versions = {
+            'builder-canvas-preview.js': 'photo-contact-checked-20261231',
+            'builder-canvas-preview-controls.js': 'photo-compare-composed-20270101',
+            'builder-canvas-site-store.js': 'photo-contact-checked-20261231',
+            'builder-canvas-block-preview.js': 'photo-contact-checked-20261231',
+            'builder-canvas-form-test.js': 'photo-compare-composed-20270101',
+            'builder-canvas-inquiries.js': 'photo-compare-composed-20270101',
+        };
+        for (const [name, version] of Object.entries(versions)) {
+            const path = '/assets/' + name;
+            assert.deepEqual(graph.filter(url => url.split('?')[0] === path), [path + '?v=' + version]);
+        }
         await editor.locator('[data-canvas-layers]').press('Enter');
         await bar.fill('Lake');
         await bar.press('Control+k');

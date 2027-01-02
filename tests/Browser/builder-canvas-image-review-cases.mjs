@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {registerLocalPhotoCases} from './builder-canvas-local-photo-cases.mjs';
+import {registerPhotoReuseCases} from './builder-canvas-photo-reuse-cases.mjs';
 import {registerFramingCases} from './builder-canvas-framing-cases.mjs';
 
 export function registerImageReviewCases({test, fixture, mount, origin, publicOrigin, base}) {
@@ -24,7 +26,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
     const all = [hero, draft, gallery, cards, portrait, story];
     const focused = node => node.evaluate(el => document.activeElement === el);
 
-    async function start(t, {width = 1440, blocks = all, touch = false, writes = []} = {}) {
+    async function start(t, {width = 1440, blocks = all, touch = false, writes = [], prepare, beforeRender} = {}) {
         const call = fixture(t);
         const {pages} = await call({path});
         const saved = await call({path, method: 'POST', form: {
@@ -33,7 +35,11 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
             content_mode: 'blocks', block_stack_json: JSON.stringify(blocks),
         }});
         assert.equal(saved.status, 302, saved.body.slice(0, 140));
-        const {context, requests, unexpected} = await mount(t, call, {width, touch, js: true, dark: width < 500});
+        const serve = beforeRender ? async input => {
+            if (input.path === base + '/canvas') await beforeRender();
+            return call(input);
+        } : call;
+        const {context, requests, unexpected} = await mount(t, serve, {width, touch, js: true, dark: width < 500});
         const page = await context.newPage();
         page.setDefaultTimeout(8500);
         const errors = [];
@@ -46,6 +52,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         });
         const editor = page.locator('dialog.visual-editor[open]');
         const ready = () => editor.locator('[data-canvas-preview][aria-busy=false] iframe:visible').waitFor();
+        await prepare?.(page);
         await page.goto(origin + path + '#design');
         await ready();
         const stack = async () => JSON.parse(await page.locator('[data-stack-input]').inputValue());
@@ -60,6 +67,8 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         const canvases = () => requests.filter(r => r.path === base + '/canvas');
         return {page, editor, stack, release, trigger, panel, find, items, ready, loaded, open, publish, canvases, call};
     }
+
+    registerLocalPhotoCases({test, start, origin, base, hero, cabin, room, plate, upload});
 
     const dining = '/assets/builder-demos/table-hero.webp';
     const studio = '/assets/builder-demos/studio-hero.webp';
@@ -83,6 +92,7 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         return {...session, shortcut, library, pick, choose, place, match, slots, preview};
     }
 
+    registerPhotoReuseCases({test, photos, hero, gallery, story, studio, cabin, base, path, origin, publicOrigin});
     registerFramingCases({test, photos, hero, gallery, cards, portrait, story, base, path, origin, publicOrigin});
 
     // WebKit exposes local object URLs to Playwright routing. Allow only the
@@ -303,6 +313,45 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
         await ready();
         original[0].image_alt = 'Sunlight on the lodge roof';
         assert.deepEqual(await stack(), original);
+    });
+
+    test('Page images reserves the selected width before a slow preview and keeps a phone choice during loading', async t => {
+        let held, resume;
+        const {page, panel, find, preview, stack} = await photos(t, {
+            width: 1440, blocks: [hero, gallery], beforeRender: () => held,
+        });
+        const before = await stack();
+        held = new Promise(resolve => { resume = resolve; });
+        const first = await panel.evaluateHandle(el => {
+            const size = {};
+            const observer = new MutationObserver(() => {
+                const paper = el.querySelector('dialog[open] [data-photo-paper]');
+                if (!paper) return;
+                observer.disconnect();
+                size.width = paper.clientWidth;
+            });
+            observer.observe(el, {childList: true, subtree: true});
+            return size;
+        });
+        try {
+            await Promise.all([page.waitForRequest('**/builder/canvas'), find('view').press('Enter')]);
+            const paper = preview.locator('[data-photo-paper]');
+            await paper.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            assert.equal(await first.evaluate(size => size.width), 1200);
+            assert.equal(await paper.evaluate(el => el.clientWidth), 1200);
+            await preview.locator('[data-photo-size="390"]').press('Enter');
+            assert.equal(await paper.evaluate(el => el.clientWidth), 390);
+        } finally {
+            resume();
+            await first.dispose();
+        }
+        const frame = preview.locator('iframe:visible');
+        await frame.waitFor();
+        assert.equal(await frame.evaluate(el => el.contentWindow.innerWidth), 390);
+        await page.keyboard.press('Escape');
+        await preview.waitFor({state: 'detached'});
+        assert.ok(await focused(find('view')));
+        assert.deepEqual(await stack(), before);
     });
 
     test('Page images pairs a filtered batch, compares both layouts and publishes one undoable change', async t => {
@@ -575,6 +624,16 @@ export function registerImageReviewCases({test, fixture, mount, origin, publicOr
                 )].filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1)
                     .map(el => [el.className || el.tagName, el.clientWidth, el.scrollWidth]));
                 assert.deepEqual(overflow, [], width + 'px at ' + size + '%');
+                if (dialog === match) {
+                    const slots = match.locator('select[data-match-slot]');
+                    assert.equal(await slots.count(), 2);
+                    assert.ok(await slots.evaluateAll(controls => controls.every(select => {
+                        const field = select.getBoundingClientRect();
+                        const row = select.closest('.photo-pair').getBoundingClientRect();
+                        return field.width >= 44 && field.height >= 44
+                            && field.left >= row.left && field.right <= row.right;
+                    })), 'Both destinations must fit their own rows at ' + width + 'px and ' + size + '%');
+                }
             }
         };
         await items.first().tap();

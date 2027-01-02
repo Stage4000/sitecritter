@@ -43,6 +43,9 @@ async function ready(t, dependencies, width, scripts, fixture = {}, start = rele
             ].includes(url.pathname)) {
                 return route.fulfill({contentType: 'application/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
             }
+            if (request.method() === 'GET' && url.pathname === '/assets/builder-canvas-local-photos.js') {
+                return route.fulfill({contentType: 'application/javascript', body: readFileSync(new URL('../../public/assets/builder-canvas-local-photos.js', import.meta.url))});
+            }
             if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (start !== release && request.method() === 'GET' && request.resourceType() === 'image' && !url.search && [
                 '/assets/builder-demos/cover-gardens-detail.webp',

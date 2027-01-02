@@ -1,5 +1,5 @@
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
-import {fitPreview} from './builder-canvas-preview.js?v=6';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-contact-checked-20261231';
+import {fitPreview} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 import {imageProposal, placementImage, renderedDescriptions} from './builder-canvas-image-placements.js?v=2';
 
 // Compare two snapshots of the open page. Never load the public site or use
@@ -142,6 +142,9 @@ export function previewPhotos({panel, signal, render, original, images, matches,
     }
     panel.append(modal);
     modal.showModal();
+    // Set the initial device width before observing the paper. Otherwise a
+    // slow render makes the first observer callback resize its own target.
+    resize();
     observer.observe(paper);
     show();
 }

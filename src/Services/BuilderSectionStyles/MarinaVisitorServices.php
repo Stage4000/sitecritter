@@ -65,7 +65,6 @@ final class MarinaVisitorServices
 [data-builder-block]:is([data-layout="section-features-waterfront-visitor-notice-brief-list"],[data-layout="section-features-waterfront-visitor-follow-up-checks"]) .feature-list>li{display:block;line-height:1.55}
 [data-builder-block]:is([data-layout="section-content-waterfront-marina-visitor-arrival-note"],[data-layout="section-content-marina-group-guest-plan-caption"]) .builder-block-copy{gap:clamp(.55rem,2.6cqi,1.74rem);border:1px solid var(--mv-line)}
 [data-builder-block]:is([data-layout="section-content-waterfront-marina-visitor-arrival-note"],[data-layout="section-content-marina-group-guest-plan-caption"]) .builder-reading-after{padding:.64rem;max-width:none;border-block:4px double var(--mv-line);background:var(--mv-quiet)}
-[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy h2{border-inline-start:5px solid var(--mv-line);padding-inline-start:.54rem}
 [data-builder-block][data-layout="section-facts-waterfront-guest-check-in-keys"] .builder-fact-list.row{gap:1px;padding:1px;background:var(--mv-line)}
 [data-builder-block][data-layout="section-facts-waterfront-guest-check-in-keys"] .builder-fact-list>li:first-child{background:var(--mv-quiet);border-block-start:4px double var(--mv-line)}
 [data-builder-block][data-layout="section-cta-marina-visitor-request-date-panel"]>.shell{display:grid;grid-template-columns:minmax(0,1fr);gap:.48rem}
@@ -104,11 +103,6 @@ final class MarinaVisitorServices
 [data-builder-block][data-layout="section-cards-waterfront-office-contact-next-steps"] .builder-structured-list>.builder-entry{border:1px solid var(--mv-line)}
 [data-builder-block][data-layout="section-cards-waterfront-office-contact-next-steps"] .builder-structured-list>.builder-entry:nth-child(4){background:var(--mv-quiet);border-block-end:5px double var(--mv-line)}
 @container marina-visits (min-width:47em){
-[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}
-[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy>h2{grid-area:1/2;align-self:center}
-[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-area:1/1;max-width:37rem;justify-self:center;margin:0}
-[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-reading-before{grid-area:2/1/3/-1}
-[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-reading-after{grid-area:3/1/4/-1}
 [data-builder-block][data-layout="section-facts-waterfront-guest-check-in-keys"] .builder-fact-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
 [data-builder-block][data-layout="section-facts-waterfront-guest-check-in-keys"] .builder-fact-list>li:is(:first-child,:last-child:nth-child(even)){grid-column:1/-1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);gap:.58rem;align-items:baseline}
 [data-builder-block][data-layout="section-cta-marina-visitor-request-date-panel"]>.shell{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
@@ -165,6 +159,26 @@ final class MarinaVisitorServices
 [data-builder-block][data-layout="section-cards-waterfront-office-contact-next-steps"] .builder-structured-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
 [data-builder-block][data-layout="section-cards-waterfront-office-contact-next-steps"] .builder-structured-list>.builder-entry:nth-child(4){grid-column:1/-1}
 [data-builder-block][data-layout="section-cards-waterfront-office-contact-next-steps"] .builder-structured-list>.builder-entry:nth-child(4) .builder-entry-copy{grid-template-columns:minmax(0,4fr) minmax(0,5fr) minmax(0,3fr);align-items:center}
+}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"]:not([data-tone="dark"]){--mv-bg:#fff;--mv-ink:#12343e;--mv-book:#fff;--mv-quiet:#eef6f4}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"]>.shell.row{max-width:81rem;padding-inline:clamp(12px,4cqi,46px)}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:clamp(1rem,2.25cqi,1.8rem);padding:0;border:0;background:transparent;box-shadow:none}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy>h2{grid-row:auto;max-width:18ch;line-height:1.06;margin:0;text-wrap:balance}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy>.content-copy{font-size:var(--sc-text-body-size,clamp(1rem,1.65cqi,1.19rem));line-height:1.65;overflow-wrap:anywhere}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:has(.builder-reading-after)>.hero-image{grid-row:auto;max-width:none;margin:0;padding:0;background:none;border:0;box-shadow:none}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy>.hero-image{align-self:center;padding:0;border:0;margin:0;background:none;box-shadow:none;border-radius:1rem 3.5rem 1rem 1rem;overflow:hidden}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy>.hero-image img{width:100%;height:auto;display:block;aspect-ratio:1.5;object-fit:cover;border-radius:0}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-reading-before{grid-row:auto;max-width:46ch}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-reading-after{grid-row:auto;padding:1rem 1.25rem;border:0;border-inline-start:.35rem solid #f0b532;border-radius:0 .8rem .8rem 0;background:var(--mv-quiet);max-width:48ch}
+[data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy p:last-child{margin-bottom:0}
+@container marina-visits (min-width:50em){
+ [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:has(>.hero-image){grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);grid-template-rows:1fr auto 1fr;column-gap:clamp(2rem,6cqi,5rem)}
+ [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:has(>.hero-image)>h2{grid-area:1/2;align-self:end}
+ [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:has(>.hero-image)>.hero-image{grid-area:1/1/4/2;align-self:stretch;border-radius:1rem 6rem 1rem 1rem}
+ [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy>.hero-image img{height:100%;min-height:22rem;aspect-ratio:1.25;object-fit:cover}
+ [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:has(>.hero-image) .builder-reading-before{grid-area:2/2}
+ [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:has(>.hero-image) .builder-reading-after{grid-area:3/2;align-self:start}
+ [data-builder-block][data-layout="section-content-waterfront-marina-visitor-arrival-note"] .builder-block-copy:not(:has(.builder-reading-after)):has(>.hero-image)>.content-copy{grid-area:2/2}
 }
 /* With two illustrated paths, give each destination a full column.
    Keep the lead-and-follow-up composition for longer lists. */

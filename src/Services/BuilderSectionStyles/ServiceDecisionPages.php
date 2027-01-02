@@ -84,10 +84,11 @@ CSS;
     text-wrap:balance; margin:0; overflow-wrap:anywhere;
 }
 [data-layout="section-gallery-whole-image-reader"] .gallery-grid[data-compare-photos] {
-    display:grid; grid-template-columns:minmax(0,1fr); height:auto; gap:2rem; border:none;
+    display:flex; flex-flow:column nowrap; height:auto; gap:2rem; border:none;
     overflow:visible; margin:1.5rem 0 0; counter-reset:plate;
 }
-[data-layout="section-gallery-whole-image-reader"] [data-compare-photos] > .gallery-card {
+[data-layout="section-gallery-whole-image-reader"] .gallery-grid[data-compare-photos] > .gallery-card {
+    flex:none; width:100%;
     counter-increment:plate; padding:0; height:auto; min-height:0;
 }
 [data-layout="section-gallery-whole-image-reader"] [data-compare-photos] > .gallery-card img {

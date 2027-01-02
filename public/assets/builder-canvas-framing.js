@@ -1,4 +1,4 @@
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-contact-checked-20261231';
 import {placementImage} from './builder-canvas-image-placements.js?v=2';
 import {focusControl} from './builder-canvas-photos.js?v=7';
 
@@ -139,7 +139,7 @@ export function compareCrops({panel, row, src, render, blocks, signal, initial, 
         frame.height = width === 390 ? 844 : 900;
         frame.hidden = false;
         image.loading = 'eager';
-        await image.decode();
+        await result.photos.decode(image);
         if (signal.aborted || !image.naturalWidth || !image.isConnected) return;
         return {image, viewport, doc, frame};
     }

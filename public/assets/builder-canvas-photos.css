@@ -24,9 +24,12 @@
    removal actions separate so replacing a photo never removes it by mistake. */
 .visual-fields .photo-single {
     position: relative;
-    container: photo / inline-size;
     color: var(--studio-ink);
 }
+/* Only the thumbnail and actions need width queries. Keeping the details
+   outside containment lets Chromium lay out a previously folded card's
+   image picker and focus controls when the author selects that card. */
+.visual-fields .photo-single :is(.studio-images, .photo-info) { container: photo / inline-size; }
 .photo-single .studio-images {
     position: relative;
     display: grid;

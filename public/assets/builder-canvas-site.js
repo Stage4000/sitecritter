@@ -1,8 +1,8 @@
-import {sitePreview} from './builder-canvas-site-preview.js?v=6';
-import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=7';
+import {sitePreview} from './builder-canvas-site-preview.js?v=photo-contact-checked-20261231';
+import {siteStore, sameDesign} from './builder-canvas-site-store.js?v=photo-contact-checked-20261231';
 import {designPages} from './builder-canvas-preview-pages.js?v=2';
-import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=3';
-import {headerFields} from './builder-canvas-header.js?v=camera-main-20261230';
+import {styleFields, exampleBlocks} from './builder-canvas-styles.js?v=protected-photos-20261231';
+import {headerFields} from './builder-canvas-header.js?v=photo-contact-checked-20261231';
 import {footerFields} from './builder-canvas-footer.js?v=1';
 import {connectAccent} from './builder-canvas-page.js?v=12';
 
@@ -27,7 +27,7 @@ export function connectSiteDesign(context) {
     return open;
 }
 
-function editDesign({dialog, form, render, signal, rememberUpload, saved, read}, part, panel, opener) {
+function editDesign({dialog, form, render, signal, sameOriginImage, rememberUpload, saved, read}, part, panel, opener) {
     const footer = part === 'footer';
     const styles = part === 'styles';
     const lifetime = new AbortController();
@@ -41,7 +41,7 @@ function editDesign({dialog, form, render, signal, rememberUpload, saved, read},
     const conflict = find('[data-design-conflict]');
     const custom = find('[data-design-custom]');
     const pageColor = (!styles && form.dataset.siteAccent) || form.elements.namedItem('accent_color').value;
-    const store = siteStore(form, panel.dataset.identity, part, panel);
+    const store = siteStore(form, panel.dataset.identity, part, panel, sameOriginImage);
     const fields = ({header: headerFields, footer: footerFields, styles: styleFields})[part]({
         dialog, form, panel, signal: lifetime.signal, rememberUpload, store,
         find, all, choose, edit, message, controls, selectTab, previewDocument, active: () => panel.open && !pending,

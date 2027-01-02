@@ -70,7 +70,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
             return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }
-        if (['/assets/builder-find.css', '/assets/builder-find.js'].includes(url.pathname)) {
+        if (['/assets/builder-find.css', '/assets/builder-find.js', '/assets/builder-photos.css'].includes(url.pathname)) {
             return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
                 body: readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         }

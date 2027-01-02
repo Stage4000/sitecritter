@@ -50,12 +50,6 @@ final class OutdoorsEditions
 [data-builder-block][data-layout="section-content-garden-almanac-walk-note"] .builder-block-copy{padding:clamp(12px,3.5cqi,40px);background:var(--od-panel);border-block:3px double var(--od-line)}
 [data-builder-block][data-layout="section-content-garden-almanac-walk-note"] .builder-block-copy>.content-copy{max-width:66ch;margin:0;color:inherit;line-height:1.66}
 [data-builder-block][data-layout="section-content-garden-almanac-walk-note"] .builder-block-copy>.hero-image{margin-block-start:clamp(1rem,3cqi,2rem);border-block-start:3px solid var(--od-line);padding-block-start:.75rem}
-[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(10px,2.2cqi,24px);padding:clamp(10px,2.7cqi,28px);min-width:0;max-width:100%;margin:0;background:var(--od-panel);color:inherit;border:1px solid var(--od-line);border-block-start:.4rem solid var(--od-line);border-radius:0;box-shadow:none}
-[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form label{min-width:0;width:auto;color:inherit}
-[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form label>span{color:inherit;font-weight:740}
-[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form :is(input,textarea){width:100%;box-sizing:border-box;min-width:0;min-height:46px;padding:.6rem .8rem;border:1px solid var(--od-line);border-radius:0;background:var(--od-bg);color:var(--od-ink)}
-[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form textarea{min-height:8.5rem;resize:vertical}
-[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form .small-note{margin:0;color:inherit}
 [data-builder-block][data-layout="section-pricing-garden-club-session-stubs"] .builder-pricing-list.row{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin:0}
 [data-builder-block][data-layout="section-pricing-garden-club-session-stubs"] .builder-price-card{display:flex;flex-direction:column;align-items:flex-start;gap:.55rem;min-width:0;width:auto;margin:0;padding:clamp(11px,2.8cqi,30px);border:1px solid var(--od-line);border-radius:0;background:var(--od-panel);color:inherit;box-shadow:none}
 [data-builder-block][data-layout="section-pricing-garden-club-session-stubs"] .builder-price-card :is(h3,.content-copy,.builder-price-value,.builder-price-unit){margin-block-start:0;max-width:none;color:inherit}
@@ -88,11 +82,6 @@ final class OutdoorsEditions
  [data-builder-block][data-layout="section-gallery-garden-stay-illustrated-plates"] .gallery-grid{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
  [data-builder-block][data-layout="section-gallery-garden-stay-illustrated-plates"] .gallery-grid>*:first-child{grid-column:1/-1}
  [data-builder-block][data-layout="section-gallery-garden-stay-illustrated-plates"] .gallery-grid>*:nth-child(3n){margin-block-start:1rem}
- [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form:has(>label>textarea){grid-template-columns:minmax(0,4fr) minmax(0,7fr);align-items:stretch}
- [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label:not(:has(textarea)){grid-column:1}
- [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label:has(textarea){grid-area:1/2/span 3/3;display:flex;flex-direction:column}
- [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form textarea{flex:1}
- [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>.small-note,[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>button{grid-column:1/-1}
  [data-builder-block][data-layout="section-pricing-garden-club-session-stubs"] .builder-pricing-list.row{grid-template-columns:repeat(3,minmax(0,1fr))}
  [data-builder-block][data-layout="section-testimonials-garden-workday-practice-quotes"] .builder-structured-list.row{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
  [data-builder-block][data-layout="section-testimonials-garden-workday-practice-quotes"] .builder-structured-list>.builder-entry:nth-child(2n){margin-block-start:1rem}
@@ -109,6 +98,27 @@ final class OutdoorsEditions
  [data-builder-block][data-layout="section-faq-foster-walk-handoff-questions"] details[open]>.content-copy{margin:0;padding:.15rem 0 .15rem 1rem;border:0;border-inline-start:1px dotted var(--od-line)}
  [data-builder-block][data-layout="section-testimonials-garden-workday-practice-quotes"] .builder-structured-list>.builder-entry:last-child:not(:has(.builder-entry-image)){grid-template-columns:minmax(0,7fr) minmax(0,3fr);align-items:center}
  [data-builder-block][data-layout="section-testimonials-garden-workday-practice-quotes"] .builder-structured-list>.builder-entry:last-child:not(:has(.builder-entry-image)) figcaption{border:0;border-inline-start:1px solid var(--od-line);padding:0 0 0 1rem}
+}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"]:not([data-tone="dark"]){--od-bg:#edf5f4;--od-panel:#fff;--od-ink:#10303b;--od-line:#53717b;--od-tint:#d6e9e8}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"]>.shell{max-width:81rem}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-shell.row{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(1.5rem,4cqi,3.5rem)}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-shell h2{margin:0 0 1rem;text-wrap:balance;max-width:17ch}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-shell .content-copy{max-width:39ch;line-height:1.65;font-size:clamp(1rem,1.65cqi,1.19rem)}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form{display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem;padding:clamp(.8rem,3.2cqi,2.2rem);min-width:0;max-width:100%;margin:0;background:var(--od-panel);color:inherit;border:1px solid var(--od-tint);border-radius:1.25rem}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form label{min-width:0;width:auto;color:inherit}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label>span{color:inherit;font-weight:650}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label>input{min-height:48px}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label>textarea{min-height:8rem;resize:vertical}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label>:is(input,textarea){box-sizing:border-box;width:100%;min-width:0;padding:.75rem .9rem;border:1px solid var(--od-line);border-radius:.62rem;background:var(--od-panel);color:var(--od-ink);font-size:1rem}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form .small-note{margin:0;color:inherit;font-size:.94rem}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-shell .contact-form>button{display:inline-flex;justify-content:center;min-height:48px;justify-self:stretch;background:var(--od-ink);color:var(--od-panel);border:0;border-radius:.7rem;padding:.85rem 1.3rem;font-size:1rem;font-weight:700}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-shell .contact-form>button:hover{text-decoration:underline;text-underline-offset:.2em}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>label>:is(input,textarea):focus-visible{outline:3px solid var(--od-ink);outline-offset:3px}
+[data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-form>button:focus-visible{outline:3px solid var(--od-ink);outline-offset:4px}
+@container outdoors (min-width:56em){
+ [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-shell.row:has(>.contact-form){grid-template-columns:minmax(0,4fr) minmax(0,6fr);align-items:start}
+ [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-shell.row:not(:has(h2,.content-copy))>.contact-form{grid-column:1/-1}
+ [data-builder-block][data-layout="section-form-outdoor-group-visit-request"] .contact-shell h2{font-size:var(--sc-text-heading-size,clamp(2rem,4.85cqi,3.8rem))}
 }
 CSS;
     }

@@ -1005,7 +1005,7 @@ $builderListings = $listingOwner ? BuilderSearchListings::rows($website) : [];
             if (mode === 'previews' && !previews) {
                 notice.textContent = 'Opening page previews…';
                 try {
-                    const {mountPreviews} = await import('/assets/builder-page-previews.js?v=1');
+                    const {mountPreviews} = await import('/assets/builder-page-previews.js?v=protected-photos-20261231');
                     if (requested !== mode || previews) return;
                     previews = mountPreviews(table, toolbar);
                 } catch {

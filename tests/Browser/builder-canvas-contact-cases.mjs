@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import {registerInquiryCases} from './builder-inquiry-cases.mjs';
 import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 
 export function registerCanvasContactCases({test, fixture, mount, origin, publicOrigin, base}) {
+    registerInquiryCases({test, fixture, mount, origin, publicOrigin, base});
+
     async function setup(t, width = 1440, blank = false, viaPicker = false) {
         const call = fixture(t);
         const {context, requests, unexpected} = await mount(t, call, {width, js: true, dark: width < 600});

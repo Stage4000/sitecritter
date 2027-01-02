@@ -1,4 +1,4 @@
-import {openImageLibrary} from './builder-canvas-media.js?v=camera-main-20261230';
+import {openImageLibrary} from './builder-canvas-media.js?v=photo-contact-checked-20261231';
 
 // Use the same Site images, bundled illustrations and upload queue as Content.
 // Selecting a file only proposes a change. The page editor owns the single undo.
@@ -61,7 +61,9 @@ export function photoPicker({panel, dialog, form, signal, sameOriginImage, hasUp
         });
     }
 
-    return {replace, batch};
+    // A replacement shared across different blocks must obey the same
+    // site and gallery rules as a placement made directly in Media.
+    return {replace, batch, canReplace: (row, path) => valid(path) && !reserved(row).has(path)};
 }
 
 // Show the actual before/after pairs. A selection may cover just part of a page.

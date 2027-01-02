@@ -1,5 +1,5 @@
 import {historyReader} from './builder-canvas-history-reader.js?v=2';
-import {pageBlockPreview} from './builder-canvas-page-blocks-preview.js?v=1';
+import {pageBlockPreview} from './builder-canvas-page-blocks-preview.js?v=photo-contact-checked-20261231';
 
 // A local section name belongs to the original page. Reusing a block must
 // neither claim a name in the destination nor redirect its links by accident.
@@ -162,7 +162,7 @@ export function pageBlocks({panel, form, library, entries, toggle, render, signa
             const result = await render(active, {blocks: JSON.stringify(blocks)});
             if (active.aborted) return;
             if (result.issue) return message(result.issue, true);
-            const visible = await preview.show(result.html, blocks, active);
+            const visible = await preview.show(result, blocks, active);
             if (active.aborted) return;
             if (!visible.length) return message('No visible blocks to copy. Try another saved page.');
             choices = visible.map(choice => connect(page, blocks, choice));

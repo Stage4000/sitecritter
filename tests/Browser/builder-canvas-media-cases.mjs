@@ -34,7 +34,17 @@ export function registerCanvasMediaCases({test, open, origin, publicOrigin, base
     test('Canvas image library keeps browsing separate from placement, undo and checked publication', async t => {
         const {page, frame, stack, ready, writes, command, browse, choose, picker, search} = await setup(t);
         const original = await stack();
+        const toolStyles = [];
+        page.on('request', request => {
+            const path = new URL(request.url()).pathname;
+            if (['/assets/media-photo-queue.css', '/assets/builder-canvas-inspect.css'].includes(path)) toolStyles.push(path);
+        });
         await browse();
+        await page.waitForFunction(() => {
+            const styles = document.querySelectorAll('.visual-media[open] link[rel="stylesheet"]');
+            return styles.length === 2 && [...styles].every(link => link.sheet);
+        });
+        assert.deepEqual(toolStyles.sort(), ['/assets/builder-canvas-inspect.css', '/assets/media-photo-queue.css']);
         await search.fill('metadata');
         await search.press('ArrowDown');
         await button(picker, asset.original_name).waitFor();

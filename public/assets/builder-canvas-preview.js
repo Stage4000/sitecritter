@@ -1,6 +1,8 @@
+import {previewPhotos} from './builder-canvas-local-photos.js?v=photo-contact-checked-20261231';
+
 // Both surfaces read a snapshot of the same page form. No revision, tracking
 // request, or third-party connection is needed to see changes before saving.
-export function createRenderer(form, payload) {
+export function createRenderer(form, payload, sameOriginImage) {
     const service = form.dataset.serviceId;
     if (!/^[1-9]\d*$/.test(service)) throw new Error('Missing website');
     const field = name => form.elements.namedItem(name);
@@ -38,7 +40,8 @@ export function createRenderer(form, payload) {
             return {issue: typeof result.message === 'string' ? result.message : 'Check your block settings to preview this page.'};
         }
         if (!response.ok || typeof result.html !== 'string') throw new Error('Preview unavailable');
-        return {html: result.html};
+        // Preview-only consumers without the inspector’s allowlist keep the native image fallback.
+        return {html: result.html, photos: sameOriginImage && previewPhotos(sameOriginImage, signal)};
     };
 }
 
@@ -65,7 +68,8 @@ export function fitPreview(preview, size) {
     return width + ' px';
 }
 
-export function localImages(doc) {
+export function localImages(doc, photos) {
+    const loader = photos?.(doc);
     // The preview policy permits local images only. Keep the editing
     // target usable even when a link is external or a local file is gone.
     for (const image of Array.from(doc.images)) {
@@ -77,16 +81,19 @@ export function localImages(doc) {
         };
         if (new URL(image.src, location.href).origin !== location.origin) {
             unavailable('External image hidden in this preview');
+        } else if (loader?.register(image)) {
+            continue;
         } else if (image.complete && !image.naturalWidth) {
             unavailable('Image unavailable');
         } else {
             image.addEventListener('error', () => unavailable('Image unavailable'), {once: true});
         }
     }
+    return loader;
 }
 
-export function makeReadOnly(doc) {
-    localImages(doc);
+export function makeReadOnly(doc, photos) {
+    const loader = localImages(doc, photos);
     doc.querySelectorAll('form, input, textarea, button, select').forEach(control => {
         control.removeAttribute('action');
         control.inert = true;
@@ -95,4 +102,5 @@ export function makeReadOnly(doc) {
         link.removeAttribute('href');
         link.removeAttribute('target');
     });
+    return loader;
 }

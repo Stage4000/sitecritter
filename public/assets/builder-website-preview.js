@@ -1,7 +1,7 @@
-import {previewFrame} from './builder-canvas-preview.js?v=6';
-import {websiteLinks} from './builder-website-links.js?v=protected-controls-20261231';
+import {previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
+import {websiteLinks} from './builder-website-links.js?v=photo-compare-composed-20270101';
 import {websiteBlocks} from './builder-website-blocks.js?v=2';
-import {websiteDevices} from './builder-website-devices.js?v=device-focus-5';
+import {websiteDevices} from './builder-website-devices.js?v=photo-contact-checked-20261231';
 import {websiteSnapshot} from './builder-website-document.js?v=gallery-3';
 
 // The editor pins a saved revision. The release gallery and its full-screen
@@ -212,7 +212,7 @@ export function openWebsitePreview(options) {
             let receives = false;
             doc.addEventListener('comparison-probe', () => { receives = true; }, {once: true});
             doc.dispatchEvent(new Event('comparison-probe'));
-            if (receives) import('./builder-gallery-comparison.js?v=1').then(({connectPhotoComparisons}) => {
+            if (receives) import('./builder-gallery-comparison.js?v=comparison-focus-20270101').then(({connectPhotoComparisons}) => {
                 if (doc.defaultView) connectPhotoComparisons(doc);
             }).catch(() => { note.textContent = 'Comparison unavailable. View each photo in the gallery.'; });
         }

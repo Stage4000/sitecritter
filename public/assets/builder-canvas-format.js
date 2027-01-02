@@ -34,8 +34,8 @@ export function mountFormatting({dialog, input, binding, sections, choose, probl
         control('unlink').hidden = !words?.linked;
         control('clear').disabled = !words?.marked;
         const label = words?.text.length > 80 ? [...words.text].slice(0, 78).join('') + '…' : words?.text;
-        // Selection events can arrive after a rejected edit. Keep the reason
-        // visible until the selected range, body text or saved marks change.
+        // Selection events may arrive after a rejected edit. Keep its explanation
+        // until the selected range, source text or formatting actually changes.
         if (rejected && (!words || rejected.start !== words.start || rejected.end !== words.end
             || rejected.body !== block.body || rejected.marks !== block.body_marks)) rejected = undefined;
         const message = rejected?.issue || words?.href || (words ? '“' + label + '”' : links ? help : 'Select words to format them.');

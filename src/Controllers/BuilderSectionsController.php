@@ -12,6 +12,7 @@ use App\Services\BuilderBlockStack;
 use App\Services\BuilderFooterEdit;
 use App\Services\BuilderPageHistory;
 use App\Services\BuilderPageValidationException;
+use App\Services\BuilderSavedPhotos;
 use App\Services\BuilderSavedText;
 use App\Services\BuilderReleasePreview;
 use App\Services\BuilderSiteDesignEditor;
@@ -131,11 +132,12 @@ final class BuilderSectionsController
     public function findText(Request $request): Response
     {
         $user = $this->app->auth()->refreshUser();
+        $photoReview = $request->bodyInput('photos') !== null;
         $token = $request->bodyInput('_csrf');
         $identity = $request->bodyInput('identity');
         if ($user === null || !$this->direct($user) || !\App\Services\PlatformSuperAdmin::isDirectSession()
             || !is_string($token) || !CsrfToken::verify($token) || !is_string($identity)) {
-            return $this->findUnavailable(403);
+            return $this->findUnavailable(403, $photoReview);
         }
         if ($request->bodyInput('review') !== null) {
             return $this->reviewPrices($request, $user, $identity);
@@ -144,26 +146,45 @@ final class BuilderSectionsController
             $service = $this->id($request->route('id'));
             $actor = $this->id($user['id'] ?? null);
             $customer = $this->id($user['customer_id'] ?? null);
-            $phrase = trim($this->scalar($request->bodyInput('phrase')));
+            $filter = $photoReview ? $this->scalar($request->bodyInput('photos')) : null;
+            $phrase = $filter === null ? trim($this->scalar($request->bodyInput('phrase'))) : '';
             $cursor = $this->scalar($request->bodyInput('cursor') ?? '');
             $sensitive = $request->bodyInput('sensitive') === '1';
             $whole = $request->bodyInput('whole') === '1';
         } catch (BuilderSectionValidationException) {
-            return $this->findUnavailable(404);
+            return $this->findUnavailable(404, $photoReview);
         }
         try {
+            if ($filter !== null) {
+                $byPhoto = $request->bodyInput('group') === 'photo';
+                $result = (new BuilderSavedPhotos($this->app))->review(
+                    $actor, $customer, $service, $identity, $filter, $cursor, $byPhoto
+                );
+                return $this->app->render('customer/builder-photos', [
+                    'builderPath' => '/services/' . $service . '/builder', 'identity' => $identity,
+                    'result' => $result, 'filter' => $filter, 'continued' => $cursor !== '',
+                    'cursor' => $cursor, 'byPhoto' => $byPhoto,
+                ])->withHeaders(self::HEADERS);
+            }
             $result = (new BuilderSavedText($this->app))->search(
                 $actor, $customer, $service, $identity, $phrase, $sensitive, $whole, $cursor
             );
         } catch (DomainException) {
-            return $this->findUnavailable(404);
+            return $this->findUnavailable(404, $photoReview);
         } catch (BuilderPageValidationException $exception) {
+            if ($filter !== null) {
+                return $this->app->render('customer/builder-photos', [
+                    'builderPath' => '/services/' . $service . '/builder', 'identity' => $identity,
+                    'notice' => $exception->conflict ? 'A saved page changed. Review the latest photos from the beginning.'
+                        : 'Start again to check saved photos with the available filters.',
+                ], $exception->conflict ? 409 : 422)->withHeaders(self::HEADERS);
+            }
             return $this->app->render('customer/builder-find', [
                 'builderPath' => '/services/' . $service . '/builder',
                 'notice' => $exception->getMessage(),
             ], $exception->conflict ? 409 : 422)->withHeaders(self::HEADERS);
         } catch (\PDOException) {
-            return $this->findUnavailable(503);
+            return $this->findUnavailable(503, $photoReview);
         }
 
         return $this->app->render('customer/builder-find', [
@@ -173,12 +194,14 @@ final class BuilderSectionsController
         ])->withHeaders(self::HEADERS);
     }
 
-    private function findUnavailable(int $status): Response
+    private function findUnavailable(int $status, bool $photos): Response
     {
-        return $this->app->render('customer/builder-find', [
+        return $this->app->render($photos ? 'customer/builder-photos' : 'customer/builder-find', [
             'notice' => match ($status) {
-                403 => 'Sign in directly as the website owner and open Builder again to search.',
-                503 => 'Search is temporarily unavailable. Return to Builder and try again later.',
+                403 => $photos ? 'Sign in directly as the website owner and reopen Builder to review photos.'
+                    : 'Sign in directly as the website owner and open Builder again to search.',
+                503 => $photos ? 'Photo review is temporarily unavailable. Return to Builder and try again later.'
+                    : 'Search is temporarily unavailable. Return to Builder and try again later.',
                 default => 'This website is unavailable. Open your websites to check your access.',
             },
         ], $status)->withHeaders(self::HEADERS);

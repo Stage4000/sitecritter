@@ -1,9 +1,9 @@
-import {canEditPreview} from './builder-canvas-preview-controls.js?v=protected-controls-20261231';
-import {previewFrame} from './builder-canvas-preview.js?v=6';
+import {canEditPreview} from './builder-canvas-preview-controls.js?v=photo-compare-composed-20270101';
+import {previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Compare the displayed options before combining a sample answer with the
 // question from the draft. An older response can contain different choices.
-function sameQuestion(area, choice) {
+export function sameQuestion(area, choice) {
     const legend = area.querySelector('.contact-choice legend');
     const options = [...area.querySelectorAll('input[type=radio]')];
     if (!choice) return !legend && !options.length;

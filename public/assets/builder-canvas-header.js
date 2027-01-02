@@ -1,5 +1,5 @@
-import {headerMenu} from './builder-canvas-menu.js?v=3';
-import {openImageLibrary} from './builder-canvas-media.js?v=camera-main-20261230';
+import {headerMenu} from './builder-canvas-menu.js?v=photo-contact-checked-20261231';
+import {openImageLibrary} from './builder-canvas-media.js?v=photo-contact-checked-20261231';
 
 export function headerFields({dialog, form, panel, signal, rememberUpload, find, all, choose, edit, message, active, store}) {
     let draft;

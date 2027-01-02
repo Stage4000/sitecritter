@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Match the real unsaved rendering by its editor positions. Empty blocks and
 // unpublished sections have no selectable node. No markup is read back on Apply.
@@ -114,14 +114,14 @@ export function sectionPicker({panel, sections, picker, original, update, close,
         update();
     }
 
-    function mount(frame) {
+    function mount(frame, photos) {
         const doc = frame.contentDocument;
         if (!doc?.querySelector('body > main') || doc.querySelector('form,script')) {
             return fail('The page preview could not be verified.');
         }
         const issue = page.issue();
         if (issue) return fail(issue, false);
-        makeReadOnly(doc);
+        makeReadOnly(doc, photos);
         doc.addEventListener('keydown', shortcuts);
         const style = doc.createElement('style');
         style.textContent = [
@@ -172,7 +172,7 @@ export function sectionPicker({panel, sections, picker, original, update, close,
             if (result.issue) return fail(result.issue);
             const frame = previewFrame('Choose a section from the page');
             frame.style.visibility = 'hidden';
-            frame.addEventListener('load', () => mount(frame), {once: true, signal});
+            frame.addEventListener('load', () => mount(frame, result.photos), {once: true, signal});
             frame.srcdoc = result.html;
             viewport.replaceChildren(frame);
         } catch {

@@ -1,5 +1,5 @@
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
-import {placementPreview} from './builder-canvas-place-preview.js?v=1';
+import {placementPreview} from './builder-canvas-place-preview.js?v=photo-contact-checked-20261231';
 
 // A tap still belongs to the original control. Only hand the pointer to
 // the placement dialog once it has moved beyond normal click tolerance.
@@ -85,7 +85,7 @@ export function connectBlockPlacement(options) {
 }
 
 function openPlacement({dialog, form, library, read, payload, signal, saving, problem, previewDocument, onTry,
-    template, item, entry, source, trigger, pointer}) {
+    template, item, entry, source, trigger, pointer, photos}) {
     const panel = template.querySelector('dialog').cloneNode(true);
     const find = selector => panel.querySelector(selector);
     const position = find('#place-position');
@@ -182,7 +182,7 @@ function openPlacement({dialog, form, library, read, payload, signal, saving, pr
     dialog.append(panel);
     panel.showModal();
     const preview = placementPreview({
-        panel, source, blocks, entry, signal: lifetime.signal, current: () => position.selectedIndex,
+        panel, source, blocks, entry, photos: photos(), signal: lifetime.signal, current: () => position.selectedIndex,
         ready() {
             ready = true;
             check();

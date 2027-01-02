@@ -484,7 +484,7 @@ export function registerCanvasFormatCases({test, fixture, mount, origin, base, p
         assert.equal(await input.evaluate(el => el.selectionStart), marks.at(-1).start);
         await select(input, 'finish');
         await tools.getByRole('button', {name: 'Italic', exact: true}).press('Enter');
-        // A delayed native selection event must not erase the rejected-action explanation.
+        // Chromium may deliver a queued selection update after the rejected action.
         await input.dispatchEvent('selectionchange');
         assert.match(await tools.locator('[data-format-note]').innerText(), /Use up to 64/);
         assert.match(await tools.locator('[data-format-note]').getAttribute('title'), /Use up to 64/);

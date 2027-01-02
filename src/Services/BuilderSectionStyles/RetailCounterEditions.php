@@ -27,13 +27,6 @@ final class RetailCounterEditions
 [data-builder-block][data-layout="section-facts-tailor-appointment-day-panels"] .builder-fact-list>li{width:auto;min-width:0;margin:0;padding:clamp(13px,3.2cqi,34px);border:1px solid var(--rt-line);border-inline-end:.45rem double var(--rt-line);border-radius:0;background:var(--rt-panel);color:inherit}
 [data-builder-block][data-layout="section-facts-tailor-appointment-day-panels"] .builder-fact-list>li strong{font-size:clamp(1.25rem,3.7cqi,2.35rem);line-height:1.21;color:inherit}
 [data-builder-block][data-layout="section-facts-tailor-appointment-day-panels"] .builder-fact-list>li span{margin-block-start:.55rem;color:inherit}
-[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list.row{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin:0}
-[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card{display:flex;flex-direction:column;align-items:flex-start;gap:.65rem;width:auto;min-width:0;max-width:none;margin:0;padding:clamp(12px,2.85cqi,29px);border:1px solid var(--rt-line);border-radius:0;background:var(--rt-panel);color:inherit;box-shadow:none}
-[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card--featured{background:var(--rt-tint);border-block-start:.4rem solid var(--rt-line)}
-[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card :is(h3,.content-copy,.builder-price-unit,.builder-price-value){color:inherit;margin-block-start:0;max-width:none}
-[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-badge{padding:.25rem .55rem;border-radius:0;background:var(--rt-panel);border:1px solid var(--rt-line);color:var(--rt-ink);white-space:normal;max-width:100%}
-[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-value{font-size:clamp(1.15rem,3.3cqi,2.15rem);line-height:1.23;font-weight:800}
-[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-features{margin:.4rem 0;padding-inline-start:1rem;color:inherit;min-width:0}
 [data-builder-block]:is([data-layout="section-pricing-repair-estimate-scope-tabs"],[data-layout="section-cards-special-order-decision-shelves"],[data-layout="section-cta-shop-front-question-callout"],[data-layout="section-form-special-order-ruled-request"],[data-layout="section-cards-fitting-and-repair-entry-plates"]) :is(.builder-price-action,.builder-entry-action,.builder-cta-button,.contact-form>button){display:inline-flex;align-items:center;justify-self:start;box-sizing:border-box;min-height:44px;width:auto;max-width:100%;margin:0;padding:.6rem .9rem;border:1px solid var(--rt-line);border-radius:0;background:var(--rt-tint);color:var(--rt-ink);white-space:normal}
 [data-builder-block]:is([data-layout="section-pricing-repair-estimate-scope-tabs"],[data-layout="section-cards-special-order-decision-shelves"],[data-layout="section-cta-shop-front-question-callout"],[data-layout="section-form-special-order-ruled-request"],[data-layout="section-cards-fitting-and-repair-entry-plates"]) :is(.builder-price-action,.builder-entry-action,.builder-cta-button,.contact-form>button):focus-visible,[data-builder-block][data-layout="section-faq-stock-collection-flip-stand"] summary:focus-visible,[data-builder-block][data-layout="section-form-special-order-ruled-request"] .contact-form :is(input,textarea):focus-visible{outline:3px solid var(--rt-ink);outline-offset:4px}
 [data-builder-block][data-layout="section-gallery-object-study-atlas"] .gallery-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem;margin:0;padding:clamp(8px,2.5cqi,18px);background:var(--rt-tint)}
@@ -85,9 +78,6 @@ final class RetailCounterEditions
 @container retail-counter (min-width:46em){
  [data-builder-block][data-layout="section-faq-stock-collection-flip-stand"] .builder-faq-entries.row,[data-builder-block][data-layout="section-facts-tailor-appointment-day-panels"] .builder-fact-list.row,[data-builder-block][data-layout="section-testimonials-repair-counter-practice-banner"] .builder-structured-list.row,[data-builder-block][data-layout="section-cards-fitting-and-repair-entry-plates"] .builder-structured-list.row,[data-builder-block][data-layout="section-features-online-pickup-preparation-pocket"] .feature-list.row{grid-template-columns:repeat(2,minmax(0,1fr))}
  [data-builder-block][data-layout="section-facts-tailor-appointment-day-panels"] .builder-fact-list>li:last-child:nth-child(odd){grid-column:1/-1}
- [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list.row{grid-template-columns:minmax(0,3fr) minmax(0,6fr) minmax(0,3fr)}
- [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card:not(.builder-price-card--featured){margin-block-start:1.5rem}
- [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-action{margin-block-start:auto}
  [data-builder-block][data-layout="section-gallery-object-study-atlas"] .gallery-grid{grid-template-columns:repeat(12,minmax(0,1fr))}
  [data-builder-block][data-layout="section-gallery-object-study-atlas"] .gallery-grid>*{grid-column:span 6}
  [data-builder-block][data-layout="section-gallery-object-study-atlas"] .gallery-grid>*:nth-child(4n+3){grid-column:span 8}
@@ -134,6 +124,57 @@ final class RetailCounterEditions
  [data-builder-block][data-layout="section-testimonials-repair-counter-practice-banner"] .builder-structured-list>.builder-entry:first-child{grid-area:1/1;background:var(--rt-panel)}
  [data-builder-block][data-layout="section-testimonials-repair-counter-practice-banner"] .builder-structured-list>.builder-entry:nth-child(2){grid-area:1/2/span 2/3;background:var(--rt-tint);align-content:center}
  [data-builder-block][data-layout="section-testimonials-repair-counter-practice-banner"] .builder-structured-list>.builder-entry:nth-child(3){grid-area:2/1}
+}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"][data-tone="tint"]{--rt-bg:#edf5f4;--rt-ink:#10303b;--rt-panel:#fff;--rt-line:#38636c;--rt-tint:#d6e9e8}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"]>.shell{max-width:81rem}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] h2{margin:0 0 1rem;max-width:19ch;text-wrap:balance}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"]>.shell>.content-copy{max-width:43rem;font-size:var(--sc-text-body-size,clamp(1rem,1.65cqi,1.19rem));line-height:1.6}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list.row{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin-block-start:clamp(1.6rem,4.2cqi,3.25rem)}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card{display:flex;flex-direction:column;align-items:start;gap:0;width:auto;min-width:0;max-width:none;margin:0;padding:clamp(1rem,2.45cqi,2rem);border:1px solid var(--rt-tint);border-radius:1.15rem;background:var(--rt-panel);color:var(--rt-ink)}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card--featured{--rt-panel:#093d49;--rt-ink:#f4fffd;--rt-line:#b8e2df;--rt-tint:#215160}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card>*{min-width:0;max-width:100%;margin:0;overflow-wrap:anywhere;color:inherit}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card h3{font-size:var(--sc-text-heading-size,clamp(1.17rem,2cqi,1.55rem));line-height:1.19;letter-spacing:-.028em}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card .builder-price-badge{display:inline-block;justify-self:start;align-self:start;white-space:normal;margin-block-end:1.15rem;padding:.35rem .72rem;border:0;border-radius:1rem 1rem 1rem 0;background:#ffdc76;color:#172c31;font-size:.83rem;font-weight:750;line-height:1.35}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-value{padding-block-start:1.35rem;font-size:clamp(1.95rem,4cqi,3.1rem);line-height:1.08;letter-spacing:-.043em;font-weight:770;font-variant-numeric:tabular-nums}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-unit{padding-block-start:.27rem;line-height:1.4;font-size:1rem}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card .content-copy{margin:0;padding-block-start:1.25rem;line-height:1.55}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-features{align-self:stretch;list-style:none;padding:1rem 0 0;border-block-start:1px dashed var(--rt-line);margin:1.4rem 0 0}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-features li{position:relative;padding-inline-start:1.4rem;margin:0 0 .42rem;line-height:1.45}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-features li::before{content:"";position:absolute;inset-inline-start:.05rem;top:.45em;width:.75rem;height:.41rem;transform:rotate(-45deg);border:solid currentColor;border-width:0 0 2px 2px}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card a.builder-price-action{display:flex;align-items:center;justify-content:space-between;gap:.7rem;justify-self:stretch;align-self:end;width:100%;padding:.8rem 1rem;margin:1.5rem 0 0;min-height:48px;border:1px solid var(--rt-line);border-radius:.72rem;background:var(--rt-panel);color:var(--rt-ink);font-weight:700;line-height:1.35;text-decoration:none}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card--featured a.builder-price-action{background:#ffdc76;color:#172c31;border-color:#ffdc76}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-action::after{content:"";width:.55rem;height:.55rem;flex:none;transform:rotate(45deg);margin-inline-end:.2rem;border:solid currentColor;border-width:2px 2px 0 0}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card a.builder-price-action:hover{text-decoration:underline;text-underline-offset:.22em}
+[data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card a.builder-price-action:focus-visible{outline:3px solid var(--rt-ink);outline-offset:4px}
+@container retail-counter (min-width:42em){
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list.row{grid-template-columns:repeat(6,minmax(0,1fr));column-gap:clamp(1rem,1.6cqi,1.5rem)}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card{display:grid;grid-column:span 2;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;grid-row:span 7;row-gap:0}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card:only-child{grid-column:1/-1}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list:has(>:nth-child(2):last-child)>.builder-price-card{grid-column:span 3}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list:has(>:nth-child(4):last-child)>.builder-price-card{grid-column:span 3}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list:has(>:nth-child(5):last-child)>.builder-price-card:nth-last-child(-n+2){grid-column:span 3}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-badge{grid-row:1}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card h3{grid-row:2}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-value{grid-row:3}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-unit{grid-row:4}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card>.content-copy{grid-row:5}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-features{grid-row:6}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card a.builder-price-action{grid-row:7;align-self:stretch}
+}
+@container retail-counter (min-width:42em) and (max-width:59em){
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card{padding-inline:clamp(.8rem,2cqi,1.25rem)}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card a.builder-price-action{padding-inline:.66rem;gap:.5rem}
+}
+@container retail-counter (min-width:62em){
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"]>.shell:has(>h2):has(>.content-copy){display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);column-gap:3.5rem;align-items:center}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"]>.shell:has(>.content-copy)>h2{margin:0}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-pricing-list.row{grid-column:1/-1}
+}
+@container retail-counter (max-width:24em){
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card{padding-inline:12px}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-value{font-size:clamp(1.15rem,8cqi,1.95rem)}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-card a.builder-price-action{padding-inline:10px;gap:8px}
+ [data-builder-block][data-layout="section-pricing-repair-estimate-scope-tabs"] .builder-price-action::after{width:8px;height:8px;margin-inline-end:3px}
 }
 CSS;
     }

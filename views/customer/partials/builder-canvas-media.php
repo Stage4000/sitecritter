@@ -1,7 +1,7 @@
 <template data-media-dialog>
     <dialog class="visual-media" aria-labelledby="media-heading">
-        <link rel="stylesheet" href="/assets/media-photo-queue.css?v=4">
-        <link rel="stylesheet" href="/assets/builder-canvas-inspect.css">
+        <template data-dialog-stylesheet="/assets/media-photo-queue.css?v=4"></template>
+        <template data-dialog-stylesheet="/assets/builder-canvas-inspect.css"></template>
         <template data-media-inspection>
             <button class="inspect-open" type="button" aria-haspopup="dialog">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">

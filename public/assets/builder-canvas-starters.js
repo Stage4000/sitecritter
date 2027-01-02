@@ -1,4 +1,4 @@
-import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
+import {fitPreview, makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 export function preservePage(form) {
     return form.dataset.unsaved === 'true' || form.dataset.draftPaused === 'true'

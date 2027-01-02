@@ -1,4 +1,4 @@
-import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=6';
+import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Both frames come from one checked document. Match the actual section order,
 // including repeated layouts, missing headings and an optional shared footer.
@@ -169,6 +169,7 @@ export function websiteDevices(dialog, startWidth, startCompared = false) {
 
     function clearPhone() {
         clearTimeout(timer);
+        mirror?.dispatchEvent(new Event('canvas-dispose'));
         mobile = mirror = null;
         phone.replaceChildren();
         phone.setAttribute('aria-busy', 'true');

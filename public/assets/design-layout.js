@@ -1,4 +1,4 @@
-import {layoutPreview} from './design-layout-preview.js?v=4';
+import {layoutPreview} from './design-layout-preview.js?v=protected-photos-20261231';
 import {styleControls} from './design-layout-styles.js?v=1';
 
 const labels = {

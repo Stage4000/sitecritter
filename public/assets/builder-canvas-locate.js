@@ -27,7 +27,7 @@ function setText(node, value) {
     if (node.textContent !== value) node.textContent = value;
 }
 
-export function connectLocator({dialog, fields, preview, picker, resize, signal, writable, write}) {
+export function connectLocator({dialog, fields, preview, picker, resize, signal, writable, write, protectedSelection}) {
     const inspector = dialog.querySelector('.visual-inspector');
     const content = fields.querySelector('[data-panel-body="content"]');
     const button = dialog.querySelector('[data-locate]');
@@ -290,10 +290,13 @@ export function connectLocator({dialog, fields, preview, picker, resize, signal,
             if (!interactive) {
                 // A scriptless preview can suppress parent-installed scroll
                 // and resize listeners. Observe its box from outside and
-                // sample just the offset while this frame is being shown.
+                // check the offset and selection only while this frame is shown.
                 size.observe(next);
+                const selection = protectedSelection(next);
                 movement = setInterval(() => {
-                    if (!document.hidden && active() && next.contentWindow.scrollY !== lastPosition) schedule();
+                    if (document.hidden || !active()) return;
+                    selection();
+                    if (next.contentWindow.scrollY !== lastPosition) schedule();
                 }, 120);
             }
         }

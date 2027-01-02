@@ -148,7 +148,11 @@ export function openPhotoComparison(trigger, photos, heading) {
     dialog.append(bar, stage, status, retry, controls, details);
     dialog.addEventListener('close', () => {
         dialog.remove();
-        if (trigger.isConnected) trigger.focus({preventScroll: true});
+        // Native close restores focus before this queued event. A visitor
+        // may already have moved on to the next gallery or another control.
+        if (trigger.isConnected && (!doc.activeElement || doc.activeElement === doc.body)) {
+            trigger.focus({preventScroll: true});
+        }
     }, {once: true});
     doc.body.append(dialog);
     dialog.showModal();

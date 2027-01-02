@@ -1,5 +1,5 @@
-import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=6';
-import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=compare-protected-20261231';
+import {fitPreview, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
+import {fetchWebsitePreview, openWebsitePreview} from './builder-website-preview.js?v=comparison-focus-20270101';
 
 // Read only fixed area names and current page IDs. Keep this walk-through
 // local to the checked release. The editor uses the same viewer without it.

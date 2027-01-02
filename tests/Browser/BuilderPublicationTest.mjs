@@ -70,6 +70,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  if(scenario!==ctx)t.after(()=>scenario.close());
  await scenario.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());
+  if(url.origin==='https://platform.example.test'&&req.method()==='GET'&&url.pathname==='/assets/builder-canvas-local-photos.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/builder-canvas-local-photos.js',import.meta.url))});
   if (url.origin === 'https://platform.example.test' && req.method() === 'GET' && url.pathname === '/assets/builder-visitor-paths.css') {
       return route.fulfill({contentType: 'text/css', body: readFileSync(new URL('../../public/assets/builder-visitor-paths.css', import.meta.url))});
   }

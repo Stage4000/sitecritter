@@ -1,10 +1,11 @@
 import {canMakeCopy, openWebPhoto} from './builder-canvas-web-photo.js?v=1';
 import {orderGuard} from './builder-canvas-order-tools.js?v=1';
-import {loadBlockFrame} from './builder-canvas-block-preview.js?v=2';
-import {photoPicker} from './builder-canvas-photo-picker.js?v=camera-main-20261230';
-import {previewPhotos} from './builder-canvas-photo-preview.js?v=1';
+import {loadBlockFrame} from './builder-canvas-block-preview.js?v=photo-contact-checked-20261231';
+import {photoPicker} from './builder-canvas-photo-picker.js?v=photo-contact-checked-20261231';
+import {photoReuse} from './builder-canvas-photo-reuse.js?v=photo-contact-checked-20261231';
+import {previewPhotos} from './builder-canvas-photo-preview.js?v=photo-contact-checked-20261231';
 import {focusControl} from './builder-canvas-photos.js?v=7';
-import {compareCrops} from './builder-canvas-framing.js?v=2';
+import {compareCrops} from './builder-canvas-framing.js?v=photo-contact-checked-20261231';
 import {
     imagePlacements, imageProposal, imageFocus, galleryCaption, descriptionError, renderedDescriptions,
 } from './builder-canvas-image-placements.js?v=2';
@@ -187,10 +188,10 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
 
     // Only the same site and the built-in library can supply thumbnails.
     // In particular, never fetch a pasted external URL to make a contact sheet.
-    function photo(node, row) {
-        const src = sameOriginImage(pathOf(row));
+    function photo(node, row, path = pathOf(row)) {
+        const src = sameOriginImage(path);
         if (!src) {
-            node.textContent = /^https?:/i.test(pathOf(row)) ? 'External image hidden' : 'No preview';
+            node.textContent = /^https?:/i.test(path) ? 'External image hidden' : 'No preview';
             return;
         }
         const image = document.createElement('img');
@@ -337,6 +338,7 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         const locked = checking || Boolean(issue) || !current;
         find('batch').hidden = tiles.size > 0 && available().length < 2;
         find('batch').disabled = find('replace').disabled = find('restore').disabled = locked;
+        reuse.update();
         find('web').disabled = find('view').disabled = find('framing').disabled = locked || Boolean(invalid);
         save.disabled = !changed || checking || Boolean(problem);
         save.textContent = changed ? 'Apply ' + changed : 'Apply';
@@ -467,17 +469,25 @@ function openImages({dialog, form, payload, saving, render, signal, recovery}, o
         tiles.get(current).scrollIntoView({block: 'nearest'});
     }
 
+    function replacePhotos(changes) {
+        for (const [row, asset] of changes) {
+            const prior = replacement(row) ? replacement(row).prior : edits.get(row);
+            edits.set(row, {photo: {...asset, prior}});
+        }
+        keepCopies(row => !changes.has(row));
+        repaint([...changes.keys()]);
+        if (find('batch').hidden && !panel.hasAttribute('data-editing')) tiles.get(current).focus();
+    }
     const picker = photoPicker({
         panel, dialog, form, signal: lifetime.signal, images, sameOriginImage, ready, pathOf,
         current: () => current, hasUploads: options.hasUploads, rememberUpload: options.rememberUpload,
+        apply: replacePhotos,
+    });
+    const reuse = photoReuse({
+        panel, images, edits, picker, sameOriginImage, photo, current: () => current, ready, signal: lifetime.signal,
         apply(changes) {
-            for (const [row, asset] of changes) {
-                const prior = replacement(row) ? replacement(row).prior : edits.get(row);
-                edits.set(row, {photo: {...asset, prior}});
-            }
-            keepCopies(row => !changes.has(row));
-            repaint([...changes.keys()]);
-            if (find('batch').hidden && !panel.hasAttribute('data-editing')) tiles.get(current).focus();
+            replacePhotos(changes);
+            find('restore').focus();
         },
     });
     find('batch').onclick = () => picker.batch(find('batch'), available());

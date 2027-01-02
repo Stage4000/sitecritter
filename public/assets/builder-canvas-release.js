@@ -234,7 +234,7 @@ export function connectReleasePanel({form, dialog, saving, read, frame, prepare,
         update();
         let failed = false;
         try {
-            const {openWebsitePreview} = await import('./builder-website-preview.js?v=compare-protected-20261231');
+            const {openWebsitePreview} = await import('./builder-website-preview.js?v=comparison-focus-20270101');
             if (websiteLoad !== operation || !panel.open || signal.aborted || base !== destination()) return;
             openWebsitePreview({
                 root: panel, trigger: website, base, signal,

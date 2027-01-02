@@ -1,4 +1,4 @@
-import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=6';
+import {fitPreview, previewFrame, makeReadOnly} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
 
 // Keep the open draft independent of the saved pages being used to try a design.
 export function sitePreview({part, panel, pages, render, signal, shortcuts, ready, connect}) {
@@ -93,7 +93,7 @@ export function sitePreview({part, panel, pages, render, signal, shortcuts, read
                 const previous = viewport.querySelector('iframe:not([hidden])')?.contentWindow;
                 const scroll = part === 'styles' && (previous?.scrollY ?? positions.get(key));
                 pages.connect(doc);
-                makeReadOnly(doc);
+                makeReadOnly(doc, result.photos);
                 doc.addEventListener('keydown', shortcuts);
                 frame.hidden = false;
                 for (const old of [...viewport.children]) if (old !== frame) old.remove();

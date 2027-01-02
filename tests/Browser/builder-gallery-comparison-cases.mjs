@@ -206,6 +206,16 @@ export function registerGalleryComparisonCases({test, open, gallery, first, seco
             assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
             for (const [, layout] of designs) {
                 const section = page.locator('[data-layout="' + layout + '"]');
+                if (layout === 'section-gallery-whole-image-reader') {
+                    const cards = section.locator('.gallery-card:has(> .gallery-caption)');
+                    assert.equal(await cards.count(), 2);
+                    assert.ok(await cards.evaluateAll(items => items.every(card => {
+                        const image = card.querySelector('img').getBoundingClientRect();
+                        const caption = card.querySelector('.gallery-caption').getBoundingClientRect();
+                        return image.height > 0 && caption.height > 0 && image.bottom <= caption.top
+                            && card.scrollHeight === card.clientHeight;
+                    })), 'Each caption must follow its photo and fit inside its gallery card');
+                }
                 const launch = trigger(section);
                 await launch.scrollIntoViewIfNeeded();
                 assert.ok(await launch.evaluate(el => {
@@ -215,6 +225,19 @@ export function registerGalleryComparisonCases({test, open, gallery, first, seco
                 }));
             }
         }
+        // A visitor can already move to the next gallery while the first
+        // dialog's close event is still queued. Cleanup must respect that move.
+        const firstTrigger = trigger(page).first();
+        const nextTrigger = trigger(page).last();
+        await firstTrigger.press('Enter');
+        const active = dialog(page);
+        await active.getByRole('slider').waitFor();
+        await nextTrigger.evaluate(next => {
+            next.ownerDocument.querySelector('dialog.sc-compare[open]').close();
+            next.focus();
+        });
+        await page.locator('dialog.sc-compare').waitFor({state: 'detached'});
+        assert.ok(await focused(nextTrigger), 'cleanup must not take focus from the next gallery');
         for (const [, layout, , count] of designs) {
             const section = page.locator('[data-layout="' + layout + '"]');
             const originals = await section.locator('.gallery-card img').evaluateAll(images => images.map(image => image.src));
@@ -225,7 +248,9 @@ export function registerGalleryComparisonCases({test, open, gallery, first, seco
             assert.deepEqual(await panel.locator('img').evaluateAll(images => images.map(image => image.src)), originals.slice(0, 2));
             if (count === 2) assert.equal(await panel.locator('.sc-pair-caption').first().textContent(), text);
             await panel.getByRole('button', {name: 'Close comparison'}).press('Space');
-            await panel.waitFor({state: 'detached'});
+            // The native close event removes the dialog and restores focus later.
+            // Complete that lifecycle before pressing Enter on the next gallery.
+            await page.locator('dialog.sc-compare').waitFor({state: 'detached'});
             assert.ok(await focused(trigger(section)));
         }
     });

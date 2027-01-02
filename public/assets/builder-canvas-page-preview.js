@@ -1,5 +1,5 @@
-import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=6';
-import {websiteDevices} from './builder-website-devices.js?v=device-focus-5';
+import {makeReadOnly, previewFrame} from './builder-canvas-preview.js?v=photo-contact-checked-20261231';
+import {websiteDevices} from './builder-website-devices.js?v=photo-contact-checked-20261231';
 import {previewBlocks} from './builder-website-blocks.js?v=2';
 
 export function connectPagePreview(options) {
@@ -100,14 +100,14 @@ function openPreview({dialog, render, signal, publish, payload, read, device, ca
         });
     }
 
-    function configure(doc) {
-        makeReadOnly(doc);
-        doc.addEventListener('keydown', shortcuts);
-        doc.addEventListener('click', picker.pick);
-        picker.wire(doc);
-    }
+    function display(html, request, stack, photos) {
+        function configure(doc) {
+            makeReadOnly(doc, photos);
+            doc.addEventListener('keydown', shortcuts);
+            doc.addEventListener('click', picker.pick);
+            picker.wire(doc);
+        }
 
-    function display(html, request, stack) {
         const frame = previewFrame('Full page preview');
         frame.style.visibility = 'hidden';
         frame.addEventListener('load', () => {
@@ -145,10 +145,10 @@ function openPreview({dialog, render, signal, publish, payload, read, device, ca
         if (retry === document.activeElement) back.focus();
         retry.hidden = true;
         try {
-            const {issue, html} = await render(request.signal, {view: 'page', blocks: stack});
+            const {issue, html, photos} = await render(request.signal, {view: 'page', blocks: stack});
             if (current !== request) return;
             if (issue) fail(issue, false);
-            else display(html, request, stack);
+            else display(html, request, stack, photos);
         } catch {
             if (current === request) fail(message);
         }
