@@ -54,6 +54,27 @@ install_quickstart_packages() {
         fail 'Ubuntu could not finish installing the required packages. Review the APT output above and resolve the error before rerunning the installer.'
 }
 
+check_worker_service() {
+    # An enabled, active unit can be exited. The installed worker is a
+    # long-running simple service and must have a live main process.
+    local properties
+    properties="$(systemctl show unified-hosting-worker.service --property=LoadState \
+        --property=ActiveState --property=SubState --property=Type --property=MainPID \
+        --property=NeedDaemonReload --property=Result)" ||
+        fail 'unable to check unified-hosting-worker.service'
+    awk '
+        /^LoadState=loaded$/     { loaded++ }
+        /^ActiveState=active$/   { active++ }
+        /^SubState=running$/     { running++ }
+        /^Type=simple$/          { simple++ }
+        /^MainPID=[1-9][0-9]*$/  { pid++ }
+        /^NeedDaemonReload=no$/  { current++ }
+        /^Result=success$/       { healthy++ }
+        END { exit !(NR == 7 && loaded && active && running && simple && pid && current && healthy) }
+    ' <<< "$properties" ||
+        fail 'unified-hosting-worker.service has no confirmed running worker. Review its status and logs before recovery.'
+}
+
 check_quickstart_login() {
     local response code body
     local csrf_field='<input type="hidden" name="_csrf" value="[0-9a-f]{64}">'
@@ -70,6 +91,7 @@ check_quickstart_login() {
 
 check_quickstart_services() {
     local unit boot_state timer_state
+    check_worker_service
     for unit in apache2.service mariadb.service unified-hosting-worker.service unified-hosting-scheduler.timer "$@"; do
         systemctl is-active --quiet "$unit" || fail "required systemd unit is not active: $unit"
         # is-enabled can also succeed for static or runtime-only units.

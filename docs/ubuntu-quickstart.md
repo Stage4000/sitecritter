@@ -79,6 +79,14 @@ scheduler timer are running and enabled for boot. The 26.04 companion also
 checks PHP-FPM. If acceptance names a unit, inspect its systemd status and boot
 configuration before retrying. A fresh-host reboot test is still required.
 
+The worker must report a loaded, running simple service with a positive main
+process ID, a successful result and no pending unit reload. An enabled unit
+that has exited cannot process jobs. If the worker check fails, inspect
+`systemctl status unified-hosting-worker.service` and its journal privately
+before following the recovery procedure. This check does not run a job or
+prove which application revision processed it. Confirm both separately with
+a synthetic job after reboot.
+
 The final check gives the local sign-in page up to ten seconds to return its
 rendered form with a session token. If it cannot connect, check that Apache is
 running and run the same quickstart with `--status` to see which stage failed.
