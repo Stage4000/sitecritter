@@ -54,14 +54,43 @@ export function registerAdminActivityCases(getBrowser) {
             assert.equal(status, 200);
             assert.match(headers['Cache-Control'], /no-store/);
             assert.doesNotMatch(body, /PRIVATE|SQLSTATE|Job #10 failed permanently/);
-            return route.fulfill({body, contentType: 'text/html'});
+            // A disabled script context cannot reliably insert a style through the browser API.
+            // Apply the same user text enlargement in the fixture document before navigation.
+            const textSize = scale !== 1 && !scripts
+                ? body.replace('</head>', '<style>html {font-size:' + 100 * scale + '% !important}</style></head>')
+                : body;
+            if (scale !== 1 && !scripts) assert.notEqual(textSize, body);
+            return route.fulfill({body: textSize, contentType: 'text/html'});
         });
         await page.goto(origin + '/admin');
-        if (scale !== 1) await page.addStyleTag({content: 'html {font-size:' + 100 * scale + '% !important}'});
+        if (scale !== 1 && scripts) await page.addStyleTag({content: 'html {font-size:' + 100 * scale + '% !important}'});
         const panel = page.getByRole('region', {name: 'Recent activity'});
         const button = name => panel.getByRole('button', {name, exact: true});
         const ids = type => panel.locator('[data-record="' + type + '"]:visible').evaluateAll(els => els.map(el => el.dataset.id));
         return {page, panel, button, ids, visits, input: panel.getByRole('searchbox')};
+    }
+
+    for (const [width, theme, scale, scripts] of [[320, 'light', 2, false], [1440, 'dark', 1, true]]) {
+        test(`Release readiness shows local declarations without implying release acceptance at ${width}px ${theme}`, {timeout: 20000}, async t => {
+            const {page, visits} = await open(t, {width, theme, scale, scripts});
+            const readiness = page.getByRole('region', {name: 'Release readiness'});
+            const rows = readiness.getByRole('list', {name: 'Local release declarations'}).getByRole('listitem');
+            assert.equal(await rows.count(), 4);
+            assert.match(await rows.nth(0).innerText(), /Hosting activation\s+Held/);
+            assert.match(await rows.nth(1).innerText(), /Service lifecycle\s+Incomplete/);
+            assert.match(await rows.nth(2).innerText(), /Full-site recovery\s+Incomplete/);
+            assert.match(await rows.nth(3).innerText(), /Card settlement\s+Not configured/);
+            assert.match(await readiness.innerText(), /does not authorize release/);
+            assert.equal(await readiness.locator('form, button').count(), 0);
+            await page.getByRole('link', {name: 'Release readiness', exact: true}).press('Enter');
+            assert.equal(await readiness.evaluate(el => el.id), 'admin-release-readiness');
+            assert.deepEqual(await readiness.getByRole('link').evaluateAll(els => els.map(el => el.getAttribute('href'))),
+                ['/admin/services', '/admin/jobs', '/admin/certificates/expiring', '/admin/mail/failed-mailboxes', '/admin/support']);
+            assert.equal(await readiness.evaluate(el => el.scrollWidth <= el.clientWidth + 2), true);
+            if (scale === 2) assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).fontSize), '32px');
+            assert.equal(await readiness.getByRole('link').evaluateAll(els => els.every(el => el.getBoundingClientRect().height >= 44)), true);
+            assert.deepEqual(visits, ['/admin']);
+        });
     }
 
     test('Recent activity follows the exact failed job, includes resolved siblings, then restores search and keyboard focus', async t => {

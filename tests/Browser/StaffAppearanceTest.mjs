@@ -644,7 +644,19 @@ test('Dashboard incidents and failed jobs remain usable together without scripts
         assert.match(await jobs.getByRole('listitem').nth(1).innerText(), /Service setup[\s\S]+10:35:00 UTC[\s\S]+3 attempts/);
         assert.ok(await page.locator('.site-admin-attention, .admin-activity-list, .admin-activity-list li')
             .evaluateAll(els => els.every(el => el.scrollWidth <= el.clientWidth + 1)));
-        if (options.width === 1200) assert.equal((await alerts.boundingBox()).y, (await jobs.boundingBox()).y);
+        if (options.width === 1200) {
+            // Keyboard focus can still settle the viewport's scroll position.
+            // Read both cards in one layout sample rather than two remote calls.
+            const row = await page.locator('.site-admin-attention').evaluate(grid => {
+                const alerts = grid.querySelector('#admin-operator-alerts').getBoundingClientRect();
+                const jobs = grid.querySelector('#admin-recent-jobs').getBoundingClientRect();
+                return {alertsTop: alerts.top, jobsTop: jobs.top, alertsRight: alerts.right,
+                    jobsLeft: jobs.left, alertsWidth: alerts.width, jobsWidth: jobs.width};
+            });
+            assert.equal(row.alertsTop, row.jobsTop, 'Alerts and jobs start on the same desktop row');
+            assert.ok(row.alertsWidth > 0 && row.jobsWidth > 0 && row.alertsRight <= row.jobsLeft,
+                'Alerts and jobs are visible, ordered side by side without overlap');
+        }
         if (process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR) {
             mkdirSync(process.env.ADMIN_DASHBOARD_SCREENSHOT_DIR, {recursive: true});
             const clip = await page.locator('.site-admin-attention').evaluate(node => {

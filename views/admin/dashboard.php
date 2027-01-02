@@ -5,6 +5,7 @@ if (($template ?? null) === 'admin/dashboard' && isset($scope) && $scope instanc
     [$group, $groupMetrics, $job, $jobs, $key] = $scope('group', 'groupMetrics', 'job', 'jobs', 'key');
     [$label, $largestMonth, $metrics, $month, $paymentHistory] = $scope('label', 'largestMonth', 'metrics', 'month', 'paymentHistory');
     [$primaryMetrics, $secondaryMetrics, $websiteLaunchCounts] = $scope('primaryMetrics', 'secondaryMetrics', 'websiteLaunchCounts');
+    [$releaseReadiness, $releaseCheck] = $scope('releaseReadiness', 'releaseCheck');
 }
 ?><?php
 $primaryMetrics = [
@@ -34,7 +35,7 @@ $secondaryMetrics = [
     ],
 ];
 ?>
-<link rel="stylesheet" href="/assets/admin-overview.css?v=activity">
+<link rel="stylesheet" href="/assets/admin-overview.css?v=release-readiness-20261230">
 <script src="/assets/admin-activity.js" defer></script>
 <div class="container py-4 site-admin site-admin-overview">
     <header class="site-module-header site-admin-overview-header">
@@ -42,6 +43,7 @@ $secondaryMetrics = [
             <p class="site-module-eyebrow">Administration</p>
             <h1>Admin dashboard</h1>
             <nav class="admin-overview-jumps" aria-label="Jump to dashboard section">
+                <a href="#admin-release-readiness">Release readiness</a>
                 <a href="#admin-operator-alerts">Alerts</a>
                 <a href="#admin-recent-jobs">Jobs</a>
                 <a href="#admin-platform-details">Platform details</a>
@@ -95,6 +97,36 @@ $secondaryMetrics = [
             <?php endforeach; ?>
         </ul>
         <p class="admin-launch-note">Counts use saved service records. They don’t check whether a website is live.</p>
+    </section>
+
+    <section class="admin-release-readiness card mb-4" id="admin-release-readiness" tabindex="-1" aria-labelledby="admin-release-readiness-title">
+        <div class="card-body">
+            <h2 class="h5 fw-bold" id="admin-release-readiness-title">Release readiness</h2>
+            <p class="mb-3">Local configuration only. A declaration does not verify a live service, payment or restore, and does not authorize release.</p>
+            <?php if (empty($releaseReadiness)): ?>
+                <p role="status" class="mb-3">Readiness declarations unavailable. Do not infer release readiness from the launch counts.</p>
+            <?php else: ?>
+                <ul class="list-group list-group-flush mb-3" aria-label="Local release declarations">
+                    <?php foreach ($releaseReadiness as $releaseCheck): ?>
+                        <li class="list-group-item px-0 bg-transparent">
+                            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-baseline mb-1">
+                                <strong><?= e($releaseCheck['title']) ?></strong>
+                                <span class="badge rounded-pill text-bg-secondary"><?= e($releaseCheck['status']) ?></span>
+                            </div>
+                            <p class="mb-0 small"><?= e($releaseCheck['detail']) ?></p>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+            <p class="small mb-2"><strong>Before launch:</strong> verify public DNS and HTTPS, outbound mail, support, payment settlement, service isolation and recovery in the intended environment.</p>
+            <nav class="d-flex flex-wrap gap-2" aria-label="Release review destinations">
+                <a class="btn btn-sm btn-outline-secondary" href="/admin/services">Services</a>
+                <a class="btn btn-sm btn-outline-secondary" href="/admin/jobs">Jobs</a>
+                <a class="btn btn-sm btn-outline-secondary" href="/admin/certificates/expiring">Certificates</a>
+                <a class="btn btn-sm btn-outline-secondary" href="/admin/mail/failed-mailboxes">Mailboxes</a>
+                <a class="btn btn-sm btn-outline-secondary" href="/admin/support">Support</a>
+            </nav>
+        </div>
     </section>
 
     <section class="site-admin-metrics mb-4" aria-label="Platform summary">

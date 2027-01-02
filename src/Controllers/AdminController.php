@@ -13,6 +13,7 @@ use App\Services\AdminPaymentHistory;
 use App\Services\AdminCatalogDraft;
 use App\Services\AdminServiceBilling;
 use App\Services\AdminWebsiteLaunch;
+use App\Services\AdminReleaseReadiness;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
@@ -78,6 +79,7 @@ class AdminController
         $data = [
             'paymentHistory' => $paymentHistory,
             'websiteLaunchCounts' => AdminWebsiteLaunch::counts($this->app->db()->pdo()),
+            'releaseReadiness' => AdminReleaseReadiness::inspect($this->app),
             'metrics' => [
                 'customers' => $this->countQuery('SELECT COUNT(*) FROM customers'),
                 'services' => $this->countQuery('SELECT COUNT(*) FROM services'),
