@@ -65,11 +65,17 @@ final class WorkerQueueCompatibility
         // JobQueue decodes JSON into associative arrays. A scalar or malformed
         // document costs an attempt before any handler runs. Keep the inspection
         // and counts in one snapshot and never fetch the payload from SQL.
+        $target = self::lifecycleTarget($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite');
         $result = $pdo->query("SELECT HEX(type) AS type_hex, HEX(status) AS status_hex, COUNT(*) AS total,
                 SUM(CASE
                     WHEN HEX(status) <> HEX('queued') THEN 0
                     WHEN JSON_VALID(payload_json) = 1 THEN
-                        CASE WHEN UPPER(JSON_TYPE(payload_json)) IN ('OBJECT', 'ARRAY') THEN 0 ELSE 1 END
+                        CASE
+                            WHEN UPPER(JSON_TYPE(payload_json)) NOT IN ('OBJECT', 'ARRAY') THEN 1
+                            WHEN HEX(type) IN (HEX('service.provision'), HEX('service.suspend'), HEX('service.reactivate'))
+                                THEN CASE WHEN $target THEN 0 ELSE 1 END
+                            ELSE 0
+                        END
                     ELSE 1
                 END) AS invalid_payloads
             FROM jobs WHERE status IN ('queued', 'running')
@@ -112,5 +118,24 @@ final class WorkerQueueCompatibility
             'invalid_queued_payloads' => $invalid,
             'types' => $types,
         ];
+    }
+
+    /** The three service handlers require a positive service ID. Older jobs predate customer binding. */
+    private static function lifecycleTarget(bool $sqlite): string
+    {
+        $checks = [];
+        foreach (['service_id', 'expected_customer_id'] as $key) {
+            $extract = "JSON_EXTRACT(payload_json, '$.{$key}')";
+            $kind = $sqlite ? "UPPER(JSON_TYPE(payload_json, '$.{$key}'))" : "JSON_TYPE($extract)";
+            $value = $sqlite ? $extract : "JSON_UNQUOTE($extract)";
+            $integer = $sqlite ? "CAST($value AS INTEGER)" : "CAST($value AS SIGNED)";
+
+            // Round-trip decimal text byte for byte. A cast alone accepts fractions,
+            // overflow and strings with a numeric prefix. Booleans are not IDs.
+            $valid = "$kind IN ('INTEGER', 'STRING', 'TEXT') AND $integer > 0
+                AND HEX(CAST($value AS CHAR)) = HEX(CAST($integer AS CHAR))";
+            $checks[] = $key === 'service_id' ? "($valid)" : "($kind IS NULL OR ($valid))";
+        }
+        return implode(' AND ', $checks);
     }
 }

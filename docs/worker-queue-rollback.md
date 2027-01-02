@@ -20,7 +20,17 @@ checksum and gives aggregate counts.
 The database checks that each queued document is valid JSON with an object
 or array at the top level. A string, number, boolean or null would cost a
 worker attempt before dispatch. An unsupported job can also have an unreadable
-document, so do not add the counts. A valid object still needs to have the
-right fields and values for the target handler.
+document, so do not add the counts.
+
+For `service.provision`, `service.suspend` and `service.reactivate`, the same
+`invalid_queued_payloads` count includes a missing or unusable `service_id`.
+If present, `expected_customer_id` must also be usable. Older jobs may omit
+that field. IDs must be positive integers or their exact decimal strings.
+An ambiguous value such as a fraction or a string with a numeric prefix
+requires review. A job contributes at most once to this count.
+
+Check service existence, actual ownership, current intent and all other
+handler-specific fields separately. The inspection reads no service records
+and reports neither identifiers nor job bodies.
 
 A passing result checks only literal dispatch names and the observed queue. It does not confirm payload compatibility, a stable queue after producers restart, process identity, schema rollback safety, or provider state. Check those separately before starting the matching application and worker. Do not delete or reset attempts to make this check pass.

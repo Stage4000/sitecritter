@@ -176,7 +176,33 @@ try {
     $clear = $inspect(0);
     test_assert_same(true, $clear['compatible']);
     test_assert_same(0, $clear['invalid_queued_payloads']);
-    echo "[PASS] The rollback check identifies two unusable jobs without claiming work or disclosing contents\n";
+
+    // Observe only delayed, exhausted jobs. The CLI must not disclose or claim any of them.
+    $delay = $pdo->prepare("INSERT INTO jobs (type, status, payload_json, attempts, max_attempts, available_at, created_at, updated_at)
+        VALUES (?, 'queued', ?, 5, 5, '2099-01-01', NOW(), NOW())");
+    $delay->execute(['service.provision', '{"service_id":1}']);
+    $delay->execute(['service.reactivate', '{"service_id":"1","expected_customer_id":1}']);
+    $delay->execute(['service.suspend', '{"service_id":1,"expected_customer_id":"1"}']);
+    test_assert_same(true, $inspect(0)['compatible']);
+    $unusable = [
+        ['service.provision', '{"description":"private-queue-value"}'],
+        ['service.provision', '{"service_id":null}'],
+        ['service.suspend', '{"service_id":true}'],
+        ['service.suspend', '{"service_id":"1private-queue-value"}'],
+        ['service.suspend', '{"service_id":9223372036854775808}'],
+        ['service.reactivate', '{"service_id":1.5}'],
+        ['service.reactivate', '{"service_id":1,"expected_customer_id":null}'],
+        ['service.provision', '{"service_id":1,"expected_customer_id":"0"}'],
+    ];
+    foreach ($unusable as $parameters) {
+        $delay->execute($parameters);
+    }
+    $beforeCheck = $snapshot();
+    $held = $inspect(2);
+    test_assert_same(false, $held['compatible']);
+    test_assert_same(count($unusable), $held['invalid_queued_payloads']);
+    test_assert_same($beforeCheck, $snapshot());
+    echo "[PASS] Rollback holds invalid payloads and incomplete service targets without a claim or disclosure\n";
 
     $oldQueue = $app->queue();
     $peer = interrupted_app($fixtureDsn, $user, $password);

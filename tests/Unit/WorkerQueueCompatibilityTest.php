@@ -63,6 +63,31 @@ return [
         $db->exec("INSERT INTO jobs VALUES ('ssl.request','RUNNING','{}',1,NULL)");
         test_assert_throws($inspect, RuntimeException::class);
     },
+    'Rollback checks service targets without requiring a legacy owner binding' => static function (): void {
+        $db = new PDO('sqlite::memory:');
+        $db->exec('CREATE TABLE jobs(type TEXT, status TEXT, payload_json TEXT)');
+        $insert = $db->prepare("INSERT INTO jobs VALUES (?, 'queued', ?)");
+        $types = ['service.provision', 'service.suspend', 'service.reactivate', 'billing.renewal_sweep'];
+        $check = static fn (): array => WorkerQueueCompatibility::inspect($db, $types, $types);
+        $insert->execute(['billing.renewal_sweep', '[]']);
+        $insert->execute(['service.provision', '{"service_id":1}']);
+        $insert->execute(['service.provision', '{"service_id":"9223372036854775807"}']);
+        $insert->execute(['service.suspend', '{"service_id":"2","expected_customer_id":3}']);
+        $insert->execute(['service.reactivate', '{"service_id":4,"expected_customer_id":"5"}']);
+        test_assert_same(true, $check()['compatible']);
+
+        $invalid = ['[]', '{}', '{"service_id":null}', '{"service_id":true}', '{"service_id":0}',
+            '{"service_id":-1}', '{"service_id":1.5}', '{"service_id":[]}', '{"service_id":"1private"}',
+            '{"service_id":9223372036854775808}', '{"service_id":1,"expected_customer_id":null}',
+            '{"service_id":1,"expected_customer_id":"0"}', '{"service_id":1,"expected_customer_id":{}}'];
+        foreach ($invalid as $i => $payload) {
+            $insert->execute([$types[$i % 3], $payload]);
+        }
+        $observed = $check();
+        test_assert_same(false, $observed['compatible']);
+        test_assert_same(count($invalid), $observed['invalid_queued_payloads']);
+        test_assert_true(!str_contains(json_encode($observed, JSON_THROW_ON_ERROR), 'private'));
+    },
     'Rollback CLI validates the approved bytes before inspecting the queue' => static function (): void {
         $source = dirname(__DIR__, 2);
         $fixture = sys_get_temp_dir() . '/sc-rollback-cli-' . bin2hex(random_bytes(6));
