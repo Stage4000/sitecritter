@@ -16,7 +16,7 @@ final class RecurringPrice
     {
         if ((!is_int($value) && !is_string($value)) || preg_match('/\A[1-9][0-9]{0,3}\z/D', (string) $value) !== 1
             || (int) $value > self::MAX_SEATS) {
-            throw new RuntimeException('Choose a valid number of inboxes.');
+            throw new InvalidInboxQuantity('Choose a valid number of inboxes.');
         }
         return (int) $value;
     }
@@ -46,7 +46,7 @@ final class RecurringPrice
         if (($plan['billing_model'] ?? null) === self::EMAIL && ($plan['service_type'] ?? null) === 'email_service') {
             $seats = self::seats($quantity);
             if ($seats > self::seats($plan['email_accounts'] ?? null)) {
-                throw new RuntimeException('The number of inboxes exceeds this plan’s limit.');
+                throw new InvalidInboxQuantity('The number of inboxes exceeds this plan’s limit.');
             }
             return self::line($plan['billing_unit_amount'] ?? null, $plan['currency'], $seats);
         }

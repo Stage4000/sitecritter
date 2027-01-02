@@ -103,11 +103,12 @@ async function environment(t,{width=390,theme='light',javascript=true,pilot='',o
     || /^\/assets\/builder-demos\/(start-[a-z-]+|[a-z]+-(hero|detail))\.webp$/.test(url.pathname)) {
    return route.fulfill({path:fileURLToPath(new URL('../../public'+url.pathname,import.meta.url))});
   }
-  assert.ok(['/','/register','/login','/catalog','/websites','/dashboard','/forgot-password','/reset-password','/learn'].includes(url.pathname)
+  assert.ok((pilot === 'inbox-correction' && url.pathname === '/orders' && request.method() === 'POST')
+    || ['/','/register','/login','/catalog','/websites','/dashboard','/forgot-password','/reset-password','/learn'].includes(url.pathname)
     || /^\/learn\/[a-z-]+$/.test(url.pathname) || /^\/designs\/[a-z-]+\/(?:preview|review)$/.test(url.pathname),url.pathname);
   const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
   const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
-  assert.equal(r.session_retains_password,false);assert.equal(r.state.invoices,0);assert.equal(r.state.jobs,0);assert.equal(r.state.services,1);
+  assert.equal(r.session_retains_password,false);assert.equal(r.state.invoices,0);assert.equal(r.state.jobs,0);assert.equal(r.state.services,pilot === 'inbox-correction' ? 3 : 1);
   if(r.headers.Location){
    assert.ok([302,303].includes(r.status));const destination=new URL(r.headers.Location,url);assert.equal(destination.origin,origin);
    // Chromium bypasses route interception after a fulfilled HTTP redirect.
@@ -517,6 +518,101 @@ for (const javascript of [true,false]) test(`business-email price guidance at 39
  }
  assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>r.path),['/login']);
  await noOverflow(page);
+});
+
+for (const javascript of [true, false]) {
+    test(`Business email preserves the reviewed website through a quantity correction with JavaScript ${javascript}`, async t => {
+        const {page} = await environment(t, {width: 320, javascript});
+        await page.goto(origin + '/login?plan=24');
+        await page.getByLabel('Email', {exact: true}).fill('existing@example.invalid');
+        await page.getByLabel('Password', {exact: true}).fill('SYNTHETIC-FUNNEL-PASSWORD');
+        await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+        await page.waitForURL(origin + '/catalog?plan=24#plan-24');
+
+        const card = page.locator('#plan-24');
+        const quantity = card.getByRole('spinbutton', {name: 'Number of inboxes'});
+        const create = card.getByRole('button', {name: /Create order/});
+        const rule = card.locator('[data-inbox-rule]');
+        const estimate = card.locator('[data-inbox-monthly-estimate]');
+        const fields = () => card.locator('form').evaluate(form => [...new FormData(form)]);
+        const reviewed = new Map(await fields());
+        assert.equal(reviewed.get('parent_service_id'), '701');
+        assert.match(reviewed.get('purchase_request_key'), /^[a-f0-9]{32}$/);
+        const orders = [];
+        await page.route(origin + '/orders', route => {
+            const request = route.request();
+            orders.push({method: request.method(), fields: [...new URLSearchParams(request.postData())]});
+            return route.fulfill({contentType: 'text/html', body: '<title>Order submission captured</title>'});
+        });
+
+        // Native min/max/step constraints work without scripts. Some browsers
+        // also consider 1e1, 01 and 1.0 integers even though billing rejects them.
+        for (const invalid of javascript ? ['11', '1.5', '01', '1e1', '1.0', ''] : ['11', '1.5', '']) {
+            await quantity.fill(invalid);
+            assert.equal(await quantity.evaluate(input => input.validity.valid), false);
+            assert.equal(await rule.isVisible(), true);
+            assert.match(await rule.innerText(), /from 1 to 10.*no leading zeros/);
+            assert.equal(await estimate.isVisible(), false);
+            if (javascript) assert.equal(await quantity.getAttribute('aria-invalid'), 'true');
+        }
+        await quantity.fill(javascript ? '01' : '11');
+        await create.press('Enter');
+        assert.equal(await quantity.evaluate(input => input === document.activeElement), true);
+        assert.deepEqual(orders, []);
+        await noOverflow(page);
+
+        await quantity.fill('7');
+        assert.equal(await quantity.evaluate(input => input.validity.valid), true);
+        assert.equal(await quantity.getAttribute('aria-invalid'), null);
+        assert.equal(await rule.isVisible(), !javascript);
+        if (javascript) assert.equal(await estimate.innerText(), 'Estimated monthly total: $29.19');
+        reviewed.set('inbox_quantity', '7');
+        assert.deepEqual(await fields(), [...reviewed]);
+        await Promise.all([page.waitForResponse(origin + '/orders'), create.press('Enter')]);
+        assert.deepEqual(orders, [{method: 'POST', fields: [...reviewed]}]);
+    });
+}
+
+test('Business email preserves the selected website after a native server rejection', async t => {
+    const {page, requests, responses} = await environment(t, {width: 320, javascript: false, pilot: 'inbox-correction'});
+    await page.goto(origin + '/login');
+    await page.getByLabel('Email', {exact: true}).fill('existing@example.invalid');
+    await page.getByLabel('Password', {exact: true}).fill('SYNTHETIC-FUNNEL-PASSWORD');
+    await page.getByRole('button', {name: 'Sign in', exact: true}).click();
+    await page.waitForURL(origin + '/dashboard');
+    await page.goto(origin + '/catalog');
+    const card = page.locator('#plan-24');
+    const quantity = card.getByRole('spinbutton', {name: 'Number of inboxes'});
+    const website = card.locator('select[name=parent_service_id]');
+    const submit = card.getByRole('button', {name: /Create order/});
+    await website.selectOption('702');
+    // The browser accepts this numeric value. Billing requires canonical digits.
+    await quantity.fill('01');
+    assert.equal(await quantity.evaluate(el => el.validity.valid), true);
+    const posted = requests.length;
+    await submit.press('Enter');
+    const destination = '/catalog?website=702&edit_inboxes=24#plan-24-inboxes';
+    await page.waitForURL(origin + destination);
+    assert.equal(requests[posted].path, '/orders');
+    assert.equal(requests[posted].form.inbox_quantity, '01');
+    assert.equal(responses[posted].status, 303);
+    assert.equal(responses[posted].headers.Location, destination);
+    assert.match(await page.locator('body').innerText(), /Choose a valid number of inboxes/);
+    assert.match(await card.locator('[data-inbox-rule]').innerText(), /enter the inbox count again/);
+    assert.equal(await website.inputValue(), '702');
+    assert.equal(await quantity.inputValue(), '');
+    assert.equal(await quantity.evaluate(el => el.validity.valueMissing), true);
+    await submit.press('Enter');
+    assert.equal(await quantity.evaluate(el => document.activeElement === el), true);
+    await quantity.press('7');
+    assert.equal(await quantity.inputValue(), '7');
+    assert.equal(await quantity.evaluate(el => el.form.checkValidity()), true);
+    assert.equal(await website.inputValue(), '702');
+    await noOverflow(page);
+    await page.goto(origin + '/catalog?website=703&edit_inboxes=24');
+    assert.equal(await website.inputValue(), '');
+    assert.doesNotMatch(await card.textContent(), /Other workspace/);
+    assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['/login', '/orders']);
 });
 
 test('approved free website guidance requires an eligible catalog row', async t => {

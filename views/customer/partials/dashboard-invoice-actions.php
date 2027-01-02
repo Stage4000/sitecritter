@@ -20,6 +20,13 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
     };
 }
 ?>
+<?php if ($group === 'payment' && !$inCustomerSupport && !empty($orderServices)
+    && ($mailWebsite = \App\View\EmailOrderWebsite::forInvoice($invoice, $orderServices)) !== null): ?>
+    <p class="small text-start text-break mb-2">
+        Business email for <a class="site-link fw-semibold" href="/services/<?= $mailWebsite->number ?>#business-email">Website #<?= $mailWebsite->number ?></a>
+        <?php if ($mailWebsite->domain !== null): ?><bdi class="d-block"><?= str_replace('.', '.<wbr>', e($mailWebsite->domain)) ?></bdi><?php endif; ?>
+    </p>
+<?php endif; ?>
 <?php if ($checkoutNotice !== null && !$checkoutNeedsReview && !$savedPaymentNeedsReview): ?>
     <?php
     $savedSetup = null;
@@ -66,7 +73,8 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
         <?php endif; ?>
         <?php $terms = $initialOrderTerms[(int) $invoice['id']] ?? null; ?>
         <?php if ($terms !== null): ?>
-            <div class="small text-start bg-body-tertiary rounded p-2 mb-2 text-break">
+            <div class="small text-start rounded py-2 mb-2 text-break" data-order-terms
+                 style="background:var(--dash-next);color:var(--dash-ink);padding-inline:clamp(.25rem,2vw,.75rem)">
                 <?php if ($terms->unit !== null): ?>
                     <strong><?= $terms->inboxes ?> <?= $terms->inboxes === 1 ? 'inbox' : 'inboxes' ?> at <?= e(format_money($terms->unit)) ?> each</strong>
                     <div><?= e(format_money($terms->monthly)) ?> a month for this email service.</div>

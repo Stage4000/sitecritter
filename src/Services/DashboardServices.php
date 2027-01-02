@@ -117,6 +117,9 @@ final class DashboardServices
             $addresses = $domains[$authority] ?? [];
             if ($service['service_type'] === 'website_hosting') {
                 $card['dashboard_domains'] = array_column($addresses, 'domain_name');
+                $primary = array_column(array_filter($addresses, static fn (array $domain): bool =>
+                    in_array($domain['is_primary'], [1, '1'], true)), 'domain_name');
+                $card['primary_domain'] = count($primary) === 1 && is_string($primary[0]) ? $primary[0] : null;
             }
             $card['onboarding'] = $onboarding->serviceChecklist($card + [
                 'connection_workspace_available' => $canCheckConnection,

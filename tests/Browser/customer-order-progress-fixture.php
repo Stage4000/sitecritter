@@ -87,6 +87,9 @@ while (($line = fgets(STDIN)) !== false) {
             $data['services'][0]['service_type'] = 'email_service';
             $data['services'][0]['parent_service_id'] = 12;
             $data['services'][0]['email_accounts'] = 4;
+            $data['services'][] = [
+                'id'=>12, 'customer_id'=>1, 'status'=>'active', 'billing_status'=>'paid', 'primary_domain'=>'shop.example.test',
+            ] + $service;
             $data['services'][0]['name'] = $data['invoices'][0]['billed_service_name'] = 'Studio mail';
         }
         $data['invoices'][0]['customer_id'] = 1;

@@ -94,6 +94,11 @@ foreach(['/login'=>['showLogin','login'],'/register'=>['showRegister','register'
     $app->router()->get($path,[App\Controllers\AuthController::class,$get]);$app->router()->post($path,[App\Controllers\AuthController::class,$post]);
 }
 $app->router()->get('/catalog',[App\Controllers\CustomerController::class,'catalog']);
+if (($argv[1] ?? '') === 'inbox-correction') {
+    $pdo->exec("INSERT INTO services (id,customer_id,plan_id,name,status,service_type)
+        VALUES (702,1,22,'Studio','active','website_hosting'), (703,2,22,'Other workspace','active','website_hosting')");
+    $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
+}
 $app->router()->get('/websites',[App\Controllers\CustomerController::class,'websites']);
 $app->router()->get('/dashboard',static fn()=>new App\Http\Response('Synthetic dashboard'));
 $resetMail=[];

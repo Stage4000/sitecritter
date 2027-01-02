@@ -45,6 +45,34 @@ $dashboardDb = static function (): PDO {
 };
 
 return [
+    'email orders show only their own website and never guess between primary domains' => static function () use ($dashboardDb): void {
+        $db = $dashboardDb();
+        $read = static fn (): array => \App\View\DashboardOrderProgress::serviceIndex(
+            (new DashboardServices($db, 1))->cards(new OnboardingService(), true)
+        );
+        $invoice = [
+            'id' => 8, 'customer_id' => 1, 'order_type' => 'initial', 'status' => 'unpaid',
+            'billed_service_id' => 11, 'billed_service_name' => 'Mail', 'billed_service_status' => 'active',
+            'total_amount' => '2.00', 'currency' => 'USD',
+        ];
+        $cards = $read();
+        $website = \App\View\EmailOrderWebsite::forInvoice($invoice, $cards);
+        test_assert_same(10, $website?->number);
+        test_assert_same('garden.invalid', $website?->domain);
+        foreach ([['customer_id'=>2], ['order_type'=>'renewal'], ['billed_service_id'=>14, 'billed_service_name'=>'Broken link']] as $change) {
+            test_assert_same(null, \App\View\EmailOrderWebsite::forInvoice($change + $invoice, $cards));
+        }
+        foreach ([[11, 'customer_id', 2], [10, 'customer_id', 2], [10, 'service_type', 'email_service'],
+                  [10, 'parent_service_id', 13], [11, 'parent_service_id', 20]] as [$id, $key, $value]) {
+            $changed = $cards;
+            $changed[$id][$key] = $value;
+            test_assert_same(null, \App\View\EmailOrderWebsite::forInvoice($invoice, $changed));
+        }
+        $db->exec("UPDATE domains SET is_primary=1 WHERE id=2");
+        $ambiguous = \App\View\EmailOrderWebsite::forInvoice($invoice, $read());
+        test_assert_same(10, $ambiguous?->number);
+        test_assert_same(null, $ambiguous?->domain);
+    },
     'dashboard batches setup facts without multiplying child records or loading visitor data' => static function () use ($dashboardDb): void {
         $db = $dashboardDb();
         $read = static fn (): array => (new DashboardServices($db, 1))->cards(new OnboardingService(), true);

@@ -20,6 +20,7 @@ use App\Services\DashboardServices;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\SiteHealthChecklist;
 use App\Services\DashboardWorkQueues;
+use App\Services\InvalidInboxQuantity;
 use App\Services\InvoicePaymentEvidence;
 use App\Services\RawHostingCoverageSummary;
 use App\Services\StripeCheckoutReview;
@@ -240,7 +241,11 @@ class CustomerController
                 is_array($plan) && \App\Services\FreeWebsiteSignup::eligible($plan)
             );
             $enrollments = $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->enrollmentStates($customerId);
-            $emailParents = $this->app->services()->listActiveHostingParentsForCustomer($customerId);
+            $emailParents = $this->app->services()->listActiveHostingParentsForCustomer(
+                $customerId,
+                !$websitesOnly && in_array('email_service', array_column($plans, 'service_type'), true)
+                    && !$this->app->auth()->inCustomerSupport() && \App\Services\PlatformSuperAdmin::isDirectSession()
+            );
         } catch (\PDOException) {
             // Never present a partial price list, a lost selection or an order form after a failed read.
             $body = $this->app->view()->render('customer/catalog', $navigation + [
@@ -266,6 +271,7 @@ class CustomerController
             'free_website_enrollments' => $enrollments,
             'email_parent_services' => $emailParents,
             'email_website_hint' => $request->input('website'),
+            'edit_inbox_plan' => CustomerSupportGrants::id($request->input('edit_inboxes')),
             'signup_plan_id' => \App\Services\CatalogService::signupPlanId($request->input('plan')),
             'signup_trial_links' => $this->trialLinks($customerId),
         ]);
@@ -336,6 +342,14 @@ class CustomerController
                     : $billing->createOrderWithInboxQuantity($customerId, $planId, $actor, $parent, $inboxQuantity));
         } catch (RuntimeException $exception) {
             FlashMessages::add('danger', $exception->getMessage());
+            if ($exception instanceof InvalidInboxQuantity && !$this->app->auth()->inCustomerSupport()) {
+                // Navigation hints only. The catalog rechecks the current plan and owned websites.
+                $plan = CustomerSupportGrants::id($request->bodyInput('plan_id'));
+                $website = CustomerSupportGrants::id($request->bodyInput('parent_service_id'));
+                if ($plan !== null && $website !== null) {
+                    return $this->app->redirect("/catalog?website={$website}&edit_inboxes={$plan}#plan-{$plan}-inboxes", 303);
+                }
+            }
 
             return $this->app->redirect('/catalog');
         }
