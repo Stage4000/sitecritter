@@ -2,6 +2,7 @@
 $subscriptionEnd = \App\Support\SavedTimestamp::parse($subscription['current_period_ends_at'] ?? null);
 $subscriptionNext = \App\Support\SavedTimestamp::parse($subscription['next_invoice_at'] ?? null);
 $subscriptionService = \App\Services\CustomerSupportGrants::id($subscription['service_id'] ?? null);
+$openForService = $subscriptionService === null ? 0 : ($openInvoices['byService'][$subscriptionService] ?? 0);
 $subscriptionName = $subscription['service_name'] ?? null;
 $subscriptionInvoice = \App\Services\CustomerSupportGrants::id($subscription['bound_last_invoice_id'] ?? null);
 $subscriptionCanShowSchedule = ($subscription['status'] ?? null) === 'active'
@@ -26,6 +27,12 @@ $subscriptionUtc = static fn (DateTimeImmutable $date): DateTimeImmutable => $da
 <?php endif; ?>
 <?php if ($subscriptionService !== null || $subscriptionInvoice !== null): ?>
     <div class="d-flex flex-wrap gap-2 mt-2">
+        <?php if ($openForService > 0): ?>
+            <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center text-start" style="min-height:44px"
+               href="/dashboard?invoice_service=<?= $subscriptionService ?>#invoices">
+                <?= $openForService ?> open <?= $openForService === 1 ? 'invoice' : 'invoices' ?> for service #<?= $subscriptionService ?>
+            </a>
+        <?php endif; ?>
         <?php if ($subscriptionService !== null): ?>
             <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px" href="/services/<?= $subscriptionService ?>">Open billed service #<?= $subscriptionService ?></a>
         <?php endif; ?>

@@ -27,6 +27,43 @@ function customer_subscription_rate_fixture(array $overrides = []): array
 }
 
 return [
+    'Service invoice shortcuts and review guidance are owner-only, even with a paid filter' => static function (): void {
+        $render = static function (bool $inCustomerSupport, bool $support_ordering_enabled): string {
+            $_SESSION = [];
+            $services = $notifications = [];
+            $invoiceFilterInput = 'paid';
+            $subscriptions = [
+                customer_subscription_rate_fixture(['service_id'=>10, 'bound_last_invoice_id'=>40]),
+                customer_subscription_rate_fixture(['service_id'=>11]),
+            ];
+            $terms = ['order_type'=>'renewal', 'due_at'=>'2026-12-15', 'total_amount'=>'19.00',
+                'currency'=>'USD', 'paid_at'=>null, 'billed_service_id'=>10];
+            $invoices = [
+                ['id'=>42, 'status'=>'overdue', 'saved_payment'=>1] + $terms,
+                ['id'=>41, 'status'=>'unpaid'] + $terms,
+                ['id'=>40, 'status'=>'paid', 'paid_at'=>'2026-11-15'] + $terms,
+            ];
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+                return (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        };
+        $customer = $render(false, false);
+        test_assert_true(str_contains($customer, '2 open invoices for service #10'));
+        test_assert_true(!str_contains($customer, 'open invoices for service #11'));
+        test_assert_true(str_contains($customer, 'Review invoice #40'));
+        test_assert_true(str_contains($customer, '1 needs review.'));
+        test_assert_true(!str_contains($customer, '2 invoices need payment'));
+        foreach ([false, true] as $canOrder) {
+            $assisted = $render(true, $canOrder);
+            test_assert_true(!str_contains($assisted, 'open invoices for service #10'));
+            test_assert_true(!str_contains($assisted, 'Review invoice #40'));
+            test_assert_true(!str_contains($assisted, '1 needs review.'));
+        }
+    },
     'dashboard shows saved website and per-inbox subscription terms without a catalog or checkout' => static function (): void {
         $output = render_customer_subscription_rates([
             customer_subscription_rate_fixture(),

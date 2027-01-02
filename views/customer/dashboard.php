@@ -28,6 +28,7 @@ if (($template ?? null) === 'customer/dashboard' && isset($scope) && $scope inst
     [$websiteStatusParams, $withoutServiceSearch] = $scope('websiteStatusParams', 'withoutServiceSearch');
 }
 ?><?php
+use App\Services\DashboardInvoiceFilter;
 use App\Services\DashboardServiceSearch;
 use App\Services\DashboardWebsiteFilter;
 use App\Services\SiteHealthChecklist;
@@ -97,8 +98,8 @@ foreach ($websiteServices as $websiteService) {
 $activeWebsiteCount = $websiteCounts['active'];
 $attentionWebsiteCount = $websiteCounts['attention'];
 $settingUpWebsiteCount = $websiteCounts['setup'];
-$invoicesNeedingPayment = count(array_filter($invoices, static fn (mixed $invoice): bool => is_array($invoice)
-    && in_array($invoice['status'] ?? null, ['unpaid', 'overdue'], true)));
+$openInvoices = DashboardInvoiceFilter::openSummary($invoices, $checkoutReview ?? []);
+$invoicesNeedingPayment = $openInvoices['count'];
 // Keep filtered views and recovery messages on the ordinary dashboard, even on an empty account.
 $websiteUnavailable = isset($websiteGuide) && !$websiteGuide->hasWebsite();
 $isNewWorkspace = !$inCustomerSupport && $services === [] && $invoices === [] && empty($subscriptions)
@@ -209,7 +210,13 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
             <?php endif; ?>
             <?php if ($invoicesNeedingPayment > 0): ?>
                 <section class="site-dashboard-payment-reminder" aria-label="Payment reminder">
-                    <p><strong><?= $invoicesNeedingPayment ?> <?= $invoicesNeedingPayment === 1 ? 'invoice needs' : 'invoices need' ?> payment.</strong> Review the saved charges and due dates.</p>
+                    <?php if ($openInvoices['review'] > 0): ?>
+                        <p><strong><?= $invoicesNeedingPayment ?> open <?= $invoicesNeedingPayment === 1 ? 'invoice' : 'invoices' ?>.</strong>
+                            <?= $openInvoices['review'] ?> <?= $openInvoices['review'] === 1 ? 'needs' : 'need' ?> review.
+                            Check payment status before trying again.</p>
+                    <?php else: ?>
+                        <p><strong><?= $invoicesNeedingPayment ?> <?= $invoicesNeedingPayment === 1 ? 'invoice needs' : 'invoices need' ?> payment.</strong> Review the saved charges and due dates.</p>
+                    <?php endif; ?>
                     <a class="site-link" href="/dashboard#invoices-payment-heading">Review invoices</a>
                 </section>
             <?php endif; ?>
@@ -588,13 +595,11 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                     foreach ($invoiceFilter['rows'] as $invoice) {
                         $group = in_array($invoice['status'], ['unpaid', 'overdue'], true) ? 'payment' : 'history';
                         $invoiceGroups[$group][] = $invoice;
-                        if ($group === 'payment' && (!empty($checkoutReview[(int)$invoice['id']])
-                            || \App\Services\InvoicePaymentEvidence::needsReview(
-                                $invoice['status'] ?? null, $invoice['paid_at'] ?? null, $invoice['saved_payment'] ?? null
-                            ))) {
+                        if ($group === 'payment' && DashboardInvoiceFilter::requiresReview($invoice, $checkoutReview ?? [])) {
                             $includesPaymentReview = true;
                         }
                     }
+                    $paymentHeading = $includesPaymentReview ? 'Open invoices' : 'Needs payment';
                     $historyPage = $inCustomerSupport ? null : \App\Services\DashboardInvoiceFilter::historyPage(
                         $invoiceGroups['history'],
                         $invoiceHistoryPageInput ?? null,
@@ -664,7 +669,7 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                             <?php foreach ($invoiceGroups as $group => $groupInvoices): ?>
                                 <?php if (!$groupInvoices) continue; ?>
                                 <a class="btn btn-outline-secondary d-inline-block mw-100 text-break" style="min-height:44px"
-                                   href="#invoices-<?= e($group) ?>-heading"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?> (<?= count($groupInvoices) ?>)</a>
+                                   href="#invoices-<?= e($group) ?>-heading"><?= $group === 'payment' ? $paymentHeading : 'Invoice history' ?> (<?= count($groupInvoices) ?>)</a>
                             <?php endforeach; ?>
                         </nav>
                     <?php endif; ?>
@@ -672,7 +677,7 @@ if ($directOwner && !isset($nextAction['homepage_service_id']) && empty($checkou
                         <?php foreach ($invoiceGroups as $group => $groupInvoices): ?>
                             <?php if (!$groupInvoices) continue; ?>
                             <section aria-labelledby="invoices-<?= e($group) ?>-heading">
-                                <h3 class="h6 mb-2" id="invoices-<?= e($group) ?>-heading" tabindex="-1" style="scroll-margin-top:5rem"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?></h3>
+                                <h3 class="h6 mb-2" id="invoices-<?= e($group) ?>-heading" tabindex="-1" style="scroll-margin-top:5rem"><?= $group === 'payment' ? $paymentHeading : 'Invoice history' ?></h3>
                                 <?php if ($group === 'history' && $historyPage !== null && $historyPage['pages'] > 1): ?>
                                     <p class="small text-muted" role="status">Past invoices <?= $historyPage['first'] ?> to <?= $historyPage['last'] ?> of <?= $historyPage['total'] ?> matching records.</p>
                                 <?php endif; ?>

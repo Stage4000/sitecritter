@@ -2,6 +2,20 @@
 declare(strict_types=1);
 use App\Services\DashboardInvoiceFilter;
 return [
+    'Open records count each invoice once and require an exact service association' => static function (): void {
+        $rows = [
+            ['id'=>10, 'status'=>'unpaid', 'billed_service_id'=>8, 'saved_payment'=>'1'],
+            ['id'=>'11', 'status'=>'overdue', 'billed_service_id'=>'8', 'paid_at'=>'2026-12-05'],
+            ['id'=>12, 'status'=>'unpaid', 'billed_service_id'=>9],
+            ['id'=>13, 'status'=>'overdue', 'billed_service_id'=>'08'],
+            ['id'=>14, 'status'=>'unpaid', 'billed_service_id'=>null],
+            ['id'=>15, 'status'=>'paid', 'billed_service_id'=>8],
+            ['id'=>16, 'status'=>'waived', 'billed_service_id'=>9],
+        ];
+        $summary = DashboardInvoiceFilter::openSummary($rows, [10=>true, 12=>true, 15=>true]);
+        test_assert_same(['count'=>5, 'review'=>3, 'byService'=>[8=>2, 9=>1]], $summary);
+        test_assert_same(['count'=>0, 'review'=>0, 'byService'=>[]], DashboardInvoiceFilter::openSummary([], []));
+    },
     'Invoice balances use exact saved amounts and never mix currencies or include history' => static function (): void {
         $rows = [
             ['status'=>'unpaid','total_amount'=>'99999999.99','currency'=>'usd','billed_service_id'=>5],

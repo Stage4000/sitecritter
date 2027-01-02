@@ -7,6 +7,30 @@ export function registerInvoiceHelpCases({ test, environment, origin, fit, captu
     const dashboard = origin + '/dashboard#invoices';
 
     for (const [width, theme, javascript] of [[320, 'dark', false], [390, 'light', true], [768, 'dark', true], [1440, 'light', false]]) {
+        test(`Open renewal stays reachable beside a paid subscription reference at ${width}px`, async t => {
+            const { page, requests } = await environment(t, { width, theme, javascript, invoiceRecords: true });
+            await page.goto(origin + '/dashboard?subscription_fixture=renewal&invoice_search=%23125#subscriptions');
+            const subscription = page.locator('.site-billing-subscription');
+            await subscription.getByRole('link', { name: 'Review invoice #125' }).waitFor();
+            assert.equal(await page.locator('#invoice-132').count(), 0);
+            if (width === 320) await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            await capture(page, 'subscription-renewal', width, theme);
+            const link = subscription.getByRole('link', { name: '1 open invoice for service #10', exact: true });
+            assert.equal(await link.count(), 1);
+            assert.equal(await link.getAttribute('href'), '/dashboard?invoice_service=10#invoices');
+            assert.ok(await link.evaluate(el => el.getBoundingClientRect().height >= 44));
+            await fit(page);
+            await link.press('Enter');
+            await page.waitForURL(origin + '/dashboard?invoice_service=10#invoices');
+            await page.locator('#invoice-132').waitFor();
+            await page.locator('#invoice-125').waitFor();
+            assert.equal(await page.locator('#invoice-130,#invoice-131').count(), 0);
+            await page.getByRole('link', { name: 'Review charges for invoice #132' }).press('Enter');
+            await page.waitForURL(origin + '/billing/invoices/132');
+            await page.getByRole('region', { name: 'Service on this invoice' }).waitFor();
+            assert.ok(requests.every(request => request.method === 'GET'));
+        });
+
         test(`Renewal grace connects the dashboard, access dates and service history at ${width}px`, async t => {
             const { page } = await environment(t, { width, theme, javascript, invoiceRecords: true });
             await page.goto(dashboard);
@@ -40,6 +64,10 @@ export function registerInvoiceHelpCases({ test, environment, origin, fit, captu
                 width, theme, javascript: width !== 320, invoiceRecords: true, interruptedCheckout: true,
             });
             await page.goto(dashboard);
+            const reminder = page.getByRole('region', { name: 'Payment reminder' });
+            assert.match(await reminder.innerText(), /2 open invoices.*1 needs review/s);
+            assert.doesNotMatch(await reminder.innerText(), /2 invoices need payment/);
+            await page.getByRole('heading', { name: 'Open invoices', exact: true }).waitFor();
             const card = page.locator('#invoice-130');
             await card.getByText('Checkout needs review.', { exact: true }).waitFor();
             assert.equal(await card.locator('form[action="/billing/checkout"]').count(), 0);
