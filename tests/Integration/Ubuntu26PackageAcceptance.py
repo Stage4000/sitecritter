@@ -68,8 +68,18 @@ systemctl() {
             printf 'enabled\n'
             ;;
         show)
-            printf '%s\n' "$QUICKSTART_TEST_TIMER_STATE"
-            return "$QUICKSTART_TEST_TIMER_EXIT"
+            case "$2 $3" in
+                'unified-hosting-scheduler.timer --property=SubState')
+                    printf '%s\n' "$QUICKSTART_TEST_TIMER_STATE"
+                    return "$QUICKSTART_TEST_TIMER_EXIT" ;;
+                'unified-hosting-scheduler.timer --property=Unit')
+                    printf '%s\n' "$QUICKSTART_TEST_TIMER_TARGET"
+                    return "$QUICKSTART_TEST_TARGET_EXIT" ;;
+                'unified-hosting-scheduler.service --property=LoadState')
+                    printf '%s\n' "$QUICKSTART_TEST_SERVICE"
+                    return "$QUICKSTART_TEST_SERVICE_EXIT" ;;
+                *) return 22 ;;
+            esac
             ;;
         *) return 21 ;;
     esac
@@ -97,6 +107,8 @@ LOGIN_FORM = (
 )
 BOOT_UNITS = ("apache2.service", "mariadb.service", "unified-hosting-worker.service", "unified-hosting-scheduler.timer")
 
+SCHEDULER = "Type=oneshot\nResult=success\nLoadState=loaded\nNeedDaemonReload=no\nActiveState=inactive"
+
 
 class Packages(unittest.TestCase):
     def run_installer(self, release, script, *, entry="quickstart.sh", **variables):
@@ -118,6 +130,8 @@ class Packages(unittest.TestCase):
             "QUICKSTART_TEST_UNIT_STATE": "disabled", "QUICKSTART_TEST_BOOT_EXIT": "1",
             "QUICKSTART_TEST_ONLY_UNITS": "0",
             "QUICKSTART_TEST_TIMER_STATE": "waiting", "QUICKSTART_TEST_TIMER_EXIT": "0",
+            "QUICKSTART_TEST_TIMER_TARGET": "unified-hosting-scheduler.service", "QUICKSTART_TEST_TARGET_EXIT": "0",
+            "QUICKSTART_TEST_SERVICE": SCHEDULER, "QUICKSTART_TEST_SERVICE_EXIT": "0",
         }
         return self.run_installer(release, MOCK_BOOT_HEALTH, entry=entry, **{**defaults, **variables})
 
@@ -295,7 +309,12 @@ finish_release_activation
                     command for unit in units for command in (
                         f"SERVICE: is-active --quiet {unit}", f"SERVICE: is-enabled {unit}",
                     )
-                ] + ["SERVICE: show unified-hosting-scheduler.timer --property=SubState --value"])
+                ] + [
+                    "SERVICE: show unified-hosting-scheduler.timer --property=SubState --value",
+                    "SERVICE: show unified-hosting-scheduler.timer --property=Unit --value",
+                    "SERVICE: show unified-hosting-scheduler.service --property=LoadState --property=ActiveState "
+                    "--property=Type --property=NeedDaemonReload --property=Result",
+                ])
             for unit in units:
                 with self.subTest(release=release, inactive_unit=unit):
                     run = self.run_boot_health(release, QUICKSTART_TEST_INACTIVE_UNIT=unit)
@@ -319,6 +338,33 @@ finish_release_activation
                     self.assertEqual(run.returncode, 1)
                     self.assertIn("required systemd unit is not enabled for boot: apache2.service", run.stderr)
                     self.assertEqual(run.stdout, "STATE: failed\n")
+
+    def test_waiting_timer_cannot_hide_failed_or_unverified_scheduler(self):
+        for release, entry in (("24.04", "bootstrap.sh"), ("24.04", "quickstart.sh"), ("26.04", "quickstart.sh")):
+            for failure in (
+                {"QUICKSTART_TEST_TIMER_TARGET": "other.service"},
+                {"QUICKSTART_TEST_TARGET_EXIT": "1"},
+                {"QUICKSTART_TEST_SERVICE_EXIT": "1"},
+                {"QUICKSTART_TEST_SERVICE": SCHEDULER.replace("inactive", "failed")},
+                {"QUICKSTART_TEST_SERVICE": SCHEDULER.replace("success", "exit-code")},
+                {"QUICKSTART_TEST_SERVICE": SCHEDULER.replace("loaded", "not-found")},
+                {"QUICKSTART_TEST_SERVICE": SCHEDULER.replace("oneshot", "simple")},
+                {"QUICKSTART_TEST_SERVICE": SCHEDULER.replace("Reload=no", "Reload=yes")},
+                {"QUICKSTART_TEST_SERVICE": SCHEDULER.replace("Result=success\n", "")},
+                {"QUICKSTART_TEST_SERVICE": SCHEDULER + "\nResult=timeout"},
+            ):
+                with self.subTest(release=release, entry=entry, failure=failure):
+                    run = self.run_boot_health(release, entry=entry, **failure)
+                    self.assertEqual(run.returncode, 1, run.stderr)
+                    self.assertIn("failed at stage acceptance", run.stderr)
+                    self.assertNotIn("APP: reached", run.stdout)
+                    self.assertNotIn("COMPLETE: accepted", run.stdout)
+                    self.assertIn("STATE: failed", run.stdout)
+
+            running = self.run_boot_health(release, entry=entry, QUICKSTART_TEST_ONLY_UNITS="1",
+                                           QUICKSTART_TEST_TIMER_STATE="running",
+                                           QUICKSTART_TEST_SERVICE=SCHEDULER.replace("inactive", "activating"))
+            self.assertEqual(running.returncode, 0, running.stderr)
 
     def test_boot_health_requires_a_pending_or_running_scheduler_invocation(self):
         for release in ("24.04", "26.04"):

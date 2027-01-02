@@ -68,6 +68,30 @@ check_quickstart_login() {
         fail 'The local endpoint did not return the SiteCritter sign-in form. Check the active Apache configuration and PHP handler before retrying.'
 }
 
+check_scheduler_service() {
+    # A timer can be waiting for its next tick even after a failed run.
+    # Do not start the scheduler here. A fresh installation can still be
+    # waiting for its first run, which needs separate post-install evidence.
+    local target properties
+    target="$(systemctl show unified-hosting-scheduler.timer --property=Unit --value)" ||
+        fail 'unable to check the scheduler timer target'
+    [[ "$target" == unified-hosting-scheduler.service ]] ||
+        fail 'scheduler timer does not target the SiteCritter scheduler service'
+    properties="$(systemctl show unified-hosting-scheduler.service --property=LoadState \
+        --property=ActiveState --property=Type --property=NeedDaemonReload --property=Result)" ||
+        fail 'unable to check the scheduler service'
+    # Properties have no guaranteed order. A running oneshot is activating.
+    awk '
+        /^LoadState=loaded$/                  { loaded++ }
+        /^ActiveState=(inactive|activating)$/ { ready++ }
+        /^Type=oneshot$/                      { oneshot++ }
+        /^NeedDaemonReload=no$/               { current++ }
+        /^Result=success$/                    { healthy++ }
+        END { exit !(NR == 5 && loaded && ready && oneshot && current && healthy) }
+    ' <<< "$properties" ||
+        fail 'scheduler service failed or could not be verified. Review unified-hosting-scheduler.service before recovery.'
+}
+
 check_quickstart_services() {
     local unit boot_state timer_state
     for unit in apache2.service mariadb.service unified-hosting-worker.service unified-hosting-scheduler.timer "$@"; do
@@ -81,6 +105,7 @@ check_quickstart_services() {
         fail 'unable to check scheduler timer scheduling state'
     [[ "$timer_state" == waiting || "$timer_state" == running ]] ||
         fail 'scheduler timer has no pending or running invocation'
+    check_scheduler_service
 }
 
 require_root() {
