@@ -89,6 +89,20 @@ require_root() {
     fi
 }
 
+# The step file can survive a partial restore without current, shared or the
+# pending marker. Its entries are not tied to a database, target or account.
+require_unused_database_state() {
+    local file="$INSTALLER_STATE_DIR/bootstrap.state"
+    [[ ! -L "$INSTALLER_STATE_DIR" && ! -L "$file" ]] || fail "installer state must not be a symlink"
+    [[ -e "$file" ]] || return 0
+    [[ -f "$file" ]] || fail "unexpected installer state file. Review it offline."
+    if grep -Fxq -e database -e app-bootstrap -e apache -e runtime-services -- "$file"; then
+        fail "previous database setup or activation recorded. Preserve the installer state and review the database and backups offline."
+    else
+        [[ $? == 1 ]] || fail "cannot check previous database setup. Review the installer state offline."
+    fi
+}
+
 ensure_state_dirs() {
     [[ ! -L "${INSTALLER_STATE_DIR}" ]] || fail "installer state directory must not be a symlink"
     local item mode
@@ -108,6 +122,7 @@ ensure_state_dirs() {
             (( (8#$mode & 0022) == 0 )) || fail "existing installer state must not be group/world writable; repair it offline first"
         fi
     done
+    require_unused_database_state
     mkdir -p "${INSTALLER_STATE_DIR}" "${INSTALLER_WORK_DIR}"
     chown root:root "${INSTALLER_STATE_DIR}" "${INSTALLER_WORK_DIR}"
     chmod 700 "${INSTALLER_STATE_DIR}" "${INSTALLER_WORK_DIR}"
@@ -115,6 +130,7 @@ ensure_state_dirs() {
     chmod 600 "${INSTALLER_STATE_FILE}"
     if [[ -f "${INSTALLER_CONFIG_FILE}" ]]; then chmod 600 "${INSTALLER_CONFIG_FILE}"; fi
     acquire_installer_lock
+    require_unused_database_state
 }
 
 acquire_installer_lock() {
@@ -662,10 +678,6 @@ sql_escape() {
 }
 
 configure_database() {
-    if step_done "database"; then
-        return
-    fi
-
     log "configuring MariaDB database and user"
     local db_name db_user db_host db_pass
     db_name="$(sql_escape "${INSTALLER_DB_NAME}")"
@@ -736,6 +748,7 @@ application_php() {
 prepare_application_database() {
     INSTALLER_ROLLBACK="manual_recovery_required"
     stage database
+    require_unused_database_state
     # Database and account creation can commit before the application migrations.
     printf '%s\n' "${INSTALLER_TARGET}" > "${INSTALLER_MIGRATION_MARKER}"
     sync -f "${INSTALLER_MIGRATION_MARKER}"
