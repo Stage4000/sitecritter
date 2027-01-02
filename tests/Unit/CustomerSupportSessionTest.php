@@ -70,8 +70,9 @@ $fixture = static function (callable $exercise): void {
                     $this->fixture->purchaseCalls[] = ['order', $customerId, $planId, $actorUserId, $parentServiceId];
                     return 91;
                 }
-                public function startStripeCheckoutForCustomer(int $customerId, int $invoiceId, ?int $actorUserId): string
+                public function startStripeCheckoutForCustomer(int $customerId, int $invoiceId, ?int $actorUserId, ?string $reviewedPrice = null): string
                 {
+                    test_assert_same($invoiceId . ':USD:9000', $reviewedPrice);
                     $this->fixture->purchaseCalls[] = ['checkout', $customerId, $invoiceId, $actorUserId];
                     if ($invoiceId !== 91 || $customerId !== 100) { throw new RuntimeException('Invoice not available.'); }
                     return 'https://checkout.example.test/fixture';
@@ -452,8 +453,8 @@ return [
             test_assert_same('/catalog', $part($request($app, 'POST', '/orders/free-website', $csrf + ['plan_id'=>'3']), 'headers')['Location']);
             test_assert_same([], $app->purchaseCalls);
             test_assert_same('/dashboard#invoice-91', $part($request($app, 'POST', '/orders', $csrf + ['plan_id'=>'3', 'parent_service_id'=>'7']), 'headers')['Location']);
-            test_assert_same('/dashboard', $part($request($app, 'POST', '/billing/checkout', $csrf + ['invoice_id'=>'92']), 'headers')['Location']);
-            test_assert_same('https://checkout.example.test/fixture', $part($request($app, 'POST', '/billing/checkout', $csrf + ['invoice_id'=>'91']), 'headers')['Location']);
+            test_assert_same('/dashboard', $part($request($app, 'POST', '/billing/checkout', $csrf + ['invoice_id'=>'92', 'invoice_review'=>'92:USD:9000']), 'headers')['Location']);
+            test_assert_same('https://checkout.example.test/fixture', $part($request($app, 'POST', '/billing/checkout', $csrf + ['invoice_id'=>'91', 'invoice_review'=>'91:USD:9000']), 'headers')['Location']);
             test_assert_same([['order', 100, 3, 1, 7], ['checkout', 100, 92, 1], ['checkout', 100, 91, 1]], $app->purchaseCalls);
             test_assert_same(403, $part($request($app, 'GET', '/account'), 'status'));
             test_assert_same(403, $part($request($app, 'GET', '/admin'), 'status'));

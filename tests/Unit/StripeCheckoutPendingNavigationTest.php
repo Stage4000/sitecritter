@@ -42,13 +42,38 @@ return [
         $pdo = $app->db()->pdo();
         $pdo->exec('CREATE TABLE invoice_stripe_checkout_attempts(invoice_id INTEGER PRIMARY KEY,customer_id INTEGER,
              attempt_key TEXT UNIQUE,fingerprint TEXT,started_epoch INTEGER,session_id TEXT UNIQUE)');
-        test_assert_same('https://checkout.stripe.com/synthetic', $app->billing()->startStripeCheckoutForCustomer(1,1,1));
-        $initial = $pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetch();
+
         $prior = $_SESSION ?? null;
         $_SESSION = ['_csrf_token'=>'pending-fixture-token'];
         try {
+            // Missing and non-scalar form fields must not fall through to
+            // the unquoted service API or pick up a query string override.
+            $stale = static function (array $fields) use ($app): Response {
+                return (new CustomerController($app))->startStripeCheckout(new Request(
+                    'POST', '/billing/checkout', ['invoice_review' => '1:USD:9000'],
+                    ['_csrf'=>'pending-fixture-token', 'invoice_id'=>'1'] + $fields, '', []
+                ));
+            };
+            $review = '/dashboard?invoice_search=%231&checkout_invoice=1&payment=review#invoice-1';
+            foreach ([[], ['invoice_review'=>['1:USD:9000']], ['invoice_review'=>'2:USD:9000'],
+                ['invoice_review'=>'1:CAD:9000'], ['invoice_review'=>'1:USD:9001']] as $form) {
+                $denied = $stale($form);
+                test_assert_same(303, (new ReflectionProperty(Response::class, 'status'))->getValue($denied));
+                test_assert_same($review, (new ReflectionProperty(Response::class, 'headers'))->getValue($denied)['Location']);
+            }
+            test_assert_same([], $requests);
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM invoice_stripe_checkout_attempts')->fetchColumn());
+            test_assert_same(null, $pdo->query('SELECT stripe_checkout_exposure FROM invoices')->fetchColumn());
+
+            test_assert_same('https://checkout.stripe.com/synthetic', $app->billing()->startStripeCheckoutForCustomer(1,1,1));
+            $initial = $pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetch();
+            $changed = $stale(['invoice_review'=>'1:USD:8999']);
+            test_assert_same($review, (new ReflectionProperty(Response::class, 'headers'))->getValue($changed)['Location']);
+            test_assert_same(['POST'], $requests);
+            test_assert_same($initial, $pdo->query('SELECT * FROM invoice_stripe_checkout_attempts')->fetch());
+
             $reply = (new CustomerController($app))->startStripeCheckout(new Request(
-                'POST','/billing/stripe/checkout',[],['_csrf'=>'pending-fixture-token','invoice_id'=>'1'],'',[]
+                'POST','/billing/checkout',[],['_csrf'=>'pending-fixture-token','invoice_id'=>'1','invoice_review'=>'1:USD:9000'],'',[]
             ));
             test_assert_same(303,(new ReflectionProperty(Response::class,'status'))->getValue($reply));
             $headers = (new ReflectionProperty(Response::class,'headers'))->getValue($reply);
@@ -61,7 +86,7 @@ return [
             // outstanding. Keep the exact read-only return path in this case too.
             $providerPayment = 'paid';
             $paidAtProvider = (new CustomerController($app))->startStripeCheckout(new Request(
-                'POST','/billing/stripe/checkout',[],['_csrf'=>'pending-fixture-token','invoice_id'=>'1'],'',[]
+                'POST','/billing/checkout',[],['_csrf'=>'pending-fixture-token','invoice_id'=>'1','invoice_review'=>'1:USD:9000'],'',[]
             ));
             test_assert_same(303,(new ReflectionProperty(Response::class,'status'))->getValue($paidAtProvider));
             test_assert_same('/dashboard?checkout_invoice=1&payment=pending#invoice-1',
@@ -73,7 +98,7 @@ return [
             // A local database fault must not reveal SQL/schema details or start a second Checkout.
             $pdo->exec('DROP TABLE invoice_stripe_checkout_attempts');
             $failed = (new CustomerController($app))->startStripeCheckout(new Request(
-                'POST','/billing/stripe/checkout',[],['_csrf'=>'pending-fixture-token','invoice_id'=>'1'],'',[]
+                'POST','/billing/checkout',[],['_csrf'=>'pending-fixture-token','invoice_id'=>'1','invoice_review'=>'1:USD:9000'],'',[]
             ));
             test_assert_same(303,(new ReflectionProperty(Response::class,'status'))->getValue($failed));
             test_assert_same('/dashboard',(new ReflectionProperty(Response::class,'headers'))->getValue($failed)['Location']);

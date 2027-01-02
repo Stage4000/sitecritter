@@ -54,6 +54,35 @@ export function registerOrderProgressCases({ test, environment, origin, fit }) {
         }
     });
 
+    for (const [width, theme] of [[320, 'dark'], [390, 'light'], [768, 'dark'], [1440, 'light']]) {
+        test('Changed invoice review focuses the saved amount and stays readable at ' + width, async t => {
+            const {page, fixture} = await environment(t, {width, theme, javascript: width !== 320, order: true});
+            await fixture({scenario: 'due'});
+            await page.goto(origin + '/dashboard?invoice_search=%23204&checkout_invoice=204&payment=review#invoice-204');
+            const invoice = page.locator('#invoice-204');
+            const notice = invoice.getByRole('status').filter({hasText: 'Review the updated invoice total'});
+            assert.equal(await notice.count(), 1);
+            assert.equal(await page.locator('#invoice-205').count(), 0);
+            assert.equal(await invoice.locator('[name=invoice_review]').getAttribute('value'), '204:USD:1200');
+            assert.match(await invoice.innerText(), /12\.00 USD/);
+            const contrast = await notice.evaluate(node => {
+                const luminance = color => color.match(/\d+/g).slice(0, 3).reduce((sum, value, i) => {
+                    const n = Number(value) / 255;
+                    return sum + [0.2126, 0.7152, 0.0722][i] * (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+                }, 0);
+                const style = getComputedStyle(node);
+                const a = luminance(style.color), b = luminance(style.backgroundColor);
+                return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            });
+            assert.ok(contrast >= 4.5, 'Invoice review contrast ' + contrast);
+            await invoice.getByRole('button', {name: 'Pay with Stripe'}).focus();
+            assert.ok(await invoice.evaluate(el => el.contains(document.activeElement)));
+            await fit(page);
+            await page.evaluate(() => document.documentElement.style.fontSize = '200%');
+            await fit(page);
+        });
+    }
+
     test('Order progress opens the single saved checkout with the right invoice and unchanged charge links', async t => {
         const { page } = await environment(t, { width: 1440, order: true });
         await page.goto(ordered);

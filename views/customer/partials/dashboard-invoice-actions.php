@@ -8,11 +8,12 @@ $focusedOrder = $orderProgress !== null && $orderProgress->number === (int) $inv
 $returnState = $checkoutReturn['payment'] ?? null;
 $checkoutNotice = null;
 if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
-    && in_array($returnState, ['success', 'cancelled', 'pending'], true)) {
+    && in_array($returnState, ['success', 'cancelled', 'pending', 'review'], true)) {
     $checkoutNotice = match ($invoice['status']) {
         'paid' => 'Payment confirmed. This invoice is paid.',
         'unpaid', 'overdue' => match ($returnState) {
             'success' => 'Payment has not been confirmed yet. If you submitted a payment, refresh this page before trying again.',
+            'review' => 'Review the updated invoice total before paying. If you already submitted a payment, check its status with support first.',
             'pending' => 'This invoice is still awaiting payment confirmation. Check its status or contact support before starting another checkout.',
             default => 'You left Stripe checkout. This invoice is still awaiting payment.',
         },
@@ -38,7 +39,8 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
         };
     }
     ?>
-    <p class="small bg-body-tertiary border rounded p-2 mb-0" role="status"><?= e($checkoutNotice) ?></p>
+    <p class="small text-start text-break rounded p-2 mb-2" role="status"
+       style="background:var(--dash-next);color:var(--dash-ink);border-inline-start:3px solid var(--dash-action)"><?= e($checkoutNotice) ?></p>
     <?php if ($savedSetup !== null): ?><p class="small mb-0"><?= e($savedSetup) ?></p><?php endif; ?>
 <?php endif; ?>
 <?php if ($invoice['status'] === 'waived'): ?>
@@ -81,11 +83,17 @@ if (($checkoutReturn['checkout_invoice'] ?? null) === (string) $invoice['id']
                 <?php endif; ?>
             </div>
         <?php endif; ?>
-        <form method="post" action="/billing/checkout" class="m-0">
-            <?= csrf_input() ?>
-            <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">
-            <button class="btn btn-primary btn-sm w-100" type="submit">Pay with Stripe</button>
-        </form>
+        <?php $paymentPrice = \App\Services\StripeCheckoutReview::price($invoice); ?>
+        <?php if ($paymentPrice === null): ?>
+            <p class="small mb-0" role="status">Ask support to check the total and currency on invoice #<?= (int) $invoice['id'] ?> before paying.</p>
+        <?php else: ?>
+            <form method="post" action="/billing/checkout" class="m-0">
+                <?= csrf_input() ?>
+                <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">
+                <input type="hidden" name="invoice_review" value="<?= e($paymentPrice) ?>">
+                <button class="btn btn-primary btn-sm w-100" type="submit">Pay with Stripe</button>
+            </form>
+        <?php endif; ?>
         <?php if ($focusedOrder && $orderProgress->stage === 'pending'): ?></details><?php endif; ?>
     <?php else: ?>
         <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2">
