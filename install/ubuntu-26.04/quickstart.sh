@@ -151,7 +151,10 @@ run_application_bootstrap() {
 }
 
 quick_health_check() {
-    check_quickstart_services php8.5-fpm.service
+    check_quickstart_services_and_panel quick_panel_check php8.5-fpm.service
+}
+
+quick_panel_check() {
     run_health_check
     php-fpm8.5 --test
     [[ -S /run/php/php8.5-fpm.sock ]] || fail "PHP-FPM socket absent"

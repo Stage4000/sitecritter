@@ -56,7 +56,6 @@ install_quickstart_packages() {
 
 check_quickstart_login() {
     local response code body
-    local csrf_field='<input type="hidden" name="_csrf" value="[0-9a-f]{64}">'
     response="$(curl --disable --noproxy '*' --connect-timeout 2 --max-time 10 \
         --max-filesize 262144 --silent --show-error --write-out $'\n%{http_code}' http://127.0.0.1:8080/login)" ||
         fail 'The local sign-in page did not respond. Check that Apache is running and review the installer status before retrying.'
@@ -64,8 +63,104 @@ check_quickstart_login() {
     [[ "$code" == 200 ]] ||
         fail "The local sign-in page returned HTTP $code. Review the Apache and SiteCritter logs before retrying."
     body="${response%$'\n'*}"
-    [[ "$body" == *'<form method="post" action="/login">'* && "$body" =~ $csrf_field ]] ||
-        fail 'The local endpoint did not return the SiteCritter sign-in form. Check the active Apache configuration and PHP handler before retrying.'
+    # Check one complete form independently of layout classes or attribute order.
+    # Keep the response and its token off the command line and out of logs.
+    printf '%s' "$body" | python3 -ISB -c '
+from html.parser import HTMLParser
+import re
+import sys
+
+class LoginProbe(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_login = False
+        self.complete = False
+        self.fields = {}
+        self.templates = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "template":
+            self.templates += 1
+        if self.templates:
+            return
+        values = dict(attrs)
+        if tag == "form":
+            if self.in_login:
+                raise ValueError
+            if values.get("action") == "/login" and (values.get("method") or "").lower() == "post":
+                if self.complete or len(values) != len(attrs):
+                    raise ValueError
+                self.in_login = True
+        elif self.in_login and tag in ("input", "button"):
+            kind = (values.get("type") or "").lower()
+            name = "submit" if kind == "submit" else values.get("name")
+            if name not in ("email", "password", "_csrf", "submit"):
+                return
+            if name in self.fields or len(values) != len(attrs) or "form" in values or "disabled" in values:
+                raise ValueError
+            if name == "submit" and ("formaction" in values or "formmethod" in values):
+                raise ValueError
+            if name != "submit" and tag != "input":
+                raise ValueError
+            if name == "_csrf" and not re.fullmatch("[0-9a-f]{64}", values.get("value") or ""):
+                raise ValueError
+            self.fields[name] = kind
+
+    def handle_endtag(self, tag):
+        if self.templates:
+            if tag == "template":
+                self.templates -= 1
+            return
+        if self.in_login and tag == "form":
+            self.in_login = False
+            self.complete = True
+
+try:
+    probe = LoginProbe()
+    probe.feed(sys.stdin.buffer.read().decode("utf-8"))
+    probe.close()
+    valid = probe.complete and probe.fields == {
+        "email": "email", "password": "password", "_csrf": "hidden", "submit": "submit",
+    }
+except (ValueError, AssertionError):
+    valid = False
+sys.exit(0 if valid else 1)
+' || fail 'The local endpoint did not return the SiteCritter sign-in form. Check the active Apache configuration and PHP handler before retrying.'
+}
+
+check_scheduler_service() {
+    # A timer can be waiting for its next tick even after a failed run.
+    # Do not start the scheduler here. A fresh installation can still be
+    # waiting for its first run, which needs separate post-install evidence.
+    local properties
+    # A waiting timer can still be using a previous version of its unit.
+    properties="$(systemctl show unified-hosting-scheduler.timer --property=Id --property=Unit \
+        --property=LoadState --property=ActiveState --property=NeedDaemonReload)" ||
+        fail 'unable to check the scheduler timer configuration'
+    awk '
+        /^Id=unified-hosting-scheduler[.]timer$/     { timer++ }
+        /^Unit=unified-hosting-scheduler[.]service$/ { target++ }
+        /^LoadState=loaded$/                         { loaded++ }
+        /^ActiveState=active$/                       { active++ }
+        /^NeedDaemonReload=no$/                      { current++ }
+        END { exit !(NR == 5 && timer && target && loaded && active && current) }
+    ' <<< "$properties" ||
+        fail 'Review the loaded scheduler timer and its target before recovery. The installed configuration could not be confirmed.'
+
+    properties="$(systemctl show unified-hosting-scheduler.service --property=LoadState \
+        --property=ActiveState --property=Type --property=NeedDaemonReload --property=Result --property=Id)" ||
+        fail 'unable to check the scheduler service'
+    # Properties have no guaranteed order. A running oneshot is activating.
+    awk '
+        /^Id=unified-hosting-scheduler[.]service$/ { service++ }
+        /^LoadState=loaded$/                  { loaded++ }
+        /^ActiveState=(inactive|activating)$/ { ready++ }
+        /^Type=oneshot$/                      { oneshot++ }
+        /^NeedDaemonReload=no$/               { current++ }
+        /^Result=success$/                    { healthy++ }
+        END { exit !(NR == 6 && service && loaded && ready && oneshot && current && healthy) }
+    ' <<< "$properties" ||
+        fail 'scheduler service failed or could not be verified. Review unified-hosting-scheduler.service before recovery.'
 }
 
 check_quickstart_services() {
@@ -81,6 +176,7 @@ check_quickstart_services() {
         fail 'unable to check scheduler timer scheduling state'
     [[ "$timer_state" == waiting || "$timer_state" == running ]] ||
         fail 'scheduler timer has no pending or running invocation'
+    check_scheduler_service
 }
 
 require_root() {
@@ -881,12 +977,26 @@ complete_installation() {
     log "Accepted Linux backend, TLS, DNS/mail delivery, runtime isolation and complete recovery still require deployment acceptance"
 }
 
+# A worker can stop or a timer can fail while PHP and the sign-in page
+# are responding. Validate the same units on both sides of the probe.
+check_quickstart_services_and_panel() {
+    local probe="$1"
+    shift
+    check_quickstart_services "$@"
+    "$probe"
+    check_quickstart_services "$@"
+}
+
+# Unlike the quickstarts, the configurable vhost has no fixed loopback login URL.
+check_activated_installation() {
+    check_quickstart_services_and_panel run_health_check "$@"
+}
+
 finish_release_activation() {
+    (($#)) || fail "missing runtime acceptance check"
     stage activation; activate_release
     stage services; enable_runtime_services
-    if (($#)); then
-        stage acceptance; "$@"
-    fi
+    stage acceptance; "$@"
     complete_installation
 }
 
@@ -924,7 +1034,7 @@ main() {
     prepare_application_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
-    run_runtime_acceptance run_health_check
+    run_runtime_acceptance check_activated_installation
 }
 
 # Sourcing exposes component functions without executing a privileged installation.
