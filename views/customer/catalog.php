@@ -3,7 +3,8 @@
 if (($template ?? null) === 'customer/catalog' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$catalog_read_failed, $domainOffers] = $scope('catalog_read_failed', 'domainOffers');
     [$annualDomain, $canConfigureEmail, $displaySections, $emailParent, $emailParents] = $scope('annualDomain', 'canConfigureEmail', 'displaySections', 'emailParent', 'emailParents');
-    [$email_parent_services, $email_website_hint, $enrollment, $firstPlanBySection, $freeWebsiteSignup] = $scope('email_parent_services', 'email_website_hint', 'enrollment', 'firstPlanBySection', 'freeWebsiteSignup');
+    [$edit_inbox_plan, $email_parent_services, $email_website_hint] = $scope('edit_inbox_plan', 'email_parent_services', 'email_website_hint');
+    [$enrollment, $firstPlanBySection, $freeWebsiteSignup] = $scope('enrollment', 'firstPlanBySection', 'freeWebsiteSignup');
     [$free_website_enrollments, $hasEmailHosting, $hasInboxEstimate, $hostingPlanId, $inboxLimit] = $scope('free_website_enrollments', 'hasEmailHosting', 'hasInboxEstimate', 'hostingPlanId', 'inboxLimit');
     [$inboxUnitCents, $isDomain, $isEmail, $isRawPilot, $label] = $scope('inboxUnitCents', 'isDomain', 'isEmail', 'isRawPilot', 'label');
     [$model, $modelRate, $parentService, $perInbox, $plan] = $scope('model', 'modelRate', 'parentService', 'perInbox', 'plan');
@@ -446,13 +447,17 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
                                     <div class="mb-3">
                                         <label class="form-label" for="<?= e($planFragment . '-inboxes') ?>">Number of inboxes</label>
                                         <input class="form-control" type="number" id="<?= e($planFragment . '-inboxes') ?>"
-                                               name="inbox_quantity" min="1" max="<?= $inboxLimit ?>" step="1" value="1" required
+                                               name="inbox_quantity" min="1" max="<?= $inboxLimit ?>" step="1" required
+                                               value="<?= ($edit_inbox_plan ?? null) === (int) $plan['id'] ? '' : '1' ?>"
                                                aria-describedby="<?= e($planFragment . '-inbox-help') ?><?= $canConfigureEmail ? ' ' . e($planFragment . '-inbox-review') : '' ?>"
                                                <?= !$canConfigureEmail ? 'disabled' : '' ?><?= $canConfigureEmail && $inboxUnitCents !== null ? ' data-inbox-unit-cents="' . $inboxUnitCents . '"' : '' ?>>
                                         <p class="form-text" id="<?= e($planFragment . '-inbox-help') ?>">The monthly invoice is the price per inbox times the number you choose.</p>
                                         <?php if ($canConfigureEmail): $hasInboxEstimate = true; ?>
                                             <p class="small mb-0" id="<?= e($planFragment . '-inbox-review') ?>" role="status" aria-atomic="true">
                                                 <span data-inbox-rule>
+                                                    <?php if (($edit_inbox_plan ?? null) === (int) $plan['id']): ?>
+                                                        <strong>Check the website below and enter the inbox count again.</strong>
+                                                    <?php endif; ?>
                                                     <?php if ($inboxLimit === 1): ?>
                                                         Enter 1 for one inbox.
                                                     <?php else: ?>
