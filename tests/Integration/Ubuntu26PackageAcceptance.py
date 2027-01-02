@@ -114,6 +114,8 @@ fi
 LOGIN_FORM = (
     '<form method="post" action="/login">\n'
     '<input type="hidden" name="_csrf" value="' + 'ab' * 32 + '">\n'
+    '<input name="email" type="email"><input name="password" type="password">\n'
+    '<button type="submit">Sign in</button>\n'
     '</form>'
 )
 BOOT_UNITS = ("apache2.service", "mariadb.service", "unified-hosting-worker.service", "unified-hosting-scheduler.timer")
@@ -209,6 +211,22 @@ class Packages(unittest.TestCase):
                 self.assertNotIn("SERVICE:", run.stdout)
                 self.assertNotIn("COMPLETE:", run.stdout)
 
+    def test_probe_accepts_the_rendered_application_login(self):
+        # Render the view in a fresh PHP process. Never put the generated token in a failure message.
+        page = subprocess.run(
+            ["php", "-r", 'require "tests/bootstrap.php"; $_SESSION=[]; require "views/auth/login.php";'],
+            cwd=ROOT, capture_output=True, text=True, timeout=15, check=True,
+        ).stdout
+        for release in ("24.04", "26.04"):
+            with self.subTest(release=release):
+                run = self.run_installer(
+                    release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200",
+                    QUICKSTART_TEST_HTTP_BODY=page,
+                )
+                self.assertEqual(run.returncode, 0)
+                self.assertNotIn('name="_csrf"', run.stdout + run.stderr)
+                self.assertEqual(run.stdout, "LOGIN: reachable\n")
+
     def test_login_probe_uses_a_bounded_direct_loopback_request(self):
         for release in ("24.04", "26.04"):
             with self.subTest(release=release):
@@ -245,6 +263,16 @@ class Packages(unittest.TestCase):
     def test_http_200_without_rendered_login_form_fails_acceptance(self):
         invalid_bodies = {
             'unrelated page': '<h1>Apache default page</h1>',
+            'wrong method': LOGIN_FORM.replace('method="post"', 'method="get"'),
+            'no password': LOGIN_FORM.replace('type="password"', 'type="text"'),
+            'disabled email': LOGIN_FORM.replace('name="email"', 'name="email" disabled'),
+            'no submit': LOGIN_FORM.replace('type="submit"', 'type="button"'),
+            'truncated response': LOGIN_FORM.replace('</form>', ''),
+            'two sign-in forms': LOGIN_FORM * 2,
+            'inert template': '<template>' + LOGIN_FORM + '</template>',
+            'submit overrides action': LOGIN_FORM.replace('<button', '<button formaction="/register"'),
+            'comment only': '<!--' + LOGIN_FORM + '-->',
+            'token in a different form': LOGIN_FORM.replace('<input type="hidden"', '</form><form action="/other"><input type="hidden"'),
             'unrendered form': LOGIN_FORM.replace('ab' * 32, 'static-placeholder'),
             'form on another route': LOGIN_FORM.replace('action="/login"', 'action="/register"'),
         }
