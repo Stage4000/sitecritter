@@ -25,3 +25,5 @@ The two reads compare counts and latest IDs for customers, users and signup audi
 **Keep Access acceptance separate.** Even an empty POST that reaches SiteCritter can be rejected without a signup write. The report always sets `access_verified` to false. It cannot identify an actor, detect every transient or in-place change, establish a tunnel restart, or confirm [sandbox settlement](stripe-billing-environments.md). Missing edge or origin evidence keeps the review open.
 
 The disposable MariaDB suite in `tests/Integration/AuthPrivacyTest.php` runs the CLI against a second connection while dispatching real signup requests. It checks committed signup, rollback, rejected requests, audit-only changes, invalid targets, interrupted input and an incomplete schema.
+
+For the separate billing check, see [Match one sandbox receipt](development-sandbox-receipt.md).
