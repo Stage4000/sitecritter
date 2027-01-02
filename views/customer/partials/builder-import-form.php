@@ -45,17 +45,24 @@ if (BuilderImportTarget::published($website)): ?>
     <?php if ($draftCount > 0): ?>
         <div class="import-review mb-3">
             <div>
-                <strong><?= $draftCount === 1 ? 'One draft will be replaced' : $draftCount . ' drafts will be replaced' ?></strong>
+                <strong id="builder-import-count"><?= $draftCount === 1 ? 'One draft will be replaced' : $draftCount . ' drafts will be replaced' ?></strong>
                 <p id="builder-import-impact">A successful import removes these drafts and their revision history. Keep a copy first. A saved content download cannot restore your drafts.</p>
             </div>
             <div class="d-flex flex-wrap column-gap-3">
-                <a class="d-inline-flex align-items-center" href="#builder-pages">Review pages</a>
+                <?php $filteredDrafts = ($builderPageSearch ?? '') !== '' || ($builderPageQuality ?? '') !== '' || !empty($builderChangesOnly); ?>
+                <a class="d-inline-flex flex-wrap gap-1 align-items-center" data-review-drafts
+                   <?php if ($filteredDrafts): ?>
+                       href="/services/<?= (int) $service['id'] ?>/builder#builder-pages" target="_blank" rel="noopener noreferrer"
+                   <?php else: ?>
+                       href="#builder-pages"
+                   <?php endif; ?>
+                >Review pages<?php if ($filteredDrafts): ?> <span data-review-window>in a new tab</span><?php endif; ?></a>
                 <a class="d-inline-flex align-items-center" href="#builder-content-download">Download options</a>
             </div>
             <label class="d-flex align-items-start gap-2" style="min-height:44px">
                 <input type="checkbox" class="form-check-input flex-shrink-0" required
                        name="replace_drafts" value="<?= e(BuilderReplacementReview::version($website)) ?>"
-                       aria-describedby="builder-import-impact">
+                       aria-describedby="builder-import-count builder-import-impact">
                 <span>Replace my saved drafts with this import</span>
             </label>
         </div>

@@ -566,3 +566,52 @@ test('Review a site import for a fresh website and follow the same nested addres
     assert.equal(await page.locator('#builder-editor-form [name="title"]').inputValue(), 'Studio classes');
     assert.equal(await page.locator('#builder-editor-form [name="slug"]').inputValue(), '/classes');
 });
+
+for (const scripts of [true, false]) {
+    test('Review every draft before import from filtered pages, scripts ' + scripts, {timeout: 40000}, async t => {
+        const {page, context, control, origin} = await environment(t, {
+            javaScriptEnabled: scripts, viewport: {width: 320, height: 800}, colorScheme: scripts ? 'light' : 'dark',
+        });
+        await control({op: 'import-prepare-format'});
+        const snapshot = () => control({op: 'import-format-state'});
+        const before = await snapshot();
+        assert.equal(before.pages.length, 2);
+        const filtered = origin + builder + '?page_search=absent&page_changes=1';
+        assert.equal((await page.goto(filtered)).status(), 200);
+        const rows = '.builder-page-row:visible';
+        assert.equal(await page.locator(rows).count(), 0);
+        await page.locator('#builder-tools').press('Enter');
+        const file = page.getByLabel('Upload site export');
+        await file.setInputFiles({name: 'studio.html', mimeType: 'text/html', buffer: Buffer.from('<h1>Studio</h1>')});
+        const website = page.getByLabel('Website name', {exact: true});
+        await website.fill('Unsaved studio');
+        const approval = page.getByRole('checkbox', {name: 'Replace my saved drafts with this import'});
+        const version = await approval.inputValue();
+        assert.match(version, /^[0-9a-f]{64}$/);
+        const description = await approval.evaluate(el => el.getAttribute('aria-describedby')
+            .split(/\s+/).map(id => document.getElementById(id).textContent).join(' '));
+        assert.match(description, /^2 drafts will be replaced .*revision history/);
+        await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+        await fits(page);
+
+        const review = page.getByRole('link', {name: scripts ? 'Review pages' : 'Review pages in a new tab', exact: true});
+        const destination = scripts ? page : context.waitForEvent('page');
+        await review.press('Enter');
+        const all = await destination;
+        await all.waitForURL(origin + builder + '#builder-pages');
+        assert.equal(await all.locator(rows).count(), before.pages.length);
+        assert.equal(await all.getByLabel('Find by title or slug', {exact: true}).inputValue(), '');
+        assert.equal(await all.locator('#builder-changes-only').isChecked(), false);
+        if (scripts) {
+            assert.ok(await all.locator('#builder-pages').evaluate(el => el === document.activeElement));
+        } else {
+            assert.equal(page.url(), filtered);
+            assert.equal(await all.evaluate(() => window.opener), null);
+        }
+        assert.equal(await website.inputValue(), 'Unsaved studio');
+        assert.equal(await file.evaluate(el => el.files[0].name), 'studio.html');
+        assert.equal(await approval.inputValue(), version);
+        assert.equal(await approval.isChecked(), false);
+        assert.deepEqual(await snapshot(), before);
+    });
+}

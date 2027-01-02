@@ -49,6 +49,7 @@ try {
     file_put_contents($directory . '/settings.html', '<!doctype html><meta charset="utf-8">' . $fixture->settingsHtml($builder->websiteForCustomerService(1, 10)));
     $pageFilterContext = $builder->websiteForCustomerService(1, 10);
     $pageFilterContext['website']['pages'] = array_map(static fn (array $page): array => $page + [
+        'current_revision_id' => 100 + $page['id'], 'published_revision_id' => null,
         'is_homepage' => 0, 'is_published' => 0, 'updated_at' => '2026-12-01 01:02:03',
     ], [
         ['id' => 21, 'title' => 'Home gallery', 'slug' => 'home', 'quality_report' => ['errors' => ['Missing heading'], 'warnings' => ['Shorten <strong>title</strong>']]],
