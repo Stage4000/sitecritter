@@ -55,8 +55,15 @@ binary and worker script. Both the installed release path and the managed
 current link are supported. A stale or ambiguous launch target returns
 `worker_restart_unverified` without logging command arguments. Hold the rollout,
 compare the reviewed worker unit and release selection, then repeat the audit
-after separate operator remediation. This observation cannot prove startup
-after a reboot, unit enablement or successful job delivery.
+after separate operator remediation.
+
+For `worker_unavailable` or `scheduler_unavailable`, check the worker service
+and scheduler timer respectively. The system manager must report
+`UnitFileState=enabled` on both observations. A manual start can leave either
+unit active even if it is disabled or enabled only until reboot. The scheduler
+oneshot is triggered by its timer and does not require independent enablement.
+Hold on missing or unclear evidence. Separately verify startup after a real
+reboot and completion of a synthetic scheduled job on the approved test host.
 
 Findings use fixed reason codes and proven source paths, with at most 100 detailed
 entries; counts include findings omitted from those details. They do not echo exception messages, private config,

@@ -198,6 +198,11 @@ EXEC_START = re.compile(
 
 def unit_properties(unit, fields):
     unavailable = 'worker_unavailable' if unit == WORKER_SERVICE else 'scheduler_unavailable'
+    # The timer starts the oneshot. Only the timer and worker must be
+    # persistently enabled, even when both happen to be active right now.
+    starts_at_boot = unit in (WORKER_SERVICE, SCHEDULER_TIMER)
+    if starts_at_boot:
+        fields = fields | {'UnitFileState'}
     result = subprocess.run(
         ['/usr/bin/systemctl', 'show', '--all', unit, *['--property=' + field for field in sorted(fields)]],
         cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
@@ -211,7 +216,7 @@ def unit_properties(unit, fields):
         if not sep or key not in fields or key in values:
             raise ObservationError(unavailable)
         values[key] = value
-    if fields != values.keys():
+    if fields != values.keys() or (starts_at_boot and values['UnitFileState'] != 'enabled'):
         raise ObservationError(unavailable)
     return values
 

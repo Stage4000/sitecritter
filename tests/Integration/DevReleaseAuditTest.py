@@ -143,7 +143,8 @@ class ReleaseAudit(unittest.TestCase):
 
     def test_scheduler_properties_reject_extra_commands_and_a_stale_manager(self):
         common = {'LoadState': 'loaded', 'NeedDaemonReload': 'no'}
-        timer = common | {'Id': MODULE.SCHEDULER_TIMER, 'ActiveState': 'active', 'SubState': 'waiting',
+        timer = common | {'Id': MODULE.SCHEDULER_TIMER, 'UnitFileState': 'enabled',
+                          'ActiveState': 'active', 'SubState': 'waiting',
                           'Unit': MODULE.SCHEDULER_SERVICE}
         cwd = str(self.fixture.root / 'current')
         cmd = ('{ path=/usr/bin/php ; argv[]=/usr/bin/php ' + cwd +
@@ -392,14 +393,14 @@ class ReleaseAudit(unittest.TestCase):
     def worker_properties(self, directory=None, php='/usr/bin/php'):
         path = directory or self.fixture.root / 'current'
         return {
-            'Id': 'unified-hosting-worker.service', 'Type': 'simple', 'MainPID': '1234',
+            'Id': 'unified-hosting-worker.service', 'Type': 'simple', 'MainPID': '1234', 'UnitFileState': 'enabled',
             'LoadState': 'loaded', 'ActiveState': 'active', 'SubState': 'running', 'NeedDaemonReload': 'no',
             'WorkingDirectory': str(path),
             'ExecStart': f'{{ path={php} ; argv[]={php} {path}/bin/worker.php ; ignore_errors=no ; pid=1234 }}',
         }
 
     @staticmethod
-    def worker_response(properties):
+    def unit_response(properties):
         raw = ''.join(f'{key}={value}\n' for key, value in properties.items())
         return subprocess.CompletedProcess([], 0, stdout=raw.encode(), stderr=b'')
 
@@ -414,7 +415,7 @@ class ReleaseAudit(unittest.TestCase):
             self.assertEqual(command[:2], ['/usr/bin/systemctl', 'show'])
             self.assertIn('unified-hosting-worker.service', command)
             props = next(observations)
-            return self.worker_response(props)
+            return self.unit_response({k: v for k, v in props.items() if '--property=' + k in command})
 
         def resolved(path, **kwargs):
             return f.release if path == proc / 'cwd' else resolve(path, **kwargs)
@@ -436,6 +437,36 @@ class ReleaseAudit(unittest.TestCase):
                                   scheduler=f.scheduler).run()
         self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
         return result
+
+    def test_running_worker_needs_persistent_startup_before_and_after_inventory(self):
+        live = self.worker_properties()
+        for state in ('disabled', 'enabled-runtime', 'masked', 'static', '', FIXTURE_CANARY):
+            with self.subTest(state=state):
+                result = self.audit_worker(dict(live, UnitFileState=state))
+                self.assert_finding(result, 'worker_unavailable')
+                self.assertFalse(result['checks']['worker'])
+        changed = self.audit_worker(live, dict(live, UnitFileState='disabled'))
+        self.assert_finding(changed, 'worker_changed')
+        self.assertFalse(changed['checks']['worker'])
+        self.assertTrue(changed['checks']['payload'])
+
+    def test_active_timer_needs_persistent_startup_but_triggered_oneshot_does_not(self):
+        def observe(unit, state):
+            def systemctl(command, **kwargs):
+                self.assertEqual(command[:4], ['/usr/bin/systemctl', 'show', '--all', unit])
+                values = {'Id': unit, 'UnitFileState': state}
+                return self.unit_response({k: v for k, v in values.items()
+                                             if v is not None and '--property=' + k in command})
+
+            with patch.object(subprocess, 'run', side_effect=systemctl):
+                return MODULE.unit_properties(unit, {'Id'})
+
+        for state in ('disabled', 'enabled-runtime', 'static', 'linked', 'masked', None,
+                      'enabled\nUnitFileState=enabled', FIXTURE_CANARY):
+            with self.subTest(state=state), self.assertRaisesRegex(MODULE.ObservationError, '^scheduler_unavailable$'):
+                observe(MODULE.SCHEDULER_TIMER, state)
+        self.assertEqual(observe(MODULE.SCHEDULER_TIMER, 'enabled')['Id'], MODULE.SCHEDULER_TIMER)
+        self.assertEqual(observe(MODULE.SCHEDULER_SERVICE, 'static'), {'Id': MODULE.SCHEDULER_SERVICE})
 
     def test_loaded_worker_must_still_select_the_running_release_on_restart(self):
         live = self.worker_properties()
@@ -473,7 +504,7 @@ class ReleaseAudit(unittest.TestCase):
         f = self.fixture
         fields = ['S'] + ['0'] * 18 + ['777'] + ['0'] * 5
         text = '1234 (worker ) with spaces) ' + ' '.join(fields)
-        response = self.worker_response(self.worker_properties())
+        response = self.unit_response(self.worker_properties())
         script = f.root / 'current/bin/worker.php'
         script.parent.mkdir(parents=True, exist_ok=True)
         script.touch()
@@ -496,7 +527,7 @@ class ReleaseAudit(unittest.TestCase):
     def test_worker_wrong_script_cannot_pass_even_with_current_cwd(self):
         f = self.fixture
         fields = ['S'] + ['0'] * 18 + ['777'] + ['0'] * 5
-        response = self.worker_response(self.worker_properties())
+        response = self.unit_response(self.worker_properties())
         old = f.root / 'releases/old/bin/worker.php'
         old.parent.mkdir(parents=True)
         old.touch()
