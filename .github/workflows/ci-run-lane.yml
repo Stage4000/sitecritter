@@ -305,6 +305,10 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: python3 tests/Integration/InstallerComponentAcceptance.py --require-ubuntu --require-systemd-host --require-mariadb
 
+      - name: Verify isolated rollback queue payload contracts
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        run: python3 -B tests/Integration/RollbackQueueContractTest.py
+
       - name: Verify local release artifacts without installation
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         env:
