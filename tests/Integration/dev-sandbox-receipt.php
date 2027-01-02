@@ -62,6 +62,28 @@ return static function (Application $app, PDO $db, array $env): void {
     $observe("9999999999999999999 1 9000 $digest", 2);
     $observe($input, 2, ['APP_URL' => 'https://test.sitecritter.com.invalid']);
     $observe($input, 2, ['DB_DSN' => 'sqlite::memory:']);
+    // Rehearse an inconsistent restore. An unrelated invoice may have the
+    // same total, but must never claim this Checkout or first event.
+    $other = settlement_renewal($db, 2, 2);
+    $db->exec("INSERT INTO payments(invoice_id, amount, gateway, reference, paid_at, created_at)
+        VALUES ($other, 90, 'stripe', 'cs_disposable_other', NOW(), NOW())");
+    $otherDigest = hash('sha256', 'evt_disposable_other');
+    $db->prepare("INSERT INTO audit_logs(action, entity_type, entity_id, context_json, created_at)
+        SELECT 'billing.invoice_paid', 'invoice', id, JSON_OBJECT('order_id', order_id, 'order_type', 'renewal',
+            'sandbox_event_sha256', ?), NOW() FROM invoices WHERE id=?")->execute([$otherDigest, $other]);
+    $observe($input, 0);
+    $reference = $db->prepare('UPDATE payments SET reference=? WHERE invoice_id=?');
+    $reference->execute([$session, $other]);
+    $observe($input, 3);
+    $reference->execute([strtoupper($session), $other]);
+    $observe($input, 0); // Provider references are case-sensitive.
+    $receipt = $db->prepare("UPDATE audit_logs SET context_json=JSON_SET(context_json,'$.sandbox_event_sha256',?)
+        WHERE entity_type='invoice' AND action='billing.invoice_paid' AND entity_id=?");
+    $receipt->execute([$digest, $other]);
+    $observe($input, 3);
+    $receipt->execute([$otherDigest, $other]);
+    $observe($input, 0);
+
     $db->exec("UPDATE payments SET reference=UPPER(reference) WHERE invoice_id=$invoice");
     $observe($input, 3);
     $db->exec("UPDATE payments SET reference=LOWER(reference) WHERE invoice_id=$invoice");
