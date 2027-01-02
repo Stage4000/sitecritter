@@ -16,8 +16,12 @@ try {
         $app = require dirname(__DIR__) . '/bootstrap/app.php';
         InitialAdmin::create($app->db()->pdo(), $identity);
         echo "Initial administrator created; no demo users were seeded.\n";
+    } elseif ($mode === 'verify') {
+        $app = require dirname(__DIR__) . '/bootstrap/app.php';
+        InitialAdmin::verify($app->db()->pdo(), stream_get_contents(STDIN, 1024));
+        echo "owner-confirmed\n";
     } else {
-        throw new RuntimeException('Usage: install-initial-admin.php hash|validate-email|create (input on stdin)');
+        throw new RuntimeException('Usage: install-initial-admin.php hash|validate-email|create|verify (input on stdin)');
     }
 } catch (Throwable $error) {
     // Do not include DB exceptions/input in unattended logs.

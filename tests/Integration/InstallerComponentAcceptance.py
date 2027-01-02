@@ -64,6 +64,11 @@ INSTALLER_APP_URL=http://fixture.invalid
 INSTALLER_ADMIN_EMAIL=fixture@example.invalid
 INSTALLER_ADMIN_PASSWORD=SYNTHETIC-MUST-NOT-APPEAR
 INSTALLER_DB_PASS=SYNTHETIC-MUST-NOT-APPEAR
+confirm_fixture_owner() {
+    [[ "$#" == 2 && "$1" == "$INSTALLER_RELEASE_PATH/bin/install-initial-admin.php" &&
+       "$2" == verify && "$(cat)" == "$INSTALLER_ADMIN_EMAIL" ]] || return 96
+    printf 'owner-confirmed\n'
+}
 record() { printf '%s\n' "$*" >> "$CASE_ROOT/actions"; }
 deny_host_action() { printf 'Denied unexpected host action: %s\n' "$1" >&2; return 97; }
 apt-get() { deny_host_action apt-get; }
@@ -370,6 +375,7 @@ exec bash "$INSTALLER_STATE_DIR/runtime-startup-gate" "$INSTALLER_STATE_DIR"
 activate_release() { record activated; }
 enable_runtime_services() { record services; }
 configure_database() { :; }
+application_php() { confirm_fixture_owner "$@"; }
 panel_probe() {
     bash -c '[[ ! -e /proc/self/fd/8 ]]' # A child must not keep the live lock after exit.
     printf yes > "$CASE_ROOT/ready"
@@ -477,12 +483,51 @@ complete_installation
                 self.assertFalse((self.root / 'app/current').is_symlink())
                 self.assertEqual(self.status()['state'], 'failed')
 
+    def test_acceptance_stays_pending_if_owner_readback_or_seed_retirement_fails(self):
+        identity = self.root / 'state/initial-admin.json'
+        for failure in ('changed', 'unavailable', 'empty', 'retained-file', 'dangling-link'):
+            with self.subTest(failure=failure):
+                if failure == 'retained-file':
+                    identity.write_text(FIXTURE_CANARY)
+                elif failure == 'dangling-link':
+                    identity.symlink_to(self.root / 'missing')
+                result = self.run_case(self.arm(r'''
+INSTALLER_ROLLBACK=manual_recovery_required
+printf '%s\n' "$INSTALLER_TARGET" > "$INSTALLER_MIGRATION_MARKER"
+stage acceptance
+application_php() {
+    record readback
+    case "$FAILURE" in
+        changed) printf 'unexpected-response' ;;
+        unavailable) printf 'owner-confirmed'; return 1 ;;
+        empty) : ;;
+        *) printf 'owner-confirmed' ;;
+    esac
+}
+complete_installation
+'''), success=False, FAILURE=failure)
+                self.assertEqual(self.status()['state'], 'failed')
+                self.assertEqual(self.status()['rollback'], 'manual_recovery_required')
+                self.assertFalse((self.root / 'state/runtime-accepted').exists())
+                self.assertEqual((self.root / 'state/migration-pending').read_text().strip(), TARGET)
+                self.assertNotIn('unexpected-response', result.stdout + result.stderr)
+                self.assertNotIn('fixture@example.invalid', result.stdout + result.stderr)
+                self.assertNotIn(FIXTURE_CANARY, result.stdout + result.stderr)
+                if failure in ('retained-file', 'dangling-link'):
+                    self.assertFalse((self.root / 'actions').exists())
+                    self.assertTrue(identity.is_symlink() if failure == 'dangling-link' else identity.is_file())
+                    identity.unlink()
+                else:
+                    self.assertEqual((self.root / 'actions').read_text(), 'readback\n')
+                    (self.root / 'actions').unlink()
+
     def test_fixture_activation_completion_still_reports_runtime_and_updates_unaccepted(self):
         result = self.run_case(self.arm(r'''
 INSTALLER_ROLLBACK=manual_recovery_required
 printf '%s' "$INSTALLER_TARGET" > "$INSTALLER_MIGRATION_MARKER"
 a2ensite() { record fixture-site; }
 a2dissite() { record fixture-default-site; }
+application_php() { confirm_fixture_owner "$@"; }
 apache2ctl() { record fixture-config-accepted; }
 systemctl() { record fixture-service-action; }
 stage activation
@@ -507,7 +552,7 @@ class HealthComponents(unittest.TestCase):
             shutil.copytree(SOURCE / folder, self.root / folder)
         (self.root / 'bin').mkdir()
         (self.root / 'sessions').mkdir()
-        for script in ['install-healthcheck.php', 'migrate.php']:
+        for script in ['install-healthcheck.php', 'install-initial-admin.php', 'migrate.php']:
             shutil.copyfile(SOURCE / 'bin' / script, self.root / 'bin' / script)
         (self.root / 'public').mkdir()
         (self.root / 'shared/uploads').mkdir(parents=True)
@@ -686,8 +731,7 @@ class HealthComponents(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(checks['schema_migrations'], 'failed: candidate migration files are unavailable')
 
-    @unittest.skipUnless(os.environ.get('MIGRATION_TEST_ALLOW_CREATE') == '1' and os.environ.get('MIGRATION_TEST_DSN'), 'Explicit disposable MariaDB fixture not supplied.')
-    def test_real_mariadb_health_distinguishes_connection_from_applied_migrations(self):
+    def disposable_mariadb(self):
         parent_dsn = os.environ['MIGRATION_TEST_DSN']
         self.assertNotIn('dbname=', parent_dsn.lower(), 'Use an unselected disposable MariaDB server.')
         name = 'sc_installer_check_' + os.urandom(6).hex()
@@ -702,6 +746,63 @@ class HealthComponents(unittest.TestCase):
         script(parent_dsn, '$p->exec("CREATE DATABASE ' + name + '");')
         self.addCleanup(script, parent_dsn, '$p->exec("DROP DATABASE ' + name + '");')
         self.write_config(DB_DSN=parent_dsn + ';dbname=' + name, DB_USER=user, DB_PASS=password)
+        return script
+
+    @unittest.skipUnless(os.environ.get('MIGRATION_TEST_ALLOW_CREATE') == '1' and os.environ.get('MIGRATION_TEST_DSN'), 'Explicit disposable MariaDB fixture not supplied.')
+    def test_committed_initial_owner_readback_is_private_and_cannot_grant_access(self):
+        script = self.disposable_mariadb()
+        subprocess.run([PHP, str(self.root / 'bin/migrate.php')], env=self.health_child_env(),
+                       stdout=subprocess.DEVNULL, check=True, timeout=90)
+        email = 'first-admin@example.invalid'
+
+        def admin(mode, value, success=True):
+            result = subprocess.run([PHP, str(self.root / 'bin/install-initial-admin.php'), mode],
+                                    env=self.health_child_env(), input=value, text=True, capture_output=True, timeout=12)
+            self.assertEqual(result.returncode, 0 if success else 1)
+            self.assertNotIn(email, result.stdout + result.stderr)
+            self.assertNotIn(FIXTURE_CANARY, result.stdout + result.stderr)
+            if not success:
+                self.assertEqual(result.stdout, '')
+                self.assertIn('Initial administrator operation failed', result.stderr)
+            elif mode == 'verify':
+                self.assertEqual(result.stdout, 'owner-confirmed\n')
+                self.assertEqual(result.stderr, '')
+            return result.stdout
+
+        admin('verify', email, False)
+        digest = admin('hash', os.urandom(20).hex())
+        admin('create', json.dumps({'email': email, 'password_hash': digest}))
+        admin('verify', email)
+        admin('verify', 'different@example.invalid', False)
+
+        def sql(statement):
+            script(self.config['DB_DSN'], '$p->exec(' + json.dumps(statement) + ');')
+
+        sql("UPDATE users SET is_active=0")
+        admin('verify', email, False)
+        sql("UPDATE users SET is_active=1")
+        sql("DELETE ur FROM user_roles ur JOIN roles r ON ur.role_id=r.id WHERE r.name='admin'")
+        admin('verify', email, False)
+        sql("INSERT INTO user_roles (user_id,role_id,created_at) SELECT u.id,r.id,NOW() FROM users u CROSS JOIN roles r WHERE r.name='admin'")
+        admin('verify', email)
+        sql("UPDATE platform_owner SET user_id=NULL,bound_at=NULL")
+        admin('verify', email, False)
+        # A second check must still refuse. Verification cannot bind or repair the account.
+        admin('verify', email, False)
+        sql("INSERT INTO users(customer_id,name,email,password_hash,is_active,created_at,updated_at) "
+            "SELECT customer_id,'Later','later@example.invalid','disabled',1,NOW(),NOW() FROM users LIMIT 1")
+        sql("INSERT INTO user_roles (user_id,role_id,created_at) SELECT u.id,r.id,NOW() "
+            "FROM users u CROSS JOIN roles r WHERE u.email='later@example.invalid' AND r.name='admin'")
+        sql("UPDATE platform_owner SET user_id=(SELECT MAX(id) FROM users),bound_at=NOW()")
+        admin('verify', 'later@example.invalid', False)
+        admin('verify', email, False)
+        sql("UPDATE platform_owner SET user_id=(SELECT MIN(id) FROM users)")
+        admin('verify', email)
+        self.assertEqual(list((self.root / 'sessions').iterdir()), [])
+
+    @unittest.skipUnless(os.environ.get('MIGRATION_TEST_ALLOW_CREATE') == '1' and os.environ.get('MIGRATION_TEST_DSN'), 'Explicit disposable MariaDB fixture not supplied.')
+    def test_real_mariadb_health_distinguishes_connection_from_applied_migrations(self):
+        script = self.disposable_mariadb()
         code, checks = self.health()
         self.assertEqual(code, 1)
         self.assertEqual(checks['database'], 'ok')

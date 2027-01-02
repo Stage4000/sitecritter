@@ -40,6 +40,22 @@ final class InitialAdmin
         return ['email' => self::email($data['email']), 'password_hash' => $data['password_hash']];
     }
 
+    /** Confirm the committed installation in one read. Never adopt an unbound account. */
+    public static function verify(PDO $pdo, string $expectedEmail): void
+    {
+        $expectedEmail = self::email($expectedEmail);
+        $owner = $pdo->query("SELECT u.email
+            FROM platform_owner o
+            JOIN users u ON u.id = o.user_id
+            JOIN user_roles ur ON ur.user_id = u.id
+            JOIN roles r ON r.id = ur.role_id
+            WHERE o.singleton = 1 AND u.id = (SELECT MIN(id) FROM users)
+              AND u.is_active = 1 AND r.name = 'admin'");
+        if ($owner === false || $owner->fetchColumn() !== $expectedEmail) {
+            throw new RuntimeException('The initial platform owner could not be confirmed.');
+        }
+    }
+
     /** @param array{email:string,password_hash:string} $identity */
     public static function create(PDO $pdo, array $identity): void
     {
