@@ -48,7 +48,7 @@ class Fixture:
         self.repo = directory / 'source'
         self.repo.mkdir()
         self.git('init', '-q')
-        for name in ART.REQUIRED | {'public/assets/app.css', 'docs/required-guide.md', 'bin/schedule.php'}:
+        for name in ART.REQUIRED | {'public/assets/app.css', 'docs/required-guide.md', 'bin/schedule.php', 'bin/worker.php'}:
             path = self.repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('Reviewed source: ' + name + '\n')
@@ -143,7 +143,8 @@ class ReleaseAudit(unittest.TestCase):
 
     def test_scheduler_properties_reject_extra_commands_and_a_stale_manager(self):
         common = {'LoadState': 'loaded', 'NeedDaemonReload': 'no'}
-        timer = common | {'Id': MODULE.SCHEDULER_TIMER, 'ActiveState': 'active', 'SubState': 'waiting',
+        timer = common | {'Id': MODULE.SCHEDULER_TIMER, 'UnitFileState': 'enabled',
+                          'ActiveState': 'active', 'SubState': 'waiting',
                           'Unit': MODULE.SCHEDULER_SERVICE}
         cwd = str(self.fixture.root / 'current')
         cmd = ('{ path=/usr/bin/php ; argv[]=/usr/bin/php ' + cwd +
@@ -389,11 +390,121 @@ class ReleaseAudit(unittest.TestCase):
         self.assertFalse(result['checks']['shared_links'])
         self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
 
+    def worker_properties(self, directory=None, php='/usr/bin/php'):
+        path = directory or self.fixture.root / 'current'
+        return {
+            'Id': 'unified-hosting-worker.service', 'Type': 'simple', 'MainPID': '1234', 'UnitFileState': 'enabled',
+            'LoadState': 'loaded', 'ActiveState': 'active', 'SubState': 'running', 'NeedDaemonReload': 'no',
+            'WorkingDirectory': str(path),
+            'ExecStart': f'{{ path={php} ; argv[]={php} {path}/bin/worker.php ; ignore_errors=no ; pid=1234 }}',
+        }
+
+    @staticmethod
+    def unit_response(properties):
+        raw = ''.join(f'{key}={value}\n' for key, value in properties.items())
+        return subprocess.CompletedProcess([], 0, stdout=raw.encode(), stderr=b'')
+
+    def audit_worker(self, initial, final=None, *, directory=None, php='/usr/bin/php'):
+        f = self.fixture
+        proc = Path('/proc/1234')
+        script = (directory or f.root / 'current') / 'bin/worker.php'
+        observations = iter((initial, initial if final is None else final))
+        resolve, read_text, open_file = Path.resolve, Path.read_text, Path.open
+
+        def systemctl(command, **kwargs):
+            self.assertEqual(command[:2], ['/usr/bin/systemctl', 'show'])
+            self.assertIn('unified-hosting-worker.service', command)
+            props = next(observations)
+            return self.unit_response({k: v for k, v in props.items() if '--property=' + k in command})
+
+        def resolved(path, **kwargs):
+            return f.release if path == proc / 'cwd' else resolve(path, **kwargs)
+
+        def read(path, *args, **kwargs):
+            if path == proc / 'stat':
+                return '1234 (worker) S ' + '0 ' * 18 + '777 0'
+            return read_text(path, *args, **kwargs)
+
+        def opened(path, *args, **kwargs):
+            if path == proc / 'cmdline':
+                return io.BytesIO(php.encode() + b'\0' + os.fsencode(script) + b'\0')
+            return open_file(path, *args, **kwargs)
+
+        with (patch.object(subprocess, 'run', side_effect=systemctl),
+              patch.object(Path, 'resolve', resolved), patch.object(Path, 'read_text', read),
+              patch.object(Path, 'open', opened)):
+            result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(),
+                                  scheduler=f.scheduler).run()
+        self.assertNotIn(FIXTURE_CANARY, json.dumps(result))
+        return result
+
+    def test_running_worker_needs_persistent_startup_before_and_after_inventory(self):
+        live = self.worker_properties()
+        for state in ('disabled', 'enabled-runtime', 'masked', 'static', '', FIXTURE_CANARY):
+            with self.subTest(state=state):
+                result = self.audit_worker(dict(live, UnitFileState=state))
+                self.assert_finding(result, 'worker_unavailable')
+                self.assertFalse(result['checks']['worker'])
+        changed = self.audit_worker(live, dict(live, UnitFileState='disabled'))
+        self.assert_finding(changed, 'worker_changed')
+        self.assertFalse(changed['checks']['worker'])
+        self.assertTrue(changed['checks']['payload'])
+
+    def test_active_timer_needs_persistent_startup_but_triggered_oneshot_does_not(self):
+        def observe(unit, state):
+            def systemctl(command, **kwargs):
+                self.assertEqual(command[:4], ['/usr/bin/systemctl', 'show', '--all', unit])
+                values = {'Id': unit, 'UnitFileState': state}
+                return self.unit_response({k: v for k, v in values.items()
+                                             if v is not None and '--property=' + k in command})
+
+            with patch.object(subprocess, 'run', side_effect=systemctl):
+                return MODULE.unit_properties(unit, {'Id'})
+
+        for state in ('disabled', 'enabled-runtime', 'static', 'linked', 'masked', None,
+                      'enabled\nUnitFileState=enabled', FIXTURE_CANARY):
+            with self.subTest(state=state), self.assertRaisesRegex(MODULE.ObservationError, '^scheduler_unavailable$'):
+                observe(MODULE.SCHEDULER_TIMER, state)
+        self.assertEqual(observe(MODULE.SCHEDULER_TIMER, 'enabled')['Id'], MODULE.SCHEDULER_TIMER)
+        self.assertEqual(observe(MODULE.SCHEDULER_SERVICE, 'static'), {'Id': MODULE.SCHEDULER_SERVICE})
+
+    def test_loaded_worker_must_still_select_the_running_release_on_restart(self):
+        live = self.worker_properties()
+        old = self.worker_properties(self.fixture.root / 'releases' / FIXTURE_CANARY)
+        for wrong in (old, dict(live, WorkingDirectory=old['WorkingDirectory']),
+                      dict(live, ExecStart=old['ExecStart']), self.worker_properties(php='/usr/bin/php8.5'),
+                      dict(live, ExecStart=live['ExecStart'] + ' ' + old['ExecStart'])):
+            with self.subTest(fields=[key for key in live if live[key] != wrong[key]]):
+                result = self.audit_worker(wrong)
+                self.assert_finding(result, 'worker_restart_unverified')
+                self.assertFalse(result['checks']['worker'])
+                self.assertTrue(result['checks']['payload'])
+
+    def test_worker_service_state_and_stable_command_are_required(self):
+        live = self.worker_properties()
+        for key, value in (('Id', FIXTURE_CANARY), ('LoadState', 'error'), ('ActiveState', 'deactivating'),
+                           ('SubState', 'stop-sigterm'), ('Type', 'oneshot'), ('NeedDaemonReload', 'yes'),
+                           ('MainPID', '0'), ('MainPID', '1234\nMainPID=1234')):
+            with self.subTest(property=key):
+                self.assert_finding(self.audit_worker({**live, key: value}), 'worker_unavailable')
+        missing = {key: value for key, value in live.items() if key != 'ExecStart'}
+        self.assert_finding(self.audit_worker(missing), 'worker_unavailable')
+        changed = self.audit_worker(live, dict(live, NeedDaemonReload='yes'))
+        self.assert_finding(changed, 'worker_changed')
+        self.assertFalse(changed['checks']['worker'])
+
+    def test_managed_link_and_pinned_worker_are_both_supported(self):
+        for path in (self.fixture.root / 'current', self.fixture.release):
+            for php in ('/usr/bin/php', '/usr/bin/php8.5'):
+                with self.subTest(path=path, php=php):
+                    result = self.audit_worker(self.worker_properties(path, php), directory=path, php=php)
+                    self.assertEqual(result['status'], 'verified', result)
+
     def test_worker_probe_parses_kernel_comm_and_clears_caller_bus_configuration(self):
         f = self.fixture
         fields = ['S'] + ['0'] * 18 + ['777'] + ['0'] * 5
         text = '1234 (worker ) with spaces) ' + ' '.join(fields)
-        response = subprocess.CompletedProcess([], 0, stdout=b'1234\n', stderr=b'')
+        response = self.unit_response(self.worker_properties())
         script = f.root / 'current/bin/worker.php'
         script.parent.mkdir(parents=True, exist_ok=True)
         script.touch()
@@ -408,13 +519,15 @@ class ReleaseAudit(unittest.TestCase):
               patch.object(Path, 'open', return_value=io.BytesIO(b'/usr/bin/php\0' + os.fsencode(script) + b'\0'))):
             result = MODULE.worker_snapshot()
         self.assertEqual(result, {'pid': 1234, 'started_ticks': 777, 'cwd': str(f.release)})
-        self.assertEqual(run.call_args.args[0], ['/usr/bin/systemctl', 'show', 'unified-hosting-worker.service', '-p', 'MainPID', '--value'])
+        command = run.call_args.args[0]
+        self.assertEqual(command[:4], ['/usr/bin/systemctl', 'show', '--all', 'unified-hosting-worker.service'])
+        self.assertEqual(command[4:], ['--property=' + field for field in sorted(self.worker_properties())])
         self.assertEqual(run.call_args.kwargs['env'], {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'})
 
     def test_worker_wrong_script_cannot_pass_even_with_current_cwd(self):
         f = self.fixture
         fields = ['S'] + ['0'] * 18 + ['777'] + ['0'] * 5
-        response = subprocess.CompletedProcess([], 0, stdout=b'1234\n', stderr=b'')
+        response = self.unit_response(self.worker_properties())
         old = f.root / 'releases/old/bin/worker.php'
         old.parent.mkdir(parents=True)
         old.touch()
@@ -428,6 +541,7 @@ class ReleaseAudit(unittest.TestCase):
         for raw in (b'/usr/bin/php\0' + os.fsencode(old) + b'\0',
                     b'/usr/bin/php\0' + os.fsencode(target) + b'\0' + FIXTURE_CANARY.encode() + b'\0',
                     b'/usr/bin/php\0' + b'x' * 4096,
+                    b'/usr/bin/php\0' + os.fsencode(f.root) + b'/current/./bin/worker.php\0',
                     b'/usr/bin/php\0bin/worker.php\0'):
             with self.subTest(length=len(raw)):
                 with (patch.object(subprocess, 'run', return_value=response),
