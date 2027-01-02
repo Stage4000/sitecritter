@@ -216,6 +216,8 @@ try {
     check_registration_window($window, static function () use ($app): void {
         $app->audit()->log(null, 'customer.registered', 'customer', null);
     }, 3);
+    check_observation_isolation($app, $window);
+    $passed[] = 'Read-only development observations exclude pending writes and see new commits between reads';
     $pdo->exec('RENAME TABLE user_roles TO unavailable_roles');
     try {
         check_registration_window($window, null, 2);
