@@ -18,13 +18,13 @@ after(async () => { await browser?.close(); });
 
 // Every URL is served by the real protected GET dispatcher against an isolated
 // read-only database. The changed case models a job leaving a filtered queue.
-function response(url, changed) {
-    const key = changed + url.pathname + url.search;
+function response(url, changed, maintenance) {
+    const key = maintenance + '/' + changed + url.pathname + url.search;
     if (!responses.has(key)) {
         const source = `
             require 'tests/bootstrap.php';
             require 'tests/Unit/AdminJobDetailViewTest.php';
-            $fixture = adminJobInspectionFixture();
+            $fixture = $argv[4] === 'review' ? adminMaintenanceReviewFixture() : adminJobInspectionFixture();
             if ($argv[3] === 'changed') {
                 $fixture->pdo->exec("UPDATE jobs SET status='running' WHERE id=60");
             }
@@ -34,7 +34,7 @@ function response(url, changed) {
             echo json_encode(compact('status', 'headers', 'body'), JSON_THROW_ON_ERROR);
         `;
         const result = spawnSync(process.env.PHP_BINARY || 'php', ['-r', source, url.pathname,
-            url.search.slice(1), changed ? 'changed' : 'original'], {cwd: root, encoding: 'utf8'});
+            url.search.slice(1), changed ? 'changed' : 'original', maintenance ? 'review' : 'ordinary'], {cwd: root, encoding: 'utf8'});
         assert.equal(result.status, 0, result.stderr);
         assert.equal(result.stderr, '');
         const saved = JSON.parse(result.stdout);
@@ -46,7 +46,7 @@ function response(url, changed) {
     return responses.get(key);
 }
 
-async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', forced = false} = {}) {
+async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark', forced = false, maintenance = false} = {}) {
     const context = await browser.newContext({
         viewport: {width, height: 920}, javaScriptEnabled: scripts, colorScheme: theme,
         reducedMotion: 'reduce', forcedColors: forced ? 'active' : 'none', serviceWorkers: 'block',
@@ -63,7 +63,7 @@ async function session(t, {width = 390, scripts = true, scale = 1, theme = 'dark
             }
             if (url.origin === origin && url.pathname === '/favicon.ico') return route.fulfill({status: 204});
             if (url.origin === origin && /^\/admin\/jobs(?:\/[1-9]\d*)?$/.test(url.pathname)) {
-                const {headers, body} = response(url, changed);
+                const {headers, body} = response(url, changed, maintenance);
                 return route.fulfill({headers: {'content-type': 'text/html', ...headers}, body});
             }
             const asset = localUiResponse(assets, origin, url, request.resourceType());
@@ -227,4 +227,45 @@ for (const width of [320, 390, 768, 1200, 1440]) {
             await fits(page);
         });
     }
+}
+
+for (const [width, scale, scripts, theme] of [
+    [320, 2, false, 'light'], [390, 1, true, 'dark'],
+    [768, 2, true, 'light'], [1440, 1, false, 'dark'],
+]) {
+    test('Scheduled work keeps the blocked job and its attempt history reachable at ' + width + 'px', async t => {
+        const {page} = await session(t, {width, scale, scripts, theme, maintenance: true});
+        await page.goto(origin + '/admin/jobs');
+        const summary = page.locator('#job-maintenance-summary');
+        assert.match(await summary.innerText(), /3 to review\s+4 of 8 tasks with a queue record/);
+        const toggle = page.locator('.site-job-sweeps summary');
+        assert.equal(await toggle.getAttribute('aria-describedby'), 'job-maintenance-summary');
+        assert.equal(await page.locator('[data-job-row="56"] .site-job-limit').innerText(), 'Attempt limit reached');
+        assert.equal(await page.locator('[data-job-row="54"] .site-job-limit').count(), 0);
+        await fits(page);
+        await toggle.press('Enter');
+        const first = page.locator('.site-job-sweeps li').first();
+        assert.match(await first.innerText(), /Daily backups/);
+        assert.match(await first.innerText(), /worker cannot claim/);
+        assert.doesNotMatch(await first.innerText(), /Eligible/);
+        assert.equal(await page.locator('.site-job-sweeps li.needs-review').count(), 3);
+        assert.equal(await page.locator('.site-job-sweeps li').count(), 4);
+        assert.match(await page.locator('.site-job-missing-sweeps').innerText(), /Registrar status/);
+        await fits(page);
+        await page.keyboard.press('Tab');
+        const inspect = page.getByRole('link', {name: 'Inspect sweep #56', exact: true});
+        assert.ok(await inspect.evaluate(el => el === document.activeElement));
+        await activate(page, 'Inspect sweep #56');
+        assert.equal(new URL(page.url()).pathname, '/admin/jobs/56');
+        assert.match(await page.locator('#job-limit-title').innerText(), /cannot pick up/);
+        await fits(page);
+        await page.getByRole('link', {name: 'Review attempts', exact: true}).press('Enter');
+        await page.waitForURL('**/jobs/56#job-attempt-log');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'job-attempt-log');
+        assert.equal(await page.getByRole('heading', {name: 'Attempt 3', exact: true}).count(), 1);
+        await page.goto(origin + '/admin/jobs?job_status=queued');
+        assert.equal(await page.locator('#job-maintenance-summary').count(), 0);
+        assert.equal(await page.locator('.site-job-limit').count(), 1);
+        await fits(page);
+    });
 }

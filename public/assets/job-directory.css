@@ -49,10 +49,51 @@
 .site-job-type-filter .form-select { min-block-size: 44px; }
 .site-job-search-actions { display: flex; flex-wrap: wrap; gap: .625rem; }
 
-.site-job-sweeps summary { cursor: pointer; padding: .75rem var(--job-gutter); font-weight: 650; }
+.site-job-maintenance { position: relative; }
+.site-job-maintenance > p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .75rem;
+    margin: 0;
+    padding: .75rem var(--job-gutter);
+    font-size: .9rem;
+    color: var(--dash-muted);
+}
+.site-job-maintenance > h2 { font-size: 1.05rem; margin: 1rem var(--job-gutter) 0; }
+.site-job-maintenance > p strong {
+    background: var(--dash-next);
+    color: var(--dash-action);
+    border-radius: .5rem;
+    padding: .35rem .625rem;
+}
+.site-job-sweeps summary {
+    cursor: pointer;
+    padding: .875rem var(--job-gutter);
+    min-block-size: 44px;
+    font-weight: 650;
+    border-block-start: 1px solid var(--dash-edge);
+}
+.site-job-sweeps summary:focus-visible { outline: 3px solid var(--dash-action); outline-offset: -3px; }
+.site-job-directory .site-job-table-region td .site-job-limit { font-weight: 700; color: var(--dash-action); }
+@container job-page (min-width: 45rem) {
+    .site-job-maintenance > #job-maintenance-summary {
+        position: absolute;
+        inset: .25rem 0 auto auto;
+        padding-block: .5rem;
+        pointer-events: none;
+    }
+    .site-job-sweeps summary { border: 0; padding-block: 1.125rem; }
+}
 .site-job-sweeps[open] summary { border-block-end: 1px solid var(--dash-edge); }
 .site-job-sweeps-body { padding: var(--job-gutter); }
-.site-job-sweeps-body > p { max-inline-size: 65ch; color: var(--dash-muted); font-size: .9rem; }
+.site-job-sweeps-body > p,
+.site-job-missing-sweeps p:last-child { color: var(--dash-muted); font-size: .875rem; margin: .375rem 0 0; }
+.site-job-sweeps-body > p { max-inline-size: 80ch; margin-block-start: 1rem; }
+.site-job-missing-sweeps { padding: .875rem; border-radius: .75rem; background: var(--dash-subtle); }
+.site-job-sweeps-body ul + .site-job-missing-sweeps { margin-block-start: .875rem; }
+.site-job-missing-sweeps h2 { font-size: 1rem; font-weight: 700; margin: 0 0 .375rem; }
+.site-job-missing-sweeps p { font-size: .9rem; margin: 0; }
 .site-job-sweeps-body ul {
     list-style: none;
     margin: 0;
@@ -62,16 +103,19 @@
     gap: .875rem;
 }
 .site-job-sweeps-body li {
+    display: flex;
+    flex-direction: column;
     padding: .875rem;
     border: 1px solid var(--dash-edge);
     border-radius: .75rem;
 }
+.site-job-sweeps-body li.needs-review { border-inline-start: .25rem solid var(--dash-action); }
 .site-job-sweep-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
 .site-job-sweep-heading strong { min-inline-size: 0; overflow-wrap: anywhere; }
-.site-job-sweep-heading .badge { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
+.site-job-sweep-heading .status-pill { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
 .site-job-sweep-time { display: block; color: var(--dash-muted); font-size: .8rem; }
 .site-job-sweeps-body li p { margin: .35rem 0; font-size: .9rem; }
-.site-job-sweeps-body li a { display: flex; }
+.site-job-sweeps-body li a { display: flex; align-items: center; margin-block-start: auto; min-block-size: 44px; }
 
 .site-job-results-heading {
     display: flex;
@@ -92,7 +136,15 @@
     margin: 0;
 }
 .site-job-type-filter { max-inline-size: 100%; }
-.site-job-type-filter select { inline-size: min(100%, 17rem); max-inline-size: 100%; font-size: .9rem; }
+/* In WebKit the selected option can extend past the native control.
+   The live result count above retains the entire task name. */
+.site-job-type-filter select {
+    inline-size: min(100%, 17rem);
+    max-inline-size: 100%;
+    font-size: .9rem;
+    overflow: clip;
+    text-overflow: ellipsis;
+}
 .site-job-footnote { padding: 1rem var(--job-gutter); border-block-start: 1px solid var(--dash-edge); }
 .site-job-directory .site-job-table-region .table { min-inline-size: 0; }
 .site-job-directory .site-job-table-region td a { overflow-wrap: anywhere; }

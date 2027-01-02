@@ -50,6 +50,16 @@ try {
         test_assert_true(str_contains((string) $map['Daily backups']['note'],'Eligible for at least 15 minutes'));
         test_assert_same('Not recorded',$map['DNS reconciliation']['status']);
         test_assert_true(!str_contains(json_encode($result,JSON_THROW_ON_ERROR),'PRIVATE_FIXTURE'));
+        $pdo->exec("UPDATE jobs SET attempts=max_attempts WHERE id=" . $expectedId);
+        $blocked = (new ScheduledSweepStatus())->recent($read);
+        test_assert_same($expectedId, $blocked[0]['id']);
+        test_assert_same('Queued', $blocked[0]['status']);
+        test_assert_same(true, $blocked[0]['review']);
+        test_assert_true(str_contains((string) $blocked[0]['note'], 'Attempt limit reached'));
+        test_assert_true(!str_contains((string) $blocked[0]['note'], 'Eligible'));
+        test_assert_same(0, (int) $read->query("SELECT COUNT(*) FROM jobs WHERE id=" . $expectedId
+            . " AND status='queued' AND available_at <= NOW() AND attempts < max_attempts")->fetchColumn());
+        test_assert_true(!str_contains(json_encode($blocked, JSON_THROW_ON_ERROR), 'PRIVATE_FIXTURE'));
         test_assert_throws(static fn () => $read->exec("UPDATE jobs SET status='failed'"),PDOException::class);
         echo "[PASS] Native read-only maintenance evidence ignores manual and malformed rows\n";
     } finally {

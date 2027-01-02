@@ -9,6 +9,12 @@ use App\Support\SavedTimestamp;
 /** Display values for already authorized queue records and maintenance sweeps. */
 final class JobPresentation
 {
+    /** A running job on its final attempt can still finish. A queued one cannot be claimed. */
+    public static function atAttemptLimit(string $status, int $attempts, int $limit): bool
+    {
+        return $status === 'queued' && $attempts >= $limit;
+    }
+
     public static function label(string $type): ?string
     {
         return match ($type) {
