@@ -55,19 +55,7 @@ function registrationObservation(PDO $db): array
 
 try {
     $app = require dirname(__DIR__) . '/bootstrap/app.php';
-    $dsn = getenv('DB_DSN');
-    $user = getenv('DB_USER');
-    if (!in_array($app->config('url'), ['https://test.sitecritter.com', 'https://test.sitecritter.com/'], true)
-        || !is_string($dsn) || !str_starts_with($dsn, 'mysql:')
-        || !is_string($user) || trim($user) === '') {
-        throw new RuntimeException();
-    }
-    $db = $app->db()->pdo();
-    $db->exec('SET SESSION TRANSACTION READ ONLY');
-    $mode = $db->query('SELECT @@session.tx_read_only AND @@session.autocommit');
-    if (!$mode || (int) $mode->fetchColumn() !== 1 || $db->inTransaction()) {
-        throw new RuntimeException();
-    }
+    $db = App\Support\DevelopmentObservation::connect($app);
     $started = gmdate('Y-m-d\TH:i:s\Z');
     $before = registrationObservation($db);
     fwrite(STDERR, "Window open. Complete the private development checks and type compare within five minutes.\n");

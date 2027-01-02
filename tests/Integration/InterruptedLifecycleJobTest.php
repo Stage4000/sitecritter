@@ -180,11 +180,23 @@ try {
     // Observe only delayed, exhausted jobs. The CLI must not disclose or claim any of them.
     $delay = $pdo->prepare("INSERT INTO jobs (type, status, payload_json, attempts, max_attempts, available_at, created_at, updated_at)
         VALUES (?, 'queued', ?, 5, 5, '2099-01-01', NOW(), NOW())");
+    $delay->execute(['backup.create', '{"backup_id":"1"}']);
+    $delay->execute(['backup.restore', '{"backup_id":1,"backup_restore_id":"2"}']);
+    $delay->execute(['backup.restore', '{"backup_id":1,"backup_restore_id":2,"recovery_scope":"builder_metadata"}']);
+    $delay->execute(['backup.restore', '{"backup_id":1,"backup_restore_id":2,"service_id":3,"recovery_scope":"checked_builder_release"}']);
+    $delay->execute(['backup.offsite_replicate', '{"backup_id":1,"replication_id":"4"}']);
     $delay->execute(['service.provision', '{"service_id":1}']);
     $delay->execute(['service.reactivate', '{"service_id":"1","expected_customer_id":1}']);
     $delay->execute(['service.suspend', '{"service_id":1,"expected_customer_id":"1"}']);
     test_assert_same(true, $inspect(0)['compatible']);
     $unusable = [
+        ['backup.create', '{"service_id":1}'],
+        ['backup.create', '{"backup_id":1,"service_id":0}'],
+        ['backup.restore', '{"backup_id":1}'],
+        ['backup.restore', '{"backup_id":1,"backup_restore_id":true}'],
+        ['backup.restore', '{"backup_id":1,"backup_restore_id":2,"recovery_scope":"checked_builder_release"}'],
+        ['backup.restore', '{"backup_id":"1","backup_restore_id":2,"service_id":3,"recovery_scope":"builder_metadata "}'],
+        ['backup.offsite_replicate', '{"backup_id":1,"replication_id":"private-queue-value"}'],
         ['service.provision', '{"description":"private-queue-value"}'],
         ['service.provision', '{"service_id":null}'],
         ['service.suspend', '{"service_id":true}'],
@@ -202,7 +214,7 @@ try {
     test_assert_same(false, $held['compatible']);
     test_assert_same(count($unusable), $held['invalid_queued_payloads']);
     test_assert_same($beforeCheck, $snapshot());
-    echo "[PASS] Rollback holds invalid payloads and incomplete service targets without a claim or disclosure\n";
+    echo "[PASS] Rollback holds invalid payloads and incomplete service or backup targets without a claim or disclosure\n";
 
     $oldQueue = $app->queue();
     $peer = interrupted_app($fixtureDsn, $user, $password);

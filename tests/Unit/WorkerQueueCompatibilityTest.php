@@ -88,6 +88,42 @@ return [
         test_assert_same(count($invalid), $observed['invalid_queued_payloads']);
         test_assert_true(!str_contains(json_encode($observed, JSON_THROW_ON_ERROR), 'private'));
     },
+    'Rollback checks backup and repair targets while preserving older metadata jobs' => static function (): void {
+        $db = new PDO('sqlite::memory:');
+        $db->exec('CREATE TABLE jobs(type TEXT, status TEXT, payload_json TEXT)');
+        $insert = $db->prepare("INSERT INTO jobs VALUES (?, 'queued', ?)");
+        $types = ['backup.create', 'backup.restore', 'backup.offsite_replicate', 'backup.daily_sweep'];
+        $check = static fn (): array => WorkerQueueCompatibility::inspect($db, $types, $types);
+        $insert->execute(['backup.daily_sweep', '[]']);
+        $insert->execute(['backup.create', '{"backup_id":"9"}']);
+        $insert->execute(['backup.create', '{"backup_id":9,"service_id":"1"}']);
+        $insert->execute(['backup.restore', '{"backup_id":9,"backup_restore_id":"3"}']);
+        $insert->execute(['backup.restore', '{"backup_id":"9","backup_restore_id":3,"recovery_scope":"builder_metadata"}']);
+        $insert->execute(['backup.restore', '{"backup_id":9,"backup_restore_id":3,"service_id":1,"recovery_scope":"checked_builder_release"}']);
+        $insert->execute(['backup.offsite_replicate', '{"backup_id":9,"replication_id":"4"}']);
+        $db->exec("INSERT INTO jobs VALUES ('backup.restore','completed','{}')");
+        test_assert_same(true, $check()['compatible']);
+
+        $invalid = [
+            ['backup.create', '{"service_id":1}'],
+            ['backup.create', '{"backup_id":false}'],
+            ['backup.create', '{"backup_id":4,"service_id":"3private"}'],
+            ['backup.restore', '{"backup_id":4}'],
+            ['backup.restore', '{"backup_restore_id":3}'],
+            ['backup.restore', '{"backup_id":4,"backup_restore_id":5.1}'],
+            ['backup.restore', '{"backup_id":4,"backup_restore_id":3,"recovery_scope":"checked_builder_release"}'],
+            ['backup.restore', '{"backup_id":4,"backup_restore_id":3,"recovery_scope":"BUILDER_METADATA"}'],
+            ['backup.restore', '{"backup_id":4,"backup_restore_id":3,"recovery_scope":[]}'],
+            ['backup.offsite_replicate', '{"backup_id":4,"replication_id":"04"}'],
+            ['backup.offsite_replicate', '{"replication_id":4}'],
+        ];
+        foreach ($invalid as $i => $params) {
+            $insert->execute($params);
+            test_assert_same($i + 1, $check()['invalid_queued_payloads']);
+        }
+        test_assert_same(false, $check()['compatible']);
+        test_assert_true(!str_contains(json_encode($check(), JSON_THROW_ON_ERROR), 'private'));
+    },
     'Rollback CLI validates the approved bytes before inspecting the queue' => static function (): void {
         $source = dirname(__DIR__, 2);
         $fixture = sys_get_temp_dir() . '/sc-rollback-cli-' . bin2hex(random_bytes(6));

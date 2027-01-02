@@ -29,7 +29,16 @@ that field. IDs must be positive integers or their exact decimal strings.
 An ambiguous value such as a fraction or a string with a numeric prefix
 requires review. A job contributes at most once to this count.
 
-Check service existence, actual ownership, current intent and all other
+The same count covers backup jobs. A queued backup needs a positive
+`backup_id`. A restore also needs `backup_restore_id`, and a checked Builder
+release repair requires `service_id`. Older metadata restores may omit the
+scope and service. Creation and metadata restore jobs must supply a valid
+service ID if they include one. An unknown restore scope requires review.
+Offsite replication requires `replication_id` even while delivery is disabled.
+The daily sweep has no individual backup target.
+
+Check the referenced backup and restore records, scope, destination and
+availability of any offsite copy separately. Check service existence, actual ownership, current intent and all other
 handler-specific fields separately. The inspection reads no service records
 and reports neither identifiers nor job bodies.
 

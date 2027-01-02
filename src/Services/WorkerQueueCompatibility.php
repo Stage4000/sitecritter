@@ -65,7 +65,7 @@ final class WorkerQueueCompatibility
         // JobQueue decodes JSON into associative arrays. A scalar or malformed
         // document costs an attempt before any handler runs. Keep the inspection
         // and counts in one snapshot and never fetch the payload from SQL.
-        $target = self::lifecycleTarget($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite');
+        $targets = self::targetChecks($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite');
         $result = $pdo->query("SELECT HEX(type) AS type_hex, HEX(status) AS status_hex, COUNT(*) AS total,
                 SUM(CASE
                     WHEN HEX(status) <> HEX('queued') THEN 0
@@ -73,7 +73,13 @@ final class WorkerQueueCompatibility
                         CASE
                             WHEN UPPER(JSON_TYPE(payload_json)) NOT IN ('OBJECT', 'ARRAY') THEN 1
                             WHEN HEX(type) IN (HEX('service.provision'), HEX('service.suspend'), HEX('service.reactivate'))
-                                THEN CASE WHEN $target THEN 0 ELSE 1 END
+                                THEN CASE WHEN {$targets['lifecycle']} THEN 0 ELSE 1 END
+                            WHEN HEX(type) = HEX('backup.create')
+                                THEN CASE WHEN {$targets['create']} THEN 0 ELSE 1 END
+                            WHEN HEX(type) = HEX('backup.restore')
+                                THEN CASE WHEN {$targets['restore']} THEN 0 ELSE 1 END
+                            WHEN HEX(type) = HEX('backup.offsite_replicate')
+                                THEN CASE WHEN {$targets['replicate']} THEN 0 ELSE 1 END
                             ELSE 0
                         END
                     ELSE 1
@@ -120,22 +126,46 @@ final class WorkerQueueCompatibility
         ];
     }
 
-    /** The three service handlers require a positive service ID. Older jobs predate customer binding. */
-    private static function lifecycleTarget(bool $sqlite): string
+    /** @return array{lifecycle:string,create:string,restore:string,replicate:string} */
+    private static function targetChecks(bool $sqlite): array
     {
-        $checks = [];
-        foreach (['service_id', 'expected_customer_id'] as $key) {
-            $extract = "JSON_EXTRACT(payload_json, '$.{$key}')";
-            $kind = $sqlite ? "UPPER(JSON_TYPE(payload_json, '$.{$key}'))" : "JSON_TYPE($extract)";
-            $value = $sqlite ? $extract : "JSON_UNQUOTE($extract)";
-            $integer = $sqlite ? "CAST($value AS INTEGER)" : "CAST($value AS SIGNED)";
+        $service = self::idCheck('service_id', $sqlite);
+        $optionalService = self::idCheck('service_id', $sqlite, true);
+        $owner = self::idCheck('expected_customer_id', $sqlite, true);
+        $backup = self::idCheck('backup_id', $sqlite);
+        $restore = self::idCheck('backup_restore_id', $sqlite);
+        $replication = self::idCheck('replication_id', $sqlite);
 
-            // Round-trip decimal text byte for byte. A cast alone accepts fractions,
-            // overflow and strings with a numeric prefix. Booleans are not IDs.
-            $valid = "$kind IN ('INTEGER', 'STRING', 'TEXT') AND $integer > 0
-                AND HEX(CAST($value AS CHAR)) = HEX(CAST($integer AS CHAR))";
-            $checks[] = $key === 'service_id' ? "($valid)" : "($kind IS NULL OR ($valid))";
-        }
-        return implode(' AND ', $checks);
+        // Legacy metadata restores default the scope and resolve the service
+        // from the restore and backup records. Checked repairs require all three IDs.
+        $scope = "JSON_EXTRACT(payload_json, '$.recovery_scope')";
+        $kind = $sqlite ? "UPPER(JSON_TYPE(payload_json, '$.recovery_scope'))" : "JSON_TYPE($scope)";
+        $name = $sqlite ? $scope : "JSON_UNQUOTE($scope)";
+        $binding = "CASE
+            WHEN $kind IS NULL OR $kind = 'NULL' OR HEX($name) = HEX('builder_metadata') THEN $optionalService
+            WHEN HEX($name) = HEX('checked_builder_release') THEN $service
+            ELSE 0 END";
+
+        return [
+            'lifecycle' => "$service AND $owner",
+            'create' => "$backup AND $optionalService",
+            'restore' => "$backup AND $restore AND ($binding)",
+            'replicate' => "$backup AND $replication",
+        ];
+    }
+
+    /** @param 'service_id'|'expected_customer_id'|'backup_id'|'backup_restore_id'|'replication_id' $key */
+    private static function idCheck(string $key, bool $sqlite, bool $optional = false): string
+    {
+        $extract = "JSON_EXTRACT(payload_json, '$.{$key}')";
+        $kind = $sqlite ? "UPPER(JSON_TYPE(payload_json, '$.{$key}'))" : "JSON_TYPE($extract)";
+        $value = $sqlite ? $extract : "JSON_UNQUOTE($extract)";
+        $integer = $sqlite ? "CAST($value AS INTEGER)" : "CAST($value AS SIGNED)";
+
+        // Round-trip decimal text byte for byte. A cast alone accepts fractions,
+        // overflow and strings with a numeric prefix. Booleans are not IDs.
+        $valid = "$kind IN ('INTEGER', 'STRING', 'TEXT') AND $integer > 0
+            AND HEX(CAST($value AS CHAR)) = HEX(CAST($integer AS CHAR))";
+        return $optional ? "($kind IS NULL OR ($valid))" : "($valid)";
     }
 }
