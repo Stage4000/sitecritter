@@ -16,6 +16,10 @@ INSTALLER_WORK_DIR="${INSTALLER_STATE_DIR}/work"
 INSTALLER_STATUS_FILE="${INSTALLER_STATE_DIR}/status.json"
 INSTALLER_MIGRATION_MARKER="${INSTALLER_STATE_DIR}/migration-pending"
 INSTALLER_SYSTEMD_DIR="/etc/systemd/system"
+INSTALLER_APACHE_DIR="/etc/apache2"
+INSTALLER_GATE_UNIT=sitecritter-installer-startup-gate.service
+INSTALLER_GATED_UNITS=(apache2.service unified-hosting-worker.service
+    unified-hosting-scheduler.timer unified-hosting-scheduler.service)
 INSTALLER_TARGET=""
 INSTALLER_ARCHIVE=""
 INSTALLER_ARCHIVE_SHA256=""
@@ -618,7 +622,38 @@ download_release() {
     find "${INSTALLER_RELEASE_PATH}" -type f -exec chmod 644 {} +
 }
 
+# Fresh installs cannot adopt even an incomplete earlier service configuration.
+assert_service_destinations_available() {
+    local path
+    for path in "$INSTALLER_SYSTEMD_DIR" "$INSTALLER_APACHE_DIR" \
+        "$INSTALLER_APACHE_DIR/sites-available" "$INSTALLER_APACHE_DIR/sites-enabled"; do
+        [[ ! -L "$path" && ( ! -e "$path" || -d "$path" ) ]] ||
+            fail "service configuration requires a real directory: $path"
+    done
+    for path in "$INSTALLER_APACHE_DIR/sites-available/unified-hosting-platform.conf" \
+        "$INSTALLER_APACHE_DIR/sites-enabled/unified-hosting-platform.conf" \
+        "$INSTALLER_SYSTEMD_DIR/unified-hosting-worker.service" \
+        "$INSTALLER_SYSTEMD_DIR/unified-hosting-scheduler.service" \
+        "$INSTALLER_SYSTEMD_DIR/unified-hosting-scheduler.timer"; do
+        [[ ! -L "$path" && ! -e "$path" ]] ||
+            fail "existing platform service configuration requires reviewed recovery: $path"
+    done
+    assert_startup_gate_available
+}
+
+# Render beside the destination. A hard link publishes the finished file only
+# if its name is still free, including when a dangling link appeared meanwhile.
+render_new_service_file() (
+    local kind="$1" destination="$2" pending
+    pending="$(mktemp -- "${destination}.XXXXXX")" || exit 1
+    trap 'rm -f -- "$pending"' EXIT
+    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" "$kind" > "$pending" || exit 1
+    [[ -s "$pending" ]] || exit 1
+    ln -T -- "$pending" "$destination"
+)
+
 render_application_files() {
+    assert_service_destinations_available
     export INSTALLER_GITHUB_REPO INSTALLER_APP_NAME INSTALLER_HOSTNAME INSTALLER_APP_URL
     export INSTALLER_INSTALL_PATH INSTALLER_SYSTEM_USER INSTALLER_DB_HOST INSTALLER_DB_PORT INSTALLER_DB_NAME
     export INSTALLER_DB_USER INSTALLER_DB_PASS INSTALLER_MAIL_HOST INSTALLER_MAIL_IP INSTALLER_MAIL_IMAP_PORT
@@ -646,10 +681,10 @@ render_application_files() {
     chown "${INSTALLER_SYSTEM_USER}:www-data" "$env_candidate"
     chmod 640 "$env_candidate"
     mv -f "$env_candidate" "${INSTALLER_INSTALL_PATH}/shared/.env"
-    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" apache-vhost > /etc/apache2/sites-available/unified-hosting-platform.conf
-    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" worker-service > /etc/systemd/system/unified-hosting-worker.service
-    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" scheduler-service > /etc/systemd/system/unified-hosting-scheduler.service
-    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" scheduler-timer > /etc/systemd/system/unified-hosting-scheduler.timer
+    render_new_service_file apache-vhost "$INSTALLER_APACHE_DIR/sites-available/unified-hosting-platform.conf"
+    render_new_service_file worker-service "$INSTALLER_SYSTEMD_DIR/unified-hosting-worker.service"
+    render_new_service_file scheduler-service "$INSTALLER_SYSTEMD_DIR/unified-hosting-scheduler.service"
+    render_new_service_file scheduler-timer "$INSTALLER_SYSTEMD_DIR/unified-hosting-scheduler.timer"
 
     chown "${INSTALLER_SYSTEM_USER}:www-data" "${INSTALLER_INSTALL_PATH}/shared/.env"
     chmod 640 "${INSTALLER_INSTALL_PATH}/shared/.env"
@@ -756,21 +791,24 @@ run_application_bootstrap() {
     mark_step_done "app-bootstrap"
 }
 
-install_runtime_startup_gate() {
-    local gate=sitecritter-installer-startup-gate.service unit directory path
-    local -a protected_units=(apache2.service unified-hosting-worker.service
-        unified-hosting-scheduler.timer unified-hosting-scheduler.service)
+assert_startup_gate_available() {
+    local gate="$INSTALLER_GATE_UNIT" unit directory path
     for path in "${INSTALLER_SYSTEMD_DIR}/${gate}" \
         "${INSTALLER_STATE_DIR}/runtime-startup-gate" "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"; do
-        [[ ! -e "$path" && ! -L "$path" ]] || fail "existing startup gate requires reviewed offline recovery: $path"
+        [[ ! -L "$path" && ! -e "$path" ]] || fail "existing startup gate requires reviewed offline recovery: $path"
     done
-    for unit in "${protected_units[@]}"; do
+    for unit in "${INSTALLER_GATED_UNITS[@]}"; do
         directory="${INSTALLER_SYSTEMD_DIR}/${unit}.d"
-        [[ ! -L "$directory" ]] || fail "linked systemd configuration directory refused: $directory"
+        [[ ! -L "$directory" && ( ! -e "$directory" || -d "$directory" ) ]] ||
+            fail "systemd configuration requires a real directory: $directory"
         path="$directory/50-sitecritter-installer-startup-gate.conf"
-        [[ ! -e "$path" && ! -L "$path" ]] || fail "existing startup gate drop-in requires reviewed offline recovery: $path"
+        [[ ! -L "$path" && ! -e "$path" ]] || fail "existing startup gate drop-in requires reviewed offline recovery: $path"
     done
+}
 
+install_runtime_startup_gate() {
+    local gate="$INSTALLER_GATE_UNIT" unit directory
+    assert_startup_gate_available
     : > "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"
     cat > "${INSTALLER_STATE_DIR}/runtime-startup-gate" <<'GATE'
 set -euo pipefail
@@ -817,7 +855,7 @@ Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=/bin/bash ${INSTALLER_STATE_DIR}/runtime-startup-gate ${INSTALLER_STATE_DIR}
 UNIT
     chmod 644 "${INSTALLER_SYSTEMD_DIR}/${gate}"
-    for unit in "${protected_units[@]}"; do
+    for unit in "${INSTALLER_GATED_UNITS[@]}"; do
         directory="${INSTALLER_SYSTEMD_DIR}/${unit}.d"
         if [[ ! -d "$directory" ]]; then
             mkdir -m 755 -- "$directory"
@@ -846,14 +884,10 @@ run_health_check() {
 }
 
 quiesce_application() {
-    # Maintenance outage is deliberate. Never restart old code automatically after DDL.
+    # Recheck after acquiring the lock, installing packages and prompting.
+    # An existing worker or scheduler belongs to a different installation.
+    assert_service_destinations_available
     systemctl stop apache2
-    if [[ -f /etc/systemd/system/unified-hosting-worker.service ]]; then
-        systemctl stop unified-hosting-worker.service
-    fi
-    if [[ -f /etc/systemd/system/unified-hosting-scheduler.timer ]]; then
-        systemctl stop unified-hosting-scheduler.timer unified-hosting-scheduler.service
-    fi
 }
 
 activate_release() {
@@ -907,6 +941,7 @@ main() {
     [[ -n "$INSTALLER_ARCHIVE" ]] || fail "secure fresh installation requires a reviewed local --archive and --sha256; remote-only bootstrap is retired"
     validate_local_artifact
     reject_legacy_admin_config
+    assert_service_destinations_available
     ensure_state_dirs
     # Reject an unsafe rerun before taking ownership of the last status receipt.
     check_recovery_state
