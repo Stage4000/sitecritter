@@ -38,6 +38,9 @@ return [
             INSERT INTO plans VALUES (1,1,'Private pilot');
             INSERT INTO services VALUES (10,1,1,'Studio <North>','active','paid'), (11,1,1,'Studio mail','active','paid'),
                 (20,2,1,'Do not disclose','active','paid');
+            ALTER TABLE services ADD COLUMN service_type TEXT DEFAULT 'website_hosting';
+            ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
+            INSERT INTO subscriptions VALUES (301,20,1);
             INSERT INTO orders VALUES (101,1,'initial'),(102,1,'renewal'),(103,1,'initial'),(104,1,'initial'),
                 (105,1,'initial'),(106,2,'initial'),(107,1,'initial');
             INSERT INTO order_items VALUES (101,10),(102,11),(102,11),(103,10),(103,11),(104,20),(105,10),(105,NULL),(106,20);
@@ -51,6 +54,9 @@ return [
             UPDATE invoices SET currency='USD' WHERE id=201; UPDATE invoices SET currency='CAD' WHERE id=202");
         $customer = $app->services()->customerDetail(1);
         test_assert_true(is_array($customer));
+        test_assert_same(null, $customer['subscriptions'][0]['bound_service_id']);
+        test_assert_same(null, $customer['subscriptions'][0]['service_name']);
+        test_assert_same(null, $customer['subscriptions'][0]['plan_name']);
         $invoices = array_column($customer['invoices'], null, 'id');
         test_assert_same([207,205,204,203,202,201], array_keys($invoices));
         test_assert_same(10,(int)$invoices[201]['billed_service_id']);
@@ -96,6 +102,9 @@ return [
         } finally {
             ob_end_clean();
         }
+        test_assert_true(str_contains($html,'Service match unavailable'));
+        test_assert_true(!str_contains($html,'Do not disclose'));
+        test_assert_true(!str_contains($html,'invoice_service=20'));
         test_assert_true(str_contains($html,'id="customer-invoices" tabindex="-1"'));
         test_assert_true(str_contains($html,'Studio &lt;North&gt; (service #10)'));
         test_assert_true(str_contains($html,'href="/admin/customers/1#customer-invoices"'));

@@ -133,9 +133,45 @@ for (const scripts of [false, true]) {
         assert.equal(await page.locator('#account-service-10:focus a.btn').getAttribute('href'), '/admin/services/10');
         await follow(page, page.getByRole('link', {name: 'Show all customer invoices'}), '/admin/customers/1#customer-invoices');
         if (scripts) {
+            assert.equal(await page.locator('[data-invoice-directory]').isVisible(), false);
             await follow(page, page.locator('[data-invoice-back]'), list + '#account-invoices-1');
             await page.locator('#account-invoices-1:focus').waitFor();
         }
+    });
+}
+
+for (const [width, scale, theme, scripts] of [
+    [320, 2, 'dark', false], [390, 1, 'light', true], [768, 2, 'light', false], [1440, 1, 'dark', true],
+]) {
+    test('Saved subscription rates lead to the exact customer invoices at ' + width, async t => {
+        const {page} = await session(t, {width, scale, theme, scripts});
+        const path = '/admin/customers/1';
+        await page.goto(origin + path);
+        await follow(page, page.getByRole('link', {name: 'Subscriptions 4'}), path + '#customer-subscriptions');
+        const panel = page.locator('#customer-subscriptions');
+        assert.ok(await panel.locator('h2').evaluate(el => el.offsetHeight < parseFloat(getComputedStyle(el).lineHeight) * 1.5));
+        const contract = id => panel.locator('[aria-labelledby="contract-service-' + id + '"]');
+        const inboxes = contract(11);
+        assert.match(await inboxes.innerText(), /12\.51 USD per month/);
+        assert.match(await inboxes.innerText(), /3 inboxes at 4\.17 USD each/);
+        assert.equal((await inboxes.innerText()).match(/Jan 27, 2027 · 17:45 UTC/g)?.length, 1);
+        assert.match(await inboxes.innerText(), /Period end and next invoice on record/);
+        assert.match(await contract(10).innerText(), /17\.50 USD per month/);
+        assert.match(await contract(13).innerText(), /96\.00 USD per year/);
+        assert.doesNotMatch(await contract(13).innerText(), /Next invoice|2028/);
+        assert.match(await contract(15).innerText(), /Rate needs review/);
+        assert.match(await contract(15).innerText(), /Check saved date/);
+        assert.doesNotMatch(await panel.innerText(), /2027-02-30|29\.00|99\.00|74\.01|PRIVATE_OTHER_SERVICE/);
+        assert.ok(await panel.evaluate(section =>
+            document.documentElement.scrollWidth <= innerWidth &&
+            [...section.querySelectorAll('article, dt, dd, .contract-rate')].every(el => el.scrollWidth <= el.clientWidth)));
+        await follow(page, inboxes.getByRole('link', {name: 'Invoice history for service #11'}),
+            path + '?invoice_service=11#customer-invoices');
+        await page.locator('#customer-invoices:focus').waitFor();
+        assert.deepEqual(await page.locator('.record-invoices tbody tr').evaluateAll(rows => rows.map(row => row.id)), ['invoice-512']);
+        assert.match(await page.locator('#invoice-512').innerText(), /12\.51 CAD/);
+        assert.equal(await panel.locator('article').count(), 4);
+        assert.equal(await inboxes.getByRole('link').getAttribute('href'), '#customer-invoices');
     });
 }
 
@@ -190,6 +226,40 @@ test('When an account gains services the queue reports the change instead of foc
     await page.locator('.account-no-longer-listed a:focus').waitFor();
     assert.equal(await page.locator('#account-open-4:visible').count(), 0);
 });
+
+test('Native Back restores the customer row and its no-service filter without Navigation API', async t => {
+    const {page} = await session(t, {width: 320, scale: 2});
+    await page.addInitScript(() => Object.defineProperty(window, 'navigation', {value: undefined}));
+    const list = '/admin/customers?q=northline.example.invalid';
+    await page.goto(origin + list);
+    const empty = page.locator('#account-no-services');
+    await empty.press('Space');
+    await follow(page, page.locator('#account-open-4'), '/admin/customers/4');
+    assert.equal(await page.evaluate(() => document.referrer), '');
+    await page.goBack();
+    await page.locator('#account-open-4:focus').waitFor();
+    assert.equal(await empty.isChecked(), true);
+    assert.equal(await page.locator('.site-customer-item:visible').count(), 1);
+    assert.deepEqual(await page.evaluate(() => history.state), {accountList: {row: 'account-open-4', empty: true}});
+});
+
+for (const scripts of [false, true]) {
+    test('Invoice history keeps a fixed directory exit without Navigation API, scripts ' + scripts, async t => {
+        const {page} = await session(t, {width: 320, scale: 2, scripts, forced: true});
+        await page.addInitScript(() => Object.defineProperty(window, 'navigation', {value: undefined}));
+        const list = '/admin/customers?q=Northline';
+        await page.goto(origin + list);
+        await follow(page, page.locator('#account-invoices-1'), '/admin/customers/1#customer-invoices');
+        await follow(page, page.getByRole('link', {name: 'Invoice history for service #11'}),
+            '/admin/customers/1?invoice_service=11#customer-invoices');
+        const directory = page.getByRole('link', {name: 'Customer directory', exact: true});
+        assert.equal(await directory.getAttribute('href'), '/admin/customers');
+        assert.equal(await page.locator('[data-invoice-back]').isVisible(), false);
+        await follow(page, page.getByRole('link', {name: 'Show all customer invoices'}), '/admin/customers/1#customer-invoices');
+        await follow(page, directory, '/admin/customers');
+        assert.equal(await page.locator('#customer-search').inputValue(), '');
+    });
+}
 
 test('Direct visits and browser Back still work without Navigation API', async t => {
     const {page} = await session(t);

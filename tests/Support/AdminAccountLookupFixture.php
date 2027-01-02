@@ -46,7 +46,19 @@ function admin_account_lookup_fixture(bool $changed = false, bool $workspace = f
         UPDATE domains SET domain_name='studio.example.invalid',dns_target='192.0.2.3';
         CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
         CREATE TABLE order_items(order_id INTEGER, service_id INTEGER);
-        CREATE TABLE subscriptions(id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
+        ALTER TABLE services ADD COLUMN purchased_mailbox_slots INTEGER;
+        INSERT INTO products VALUES(2,'Business email','','email_service',0);
+        INSERT INTO plans VALUES(2,2,'Previous rates',0,99,0,0,0,'email_per_inbox_month',99,'USD',0,0);
+        UPDATE services SET service_type='email_service', plan_id=2, purchased_mailbox_slots=3 WHERE id=11;
+        CREATE TABLE subscriptions(id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER, status TEXT,
+            current_amount TEXT, currency TEXT, billing_interval TEXT, interval_count INTEGER, billing_model TEXT,
+            billing_quantity INTEGER, billing_unit_amount TEXT, current_period_ends_at TEXT, next_invoice_at TEXT);
+        INSERT INTO subscriptions VALUES
+            (40,10,1,'active','17.50','USD','month',1,'builder_month_from_ready',1,'17.50','2027-02-01 00:00:00','2027-02-01 00:00:00'),
+            (41,11,1,'active','12.51','USD','month',1,'email_per_inbox_month',3,'4.17','2027-01-27 17:45:00','2027-01-27 17:45:00'),
+            (42,13,1,'canceled','96.00','USD','year',1,NULL,NULL,NULL,'2026-11-30 16:00:00','2028-01-11 15:35:00'),
+            (43,15,1,'active','29.00','USD','month',1,'builder_month_from_ready',1,'25.00',NULL,'2027-02-30 00:00:00'),
+            (44,12,2,'active','74.01','USD','month',1,NULL,NULL,NULL,NULL,NULL);
         CREATE TABLE invoices(id INTEGER PRIMARY KEY, customer_id INTEGER, order_id INTEGER, status TEXT, total_amount TEXT,
             currency TEXT, due_at TEXT, paid_at TEXT, stripe_checkout_exposure INTEGER DEFAULT 0);
         CREATE TABLE invoice_stripe_checkout_attempts(invoice_id INTEGER, customer_id INTEGER, session_id TEXT, started_epoch INTEGER);
