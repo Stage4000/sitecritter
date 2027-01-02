@@ -27,6 +27,7 @@ quick_preflight() {
     for command in python3 tar flock stat od tr runuser apt-get systemctl ss; do
         command -v "$command" >/dev/null || fail "missing Ubuntu base prerequisite: $command"
     done
+    require_unused_database_state
     [[ -t 0 && -t 1 && -d /run/systemd/system ]] || fail "use a terminal on a systemd-booted Ubuntu26.04 host"
     [[ ! -e /etc/apache2/sites-available/unified-hosting-platform.conf ]] || fail "existing platform Apache config requires reviewed recovery, not quickstart"
     [[ ! -e /etc/systemd/system/unified-hosting-worker.service ]] || fail "existing platform services require reviewed recovery"

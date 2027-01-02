@@ -219,6 +219,67 @@ collect_outbound_sender </dev/null
                 if shape == 'link': self.assertEqual(os.readlink(target), str(case / 'missing-target'))
                 self.assertFalse((case / 'app/current').exists() if entry != 'current' else False)
 
+    def test_partial_state_restore_preserves_status_and_never_claims_the_database(self):
+        state = self.root / 'state/bootstrap.state'
+        status = self.root / 'state/status.json'
+        status.write_text('original status')
+        for step in ['database', 'app-bootstrap', 'apache', 'runtime-services']:
+            with self.subTest(step=step):
+                previous = 'packages\n' + step + '\n' + FIXTURE_CANARY + '\n'
+                state.write_text(previous)
+                result = self.run_case(r'''
+stat() { case "$2" in %u) echo 0 ;; %a) echo 600 ;; *) return 96 ;; esac; }
+INSTALLER_ACK_REPAIR=1
+ensure_state_dirs
+''', success=False)
+                self.assertIn('previous database setup', result.stderr)
+                self.assertNotIn(FIXTURE_CANARY, result.stdout + result.stderr)
+                self.assertEqual(state.read_text(), previous)
+                self.assertEqual(status.read_text(), 'original status')
+                self.assertFalse((self.root / 'state/installer.lock').exists())
+
+    def test_database_history_is_rechecked_under_lock_and_before_migration_marker(self):
+        state = self.root / 'state/bootstrap.state'
+        state.write_text('packages\n')
+        locked = self.run_case(r'''
+stat() { case "$2" in %u) echo 0 ;; %a) echo 600 ;; *) return 96 ;; esac; }
+chown() { :; }
+acquire_installer_lock() { mark_step_done database; }
+ensure_state_dirs
+''', success=False)
+        self.assertIn('previous database setup', locked.stderr)
+        late = self.run_case(r'''
+configure_database() { record unexpected-database-write; }
+prepare_application_database
+''', success=False)
+        self.assertIn('previous database setup', late.stderr)
+        self.assertFalse((self.root / 'state/migration-pending').exists())
+        self.assertFalse((self.root / 'actions').exists())
+        self.assertEqual(state.read_text(), 'packages\ndatabase\n')
+
+    def test_package_retry_checks_for_a_collision_and_refuses_unknown_history(self):
+        state = self.root / 'state/bootstrap.state'
+        state.write_text('packages\nsystem-user\ndirectories\napplication-files\n')
+        occupied = self.run_case(r'''
+INSTALLER_DB_NAME=fixture
+INSTALLER_DB_USER=fixture
+INSTALLER_DB_HOST=127.0.0.1
+env() {
+    [[ "$*" == *--batch* ]] || { record unexpected-database-write; return 96; }
+    record checked-catalog
+    printf 1
+}
+prepare_application_database
+''', success=False)
+        self.assertIn('already exists', occupied.stderr)
+        self.assertEqual((self.root / 'actions').read_text(), 'checked-catalog\n')
+        failed = self.run_case('grep() { return 2; }\nrequire_unused_database_state', success=False)
+        self.assertIn('cannot check previous database setup', failed.stderr)
+        state.unlink()
+        state.symlink_to(self.root / 'missing')
+        self.run_case('require_unused_database_state', success=False)
+        self.assertTrue(state.is_symlink())
+
     def test_real_lock_excludes_second_process_and_releases_on_termination(self):
         holder = self.start_case('acquire_installer_lock\nprintf ready > "$CASE_ROOT/ready"\nread -r fixture_release')
         self.wait_ready(holder)
