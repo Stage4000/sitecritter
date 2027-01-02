@@ -101,37 +101,51 @@ PHP;
     if ($devices->authenticate($token, 1) !== 1) { throw new RuntimeException('Fixture device is not valid.'); }
     echo $token;
 } elseif ($command === 'many-tickets') {
+    // Publish the whole queue at once. A commit per row makes this fixture
+    // depend on disk latency and can leave a partial inbox after an error.
+    $db->beginTransaction();
     $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,created_at,updated_at) VALUES(1,1,?,? ,?,?,?,?)");
     for($i=0;$i<101;$i++){$s->execute([str_repeat('a',64),time()+86400,'pagination-fixture-'.sprintf('%04d',$i),'Paged ticket '.$i,time(),time()]);}
     $db->exec("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,'visitor',0,'pagination-message-001','public','Historical unread message',1)");
+    $db->commit();
 } elseif ($command === 'status-tickets') {
+    $db->beginTransaction();
     $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,status,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?,?)");
     for($i=0;$i<241;$i++){$s->execute([str_repeat('a',64),time()+86400,'status-fixture-'.sprintf('%04d',$i),'Status ticket '.$i,$i%2===0?'pending':'open',time(),time()]);}
+    $db->commit();
 } elseif ($command === 'duplicate-subjects') {
     $db->exec("UPDATE support_conversations SET subject='Shared support question' WHERE id IN (100,101)");
 } elseif ($command === 'long-history') {
+    $db->beginTransaction();
     $s=$db->prepare("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,?,?,?,?,?,?)");
     for($i=1;$i<=240;$i++){
         $internal=$i%3===0;
         $s->execute([$internal?'agent':'visitor',$internal?1:0,'history-fixture-'.sprintf('%04d',$i),$internal?'internal':'public',($internal?'PRIVATE PAGED NOTE ':'Paged public message ').$i,time()]);
     }
     $db->exec('UPDATE support_conversations SET version=version+240 WHERE id=1');
+    $db->commit();
 } elseif ($command === 'search-tickets') {
+    $db->beginTransaction();
     $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?)");
     for($i=0;$i<241;$i++){$s->execute([str_repeat('a',64),time()+86400,'search-fixture-'.sprintf('%04d',$i),($i%2?'Other':'Findable').' ticket '.$i,time(),time()]);}
     $s->execute([str_repeat('a',64),time()+86400,'search-literal-0001','Invoice 100% _done!',time(),time()]);
+    $db->commit();
 } elseif ($command === 'assignment-tickets') {
+    $db->beginTransaction();
     $db->exec("INSERT INTO support_members VALUES(1,4,'agent',1)");
     $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,status,assigned_user_id,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?,?,?)");
     for($i=0;$i<363;$i++){
         $s->execute([str_repeat('a',64),time()+86400,'assignment-fixture-'.sprintf('%04d',$i),'Assignment ticket '.$i,$i%2?'pending':'open',$i%3===0?1:($i%3===1?null:4),time(),time()]);
     }
+    $db->commit();
 } elseif (in_array($command, ['activity-tickets', 'activity-tickets-exact'], true)) {
+    $db->beginTransaction();
     $now=time()-60;
     $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?)");
     for($i=0,$count=$command==='activity-tickets-exact'?100:121;$i<$count;$i++){
         $s->execute([str_repeat('a',64),$now+86400,'activity-fixture-'.sprintf('%04d',$i),'Activity ticket '.$i,$now,$i===0?$now+1:$now]);
     }
+    $db->commit();
 } elseif ($command === 'reading-tickets') {
     $db->beginTransaction();
     $db->exec("INSERT INTO support_members VALUES(1,4,'agent',1)");
