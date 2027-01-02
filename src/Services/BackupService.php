@@ -870,7 +870,7 @@ class BackupService
         $transferStarted = false;
         try {
             // Missing trust configuration is a local failure, not an ambiguous upload.
-            $this->offsiteSftpConfig();
+            OffsiteSftpTrust::fromApplication($this->app);
             $sourceContents = OffsiteBackupSource::read(
                 (string) $this->app->config('paths.backups', ''), $serviceId, $backupId,
                 $backup['storage_path'] ?? null, $backup['content_summary_json'] ?? null
@@ -1515,26 +1515,16 @@ class BackupService
             . '.enc.json';
     }
 
-    /** @return array{host:string,port:int,user:string,password:string,known_hosts:string} */
-    private function offsiteSftpConfig(): array
-    {
-        $host = trim((string) $this->app->config('backup.sftp_host', ''));
-        $port = (int) $this->app->config('backup.sftp_port', 22);
-        $user = trim((string) $this->app->config('backup.sftp_user', ''));
-        $password = (string) $this->app->config('backup.sftp_password', '');
-        return OffsiteSftpTrust::validate($host, $port, $user, $password,
-            (string) $this->app->config('backup.sftp_known_hosts', ''));
-    }
-
     /** @param callable(string):int $consume */
     protected function fetchOffsiteCopy(string $remotePath, callable $consume): bool
     {
-        return (OffsiteSftpReadback::transport($this->offsiteSftpConfig()))($remotePath, $consume);
+        $trust = OffsiteSftpTrust::fromApplication($this->app);
+        return (OffsiteSftpReadback::transport($trust))($remotePath, $consume);
     }
 
     protected function uploadSftp(string $localPath, string $remotePath): void
     {
-        $config = $this->offsiteSftpConfig();
+        $config = OffsiteSftpTrust::fromApplication($this->app);
         if (!extension_loaded('curl') || !defined('CURLOPT_SSH_KNOWNHOSTS') || !defined('CURLPROTO_SFTP')) {
             throw new RuntimeException('Verified SFTP transport is unavailable in this PHP runtime.');
         }

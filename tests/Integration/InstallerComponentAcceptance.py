@@ -154,6 +154,37 @@ collect_outbound_sender </dev/null
                 self.run_case(setup + 'collect_outbound_sender </dev/null', success=False,
                               INSTALLER_MAIL_OUTBOUND_DOMAIN=domain, INSTALLER_MAIL_OUTBOUND_IPV4=ip)
 
+    def test_offsite_identity_prompt_is_conditional_and_requires_a_local_file(self):
+        pin = self.root / 'storage known_hosts'
+        pin.write_text('storage.example.invalid ssh-ed25519 AQID\n')
+        self.run_case(r'''
+INSTALLER_BACKUP_OFFSITE_ENABLED=0
+collect_offsite_identity </dev/null
+INSTALLER_BACKUP_OFFSITE_ENABLED=1
+INSTALLER_BACKUP_OFFSITE_SFTP_PORT=2222
+collect_offsite_identity <<< "$CASE_ROOT/storage known_hosts"
+[[ "$INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS" == "$CASE_ROOT/storage known_hosts" ]]
+collect_offsite_identity </dev/null
+''')
+        for port, path in [('0', pin), ('22x', pin), ('65536', pin), ('22', 'relative'), ('22', self.root), ('22', pin.parent / 'missing')]:
+            with self.subTest(port=port, path=path):
+                self.run_case('collect_offsite_identity </dev/null', success=False, INSTALLER_BACKUP_OFFSITE_ENABLED='1',
+                              INSTALLER_BACKUP_OFFSITE_SFTP_PORT=port, INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS=str(path))
+
+    def test_offsite_preflight_runs_as_the_application_before_any_database_write(self):
+        self.run_case(self.arm(r'''
+INSTALLER_BACKUP_OFFSITE_ENABLED=1
+application_php() {
+    [[ "$#" == 1 && "$1" == "$INSTALLER_RELEASE_PATH/bin/install-offsite-preflight.php" ]] || return 96
+    record preflight
+    return 1
+}
+configure_database() { record unexpected-database-write; }
+prepare_application_database
+'''), success=False)
+        self.assertEqual((self.root / 'actions').read_text(), 'preflight\n')
+        self.assertFalse((self.root / 'state/migration-pending').exists())
+
     def test_source_does_not_execute_installer(self):
         self.run_case('declare -F main acquire_installer_lock write_status >/dev/null')
         self.assertFalse((self.root / 'state/status.json').exists())
@@ -651,15 +682,55 @@ class HealthComponents(unittest.TestCase):
         self.assertEqual((checks[notices], checks[forms]), ('ok', 'ok'))
 
     def test_offsite_configuration_checks_never_contact_a_provider(self):
-        self.write_config(BACKUP_OFFSITE_ENABLED='1', BACKUP_OFFSITE_ENCRYPTION_KEY=FIXTURE_CANARY, BACKUP_OFFSITE_SFTP_HOST='sftp.example.invalid', BACKUP_OFFSITE_SFTP_USER='fixture', BACKUP_OFFSITE_SFTP_PASSWORD=FIXTURE_CANARY)
+        trust = 'config:backup.sftp_trust'
+        self.assertNotIn(trust, self.health()[1])
+        pin = self.root / 'operator known_hosts'
+        pin.write_text('sftp.example.invalid ssh-ed25519 AQID\n')
+        self.write_config(BACKUP_OFFSITE_ENABLED='1', BACKUP_OFFSITE_ENCRYPTION_KEY=FIXTURE_CANARY,
+                          BACKUP_OFFSITE_SFTP_HOST='sftp.example.invalid', BACKUP_OFFSITE_SFTP_USER='fixture',
+                          BACKUP_OFFSITE_SFTP_PASSWORD=FIXTURE_CANARY, BACKUP_OFFSITE_SFTP_KNOWN_HOSTS=str(pin))
         code, checks = self.health()
         self.assertEqual(code, 0)
         self.assertEqual(checks['runtime:openssl'], 'ok')
+        self.assertEqual(checks[trust], 'ok')
         self.write_config(BACKUP_OFFSITE_SFTP_PASSWORD='')
         code, checks = self.health()
         self.assertEqual(code, 1)
         self.assertEqual(checks['config:backup.sftp_password'], 'missing')
 
+    def test_preflight_and_health_recheck_the_worker_identity_without_disclosing_it(self):
+        shutil.copy(SOURCE / 'bin/install-offsite-preflight.php', self.root / 'bin')
+        host = 'private-storage.example.invalid'
+        pin = self.root / 'dedicated known_hosts'
+        entry = f'[{host}]:2222 ssh-ed25519 AQID {FIXTURE_CANARY}\n'
+        self.write_config(BACKUP_OFFSITE_ENABLED='1', BACKUP_OFFSITE_ENCRYPTION_KEY=FIXTURE_CANARY,
+                          BACKUP_OFFSITE_SFTP_HOST=host, BACKUP_OFFSITE_SFTP_PORT='2222',
+                          BACKUP_OFFSITE_SFTP_USER='fixture', BACKUP_OFFSITE_SFTP_PASSWORD=FIXTURE_CANARY)
+
+        def check(expected):
+            result = subprocess.run([PHP, str(self.root / 'bin/install-offsite-preflight.php')],
+                                    env=self.health_child_env(), text=True, capture_output=True, timeout=10)
+            code, checks = self.health('--candidate-migrations=' + str(self.root / 'migrations'))
+            for private in (host, str(pin), FIXTURE_CANARY):
+                self.assertNotIn(private, result.stdout + result.stderr + json.dumps(checks))
+            self.assertEqual((result.returncode, code), (expected, expected))
+            self.assertEqual(checks['config:backup.sftp_trust'] == 'ok', expected == 0)
+            self.assertEqual(checks['database'], 'ok')
+
+        check(1)
+        self.write_config(BACKUP_OFFSITE_SFTP_KNOWN_HOSTS=str(pin))
+        check(1)
+        pin.write_text(entry)
+        check(0)
+        for invalid in (entry.replace(host, 'other.invalid'), entry.replace(':2222', ':2223'), entry * 2, '# no entry\n'):
+            pin.write_text(invalid)
+            check(1)
+        pin.write_text(entry)
+        pin.chmod(0)
+        check(1)
+        pin.chmod(0o600)
+        check(0)
+        self.assertEqual(list((self.root / 'sessions').iterdir()), [])
 
     def test_database_connection_is_not_enough_without_complete_exact_receipts(self):
         latest = self.expected[-1]

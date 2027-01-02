@@ -37,6 +37,19 @@ Obtain the public host key through a trusted provider or administrator channel
 and verify its fingerprint independently; the application does not learn or
 replace host keys automatically.
 
+On a fresh Ubuntu 24.04 installation, enable replication only after preparing
+the dedicated file. Enter its absolute path when prompted or supply the
+installer setting above. Before creating the database, the installer runs
+the check as the application user against the rendered settings. Startup and
+rollback health checks repeat the same local validation under
+`config:backup.sftp_trust`. If this check fails, confirm the host, port,
+file permissions and single matching entry. Follow the installation recovery
+procedure if setup has already written shared files. Do not rerun over them.
+
+A passing check confirms only the local settings and entry format. The
+installer never connects to storage. Actual host identity, credentials,
+transport and recovery still require separate verification.
+
 The worker refuses absent or wrong-endpoint trust before retaining a transfer
 receipt. A fresh SFTP connection verifies the configured key before sending
 credentials and payload. A transfer failure after receipt creation still
