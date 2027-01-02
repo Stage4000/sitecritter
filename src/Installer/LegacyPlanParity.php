@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Installer;
 
+use App\Support\UniqueJsonObjectKeys;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -27,7 +28,13 @@ final class LegacyPlanParity
             || ($expectedSource !== null && preg_match('/\A[a-f0-9]{64}\z/D', $expectedSource) !== 1)) {
             throw self::invalid();
         }
-        $document = self::shape(json_decode($input, true, 12, JSON_THROW_ON_ERROR), ['version','before','after']);
+        // Keep objects distinct from lists, including empty and numerically keyed objects.
+        $document = self::shape(json_decode($input, false, 12, JSON_THROW_ON_ERROR), ['version','before','after']);
+        try {
+            UniqueJsonObjectKeys::requireUnique($input);
+        } catch (\DomainException) {
+            throw self::invalid();
+        }
         if ($document['version'] !== 1) { throw self::invalid(); }
         $before = self::snapshot($document['before']);
         $after = self::snapshot($document['after']);
@@ -97,7 +104,8 @@ final class LegacyPlanParity
      */
     private static function shape(mixed $value, array $fields): array
     {
-        if (!is_array($value)) { throw self::invalid(); }
+        if (!$value instanceof \stdClass) { throw self::invalid(); }
+        $value = get_object_vars($value);
         $keys = array_keys($value);
         sort($keys, SORT_STRING);
         sort($fields, SORT_STRING);

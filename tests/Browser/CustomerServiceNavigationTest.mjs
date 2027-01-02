@@ -597,6 +597,7 @@ for (const [width, javascript] of [[320, false], [1440, true]]) {
         const review = page.getByRole('region', {name:'Check your email plan'});
         for (const mode of ['review', 'review-assist']) {
             await page.goto(service + mode);
+            assert.equal(await page.locator('.site-service-summary dd').nth(2).innerText(), 'Needs review');
             const link = page.getByRole('link', {name:'Check inbox count', exact:true});
             await link.focus();
             await page.keyboard.press('Enter');
