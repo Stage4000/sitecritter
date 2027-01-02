@@ -170,6 +170,13 @@ return [
         test_assert_same('Check the inbox count', $review['title']);
         test_assert_same('blocked', $review['status']);
         test_assert_same('/services/77#inbox-plan-review', $review['action_url']);
+
+        $service['mailbox_allowance_unconfirmed'] = false;
+        $service['mailboxes_incomplete'] = true;
+        $review = (new OnboardingService())->serviceChecklist($service)['next_step'];
+        test_assert_same('Check mailbox domains', $review['title']);
+        test_assert_same('blocked', $review['status']);
+        test_assert_same('/services/77#inbox-plan-review', $review['action_url']);
     },
     'the dashboard moves past DNS and SSL for the saved primary domain' => static function (): void {
         $onboarding = new OnboardingService();

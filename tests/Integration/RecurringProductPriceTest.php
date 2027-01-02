@@ -354,6 +354,32 @@ try {
     } finally { $pdo->rollBack(); }
     echo "[PASS] Paid mailbox capacity stays tied to the receipt across catalog, forwarding and directory changes\n";
 
+    $pdo->beginTransaction();
+    try {
+        $foreignDomain = (int) $pdo->query("SELECT id FROM domains WHERE customer_id=2 AND domain_name='unrelated-fixture.invalid'")->fetchColumn();
+        $pdo->exec("INSERT INTO mail_forwarders(service_id,domain_id,source_address,destination_address,status,created_at,updated_at)
+            VALUES ($service,$foreignDomain,'team@unrelated-fixture.invalid','private@example.invalid','paused',NOW(),NOW())");
+        $partial = $openService($service);
+        test_assert_true(str_contains($partial, 'Some forwarding rules are hidden'));
+        test_assert_true(str_contains($partial, '2 of 3 mailbox slots used') && str_contains($partial, '2 saved forwarders'));
+        test_assert_true(!str_contains($partial, 'unrelated-fixture.invalid') && !str_contains($partial, 'private@example.invalid'));
+        test_assert_true(!str_contains($partial, 'download_email_inventory=1'));
+
+        $pdo->exec("INSERT INTO mailboxes(service_id,domain_id,local_part,email_address,password_hash,quota_mb,status,created_at,updated_at)
+            VALUES ($service,$foreignDomain,'hidden','hidden@unrelated-fixture.invalid','fixture',1024,'suspended',NOW(),NOW()),
+                ($service,$domain,'moved','moved@prior.example.invalid','fixture',1024,'suspended',NOW(),NOW())");
+        $partial = $openService($service);
+        test_assert_true(str_contains($partial, 'Only confirmed addresses are shown'));
+        test_assert_true(str_contains($partial, 'orders@purchased-inboxes.invalid'));
+        foreach (['unrelated-fixture.invalid','prior.example.invalid','mailbox slots used','id="mailbox-create-heading"'] as $hidden) {
+            test_assert_true(!str_contains($partial, $hidden));
+        }
+    } finally { $pdo->rollBack(); }
+    $restored = $openService($service);
+    test_assert_true(str_contains($restored, '2 of 3 mailbox slots used') && str_contains($restored, '2 saved forwarders'));
+    test_assert_true(str_contains($restored, 'download_email_inventory=1') && !str_contains($restored, 'forwarding rules are hidden'));
+    echo "[PASS] Service details retain verified rows and withhold incomplete mail inventories without offering freed slots\n";
+
 } finally {
     foreach ($children as [$child,$pipes]) {
         if (is_resource($child)) {
@@ -366,4 +392,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE ' . chr(96) . $database . chr(96));
 }
-echo "Passed: 8; Failed: 0\n";
+echo "Passed: 9; Failed: 0\n";

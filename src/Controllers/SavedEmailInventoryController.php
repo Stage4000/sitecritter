@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BusinessEmailAddress;
 use App\Services\CustomerSupportGrants;
 use App\Services\MailboxAllowance;
 use PDO;
@@ -83,14 +84,14 @@ final class SavedEmailInventoryController
             }
             $mailboxes = [];
             foreach ($mailRows as $row) {
-                if (!$this->matchesDomain($row['email_address'], $row['domain_binding'])) {
+                if (!BusinessEmailAddress::matchesDomain($row['email_address'], $row['domain_binding'])) {
                     throw new RuntimeException();
                 }
                 $mailboxes[] = ['address'=>$row['email_address'], 'quota_mb'=>(int) $row['quota_mb'], 'status'=>$row['status']];
             }
             $forwarders = [];
             foreach ($forwardRows as $row) {
-                if (!$this->matchesDomain($row['source_address'], $row['domain_binding'])
+                if (!BusinessEmailAddress::matchesDomain($row['source_address'], $row['domain_binding'])
                     || filter_var($row['destination_address'], FILTER_VALIDATE_EMAIL) === false) {
                     throw new RuntimeException();
                 }
@@ -106,12 +107,6 @@ final class SavedEmailInventoryController
         } catch (\Throwable) {
             return $this->message('Saved email settings could not be downloaded. No partial file was created.',503);
         }
-    }
-
-    private function matchesDomain(string $address, ?string $domain): bool
-    {
-        return $domain !== null && filter_var($address, FILTER_VALIDATE_EMAIL) !== false
-            && str_ends_with(strtolower($address), '@' . strtolower($domain));
     }
 
     private function message(string $message, int $status): Response

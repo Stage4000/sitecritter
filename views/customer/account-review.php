@@ -8,7 +8,7 @@ $totals = $review['totals'];
 $page = $review['page'];
 ?>
 <div class="site-workspace account-review">
-    <link rel="stylesheet" href="/assets/account-review.css?v=1">
+    <link rel="stylesheet" href="/assets/account-review.css?v=2">
     <nav class="review-links" aria-label="Account review">
         <a href="/account">‹ Account settings</a>
         <a href="#review-services">Services</a>
@@ -52,6 +52,9 @@ $page = $review['page'];
                 $email = $service['type'] === 'email_service';
                 $name = trim($service['name']) ?: 'Service #' . $id;
                 $inboxes = $service['inboxes'];
+                $forwarders = $service['forwarders'];
+                $rules = $forwarders . ' saved forwarding ' . ($forwarders === 1 ? 'rule' : 'rules');
+                $rate = $service['rate'];
                 $subscription = match ($service['subscription']) {
                     'active' => 'Active subscription',
                     'pending_activation' => 'Subscription awaiting activation',
@@ -71,8 +74,14 @@ $page = $review['page'];
                             <a href="/services/<?= $id ?>#domains"><?= $service['domains'] ?> linked <?= $service['domains'] === 1 ? 'domain' : 'domains' ?><span class="visually-hidden"> for <?= e($name) ?></span></a>
                             <a href="/services/<?= $id ?>#backups">Backup history<span class="visually-hidden"> for <?= e($name) ?></span></a>
                         </div>
-                        <?php if ($inboxes): ?>
-                            <p class="review-impact"><strong><?= $inboxes ?> <?= $inboxes === 1 ? 'inbox depends' : 'inboxes depend' ?> on this website.</strong> Arrange continued email access before ending hosting.</p>
+                        <?php if ($service['emailServices']): ?>
+                            <div class="review-impact">
+                                <strong><?= $service['emailServices'] ?> linked email <?= $service['emailServices'] === 1 ? 'service' : 'services' ?></strong>
+                                <p><?php if ($inboxes): ?><?= $inboxes ?> <?= $inboxes === 1 ? 'inbox depends' : 'inboxes depend' ?> on this website.<?php else: ?>No inboxes are linked yet.<?php endif; ?></p>
+                                <?php if ($forwarders): ?><p><?= e($rules) ?></p><?php endif; ?>
+                                <p class="review-note">Check email access and billing before ending hosting.</p>
+                                <a href="/services/<?= $id ?>#business-email">Review linked email<span class="visually-hidden"> for website #<?= $id ?></span></a>
+                            </div>
                         <?php endif; ?>
                         <p class="review-note"><?php if (!$service['backup']): ?>No completed backup is recorded.<?php elseif ($service['completed'] === null): ?>Backup date unconfirmed. Check the history before relying on it.<?php else: ?>
                             Latest recorded backup · <?= e($service['completed']) ?> UTC<br>
@@ -84,11 +93,27 @@ $page = $review['page'];
                             }) ?>
                         <?php endif; ?></p>
                     <?php elseif ($email): ?>
-                        <p><?= $service['parent'] === null ? 'Hosting link unconfirmed. Check with support before making changes.' : 'Linked website · ' . e($service['parent']) ?></p>
-                        <?php if ($service['parent'] !== null): ?>
-                            <p class="review-note"><?= $inboxes ?> linked <?= $inboxes === 1 ? 'inbox' : 'inboxes' ?> · Already counted under the linked website.</p>
+                        <?php if ($service['parent'] === null): ?>
+                            <p>Hosting link unconfirmed. Check with support before making changes.</p>
+                        <?php else: ?>
+                            <a href="/services/<?= $service['parentId'] ?>#business-email">Website #<?= $service['parentId'] ?> · <?= e($service['parent']) ?></a>
+                            <div class="review-impact">
+                                <?php if ($rate !== null): ?>
+                                    <strong>Saved monthly rate · <span>USD <?= e($rate['total']) ?></span></strong>
+                                    <p><?= $rate['quantity'] ?> <?= $rate['quantity'] === 1 ? 'inbox' : 'inboxes' ?> × <span>USD <?= e($rate['unit']) ?></span> each</p>
+                                <?php elseif ($service['reviewRate']): ?>
+                                    <p><strong>Confirm the inbox count and rate with support.</strong> The saved terms don’t match.</p>
+                                <?php endif; ?>
+                                <p><?= $inboxes ?> linked <?= $inboxes === 1 ? 'inbox' : 'inboxes' ?><?php if ($forwarders): ?> · <?= e($rules) ?><?php endif; ?></p>
+                                <p class="review-note">These records also appear under the website.<?php if ($forwarders): ?> Forwarding rules don’t use inbox slots.<?php endif; ?></p>
+                            </div>
                         <?php endif; ?>
-                        <a href="/services/<?= $id ?>#email-setup">Review email service<span class="visually-hidden"> <?= e($name) ?></span></a>
+                        <div class="review-links">
+                            <a href="/services/<?= $id ?>#email-setup">Review email service<span class="visually-hidden"> <?= e($name) ?></span></a>
+                            <?php if ($forwarders): ?>
+                                <a href="/services/<?= $id ?>#forwarders">Review forwarding<span class="visually-hidden"> for service #<?= $id ?></span></a>
+                            <?php endif; ?>
+                        </div>
                     <?php endif; ?>
                 </article>
             <?php endforeach; ?>

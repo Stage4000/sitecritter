@@ -83,10 +83,15 @@
 }
 .account-review .review-impact {
     background: var(--dash-subtle);
+    border-inline-start: .2rem solid var(--dash-action);
     padding: .8rem 1rem;
     border-radius: .75rem;
-    margin-block-start: .4rem;
+    margin-block: .5rem .875rem;
 }
+.account-review .review-impact p { margin-block-start: .25rem; }
+.account-review .review-impact p:first-child { margin-block-start: 0; }
+.account-review .review-impact a { margin-block-end: -.5rem; }
+.account-review .review-impact span:not(.visually-hidden) { display: inline-block; max-inline-size: 100%; }
 .account-review :is(.review-links, li) {
     display: flex;
     flex-wrap: wrap;

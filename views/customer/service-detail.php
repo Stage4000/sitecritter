@@ -93,7 +93,8 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                 }
             }
         }
-        $reviewInboxCount = $isEmailService && !empty($service['mailbox_allowance_unconfirmed']);
+        $reviewInboxCount = $isEmailService && (!empty($service['mailbox_allowance_unconfirmed'])
+            || !empty($service['mailboxes_incomplete']));
         $emailHeld = $isEmailService && !empty($service['parent_hold_service_id']);
         $emailActive = $isEmailService && !$emailHeld && $service['status'] === 'active';
         $parent = $service['parent_service'] ?? null;
@@ -777,7 +778,7 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             <?php endif; ?>
                             <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#mail-connection">Mail app settings</a>
                         </div>
-                        <?php if (!$reviewInboxCount && !empty($showSavedEmailInventory)): ?>
+                        <?php if (!$reviewInboxCount && empty($service['forwarders_incomplete']) && !empty($showSavedEmailInventory)): ?>
                             <details class="mb-3">
                                 <summary class="d-inline-flex align-items-center" style="min-height:44px">Download saved email inventory</summary>
                                 <p class="small text-muted">The file lists saved mailbox addresses, quotas and forwarder destinations. It does not include messages or passwords. Keep it private.</p>
@@ -902,7 +903,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
                             <?php if (!empty($emailDirectory['exactMailbox']) && !$emailDirectory['mailboxes']): ?>
                                 <p class="text-muted mb-0">No saved mailbox matches that reference on this email service.</p>
                             <?php elseif (!$service['mailboxes']): ?>
-                                <p class="text-muted mb-0">No mailboxes created yet.</p>
+                                <p class="text-muted mb-0"><?= !empty($service['mailboxes_incomplete'])
+                                    ? 'No mailboxes can be shown until the domain links are confirmed.'
+                                    : 'No mailboxes created yet.' ?></p>
                             <?php elseif (!$emailDirectory['mailboxes'] && !empty($emailDirectory['storageReview'])): ?>
                                 <p class="text-muted mb-0">No matching mailbox has a recent saved storage warning. Missing or older measurements are not counted.</p>
                             <?php elseif (!$emailDirectory['mailboxes']): ?>

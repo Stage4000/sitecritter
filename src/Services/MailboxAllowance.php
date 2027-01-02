@@ -55,11 +55,24 @@ final class MailboxAllowance
             return $terms['billing_model'] === null && $terms['billing_quantity'] === null
                 && $terms['billing_unit_amount'] === null;
         }
+        return self::purchasedRate($terms, $slots) !== null;
+    }
+
+    /**
+     * Validate an owner-scoped subscription against the saved assignment, never today's plan.
+     * @param array<mixed> $terms
+     * @return array{unit:string, quantity:int, total:string}|null
+     */
+    public static function purchasedRate(array $terms, mixed $slots): ?array
+    {
+        if (($terms['billing_model'] ?? null) !== RecurringPrice::EMAIL) {
+            return null;
+        }
         try {
-            return $terms['billing_model'] === RecurringPrice::EMAIL
-                && RecurringPrice::forRenewal($terms)['quantity'] === RecurringPrice::seats($slots);
+            $rate = RecurringPrice::forRenewal($terms);
+            return $rate['quantity'] === RecurringPrice::seats($slots) ? $rate : null;
         } catch (RuntimeException) {
-            return false;
+            return null;
         }
     }
 }

@@ -34,11 +34,16 @@ $inboxLimit = (int) $service['email_accounts'];
     <section class="site-inbox-allowance mb-3" aria-labelledby="inbox-plan-review">
         <div>
             <h3 id="inbox-plan-review" tabindex="-1" class="h6">Check your email plan</h3>
-            <p class="mb-1">We can’t confirm your inbox limit. New mailboxes and inventory exports are paused.</p>
-            <span class="small text-muted"><?= $inboxesUsed === 1 ? '1 saved mailbox' : $inboxesUsed . ' saved mailboxes' ?></span>
+            <?php if (!empty($service['mailboxes_incomplete'])): ?>
+                <p class="mb-1">We couldn’t verify every mailbox domain. Only confirmed addresses are shown. New mailboxes and inventory exports are paused.</p>
+            <?php else: ?>
+                <p class="mb-1">We can’t confirm your inbox limit. New mailboxes and inventory exports are paused.</p>
+                <span class="small text-muted"><?= $inboxesUsed === 1 ? '1 saved mailbox' : $inboxesUsed . ' saved mailboxes' ?></span>
+            <?php endif; ?>
         </div>
         <div>
-            <p class="mb-1">Ask support to check service #<?= (int) $service['id'] ?> against the original order.</p>
+            <p class="mb-1">Ask support to check service #<?= (int) $service['id'] ?> <?= !empty($service['mailboxes_incomplete'])
+                ? 'and its linked domains.' : 'against the original order.' ?></p>
             <?php if ($directSiteVisit && (!empty($showServiceInvoices) || isset($publicSupportContact))): ?>
                 <div class="d-flex flex-wrap gap-2 mt-2">
                     <?php if (!empty($showServiceInvoices)): ?>

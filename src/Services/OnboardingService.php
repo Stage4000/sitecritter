@@ -399,6 +399,8 @@ class OnboardingService
                 'Mailbox setup is paused until the linked hosting hold is cleared.'),
             ($service['status'] ?? null) !== 'active' => $this->step($title, 'blocked',
                 'Wait for the email service to be active before setting up a mailbox.'),
+            !empty($service['mailboxes_incomplete']) => $this->step('Check mailbox domains', 'blocked',
+                'Ask support to check the linked domains before adding a mailbox.', 'Review mailboxes', '/services/' . $serviceId . '#inbox-plan-review'),
             isset($statuses['active']) => $this->step($title, 'complete',
                 'At least one mailbox is marked active. This does not verify sign-in or mail delivery.'),
             isset($statuses['queued']), isset($statuses['provisioning'])
