@@ -173,6 +173,83 @@ collect_outbound_sender </dev/null
         result = self.run_case('check_prerequisites', success=False)
         self.assertTrue('interactive terminal required' in result.stderr or 'systemd-booted Ubuntu' in result.stderr)
 
+    # Always replace account and group operations. All homes and receipts are
+    # disposable and neither reads nor writes use a host account.
+    account_fixture = r'''
+dir="$(mktemp -d "$CASE_ROOT/fixture.XXXXXX")"
+INSTALLER_HOME_ROOT="$dir/homes"
+INSTALLER_STATE_DIR="$dir"
+INSTALLER_STATE_FILE="$dir/bootstrap.state"
+rm -f "$CASE_ROOT/actions"
+mkdir -p "$INSTALLER_HOME_ROOT"
+touch "$INSTALLER_STATE_FILE"
+home="$INSTALLER_HOME_ROOT/$INSTALLER_SYSTEM_USER"
+getent() {
+    [[ "$1" == passwd && "$2" == "$INSTALLER_SYSTEM_USER" ]] || return 1
+    [[ -f "$dir/account" ]] || return 2
+    cat "$dir/account"
+}
+id() {
+    [[ "$*" == "-Gn -- $INSTALLER_SYSTEM_USER" ]] || return 1
+    cat "$dir/groups"
+}
+useradd() {
+    record "$@"
+    [[ "$*" == "--system --user-group --groups www-data --create-home --home-dir $home --shell /usr/sbin/nologin $INSTALLER_SYSTEM_USER" ]] || return 97
+    mkdir "$home"
+    printf '%s:x:%s::%s:/usr/sbin/nologin\n' "$INSTALLER_SYSTEM_USER" "$(stat -c %u:%g "$home")" "$home" > "$dir/account"
+    echo "$INSTALLER_SYSTEM_USER www-data" > "$dir/groups"
+}
+usermod() { deny_host_action usermod; }
+'''
+
+    def test_service_account_reuses_only_the_recorded_identity(self):
+        self.run_case(self.account_fixture + r'''
+prepare_service_account "$INSTALLER_SYSTEM_USER"
+[[ ! -e "$CASE_ROOT/actions" ]]
+ensure_system_user
+prepare_service_account "$INSTALLER_SYSTEM_USER"
+ensure_system_user
+''')
+        self.assertEqual(len((self.root / 'actions').read_text().splitlines()), 1)
+        (folder,) = self.root.glob('fixture.*')
+        state = folder / 'bootstrap.state'
+        original = state.read_text()
+        home = folder / 'homes/synthetic_fixture_user'
+        self.assertEqual(original, f'system-user:synthetic_fixture_user:{home.stat().st_uid}:{home.stat().st_gid}\n')
+
+    def test_retry_holds_a_changed_or_missing_service_account(self):
+        for change in [
+            'rm "$dir/account"',
+            'echo other > "$dir/groups"',
+            'echo "$INSTALLER_SYSTEM_USER www-data other" > "$dir/groups"',
+            'sed -i "s|/usr/sbin/nologin|/bin/sh|" "$dir/account"',
+            'rmdir "$home"; ln -s "$CASE_ROOT" "$home"',
+            'INSTALLER_SYSTEM_USER=changed',
+            'echo system-user >> "$INSTALLER_STATE_FILE"',
+            'echo system-user:synthetic_fixture_user:0:0 > "$INSTALLER_STATE_FILE"',
+        ]:
+            with self.subTest(change=change):
+                result = self.run_case(self.account_fixture + 'ensure_system_user\n' + change +
+                                       '\nensure_system_user', success=False)
+                self.assertIn('original service account', result.stderr)
+                self.assertEqual(len((self.root / 'actions').read_text().splitlines()), 1)
+
+    def test_preparation_marker_cannot_claim_an_existing_service_account_or_home(self):
+        for change in [
+            'echo existing > "$dir/account"',
+            'echo system-user > "$INSTALLER_STATE_FILE"',
+            'getent() { return 1; }',
+            'ln -s absent "$home"',
+            'mkdir "$home"',
+        ]:
+            with self.subTest(change=change):
+                result = self.run_case(self.account_fixture + r'''
+touch "$INSTALLER_STATE_DIR/quickstart-owned"
+''' + change + '\nensure_system_user', success=False)
+                self.assertIn('service account', result.stderr)
+                self.assertFalse((self.root / 'actions').exists())
+
     def test_real_pty_secret_prompt_does_not_echo(self):
         master, slave = pty.openpty()
         body = ('check_prerequisites\n' if REQUIRE_SYSTEMD_HOST else '') + 'INSTALLER_FIXTURE_SECRET=\nprompt_secret INSTALLER_FIXTURE_SECRET "Synthetic secret"\n[[ ${#INSTALLER_FIXTURE_SECRET} -eq 8 ]]\nprintf "PROMPT-PASSED\\n"'
