@@ -41,11 +41,13 @@ export function registerSubscriptionRateCases({test, environment, origin, fits})
             await rates.getByRole('link', {name:'Front desk & inquiries'}).press('Enter');
             await page.waitForURL(origin + '/services/11');
             assert.match(await page.locator('main').innerText(), /First email service/);
-            await page.goto(start + 'mismatch#subscriptions');
-            assert.equal(await summaries.count(), 0);
-            assert.match(await rates.innerText(), /couldn’t verify every active subscription/);
-            assert.match(await page.locator('.site-billing-subscription').nth(1).innerText(), /Check this rate/);
-            assert.doesNotMatch(await page.locator('.site-billing-subscriptions').innerText(), /\$31\.51|\$12\.51|\$987\.65/);
+            for (const invalid of ['mismatch', 'allocation']) {
+                await page.goto(start + invalid + '#subscriptions');
+                assert.equal(await summaries.count(), 0);
+                assert.match(await rates.innerText(), /couldn’t verify every active subscription/);
+                assert.match(await page.locator('.site-billing-subscription').nth(1).innerText(), /Check this rate/);
+                assert.doesNotMatch(await page.locator('.site-billing-subscriptions').innerText(), /\$31\.51|\$12\.51|\$987\.65/);
+            }
         });
     }
 

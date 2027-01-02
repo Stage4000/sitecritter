@@ -38,8 +38,16 @@ if (($argv[1] ?? '') === '--sweep-worker') {
             };
         }
     };
-    $worker->billing()->handleRenewalSweep([]);
-    echo "DONE\n";
+    try {
+        $worker->billing()->handleRenewalSweep([]);
+        echo "DONE\n";
+    } catch (RuntimeException $error) {
+        if (!preg_match('/^standard renewals require review: 1 \(first service #([1-9][0-9]*)\); completed billing work remains committed\.$/D', $error->getMessage(), $match)
+            || $error->getPrevious()?->getMessage() !== 'Subscription quantity does not match purchased inboxes.') {
+            throw $error;
+        }
+        echo "HELD " . $match[1] . "\n";
+    }
     exit;
 }
 $server = new PDO($dsn, (string) getenv('MIGRATION_TEST_USER'), (string) getenv('MIGRATION_TEST_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -203,7 +211,7 @@ try {
         test_assert_same("SELECTED\n",fgets($pipes[1]),'Both workers must observe the due subscription before either can write.');
         return array_key_last($children);
     };
-    $resume = static function (array $selected) use (&$children): void {
+    $resume = static function (array $selected, ?int $heldService = null) use (&$children): void {
         foreach ($selected as $i) { fwrite($children[$i][1][0],"CONTINUE\n"); }
         foreach ($selected as $i) {
             [$child,$pipes] = $children[$i];
@@ -212,7 +220,7 @@ try {
             $status = proc_close($child);
             unset($children[$i]);
             test_assert_same(0,$status,(string)$error);
-            test_assert_same("DONE\n",$output);
+            test_assert_same($heldService === null ? "DONE\n" : "HELD $heldService\n", $output);
         }
     };
     $dueDate('2000-01-01 00:00:00');
@@ -223,6 +231,17 @@ try {
     test_assert_same($beforeStale, catalog_counts($pdo));
 
     $dueDate('2000-01-01 00:00:00');
+    // An arithmetically correct price can still exceed the service allowance.
+    // Change it after the worker selects the due row, before its service lock.
+    $pending = $spawn();
+    $pdo->exec("UPDATE services SET purchased_mailbox_slots=2 WHERE id=$service");
+    $resume([$pending], $service);
+    test_assert_same($beforeStale, catalog_counts($pdo));
+    test_assert_same('current', $paidService()['billing_status']);
+    test_assert_same('2000-01-01 00:00:00', $pdo->query("SELECT next_invoice_at FROM subscriptions WHERE service_id=$service")->fetchColumn());
+    $pdo->exec("UPDATE services SET purchased_mailbox_slots=3 WHERE id=$service");
+    echo "[PASS] A seat change after selection stops renewal before invoicing or notifying and leaves the original due date\n";
+
     $pdo->exec("CREATE TRIGGER reject_late_renewal_notice BEFORE INSERT ON notifications FOR EACH ROW
         BEGIN IF NEW.event_type='billing.renewal_invoice_created' THEN SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT='Synthetic renewal rollback'; END IF; END");
@@ -304,6 +323,12 @@ try {
         test_assert_true(str_contains($overview, 'href="/services/'.$service.'"'));
         test_assert_true(!str_contains($overview, '99.99') && !str_contains($overview, '808.18'));
         test_assert_true(!str_contains($overview, 'href="/services/'.$unrelated.'"'));
+        $pdo->exec("UPDATE services SET purchased_mailbox_slots=2 WHERE id=$service");
+        $mismatch = $rates();
+        test_assert_true(str_contains($mismatch, 'couldn’t verify every active subscription'));
+        test_assert_true(!str_contains($mismatch, '$31.51') && !str_contains($mismatch, '$12.51'));
+        $pdo->exec("UPDATE services SET purchased_mailbox_slots=3 WHERE id=$service");
+        test_assert_same($overview, $rates());
         $pdo->exec("UPDATE subscriptions SET billing_quantity=4 WHERE service_id=$service");
         $incomplete = $rates();
         test_assert_true(str_contains($incomplete, 'couldn’t verify every active subscription'));

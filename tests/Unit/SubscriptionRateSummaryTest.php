@@ -17,7 +17,14 @@ return [
         $inboxes = saved_rate_row(2, [
             'billing_model'=>'email_per_inbox_month', 'billing_unit_amount'=>'4.17',
             'billing_quantity'=>3, 'current_amount'=>'12.51', 'service_name'=>'Studio email',
+            'service_type'=>'email_service', 'purchased_mailbox_slots'=>'3',
         ]);
+        foreach ([['purchased_mailbox_slots'=>2], ['purchased_mailbox_slots'=>null],
+                  ['purchased_mailbox_slots'=>'03'], ['service_type'=>'website_hosting']] as $changed) {
+            test_assert_same(null, SubscriptionRateSummary::rate($changed + $inboxes));
+            test_assert_same(null, SubscriptionRateSummary::groups([saved_rate_row(1), $changed + $inboxes]));
+        }
+        test_assert_same(null, SubscriptionRateSummary::rate(saved_rate_row(1, ['purchased_mailbox_slots'=>1])));
         $groups = SubscriptionRateSummary::groups([
             saved_rate_row(1), $inboxes, saved_rate_row(3, ['billing_interval'=>'year']),
             saved_rate_row(4, ['interval_count'=>12]), saved_rate_row(5, ['interval_count'=>2]),

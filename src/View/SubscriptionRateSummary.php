@@ -41,7 +41,7 @@ final class SubscriptionRateSummary
                 BuilderWorkspaceOrder::assertPrice($subscription);
                 $price = RecurringPrice::line($subscription['current_amount'], $subscription['currency'], 1);
             } else {
-                $price = RecurringPrice::forRenewal($subscription);
+                $price = RecurringPrice::forServiceRenewal($subscription);
             }
         } catch (RuntimeException) {
             return null;

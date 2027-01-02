@@ -300,7 +300,7 @@ while (($line = fgets(STDIN)) !== false) {
                 'current_amount'=>'19.00', 'currency'=>'USD', 'billing_interval'=>'month', 'interval_count'=>1,
             ]];
         }
-        if (in_array($query['subscription_fixture'] ?? '', ['rates', 'mismatch'], true)) {
+        if (in_array($query['subscription_fixture'] ?? '', ['rates', 'mismatch', 'allocation'], true)) {
             $common = [
                 'status'=>'active', 'service_status'=>'active', 'product_name'=>'Hosting', 'plan_name'=>'Studio',
                 'current_period_ends_at'=>'2026-12-15 00:00:00', 'next_invoice_at'=>'2026-12-15 00:00:00',
@@ -311,6 +311,8 @@ while (($line = fgets(STDIN)) !== false) {
                 ['service_id'=>10, 'service_name'=>'First website', 'current_amount'=>'19.00'] + $common,
                 ['service_id'=>11, 'service_name'=>'Front desk & inquiries', 'product_name'=>'Business email',
                     'current_amount'=>'12.51', 'billing_model'=>'email_per_inbox_month', 'billing_unit_amount'=>'4.17',
+                    'service_type'=>'email_service',
+                    'purchased_mailbox_slots'=>$query['subscription_fixture'] === 'allocation' ? 2 : 3,
                     'billing_quantity'=>$query['subscription_fixture'] === 'mismatch' ? 4 : 3] + $common,
                 ['service_id'=>12, 'service_name'=>'Annual <account>', 'product_name'=>'Email',
                     'current_amount'=>'46.35', 'billing_interval'=>'year'] + $common,

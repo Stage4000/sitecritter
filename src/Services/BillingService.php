@@ -657,6 +657,7 @@ class BillingService
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT sub.*, s.name AS service_name, s.status AS service_status, s.billing_status,
+                    s.service_type, s.purchased_mailbox_slots,
                     p.name AS product_name, pl.name AS plan_name, i.id AS bound_last_invoice_id
              FROM subscriptions sub
              INNER JOIN services s ON s.id = sub.service_id AND s.customer_id = sub.customer_id
@@ -1399,7 +1400,12 @@ class BillingService
             ]);
             $due = $current->fetch(PDO::FETCH_ASSOC);
             if (is_array($due)) {
-                $this->writeRenewalInvoice($pdo, $due);
+                // Use the service row locked for this renewal. The catalog
+                // and the earlier sweep selection cannot confirm paid seats.
+                $this->writeRenewalInvoice($pdo, [
+                    'service_type' => $service['service_type'] ?? null,
+                    'purchased_mailbox_slots' => $service['purchased_mailbox_slots'] ?? null,
+                ] + $due);
             }
         });
     }
@@ -1411,7 +1417,7 @@ class BillingService
     private function writeRenewalInvoice(PDO $pdo, array $subscription, ?array $raw = null): void
     {
         if ($raw === null) {
-            $price = RecurringPrice::forRenewal($subscription);
+            $price = RecurringPrice::forServiceRenewal($subscription);
         } else {
             $amount = sprintf('%d.%02d', intdiv($raw['amount_cents'],100), $raw['amount_cents']%100);
             $price = ['unit'=>$amount, 'total'=>$amount, 'quantity'=>1];

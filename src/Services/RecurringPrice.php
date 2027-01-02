@@ -61,6 +61,24 @@ final class RecurringPrice
      * @param array<mixed> $subscription
      * @return array{unit:string, quantity:int, total:string}
      */
+    public static function forServiceRenewal(array $subscription): array
+    {
+        $price = self::forRenewal($subscription);
+        if (($subscription['billing_model'] ?? null) === self::EMAIL) {
+            if (($subscription['service_type'] ?? null) !== 'email_service'
+                || $price['quantity'] !== self::seats($subscription['purchased_mailbox_slots'] ?? null)) {
+                throw new RuntimeException('Subscription quantity does not match purchased inboxes.');
+            }
+        } elseif (isset($subscription['purchased_mailbox_slots'])) {
+            throw new RuntimeException('Purchased inboxes require a per-inbox subscription.');
+        }
+        return $price;
+    }
+
+    /**
+     * @param array<mixed> $subscription
+     * @return array{unit:string, quantity:int, total:string}
+     */
     public static function forRenewal(array $subscription): array
     {
         $model = $subscription['billing_model'] ?? null;
