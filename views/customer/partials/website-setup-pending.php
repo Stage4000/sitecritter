@@ -19,6 +19,28 @@ $setupStage = match ($setupStatus) {
 $setupServiceId = \App\Services\PlatformSuperAdmin::id($service['id'] ?? null);
 $directWebsite = ($service['service_type'] ?? null) === 'website_hosting' && $setupServiceId !== null
     && ($directSetupRecovery ?? (empty($inCustomerSupport) && \App\Services\PlatformSuperAdmin::isDirectSession()));
+$setupProgress = $directWebsite && in_array($setupStatus, ['queued', 'provisioning'], true)
+    ? ($service['setup_progress'] ?? null) : null;
+$hostingProgress = 'In progress';
+if ($setupProgress === \App\Services\WebsiteSetupProgress::Stopped) {
+    $setupTitle = 'Website setup needs attention';
+} elseif ($setupProgress === \App\Services\WebsiteSetupProgress::Retry) {
+    $setupTitle = 'Another setup attempt is queued';
+    $setupCopy = 'The last attempt didn’t finish. You can leave this page and check back later. Keep your current domain settings and don’t place another order.';
+    $hostingProgress = 'Waiting to retry';
+} elseif ($setupProgress === \App\Services\WebsiteSetupProgress::Waiting) {
+    $setupTitle = 'Your website is queued for setup';
+    $hostingProgress = 'Waiting to start';
+} elseif ($setupProgress === \App\Services\WebsiteSetupProgress::Unconfirmed) {
+    $setupTitle = 'Waiting for a setup update';
+    $setupCopy = 'We couldn’t confirm recent progress. Check your service activity or ask SiteCritter support about service #' . $setupServiceId . '. Don’t place another order or change your domain settings.';
+    $hostingProgress = 'Not confirmed';
+}
+if (($directSetupRecovery ?? null) === false && in_array($setupStatus, ['queued', 'provisioning'], true)) {
+    $setupTitle = 'Website setup is pending';
+    $setupCopy = 'This view shows the saved service status. Recent setup attempts are available to the account owner.';
+    $hostingProgress = 'Awaiting confirmation';
+}
 if ($directWebsite && !empty($websiteSetupFailed)) {
     require __DIR__ . '/website-setup-recovery.php';
     return;
@@ -34,7 +56,7 @@ $setupSteps = [
     }, in_array($setupBilling, ['paid', 'not_required'], true)],
     'hosting' => ['Hosting preparation', match ($setupStage) {
         'payment' => 'Not started',
-        'hosting' => 'In progress',
+        'hosting' => $hostingProgress,
         default => 'Prepared on record',
     }, $setupStage === 'verification'],
     'verification' => ['Public access', $setupStage === 'verification' ? 'Still needs verification' : 'Not verified', false],

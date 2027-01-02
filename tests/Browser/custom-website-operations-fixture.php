@@ -38,5 +38,16 @@ if (in_array($mode, ['failed-setup', 'failed-setup-contact', 'failed-setup-inval
 } elseif ($mode === 'ambiguous-primary') {
     $service['domains'][] = array_replace($service['domains'][0], ['id'=>3,'domain_name'=>'second.example.test']);
 }
+if (str_starts_with($mode, 'attempt-')) {
+    $service['status'] = 'queued';
+    $service['website'] = null;
+    $service['domains'] = [];
+    $service['setup_progress'] = match ($mode) {
+        'attempt-retry' => App\Services\WebsiteSetupProgress::Retry,
+        'attempt-stopped' => App\Services\WebsiteSetupProgress::Stopped,
+        'attempt-waiting' => App\Services\WebsiteSetupProgress::Waiting,
+        'attempt-unconfirmed' => App\Services\WebsiteSetupProgress::Unconfirmed,
+    };
+}
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 require dirname(__DIR__, 2) . '/views/customer/service-detail.php';

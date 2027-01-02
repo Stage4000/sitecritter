@@ -137,7 +137,9 @@ $directSiteVisit = \App\View\SiteNavigationView::isDirectVisit($authUser ?? null
         <?php
             $siteHealth = new \App\Services\SiteHealthChecklist();
             $websiteHeld = $siteHealth->deliveryHeld($service);
-            $websiteSetupFailed = $siteHealth->websiteSetupFailed($service);
+            $directSetupRecovery ??= empty($inCustomerSupport) && \App\Services\PlatformSuperAdmin::isDirectSession();
+            $websiteSetupFailed = $siteHealth->websiteSetupFailed($service)
+                || ($directSetupRecovery && ($service['setup_progress'] ?? null) === \App\Services\WebsiteSetupProgress::Stopped);
             $deferDomainSetup = $siteHealth->deferDomainSetup($service, $hasSavedWebsiteDomains);
             $primaryId = \App\Services\CustomerSupportGrants::id($primaryTlsDomain['id'] ?? null);
             $primaryDomainPath = '/services/' . (int) $service['id'] . ($primaryId !== null ? '#connected-domain-' . $primaryId : '#domains');

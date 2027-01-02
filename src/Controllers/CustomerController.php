@@ -770,6 +770,12 @@ class CustomerController
             $onboarding['next_step'] = $this->withHomepageChoices($onboarding['next_step']);
         }
         $directSetupRecovery = !$this->app->auth()->inCustomerSupport() && \App\Services\PlatformSuperAdmin::isDirectSession();
+        if ($directSetupRecovery && ($service['service_type'] ?? null) === 'website_hosting'
+            && in_array($service['status'] ?? null, ['queued', 'provisioning'], true)) {
+            $service['setup_progress'] = \App\Services\WebsiteSetupProgress::forOwner(
+                $this->app->db()->pdo(), $service, (int) $user['customer_id']
+            );
+        }
         $response = $this->app->render('customer/service-detail', [
             'directSetupRecovery' => $directSetupRecovery,
             'publicSupportContact' => $directSetupRecovery
