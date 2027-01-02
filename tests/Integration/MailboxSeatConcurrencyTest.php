@@ -66,6 +66,7 @@ if (in_array($argv[1] ?? '', ['--mailbox-seat-child', '--mailbox-provision-child
     } catch (RuntimeException $e) {
         $result = match ($e->getMessage()) {
             'This service has reached its purchased mailbox limit.' => 'LIMIT',
+            'We couldn’t verify your purchased inbox count. No mailbox was added. Contact support to review your subscription.' => 'REVIEW',
             'Mailbox setup is paused while its email or hosting service is unavailable.' => 'HELD',
             default => throw $e,
         };
@@ -172,6 +173,40 @@ try {
         (SELECT COUNT(*) FROM audit_logs) AS audit_logs,
         (SELECT COUNT(*) FROM notifications) AS notifications")->fetch(PDO::FETCH_NUM);
     $beforeHolds = $admissionCounts();
+    // An active subscription for one purchased seat must not inherit five
+    // catalog seats or accept the custom quota used by legacy mailboxes.
+    $pdo->exec("UPDATE services SET purchased_mailbox_slots=NULL WHERE id=12;
+        UPDATE plans SET billing_model='email_per_inbox_month', billing_unit_amount=9.99 WHERE id=1");
+    test_assert_throws(fn () => $fixture->email()->createMailbox(1, 12, $mailInput+['domain_id'=>1001], 101),
+        RuntimeException::class, 'No mailbox was added');
+    test_assert_same($beforeHolds, $admissionCounts());
+    $pdo->exec('UPDATE plans SET billing_model=NULL, billing_unit_amount=NULL WHERE id=1');
+    $pdo->beginTransaction();
+    try {
+        test_assert_same(false, App\Services\MailboxSeatReservation::requireAvailable($pdo, 1, 12));
+    } finally { $pdo->rollBack(); }
+    $pdo->exec('UPDATE services SET purchased_mailbox_slots=1 WHERE id=12');
+    $pdo->exec("INSERT INTO subscriptions(customer_id, service_id, status, current_amount, currency,
+        billing_model, billing_unit_amount, billing_quantity, created_at, updated_at)
+        VALUES(1, 12, 'active', 4.17, 'USD', 'email_per_inbox_month', 4.17, 1, NOW(), NOW())");
+    foreach ([
+        'UPDATE services SET purchased_mailbox_slots=NULL WHERE id=12',
+        'UPDATE services SET purchased_mailbox_slots=3 WHERE id=12',
+        'UPDATE subscriptions SET billing_quantity=2, current_amount=8.34 WHERE service_id=12',
+        'UPDATE subscriptions SET customer_id=2 WHERE service_id=12',
+        'UPDATE subscriptions SET billing_quantity=NULL WHERE service_id=12',
+        'UPDATE subscriptions SET current_amount=4.18 WHERE service_id=12',
+    ] as $change) {
+        $pdo->exec($change);
+        test_assert_throws(fn () => $fixture->email()->createMailbox(1, 12,
+            array_replace($mailInput, ['local_part'=>'unconfirmed', 'domain_id'=>1001, 'quota_mb'=>4096]), 101),
+            RuntimeException::class, 'No mailbox was added');
+        test_assert_same(false, $pdo->inTransaction());
+        test_assert_same($beforeHolds, $admissionCounts());
+        $pdo->exec('UPDATE services SET purchased_mailbox_slots=1 WHERE id=12;
+            UPDATE subscriptions SET customer_id=1, billing_quantity=1, current_amount=4.17 WHERE service_id=12');
+    }
+    echo "[PASS] Conflicting per-inbox terms leave mailbox, DNS, queue, service, audit and notification counts unchanged\n";
     foreach ([11, 12] as $heldService) {
         foreach (["parent_hold_service_id=11", "suspension_reason='Confirmed test hold'"] as $hold) {
             $pdo->exec("UPDATE services SET $hold WHERE id=$heldService");
@@ -195,21 +230,35 @@ try {
     $waiter = $pdo->prepare('SELECT COUNT(*) FROM information_schema.INNODB_LOCK_WAITS w
         JOIN information_schema.INNODB_TRX t ON t.trx_id=w.requesting_trx_id
         WHERE t.trx_mysql_thread_id=?');
-    $waiting = false;
-    for ($i=0;$i<27;$i++) {
-        $waiter->execute([$children['held-create'][3]]);
-        $waiting = (int) $waiter->fetchColumn() > 0;
-        $waiter->closeCursor();
-        if ($waiting) { break; }
-        usleep(150000);
-    }
-    test_assert_true($waiting, 'Setup must wait for the current hosting authority.');
+    $waitForLock = static function(int $connection, string $message) use ($waiter): void {
+        for ($i=0;$i<27;$i++) {
+            $waiter->execute([$connection]);
+            $waiting = (int) $waiter->fetchColumn() > 0;
+            $waiter->closeCursor();
+            if ($waiting) { return; }
+            usleep(150000);
+        }
+        throw new RuntimeException($message);
+    };
+    $waitForLock($children['held-create'][3], 'Setup must wait for the current hosting authority.');
     $gate->commit();
     $child=$children['held-create']; unset($children['held-create']);
     test_assert_same('HELD',finishMailboxSeatChild($child));
     test_assert_same($beforeHolds,$admissionCounts());
     $pdo->exec('UPDATE services SET suspension_reason=NULL WHERE id=11');
     echo "[PASS] Concurrent hosting hold is rechecked after waiting and no setup work is saved\n";
+    $gate->beginTransaction();
+    $gate->exec("UPDATE subscriptions SET billing_quantity=2, current_amount=8.34 WHERE service_id=12");
+    $children['terms'] = startMailboxSeatChild($database,
+        ['customer'=>1,'service'=>12,'domain'=>1001,'actor'=>101,'local'=>'pending-terms']);
+    $waitForLock($children['terms'][3], 'Setup must wait for the current subscription.');
+    $gate->commit();
+    $child = $children['terms']; unset($children['terms']);
+    test_assert_same('REVIEW', finishMailboxSeatChild($child));
+    test_assert_same($beforeHolds, $admissionCounts());
+    $pdo->exec('UPDATE subscriptions SET billing_quantity=1, current_amount=4.17 WHERE service_id=12');
+    echo "[PASS] A concurrent subscription change blocks creation before reserving a mailbox\n";
+
     $gate=mailboxRaceApp($dsn.';dbname='.$database,$user,$password)->db()->pdo();
     $gate->beginTransaction();
     test_assert_same(12,(int)$gate->query('SELECT id FROM services WHERE id=12 FOR UPDATE')->fetchColumn());

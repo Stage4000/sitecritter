@@ -590,6 +590,39 @@ test('mailbox allowance explains a legacy record, an excess and the direct owner
     assert.match(await page.locator('#business-email').innerText(), /customer must sign in directly/);
 });
 
+for (const [width, javascript] of [[320, false], [1440, true]]) {
+    test('unconfirmed inboxes retain the directory and a keyboard route to plan review at ' + width + 'px', async t => {
+        const {page} = await environment(t, {width, theme:javascript ? 'light' : 'dark', javascript});
+        const service = origin + '/services/11?inventory_fixture=owner&mail_terms_fixture=';
+        const review = page.getByRole('region', {name:'Check your email plan'});
+        for (const mode of ['review', 'review-assist']) {
+            await page.goto(service + mode);
+            const link = page.getByRole('link', {name:'Check inbox count', exact:true});
+            await link.focus();
+            await page.keyboard.press('Enter');
+            await page.waitForURL(service + mode + '#inbox-plan-review');
+            assert.equal(await page.evaluate(() => document.activeElement.id), 'inbox-plan-review');
+            assert.match(await review.innerText(), /2 saved mailboxes/);
+            assert.match(await review.innerText(), /service #11/);
+            assert.equal(await review.getByRole('link', {name:'Email SiteCritter support'}).count(), mode === 'review' ? 1 : 0);
+            const invoices = review.getByRole('link', {name:'Review invoices', exact:true});
+            assert.equal(await invoices.count(), mode === 'review' ? 1 : 0);
+            if (mode === 'review') {
+                assert.equal(await invoices.getAttribute('href'), '/dashboard?invoice_service=11#invoices');
+                await page.keyboard.press('Tab');
+                assert.equal(await invoices.evaluate(el => el === document.activeElement), true);
+                assert.ok(await invoices.evaluate(el => el.getBoundingClientRect().height >= 44));
+            }
+            assert.equal(await page.getByRole('meter', {name:'Mailbox slots used'}).count(), 0);
+            assert.equal(await page.locator('#new-mailbox-name, #new-mailbox-quota, [href*="download_email_inventory"]').count(), 0);
+            assert.equal(await page.locator('#saved-mailboxes').count(), 1);
+            assert.doesNotMatch(await page.locator('#business-email').innerText(), /of [09] mailbox slots|All mailbox slots are in use/);
+            if (!javascript) await page.locator('html').evaluate(el => el.style.fontSize='200%');
+            await fits(page);
+        }
+    });
+}
+
 test('linked email points directly to its owning website DNS and HTTPS by keyboard with no JavaScript',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     const service=origin+'/services/11', hosting=origin+'/services/10';

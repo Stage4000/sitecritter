@@ -753,7 +753,13 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/11' && $termsFixture === 'over') {
             $service['email_accounts'] = 1;
         }
-        if ($termsFixture === 'assisted') {
+        if ($path === '/services/11' && in_array($termsFixture, ['review','review-assist'], true)) {
+            $service['mailbox_allowance_unconfirmed'] = true;
+            $service['email_accounts'] = $termsFixture === 'review' ? 9 : 0;
+            $data['showServiceInvoices'] = true;
+            $data['publicSupportContact'] = ['href'=>'mailto:help@example.invalid','address'=>'help@example.invalid'];
+        }
+        if ($termsFixture === 'assisted' || $termsFixture === 'review-assist') {
             $data['authUser']['support_mode'] = 'admin_switch';
         }
         $emailSetupState = $input['emailSetupState'] ?? '';

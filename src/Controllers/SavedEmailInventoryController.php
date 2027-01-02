@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\CustomerSupportGrants;
+use App\Services\MailboxAllowance;
 use PDO;
 use RuntimeException;
 
@@ -39,8 +40,8 @@ final class SavedEmailInventoryController
             }
             $pdo = $this->app->db()->pdo();
             $identity = ['customer'=>$customer,'service'=>$service];
-            $scope = $pdo->prepare("SELECT e.id, COALESCE(h.id,e.id) AS domain_authority,
-                COALESCE(e.purchased_mailbox_slots, p.email_accounts) AS allowance
+            $scope = $pdo->prepare("SELECT e.id, e.customer_id, e.plan_id, e.purchased_mailbox_slots,
+                COALESCE(h.id,e.id) AS domain_authority, p.email_accounts
                 FROM services e JOIN plans p ON p.id=e.plan_id
                 LEFT JOIN services h ON h.id=e.parent_service_id AND h.customer_id=e.customer_id
                     AND h.service_type='website_hosting'
@@ -76,6 +77,10 @@ final class SavedEmailInventoryController
                 || CustomerSupportGrants::id($fresh['id'] ?? null) !== CustomerSupportGrants::id($user['id'] ?? null)) {
                 return $this->message('Saved email settings are unavailable.',404);
             }
+            $allowance = MailboxAllowance::confirmed($pdo, $bound);
+            if ($allowance === null) {
+                return $this->message('We couldn’t confirm your inbox count. Ask support to check your email plan. No file was created.',409);
+            }
             $mailboxes = [];
             foreach ($mailRows as $row) {
                 if (!$this->matchesDomain($row['email_address'], $row['domain_binding'])) {
@@ -91,7 +96,7 @@ final class SavedEmailInventoryController
                 }
                 $forwarders[] = ['from'=>$row['source_address'], 'to'=>$row['destination_address'], 'status'=>$row['status']];
             }
-            $body = json_encode(['version'=>1,'service_id'=>$service,'saved_mailbox_allowance'=>(int) $bound['allowance'],
+            $body = json_encode(['version'=>1,'service_id'=>$service,'saved_mailbox_allowance'=>$allowance,
                 'verified_live'=>false,'mailboxes'=>$mailboxes,'forwarders'=>$forwarders],
                 JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
             return new Response($body,200,self::HEADERS + [

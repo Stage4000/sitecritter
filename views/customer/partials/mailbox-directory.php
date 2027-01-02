@@ -17,6 +17,7 @@
     overflow-wrap: anywhere;
 }
 .site-inbox-allowance strong { display: block; font-variant-numeric: tabular-nums; }
+#business-email .site-inbox-allowance a { min-height: 48px; max-width: 100%; }
 .site-inbox-allowance meter {
     display: block;
     width: 100%;
@@ -29,7 +30,29 @@
 $inboxesUsed = count($service['mailboxes']);
 $inboxLimit = (int) $service['email_accounts'];
 ?>
-<?php if ($directSiteVisit): ?>
+<?php if (!empty($reviewInboxCount)): ?>
+    <section class="site-inbox-allowance mb-3" aria-labelledby="inbox-plan-review">
+        <div>
+            <h3 id="inbox-plan-review" tabindex="-1" class="h6">Check your email plan</h3>
+            <p class="mb-1">We can’t confirm your inbox limit. New mailboxes and inventory exports are paused.</p>
+            <span class="small text-muted"><?= $inboxesUsed === 1 ? '1 saved mailbox' : $inboxesUsed . ' saved mailboxes' ?></span>
+        </div>
+        <div>
+            <p class="mb-1">Ask support to check service #<?= (int) $service['id'] ?> against the original order.</p>
+            <?php if ($directSiteVisit && (!empty($showServiceInvoices) || isset($publicSupportContact))): ?>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <?php if (!empty($showServiceInvoices)): ?>
+                        <a class="btn btn-outline-primary d-inline-flex align-items-center"
+                           href="/dashboard?invoice_service=<?= (int) $service['id'] ?>#invoices">Review invoices</a>
+                    <?php endif; ?>
+                    <?php if (isset($publicSupportContact)): ?>
+                        <a class="d-inline-flex align-items-center" href="<?= e($publicSupportContact['href']) ?>">Email SiteCritter support</a>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+    </section>
+<?php elseif ($directSiteVisit): ?>
     <section class="site-inbox-allowance mb-3" aria-label="Inbox capacity">
         <div>
             <strong><?= $inboxesUsed ?> of <?= $inboxLimit ?> mailbox slots used</strong>

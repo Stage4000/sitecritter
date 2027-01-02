@@ -351,6 +351,16 @@ class ServiceQueryService
         if (($service['service_type'] ?? null) === 'email_service' && ($service['purchased_mailbox_slots'] ?? null) !== null) {
             $service['email_accounts'] = (int) $service['purchased_mailbox_slots'];
         }
+        if ($inboxSummary && ($service['service_type'] ?? null) === 'email_service') {
+            try {
+                $allowance = MailboxAllowance::confirmed($this->app->db()->pdo(), $service);
+                $service['mailbox_allowance_unconfirmed'] = $allowance === null
+                    || $allowance !== (int) $service['email_accounts'];
+            } catch (\PDOException) {
+                // Leave existing mailbox controls available during a billing lookup failure.
+                $service['mailbox_allowance_unconfirmed'] = true;
+            }
+        }
         $hierarchy = new ServiceHierarchyPolicy();
         $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
 
