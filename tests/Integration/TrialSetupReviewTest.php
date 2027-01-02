@@ -213,6 +213,40 @@ try {
             $pdo->rollBack();
         }
     }
+    // A credit on the original invoice does not change the agreed monthly
+    // rate on the order line. Keep the correct historical record available.
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec("INSERT INTO invoice_items(invoice_id,description,amount,created_at)
+            VALUES ($invoice,'Recorded credit',-2,NOW())");
+        $pdo->exec("UPDATE invoices SET total_amount=total_amount-2 WHERE id=$invoice");
+        test_assert_true(str_contains($dispatch()[1], 'href="/billing/invoices/'.$invoice.'"'));
+    } finally {
+        $pdo->rollBack();
+    }
+    // A later renewal can agree on the service, customer and price. It still
+    // must not replace the first invoice on the customer's trial record.
+    $pdo->beginTransaction();
+    try {
+        $pdo->exec("INSERT INTO orders(customer_id,order_type,status,total_amount,currency,created_at,updated_at)
+            VALUES(2,'renewal','pending',12.70,'USD',NOW(),NOW())");
+        $later = (int)$pdo->lastInsertId();
+        $pdo->exec("INSERT INTO order_items(order_id,service_id,description,unit_amount,quantity,total_amount,created_at)
+            VALUES ($later,$secondService,'Later renewal',12.70,1,12.70,NOW())");
+        $pdo->exec("INSERT INTO invoices(customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at)
+            VALUES(2,$later,'unpaid',12.70,'USD',NOW(),NOW(),NOW())");
+        $other = (int)$pdo->lastInsertId();
+        $pdo->exec("UPDATE signup_trial_enrollments SET converted_invoice_id=$other WHERE customer_id=2");
+        $prior = $counts();
+        $laterReview = $dispatch();
+        test_assert_same(200, $laterReview[0]);
+        test_assert_true(str_contains($laterReview[1], 'The linked invoice could not be verified.'));
+        test_assert_true(!str_contains($laterReview[1], '/billing/invoices/'));
+        test_assert_same($prior, $counts());
+    } finally {
+        $pdo->rollBack();
+    }
+    test_assert_true(str_contains($dispatch()[1], 'href="/billing/invoices/'.$invoice.'"'));
     echo "Converted trials link only to the exact owned service invoice; altered bindings and unavailable records fail closed without billing changes.\n";
 
 } finally {

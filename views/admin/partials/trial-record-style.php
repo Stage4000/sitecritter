@@ -38,6 +38,13 @@
     }
     .trial-record-facts dt { font-size: .9rem; color: var(--dash-muted); }
     .trial-record-facts dd { font-variant-numeric: tabular-nums; }
+    .staff-trials .trial-invoice-review {
+        border-inline-start: .2rem solid var(--dash-action);
+        padding: .75rem 1rem;
+        background: var(--dash-subtle);
+        color: var(--dash-ink);
+    }
+    .staff-trials .trial-invoice-review p { margin: .35rem 0 0; }
     .staff-trials :is(.trial-record-filters, .trial-offer-controls) {
         display: grid;
         grid-template-columns: minmax(0, 1fr);

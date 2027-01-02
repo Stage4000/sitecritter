@@ -63,7 +63,7 @@ final class AdminTrialEnrollments
         } elseif ($filters['state'] === 'ended') {
             $clauses[] = "e.status IN ('pending','active') AND e.trial_ends_at<=UTC_TIMESTAMP()";
         } elseif ($filters['state'] === 'attention') {
-            $clauses[] = "(s.id IS NULL OR sub.id IS NULL OR (e.status='converted' AND i.id IS NULL)
+            $clauses[] = "(s.id IS NULL OR sub.id IS NULL OR (e.status='converted' AND o.id IS NULL)
                 OR (e.status IN ('pending','active') AND (s.status='failed' OR s.billing_status<>'trialing'
                     OR sub.status<>'trialing' OR sub.current_amount<>e.paid_amount OR sub.currency<>e.currency)))";
         }
@@ -88,8 +88,7 @@ final class AdminTrialEnrollments
             LEFT JOIN services s ON s.id=e.service_id AND s.customer_id=e.customer_id AND s.plan_id=e.plan_id
                 AND s.service_type=\'website_hosting\'
             LEFT JOIN subscriptions sub ON sub.service_id=s.id AND sub.customer_id=e.customer_id
-            LEFT JOIN invoices i ON i.id=e.converted_invoice_id AND i.customer_id=e.customer_id
-            LEFT JOIN orders o ON o.id=i.order_id AND o.customer_id=e.customer_id'.
+            '.TrialConversionInvoice::JOINS.
             ($clauses === [] ? '' : ' WHERE '.implode(' AND ', $clauses)).'
             ORDER BY e.accepted_at DESC,e.customer_id DESC LIMIT 26');
         $query->execute($values); $rows = $query->fetchAll(PDO::FETCH_ASSOC);
@@ -107,7 +106,7 @@ final class AdminTrialEnrollments
                 'subscription_rate_matches' => $terms === null || $row['subscription_id'] === null ? null
                     : $row['subscription_amount'] === $terms['paid_amount'] && $row['subscription_currency'] === $terms['currency'],
                 'invoice_id' => PlatformSuperAdmin::id($row['owned_invoice_id']), 'invoice_state' => $row['invoice_status'],
-                'invoice_linkable' => PlatformSuperAdmin::id($row['owned_invoice_order_id']) !== null,
+                'invoice_linkable' => $terms !== null && PlatformSuperAdmin::id($row['owned_invoice_order_id']) !== null,
                 'canceled_at' => $row['canceled_at']];
         }
         // Release fetched data if current direct authority changed during the read.

@@ -50,10 +50,10 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
             }
             return route.abort();
         });
-        const page = await context.newPage(); page.setDefaultTimeout(5000);
+        let page = await context.newPage(); page.setDefaultTimeout(5000);
         await page.goto('https://trial.example.test/trials/1');
-        const sections = page.getByRole('navigation', { name: 'Trial sections' });
-        await sections.getByRole('link', { name: 'Status' }).press('Enter');
+        const sections = () => page.getByRole('navigation', { name: 'Trial sections' });
+        await sections().getByRole('link', { name: 'Status' }).press('Enter');
         await page.locator('#trial-setup-heading:focus').waitFor();
         await page.keyboard.press('Tab');
         const form = page.locator('form[action="/trials/1/setup"]');
@@ -62,13 +62,26 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
         assert.equal(await form.evaluate(node => node.checkValidity()), false);
         await form.getByRole('button').click(); assert.equal(posts.length, 0);
         await form.getByRole('checkbox').check();
-        await Promise.all([page.waitForRequest(request => request.method() === 'POST'),
-            page.waitForEvent('domcontentloaded'), form.getByRole('button').click()]);
+        // A deliberately lost acknowledgment need not load an error document.
+        // Observe the actual failed setup request before fetching the receipt.
+        const [submitted, failed] = await Promise.all([
+            page.waitForRequest(request => request.method() === 'POST'),
+            page.waitForEvent('requestfailed', request => request.method() === 'POST'
+                && new URL(request.url()).pathname === '/trials/1/setup'),
+            form.getByRole('button').click(),
+        ]);
+        assert.equal(failed, submitted);
+        assert.ok(failed.failure());
         assert.equal(posts.length, 1);
         assert.equal(posts[0].path, '/trials/1/setup');
         assert.equal(posts[0].body.get('request_setup'), '1');
         assert.equal(posts[0].body.get('trial_identity'), '2:1');
         assert.match(posts[0].body.get('terms_sha256'), /^[a-f0-9]{64}$/);
+        // Reopen in the same session. Do not race the browser's internal
+        // error page or reload a POST that could already have succeeded.
+        await page.close();
+        page = await context.newPage();
+        page.setDefaultTimeout(5000);
         await page.goto('https://trial.example.test/trials/1');
         assert.equal(await page.locator('form[action$="/setup"]').count(), 0);
         assert.equal(await page.getByRole('heading', { name: 'Website setup requested' }).count(), 1);
@@ -90,9 +103,9 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
                 assert.match(await page.getByRole('status').innerText(), /period has ended/);
                 assert.doesNotMatch(await page.locator('main').innerText(), /Your trial is active|an invoice was created/);
                 assert.equal(await page.getByRole('link', { name: 'Open dashboard', exact: true }).getAttribute('href'), '/dashboard');
-                assert.equal(await sections.getByRole('link', { name: 'Cancellation' }).count(), 1);
+                assert.equal(await sections().getByRole('link', { name: 'Cancellation' }).count(), 1);
             } else if (fixture === 'canceled') {
-                assert.equal(await sections.getByRole('link', { name: 'Cancellation' }).count(), 0);
+                assert.equal(await sections().getByRole('link', { name: 'Cancellation' }).count(), 0);
             }
             assert.equal(posts.length, 1);
         }
@@ -116,7 +129,7 @@ for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
         const href = await earlier.getAttribute('href');
         assert.match(href, /^\/trials\/1\?before_event=[1-9][0-9]*#trial-history-heading$/);
         assert.equal(await history.locator('time[datetime$="Z"]').count(), 25);
-        await sections.getByRole('link', { name: 'Activity' }).press('Enter');
+        await sections().getByRole('link', { name: 'Activity' }).press('Enter');
         await page.locator('#trial-history-heading:focus').waitFor();
         await earlier.press('Enter');
         await page.waitForURL(new URL(href, page.url()).href);
