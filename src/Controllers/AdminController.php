@@ -671,13 +671,17 @@ class AdminController
         $serviceId = \App\Services\PlatformSuperAdmin::id($request->route('id'));
         $invoiceId = \App\Services\PlatformSuperAdmin::id($request->bodyInput('invoice_id'));
         $actorId = \App\Services\PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null);
+        $review = $request->bodyInput('waiver_review');
+        if (!is_string($review) || preg_match('/\A[a-f0-9]{64}\z/D', $review) !== 1) {
+            return new Response('Reload the service and review the invoice and renewal before confirming.', 422, $headers);
+        }
         $reason = $request->bodyInput('reason');
         if ($serviceId === null || $invoiceId === null || $actorId === null || !is_string($reason)
             || $request->bodyInput('confirm_waiver') !== '1') {
             return new Response('Confirm the invoice waiver and enter a reason.', 422, $headers);
         }
         try {
-            $this->app->billing()->waiveInitialInvoice($serviceId, $invoiceId, $actorId, $reason);
+            $this->app->billing()->waiveInitialInvoice($serviceId, $invoiceId, $actorId, $reason, $review);
             FlashMessages::add('success', 'Initial invoice waived. No payment was recorded. Service setup was queued.');
         } catch (\PDOException) {
             FlashMessages::add('danger', 'The waiver could not be confirmed. Reload before retrying.');
