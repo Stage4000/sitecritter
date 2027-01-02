@@ -32,6 +32,7 @@ export function registerPublicLearningCases({ environment, origin, noOverflow })
         'Make one photo work twice.',
         'Walk the page like a visitor.',
         'Plan a small website that can grow.',
+        'Keep your existing site safe before moving.',
     ];
     for (const width of [320, 768, 1440]) for (const theme of ['light', 'dark']) {
         test(`public learning library and complete guide work at ${width}px ${theme}`, async t => {
@@ -77,7 +78,7 @@ export function registerPublicLearningCases({ environment, origin, noOverflow })
         await page.goto(origin);
         await page.getByRole('link', {name:'Read the full guide: Make one photo work twice.'}).click();
         await page.waitForURL(origin + '/learn/phone-friendly-photos');
-        for (const [slug, title] of [['first-screen',guideTitles[0]],['phone-friendly-photos',guideTitles[1]],['visitor-preflight',guideTitles[2]],['plan-your-first-website',guideTitles[3]]]) {
+        for (const [slug, title] of [['first-screen',guideTitles[0]],['phone-friendly-photos',guideTitles[1]],['visitor-preflight',guideTitles[2]],['plan-your-first-website',guideTitles[3]],['moving-an-existing-website',guideTitles[4]]]) {
             await page.goto(origin + '/learn/' + slug);
             assert.equal(await page.getByRole('heading', {level:1}).innerText(), title);
             assert.equal(await page.locator('.learning-reading > section[id^=lesson-]').count(),3);
@@ -87,6 +88,15 @@ export function registerPublicLearningCases({ environment, origin, noOverflow })
             await verifyContrast(page);
             assert.equal(await page.locator('.learning-page').evaluate(el => getComputedStyle(el).getPropertyValue('--learning-paper').trim()),theme === 'dark' ? '#202027' : '#fff');
         }
+        await page.goto(origin);
+        await page.getByText('What if I already have a website?', {exact:true}).click();
+        await page.getByRole('link', {name:'Read the existing website checklist'}).click();
+        await page.waitForURL(origin + '/learn/moving-an-existing-website');
+        assert.equal(await page.getByRole('heading', {level:1}).innerText(), guideTitles[4]);
+        assert.match(await page.locator('.learning-reading').innerText(), /Save your current DNS records privately/);
+        assert.match(await page.locator('.learning-reading').innerText(), /does not automatically require moving email/);
+        assert.match(await page.locator('.learning-checklist').innerText(), /retrievable backup/);
+        assert.ok(requests.every(r => r.method === 'GET'));
         await page.goto(origin + '/learn/unknown-guide');
         assert.equal(responses.at(-1).status,404);
         assert.equal(await page.locator('.learning-page').count(),0);
