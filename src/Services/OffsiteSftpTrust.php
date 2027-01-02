@@ -4,11 +4,24 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Application;
 use RuntimeException;
 
 /** Shared endpoint and single host-key validation for offsite traffic. */
 final class OffsiteSftpTrust
 {
+    /** @return array{host:string,port:int,user:string,password:string,known_hosts:string} */
+    public static function fromApplication(Application $app): array
+    {
+        return self::validate(
+            trim((string) $app->config('backup.sftp_host', '')),
+            (int) $app->config('backup.sftp_port', 22),
+            trim((string) $app->config('backup.sftp_user', '')),
+            (string) $app->config('backup.sftp_password', ''),
+            (string) $app->config('backup.sftp_known_hosts', '')
+        );
+    }
+
     /** @return array{host:string,port:int,user:string,password:string,known_hosts:string} */
     public static function validate(string $host, int $port, string $user, string $password, string $pinFile): array
     {

@@ -134,6 +134,15 @@ if ($offsiteEnabled) {
     $opensslLoaded = extension_loaded('openssl');
     $checks['runtime:openssl'] = $opensslLoaded ? 'ok' : 'missing';
     $failed = $failed || !$opensslLoaded;
+
+    // Recheck the local file on every acceptance or rollback, even after a successful install.
+    try {
+        App\Services\OffsiteSftpTrust::fromApplication($app);
+        $checks['config:backup.sftp_trust'] = 'ok';
+    } catch (Throwable) {
+        $checks['config:backup.sftp_trust'] = 'failed: check SFTP settings and one readable known_hosts entry for this host and port';
+        $failed = true;
+    }
 }
 
 echo json_encode($checks, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL;

@@ -329,6 +329,7 @@ INSTALLER_BACKUP_OFFSITE_ENABLED=$(printf '%q' "${INSTALLER_BACKUP_OFFSITE_ENABL
 INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY=$(printf '%q' "${INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY}")
 INSTALLER_BACKUP_OFFSITE_SFTP_HOST=$(printf '%q' "${INSTALLER_BACKUP_OFFSITE_SFTP_HOST}")
 INSTALLER_BACKUP_OFFSITE_SFTP_PORT=$(printf '%q' "${INSTALLER_BACKUP_OFFSITE_SFTP_PORT}")
+INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS=$(printf '%q' "${INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS:-}")
 INSTALLER_BACKUP_OFFSITE_SFTP_USER=$(printf '%q' "${INSTALLER_BACKUP_OFFSITE_SFTP_USER}")
 INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD=$(printf '%q' "${INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD}")
 INSTALLER_BACKUP_OFFSITE_SFTP_REMOTE_PATH=$(printf '%q' "${INSTALLER_BACKUP_OFFSITE_SFTP_REMOTE_PATH}")
@@ -399,6 +400,19 @@ except ValueError:
 PY
 }
 
+collect_offsite_identity() {
+    case "${INSTALLER_BACKUP_OFFSITE_ENABLED,,}" in
+        0|no|false|off) INSTALLER_BACKUP_OFFSITE_ENABLED=0; return ;;
+        1|yes|true|on) INSTALLER_BACKUP_OFFSITE_ENABLED=1 ;;
+        *) fail "select 1 or 0 for offsite replication" ;;
+    esac
+    [[ "$INSTALLER_BACKUP_OFFSITE_SFTP_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( INSTALLER_BACKUP_OFFSITE_SFTP_PORT <= 65535 )) \
+        || fail "offsite SFTP port must be between 1 and 65535"
+    prompt_value INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS "Absolute path to the dedicated, independently verified SFTP known_hosts file"
+    [[ "$INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS" == /* && -f "$INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS" ]] \
+        || fail "provide an existing, absolute known_hosts file path for offsite replication"
+}
+
 collect_configuration() {
     load_saved_config
 
@@ -433,6 +447,7 @@ collect_configuration() {
     prompt_optional_secret INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY "Offsite encryption key (required when offsite enabled)"
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_HOST "Offsite SFTP host (required when offsite enabled)" ""
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_PORT "Offsite SFTP port" "22"
+    collect_offsite_identity
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_USER "Offsite SFTP username (required when offsite enabled)" ""
     prompt_optional_secret INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD "Offsite SFTP password (required when offsite enabled)"
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_REMOTE_PATH "Offsite SFTP remote base path" "/unified-hosting-backups"
@@ -627,6 +642,7 @@ render_application_files() {
     export INSTALLER_MAIL_FROM_ADDRESS INSTALLER_MAIL_FROM_NAME INSTALLER_NOTIFICATION_EMAIL_TRANSPORT INSTALLER_OPERATOR_ALERT_EMAIL
     export INSTALLER_BACKUP_DAILY_ENABLED INSTALLER_BACKUP_OFFSITE_ENABLED INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY
     export INSTALLER_BACKUP_OFFSITE_SFTP_HOST INSTALLER_BACKUP_OFFSITE_SFTP_PORT INSTALLER_BACKUP_OFFSITE_SFTP_USER
+    export INSTALLER_BACKUP_OFFSITE_SFTP_KNOWN_HOSTS
     export INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD INSTALLER_BACKUP_OFFSITE_SFTP_REMOTE_PATH
     export INSTALLER_SSL_RENEWAL_WINDOW_DAYS INSTALLER_SSL_PROVIDER INSTALLER_SSL_WILDCARD_ENABLED
     export INSTALLER_SSL_ACME_EMAIL INSTALLER_SSL_ACME_SERVER INSTALLER_SSL_CERTBOT_BIN
@@ -734,6 +750,10 @@ application_php() {
 }
 
 prepare_application_database() {
+    if [[ "${INSTALLER_BACKUP_OFFSITE_ENABLED:-0}" == 1 ]]; then
+        application_php "${INSTALLER_RELEASE_PATH}/bin/install-offsite-preflight.php" \
+            || fail "offsite backup settings were not accepted. No database changes were made"
+    fi
     INSTALLER_ROLLBACK="manual_recovery_required"
     stage database
     # Database and account creation can commit before the application migrations.
