@@ -917,11 +917,19 @@ complete_installation() {
     log "Accepted Linux backend, TLS, DNS/mail delivery, runtime isolation and complete recovery still require deployment acceptance"
 }
 
-# Unlike the quickstarts, the configurable vhost has no fixed loopback login URL.
-# Check the same boot contract, including any additional required units.
-check_activated_installation() {
+# A worker can stop or a timer can fail while PHP and the sign-in page
+# are responding. Validate the same units on both sides of the probe.
+check_quickstart_services_and_panel() {
+    local probe="$1"
+    shift
     check_quickstart_services "$@"
-    run_health_check
+    "$probe"
+    check_quickstart_services "$@"
+}
+
+# Unlike the quickstarts, the configurable vhost has no fixed loopback login URL.
+check_activated_installation() {
+    check_quickstart_services_and_panel run_health_check "$@"
 }
 
 finish_release_activation() {

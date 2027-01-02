@@ -84,11 +84,22 @@ systemctl() {
         *) return 21 ;;
     esac
 }
-if [[ "$1" == */bootstrap.sh ]]; then
+if [[ "$1" == */bootstrap.sh || -n "$QUICKSTART_TEST_STOP_DURING_PROBE" ]]; then
     activate_release() { :; }
     enable_runtime_services() { :; }
     complete_installation() { printf 'COMPLETE: accepted\n'; }
-    finish_release_activation check_activated_installation
+    if [[ -n "$QUICKSTART_TEST_STOP_DURING_PROBE" ]]; then
+        run_health_check() {
+            printf 'APP: reached\n'
+            QUICKSTART_TEST_INACTIVE_UNIT="$QUICKSTART_TEST_STOP_DURING_PROBE"
+        }
+        quick_panel_check() { run_health_check; }
+    fi
+    if [[ "$1" == */bootstrap.sh ]]; then
+        finish_release_activation check_activated_installation
+    else
+        finish_release_activation quick_health_check
+    fi
 elif [[ "$QUICKSTART_TEST_ONLY_UNITS" == 1 ]]; then
     if [[ "$1" == */ubuntu-26.04/* ]]; then
         check_quickstart_services php8.5-fpm.service
@@ -135,7 +146,7 @@ class Packages(unittest.TestCase):
         defaults = {
             "QUICKSTART_TEST_INACTIVE_UNIT": "", "QUICKSTART_TEST_DISABLED_UNIT": "",
             "QUICKSTART_TEST_UNIT_STATE": "disabled", "QUICKSTART_TEST_BOOT_EXIT": "1",
-            "QUICKSTART_TEST_ONLY_UNITS": "0",
+            "QUICKSTART_TEST_ONLY_UNITS": "0", "QUICKSTART_TEST_STOP_DURING_PROBE": "",
             "QUICKSTART_TEST_TIMER_STATE": "waiting", "QUICKSTART_TEST_TIMER_EXIT": "0",
             "QUICKSTART_TEST_TIMER_CONFIG": TIMER, "QUICKSTART_TEST_TARGET_EXIT": "0",
             "QUICKSTART_TEST_SERVICE": SCHEDULER, "QUICKSTART_TEST_SERVICE_EXIT": "0",
@@ -291,6 +302,22 @@ class Packages(unittest.TestCase):
                 self.assertTrue(run.stdout.endswith("STATE: failed\n"))
                 self.assertNotIn("APP: reached", run.stdout)
                 self.assertNotIn("COMPLETE: accepted", run.stdout)
+
+    def test_required_unit_stops_during_successful_application_probe(self):
+        for release, entry in (("24.04", "bootstrap.sh"), ("24.04", "quickstart.sh"), ("26.04", "quickstart.sh")):
+            units = BOOT_UNITS + (("php8.5-fpm.service",) if release == "26.04" else ())
+            healthy = self.run_boot_health(release, entry=entry, QUICKSTART_TEST_STOP_DURING_PROBE="unrelated.service")
+            self.assertEqual(healthy.returncode, 0, healthy.stderr)
+            self.assertEqual(healthy.stdout.splitlines()[-2:], ["APP: reached", "COMPLETE: accepted"])
+            for unit in units:
+                with self.subTest(release=release, entry=entry, stopped=unit):
+                    run = self.run_boot_health(release, entry=entry, QUICKSTART_TEST_STOP_DURING_PROBE=unit)
+                    self.assertEqual(run.returncode, 1, run.stderr)
+                    self.assertIn("APP: reached", run.stdout)
+                    self.assertIn(f"required systemd unit is not active: {unit}", run.stderr)
+                    self.assertIn("failed at stage acceptance", run.stderr)
+                    self.assertTrue(run.stdout.endswith("STATE: failed\n"))
+                    self.assertNotIn("COMPLETE: accepted", run.stdout)
 
     def test_missing_acceptance_check_stops_before_switching_the_release(self):
         run = self.run_installer("24.04", r'''

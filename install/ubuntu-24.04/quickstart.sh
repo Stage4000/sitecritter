@@ -137,7 +137,10 @@ run_application_bootstrap() {
 }
 
 quick_health_check() {
-    check_quickstart_services
+    check_quickstart_services_and_panel quick_panel_check
+}
+
+quick_panel_check() {
     run_health_check
     apache2ctl configtest
     # Require the actual listening socket to be loopback-only, not merely the rendered file.
