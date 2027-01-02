@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Installer\MigrationInventory;
+
 $candidateMigrations = null;
 $args = array_slice($argv ?? [], 1);
 if ($args !== []) {
@@ -45,28 +47,16 @@ try {
 $checks['schema_migrations'] = 'not_checked';
 if ($database !== null) {
     $migrationPath = $candidateMigrations ?? $app->config('paths.migrations');
-    // Treat the explicit path literally; shell glob characters are valid in paths.
-    $entries = is_string($migrationPath) && is_dir($migrationPath) && is_readable($migrationPath)
-        ? @scandir($migrationPath) : false;
-    $expected = [];
-    $unavailable = $entries === false;
-    if (is_string($migrationPath) && $entries !== false) {
-        foreach ($entries as $name) {
-            if (!str_ends_with($name, '.sql')) { continue; }
-            $file = $migrationPath . '/' . $name;
-            if (!is_file($file) || !is_readable($file)) { $unavailable = true; break; }
-            $expected[] = $name;
-        }
+    try {
+        $expected = array_keys(MigrationInventory::hashes($migrationPath));
+    } catch (Throwable) {
+        $expected = [];
     }
-    if ($unavailable || $expected === []) {
+    if ($expected === []) {
         $checks['schema_migrations'] = 'failed: candidate migration files are unavailable';
     } else {
         try {
-            $ledger = $database->query('SELECT migration FROM migrations');
-            if ($ledger === false) {
-                throw new RuntimeException('Migration ledger could not be read.');
-            }
-            $recorded = $ledger->fetchAll(PDO::FETCH_COLUMN);
+            $recorded = MigrationInventory::receipts($database);
             $pending = count(array_diff($expected, $recorded));
             $ahead = count(array_diff($recorded, $expected));
             $mismatches = [];

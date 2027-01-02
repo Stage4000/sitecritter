@@ -16,10 +16,10 @@ $password = (string) getenv('MIGRATION_TEST_PASSWORD');
 $server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $sourceRoot = dirname(__DIR__, 2);
 
-function migration_fixture(PDO $server, string $dsn, string $user, string $password, string $sourceRoot, callable $test): void
+function migration_fixture(PDO $server, string $dsn, string $user, string $password, string $sourceRoot, callable $test, string $releaseSuffix = ''): void
 {
     $database = 'sitecritter_migration_test_' . bin2hex(random_bytes(6));
-    $root = sys_get_temp_dir() . '/' . $database;
+    $root = sys_get_temp_dir() . '/' . $database . $releaseSuffix;
     mkdir($root . '/bin', 0700, true);
     mkdir($root . '/bootstrap', 0700);
     mkdir($root . '/migrations', 0700);
@@ -629,6 +629,58 @@ $tests = [
                 test_assert_same([$originalIntents[1]], $intents());
             });
         }
+    },
+    'invalid inventory stops before creating a ledger or applying a valid prefix' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function (string $root, PDO $pdo): void {
+            $dir = $root . '/migrations';
+            $refuse = static function () use ($root, $pdo): void {
+                [$code, $message] = run_migration_cli($root);
+                test_assert_same(1, $code, $message);
+                test_assert_true(str_contains($message, 'No migration was run.'), $message);
+                test_assert_true(!str_contains($message, $root) && !str_contains($message, 'private'), $message);
+                test_assert_same([], $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN));
+            };
+            $refuse();
+            file_put_contents($dir . '/001_prior.sql', 'CREATE TABLE fixture_prior (id INT PRIMARY KEY);');
+            foreach (['', " \t\n", str_repeat('x', 1_048_577)] as $invalid) {
+                file_put_contents($dir . '/002_private.sql', $invalid);
+                $refuse();
+            }
+            unlink($dir . '/002_private.sql');
+            file_put_contents($dir . '/private.tmp', 'unexpected');
+            $refuse();
+            unlink($dir . '/private.tmp');
+        });
+    },
+    'literal brackets in a release path do not skip migrations or expand a glob' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function (string $root, PDO $pdo): void {
+            file_put_contents($root . '/migrations/001_prior.sql', 'CREATE TABLE fixture_prior (id INT PRIMARY KEY);');
+            for ($i = 0; $i < 2; ++$i) {
+                [$code, $message] = run_migration_cli($root);
+                test_assert_same(0, $code, $message);
+                test_assert_same($i === 0, str_contains($message, 'Applied migration: 001_prior.sql'));
+                test_assert_same(['001_prior.sql'], $pdo->query('SELECT migration FROM migrations')->fetchAll(PDO::FETCH_COLUMN));
+                test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM fixture_prior')->fetchColumn());
+            }
+        }, ' [blue]');
+    },
+    'an unknown or duplicate restored receipt blocks all pending SQL' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function (string $root, PDO $pdo): void {
+            $pdo->exec('CREATE TABLE migrations (migration VARCHAR(255) NOT NULL)');
+            file_put_contents($root . '/migrations/001_prior.sql', 'SELECT 1;');
+            file_put_contents($root . '/migrations/002_pending.sql', 'CREATE TABLE fixture_pending (id INT);');
+            foreach ([['099_private.sql'], ['001_prior.sql', '001_prior.sql']] as $receipts) {
+                $pdo->exec('DELETE FROM migrations');
+                foreach ($receipts as $name) {
+                    $pdo->prepare('INSERT INTO migrations (migration) VALUES (?)')->execute([$name]);
+                }
+                [$code, $message] = run_migration_cli($root);
+                test_assert_same(1, $code, $message);
+                test_assert_true(str_contains($message, 'No migration was run.') && !str_contains($message, 'private'), $message);
+                test_assert_same(['migrations'], $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN));
+                test_assert_same($receipts, $pdo->query('SELECT migration FROM migrations')->fetchAll(PDO::FETCH_COLUMN));
+            }
+        });
     },
     'partial DDL failure reports original SQL error and filename without claiming rollback or running later files' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
         migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo): void {

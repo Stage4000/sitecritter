@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Installer\MigrationInventory;
+
 require_once dirname(__DIR__) . '/bootstrap.php';
 
 /** @return array{int,string,string} */
@@ -24,7 +26,8 @@ mkdir($root . '/bootstrap', 0700);
 mkdir($root . '/migrations', 0700);
 $database = $root . '/ledger.sqlite';
 copy(dirname(__DIR__, 2) . '/bin/migration-status.php', $root . '/bin/migration-status.php');
-$bootstrap = '<?php return new class(' . var_export($database, true) . ', '
+$bootstrap = '<?php require_once ' . var_export(dirname(__DIR__, 2) . '/src/Installer/MigrationInventory.php', true)
+    . '; return new class(' . var_export($database, true) . ', '
     . var_export($root . '/migrations', true) . ') {'
     . 'public function __construct(private string $database, private string $directory) {}'
     . 'public function config(string $key): string { if ($key !== "paths.migrations") { throw new RuntimeException(); } return $this->directory; }'
@@ -52,6 +55,12 @@ try {
     test_assert_same(1, $plan['applied_count']);
     test_assert_same(2, $plan['target_count']);
     test_assert_same([['name' => '002_next.sql', 'sha256' => hash_file('sha256', $root . '/migrations/002_next.sql')]], $plan['pending']);
+    $digest = $plan['pending'][0]['sha256'];
+    $read = static fn (): string => MigrationInventory::verifiedSql($root . '/migrations', '002_next.sql', $digest);
+    $sql = $read();
+    file_put_contents($root . '/migrations/002_next.sql', str_replace('name', 'note', $sql));
+    test_assert_throws($read, RuntimeException::class, 'Migration changed after inventory.');
+    file_put_contents($root . '/migrations/002_next.sql', $sql);
     test_assert_same([], $plan['unknown_applied']);
     test_assert_same($before, $pdo->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN));
     test_assert_same(['migrations'], $pdo->query("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")->fetchAll(PDO::FETCH_COLUMN));

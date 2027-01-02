@@ -679,6 +679,36 @@ class HealthComponents(unittest.TestCase):
         with sqlite3.connect(self.root / 'health.sqlite') as db:
             self.assertEqual(db.execute('SELECT name FROM sqlite_master WHERE name=?', ('migrations',)).fetchall(), [])
 
+    def test_complete_receipts_cannot_mask_incomplete_or_linked_sql(self):
+        directory = self.root / 'migrations'
+        sql = directory / self.expected[-1]
+        saved = self.root / 'private-copy'
+        sql.rename(saved)
+        for contents in (b'', b'   ', b'x' * 1_048_577):
+            sql.write_bytes(contents)
+            code, checks = self.health()
+            self.assertEqual(code, 1)
+            self.assertEqual(checks['schema_migrations'], 'failed: candidate migration files are unavailable')
+        sql.unlink()
+        sql.symlink_to(saved)
+        self.assertEqual(self.health()[0], 1)
+        sql.unlink()
+        saved.rename(sql)
+        alias = self.root / 'rollback [link]'
+        alias.symlink_to(directory, target_is_directory=True)
+        self.assertEqual(self.health('--candidate-migrations=' + str(alias) + '/')[0], 1)
+        self.assertEqual(self.health()[0], 0)
+
+    def test_duplicate_restored_receipts_cannot_pass_health(self):
+        with sqlite3.connect(self.root / 'health.sqlite') as db:
+            db.execute('ALTER TABLE migrations RENAME TO saved')
+            db.execute('CREATE TABLE migrations AS SELECT migration FROM saved')
+            db.execute('INSERT INTO migrations VALUES (?)', (self.expected[-1],))
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertEqual(checks['schema_migrations'], 'failed: migration ledger is unavailable')
+        self.assertNotIn(self.expected[-1], json.dumps(checks))
+
     def test_empty_candidate_inventory_fails_even_with_a_complete_ledger(self):
         for path in (self.root / 'migrations').glob('*.sql'):
             path.unlink()
