@@ -46,6 +46,12 @@ try {
             $fixture->app->audit()->log(null, 'billing.other', 'invoice', 316, ['operator_alert_id'=>602]);
         }
         if(!empty($input['seedMany'])) {for($id=200;$id<230;$id++) {$fixture->insertAlert($id);}}
+        if (($input['seedPages'] ?? false) === true) {
+            // Non-matching alerts between every result make arithmetic cursors incorrect.
+            for ($id = 401; $id <= 520; ++$id) {
+                $fixture->insertAlert($id, 'open', $id % 2 === 0 ? 'error' : 'warning');
+            }
+        }
         if(isset($input['commitFault'])) {
             if(!$fixture->pdo instanceof \Tests\Support\OperatorAlertQueuePdo) {throw new RuntimeException('Outcome-capable fixture required.');}
             $fixture->pdo->commitFault=$input['commitFault'];

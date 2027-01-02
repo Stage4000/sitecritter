@@ -79,6 +79,25 @@ try{
     } finally { $pdo->rollBack(); }
     $pass('group filters and detail neighbors agree on job types with byte-exact matching');
 
+    $pdo->beginTransaction();
+    try {
+        for ($id = 401; $id <= 520; ++$id) {
+            $f->insertAlert($id, 'open', $id % 2 === 0 ? 'error' : 'info');
+        }
+        $snapshot = $state();
+        $matches = $group + ['number'=>'10', 'since'=>'7d'];
+        $third = $s->listing(2, $matches, 422);
+        test_assert_same(472, $third['previousBefore']);
+        $second = $s->listing(1, $matches, $third['previousBefore']);
+        test_assert_same(range(470, 422, -2), array_column($second['alerts'], 'id'));
+        test_assert_same(null, $second['previousBefore']);
+        test_assert_same(422, $second['nextBefore']);
+        test_assert_throws(fn () => $s->listing(3, $matches, 422), DomainException::class);
+        $private($third);
+        test_assert_same($snapshot, $state());
+    } finally { $pdo->rollBack(); }
+    $pass('service-alert pagination preserves filters and permissions across three pages without writes');
+
     $a=$s->detail(1,100)['alert'];$competing=$other->detail(2,100)['alert'];
     test_assert_same(0,$a['revision']);$first=$s->act(1,100,'acknowledge',0,$a['fingerprint'],null,true);
     test_assert_same(1,$first['revision']);$committed=$state();
@@ -97,6 +116,16 @@ try{
     test_assert_same($ack,$pdo->query('SELECT acknowledged_at,acknowledged_by_user_id FROM operator_alerts WHERE id=100')->fetch(PDO::FETCH_ASSOC));
     test_assert_same(['acknowledge','reopen','resolve','acknowledge'],array_column($other->detail(1,100)['history'],'action'));
     $legacy=$pdo->query('SELECT acknowledged_at,acknowledged_by_user_id FROM operator_alerts WHERE id=108')->fetch(PDO::FETCH_ASSOC);
+    $pdo->beginTransaction();
+    try {
+        for ($id = 401; $id <= 410; ++$id) { $f->insertAlert($id); }
+        $s->overview(2);
+        $pdo->exec("UPDATE operator_alert_triage_heads SET state='ACKNOWLEDGED' WHERE alert_id=100");
+        test_assert_throws(fn () => $s->overview(2), OperatorAlertConflict::class);
+        $pdo->exec("UPDATE operator_alert_triage_heads SET state='resolved',resolution_code='FIXED' WHERE alert_id=100");
+        test_assert_throws(fn () => $s->overview(2), OperatorAlertConflict::class);
+    } finally { $pdo->rollBack(); }
+    $pass('inconsistent older alert decisions cannot silently suppress an unresolved count');
     $act('resolve',108,2,'no_action');$act('reopen',108,2,'needs_review');$act('acknowledge',108,2);
     test_assert_same($legacy,$pdo->query('SELECT acknowledged_at,acknowledged_by_user_id FROM operator_alerts WHERE id=108')->fetch(PDO::FETCH_ASSOC));
     $private($s->detail(1,100));$private($s->detail(1,108));$pass('state cycles preserve structured append-only decisions and first acknowledgements including historical rows');

@@ -2,6 +2,7 @@
 // Named inputs for this view and the fixed partials it includes.
 if (($template ?? null) === 'admin/operator-alerts' && isset($scope) && $scope instanceof \App\View\ViewScope) {
     [$alerts, $before, $detailSuffix, $filterSuffix, $filters] = $scope('alerts', 'before', 'detailSuffix', 'filterSuffix', 'filters');
+    [$previousBefore] = $scope('previousBefore');
     [$nextBefore, $patterns, $requestCaptureCoverage] = $scope('nextBefore', 'patterns', 'requestCaptureCoverage');
     [$requestFailurePage, $requestFailurePageOlder, $requestFailureSummary] = $scope('requestFailurePage', 'requestFailurePageOlder', 'requestFailureSummary');
     [$requestReferenceLookup, $requestReferenceValue] = $scope('requestReferenceLookup', 'requestReferenceValue');
@@ -384,8 +385,12 @@ $currentTab = in_array($filters['state'], ['open','acknowledged'], true) ? 'unre
     <?php if ($alerts === []): ?>
         <section class="site-empty-state">
             <h3 class="h5"><?= $before !== null ? 'No older matching alerts' : 'No matching recorded alerts' ?></h3>
-            <p>This view has no matching records. It does not establish whether new errors are being captured.</p>
-            <a class="site-link" href="<?= e($before !== null ? '/admin/alerts'.$filterSuffix : '/admin/alerts?state=all') ?>"><?= $before !== null ? 'Newest matching alerts' : 'View all recorded alerts' ?></a>
+            <?php if ($before !== null): ?>
+                <p>Try a newer page or change the filters to continue your review.</p>
+            <?php else: ?>
+                <p>This view has no matching records. It does not establish whether new errors are being captured.</p>
+                <a class="site-link" href="/admin/alerts?state=all">View all recorded alerts</a>
+            <?php endif; ?>
         </section>
     <?php else: ?>
         <ol class="operator-alert-list list-unstyled" aria-label="Recorded alerts">
@@ -412,8 +417,19 @@ $currentTab = in_array($filters['state'], ['open','acknowledged'], true) ? 'unre
     <?php endif; ?>
     <?php if ($before !== null || $nextBefore !== null): ?>
         <nav class="operator-alert-pages" aria-label="Alert pages">
-            <?php if ($before !== null): ?><a class="site-link" href="/admin/alerts<?= e($filterSuffix) ?>">Newest matching alerts</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="/admin/alerts<?= e(\App\Services\OperatorAlertFilters::suffix($filters, $nextBefore)) ?>">Older alerts</a><?php endif; ?>
+            <?php if ($before !== null): ?>
+                <a class="site-link me-auto" href="/admin/alerts<?= e($filterSuffix) ?>">Newest matching alerts</a>
+            <?php endif; ?>
+            <?php if (isset($previousBefore)): ?>
+                <a class="btn btn-outline-secondary" rel="prev" href="/admin/alerts<?= e(\App\Services\OperatorAlertFilters::suffix($filters, $previousBefore)) ?>#alert-results">
+                    <span aria-hidden="true">←</span> Newer alerts
+                </a>
+            <?php endif; ?>
+            <?php if ($nextBefore !== null): ?>
+                <a class="btn btn-outline-secondary" rel="next" href="/admin/alerts<?= e(\App\Services\OperatorAlertFilters::suffix($filters, $nextBefore)) ?>">
+                    Older alerts <span aria-hidden="true">→</span>
+                </a>
+            <?php endif; ?>
         </nav>
     <?php endif; ?>
     <details class="operator-alert-help">

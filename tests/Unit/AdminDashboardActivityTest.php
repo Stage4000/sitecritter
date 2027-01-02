@@ -98,8 +98,16 @@ return [
             $fixture->close();
         }
     },
-    'dashboard shortcuts fail closed when an older unresolved alert has invalid legacy state' => static function (): void {
-        foreach (['resolved', 'OPEN'] as $invalidStatus) {
+    'dashboard shortcuts fail closed when an older alert has an unverifiable decision or legacy state' => static function (): void {
+        foreach ([
+            "UPDATE operator_alerts SET status='resolved' WHERE id=100",
+            "UPDATE operator_alerts SET status='OPEN' WHERE id=100",
+            "UPDATE operator_alert_triage_heads SET state='OPEN' WHERE alert_id=100",
+            "UPDATE operator_alert_triage_heads SET revision=0 WHERE alert_id=100",
+            "UPDATE operator_alert_triage_heads SET resolution_code='fixed' WHERE alert_id=100",
+            "UPDATE operator_alert_triage_heads SET state='resolved',resolution_code='FIXED' WHERE alert_id=100",
+            "UPDATE operator_alert_triage_heads SET state='resolved',resolution_code=NULL WHERE alert_id=100",
+        ] as $change) {
             $fixture = adminDashboardActivityFixture();
             try {
                 $service = $fixture->service();
@@ -109,9 +117,10 @@ return [
                     $fixture->insertAlert($id);
                 }
                 test_assert_same(range(114, 107), array_column($service->overview(2)['alerts'], 'id'));
-                $fixture->pdo->prepare('UPDATE operator_alerts SET status=? WHERE id=100')->execute([$invalidStatus]);
+                $fixture->pdo->exec($change);
                 $fixture->actor = 2;
                 $fixture->pdo->exec('PRAGMA query_only=ON');
+                test_assert_throws(fn () => $service->detail(2, 100), OperatorAlertConflict::class);
                 test_assert_throws(fn () => $service->overview(2), OperatorAlertConflict::class);
                 [$code, , $body] = $fixture->dispatch('GET', '/admin');
                 test_assert_same(200, $code);
