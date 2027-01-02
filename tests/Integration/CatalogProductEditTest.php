@@ -144,6 +144,9 @@ try {
               'Domain · per year', '$17.88', 'Previous rate', '$4.17', 'New rate', '$6.43'] as $label) {
         test_assert_true(str_contains($history, $label), 'Missing recorded catalog rate ' . $label);
     }
+    foreach (['Up $2.26', 'Product name', 'Description', 'Plan name', 'Renewal price was not recorded in this event.'] as $summary) {
+        test_assert_true(str_contains($history, $summary), 'Missing recorded catalog change ' . $summary);
+    }
     test_assert_true(!str_contains($history, 'Edited &amp;') && !str_contains($history, 'Fixture renamed'));
     test_assert_same($audited, catalog_counts($pdo));
     $stale=catalog_request($app,$path,array_replace($input,['price'=>'8.99']));

@@ -175,20 +175,26 @@
     .site-audit :is(.site-audit-filters, .site-audit-feed-heading, summary):focus-visible { outline-color: Highlight; }
 }
 
-.site-audit-rate {
+.site-audit-pricing {
     grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: .6rem 1.25rem;
+    display: grid;
+    gap: .6rem;
     padding: .75rem var(--audit-inset);
-    margin: 0;
     border-inline-start: 3px solid var(--audit-accent);
     background: var(--dash-subtle, var(--bs-tertiary-bg));
     border-radius: .35rem;
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
 }
+.site-audit-rate, .site-audit-changes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .6rem 1.25rem;
+    margin: 0;
+}
+.site-audit-changes { border-top: 1px solid var(--audit-line); padding-top: .6rem; font-size: .9rem; }
+.site-audit-difference { font-weight: 650; }
 .site-audit-rate > div { flex: 1 1 8rem; min-inline-size: 0; }
 .site-audit-rate > div:first-child { flex: 2 1 15rem; }
 .site-audit-rate dt { font-size: .8rem; color: var(--audit-muted); }

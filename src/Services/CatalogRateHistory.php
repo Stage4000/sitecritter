@@ -7,9 +7,15 @@ namespace App\Services;
 /** Project only recorded USD rates. Never reconstruct missing history from a current plan. */
 final class CatalogRateHistory
 {
+    private const DETAILS = [
+        'product_name' => 'Product name',
+        'description' => 'Description',
+        'plan_name' => 'Plan name',
+    ];
+
     /**
      * @param array<mixed> $context
-     * @return array{plan:int,unit:string,previous:?string,current:string,initial:bool}|null
+     * @return array{plan:int,unit:string,previous:?string,current:string,initial:bool,registration:bool,difference:?string,details:list<string>}|null
      */
     public static function fromEvent(string $action, array $context): ?array
     {
@@ -21,7 +27,7 @@ final class CatalogRateHistory
         $unit = match ([$context['service_type'] ?? null, $context['billing_model']]) {
             ['website_hosting', null] => 'Website hosting · per month',
             ['email_service', RecurringPrice::EMAIL] => 'Business email · per inbox per month',
-            ['domain_service', RecurringPrice::DOMAIN] => 'Domain · per year',
+            ['domain_service', RecurringPrice::DOMAIN] => 'Domain · per year of registration',
             ['email_service', null] => 'Business email · flat monthly rate',
             ['domain_service', null] => 'Domain · flat monthly rate',
             default => null,
@@ -32,6 +38,9 @@ final class CatalogRateHistory
             return null;
         }
 
+        $registration = $context['billing_model'] === RecurringPrice::DOMAIN;
+        $details = [];
+        $difference = null;
         $previous = null;
         if (!$initial) {
             $previous = self::amount($context['rate_before_usd'] ?? null);
@@ -40,11 +49,29 @@ final class CatalogRateHistory
                 || in_array('price', $fields, true) !== ($current !== $previous)) {
                 return null;
             }
+            // Match the fields written by CatalogService. Never echo labels or values from event metadata.
+            $seen = [];
+            foreach ($fields as $field) {
+                if (!is_string($field) || isset($seen[$field]) || ($field !== 'price' && !isset(self::DETAILS[$field]))) {
+                    return null;
+                }
+                $seen[$field] = true;
+            }
+            $details = array_values(array_intersect_key(self::DETAILS, $seen));
             if ($previous === $current) {
                 $previous = null;
+            } else {
+                // Both values have passed the fixed two-decimal USD check, including legacy zero rates.
+                $delta = self::cents($current) - self::cents($previous);
+                $difference = sprintf('%s $%d.%02d', $delta > 0 ? 'Up' : 'Down', intdiv(abs($delta), 100), abs($delta) % 100);
             }
         }
-        return compact('plan', 'unit', 'previous', 'current', 'initial');
+        return compact('plan', 'unit', 'previous', 'current', 'initial', 'registration', 'difference', 'details');
+    }
+
+    private static function cents(string $rate): int
+    {
+        return (int) str_replace(['$', '.'], '', $rate);
     }
 
     private static function amount(mixed $value): ?string
