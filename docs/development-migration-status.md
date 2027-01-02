@@ -27,6 +27,33 @@ fixed error instead of database exception text. It reads only the migration-name
 column; it does not inspect customer rows. The command takes no arguments and
 cannot be used to apply changes.
 
+## Before applying a migration
+
+The status command, installer health check and migration runner use the same
+literal directory inventory, including release paths with brackets. The runner
+checks every entry before creating a ledger or executing the first SQL file.
+It refuses unexpected entries, linked files, blank SQL, files over 1 MiB,
+duplicate receipts and receipts outside the release. Before each pending
+migration it reads the SQL again and compares its digest with the initial
+inventory. This comparison covers only the current run. Existing receipts
+record names and cannot attest to the bytes originally applied.
+
+A migration can stop while applying SQL or while recording its receipt.
+The second case means the SQL returned successfully but the receipt was
+not confirmed. Check the actual schema, data and ledger before proceeding
+in either case. Neither failure undoes changes already committed.
+
+The runner reports the migration name, failure stage and validated SQLSTATE
+and driver number when available. A missing table may be named if it appears
+in the migration. Raw driver messages can contain row values and are omitted.
+Use the reviewed SQL and private database records for diagnosis.
+
+If a check fails, keep producers and workers stopped. Verify the release
+against its trusted artifact and reconcile the ledger with the database
+backup. Do not delete receipts or mark a migration applied to get past the
+check. If a file changed after execution began, earlier changes may already
+be committed. Follow the reviewed recovery plan before any retry.
+
 This is a point-in-time planning report. It does **not** prove the database schema
 matches its ledger, that a migration will succeed without locking or partial DDL,
 that the target source is authentic, or that old code can run after a failed
