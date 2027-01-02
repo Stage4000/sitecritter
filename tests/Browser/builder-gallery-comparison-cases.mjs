@@ -225,7 +225,9 @@ export function registerGalleryComparisonCases({test, open, gallery, first, seco
             assert.deepEqual(await panel.locator('img').evaluateAll(images => images.map(image => image.src)), originals.slice(0, 2));
             if (count === 2) assert.equal(await panel.locator('.sc-pair-caption').first().textContent(), text);
             await panel.getByRole('button', {name: 'Close comparison'}).press('Space');
-            await panel.waitFor({state: 'detached'});
+            // The native close event removes the dialog and restores focus later.
+            // Complete that lifecycle before pressing Enter on the next gallery.
+            await page.locator('dialog.sc-compare').waitFor({state: 'detached'});
             assert.ok(await focused(trigger(section)));
         }
     });

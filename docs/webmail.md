@@ -69,7 +69,11 @@ With mailbox saves approved, **Save a copy** stores the To and Cc addresses, sub
 
 After signing in again, open **Browse folders**, choose the drafts folder named on the save receipt and open the message. **Edit a copy** restores the addresses and text. Review the recipients. Saving again adds a new version and leaves the original intact. Discarding work from the tab never removes a server copy. Only supported plain text SiteCritter drafts can be reopened this way. Use your mail app for other formats or to remove older versions.
 
-An unconfirmed save may have reached the mailbox. Check the drafts folder before making a new copy. The client never resubmits automatically. If the mailbox is full, download the draft or free space in your email app before trying again. All unsaved changes clear when you leave or lock the mailbox.
+An unconfirmed save may have reached the mailbox. Choose **Minimize and browse folders** to check without losing your work. When the mailbox identifies one clear drafts folder, the picker tells you its name. This identifies the folder only. Check that the message is there.
+
+**Resume draft** brings back your work and the last save result. Undoing changes to that version restores the result and prevents another identical save. This comparison uses only the latest submitted addresses, subject and text in the unlocked tab. Discarding the tab draft, locking or leaving clears that comparison.
+
+The client never resubmits automatically. If the mailbox is full, download the draft or free space in your email app before trying again. All unsaved changes clear when you leave or lock the mailbox.
 
 ### Verifying draft storage privately
 

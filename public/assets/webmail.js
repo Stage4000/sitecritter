@@ -2,7 +2,7 @@ import {reviewDrafts} from './webmail-review.js?v=1';
 import {messageFiles} from './webmail-files.js?v=1';
 import {messageFind} from './webmail-find.js?v=1';
 import {draftRecipients} from './webmail-recipients.js?v=2';
-import {mailboxDrafts} from './webmail-drafts.js?v=1';
+import {mailboxDrafts} from './webmail-drafts.js?v=2';
 import {messageActions} from './webmail-organize.js?v=1';
 
 const $ = selector => document.querySelector(selector);
@@ -759,6 +759,10 @@ $('#folders').addEventListener('click', () => {
         $('#folder-filter-tools').hidden = !data.folders.length;
         if (data.partial) notice(output, 'Some folders can only be opened in your email app.');
         else if (!data.folders.length) notice(output, 'No other folders are available.');
+        else if (saved) {
+            const matches = data.folders.filter(item => item.isDrafts === true);
+            if (matches.length === 1) notice(output, 'Your drafts folder is ' + matches[0].label + '.');
+        }
     });
 });
 
@@ -909,11 +913,11 @@ function resumeDraft(draft) {
     if (index < 0) return;
     clearDraftPicker();
     drafts.splice(index, 1);
-    saved?.restore(draft.saveState);
     reply = draft.reply;
     draftNumber = draft.number;
     fields.forEach((field, i) => { field.value = draft.values[i]; });
     recipients.restore(draft.copies);
+    saved?.restore(draft.saveState);
     showComposer($('#to').value && !reply?.different && !draft.copies.length ? $('#body') : $('#to'));
 }
 
@@ -1000,6 +1004,11 @@ $('#close-drafts').addEventListener('click', clearDraftPicker);
 draftPicker.addEventListener('cancel', event => {
     event.preventDefault();
     clearDraftPicker();
+});
+$('#check-copy')?.addEventListener('click', () => {
+    if (!composer.open || !saved?.state() || saved.busy()) return;
+    minimize();
+    if (!composer.open && secret) $('#folders').click();
 });
 $('#minimize').addEventListener('click', minimize);
 composer.addEventListener('cancel', event => {

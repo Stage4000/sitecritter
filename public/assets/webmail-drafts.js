@@ -4,6 +4,7 @@ export function mailboxDrafts({composer, fields, recipients, request, expire, ed
     const panel = document.querySelector('#mailbox-copy');
     if (!panel) return null;
     const button = panel.querySelector('#store-copy');
+    const check = panel.querySelector('#check-copy');
     const feedback = panel.querySelector('#copy-status');
     const saved = document.querySelector('#saved-copy');
     const editButton = saved.querySelector('#edit-draft');
@@ -25,25 +26,48 @@ export function mailboxDrafts({composer, fields, recipients, request, expire, ed
         }
     }
 
+    // Remember only the last submitted revision of this unlocked tab draft.
+    // Input is also fired for Undo, or for adding and then removing a Cc row.
+    function revision() {
+        const [to, subject, body] = fields.map(field => field.value);
+        return {to, subject, body, cc: recipients.values()};
+    }
+
+    function matches({to, subject, body, cc}) {
+        const last = state?.revision;
+        return last && last.to === to && last.subject === subject && last.body === body
+            && last.cc.length === cc.length && last.cc.every((value, i) => value === cc[i]);
+    }
+
+    function refresh() {
+        const same = state && matches(revision());
+        const message = !state ? '' : same ? state.message : state.unknown
+            ? 'Edited since the unconfirmed save. Check your drafts folder before adding another copy.'
+            : 'Edited since the last save. Saving again adds a separate copy.';
+        if (feedback.textContent !== message) feedback.textContent = message;
+        feedback.toggleAttribute('data-error', Boolean(state?.unknown));
+        button.setAttribute('aria-disabled', String(Boolean(same)));
+        check.hidden = !state;
+    }
+
     function restore(next = null) {
         busy(false);
         state = next;
-        feedback.textContent = state?.message || '';
-        feedback.toggleAttribute('data-error', Boolean(state?.unknown));
-        button.setAttribute('aria-disabled', String(Boolean(state)));
+        refresh();
     }
 
-    function result(message, unknown) {
-        restore({message, unknown});
+    function result(revision, message, unknown) {
+        restore({revision, message, unknown});
         button.focus();
         feedback.scrollIntoView({block: 'nearest'});
     }
 
-    composer.addEventListener('input', () => { if (!waiting) restore(); });
+    composer.addEventListener('input', () => { if (!waiting) refresh(); });
     button.addEventListener('click', () => {
-        if (waiting || state || expire()) return;
-        const [to, subject, body] = fields.map(field => field.value);
-        const cc = recipients.values();
+        if (waiting || expire()) return;
+        const submitted = revision();
+        if (matches(submitted)) return refresh();
+        const {to, subject, body, cc} = submitted;
         if (![to, subject, body, ...cc].some(value => value.trim())) {
             feedback.textContent = 'Enter a recipient, subject or message before saving.';
             fields[2].focus();
@@ -52,14 +76,14 @@ export function mailboxDrafts({composer, fields, recipients, request, expire, ed
         busy(true);
         request({action: 'save-draft', context, to, cc: JSON.stringify(cc), subject, body}, feedback, data => {
             if (!data.uid || !data.validity || !data.label || !data.folder) throw Error('Incomplete draft receipt');
-            result('Copy saved in ' + data.label + '. Reopen it from Browse folders.', false);
+            result(submitted, 'Copy saved in ' + data.label + '.', false);
         }, reason => {
             if (['quota', 'invalid_draft', 'no_drafts'].includes(reason)) {
                 busy(false);
                 button.focus();
                 feedback.scrollIntoView({block: 'nearest'});
             } else {
-                result('Save not confirmed. Check your drafts folder before saving again. You can still download this copy.', true);
+                result(submitted, 'Save not confirmed. Check your drafts folder before saving again. You can still download this copy.', true);
             }
         });
     });

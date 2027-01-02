@@ -482,8 +482,16 @@ def read_inbox(client, request, *, expected_wire=None):
     if request["view"] == "folders" or key:
         choices, partial = folders(client, drafts)
         if request["view"] == "folders":
-            return {"state": "ok", "partial": partial,
-                    "folders": [{"key": token, "label": name} for token, (_, name) in choices.items()]}
+            # Only identify the same unambiguous mailbox role used by save_draft.
+            # A localized display name is never evidence of a folder's role.
+            target = drafts[0] if not partial and len(drafts) == 1 else None
+            rows = []
+            for token, (_, name) in choices.items():
+                item = {"key": token, "label": name}
+                if token == target:
+                    item["isDrafts"] = True
+                rows.append(item)
+            return {"state": "ok", "partial": partial, "folders": rows}
         if key not in choices:
             return {"state": "folder_changed"}
         if partial:

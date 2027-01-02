@@ -14,7 +14,7 @@ $back = '/services/' . $service . '?mailbox_reference=' . $mailbox . '#mailbox-a
     <meta name="robots" content="noindex,nofollow">
     <title>Mail · SiteCritter</title>
     <link rel="stylesheet" href="/assets/webmail.css?v=review-folders-return-1">
-    <script type="module" src="/assets/webmail.js?v=review-folders-return-1"></script>
+    <script type="module" src="/assets/webmail.js?v=review-draft-receipt-2"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
@@ -296,8 +296,9 @@ $back = '/services/' . $service . '?mailbox_reference=' . $mailbox . '#mailbox-a
     <section id="mailbox-copy" aria-labelledby="copy-title">
         <h3 id="copy-title">Mailbox draft</h3>
         <p id="copy-help">Each copy saves only your addresses and text. Nothing is sent.</p>
-        <button type="button" aria-describedby="copy-help" id="store-copy">Save a copy</button>
+        <button type="button" aria-describedby="copy-help copy-status" id="store-copy">Save a copy</button>
         <p role="status" id="copy-status"></p>
+        <button type="button" id="check-copy" aria-haspopup="dialog" hidden>Minimize and browse folders</button>
     </section>
     <?php endif; ?>
     <p role="status" class="notice"></p>
