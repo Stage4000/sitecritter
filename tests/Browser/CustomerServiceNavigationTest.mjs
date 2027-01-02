@@ -2,6 +2,7 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {createServer} from 'node:http';
 import {createInterface} from 'node:readline';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -24,7 +25,7 @@ registerWebmailCases(() => browser);
 registerSavedDnsReviewCases(() => browser);
 registerDelegationCases({test, environment, origin, fits});
 registerDomainRequestCases(() => browser, fits);
-async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,blankMx=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={}) {
+async function environment(t,{width=390,theme='light',javascript=true,websiteStates=false,invoiceHistory=false,maintenance='',emailSetupState='',mailboxStorageFixture='',dnsZones=false,mailDnsZones=false,blankMx=false,dkimDnsZones=false,dmarcZones=false,spfZones=false,websiteHoldState=null}={},pageOrigin=origin) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url)),maintenance]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
     const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path,websiteStates,invoiceHistory,emailSetupState,mailboxStorageFixture,dnsZones,mailDnsZones,blankMx,dkimDnsZones,dmarcZones,spfZones,websiteHoldState})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
@@ -34,7 +35,7 @@ async function environment(t,{width=390,theme='light',javascript=true,websiteSta
     await context.route('**/*',async route=>{
         const req=route.request(),url=new URL(req.url());
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
-        assert.equal(url.origin,origin);assert.equal(req.method(),'GET','This acceptance must not submit service/provider actions.');
+        assert.equal(url.origin,pageOrigin);assert.equal(req.method(),'GET','This acceptance must not submit service/provider actions.');
         if(url.pathname.startsWith('/assets/')){const file=new URL('../../public'+url.pathname,import.meta.url);return route.fulfill({body:readFileSync(file),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp'});}
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         return route.fulfill({contentType:'text/html',body:await fixture(url.pathname+url.search)});
@@ -1807,8 +1808,29 @@ test('domain tasks show saved state first and keep DNS and HTTPS tools directly 
 });
 
 test('direct owners can open the saved email inventory download on a 320px no-JavaScript screen',async t=>{
-    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
-    await page.goto(origin+'/services/11?inventory_fixture=owner#business-email');
+    // A native download can bypass Playwright routing. Only this fixture URL
+    // should reach the loopback server. The page still uses the PHP renderer.
+    const path='/services/11?download_email_inventory=1';
+    const inventory={service_id:11,verified_live:false,mailboxes:[],forwarders:[]};
+    const server=createServer((request,response)=>{
+        if(request.method!=='GET'||request.url!==path){
+            response.writeHead(404).end();
+            return;
+        }
+        response.writeHead(200,{
+            'Content-Type':'application/json; charset=utf-8',
+            'Content-Disposition':'attachment; filename="sitecritter-saved-email-inventory.json"',
+            'Cache-Control':'private, no-store',
+            'Connection':'close',
+        }).end(JSON.stringify(inventory));
+    });
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    t.after(()=>server.close());
+    const local='http://127.0.0.1:'+server.address().port;
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false},local);
+    await page.route(local+path,route=>route.continue());
+    await page.goto(local+'/services/11?inventory_fixture=owner#business-email');
     const summary=page.locator('summary').filter({hasText:'Download saved email inventory'});
     const download=page.getByRole('link',{name:'Download email inventory (JSON)',exact:true});
     assert.equal(await download.count(),0);
@@ -1817,13 +1839,21 @@ test('direct owners can open the saved email inventory download on a 320px no-Ja
     assert.equal(await summary.locator('..').evaluate(el=>el.open),true);
     assert.ok((await download.boundingBox()).height>=44);
     assert.equal(await download.getAttribute('href'),'/services/11?download_email_inventory=1');
+    assert.equal(await download.getAttribute('download'),'sitecritter-saved-email-inventory.json');
     assert.match(await summary.locator('..').innerText(),/does not include messages or passwords/);
     await page.keyboard.press('Tab');
     assert.equal(await download.evaluate(el=>el===document.activeElement),true);
     await fits(page);
-    await page.goto(origin+'/services/11#business-email');
+    const address=page.url();
+    const [file]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('Enter')]);
+    assert.equal(file.suggestedFilename(),'sitecritter-saved-email-inventory.json');
+    assert.equal(await file.failure(),null);
+    assert.deepEqual(JSON.parse(readFileSync(await file.path(),'utf8')),inventory);
+    assert.equal(page.url(),address);
+    assert.equal(await download.evaluate(el=>el===document.activeElement),true);
+    await page.goto(local+'/services/11#business-email');
     assert.equal(await summary.count(),0);
-    await page.goto(origin+'/services/10?inventory_fixture=owner#business-email');
+    await page.goto(local+'/services/10?inventory_fixture=owner#business-email');
     assert.equal(await summary.count(),0);
 });
 
