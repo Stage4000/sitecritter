@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -290,6 +291,85 @@ class Packages(unittest.TestCase):
                                        QUICKSTART_TEST_TIMER_EXIT="1")
             self.assertEqual(run.returncode, 1)
             self.assertIn("unable to check scheduler timer scheduling state", run.stderr)
+
+
+class PanelPort(unittest.TestCase):
+    """Drive quick_main without inspecting the runner or touching its services."""
+
+    def run_entry(self, release, scenario, *args):
+        script = r"""
+source "$1"
+INSTALLER_STATE_DIR="$2"
+INSTALLER_STATUS_FILE="$2/status.json"
+INSTALLER_MIGRATION_MARKER="$2/migration-pending"
+APP_INSTALL_PATH_DEFAULT="$2/application"
+scenario="$3"
+shift 3
+quick_host_prerequisites() { :; }
+ss() {
+    [[ "$#" == 3 && "$1" == -H && "$2" == -ltn && "$3" == '( sport = :8080 )' ]] || return 96
+    case "$scenario" in
+        busy) echo 'LISTEN 0 64 private-fixture:8080 *:*' ;;
+        unknown) echo 'private-fixture diagnostic' >&2; return 1 ;;
+        diagnostic) echo 'private-fixture diagnostic' >&2 ;;
+    esac
+}
+parse_arguments() { INSTALLER_ARCHIVE=fixture; }
+local_artifact_tool() { echo archive; }
+ensure_state_dirs() { echo installer-state; }
+write_status() { echo "$1 $INSTALLER_STAGE"; }
+stage() { INSTALLER_STAGE="$1"; }
+collect_configuration() { :; }
+install_packages() { echo packages; }
+ensure_system_user() { :; }
+prepare_directories() { :; }
+download_release() { :; }
+collect_identity() { if [[ "$scenario" == late ]]; then scenario=busy; fi; }
+quiesce_application() { echo maintenance; }
+render_application_files() { :; }
+install_runtime_startup_gate() { :; }
+configure_database() { echo database; }
+run_application_bootstrap() { echo migrations; exit 0; }
+quick_main "$@"
+"""
+        with tempfile.TemporaryDirectory() as state:
+            run = subprocess.run(
+                [SHELL, "-c", script, "panel-port", f"install/ubuntu-{release}/quickstart.sh", state, scenario, *args],
+                cwd=ROOT, env={"PATH": os.environ["PATH"]}, text=True, capture_output=True, timeout=10,
+            )
+            self.assertNotIn("private-fixture", run.stdout + run.stderr)
+            return run, {p.name for p in Path(state).iterdir()}
+
+    def test_unavailable_or_unconfirmed_port_stops_before_setup(self):
+        for release in ("24.04", "26.04"):
+            for scenario in ("busy", "unknown", "diagnostic"):
+                with self.subTest(release=release, scenario=scenario):
+                    run, files = self.run_entry(release, scenario)
+                    self.assertEqual(run.returncode, 1, run.stderr)
+                    self.assertIn("8080", run.stderr)
+                    self.assertEqual(run.stdout, "")
+                    self.assertEqual(files, set())
+
+    def test_port_taken_during_prompts_stops_before_maintenance_or_database(self):
+        for release in ("24.04", "26.04"):
+            with self.subTest(release=release):
+                run, files = self.run_entry(release, "late")
+                self.assertEqual(run.returncode, 1, run.stderr)
+                self.assertIn("8080", run.stderr)
+                self.assertEqual(run.stdout.splitlines(), ["archive", "installer-state", "packages", "failed maintenance"])
+                self.assertEqual(files, {"quickstart-owned"})
+                run, files = self.run_entry(release, "free")
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout.splitlines()[-3:], ["maintenance", "database", "migrations"])
+                self.assertIn("migration-pending", files)
+
+    def test_companion_host_check_is_read_only_when_panel_port_is_busy_or_free(self):
+        for scenario in ("busy", "free"):
+            with self.subTest(scenario=scenario):
+                run, files = self.run_entry("26.04", scenario, "--check-host")
+                self.assertEqual(run.returncode, 1 if scenario == "busy" else 0, run.stderr)
+                self.assertEqual(files, set())
+                self.assertEqual("prerequisites passed" in run.stdout, scenario == "free")
 
 
 if __name__ == "__main__":

@@ -42,6 +42,21 @@ fail() {
     exit 1
 }
 
+# Both Quickstarts require exclusive use of TCP 8080, including IPv6. Never
+# connect to an existing listener or include its details in installer output.
+require_free_quickstart_port() {
+    local listeners
+    listeners="$(ss -H -ltn '( sport = :8080 )' 2>&1)" ||
+        fail 'Could not check TCP port 8080. Verify that ss can read local listening sockets.'
+    [[ -z "$listeners" ]] ||
+        fail 'Quickstart needs exclusive use of TCP port 8080. Review local listeners on the intended host. Leave existing services running.'
+}
+
+quick_preflight() {
+    quick_host_prerequisites
+    require_free_quickstart_port
+}
+
 install_quickstart_packages() {
     export DEBIAN_FRONTEND=noninteractive
     log 'Checking Ubuntu package sources'

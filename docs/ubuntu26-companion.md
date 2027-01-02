@@ -19,8 +19,12 @@ PHP8.5 CLI/FPM, Apache and MariaDB. See the [Ubuntu package matrix](ubuntu-quick
 Installer/application PHP calls and worker/scheduler units explicitly use `/usr/bin/php8.5`, not a mutable system alternative. It deliberately does not install mod_php or
 weaken Apache MemoryDenyWriteExecute, AppArmor, or any systemd hardening. A fixed
 FPM Unix socket handles only PHP within the public Directory; path-info is disabled.
-The panel stays127.0.0.1:8080. Package installation can start the generic Apache
-page on80, so the guarantee is panel isolation, not whole-machine network isolation.
+The panel uses only 127.0.0.1:8080. Both `--check-host` and installation
+require TCP port 8080 to be free across IPv4 and IPv6. Installation repeats
+the check after the administrator prompt. If a conflict appears, leave the
+existing listener alone and preserve any installer state for offline review.
+Package installation can start the generic Apache page on port 80. The
+loopback restriction applies to the panel.
 Existing FPM configuration, Apache/MariaDB/platform state is refused, not adopted.
 Shared mutable paths retain their existing scoped permissions; release files stay
 root-owned and non-writable by the web process.

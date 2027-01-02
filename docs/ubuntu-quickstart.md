@@ -85,6 +85,15 @@ running and run the same quickstart with `--status` to see which stage failed.
 If the endpoint returns an HTTP error or an unexpected page, check the Apache
 configuration, PHP handler, and SiteCritter logs before retrying.
 
+Quickstart requires TCP port 8080 to be free across IPv4 and IPv6. It checks
+local listeners before setup and again after the administrator prompt. If
+another service uses the port, leave it running and review the destination.
+A late refusal can leave package, release and private identity state. Preserve
+it for reviewed recovery. Do not delete the state or restart setup over it.
+
+These checks make no connection and cannot reserve the port. The installer
+still verifies the actual listener and sign-in page after activation.
+
 The panel binds **127.0.0.1:8080 only**, checked from the actual listening socket.
 Use an existing SSH connection with forwarding:
 
