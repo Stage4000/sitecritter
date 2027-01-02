@@ -1,0 +1,130 @@
+.site-catalog .catalog-renewal {
+    margin-block: .75rem 1.5rem;
+    color: var(--dash-ink);
+    background: var(--dash-surface);
+    border: 1px solid var(--dash-edge);
+    border-radius: 1rem;
+}
+.catalog-renewal > summary {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .85rem 1rem;
+    min-height: 44px;
+    font-weight: 650;
+    line-height: 1.35;
+    list-style: none;
+    cursor: pointer;
+}
+.catalog-renewal > summary::-webkit-details-marker { display: none; }
+.catalog-renewal > summary svg { color: var(--dash-action); flex: none; }
+.catalog-renewal > summary::after {
+    content: "";
+    flex: none;
+    width: .55em;
+    height: .55em;
+    margin-inline-start: auto;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.catalog-renewal[open] > summary::after { transform: rotate(225deg); }
+.catalog-renewal :is(summary, a):focus-visible, .renewal-choices label:focus-within {
+    outline: 2px solid var(--dash-action);
+    outline-offset: 2px;
+    border-radius: .65rem;
+}
+.renewal-body { padding: 0 1rem 1rem; }
+.renewal-body p { max-width: 72ch; margin: 0; }
+.renewal-body fieldset { display: none; margin: 1rem 0; min-width: 0; }
+.renewal-body legend { font-size: .9375rem; font-weight: 650; float: none; margin-bottom: .5rem; }
+.renewal-choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+.renewal-choices label {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-height: 44px;
+    padding: .4rem .85rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .65rem;
+    cursor: pointer;
+}
+.renewal-choices input { accent-color: var(--dash-action); flex: none; }
+.renewal-choices label:has(:checked) {
+    background: var(--dash-subtle);
+    border-color: var(--dash-action);
+    font-weight: 650;
+}
+/* Without :has support the same three examples stay readable in order. */
+@supports selector(:has(:checked)) {
+    .renewal-body fieldset { display: block; }
+    .renewal-sample { display: none; }
+    .renewal-body:has([value="1"]:checked) [data-day="1"],
+    .renewal-body:has([value="16"]:checked) [data-day="16"],
+    .renewal-body:has([value="31"]:checked) [data-day="31"] { display: block; }
+}
+.renewal-period {
+    display: grid;
+    align-items: center;
+    gap: .75rem 1.5rem;
+    padding: .875rem 1rem;
+    margin-block: .5rem 1rem;
+    border-radius: .75rem;
+    background: var(--dash-subtle);
+    font-size: .9375rem;
+}
+.renewal-period strong { display: block; margin-bottom: .2rem; font-size: 1.0625rem; }
+.renewal-month {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: .35rem;
+    font-size: .8125rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+.renewal-days { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(30, 1fr); gap: 2px; }
+.renewal-days span { height: 1.15rem; border-radius: .25rem; background: var(--dash-muted); opacity: .38; }
+.renewal-days .partial-day { background: var(--dash-action); opacity: 1; }
+.renewal-plan {
+    display: grid;
+    gap: .25rem 1rem;
+    padding-block: .8rem;
+    border-top: 1px solid var(--dash-edge);
+    align-items: start;
+}
+.renewal-plan a { font-weight: 650; width: fit-content; max-width: 100%; }
+.renewal-plan dl { display: grid; gap: .4rem 1rem; margin: 0; }
+.renewal-plan dl > div { display: flex; flex-wrap: wrap; gap: .1rem .5rem; justify-content: space-between; align-items: baseline; }
+.renewal-plan :is(dt, small), .catalog-renewal .renewal-note {
+    font-size: .875rem;
+    font-weight: 400;
+    color: var(--dash-muted);
+}
+.renewal-plan dd { font-variant-numeric: tabular-nums; font-weight: 650; margin: 0; }
+.renewal-plan small { display: block; color: var(--dash-success-ink); }
+.catalog-renewal .renewal-note { padding-block-start: .6rem; max-width: none; }
+@container (min-width: 24rem) {
+    .renewal-choices label { min-width: 6.5rem; justify-content: center; }
+}
+@container (min-width: 48rem) {
+    .renewal-period { grid-template-columns: 1.25fr 1fr; }
+    .renewal-body legend { float: left; margin: 0 1rem 0 0; width: auto; line-height: 44px; }
+}
+@container (min-width: 43rem) {
+    .renewal-plan { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+    .renewal-plan dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .renewal-plan dl > div { display: block; }
+    .renewal-plan dl > :last-child { grid-column: 3; }
+    .renewal-plan dd { font-size: 1.125rem; }
+}
+@container (max-width: 21rem) {
+    .renewal-body, .catalog-renewal > summary { padding-inline: .5rem; }
+    .catalog-renewal > summary svg { display: none; }
+    .renewal-choices label { flex: 1 1 auto; padding-inline: .35rem; justify-content: center; }
+    .renewal-period { padding: .6rem; }
+    .renewal-plan dd { text-align: end; }
+}
+@container (min-width: 16rem) and (max-width: 21rem) {
+    .renewal-choices { gap: .35rem; }
+    .renewal-choices label { gap: .25rem; font-size: .875rem; }
+}

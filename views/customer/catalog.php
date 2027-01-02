@@ -75,6 +75,7 @@ $budgetOffers = PublicPlanComparison::fromPlans(array_filter(
     $plans, static fn (array $offer): bool => isset($offer['currency'])
 ));
 $budgetCents = array_column($budgetOffers['websites'], 'cents', 'id');
+$examplePlans = array_filter($budgetOffers['websites'], static fn (array $offer): bool => $offer['builder']);
 $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['email'] !== []);
 ?>
 <style>
@@ -149,6 +150,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
 .site-catalog .catalog-checkout > p:last-child { margin-bottom: 0; }
 .site-catalog .catalog-checkout .form-label { font-size: .92rem; font-weight: 650; }
 .site-catalog .catalog-checkout :is(input, select, button) { min-height: 44px; min-width: 0; max-width: 100%; }
+.site-catalog :is(.budget-fields, .catalog-checkout) select { max-inline-size: 100%; overflow: clip; text-overflow: ellipsis; }
 .site-catalog .catalog-checkout .btn { font-weight: 650; border-radius: .6rem; }
 .site-catalog .catalog-checkout .btn:disabled { color: var(--dash-muted); background: var(--dash-subtle); border-color: var(--dash-edge); opacity: 1; }
 .site-catalog .catalog-checkout [role="status"] { color: var(--dash-ink); font-weight: 700; }
@@ -185,6 +187,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
 }
 <?php if ($hasWebsiteComparison) { readfile(dirname(__DIR__, 2) . '/public/assets/catalog-comparison.css'); } ?>
 <?php if ($hasBudget) { readfile(dirname(__DIR__, 2) . '/public/assets/catalog-budget.css'); } ?>
+<?php if ($examplePlans !== []) { readfile(dirname(__DIR__, 2) . '/public/assets/catalog-renewal.css'); } ?>
 </style>
 <div class="container site-catalog py-3">
     <div class="site-catalog-hero">
@@ -241,6 +244,7 @@ $hasBudget = count($budgetCents) > 1 || ($budgetCents !== [] && $budgetOffers['e
             <p>Ordering a paid plan creates an invoice. Setup starts after payment.<?php if (array_filter($plans, [FreeWebsiteSignup::class, 'eligible'])): ?> Approved free websites do not create an invoice.<?php endif; ?></p>
         </aside>
     <?php endif; ?>
+    <?php if ($examplePlans !== []) require __DIR__ . '/partials/catalog-renewal.php'; ?>
 
     <?php if (!$plans): ?>
         <p class="site-catalog-empty"><?= $websitePlansOnly
