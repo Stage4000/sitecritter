@@ -34,16 +34,38 @@ final class OperatorAlertQueueService
      * Keep the dashboard on the same triage state and redaction rules as the queue.
      * No receipt data, free text or actor identifiers belong in a dashboard row.
      *
-     * @return array{open:int,alerts:list<array<string,mixed>>}
+     * @return array{open:int,unresolved:array{critical:int,error:int,warning:int},alerts:list<array<string,mixed>>}
      */
     public function overview(int $actor): array
     {
         $this->authority($actor);
         $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
-        $open = $this->query('SELECT COUNT(*)' . self::FROM . ' WHERE ' . self::stateSql($mysql) . "='open'", [])
-            ->fetchColumn();
-        if (!is_numeric($open)) {
-            throw new OperatorAlertConflict('The open alert count is unavailable.');
+        // Count across the queue in the same read as the open metric. An
+        // acknowledged failure can outlive every row in the recent preview.
+        $state = self::stateSql($mysql);
+        $severity = self::severitySql($mysql);
+        $legacyStatus = $mysql ? 'BINARY oa.status' : 'oa.status COLLATE BINARY';
+        $resolution = $mysql ? 'BINARY h.resolution_code' : 'h.resolution_code COLLATE BINARY';
+        $unresolved = "$state IN ('open','acknowledged')";
+        // Check the same saved decision fields as OperatorAlertProjection before
+        // filtering counts. A malformed head must not silently remove an older alert.
+        $valid = "$legacyStatus IN ('open','acknowledged') AND (
+            h.alert_id IS NULL OR (h.revision BETWEEN 1 AND " . self::MAX_REVISION . " AND h.state IS NOT NULL AND (
+                ($unresolved AND h.resolution_code IS NULL)
+                OR ($state='resolved' AND $resolution IN ('fixed','no_action','superseded'))
+            )))";
+        $counts = $this->query("SELECT
+                COUNT(CASE WHEN $state='open' THEN 1 END) AS open_count,
+                COUNT(CASE WHEN $valid THEN NULL ELSE 1 END) AS invalid_count,
+                COUNT(CASE WHEN $unresolved AND $severity='critical' THEN 1 END) AS critical_count,
+                COUNT(CASE WHEN $unresolved AND $severity='error' THEN 1 END) AS error_count,
+                COUNT(CASE WHEN $unresolved AND $severity='warning' THEN 1 END) AS warning_count"
+            . self::FROM, [])->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($counts) || !is_numeric($counts['open_count'] ?? null)
+            || !is_numeric($counts['critical_count'] ?? null) || !is_numeric($counts['error_count'] ?? null)
+            || !is_numeric($counts['warning_count'] ?? null)
+            || !is_numeric($counts['invalid_count'] ?? null) || (int) $counts['invalid_count'] !== 0) {
+            throw new OperatorAlertConflict('Alert counts are unavailable.');
         }
 
         /** @var list<array<mixed>> $rows */
@@ -56,7 +78,20 @@ final class OperatorAlertQueueService
         foreach ($alerts as $alert) {
             $recent[] = array_intersect_key($alert, $fields) + ['jobLabel' => self::jobLabel($alert, $types)];
         }
-        return ['open' => (int) $open, 'alerts' => $recent];
+        return [
+            'open' => (int) $counts['open_count'],
+            'unresolved' => [
+                'critical' => (int) $counts['critical_count'],
+                'error' => (int) $counts['error_count'],
+                'warning' => (int) $counts['warning_count'],
+            ],
+            'alerts' => $recent,
+        ];
+    }
+
+    private static function severitySql(bool $mysql): string
+    {
+        return $mysql ? 'BINARY oa.severity' : 'oa.severity COLLATE BINARY';
     }
 
     private static function stateSql(bool $mysql): string
@@ -72,7 +107,8 @@ final class OperatorAlertQueueService
     {
         $this->authority($actor);
         $filters = OperatorAlertFilters::normalize($filters);
-        [$selection, $params] = $this->pageSql($filters, $before);
+        $now = time();
+        [$selection, $params] = $this->pageSql($filters, $before, $now);
         /** @var list<array<mixed>> $rows PDO::FETCH_ASSOC returns a row list. */
         $rows = $this->query(self::ROWS . $selection, $params)->fetchAll(PDO::FETCH_ASSOC);
         $hasOlder = count($rows) > self::PAGE_SIZE;
@@ -81,7 +117,9 @@ final class OperatorAlertQueueService
         foreach ($alerts as $key => $alert) {
             $alerts[$key]['jobLabel'] = self::jobLabel($alert, $types);
         }
+        $previous = $before !== null ? $this->previousPage($filters, $before, $now) : null;
         return ['filters' => $filters, 'alerts' => $alerts, 'before' => $before,
+            'previousBefore' => $previous['before'] ?? null,
             'patterns' => OperatorAlertPatterns::group($alerts, $types),
             'nextBefore' => $hasOlder ? $alerts[self::PAGE_SIZE - 1]['id'] : null];
     }
@@ -91,7 +129,7 @@ final class OperatorAlertQueueService
      * @param array<string,string> $filters
      * @return array{string,array<string,int|string>}
      */
-    private function pageSql(array $filters, ?int $before, bool $newerPage = false): array
+    private function pageSql(array $filters, ?int $before, int $now, bool $newerPage = false): array
     {
         if ($before !== null && $before < 1) { throw new InvalidArgumentException('Choose a valid recorded alert page.'); }
         $where = [];
@@ -101,7 +139,7 @@ final class OperatorAlertQueueService
         if ($filters['state'] === 'unresolved') { $where[] = $state . " IN ('open','acknowledged')"; }
         elseif ($filters['state'] !== 'all') { $where[] = $state . '=:state'; $params['state'] = $filters['state']; }
         if ($filters['severity'] !== 'all') {
-            $where[] = ($mysql ? 'BINARY oa.severity' : 'oa.severity COLLATE BINARY') . '=:severity';
+            $where[] = self::severitySql($mysql) . '=:severity';
             $params['severity'] = $filters['severity'];
         }
         if ($filters['source'] !== 'all') {
@@ -123,8 +161,8 @@ final class OperatorAlertQueueService
         }
         if ($filters['since'] !== 'all') {
             $where[] = 'oa.created_at >= :since AND oa.created_at <= :now';
-            $params['since'] = gmdate('Y-m-d H:i:s', time() - ($filters['since'] === '7d' ? 7 : 30) * 86400);
-            $params['now'] = gmdate('Y-m-d H:i:s');
+            $params['since'] = gmdate('Y-m-d H:i:s', $now - ($filters['since'] === '7d' ? 7 : 30) * 86400);
+            $params['now'] = gmdate('Y-m-d H:i:s', $now);
         }
         if ($before !== null) {
             $where[] = $newerPage ? 'oa.id >= :before' : 'oa.id < :before';
@@ -183,12 +221,26 @@ final class OperatorAlertQueueService
      * @param array<string,string> $filters
      * @return list<int>
      */
-    private function pageIds(array $filters, ?int $before, bool $newerPage = false): array
+    private function pageIds(array $filters, ?int $before, int $now, bool $newerPage = false): array
     {
-        [$selection, $params] = $this->pageSql($filters, $before, $newerPage);
+        [$selection, $params] = $this->pageSql($filters, $before, $now, $newerPage);
         /** @var list<int|string> $rows PDO::FETCH_COLUMN returns a list of numeric IDs. */
         $rows = $this->query('SELECT oa.id' . self::FROM . $selection, $params)->fetchAll(PDO::FETCH_COLUMN);
         return array_map('intval', $rows);
+    }
+
+    /**
+     * Read at most one page of matching IDs and its exclusive upper bound.
+     * The old boundary can disappear after a decision. Use the same cutoff
+     * as the current page so a recent-window filter cannot shift mid-read.
+     *
+     * @param array<string,string> $filters
+     * @return array{id:int,before:?int}|null
+     */
+    private function previousPage(array $filters, int $before, int $now): ?array
+    {
+        $ids = $this->pageIds($filters, $before, $now, newerPage: true);
+        return $ids === [] ? null : ['id' => $ids[0], 'before' => $ids[self::PAGE_SIZE] ?? null];
     }
 
     /**
@@ -200,7 +252,8 @@ final class OperatorAlertQueueService
     private function navigation(int $id, array $filters, ?int $before): array
     {
         $filters = OperatorAlertFilters::normalize($filters);
-        $ids = $this->pageIds($filters, $before);
+        $now = time();
+        $ids = $this->pageIds($filters, $before, $now);
         $count = min(count($ids), self::PAGE_SIZE);
         $newer = $older = $position = null;
         foreach ($ids as $index => $candidate) {
@@ -218,12 +271,7 @@ final class OperatorAlertQueueService
             }
         }
         if ($newer === null && $before !== null && $id < $before) {
-            // At the top of an older page, read one page in reverse to recover the
-            // previous cursor. The boundary itself may no longer match the filter.
-            $previous = $this->pageIds($filters, $before, true);
-            if (isset($previous[0])) {
-                $newer = ['id' => $previous[0], 'before' => $previous[self::PAGE_SIZE] ?? null];
-            }
+            $newer = $this->previousPage($filters, $before, $now);
         }
         return ['count' => $count, 'position' => $position, 'newer' => $newer, 'older' => $older];
     }

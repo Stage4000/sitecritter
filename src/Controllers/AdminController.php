@@ -95,6 +95,7 @@ class AdminController
                 'expiring_certificates' => CertificateExpiryQueue::count($this->app->db()->pdo(), $certificateReviewTime),
                 'incomplete_certificate_dates' => CertificateExpiryQueue::count($this->app->db()->pdo(), $certificateReviewTime, 'incomplete-dates'),
                 'open_operator_alerts' => $activity['open'] ?? null,
+                'unresolved_operator_alerts' => $activity['unresolved'] ?? null,
             ],
             'jobs' => $this->app->queue()->recent(8),
             'alerts' => $activity['alerts'] ?? null,

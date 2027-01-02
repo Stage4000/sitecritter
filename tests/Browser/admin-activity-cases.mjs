@@ -19,8 +19,18 @@ const render = String.raw`
                 $fixture->pdo->exec("INSERT INTO jobs VALUES ($id, 'service.provision', 'completed', '{}', 1, '2026-12-20 11:00:00')");
             }
         }
+        if ($argv[2] === 'older-alerts') {
+            foreach ([101,103,105] as $id) {
+                $row = $fixture->service()->detail(1, $id)['alert'];
+                $fixture->service()->act(1, $id, 'acknowledge', $row['revision'], $row['fingerprint'], null, true);
+            }
+            for ($id = 106; $id < 136; ++$id) {
+                $fixture->insertAlert($id, 'acknowledged', 'info', 'job_queue', 11, '2026-10-31 11:08:14');
+            }
+        }
         $fixture->pdo->exec('PRAGMA query_only=ON');
-        echo json_encode($fixture->dispatch('GET', $argv[1]), JSON_THROW_ON_ERROR);
+        parse_str($argv[3], $query);
+        echo json_encode($fixture->dispatch('GET', $argv[1], [], $query), JSON_THROW_ON_ERROR);
     } finally {
         $fixture->close();
     }
@@ -48,9 +58,9 @@ export function registerAdminActivityCases(getBrowser) {
             assert.equal(url.origin, origin);
             const local = localUiResponse(assets, origin, url, route.request().resourceType());
             if (local) return route.fulfill(local);
-            assert.ok(['/admin', '/admin/alerts/100'].includes(url.pathname), url.pathname);
+            assert.ok(['/admin', '/admin/alerts/100', '/admin/alerts'].includes(url.pathname), url.pathname);
             visits.push(url.pathname);
-            const [status, headers, body] = JSON.parse(execFileSync('php', ['-r', render, url.pathname, fixture], {cwd: root}));
+            const [status, headers, body] = JSON.parse(execFileSync('php', ['-r', render, url.pathname, fixture, url.search.slice(1)], {cwd: root}));
             assert.equal(status, 200);
             assert.match(headers['Cache-Control'], /no-store/);
             assert.doesNotMatch(body, /PRIVATE|SQLSTATE|Job #10 failed permanently/);
@@ -172,4 +182,47 @@ export function registerAdminActivityCases(getBrowser) {
             await check();
         }
     });
+
+    for (const [width, theme, scripts, severity, id] of [
+        [320, 'dark', false, 'critical', 101],
+        [390, 'light', true, 'error', 105],
+        [768, 'light', false, 'warning', 104],
+        [1440, 'dark', true, 'critical', 101],
+    ]) {
+        test('Unresolved alert shortcuts reach older ' + severity + ' records at ' + width, async t => {
+            const {page, panel, input, ids} = await open(t, {width, theme, scripts, fixture: 'older-alerts'});
+            if (width === 320 || width === 768) {
+                await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+            }
+            assert.match(await page.locator('a[href="/admin/alerts?state=open"]').innerText(), /\b0\b/);
+            assert.deepEqual(await ids('alert'), ['135', '134', '133', '132', '131', '130', '129', '128']);
+            if (scripts) {
+                await input.fill('critical');
+                assert.deepEqual(await ids('alert'), []);
+            }
+            const nav = panel.getByRole('navigation', {name: 'Unresolved alerts by severity'});
+            for (const [label, count] of [['Critical', 1], ['Errors', 1], ['Warnings', 2]]) {
+                const shortcut = nav.getByRole('link', {name: label + ' ' + count, exact: true});
+                assert.ok(await shortcut.isVisible());
+                // Keep the count on the same high-contrast ink in the no-script dark theme.
+                assert.ok(await shortcut.evaluate(a => getComputedStyle(a).color === getComputedStyle(a.querySelector('strong')).color));
+                assert.ok(await shortcut.evaluate(link => {
+                    const box = link.getBoundingClientRect();
+                    return box.height >= 44 && box.left >= 0 && box.right <= innerWidth && link.scrollWidth <= link.clientWidth + 1;
+                }));
+            }
+            const link = nav.locator('a[href="/admin/alerts?severity=' + severity + '"]');
+            await link.focus();
+            assert.equal(await link.evaluate(a => a === document.activeElement), true);
+            await page.keyboard.press('Enter');
+            await page.waitForURL(origin + '/admin/alerts?severity=' + severity);
+            assert.equal(await page.locator('#alert-state').inputValue(), 'unresolved');
+            assert.equal(await page.locator('#alert-severity').inputValue(), severity);
+            const list = page.getByRole('list', {name: 'Recorded alerts'});
+            assert.equal(await list.getByRole('listitem').count(), severity === 'warning' ? 2 : 1);
+            assert.equal(await list.locator('#alert-' + id).getAttribute('href'),
+                '/admin/alerts/' + id + '?severity=' + severity);
+            assert.match(await list.innerText(), /Acknowledged/);
+        });
+    }
 }

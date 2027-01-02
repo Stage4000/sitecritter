@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\OperatorAlertConflict;
 use App\Services\OperatorAlertProjection;
 use function Tests\Support\adminDashboardActivityFixture;
 
@@ -18,6 +19,7 @@ return [
             $service = $fixture->service();
             $overview = $service->overview(1);
             test_assert_same(3, $overview['open']);
+            test_assert_same(['critical' => 1, 'error' => 1, 'warning' => 2], $overview['unresolved']);
             test_assert_same([105, 104, 103, 102, 101, 100], array_column($overview['alerts'], 'id'));
             $keys = ['acknowledgedAt', 'createdAt', 'id', 'jobAvailable', 'jobId', 'jobLabel', 'severity', 'sourceLabel', 'status', 'summary'];
             foreach ($overview['alerts'] as $row) {
@@ -73,6 +75,63 @@ return [
             $fixture->close();
         }
     },
+    'severity shortcuts use queue state and byte-exact severity before the page limit' => static function (): void {
+        $fixture = adminDashboardActivityFixture();
+        try {
+            $service = $fixture->service();
+            $fixture->insertAlert(106, 'open', 'ERROR');
+            for ($id = 107; $id < 137; ++$id) {
+                $fixture->insertAlert($id);
+            }
+            $overview = $service->overview(1);
+            test_assert_same(['critical' => 1, 'error' => 31, 'warning' => 2], $overview['unresolved']);
+            $first = $service->listing(1, ['severity' => 'error']);
+            $second = $service->listing(1, ['severity' => 'error'], $first['nextBefore']);
+            test_assert_count(31, array_merge($first['alerts'], $second['alerts']));
+            $fixture->pdo->exec("UPDATE operator_alerts SET severity='info'; PRAGMA query_only=ON");
+            test_assert_same(['critical' => 0, 'error' => 0, 'warning' => 0], $service->overview(1)['unresolved']);
+            [$code, , $body] = $fixture->dispatch('GET', '/admin');
+            test_assert_same(200, $code);
+            test_assert_true(!str_contains($body, '/admin/alerts?severity='));
+            test_assert_true(str_contains($body, 'href="/admin/alerts"'));
+        } finally {
+            $fixture->close();
+        }
+    },
+    'dashboard shortcuts fail closed when an older alert has an unverifiable decision or legacy state' => static function (): void {
+        foreach ([
+            "UPDATE operator_alerts SET status='resolved' WHERE id=100",
+            "UPDATE operator_alerts SET status='OPEN' WHERE id=100",
+            "UPDATE operator_alert_triage_heads SET state='OPEN' WHERE alert_id=100",
+            "UPDATE operator_alert_triage_heads SET revision=0 WHERE alert_id=100",
+            "UPDATE operator_alert_triage_heads SET resolution_code='fixed' WHERE alert_id=100",
+            "UPDATE operator_alert_triage_heads SET state='resolved',resolution_code='FIXED' WHERE alert_id=100",
+            "UPDATE operator_alert_triage_heads SET state='resolved',resolution_code=NULL WHERE alert_id=100",
+        ] as $change) {
+            $fixture = adminDashboardActivityFixture();
+            try {
+                $service = $fixture->service();
+                $alert = $service->detail(2, 100)['alert'];
+                $service->act(2, 100, 'reopen', $alert['revision'], $alert['fingerprint'], 'needs_review', true);
+                for ($id = 106; $id <= 114; ++$id) {
+                    $fixture->insertAlert($id);
+                }
+                test_assert_same(range(114, 107), array_column($service->overview(2)['alerts'], 'id'));
+                $fixture->pdo->exec($change);
+                $fixture->actor = 2;
+                $fixture->pdo->exec('PRAGMA query_only=ON');
+                test_assert_throws(fn () => $service->detail(2, 100), OperatorAlertConflict::class);
+                test_assert_throws(fn () => $service->overview(2), OperatorAlertConflict::class);
+                [$code, , $body] = $fixture->dispatch('GET', '/admin');
+                test_assert_same(200, $code);
+                test_assert_same(1, preg_match('~Open operator alerts</span>\\s*<strong[^>]*>Unavailable</strong>~', $body));
+                test_assert_true(!str_contains($body, '/admin/alerts?severity='));
+                test_assert_true(str_contains($body, 'href="/admin/alerts"'));
+            } finally {
+                $fixture->close();
+            }
+        }
+    },
     'missing or unverifiable triage shows unavailable while retaining independent dashboard actions' => static function (): void {
         foreach (["UPDATE operator_alerts SET status='bad' WHERE id=105", 'DROP TABLE operator_alert_triage_heads'] as $fault) {
             $fixture = adminDashboardActivityFixture();
@@ -85,7 +144,7 @@ return [
                 foreach (['Alert status unavailable', 'href="/admin/alerts"', 'href="/admin/jobs/13"', 'Website launches'] as $text) {
                     test_assert_true(str_contains($body, $text), $text);
                 }
-                foreach (['PRIVATE', 'No operator alerts are currently recorded.', 'data-record="alert"', 'SQLSTATE'] as $text) {
+                foreach (['PRIVATE', '/admin/alerts?severity=', 'No operator alerts are currently recorded.', 'data-record="alert"', 'SQLSTATE'] as $text) {
                     test_assert_true(!str_contains($body, $text), $text);
                 }
             } finally {
@@ -106,6 +165,7 @@ return [
                     test_assert_same('/admin/customers', $headers['Location']);
                 }
                 test_assert_true(!str_contains($body, 'data-record='));
+                test_assert_true(!str_contains($body, '/admin/alerts?severity='));
             }
             foreach (['customer_support_session', 'admin_customer_preview'] as $key) {
                 $_SESSION[$key] = [];

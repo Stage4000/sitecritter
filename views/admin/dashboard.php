@@ -176,6 +176,22 @@ $secondaryMetrics = [
                             </div>
                         </div>
                     <?php else: ?>
+                        <?php $unresolved = array_filter($metrics['unresolved_operator_alerts'] ?? []); ?>
+                        <?php if ($unresolved !== []): ?>
+                            <nav class="my-2" aria-label="Unresolved alerts by severity">
+                                <p class="small mb-2"><strong>Unresolved across all pages</strong><br>Open and acknowledged alerts</p>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <?php foreach (['critical' => 'Critical', 'error' => 'Errors', 'warning' => 'Warnings'] as $severity => $severityLabel): ?>
+                                        <?php if (isset($unresolved[$severity])): ?>
+                                            <a class="flex-grow-1 flex-wrap justify-content-center border rounded-3 bg-body-tertiary px-2 text-decoration-none"
+                                               href="/admin/alerts?severity=<?= e($severity) ?>">
+                                                <?= e($severityLabel) ?> <strong><?= (int) $unresolved[$severity] ?></strong>
+                                            </a>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </div>
+                            </nav>
+                        <?php endif; ?>
                         <p class="admin-activity-no-match" hidden>No recent alerts match. Try another filter or open the alert queue.</p>
                         <ul class="admin-activity-list" role="list">
                             <?php foreach ($alerts as $alert): ?>

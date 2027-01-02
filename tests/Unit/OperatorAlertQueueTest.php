@@ -89,6 +89,37 @@ return [
             test_assert_throws(fn()=>$s->listing(1,[],0),InvalidArgumentException::class);
         }finally{$f->close();}
     },
+    'Newer queue pages use the nearest filtered IDs even when a decision removes the boundary' => static function (): void {
+        $fixture = new OperatorAlertQueueFixture();
+        try {
+            for ($id = 401; $id <= 520; ++$id) {
+                $fixture->insertAlert($id, 'open', $id % 2 === 0 ? 'error' : 'warning');
+            }
+            $service = $fixture->service();
+            $filters = ['state'=>'open', 'severity'=>'error', 'source'=>'job:service.provision', 'number'=>'10'];
+            $first = $service->listing(1, $filters);
+            $second = $service->listing(1, $filters, $first['nextBefore']);
+            $last = $service->listing(1, $filters, $second['nextBefore']);
+            test_assert_same(null, $first['previousBefore']);
+            test_assert_same(null, $second['previousBefore']);
+            test_assert_same(472, $last['previousBefore']);
+            test_assert_same(null, $last['nextBefore']);
+            test_assert_same($second, $service->listing(1, $filters, $last['previousBefore']));
+
+            operator_alert_queue_test_act($fixture, 'acknowledge', 422);
+            $state = operator_alert_queue_test_state($fixture);
+            $changed = $service->listing(1, $filters, 422);
+            test_assert_same(474, $changed['previousBefore']);
+            $detail = $service->detail(1, 420, $filters, 422);
+            test_assert_same(['id'=>424, 'before'=>474], $detail['navigation']['newer']);
+            $adjacent = $service->listing(1, $filters, $changed['previousBefore']);
+            test_assert_same(range(472, 424, -2), array_column($adjacent['alerts'], 'id'));
+            test_assert_same($changed['alerts'], $service->listing(1, $filters, $adjacent['nextBefore'])['alerts']);
+            test_assert_same($state, operator_alert_queue_test_state($fixture));
+        } finally {
+            $fixture->close();
+        }
+    },
     'Recorded alert acknowledgement resolution and reopen preserve first legacy acknowledgement and structured history' => static function():void {
         $f=new OperatorAlertQueueFixture();try{
             $a=operator_alert_queue_test_act($f,'acknowledge');test_assert_same('acknowledged',$a['status']);test_assert_same(1,$a['revision']);

@@ -152,6 +152,54 @@ for(const [width,javascript,theme] of [[390,false,'light'],[1440,true,'dark']])t
     await capture(page,'empty-filter',width,theme);
 });
 
+for (const [width, javascript, theme] of [[320, false, 'dark'], [390, true, 'light'], [768, false, 'light'], [1440, true, 'dark']]) {
+    test('Step back one filtered alert page by keyboard at ' + width + 'px', {timeout: 45000}, async t => {
+        const {page, fixture, posts, responses} = await environment(t, width, javascript, theme);
+        await fixture({seedPages: true});
+        const filter = '?state=open&severity=error&source=job%3Aservice.provision&number=10';
+        const pages = page.getByRole('navigation', {name:'Alert pages'});
+        const link = name => pages.getByRole('link', {name, exact:true});
+        const ids = () => page.locator('.operator-alert-list li .operator-alert-title a').allInnerTexts();
+        const checkSize = async () => {
+            await page.locator('html').evaluate(el => { el.style.fontSize = '200%'; });
+            await fits(page);
+            assert.ok(await pages.getByRole('link').evaluateAll(links => links.every(el => {
+                const box = el.getBoundingClientRect();
+                return box.left >= -1 && box.right <= innerWidth + 1 && box.height >= 44;
+            })));
+        };
+        await page.goto(origin + queue + filter);
+        await activate(page, link('Older alerts'));
+        const middle = await ids();
+        assert.equal(middle.length, 25);
+        assert.equal(await link('Newer alerts').count(), 0);
+        await activate(page, link('Older alerts'));
+        assert.equal(new URL(page.url()).search, filter + '&before=422');
+        assert.equal((await ids()).length, 11);
+        await checkSize();
+        await capture(page, 'deep-filter', width, theme);
+        assert.equal(await link('Older alerts').count(), 0);
+        await activate(page, link('Newer alerts'));
+        assert.equal(page.url(), origin + queue + filter + '&before=472#alert-results');
+        await page.locator('#alert-results:focus').waitFor();
+        assert.deepEqual(await ids(), middle);
+        await checkSize();
+        await activate(page, link('Newest matching alerts'));
+        assert.equal(new URL(page.url()).search, filter);
+        await page.goto(origin + queue + filter + '&before=100');
+        await page.getByRole('heading', {name:'No older matching alerts'}).waitFor();
+        assert.equal(await page.getByRole('link', {name:'Newest matching alerts'}).count(), 1);
+        await activate(page, link('Newer alerts'));
+        assert.equal((await ids()).length, 25);
+        await privateProjection(page);
+        assert.deepEqual(posts, []);
+        assert.ok(responses.every(result => result.status === 200 && !result.events.length && !result.heads.length));
+        const denied = await fixture({path: queue + filter + '&before=422', actor:3});
+        assert.equal(denied.status, 403);
+        assert.doesNotMatch(denied.body, /Newer alerts|Alert #420|PRIVATE/);
+    });
+}
+
 test('error source coverage is keyboard usable without JavaScript and keeps references private',{timeout:30000},async t=>{
     const {page,responses}=await environment(t,320,false,'light',true);
     await page.goto(origin+queue);
