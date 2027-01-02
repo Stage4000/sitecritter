@@ -1,19 +1,65 @@
-# Recovering an interrupted lifecycle attempt
+# Recover an interrupted lifecycle job
 
-A worker crash can leave a lifecycle job `running` after a runtime or mailbox effect. The queue now has an explicit recovery boundary for this condition; it does not automatically expire leases or replay potentially live workers. All worker completion/failure results are accepted only for the exact current running attempt with matching attempt number and unchanged payload bytes. Stale results are reported as ignored.
+Scope is `service.provision`, `service.suspend` and `service.reactivate`.
+Use the provider-specific reconciliation procedure for payments, registrar
+operations, outbound messages, backups and restores.
 
-New provision/suspend/reactivate requests capture `expected_customer_id`; handlers validate the binding before effects. Existing unbound jobs retain their execution compatibility, but automatic recovery of an unbound legacy job is refused. Invalid bindings, changed tenant identity, a changed payload, a mismatched attempt or an ambient recovery transaction fail closed without repointing work to another service.
+## Inspect before acting
 
-For a genuinely interrupted job, an operator must first stop **all** workers and establish that the attempt cannot still execute. Only then run:
+In **Admin → Jobs**, open the job in a direct administrator session. The
+lifecycle section reports the service, attempt ID, remaining retries, intent
+and any unresolved hold. Check the worker and saved steps. The attempt ID
+is distinct from its sequence number. A running job may still be active.
 
-```text
-php bin/recover-lifecycle-job.php --workers-stopped --job=N --attempt=N
+Use an authorized operator shell on the matching release. This read-only
+command reports identifiers, a digest of the worker name, the intent check
+and a review digest. It omits private payloads and exception text.
+
+```sh
+php bin/recover-lifecycle-job.php --review --job="$JOB_ID" --attempt="$ATTEMPT_ID"
 ```
 
-The flag is an operator assertion, not proof of process termination. The command does not stop/signal a process, inspect a provider or execute runtime/mail effects. Identify the exact job/attempt from operator job details and inspect the uncertain provider state first. Do not use this command for live or merely slow workers. Invalid/missing/duplicate arguments fail before application bootstrap or database access.
+If review fails, keep the job isolated. Check for mismatched ownership,
+worker or payload, a newer request or unbound legacy work. A review does
+not stop any process, establish that a provider action succeeded or grant
+permission to retry.
 
-Recovery locks service, job and current attempt in that order. A newest tenant-bound lifecycle intent with remaining retry budget is requeued with the **same job identity**; the interrupted attempt is recorded, and the next claim consumes another attempt. Superseded/conflicting and exhausted jobs are closed failed without replay or a budget reset. The operation is audited atomically. A queued outcome exits 0; a closed-failed or blocked outcome exits nonzero with guidance. It does not reset a permanently failed job or make recovery of billing/payment/delivery jobs safe.
+## Record an effect decision
 
-After inspecting recovery output, restart workers only through the approved operations procedure. The lifecycle handler rereads current intent and uses the existing parent/child database publication fences. Custom child holds retain provenance, so replay can reapply an interrupted hold/unhold without adopting unrelated independent holds. Synthetic acceptance demonstrates a stopped partial reactivation converging through the actual handlers and stateful fixture backend. Real MariaDB acceptance exercises competing recovery processes, exact-attempt ownership and stale-result rejection.
+Stop all workers and isolate the original execution. Confirm it cannot resume.
+Record the operator, job, service, attempt, runtime and provider observations
+and child holds in the private incident record. Obtain the SHA-256 of that
+evidence and repeat the review after quiescence. Set REVIEW_SHA256 to the
+returned review_sha256. Choose the effect from the following table.
 
-This provides controlled at-least-once recovery, not provider exactly-once execution, a distributed runtime fence, process quiescence detection or automatic compensation. Mail/runtime adapters must support reviewed idempotency and state reconciliation before production activation; uncertain external effects still need operator inspection. Production runtime and installer updates remain disabled. No deployment, live migration or provider acceptance follows from these source tests.
+| Effect | Required observation | Result |
+| --- | --- | --- |
+| unknown | The result cannot be established | Keep the job reserved and hold the attempt for reconciliation |
+| none | No external change occurred and a retry is safe | Requeue only the latest eligible request within budget |
+| reconciled | External and dependent state have been reconciled and replay is safe | Apply the same intent and budget checks |
+
+```sh
+php bin/recover-lifecycle-job.php --workers-stopped \\
+  --job="$JOB_ID" --attempt="$ATTEMPT_ID" --effect="$EFFECT" \\
+  --review-sha256="$REVIEW_SHA256" --evidence-sha256="$EVIDENCE_SHA256"
+```
+
+The operator attests to quiescence and evidence. The command validates the
+format and the reviewed database state. It cannot independently verify
+process termination or the contents of an incident record. Do not use it
+for a slow worker. Missing or duplicate options fail before application boot.
+
+The decision locks the service, job and latest attempt. Changed reviews
+require a fresh inspection. A hold changes the attempt to `held` while
+the job remains reserved as `running`. This prevents a normal claim,
+rejects late results and keeps the queue rollback inventory blocked.
+Reconcile the external action and related mailboxes, preserve independent
+holds, notify the responsible operator and obtain a **new** review and
+evidence digest before releasing the hold. Leave an uncertain result held.
+
+A safe requeue preserves the job identity and consumed attempts. The next
+claim spends another attempt. Superseded or exhausted work closes failed
+without replay. A decision and its audit entry commit together. Exit 0
+means requeued, 1 means held, closed or blocked, and 2 means invalid options.
+Verify the outcome and current service intent before restarting workers.
+Actual runtime and mail effects still require independent acceptance.

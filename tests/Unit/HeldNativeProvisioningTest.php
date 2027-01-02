@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/InterruptedRecoveryFixture.php';
 require_once dirname(__DIR__).'/Support/HeldProvisioningFixture.php';
 
 return [
@@ -85,7 +87,7 @@ return [
         held_fixture(static function($app,$pdo,$transport,$root): void {
             $job=$app->queue()->claimNext('synthetic-held-worker');$app->provisioning()->handle($job);
             test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
-            test_assert_same('queued',$app->queue()->recoverInterrupted((int)$job['id'],(int)$job['attempt_id'],true));
+            test_assert_same('queued',recover_fixture_attempt($app, (int)$job['id'],(int)$job['attempt_id'],true));
             $retry=$app->queue()->claimNext('synthetic-held-worker');test_assert_true((int)$retry['attempt_id']!==(int)$job['attempt_id']);
             $app->provisioning()->handle($retry);test_assert_true($app->queue()->complete((int)$retry['id'],(int)$retry['attempt_id']));
             test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());

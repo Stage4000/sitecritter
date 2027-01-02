@@ -598,7 +598,13 @@ class BillingService
             $this->recordStripeCheckoutFailure($invoiceId, $customerId, $reference, $session['amount_total'], $session['currency']);
             return;
         }
-        $this->payInvoiceInternal($invoiceId, null, $customerId, 'stripe', $reference, $session);
+        // Correlate the first sandbox settlement without retaining the event body.
+        // This is evidence only. The signed session still controls settlement and replay.
+        $eventId = is_string($event['id'] ?? null) ? $event['id'] : null;
+        $sandboxEventHash = $liveMode === false && is_string($eventId)
+            && preg_match('/\Aevt_[A-Za-z0-9_]{1,240}\z/D', $eventId)
+            ? hash('sha256', $eventId) : null;
+        $this->payInvoiceInternal($invoiceId, null, $customerId, 'stripe', $reference, $session, $sandboxEventHash);
     }
 
     private function recordStripeCheckoutFailure(int $invoiceId, int $customerId, string $reference, int $amount, string $currency): void
@@ -976,7 +982,8 @@ class BillingService
         ?int $expectedCustomerId,
         string $gateway,
         string $reference,
-        array $session
+        array $session,
+        ?string $sandboxEventHash
     ): void {
         if ($gateway !== 'stripe') {
             throw new RuntimeException('Invoice settlement is restricted to Stripe webhook events.');
@@ -1127,11 +1134,15 @@ class BillingService
                 }
             }
 
-            $this->app->audit()->log($actorUserId, 'billing.invoice_paid', 'invoice', $invoiceId, [
+            $auditContext = [
                 'order_id' => $invoice['order_id'],
                 'order_type' => $invoice['order_type'],
                 'service_ids' => array_map(static fn (array $service): int => (int) $service['service_id'], $services),
-            ]);
+            ];
+            if ($sandboxEventHash !== null) {
+                $auditContext['sandbox_event_sha256'] = $sandboxEventHash;
+            }
+            $this->app->audit()->log($actorUserId, 'billing.invoice_paid', 'invoice', $invoiceId, $auditContext);
 
             $this->app->notifications()->notifyCustomer(
                 (int) $invoice['customer_id'],

@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/InterruptedRecoveryFixture.php';
 require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Application;
@@ -21,7 +23,7 @@ if (($argv[1] ?? '') === '--worker') {
     $pdo->exec('SET SESSION innodb_lock_wait_timeout=1');
     try {
         if (($input['action'] ?? '') === 'recover') {
-            $childApp->queue()->recoverInterrupted((int) $input['job_id'], (int) $input['attempt_id'], true);
+            recover_fixture_attempt($childApp, (int) $input['job_id'], (int) $input['attempt_id'], true);
         } elseif ((int) $input['service_id'] === 1) {
             $childApp->serviceLifecycle()->queueProvisioning(1);
         } else { ServiceLifecycleTransaction::run($pdo, (int) $input['service_id'], static function () use ($pdo, $input): void {
@@ -131,7 +133,7 @@ try {
     test_assert_same('queued', $pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
     test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM events')->fetchColumn());
     test_assert_same(false, $pdo->inTransaction());
-    test_assert_same('queued', $app->queue()->recoverInterrupted($newJob, $newAttempt->attemptId, true));
+    test_assert_same('queued', recover_fixture_attempt($app, $newJob, $newAttempt->attemptId, true));
     $replacement = $app->queue()->claimNext('synthetic-replacement-worker');
     test_assert_true(is_array($replacement));
     test_assert_same($newJob, (int) $replacement['id']);

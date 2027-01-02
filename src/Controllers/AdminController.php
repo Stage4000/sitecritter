@@ -1017,6 +1017,14 @@ class AdminController
             return $this->app->redirect('/admin/jobs')->withHeaders($private);
         }
 
+        if (PlatformSuperAdmin::isDirectSession() && ($job['status'] ?? null) === 'running'
+            && in_array($job['type'] ?? null, \App\Services\InterruptedLifecycleReview::TYPES, true)) {
+            try {
+                $job['lifecycle_review'] = \App\Services\InterruptedLifecycleReview::read($this->app, (int) $job['id']);
+            } catch (\Throwable) {
+                $job['lifecycle_review'] = false;
+            }
+        }
         $withdrawal = null;
         if (($job['type'] ?? null) === 'backup.restore' && ($job['status'] ?? null) === 'queued'
             && PlatformSuperAdmin::isDirectSession()) {

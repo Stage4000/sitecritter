@@ -14,7 +14,7 @@ import time
 
 from control_plane import RootIO, Unavailable
 from fpm_lifecycle import Target
-from preparation_broker import Refused
+from preparation_broker import Refused, positive
 import tenant_sql_socket as relay
 
 
@@ -136,16 +136,47 @@ def _run(argv, max_bytes, deadline):
             child.stderr.close()
 
 
-def capture_database(target, executable_pins):
+def _scope_statement(service_id):
+    if not positive(service_id):
+        raise DatabaseCaptureRefused('protected_database_target_required')
+    name = f'scdb{service_id}'
+    # A tenant account can see only a subset of the schema. Compare the
+    # complete list with its dump arguments, including objects we cannot dump.
+    hidden = [('TRIGGERS', 'TRIGGER_SCHEMA'), ('ROUTINES', 'ROUTINE_SCHEMA'), ('EVENTS', 'EVENT_SCHEMA')]
+    checks = [f"EXISTS(SELECT 1 FROM information_schema.{table} WHERE {column}='{name}')"
+              for table, column in hidden]
+    return ("SELECT CURRENT_USER(), DATABASE(), " + ", ".join(checks) + "; "
+            "SELECT HEX(TABLE_NAME), TABLE_TYPE, COALESCE(ENGINE, '-') FROM information_schema.TABLES "
+            f"WHERE TABLE_SCHEMA='{name}' ORDER BY BINARY TABLE_NAME LIMIT {MAX_TABLES + 1};")
+
+
+def _verify_scope(target, tables, read_admin):
+    name = f'scdb{target.service_id}'
+    query = _scope_statement(target.service_id)
+    expected = f'root@localhost\t{name}\t0\t0\t0\n'.encode('ascii') + b''.join(
+        table.hex().upper().encode('ascii') + b'\tBASE TABLE\tInnoDB\n' for table in tables)
+    try:
+        rows = read_admin(name, query)
+    except Exception:
+        raise DatabaseCaptureRefused('private_inventory_unavailable') from None
+    if type(rows) is not bytes or rows != expected:
+        raise DatabaseCaptureRefused('incomplete_or_unsupported_schema')
+
+
+def capture_database(target, executable_pins, *, read_admin=None):
     """Return private bytes, exact tenant/scope metadata and payload SHA-256.
 
     No credentials are passed to tools: the prepared Unix relay and dropped
     tenant identity supply peer authentication. The caller must independently
     pin tool bytes and custody/encrypt any returned dump. The dump is never
-    run here. Views and stored objects aren't supported by this first slice.
+    run here. read_admin(name, query) must use a separately commissioned,
+    fully privileged metadata reader on the same pinned server. Bind it to
+    the caller's deadline, refuse diagnostics and cap output at 32 KiB.
     """
-    if os.geteuid() != 0 or type(target) is not Target or target.database is None:
+    if os.geteuid() != 0 or type(target) is not Target or target.database is None or not positive(target.service_id):
         raise DatabaseCaptureRefused('protected_database_target_required')
+    if not callable(read_admin):
+        raise DatabaseCaptureRefused('private_inventory_required')
     io = RootIO()
     pins = executable_pins.copy() if type(executable_pins) is dict else executable_pins
     try:
@@ -154,7 +185,9 @@ def capture_database(target, executable_pins):
         relay.verify_prepared_transport(target, target.database.relay_binary_sha256)
         listener = relay.listener_identity(target)
         tables = _read_inventory(_run(_inventory(target), MAX_INVENTORY, deadline), target)
+        _verify_scope(target, tables, read_admin)
         payload = _run(_dump_args(target, tables), MAX_DUMP, deadline)
+        _verify_scope(target, tables, read_admin)
         checked = _read_inventory(_run(_inventory(target), MAX_INVENTORY, deadline), target)
         relay.verify_prepared_transport(target, target.database.relay_binary_sha256)
         _anchor(io, pins)

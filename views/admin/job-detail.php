@@ -72,6 +72,30 @@ $failedAttempts = count(array_intersect(array_column($attempts, 'status'), ['fai
         <a href="#job-references">Saved references</a>
     </nav>
 
+    <?php if (isset($job['lifecycle_review'])): ?>
+        <section class="card job-history-panel" aria-labelledby="lifecycle-review-heading">
+            <h2 id="lifecycle-review-heading">Lifecycle recovery</h2>
+            <?php if (!is_array($job['lifecycle_review'])): ?>
+                <p>Unable to confirm the service and attempt. Keep this job isolated for operator review.</p>
+            <?php else: ?>
+                <p>Service #<?= (int) $job['lifecycle_review']['service_id'] ?> · <?= e($job['lifecycle_review']['service_status']) ?>
+                    · Attempt #<?= (int) $job['lifecycle_review']['attempt_id'] ?>
+                    · <?= (int) $job['lifecycle_review']['remaining'] ?> retries remaining</p>
+                <?php if ($job['lifecycle_review']['held']): ?>
+                    <p>Held for reconciliation. The external result is unknown. Check the provider or runtime records.</p>
+                <?php else: ?>
+                    <p>A running attempt may still be active. Verify the worker has stopped and check for external changes.</p>
+                <?php endif; ?>
+                <?php if (!$job['lifecycle_review']['current'] || !$job['lifecycle_review']['remaining']): ?>
+                    <p>This request conflicts with current service intent or has no attempts left. Do not retry it.</p>
+                <?php else: ?>
+                    <p>The current request matches. An operator can review it with <code>recover-lifecycle-job.php --review</code>.
+                        Keep it on hold until a safe retry is confirmed.</p>
+                <?php endif; ?>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
+
     <?php if (!empty($restoreWithdrawal)): ?>
         <section class="card mb-4" aria-labelledby="withdraw-restore-heading">
             <div class="card-body">

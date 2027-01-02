@@ -178,3 +178,27 @@ an in-progress upload, an uncertain transaction, or a bad reference elsewhere.
 Stop and independently reconcile the exact job/commit before taking any
 action. This command never cancels an import, changes a record, removes a file,
 or verifies an imported draft or backup.
+
+## Exercise an owner-managed PHP and MariaDB move
+
+From an unprivileged Linux account with PHP CLI, PDO SQLite, PDO MySQL,
+Python 3 and local MariaDB server and client binaries, run
+
+```sh
+python3 -IB tests/Integration/CustomSiteMariaDbMigrationTest.py -v
+```
+
+The rehearsal uses fixed synthetic data, a new private socket-only server,
+a read-only PHP account and temporary loopback HTTP listeners. An unsupported
+view stops the fixture before staging. Check the old and new routes, redirect,
+stylesheet, uploaded file, notes and foreign key. A deliberately broken PHP
+update forces a switch back to the prior code while keeping the latest
+customer row and upload in a fresh copy. Preserve both earlier generations.
+
+One shared scheduler record models a single active generation. An invocation
+from an inactive generation or a repeated slot must do no work. During
+reconciliation every generation is paused. This simulates cron ownership on
+one machine. Verify actual scheduling on both hosts before a customer move.
+The rehearsal assumes a write freeze and the fixture's exact schema. Stop if
+the prior data changed independently or an unreviewed dependency is present.
+It provides no general-purpose import or export access to customers.

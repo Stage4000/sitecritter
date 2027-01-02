@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/Support/InterruptedRecoveryFixture.php';
+
 use App\Hosting\ClaimedJobAttempt;
 use App\Hosting\HostingIntentChanged;
 use Tests\Support\HostingRuntimeApplication;
@@ -127,7 +129,7 @@ foreach (['missing', 'foreign', 'interrupted', 'replacement', 'completed', 'payl
                 $job['attempt_id'] = $other['attempt_id'];
             }
             if (in_array($invalid, ['interrupted', 'replacement'], true)) {
-                $app->queue()->recoverInterrupted(10, (int) $job['attempt_id'], true);
+                recover_fixture_attempt($app, 10, (int) $job['attempt_id'], true);
                 if ($invalid === 'replacement') { $app->queue()->claimNext('synthetic-new-worker'); }
             }
             if ($invalid === 'completed') { $app->queue()->complete(10, (int) $job['attempt_id']); }
@@ -159,7 +161,7 @@ foreach ([false, true] as $backendFailure) {
             $job = $app->claimedJob(10); $app->backend->fail = $backendFailure;
             $app->backend->duringReconcile = static function () use ($app, $job): void {
                 $app->backend->duringReconcile = null;
-                $app->queue()->recoverInterrupted(10, (int) $job['attempt_id'], true);
+                recover_fixture_attempt($app, 10, (int) $job['attempt_id'], true);
                 $app->queue()->claimNext('synthetic-replacement');
             };
             test_assert_throws(static fn() => $app->provisioning()->handle($job), HostingIntentChanged::class);
@@ -191,7 +193,7 @@ foreach (['suspend', 'reactivate'] as $operation) {
                 if ($invalid === 'missing') { unset($job['attempt_id']); }
                 if ($invalid === 'foreign') { $job['attempt_id'] = $provision['attempt_id']; }
                 if (in_array($invalid, ['interrupted', 'replacement'], true)) {
-                    $app->queue()->recoverInterrupted($id, (int) $job['attempt_id'], true);
+                    recover_fixture_attempt($app, $id, (int) $job['attempt_id'], true);
                     if ($invalid === 'replacement') { $app->queue()->claimNext('synthetic-replacement'); }
                 }
                 $before = $pdo->query('SELECT * FROM services ORDER BY id')->fetchAll();
@@ -212,7 +214,7 @@ $tests['Child publication rejects a recovered parent attempt without calling the
         $pdo = $app->db()->pdo(); $job = $app->claimedJob(10); $app->provisioning()->handle($job);
         $app->queue()->complete(10, (int) $job['attempt_id']);
         $id = $app->operations()->queueSuspend(1, 'Fixture hold', null); $job = $app->claimedJob($id);
-        $app->queue()->recoverInterrupted($id, (int) $job['attempt_id'], true);
+        recover_fixture_attempt($app, $id, (int) $job['attempt_id'], true);
         $app->queue()->claimNext('synthetic-replacement');
         $parent = $app->services()->forAdmin(1); $child = $app->services()->forAdmin(3); $called = false;
         test_assert_throws(static function () use ($app, $parent, $id, $child, $job, &$called): void {
