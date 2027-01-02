@@ -58,11 +58,16 @@ class CatalogService
      *
      * @return list<array<string, mixed>>
      */
-    public function plansForManagement(): array
+    public function plansForManagement(bool $reviewDomainRates = false): array
     {
         $policy = new RawHostingPurchasePolicy($this->app);
-        return array_values(array_filter($this->activePlans(),
+        $plans = array_values(array_filter($this->activePlans(),
             static fn (array $plan): bool => !$policy->restricted($plan)));
+        if (!$reviewDomainRates || !in_array(RecurringPrice::DOMAIN, array_column($plans, 'billing_model'), true)) {
+            return $plans;
+        }
+
+        return (new AnnualDomainOffers($this->app))->withRenewalNotes($plans);
     }
 
     /** @return array<array<string, mixed>> */
